@@ -93,3 +93,20 @@ describe('a spell held, with more copies in the deck', () => {
     expect(odds.hardest.find((h) => h.name === 'Spell')!.chance).toBeLessThan(0.765);
   });
 });
+
+describe('a tapped land drawn on the turn it is wanted', () => {
+  const gate = (text: string, count: number) => ({ card: indexCard('Gate', 'Land', '', text, {}), set: '', num: '', count });
+
+  it('does not help that turn', () => {
+    const c = buildCastOdds([island(98), gate('Gate enters tapped.\n{T}: Add {W}.', 1), row('Captain', 'Legendary Creature', '{W}', 1, true)]).commanders[0]!.chances;
+    const untapped = buildCastOdds([island(98), gate('{T}: Add {W}.', 1), row('Captain', 'Legendary Creature', '{W}', 1, true)]).commanders[0]!.chances;
+    // On turn 2 only the 7 opening cards count for the Gate, not the card just drawn.
+    expect(c[1]).toBeLessThan(untapped[1]!);
+    expect(c[1]).toBe(untapped[0]);
+  });
+
+  it('leaves tapped lands alone short of the mana they cannot all make', () => {
+    const eight = gate('Gate enters tapped.\n{T}: Add {W}{W}{W}{W}{W}{W}{W}{W}.', 99);
+    expect(buildCastOdds([eight, row('Captain', 'Legendary Creature', '{W}'.repeat(31), 1, true)]).commanders[0]!.chances[3]).toBe(0);
+  });
+});

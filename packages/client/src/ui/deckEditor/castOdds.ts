@@ -183,21 +183,31 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
 
   const random = seeded(1);
   /** The lands among the first `n` cards, not counting one copy of `held`. */
-  const landsSeen = (n: number, held?: string): Land[] => {
-    const lands: Land[] = [];
+  /** The lands among the first `n` cards that can give mana on `turn`, not counting `held`'s copy. */
+  const landsSeen = (n: number, turn: number, held?: string): Land[] => {
+    const lands: (Land & { drawn: number })[] = [];
     for (let i = 0, seen = 0; i < library.length && seen < n; i++) {
       const c = library[i]!;
       if (c.spare && c.name === held) continue;
       seen++;
-      if (c.land !== null) lands.push(c.land);
+      // Seven in hand on turn 1, then one a turn.
+      if (c.land !== null) lands.push({ ...c.land, drawn: Math.max(1, seen - 6) });
+    }
+    // One land a turn: a tapped one has to be played before `turn`, on or after the turn it is drawn.
+    let waiting = 0;
+    for (let i = lands.length - 1; i >= 0; i--) {
+      const land = lands[i]!;
+      if (!land.tapped) continue;
+      if (waiting < turn - land.drawn) waiting++;
+      else lands.splice(i, 1);
     }
     return lands;
   };
   for (let deal = 0; deal < DEALS; deal++) {
     shuffle(library, random);
-    for (const c of commanders) for (let turn = 1; turn <= TURNS; turn++) if (castable(c.need, turn, landsSeen(7 + turn - 1))) c.hits[turn - 1]!++;
+    for (const c of commanders) for (let turn = 1; turn <= TURNS; turn++) if (castable(c.need, turn, landsSeen(7 + turn - 1, turn))) c.hits[turn - 1]!++;
     // Holding the card: it is one of the cards seen, so one fewer of the others.
-    for (const [name, s] of spells) if (castable(s.need, s.turn, landsSeen(7 + s.turn - 2, name))) s.hits++;
+    for (const [name, s] of spells) if (castable(s.need, s.turn, landsSeen(7 + s.turn - 2, s.turn, name))) s.hits++;
   }
 
   return {
