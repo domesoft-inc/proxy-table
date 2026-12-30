@@ -1,15 +1,16 @@
 // Conditions: an intervening "if" (CR 603.4), "as long as" (CR 611.3a) and "if ..., ..." inside an
 // effect (CR 608.2c).
 import { thatRef } from './referents.js';
-import type { Comparison, ConditionIR, Happening, ObjectFilter, Ref } from '../../ir.js';
+import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { thatRefs } from './referents.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { keywordName } from './vocab.js';
+import { counted, moreFewer, others, saidOfPlayer, versus, withoutZone } from './otherPlayers.js';
 import { cardName, namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
-import { againstStart } from './opponentsWho.js';
+import { againstStart } from './startingLife.js';
 import { chanceCondition } from './chanceWords.js';
 import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
@@ -21,7 +22,8 @@ import { designationCondition } from './designations.js';
 const atLeast: P<[Comparison, number]> = alt(
   map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
   map(seq(lit('at least'), number), ([, n]) => ['>=', n] as [Comparison, number]),
-  map(seq(number, lit('or fewer')), ([n]) => ['<=', n] as [Comparison, number]),);
+  map(seq(number, lit('or fewer')), ([n]) => ['<=', n] as [Comparison, number]),
+);
 
 const cmpWords: P<Comparison> = alt(
   map(alt(lit('or greater'), lit('or more')), () => '>=' as const),
@@ -34,7 +36,7 @@ const isA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(word('untapped'), () => ({ tapped: false })),
   map(word('attacking'), () => ({ attacking: true })),
   map(word('blocking'), () => ({ blocking: true })),
-  map(word('renowned', 'monstrous'), (w) => ({ designation: w as 'renowned' | 'monstrous' })),   // CR 702.112b, 701.37b
+  map(word('renowned', 'monstrous', 'prepared'), (w) => ({ designation: w as 'renowned' | 'monstrous' | 'prepared' })),   // CR 702.112b, 701.37b, 723.3a
   map(lit('a token'), () => ({ token: true })),
   map(word('legendary'), () => ({ supertypes: ['legendary' as const] })),
   // "if that creature is named Brass Warden" (CR 201.2).
@@ -72,7 +74,6 @@ const attachedWords: P<Ref> = alt<P<Ref>[]>(
   map(lit('enchanted (creature|permanent|land|artifact)'), () => ({ t: 'enchanted' as const })),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
 );
-const withoutZone = (f: ObjectFilter): ObjectFilter => { const { zone: _z, ...rest } = f; return sortFilter(rest); };
 
 /**
  * "enchanted creature is a Warrior", "equipped creature has flying", "equipped creature didn't
@@ -158,7 +159,7 @@ const theirs = (f: ObjectFilter): ObjectFilter => sortFilter({ ...f, controller:
 
 const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3), map(word('fourth'), () => 4));
 const youHave = alt(lit("you've"), lit('you have'), word('you'));
-const spellKind: P<'spell' | 'noncreatureSpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
+const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
 const once = (what: Happening, who: 'you' | 'opponent' | 'anyone'): ConditionIR => ({ c: 'happened', what, who });
 
 /** What happened earlier this turn (state.ts TurnLog). */
@@ -184,26 +185,13 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 export { ordinal };
 
-type Others = Extract<ConditionIR, { c: 'forPlayer' }>['who'];
-/** The player or players a condition compares with or looks at. */
-const others: P<Others> = alt<P<Others>[]>(
-  map(alt(lit('each opponent'), lit('each other player')), () => 'eachOpponent' as const),
-  map(alt(lit('an opponent'), lit('any opponent')), () => 'anOpponent' as const),
-  map(seq(opt(word('the')), lit('defending player')), () => 'defendingPlayer' as const),
-  map(lit('each player'), () => 'eachPlayer' as const),
-  map(alt(lit('a player'), lit('any player')), () => 'aPlayer' as const),
-);
-const moreFewer: P<'>' | '<'> = alt(map(word('more'), () => '>' as const), map(word('fewer', 'less'), () => '<' as const));
-/** The permanents both sides are counted by: no controller of their own, on the battlefield. */
-const counted: P<ObjectFilter> = map(filterPhrase, (f) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : withoutZone(f.f)));
-const versus = (who: Others, f: ObjectFilter, cmp: '>' | '<'): ConditionIR => ({
-  c: 'forPlayer', who,
-  cond: { c: 'compare', a: { count: sortFilter({ ...f, controller: 'you' }) }, cmp, b: { count: sortFilter({ ...f, controller: 'thatPlayer' }) } },
-});
 const theirZone: P<'graveyard' | 'hand'> = alt(
   map(lit('in (their|his|that) (graveyard|graveyards)'), () => 'graveyard' as const), map(lit("in that player's graveyard"), () => 'graveyard' as const),
-  map(lit('in (their|his) (hand|hands)'), () => 'hand' as const), map(lit("in that player's hand"), () => 'hand' as const),
+  map(lit('in (their|his) (hand|hands)'), () => 'hand' as const), map(lit("in that player's hand"), () => 'hand' as const), map(lit('in hand'), () => 'hand' as const),
 );
+
+/** The players a whole sentence is about: only ones a comparison with "you" can be true of. */
+const playerSaid: P<ConditionIR> = map(seq(others, saidOfPlayer), ([who, cond]) => (who === 'eachPlayer' ? null : { c: 'forPlayer' as const, who, cond }));
 
 /**
  * Conditions about other players (CR 608.2c): "you control more lands than each opponent",
@@ -221,6 +209,18 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who: 'aPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
 );
 
+const greatestStat: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
+/** "you control the artifact with the greatest mana value or tied for the greatest mana value": one of yours has as much as any there is. */
+const hasGreatest: P<ConditionIR> = map(
+  seq(lit('you control the'), filterPhrase, lit('with the greatest'), greatestStat, lit('or tied for the greatest'), greatestStat),
+  ([, f, , a, , b]) => {
+    if (a !== b || f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
+    const all = withoutZone(f.f);
+    const yours = sortFilter({ ...all, controller: 'you' });
+    return { c: 'all' as const, conds: [{ c: 'controls' as const, filter: all }, { c: 'compare' as const, a: { total: a, of: yours, greatest: true as const }, cmp: '>=' as const, b: { total: a, of: all, greatest: true as const } }] };
+  },
+);
+
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => heldOrReturned),
@@ -229,6 +229,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   aboutOthers,
   lifeVersus,
   aboutAttached,
+  hasGreatest,
   // "you control Brass Warden", "you control both Brass Warden and Tin Sentry": cards of the pool by name (named.ts).
   namedCondition,
   ownAllCondition,
@@ -299,6 +300,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => designationCondition),
   lazy(() => againstStart),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
+  // "a player lost 4 or more life this turn", "that player has more cards in hand than you": last, so that what the lines above read stays as it is.
+  playerSaid,
 );
 
 /** A condition inside an effect, which may also speak of "it" (CR 608.2c). */

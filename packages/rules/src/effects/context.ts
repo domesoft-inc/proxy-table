@@ -473,7 +473,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const b = quantity(run, q.minus[1]);
     return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
-  if ('startingLife' in q || 'opponentsWho' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
+  if ('startingLife' in q || 'playersWho' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(run.state, run.you);

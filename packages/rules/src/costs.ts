@@ -12,6 +12,7 @@ import { tax } from './commander.js';
 import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contracts.js';
 import { emit } from './events.js';
 import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity } from './ir.js';
+import { namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
@@ -239,7 +240,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const x = sd.x ?? 0;
   let base: CostIR = { parts: [] };
   if (sd.kind === 'spell') {
-    if (obj.kind !== 'spellCopy') {
+    if (obj.kind !== 'spellCopy' || sd.castCopy) {
       const d = chars(state, lib, id);
       // CR 601.2b, 118.9: the way it is cast says what is paid: the mana cost, another cost
       // (flashback, escape, spectacle), or nothing in its place (castWays.ts).
@@ -274,7 +275,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const hasMana = base.mana !== undefined;
   const sum = split(base.mana ?? [], x);
   // Additional costs and cost increases, then reductions (CR 601.2f).
-  if (sd.kind === 'spell' && obj.kind !== 'spellCopy') {
+  if (sd.kind === 'spell' && (obj.kind !== 'spellCopy' || sd.castCopy)) {
     if (sd.castFrom === 'command' && obj.card !== null) sum.generic += tax(state, obj.card);
     const changes = costChanges(state, lib, id);
     for (const s of changes.add) {
@@ -386,6 +387,8 @@ function checkParts(
     if (part.what.t === 'self') {
       if (source === null || !usable(state, lib, seat, part, source, source, null)) return refuse('This cannot be used to ' + WORD[part.k] + ' itself now.');
       objs = [source];
+    } else if (part.all) {
+      objs = candidatesFor(state, lib, seat, part, source);
     } else {
       objs = [...(chosen[i] ?? [])];
       // CR 702.122a: crew taps any number, whose power adds up to the total or more.
@@ -580,6 +583,8 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       if (!canPutOn(state, lib, source, part.kind)) return false;
     } else if (part.k === 'mill') {
       if (state.zones.library[seat]!.length < n) return false;
+    } else if (part.all) {
+      continue;   // CR 118.5: an empty hand can be discarded.
     } else if (part.k === 'tapOther' && part.totalPower !== undefined) {
       if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower) === null) return false;
     } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'self' ? 1 : n)) return false;
@@ -624,7 +629,7 @@ function askToPay(state: GameState, lib: CardLibrary, t: TaskOf<'pay'>, ctx: Pay
   const plan = proposal(state, lib, t, ctx, memo);
   // CR 601.2f: what made the total differ from the printed cost is said with it.
   const spell = findObject(state, t.obj);
-  const changes = [...(spell && spell.stack?.kind === 'spell' && spell.kind !== 'spellCopy' ? costChanges(state, lib, t.obj).notes : []), ...kickerNotes(state, lib, spell), ...wayNotes(state, lib, spell)];   // CR 702.33a: the kicker it includes; CR 118.9: the way it is cast
+  const changes = [...(spell && spell.stack?.kind === 'spell' && (spell.kind !== 'spellCopy' || spell.stack.castCopy) ? costChanges(state, lib, t.obj).notes : []), ...kickerNotes(state, lib, spell), ...wayNotes(state, lib, spell)];   // CR 702.33a: the kicker it includes; CR 118.9: the way it is cast
   const prompt = makePrompt(state, {
     seat: ctx.seat, title: 'paying a cost', for: ctx.obj,
     body: { k: 'pay', cost: t.cost, plan, ...(changes.length > 0 ? { changes } : {}) }, default: { k: 'pay', plan },
@@ -676,7 +681,7 @@ const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 &&
 function choosingParts(cost: CostIR, x: number | null): { i: number; part: ObjectPart; n: number }[] {
   const found: { i: number; part: ObjectPart; n: number }[] = [];
   cost.parts.forEach((part, i) => {
-    if (!('what' in part) || part.what.t !== 'choose') return;
+    if (!namesObjects(part) || part.what.t !== 'choose' || part.all) return;
     found.push({ i, part, n: quantity(part.n, x) ?? 0 });
   });
   return found;

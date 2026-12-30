@@ -141,6 +141,8 @@ const randomDiscard: P<Steps> = map(seq(opt(player), word('discard', 'discards')
 const listSep = alt(seq(punct(','), word('or')), punct(','), word('or'));
 /** "choose a number from 1 to 10", "choose a number between 1 and 6", "choose 8 or 24" (CR 608.2d). */
 const chooseNumber: P<Steps> = alt<P<Steps>[]>(
+  // "choose a creature type": of a spell (text/enterChoice.ts settleChoices); a permanent's "as ~ enters" is another thing.
+  map(seq(opt(word('you')), lit('choose a creature type')), (): Steps => [{ op: 'chooseValue', of: 'creatureType' }]),
   map(seq(opt(word('you')), word('choose'), lit('a number'), alt(seq(word('from'), number, word('to'), number), seq(word('between'), number, word('and'), number))), ([, , , [, lo, , hi]]): Steps | null =>
     (hi < lo ? null : [{ op: 'chooseValue', of: 'number', min: lo, max: hi }])),
   map(seq(opt(word('you')), word('choose'), many(digits, listSep, 2)), ([, , values]): Steps | null =>

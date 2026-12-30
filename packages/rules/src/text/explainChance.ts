@@ -48,6 +48,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
   switch (s.op) {
     case 'roll': return 'roll a d' + s.sides;
     case 'chooseValue':
+      if (s.of === 'creatureType') return 'choose a creature type';
       if (s.of === 'number' && s.values === undefined) return 'choose a number from ' + (s.min ?? 0) + ' to ' + (s.max ?? s.min ?? 0);
       return 'choose ' + orList(s.of === 'number' ? (s.values ?? []).map(String) : s.options ?? []);
     case 'flip': return s.n === undefined ? null : s.n === 2 ? 'flip a coin twice' : 'flip a coin ' + w.amount(s.n) + ' times';

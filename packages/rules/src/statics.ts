@@ -177,6 +177,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return n === null ? null : n * q.times;
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
+  if ('startingLife' in q) return state.settings.startingLife;
   if ('happened' in q) return happened(state, q.happened, q.who, you);
   return null;
 }
@@ -244,7 +245,8 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     // Of "~" and of what it is attached to; a filter cannot be asked here (copiable values only).
     case 'turnFact': return turnFact(state, c.fact, { controller: you, idOf: (ref) => (ref.t === 'self' ? source : ref.t === 'enchanted' || ref.t === 'equipped' ? attached()?.obj.id ?? null : undefined) });
     case 'happened': {
-      const n = happened(state, c.what, c.who, you, c.of);
+      if (c.who === 'thatPlayer' && that === undefined) return null;
+      const n = c.who === 'thatPlayer' ? happened(state, c.what, 'you', that as Seat, c.of) : happened(state, c.what, c.who, you, c.of);
       return c.n ? cmp(n, c.n[0], c.n[1]) : n >= 1;
     }
     case 'attacked': {
@@ -319,7 +321,7 @@ function abilityEffects(
 ): ContinuousEffect[] {
   const out: ContinuousEffect[] = [];
   // CR 113.6: where the ability says it works. An emblem's work from the command zone as a permanent's do from the battlefield (CR 114.4).
-  if (!worksIn(a, obj.zone === 'command' && obj.kind === 'card' ? 'command' : 'battlefield')) return out;
+  if (!worksIn(a, (obj.zone === 'command' || obj.zone === 'graveyard') && obj.kind === 'card' ? obj.zone : 'battlefield')) return out;
   if (!a.mods.some((m) => !('rule' in m))) return out;
   // CR 113.6: a card in the command zone is not among the permanents, and "as long as ~ is ..." is still said of it.
   const away = obj.zone === 'battlefield' || !a.cond ? null : printedValues(state, lib, obj);
@@ -427,10 +429,10 @@ function sourcesOf(state: GameState, lib: CardLibrary): ObjId[] {
     const o = state.objects[id];
     return o !== undefined && !o.status.faceDown && makesEffects(abilitiesOf(state, lib, o));
   });
-  // And the cards in the command zone with a static ability that says it works from there (CR 113.6, 903).
-  for (const id of state.zones.command) {
+  // And the cards in the command zone and the graveyards with a static ability that says it works from there (CR 113.6, 113.6b, 903).
+  for (const id of [...state.zones.command, ...state.zones.graveyard.flat()]) {
     const o = state.objects[id];
-    if (o !== undefined && o.kind === 'card' && abilitiesOf(state, lib, o).some((a) => a.kind === 'static' && worksIn(a, 'command') && a.mods.some((m) => !('rule' in m)))) ids.push(id);
+    if (o !== undefined && o.kind === 'card' && abilitiesOf(state, lib, o).some((a) => a.kind === 'static' && worksIn(a, o.zone) && a.mods.some((m) => !('rule' in m)))) ids.push(id);
   }
   SOURCES.set(state, { ts: state.nextTimestamp, seq: state.eventSeq, n, ids });
   return ids;

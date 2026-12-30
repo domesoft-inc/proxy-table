@@ -330,9 +330,9 @@ function oddLabel(s: string): RegExpExecArray | null {
 }
 
 const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|forecast)$/i;
-const KEYWORD_WITH_DASH = /^(?:ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|crew|enchant|protection|level|bestow|partner)\b/i;
+const KEYWORD_WITH_DASH = /^(?:ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|crew|enchant|protection|level|bestow|partner|impending)\b/i;
 /** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
-const KEYWORD_ALONE = /^(?:squad|replicate|unearth|mayhem|spectacle|dash|evoke|encore|embalm|eternalize|echo)$/i;
+const KEYWORD_ALONE = /^(?:squad|replicate|unearth|mayhem|spectacle|dash|evoke|encore|embalm|eternalize|echo|harmonize|escalate)$/i;
 
 /**
  * Drops a flavour name or ability word in front of a dash: "Mamba Mode — When ~ attacks, ..."
@@ -403,6 +403,8 @@ export function normalizeLine(raw: string, ctx: NormContext, line = 1): NormLine
     const inner = stripLabel((costLabel[2] as string).trim());
     if (inner.label !== undefined) { text = (costLabel[1] as string) + inner.text; label = inner.label; }
   }
+  // "protection from white and from blue" is two keyword abilities said together (CR 702.16g).
+  text = text.replace(/\b(protection from (?:white|blue|black|red|green)) and from (?=(?:white|blue|black|red|green)\b)/gi, '$1 and protection from ');
   text = text.replace(/\s+/g, ' ').replace(/\s+([.,:;])/g, '$1').replace(/([.,;])(?=[A-Za-z~{])/g, '$1 ').trim();
   const out: NormLine = {
     line, raw, text,

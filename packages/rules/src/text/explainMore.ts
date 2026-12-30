@@ -71,7 +71,9 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.controllerDamagedBy) out.push('whose controller was dealt combat damage by ~ this turn');
   if (f.linkedTo === 'exiled') out.push('exiled with ~');
   // Chosen as the source entered (CR 614.12; grammar/filterMore.ts reads these back).
+  if (f.not?.colorless) out.push('that are one or more colors');
   if (f.chosenType) out.push('of the chosen type');
+  if (f.not?.chosenType) out.push("that aren't of the chosen type");
   if (f.chosenColor) out.push('of the chosen color');
   if (f.chosenName) out.push('with the chosen name');
   if (f.attackedThisTurn) out.push('that attacked this turn');

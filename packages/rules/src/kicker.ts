@@ -11,6 +11,7 @@ import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import type { ConditionIR, CostIR, CostPart, EffectIR, StepIR } from './ir.js';
+import { namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { GameObject, GameState, ObjId, Seat, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
@@ -215,7 +216,7 @@ export function markKicked(perm: GameObject): void {
  * once for two different objects (CR 601.2h: each object pays once).
  */
 function addPart(parts: CostPart[], part: CostPart): void {
-  if ('what' in part && part.what.t === 'choose' && typeof part.n === 'number') {
+  if (namesObjects(part) && part.what.t === 'choose' && typeof part.n === 'number') {
     const what = JSON.stringify(part.what);
     const at = parts.findIndex((p) => p.k === part.k && 'what' in p && JSON.stringify(p.what) === what && typeof p.n === 'number');
     const same = parts[at];

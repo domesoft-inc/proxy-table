@@ -84,7 +84,7 @@ const versus = (s: 'power' | 'toughness', cmp: Comparison, of: Ref, ofStat: 'pow
   ({ cmp, of, ...(s === 'power' ? {} : { stat: s }), ...(ofStat === s ? {} : { ofStat }) });
 
 /** quantity.ts reads descriptions, so it is loaded after this file and puts its reader here. */
-export const LATER: { quantity?: P<Quantity>; forEachOpponentWho?: P<Quantity> } = {};
+export const LATER: { quantity?: P<Quantity> } = {};
 
 /** A suffix after the noun. */
 export const moreSuffix: P<Part> = alt<P<Part>[]>(
@@ -94,6 +94,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   )), ([, , attachedTo]): Part => ({ attachedTo })),
   // "of the chosen type", "of the chosen color", "with the chosen name": chosen as the source entered (CR 614.12; text/enterChoice.ts).
   map(seq(lit('of the chosen'), opt(word('creature')), word('type', 'types')), (): Part => ({ chosenType: true })),
+  map(lit('that (are|is) one or more colors'), (): Part => ({ not: { colorless: true } })),
+  map(lit('of that type'), (): Part => ({ chosenType: true })),
+  map(seq(alt(lit("that aren't"), lit("that isn't")), lit('of the chosen type')), (): Part => ({ not: { chosenType: true } })),
   map(seq(lit('of the chosen'), word('color', 'colour')), (): Part => ({ chosenColor: true })),
   map(alt(lit('with the chosen name'), lit('with that name')), (): Part => ({ chosenName: true })),
   // "with a +1/+1 counter on it or haste": either (anyOf).

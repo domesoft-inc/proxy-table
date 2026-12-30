@@ -21,6 +21,7 @@ const atLeastOne: P<number> = map(number, (n) => (Number.isInteger(n) && n >= 1 
 export const moreGrantable: P<KeywordRead>[] = [
   map(seq(word('rampage'), atLeastOne), ([, n]) => ({ kw: 'rampage' as const, n })),
   map(seq(word('renown'), atLeastOne), ([, n]) => ({ kw: 'renown' as const, n })),
+  map(word('flanking'), () => ({ kw: 'flanking' as const })),
   map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
 ];
 
@@ -40,6 +41,10 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('encore', 'embalm', 'eternalize', 'echo'), dash, cost), ([kw, , c]) => ({ kw: kw as 'encore' | 'embalm' | 'eternalize' | 'echo', cost: c })),
   map(word('gravestorm', 'demonstrate'), (kw) => ({ kw: kw as 'gravestorm' | 'demonstrate' })),
   map(lit('job select'), () => ({ kw: 'jobSelect' as const })),
+  map(seq(word('harmonize', 'escalate'), dash, cost), ([kw, , c]) => ({ kw: kw as 'harmonize' | 'escalate', cost: c })),
+  map(seq(word('impending'), atLeastOne, dash, cost), ([, n, , c]) => ({ kw: 'impending' as const, n, cost: c })),
+  // ("Devour land 3" sacrifices something else, CR 702.82c, and is not read.)
+  map(seq(word('devour', 'dredge'), atLeastOne), ([kw, n]) => ({ kw: kw as 'devour' | 'dredge', n })),
   map(word('rebound'), () => ({ kw: 'rebound' as const })),
   map(word('retrace'), () => ({ kw: 'retrace' as const })),
   map(word('sunburst'), () => ({ kw: 'sunburst' as const })),

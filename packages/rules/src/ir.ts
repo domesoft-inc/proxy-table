@@ -89,6 +89,16 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'phasing',
   // Exiled as it resolves and cast again at the next upkeep (stack.ts, CR 702.88); cast again from the graveyard for a land card (castWays.ts, CR 702.81).
   'rebound', 'retrace',
+  // Cast from the graveyard for its cost with a creature's power taken off it (castWays.ts, convoke.ts, CR 702.180): takes a cost.
+  'harmonize',
+  // An alternative cost after which it is no creature while it has time counters (castWays.ts, keywordEnters.ts, CR 702.176): takes n and a cost.
+  'impending',
+  // A cost for each mode beyond the first (casting.ts, CR 702.120): takes a cost.
+  'escalate',
+  // Creatures sacrificed as it enters (keywordEnters.ts, CR 702.82): takes n. Milling instead of drawing (replaceTasks.ts, CR 702.52): takes n.
+  'devour', 'dredge',
+  // Creatures without it that block get -1/-1 (keywordAbilities.ts, CR 702.25).
+  'flanking',
   // Cast from the graveyard for its cost on the turn it was discarded (castWays.ts, CR 702.187): takes a cost.
   'mayhem',
   // Returned from the graveyard for a turn (keywordAbilities.ts, CR 702.84): takes a cost. A Germ for an Equipment (CR 702.92).
@@ -205,6 +215,8 @@ export type CostPart =
   | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther'; what: Selection; n: Quantity;
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
+      /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
+      all?: true;
       /** On the discard of the card itself: it is cycling (CR 702.29a). */
       cycling?: true;
       /**
@@ -222,6 +234,10 @@ export type CostPart =
   | { k: 'unread'; text: string };
 /** What a cost part is paid with: this very object, or the payer's choice among matching objects. */
 export type Selection = { t: 'self' } | { t: 'choose'; filter: ObjectFilter };
+
+/** The parts that name objects to pay with. */
+export type ObjectCostPart = Extract<CostPart, { what: Selection }>;
+export const namesObjects = (p: CostPart): p is ObjectCostPart => 'what' in p;
 
 /** The cost with nothing in it (CR 118.5 is a cost of {0}, which is mana: []; this is "no cost"). */
 export const NO_COST: CostIR = { parts: [] };
@@ -281,14 +297,16 @@ export type StepIR =
    * or 'targetOpponent' for the reader).
    */
   | { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil'; who: PlayerRef; whoRef?: Ref; n: Quantity;
+      /** For discard: "up to two cards", "any number of cards": fewer may be discarded, also none. */
+      upTo?: true;
+      /** For discard: "their hand", of several players: every card there; n is then not used. */
+      all?: true;
       /** For discard: "unless they control a Plains": a player who controls such a permanent discards nothing (CR 608.2c). */
       unlessControls?: ObjectFilter;
       /** On discard only, "discard a black card": only cards that fit may be discarded (CR 701.9). */
       filter?: ObjectFilter;
       /** On discard only, "discards a card at random" (CR 701.9b): the game's generator picks, nobody chooses. */
-      random?: true;
-      /** On discard only, "discard any number of cards" (CR 107.1c): up to n, also none. */
-      upTo?: true }
+      random?: true }
   | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity;
       /** "equal to the number of creatures attacking them": n for each creature attacking that player. */
       perAttacker?: true }            // CR 119
@@ -296,6 +314,8 @@ export type StepIR =
   | { op: 'playerSacrifices'; who: PlayerRef; whoRef?: Ref; filter: ObjectFilter; n: Quantity;
       /** "sacrifices all creatures they control": every one that fits, whatever n says; nothing is chosen. */
       all?: true;
+      /** "..., then sacrifices the rest": with all, every one that fits but those the instruction before had them choose ("them", which stays what it was). */
+      rest?: true;
       /** Only those with the greatest power among the ones that fit ("with the greatest power among creatures they control"). */
       greatest?: 'power';
       /** "Each player who can't discards a card": this many, by those with nothing that fits. */
@@ -415,7 +435,7 @@ export type StepIR =
       /** "can attack this turn as though it didn't have defender" (CR 702.3b, 609.4). */
       | 'ignoresDefender'; dur: Duration | 'nextUntap' }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
-  | { op: 'designate'; what: Ref; as: Designation }
+  | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */
   | { op: 'becomeMonarch'; who: PlayerRef; whoRef?: Ref }
   /**
@@ -520,7 +540,8 @@ export type StepIR =
    * binding is its place in the list from 0; what the card does with the word is read as "if"
    * instructions about it that follow.
    */
-  | { op: 'chooseValue'; of: 'number' | 'word'; min?: number; max?: number; values?: number[]; options?: string[];
+  /** creatureType: "Choose a creature type. Destroy all creatures that aren't of the chosen type" of a spell (CR 608.2d): the spell itself remembers it (chosen.ts), for ObjectFilter.chosenType. */
+  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType'; min?: number; max?: number; values?: number[]; options?: string[];
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** Any number of permanents and players with counters get one more of each kind they have. */
@@ -769,7 +790,7 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 export type KeywordAct = 'explores' | 'connives';
-export type Designation = 'renowned' | 'monstrous' | 'evoked' | 'level2' | 'level3';
+export type Designation = 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'level2' | 'level3';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
@@ -926,6 +947,8 @@ export type Quantity =
   | { bound: string }                                            // a numeric StackData binding ('castNth': which of its caster's spells this turn the spell that triggered was)
   | { times: number; of: Quantity }
   /** How much of it happened this turn: "the number of creatures that died this turn", "the life you gained this turn". */
+  /** "the number of opponents who control more creatures than you": the players of a group a condition about "that player" holds for (see 'forPlayer'). */
+  | { playersWho: ConditionIR; among: 'opponents' | 'all' }
   | { happened: Happening; who: 'you' | 'anyone' }                              // "2 damage for each ...": a product
   /**
    * What an earlier instruction of this effect did: "for each creature sacrificed this way", "the
@@ -936,8 +959,6 @@ export type Quantity =
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
   | { minus: [Quantity, Quantity]; /** "The difference between A and B": never negative, whichever is greater. */ abs?: true }
-  /** "For each opponent who controls fewer creatures than you": the opponents of whom the condition, about 'thatPlayer', holds. */
-  | { opponentsWho: ConditionIR }
   /** Your starting life total and so much more (CR 103.4). */
   | { startingLife: number }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
@@ -959,7 +980,7 @@ export type Quantity =
 
 /** A condition: an intervening "if" (CR 603.4) or "as long as" (CR 611.3a). */
 /** What the turn's log counts (state.ts TurnLog). */
-export type Happening = 'spell' | 'noncreatureSpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
+export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
   /** playersAttacked: the players the player attacked with creatures. */
@@ -1014,7 +1035,7 @@ export type ConditionIR =
   /** What a reference names fits a description: "if it's an Equipment", "if that creature has flying", "as long as ~ is tapped". */
   | { c: 'is'; what: Ref; filter: ObjectFilter }
   /** Something happened earlier this turn: "if you cast a spell this turn", "if a creature died this turn". n defaults to one or more. */
-  | { c: 'happened'; what: Happening; who: 'you' | 'opponent' | 'anyone'; n?: [Comparison, number];
+  | { c: 'happened'; what: Happening; who: 'you' | 'opponent' | 'anyone' | 'thatPlayer'; n?: [Comparison, number];
       /** For sacrificed: only permanents of this card type ("if you sacrificed two or more artifacts this turn"). */
       of?: CardType }
   /** A fact of this turn about particular objects: "if ~ dealt combat damage to a player this turn" (turnFacts.ts). */
@@ -1231,7 +1252,9 @@ export type StaticIR =
  * objects are. affected is relative to the source.
  */
 export type RuleModIR =
-  | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'; affected: { filter: ObjectFilter } | Ref;
+  | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'
+      /** "can attack as though it didn't have defender" (CR 702.3b, 609.4). */
+      | 'ignoresDefender'; affected: { filter: ObjectFilter } | Ref;
       /** cantAttack only: it may attack, but not the controller of the source ("can't attack you"). */
       defender?: 'you';
       /** With defender: "or planeswalkers you control" (CR 508.1c). */
@@ -1278,8 +1301,6 @@ export type RuleModIR =
   | { k: 'cantAttackUnless'; affected: { filter: ObjectFilter } | Ref; cond: ConditionIR }
   /** "assigns combat damage equal to its toughness rather than its power" (CR 510.1a). */
   | { k: 'damageByToughness'; affected: { filter: ObjectFilter } | Ref }
-  /** "can attack as though it didn't have defender" (CR 702.3b, 609.4). */
-  | { k: 'ignoresDefender'; affected: { filter: ObjectFilter } | Ref }
   | { k: 'extraLandDrops'; who: PlayerRef; n: number }                                  // CR 305.2
   | { k: 'costChange'; spells: ObjectFilter; who: PlayerRef; delta: CostSymbol[]; reduce: boolean   // CR 601.2f
       /** The change is made once for each of these ("for each creature you control", "costs X less, where X is ..."). */
@@ -1467,6 +1488,8 @@ export interface EventFilter {
 /** What happens instead. */
 export type ReplacementOutcome =
   | { k: 'entersTapped' }
+  /** "~ enters prepared" (CR 723.3a; prepared.ts). */
+  | { k: 'entersPrepared' }
   | { k: 'entersWithCounters'; kind: string; n: Quantity }
   | { k: 'moveInstead'; to: ZoneName;                  // "exile it instead", commander to the command zone
       /** Another ability of the same card speaks of the cards "exiled with ~" (CR 607.2a): the source remembers what this effect exiled. */

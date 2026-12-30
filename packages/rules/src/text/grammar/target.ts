@@ -30,6 +30,8 @@ const howMany: P<HowMany> = alt<P<HowMany>[]>(
   map(lit('one , two , or three'), () => ({ min: 1, max: 3 })),
   // "any number of target creatures" (CR 115.1): none, or as many as there are.
   map(lit('any number of'), () => ({ min: 0, max: ANY_NUMBER })),
+  map(lit('one or two'), () => ({ min: 1, max: 2 })),
+  map(lit('one, two, or three'), () => ({ min: 1, max: 3 })),
   map(number, (n) => (n >= 1 ? { min: n, max: n } : null)),
   map(lit(''), () => ({ min: 1, max: 1 })),
 );
@@ -44,6 +46,8 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
   const start = i;
   const body: P<TargetReq> = alt<P<TargetReq>[]>(
     map(lit('any target'), () => req('any', 1, 1)),
+    map(lit('one or two targets'), () => req('any', 1, 2)),
+    map(lit('one, two, or three targets'), () => req('any', 1, 3)),
     map(lit('any other target'), () => req('any', 1, 1, { filter: { other: true } })),
     map(seq(fixed, word('target'), playerNoun, word('or'), word('planeswalker', 'planeswalkers')),
       ([n, , p]) => req('any', n.min, n.max, { filter: { types: ['planeswalker'] }, ...(p === 'opponent' ? { players: 'opponent' as const } : {}) })),
@@ -94,7 +98,9 @@ export const itRef: P<Ref> = alt<P<Ref>[]>(
 );
 
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
-export const eachRef: P<Ref> = map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ t: 'each' as const, filter: f.f }));
+export const eachRef: P<Ref> = alt<P<Ref>[]>(
+  map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ t: 'each' as const, filter: f.f })),
+);
 
 /** "each creature target player controls", "creatures target opponent controls": the player is the target (CR 115.1). */
 const eachOfTarget: P<Ref> = map(seq(opt(word('each', 'all')), filterPhrase, word('target'), word('player', 'opponent'), word('controls')), ([each, f, , who]) =>

@@ -16,18 +16,20 @@ import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
+import { getDef } from './library.js';
+import { grantCast } from './castWays.js';
 import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, Seat, TaskOf } from './state.js';
-import { findObject, getObject, makeMoveRequest, stackTop } from './state.js';
+import { cardOf, findObject, getObject, makeMoveRequest, stackTop } from './state.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { markGifted, markKicked, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
-import { EVOKE_TAG } from './keywordAbilities.js';
+import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
 import { DASH_TAG, dashedEnters } from './dash.js';
 import { carryToPermanent } from './spellEffects.js';
-import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
+import { impendingCounters, riotAfterEntering, vanishingCounters } from './keywordEnters.js';
 import { putCounters } from './replaceTasks.js';
 import { amountPlan, counterEffects } from './replace.js';
 
@@ -74,7 +76,7 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       const it = st.ability?.kind === 'triggered' && st.ability.ifCond ? itOf(state, lib, st.bindings) : undefined;
       const about = playerOfEvent(st.bindings, it);
       if (st.ability?.kind === 'triggered' && st.ability.ifCond
-        && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it, ...(about === undefined ? {} : { player: about }), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}) }) === false) return go('finish');
+        && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it, ...(about === undefined ? {} : { player: about, that: about }), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}) }) === false) return go('finish');
       // "..., if ~ is in the command zone or on the battlefield, ..." is read as where the ability
       // works (alsoIn, set by nothing else on a trigger), and it is an intervening "if" too: looked
       // at again here. Its source moved is a new object (CR 400.7), so the source must still be there.
@@ -202,7 +204,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
   const there = new Set(state.zones.battlefield);
   // CR 707.10: a copy of a spell has the choices made for it, the dash cost paid among them (copySpellOnStack keeps the way).
   const dashedCopy = obj.kind === 'spellCopy' && obj.stack?.way?.tag === DASH_TAG;
-  const evoked = obj.stack?.way?.tag === EVOKE_TAG;
+  const paidFor = obj.stack?.way?.tag === EVOKE_TAG ? 'evoked' : obj.stack?.way?.tag === IMPENDING_TAG ? 'impended' : null;
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).
     // CR 400.7a: what an effect gave the copy, the token it became keeps (spellEffects.ts).
@@ -211,8 +213,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.109a: the token is the permanent that spell became: haste, and it leaves at the next end step (dash.ts).
     const made = token !== undefined && dashedCopy ? findObject(state, token) : undefined;
     if (made) dashedEnters(state, made);
-    const evokedToken = token !== undefined && evoked ? findObject(state, token) : undefined;
-    if (evokedToken) evokedToken.designations = [...(evokedToken.designations ?? []), 'evoked'];
+    const paidToken = token !== undefined && paidFor !== null ? findObject(state, token) : undefined;
+    if (paidToken && paidFor !== null) paidToken.designations = [...(paidToken.designations ?? []), paidFor];
+    if (paidToken && paidFor === 'impended') putCounters(state, lib, paidToken.id, 'time', impendingCounters(chars(state, lib, paidToken.id).abilities.map((a) => a.ir)));
   } else if (obj.kind === 'ability') {
     noteFinalChapter(state, lib, obj);
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).
@@ -244,8 +247,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     if (now && times > 0) now.paidTimes = times;
     if (now && typeof x === 'number') now.announcedX = x;
     // CR 702.138c: a permanent "escaped" if the spell it was had been cast for its escape cost.
-    // CR 702.74a: "if its evoke cost was paid", asked by the ability evoke stands for (keywordAbilities.ts).
-    if (now && evoked) now.designations = [...(now.designations ?? []), 'evoked'];
+    // CR 702.74a, 702.176a: "if its evoke cost was paid", asked by the abilities evoke and impending stand for (keywordAbilities.ts).
+    if (now && paidFor !== null) now.designations = [...(now.designations ?? []), paidFor];
     if (now && escaped && !(now.designations ?? []).includes('escaped')) now.designations = [...(now.designations ?? []), 'escaped'];
     // CR 702.62a: a creature cast by suspend's last ability has haste (suspend.ts).
     // CR 400.7a: what an effect gave the spell, the permanent keeps (spellEffects.ts).
@@ -269,6 +272,10 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // with flashback is exiled instead; CR 702.88a: so is one with rebound cast from the hand.
     const again = rebounds(state, lib, obj);
     const caster = obj.controller;
+    if (insetResolved(state, lib, obj)) {
+      emit(state, 'public', { k: 'resolve', obj: id });
+      return;
+    }
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, again || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : 'graveyard', 'resolve'));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (now && now.zone === 'exile') reboundLater(state, now, caster);
@@ -287,6 +294,27 @@ export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, 
   zones.moveObject(state, lib, makeMoveRequest(id, how !== 'fix' && (flashedBack(state, lib, obj) || (to === 'graveyard' && exiledInstead(obj))) ? 'exile' : to, cause));
   if (how !== 'fix') emit(state, 'public', { k: how, obj: id });
 };
+
+/**
+ * A card cast as an Adventure is exiled as it resolves, and whoever controlled it may play it from
+ * there, only not as an Adventure (CR 716.3d); one cast as an Omen is shuffled into its owner's
+ * library (CR 721.3d). A copy of either is no card and just ceases to exist (CR 707.10a).
+ */
+function insetResolved(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
+  const card = obj.kind === 'card' ? cardOf(state, obj) : undefined;
+  const two = card && obj.face === 'back' ? getDef(lib, card.def).two : undefined;
+  if (two !== 'adventure' && two !== 'omen') return false;
+  if (two === 'omen') {
+    // Under the move, which may have to ask a commander's owner first (CR 903.9b).
+    pushTask(state, { k: 'custom', module: 'zones', name: zones.SHUFFLE, stage: 0, memo: { seat: obj.owner } });
+    zones.moveObject(state, lib, makeMoveRequest(obj.id, 'library', 'resolve'));
+    return true;
+  }
+  const moved = zones.moveObject(state, lib, makeMoveRequest(obj.id, 'exile', 'resolve'));
+  const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+  if (now?.zone === 'exile') grantCast(state, [now.id], obj.controller, 'permanent', { frontOnly: true });
+  return true;
+}
 
 /** CR 702.88a: a card with rebound, cast from the hand. A copy was not cast from anywhere (CR 707.10). */
 function rebounds(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
@@ -311,7 +339,7 @@ const exiledInstead = (obj: GameObject): boolean => obj.kind === 'card' && obj.s
 function flashedBack(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   if (obj.kind !== 'card' || obj.stack?.kind !== 'spell') return false;
   // The way it was cast says (castWays.ts): a card with flashback cast from a graveyard some other way is not exiled.
-  if (obj.stack.way !== undefined) return obj.stack.way.tag === 'flashback';
+  if (obj.stack.way !== undefined) return obj.stack.way.tag === 'flashback' || obj.stack.way.tag === 'harmonize';
   return obj.stack.castFrom === 'graveyard' && chars(state, lib, obj.id).keywords.includes('flashback');
 }
 

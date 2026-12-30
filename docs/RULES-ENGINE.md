@@ -1258,6 +1258,18 @@ and "a card at random" from a zone other than a hand are by hand.
   the ability works (CR 113.6m).
 - Facts of the turn: `cardLeftGraveyard` and `counterOnCreature` (CR 603.4). `altCost` may have a
   condition and any cost, or none ("without paying its mana cost", CR 118.9).
+- A card written in two parts (split cards, Adventures, Omens, prepare spells) is taken apart in
+  `halves.ts`, and `castWays.ts` offers which part to cast among the ways to cast it.
+- Escalate, devour, dredge, impending, harmonize and flanking (CR 702.120, 702.82, 702.52, 702.176,
+  702.180, 702.25): `casting.ts`, `keywordEnters.ts`, `replaceTasks.ts`, `keywordAbilities.ts`.
+- Costs may discard a whole hand (`all`), mill (`mill`) or put counters on the source
+  (`putCounters`). The rule `ignoresDefender` lets a creature attack despite defender (CR 702.3b).
+- `playersWho` counts the players a condition about "that player" holds for; `forPlayer` with
+  `thatPlayer` asks it of the player the event was about. Where nobody is named it is by hand.
+- `chooseValue` of a creature type is remembered by the spell that asks (`chosen.ts`); an ability
+  of a permanent that asks for one as it resolves stays partial.
+- A static ability with zone `graveyard` makes its effects from there (CR 113.6b; `statics.ts`),
+  effects of the layers only, no rule changes.
 
 ---
 

@@ -97,6 +97,12 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('no'), noun, isWas, done, THIS_WAY), ([, n, , of]) => ({ c: 'not' as const, cond: withFilter({ c: 'result' as const, of }, n.f) })),
   map(seq(theOne, done, THIS_WAY), ([, of]) => ({ c: 'result' as const, of, filter: { name: THAT_ONE } })),
   map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null : withFilter({ c: 'result' as const, of }, n.f))),
+  // "Exile target card from a graveyard. If it was a creature card, ..."; "if the discarded card was a creature card";
+  // "if the exiled card's mana value is 4 or greater": what the instruction (or the cost) did it to, as it last was (CR 608.2h).
+  map(seq(alt(map(lit('it was'), () => 'exiled' as const), map(seq(lit('the'), word('exiled', 'discarded'), lit('card (is|was)')), ([, w]) => w as 'exiled' | 'discarded')), word('a', 'an'), noun), ([of, , n]) =>
+    (n.plural || !n.f ? null : withFilter({ c: 'result' as const, of }, n.f))),
+  map(seq(lit('the'), word('exiled', 'discarded'), lit("card's mana value is"), number, alt(map(lit('or greater'), () => '>=' as const), map(lit('or less'), () => '<=' as const))), ([, of, , n, cmp]) =>
+    ({ c: 'result' as const, of: of as 'exiled' | 'discarded', filter: { manaValue: [cmp, n] as [Comparison, number] } })),
   map(seq(lit('excess damage'), word('is', 'was'), word('dealt'), THIS_WAY), () => ({ c: 'compare' as const, a: { result: 'excess' as const }, cmp: '>=' as const, b: 1 })),
   map(seq(dealtTo, word('dealt'), number, lit('or more damage'), THIS_WAY), ([who, , n]) => ({ c: 'dealtThisWay' as const, who, n: ['>=', n] as [Comparison, number] })),
   // "If you gained 4 or more life": the amount of the life gain that triggered the ability (CR 119.9); settleThisWay keeps it to such abilities.

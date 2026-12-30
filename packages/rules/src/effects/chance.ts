@@ -2,7 +2,7 @@
 // generator in the state (rng.ts) and is an event everyone sees; what the card does with the
 // result or with the choice is the "if" instructions that follow (the 'rolled' and 'chosenValue' bindings).
 import { makePrompt } from '../agenda.js';
-import { rememberWord } from '../enterChoice.js';
+import { rememberType, rememberWord, typesToOffer } from '../enterChoice.js';
 import { emit } from '../events.js';
 import type { Answer } from '../prompts.js';
 import { nextInt } from '../rng.js';
@@ -47,6 +47,20 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
     run.st.bindings.chosenValue = { n };
     run.st.bindings.amount = { n };
     say(String(n));
+    return 'next';
+  }
+  if (step.of === 'creatureType') {
+    const { options, fallback } = typesToOffer(state, run.lib);
+    if (!answers) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing for an effect',
+        body: { k: 'chooseType', options, free: true, text: 'Choose a creature type (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback },
+      }));
+    }
+    const a = answers[0];
+    const type = a && a.k === 'chooseType' && a.type.trim() !== '' ? a.type : fallback;
+    rememberType(state, run.obj.id, type);
+    say(type);
     return 'next';
   }
   const options = step.of === 'number' ? (step.values ?? []).map(String) : step.options ?? [];

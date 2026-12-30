@@ -1,7 +1,8 @@
 // Convoke (CR 702.51): as a spell's cost is paid, each untapped creature its caster taps pays for
 // {1} or for one mana of that creature's color (CR 702.51a-b). Improvise (CR 702.126) taps
 // artifacts and delve (CR 702.66) exiles cards of the graveyard, each for {1}: neither is an
-// additional or alternative cost, and both apply once the total cost is known.
+// additional or alternative cost, and both apply once the total cost is known. A spell cast for its
+// harmonize cost (CR 702.180) costs less by the power of one creature tapped, asked in the same place.
 //
 // casting.ts queues the question just before the total cost is paid, so the creatures tapped here
 // cannot also be tapped for mana; cancelling the cast untaps them with everything else (CR 734.1).
@@ -130,14 +131,18 @@ const mostPaid = (mana: readonly CostSymbol[], creatures: readonly Convoker[]): 
   convokeWays(mana, creatures).reduce<ObjId[]>((best, w) => (w.paid.length > best.length ? w.paid : best), []);
 
 /** How a spell may be paid in part with something besides mana: by tapping permanents, or by exiling cards. */
-type HelpKind = 'convoke' | 'improvise' | 'delve';
-const HELP: readonly HelpKind[] = ['convoke', 'improvise', 'delve'];
+type HelpKind = 'convoke' | 'improvise' | 'delve' | 'harmonize';
+const HELP: readonly HelpKind[] = ['convoke', 'improvise', 'delve', 'harmonize'];
+/** The way a spell cast for its harmonize cost is marked (StackData.way): only then does harmonize help to pay (CR 702.180a). */
+const HARMONIZE_TAG = 'harmonize';
+const helps = (kind: HelpKind, keywords: readonly string[], tag: string | undefined): boolean => (kind === 'harmonize' ? tag === HARMONIZE_TAG : keywords.includes(kind));
 
 /** What each of them has the caster do, for the question. */
 const ASKS: Record<HelpKind, { title: string; text: string }> = {
   convoke: { title: 'choosing creatures to convoke with', text: 'Convoke: tap any of your creatures. Each pays for {1} or one mana of its color.' },
   improvise: { title: 'choosing artifacts to improvise with', text: 'Improvise: tap any of your artifacts. Each pays for {1}.' },
   delve: { title: 'choosing cards to delve', text: 'Delve: exile any number of cards from your graveyard. Each pays for {1}.' },
+  harmonize: { title: 'choosing a creature to harmonize with', text: 'Harmonize: you may tap one of your creatures. The spell costs {1} less for each point of its power.' },
 };
 
 /**
@@ -145,13 +150,23 @@ const ASKS: Record<HelpKind, { title: string; text: string }> = {
  * 702.51a), the untapped artifacts for improvise (CR 702.126a) and the cards of its caster's
  * graveyard for delve (CR 702.66a). An artifact or an exiled card pays for generic mana only, as
  * one that has no color to pay with. spell: the card itself, which cannot be exiled for itself.
+ * tag: the way it is cast; for its harmonize cost, the creature with the most power stands for as
+ * many payers of {1} (CR 702.180a).
  */
-export function helpers(state: GameState, lib: CardLibrary, seat: Seat, keywords: readonly string[], spell: ObjId | null): Convoker[] {
-  return HELP.flatMap((kind) => (keywords.includes(kind) ? helpersOf(state, lib, seat, kind, spell) : []));
+export function helpers(state: GameState, lib: CardLibrary, seat: Seat, keywords: readonly string[], spell: ObjId | null, tag?: string): Convoker[] {
+  return HELP.flatMap((kind) => {
+    if (!helps(kind, keywords, tag)) return [];
+    const all = helpersOf(state, lib, seat, kind, spell);
+    return kind === 'harmonize' ? byPower(Math.max(0, ...all.map((c) => powerOf(state, lib, c.id)))) : all;
+  });
 }
 
+const powerOf = (state: GameState, lib: CardLibrary, id: ObjId): number => Math.max(0, chars(state, lib, id).power ?? 0);
+/** A creature of this power, as so many payers of {1}. */
+const byPower = (power: number): Convoker[] => Array.from({ length: power }, (_x, i) => ({ id: 'power' + i, colors: [] }));
+
 function helpersOf(state: GameState, lib: CardLibrary, seat: Seat, kind: HelpKind, spell: ObjId | null): Convoker[] {
-  if (kind === 'convoke') return convokers(state, lib, seat);
+  if (kind === 'convoke' || kind === 'harmonize') return convokers(state, lib, seat);
   if (kind === 'delve') return zoneList(state, 'graveyard', seat).filter((id) => id !== spell).map((id) => ({ id, colors: [] }));
   return state.zones.battlefield.flatMap((id) => {
     const d = chars(state, lib, id);
@@ -174,7 +189,7 @@ export function convokeTask(state: GameState, lib: CardLibrary, spell: ObjId): T
   if (!obj?.stack || obj.stack.kind !== 'spell') return null;
   const asked = obj.stack.helpAsked ?? [];
   const words = chars(state, lib, spell).keywords;
-  const kind = HELP.find((k) => words.includes(k) && !asked.includes(k) && helpersOf(state, lib, obj.controller, k, spell).length > 0);
+  const kind = HELP.find((k) => helps(k, words, obj.stack?.way?.tag) && !asked.includes(k) && helpersOf(state, lib, obj.controller, k, spell).length > 0);
   if (!kind) return null;
   return { k: 'custom', module: 'casting', name: 'convoke', stage: 0, memo: { obj: spell, kind } };
 }
@@ -199,6 +214,15 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
     const answer = takeAnswers(state).answers[0];
     const chosen = answer?.k === 'chooseObjects' ? able.filter((c) => answer.objs.includes(c.id)) : [];
     done();
+    if (kind === 'harmonize') {
+      const one = chosen[0];
+      const permanent = one ? findObject(state, one.id) : undefined;
+      if (!permanent) return;
+      st.genericHelp = (st.genericHelp ?? 0) + mostPaid(mana, byPower(powerOf(state, lib, permanent.id))).length;
+      permanent.status.tapped = true;
+      emit(state, 'public', { k: 'tap', obj: permanent.id });
+      return;
+    }
     const paid = mostPaid(mana, chosen);
     if (kind === 'convoke') st.convoked = paid;
     else if (paid.length > 0) st.genericHelp = (st.genericHelp ?? 0) + paid.length;
@@ -212,6 +236,18 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
       permanent.status.tapped = true;
       emit(state, 'public', { k: 'tap', obj: c });
     }
+    return;
+  }
+  if (kind === 'harmonize') {
+    // Proposed: nobody if the cost can be paid as it is, else the creature of the least power with which it can.
+    const weakest = [...able].sort((a, b) => powerOf(state, lib, a.id) - powerOf(state, lib, b.id));
+    const enough = (c: Convoker): boolean => { const pay = byPower(powerOf(state, lib, c.id)); return convokeWays(mana, pay).some((w) => payable(w.mana)); };
+    const one = payable([...mana]) ? undefined : weakest.find(enough);
+    ask(state, makePrompt(state, {
+      seat: obj.controller, for: obj.id, title: ASKS[kind].title,
+      body: { k: 'chooseObjects', from: able.map((c) => c.id), min: 0, max: 1, text: ASKS[kind].text },
+      default: { k: 'chooseObjects', objs: one ? [one.id] : [] },
+    }), { ...t, stage: 1 });
     return;
   }
   // No more than can pay for something, so that whatever is chosen is used.

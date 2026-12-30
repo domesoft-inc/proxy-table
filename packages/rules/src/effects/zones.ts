@@ -78,6 +78,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   const seats = players(run, step.who, step.whoRef);
   const fitting = (seat: Seat) => {
     const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+    if (step.rest) return all.filter((d) => !memo.them.includes(d.id));
     const most = step.greatest ? Math.max(...all.map((d) => d.power ?? 0)) : null;
     return most === null ? all : all.filter((d) => (d.power ?? 0) === most);
   };
@@ -112,7 +113,8 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     all.push(...chosen.slice(0, n));
   }
   const without = step.elseDiscard === undefined ? [] : seats.filter((seat) => options(seat).length === 0);
-  memo.them = moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice');
+  const gone = moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice');
+  if (!step.rest) memo.them = gone;
   if (without.length === 0) return 'next';
   return without.map((seat) => {
     run.st.bindings['cant' + seat] = { player: seat };

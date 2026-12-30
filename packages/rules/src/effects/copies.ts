@@ -1,7 +1,7 @@
 // Copying spells (CR 707.10) and cascade (CR 702.85) as instructions. copies.ts makes the copy and
 // says what its new targets may be; casting.castDuringResolution casts the card cascade finds.
 import { makePrompt } from '../agenda.js';
-import { announceTargets, castDuringResolution, castNowProblem } from '../casting.js';
+import { announceTargets, castDuringResolution, castNowProblem, castParts, partPrompt } from '../casting.js';
 import { chars } from '../characteristics.js';
 import { MAX_COPIES, copyProblem, copySpellOnStack, newTargetsOffer, newTargetsPrompt } from '../copies.js';
 import type { Ref } from '../ir.js';
@@ -121,7 +121,8 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
 // --- cascade ---------------------------------------------------------------------------------
 
 /** found: the card being cast, for a cast that is taken back. */
-interface CascadeScr { exiled: ObjId[]; hit: ObjId | null; spell?: ObjId; found?: ObjId }
+/** limit: the spell cast must have lesser mana value than this. */
+interface CascadeScr { exiled: ObjId[]; hit: ObjId | null; spell?: ObjId; found?: ObjId; limit?: number }
 const isCascadeScr = (v: unknown): v is CascadeScr => typeof v === 'object' && v !== null && !Array.isArray(v) && Array.isArray((v as { exiled?: unknown }).exiled);
 
 /** How many {X} a mana cost has: on the stack each counts as the X announced (CR 107.3f, 202.3e). */
@@ -183,6 +184,11 @@ export function cascade(run: Run, step: StepOf<'cascade'> | StepOf<'discover'>, 
     bottom(scr.exiled);
     return 'next';
   }
+  /** Whether the card found can be cast at all: some part of it, for a card in two. */
+  const ways = (hit: ObjId, limit: number | undefined): boolean => {
+    const parts = castParts(state, lib, you, hit, { free: true, ...(limit !== undefined ? { below: limit } : {}) });
+    return parts ? parts.length > 0 : castNowProblem(state, lib, you, hit, { free: true }) === null;
+  };
   const question = (hit: ObjId): Out => askFor(run, makePrompt(state, {
     seat: you, for: run.obj.id, title: 'deciding whether to cast the card ' + finds + ' found',
     body: { k: 'yesNo', text: Finds + ': cast ' + chars(state, lib, hit).name + ' without paying its mana cost?', pick: true }, default: { k: 'yesNo', yes: false },
@@ -207,20 +213,24 @@ export function cascade(run: Run, step: StepOf<'cascade'> | StepOf<'discover'>, 
       exiled.push(moved.obj);
       if (!d.types.includes('land') && d.manaValue < limit) { hit = moved.obj; break; }
     }
-    const next: CascadeScr = { exiled, hit };
+    const next: CascadeScr = { exiled, hit, limit };
     memo.scr = next as unknown as Json;
     // A card that cannot be cast (no legal target, a rule that forbids it) is not offered.
-    if (hit !== null && castNowProblem(state, lib, you, hit, { free: true }) === null) return question(hit);
+    if (hit !== null && ways(hit, limit)) return question(hit);
     memo.them = [];
     notCast(hit);
     bottom(exiled);
     return 'next';
   }
   const hit = scr.hit !== null && findObject(state, scr.hit)?.zone === 'exile' ? scr.hit : null;
-  if (hit !== null && !answers && castNowProblem(state, lib, you, hit, { free: true }) === null) return question(hit);
+  if (hit !== null && !answers && ways(hit, scr.limit)) return question(hit);
   const a = answers?.[0];
-  if (hit === null || !(a?.k === 'yesNo' && a.yes)) { memo.them = []; notCast(hit); bottom(scr.exiled); return 'next'; }
-  const began = castDuringResolution(state, lib, you, hit, { free: true, via: run.self },
+  // Of a card in two parts one is cast, and which is asked when there is a choice (CR 709.3, 716.3).
+  const parts = hit === null ? null : castParts(state, lib, you, hit, { free: true, ...(scr.limit !== undefined ? { below: scr.limit } : {}) });
+  if (hit !== null && a?.k === 'yesNo' && a.yes && parts && parts.length > 1) return askFor(run, partPrompt(state, lib, you, hit, run.obj.id, parts, ' without paying its mana cost'));
+  const part = parts?.[a?.k === 'modes' ? a.modes[0] ?? 0 : 0];
+  if (hit === null || !((a?.k === 'yesNo' && a.yes) || a?.k === 'modes')) { memo.them = []; notCast(hit); bottom(scr.exiled); return 'next'; }
+  const began = castDuringResolution(state, lib, you, hit, { free: true, via: run.self, ...(part ? { face: part } : {}) },
     (spell) => ({ ...run.t, memo: asJson({ ...memo, sub: 1, scr: { exiled: scr.exiled, hit: null, spell } as unknown as Json, asked: null }) }),
     { ...run.t, memo: asJson({ ...memo, sub: 2, scr: { exiled: scr.exiled, hit: null, found: hit } as unknown as Json, asked: null }) });
   if (!began.ok) { memo.them = []; notCast(hit); bottom(scr.exiled); return 'next'; }

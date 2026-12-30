@@ -15,7 +15,7 @@ import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAns
 import { chars, controlledBy, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
 import { tax as commanderTax } from './commander.js';
-import type { ActionHint, CastingModule, Refusal } from './contracts.js';
+import type { ActionHint, CastingModule, Outcome, Refusal } from './contracts.js';
 import * as costs from './costs.js';
 import { reducedActivation } from './costs.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
@@ -24,16 +24,18 @@ import { randomModes } from './random.js';
 import type { Modal, ModeLists } from './modes.js';
 import { chosenSteps, modalsOf, modeLists, modesFor, nextList, onlyModes, settleModes } from './modes.js';
 import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
-import { minConfidence } from './ir.js';
+import { minConfidence, namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
-import { faceOf, getDef, halfCosts, isModalDfc, manaValueOf } from './library.js';
+import { choosesFace, faceOf, getDef, halfCosts, manaValueOf } from './library.js';
+import type { TwoPart } from './halves.js';
+import { copiableValuesOf } from './copyValues.js';
 import { manaSources, xManaSources } from './mana.js';
 import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
 import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
-import type { CardType, CastStage, Derived, GameObject, GameState, ObjId, Seat, StackData, Target, Task } from './state.js';
+import type { CardType, CastStage, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
   permanentsOf, playerOf, sameTarget, task,
@@ -41,6 +43,7 @@ import {
 import { costText, effectText } from './text/explain.js';
 import { collect, condition, itOf, quantity as amountOf } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
+import type { Prompt } from './prompts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { convokeTask, convokeWays, helped, helpers, runConvoke } from './convoke.js';
@@ -99,7 +102,8 @@ function faceInfo(state: GameState, lib: CardLibrary, obj: GameObject, face: 'fr
   const def = getDef(lib, card.def);
   if (face === 'back' && def.faces.length < 2) return null;
   const printed = faceOf(def, face);
-  const d = face === obj.face ? chars(state, lib, obj.id) : null;
+  // A split card is, where it is, both halves (CR 709.4); only the one chosen is looked at to cast it (CR 709.3a).
+  const d = face === obj.face && !def.whole ? chars(state, lib, obj.id) : null;
   const abilities = d ? d.abilities.map((a) => a.ir) : printed.abilities;
   const types = d ? d.types : printed.types;
   // How a spell resolves: a permanent spell just enters (CR 608.3); an instant or sorcery is as
@@ -134,10 +138,18 @@ function faceProblem(state: GameState, lib: CardLibrary, obj: GameObject, face: 
   if (!card) return null;
   const def = getDef(lib, card.def);
   if (def.isToken) return def.name + ' is a token, not a card: it can be neither cast nor played.';
-  if (face === 'back' && def.faces.length > 1 && !isModalDfc(def)) {
+  if (def.two === 'prepare' && face === 'back') return 'The spell of ' + def.name + ' is cast only while a permanent with it is prepared.';   // CR 723.3
+  if (face === 'back' && def.faces.length > 1 && !choosesFace(def)) {
     return def.name + ' is cast and played front face up only: its other face comes up when it transforms.';
   }
   return null;
+}
+
+/** Whether the card is cast as one of its two parts (halves.ts); with kind, whether it is that kind of card. */
+function castAsPart(state: GameState, lib: CardLibrary, card: GameObject, kind?: TwoPart): boolean {
+  const own = cardOf(state, card);
+  const two = own ? getDef(lib, own.def).two : undefined;
+  return two !== undefined && (kind === undefined || two === kind);
 }
 
 /** What to say of a card whose type line gave the engine no card type (CR 205.2a): sloppy data, so it is not offered. */
@@ -148,6 +160,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const busy = priorityProblem(state, seat);
   if (busy !== null) return busy;
   const obj = findObject(state, id);
+  if (obj && face === 'back' && obj.zone === 'battlefield' && preparedSpell(state, lib, obj)) return preparedProblem(state, lib, seat, obj);
   if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj)) return 'That is not a card you can cast.';
   // From hand, a commander from the command zone (CR 903.8), or from wherever something lets this
   // player cast it (castWays.ts): flashback and escape from the graveyard (CR 702.34a, 702.138a),
@@ -179,12 +192,94 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   return sorcerySpeedProblem(state, seat, 'cast ' + info.name);
 }
 
+// ---- prepare spells (CR 723) ----
+
+/** The prepare spell of a permanent that is prepared (CR 723.3a), or null. */
+function preparedSpell(state: GameState, lib: CardLibrary, obj: GameObject): InsetSpell | null {
+  return (obj.designations ?? []).includes('prepared') ? copiableValuesOf(state, lib, obj)?.inset ?? null : null;
+}
+
+/**
+ * The copy of a permanent's prepare spell that its controller may cast (CR 723.3c), looked at as it
+ * lies in exile: a state with that object in it, the object and what casting needs to know of it.
+ * The game keeps no such object: while the permanent is prepared the copy is there to be cast, and
+ * it is made as its caster begins to cast it (startPrepared).
+ */
+function preparedCopy(state: GameState, lib: CardLibrary, seat: Seat, from: GameObject, spell: InsetSpell): { state: GameState; copy: GameObject; info: FaceInfo } {
+  const copy: GameObject = {
+    ...from, id: 'prepared:' + from.id, kind: 'spellCopy', card: null, tokenDef: null, zone: 'exile', face: 'front', owner: seat, controller: seat, copyOf: spell.values,
+    status: { ...from.status, tapped: false, faceDown: false }, counters: {}, damage: 0, attachedTo: null, stack: null, revealedTo: 'all', designations: [], usedAbilities: [],
+  };
+  const there: GameState = { ...state, objects: { ...state.objects, [copy.id]: copy } };
+  const d = chars(there, lib, copy.id);
+  const abilities = d.abilities.map((a) => a.ir);
+  const confidence = abilities.reduce<Confidence>((c, a) => (a.kind === 'spell' || a.kind === 'unread' ? minConfidence(c, a.conf) : c), 'understood');
+  return { state: there, copy, info: { name: d.name, types: d.types, keywords: d.keywords, manaCost: d.manaCost, noManaCost: spell.noManaCost, text: spell.text.trim(), confidence } };
+}
+
+/** Why the seat cannot begin casting the prepare spell of this permanent now, or null (CR 723.3c, 601.3). */
+function preparedProblem(state: GameState, lib: CardLibrary, seat: Seat, from: GameObject): string | null {
+  const spell = preparedSpell(state, lib, from);
+  if (!spell || controllerOf(state, lib, from) !== seat) return 'That is not a spell you can cast.';
+  const { state: there, copy, info } = preparedCopy(state, lib, seat, from, spell);
+  const d = chars(there, lib, copy.id);
+  if (castWays(there, lib, seat, copy, d, d.abilities.map((a) => a.ir), info.manaCost, info.noManaCost).length === 0) return info.name + ' has no mana cost, so it cannot be cast by paying for it.';
+  const banned = castForbidden(state, lib, seat, d, 'exile') ?? castOnlyProblem(there, lib, seat, copy, info.name, d.abilities.map((a) => a.ir));
+  if (banned !== null) return banned;
+  if (info.types.includes('instant') || info.keywords.includes('flash') || flashPermitted(state, lib, seat, d)) return null;
+  return sorcerySpeedProblem(state, seat, 'cast ' + info.name);
+}
+
+/** Begins casting the copy (CR 723.3c): a spell from exile that is no card, paid for like any other. The permanent is prepared no longer. */
+function startPrepared(state: GameState, lib: CardLibrary, seat: Seat, from: GameObject): Outcome {
+  const spell = preparedSpell(state, lib, from) as InsetSpell;
+  const { state: there, copy, info } = preparedCopy(state, lib, seat, from, spell);
+  const d = chars(there, lib, copy.id);
+  const ways = castWays(there, lib, seat, copy, d, d.abilities.map((a) => a.ir), info.manaCost, info.noManaCost);
+  const checkpoint = clone(state);
+  from.designations = (from.designations ?? []).filter((x) => x !== 'prepared');
+  const stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: 'exile' });
+  stack.castCopy = true;
+  stack.copy = { def: cardOf(state, from)?.def ?? from.tokenDef?.def ?? null };
+  const only = ways.length === 1 ? ways[0]?.way : null;
+  if (only) stack.way = clone(only);
+  const made = zones.createSpellCopy(state, { values: spell.values, face: 'front', controller: seat, stack });
+  state.casting = { obj: made, seat, checkpoint };
+  queueCast(state, lib, made, ways);
+  return { ok: true };
+}
+
+/** The prepare spells the seat could cast now: offered on the permanents that are prepared. */
+function preparedHints(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
+  const out: ActionHint[] = [];
+  for (const from of objectsIn(state, 'battlefield')) {
+    const spell = preparedSpell(state, lib, from);
+    if (!spell || preparedProblem(state, lib, seat, from) !== null) continue;
+    const { state: there, copy, info } = preparedCopy(state, lib, seat, from, spell);
+    const asSpell: GameObject = { ...copy, stack: { ...makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: 'exile' }), castCopy: true } };
+    if (!couldPayToCast(there, lib, seat, copy, 'front', info, chars(there, lib, copy.id), 0) || !targetsThere(there, lib, seat, asSpell)) continue;
+    out.push({ action: { t: 'cast', obj: from.id, face: 'back' }, obj: from.id, label: 'Cast ' + info.name });
+  }
+  return out;
+}
+
 /** The values and abilities of the face a card would be cast as: as it is when that face is up, else as printed. */
 function faceChars(state: GameState, lib: CardLibrary, obj: GameObject, face: 'front' | 'back', info: FaceInfo): { d: Derived; abilities: AbilityIR[] } {
   const base = chars(state, lib, obj.id);
-  if (face === obj.face) return { d: base, abilities: base.abilities.map((a) => a.ir) };
   const own = cardOf(state, obj);
-  return { d: { ...base, name: info.name, types: info.types, keywords: info.keywords, manaCost: info.manaCost }, abilities: own ? faceOf(getDef(lib, own.def), face).abilities : [] };
+  const def = own ? getDef(lib, own.def) : null;
+  if (face === obj.face && !def?.whole) return { d: base, abilities: base.abilities.map((a) => a.ir) };
+  if (!def) return { d: { ...base, name: info.name, types: info.types, keywords: info.keywords, manaCost: info.manaCost }, abilities: [] };
+  // Only the face or half to cast is looked at (CR 709.3a, 712.11b, 716.3a): what a permission or a rule asks of the spell is asked of it.
+  const f = faceOf(def, face);
+  return { d: { ...base, face, name: info.name, types: info.types, subtypes: f.subtypes, supertypes: f.supertypes, colors: f.colors, manaValue: f.manaValue, keywords: info.keywords, manaCost: info.manaCost }, abilities: f.abilities };
+}
+
+/** The state with the card as the face or half it would be cast as: what looks at it by its id then sees that spell. */
+function turnedTo(state: GameState, lib: CardLibrary, card: GameObject, face: 'front' | 'back'): GameState {
+  const own = cardOf(state, card);
+  const half = own && getDef(lib, own.def).whole ? { half: true as const } : {};
+  return face === card.face && !('half' in half) ? state : { ...state, objects: { ...state.objects, [card.id]: { ...card, face, ...half } } };
 }
 
 /** The ways seat could cast the card now (castWays.ts), for a card castProblem has let through. */
@@ -312,21 +407,23 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
 export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face) => {
   const problem = castProblem(state, lib, seat, id, face);
   if (problem !== null) return no(problem);
-  const card = getObject(state, id);
+  const prepared = getObject(state, id);
+  if (prepared.zone === 'battlefield') return startPrepared(state, lib, seat, prepared);
+  const card = prepared;
+  const info = faceInfo(state, lib, card, face) as FaceInfo;
   // CR 601.2b, 601.2h: an additional cost nobody could pay is refused at once, not after the rewind.
-  for (const a of chars(state, lib, id).abilities) {
-    if (a.ir.kind !== 'static') continue;
-    for (const m of a.ir.mods) {
+  for (const a of faceChars(state, lib, card, face, info).abilities) {
+    if (a.kind !== 'static') continue;
+    for (const m of a.mods) {
       // (An optional one is asked about, and may be declined: castWays.ts.)
       if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
       for (const part of m.rule.cost.parts) {
-        if (!('what' in part) || part.what.t === 'self') continue;
+        if (!namesObjects(part) || part.what.t === 'self' || part.all) continue;
         const n = typeof part.n === 'number' ? part.n : 1;
         if (costs.candidatesFor(state, lib, seat, part, id).length < n) return no('You cannot pay the additional cost of that spell.');
       }
     }
   }
-  const info = faceInfo(state, lib, card, face) as FaceInfo;
   const from = card.zone;
   // CR 601.2b: the ways it may be cast, worked out while the card is still where it is cast from.
   const ways = waysOf(state, lib, seat, card, face, info);
@@ -338,6 +435,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   if (moved.k !== 'moved' || moved.obj === null) throw new Error('startCast: ' + id + ' did not move to the stack');
   const spell = getObject(state, moved.obj);
   spell.face = face;
+  if (castAsPart(state, lib, spell, 'split')) spell.half = true;
   spell.controller = seat;
   spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
   // One way only: that is how it is cast. Several: the caster says which first (CR 601.2b, 118.9a).
@@ -383,8 +481,32 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
   if (!opts.free && info.noManaCost) return info.name + ' has no mana cost, so it cannot be cast by paying for it.';
   // CR 601.2c: what it would need to target must be there.
   const asSpell: GameObject = { ...obj, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: obj.zone }) };
-  if (face === obj.face && !targetsThere(state, lib, seat, asSpell)) return 'There is no legal target for ' + info.name + '.';
+  if ((face === obj.face || castAsPart(state, lib, obj)) && !targetsThere(turnedTo(state, lib, obj, face), lib, seat, asSpell)) return 'There is no legal target for ' + info.name + '.';
   return null;
+}
+
+/**
+ * The parts a split, adventurer or omen card can be cast as now, by an effect that lets it be cast
+ * (CR 709.3, 716.3, 721.3), or null for any other card. below: the spell's mana value must be less
+ * than this ("if the resulting spell's mana value is less", CR 702.85a). Without it, an inset spell
+ * that costs more than its card is not among them: what the effect asked of the card's cost may not hold for it.
+ */
+export function castParts(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; below?: number } = {}): ('front' | 'back')[] | null {
+  const obj = findObject(state, id);
+  const card = obj ? cardOf(state, obj) : undefined;
+  const def = card ? getDef(lib, card.def) : undefined;
+  if (def?.two === undefined || def.two === 'prepare') return null;
+  const most = opts.below ?? (def.whole ?? faceOf(def, 'front')).manaValue + 1;
+  return (['front', 'back'] as const).filter((face) => faceOf(def, face).manaValue < most && castNowProblem(state, lib, seat, id, { free: opts.free === true, face }) === null);
+}
+
+/** The question which of those parts is cast. how: "without paying its mana cost" and the like, after the name. */
+export function partPrompt(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, source: ObjId, parts: readonly ('front' | 'back')[], how: string): Prompt {
+  const card = cardOf(state, getObject(state, id));
+  return makePrompt(state, {
+    seat, for: source, title: 'choosing which part of a card to cast', private: true,
+    body: { k: 'modes', min: 1, max: 1, texts: parts.map((f) => 'Cast ' + (card ? faceOf(getDef(lib, card.def), f).name : 'it') + how) }, default: { k: 'modes', modes: [0] },
+  });
 }
 
 /**
@@ -428,6 +550,7 @@ export function castDuringResolution(
   if (moved.k !== 'moved' || moved.obj === null) throw new Error('castDuringResolution: ' + id + ' did not move to the stack');
   const spell = getObject(state, moved.obj);
   spell.face = face;
+  if (castAsPart(state, lib, spell, 'split')) spell.half = true;
   spell.controller = seat;
   spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
   const via = opts.via ?? undefined;
@@ -538,7 +661,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const min = Math.min(modal.min, modal.modes.length);
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
-            body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i)) },
+            body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i) + (modal.max > 1 ? escalateNote(state, lib, obj) : '')) },
             // A mode whose only targets would cost more than can be paid is not the one suggested (dearTargets).
             default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal, st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : []) },
           });
@@ -691,6 +814,12 @@ function modeCostNote(state: GameState, lib: CardLibrary, obj: GameObject, modal
   return modeCostsWaived(state, lib, obj, modal) ? '' : ' (with its additional cost)';
 }
 
+/** " (each mode beyond the first: {G})" on a spell with escalate (CR 702.120a). */
+function escalateNote(state: GameState, lib: CardLibrary, obj: GameObject): string {
+  const extra = obj.stack?.kind === 'spell' ? escalations(state, lib, obj) : [];
+  return extra.length === 0 ? '' : ' (each mode beyond the first: ' + extra.map((c) => costText(c)).join(' and ') + ')';
+}
+
 function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, modal: Extract<StepIR, { op: 'modal' }>): boolean {
   // A fused card's halves are not additional costs: a free cast waives them (CR 709.4d).
   if (modal.halves && obj.stack?.way?.cost === 'free') return true;
@@ -732,7 +861,23 @@ function withModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, step
 /** The additional costs of the modes chosen, of every list of modes, that have to be paid now. */
 function extraModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, st: StackData, steps: readonly StepIR[]): CostIR[] {
   const lists = modeLists(steps, st);
-  return modalsOf(steps).flatMap((modal, k) => (modal.costs === undefined || modeCostsWaived(state, lib, obj, modal) ? [] : (lists[k] ?? []).flatMap((i) => modal.costs?.[i] ?? [])));
+  return modalsOf(steps).flatMap((modal, k) => {
+    const chosen = lists[k] ?? [];
+    const own = modal.costs === undefined || modeCostsWaived(state, lib, obj, modal) ? [] : chosen.flatMap((i) => modal.costs?.[i] ?? []);
+    const again = chosen.length > 1 && st.kind === 'spell' ? escalations(state, lib, obj).map((c) => timesCost(c, chosen.length - 1)) : [];
+    return [...own, ...again];
+  });
+}
+
+/** CR 702.120a: what each mode chosen beyond the first costs, for each escalate the spell has. */
+function escalations(state: GameState, lib: CardLibrary, obj: GameObject): CostIR[] {
+  return chars(state, lib, obj.id).abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'escalate' && a.ir.cost ? [a.ir.cost] : []));
+}
+
+/** A cost to be paid n times, as one cost: two creatures to tap are two different ones. */
+function timesCost(cost: CostIR, n: number): CostIR {
+  const mana = Array.from({ length: n }, () => clone(cost.mana ?? [])).flat();
+  return { ...clone(cost), ...(cost.mana ? { mana } : {}), parts: cost.parts.flatMap((p) => ('n' in p && typeof p.n === 'number' ? [{ ...clone(p), n: p.n * n }] : Array.from({ length: n }, () => clone(p)))) };
 }
 
 /** The permanents a rule in force makes a spell cost more for targeting ("Spells your opponents cast that target ~ cost an additional 3 life to cast", CR 601.2f). */
@@ -827,7 +972,7 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
     st.x = x;
     const cost = wholeCost(state, lib, obj, steps);
     // CR 702.51a: untapped creatures may pay part of it, X included.
-    const help = helpers(state, lib, seat, chars(state, lib, obj.id).keywords, obj.id);
+    const help = helpers(state, lib, seat, chars(state, lib, obj.id).keywords, obj.id, st.way?.tag);
     const manas = cost.mana && help.length > 0 ? convokeWays(cost.mana, help).map((w) => w.mana) : [cost.mana];
     return manas.some((mana) => costs.couldPayFor(state, lib, seat, mana ? { ...cost, mana } : cost, obj.id, x));
   };
@@ -1238,7 +1383,7 @@ function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
       mana.push(...clone(m.rule.cost.mana ?? []));
       for (const part of m.rule.cost.parts) {
         if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || typeof part.n !== 'number') continue;
-        if (part.k !== 'life' && part.what.t === 'self') continue;
+        if (namesObjects(part) && part.what.t === 'self') continue;
         parts.push(clone(part));
       }
     }
@@ -1289,7 +1434,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // Life and the like that a rule in force adds to every such spell count too.
     const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
-    const help = helpers(at, lib, seat, asCast.keywords, card.id);
+    const help = helpers(at, lib, seat, asCast.keywords, card.id, way?.tag);
     return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
   });
 }
@@ -1375,7 +1520,8 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
     for (const card of cards) {
       const def = cardOf(state, card);
       // CR 712.8b, 712.9: only a modal double-faced card offers its back face.
-      const faces: ('front' | 'back')[] = def && isModalDfc(getDef(lib, def.def)) ? ['front', 'back'] : ['front'];
+      // CR 709.3, 716.3, 721.3: so do a split card its other half, and an adventurer or omen card its inset spell.
+      const faces: ('front' | 'back')[] = def && choosesFace(getDef(lib, def.def)) ? ['front', 'back'] : ['front'];
       for (const face of faces) {
         if (playLandProblem(state, lib, seat, card.id, face) === null) {
           hints.push({ action: { t: 'playLand', obj: card.id, face }, obj: card.id, label: 'Play' });
@@ -1387,16 +1533,20 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
           // CR 601.2f: with the cost changes in force (those that count targets are settled when it is cast).
           // The other face of a modal double-faced card is looked at as the card turned over: that
           // is the spell the changes would apply to (CR 712.8b, 712.11b).
-          const asCast = face === card.face ? chars(state, lib, card.id) : chars({ ...state, objects: { ...state.objects, [card.id]: { ...card, face } } }, lib, card.id);
+          const turned = turnedTo(state, lib, card, face);
+          const part = castAsPart(state, lib, card);
+          const asCast = chars(turned, lib, card.id);
           const payable = couldPayToCast(state, lib, seat, card, face, info, asCast, tax);
           const asSpell: GameObject = { ...card, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
           // What it would cost more to target than its caster could pay is not counted among its targets.
-          if (payable && (face === 'back' || targetsThere(state, lib, seat, asSpell, dearBefore(state, lib, seat, card, face, info, asCast, tax, asSpell)))) {
-            hints.push({ action: { t: 'cast', obj: card.id, face }, obj: card.id, label: 'Cast' });
+          if (payable && ((face === 'back' && !part) || targetsThere(turned, lib, seat, asSpell, dearBefore(turned, lib, seat, card, face, info, asCast, tax, asSpell)))) {
+            // The parts of a card are told apart by their names.
+            hints.push({ action: { t: 'cast', obj: card.id, face }, obj: card.id, label: part ? 'Cast ' + info.name : 'Cast' });
           }
         }
       }
     }
+    hints.push(...preparedHints(state, lib, seat));
     // Abilities of permanents, and of cards in hand that work from there (cycling, CR 702.29a).
     // Also of cards in the seat's graveyard that work from there (CR 113.6), and of other players'
     // permanents that say any player, or any opponent, may activate them (CR 602.2): activateProblem tells.

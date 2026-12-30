@@ -1,0 +1,45 @@
+// What a condition says of another player, or of one of several ("more creatures than you", "that
+// player has more cards in hand than you"): shared by condition.ts and quantity.ts, and in a file of
+// its own so that neither has to be loaded before the other.
+import type { Comparison, ConditionIR, ObjectFilter } from '../../ir.js';
+import type { P } from './kit.js';
+import { alt, lit, map, number, opt, seq, word } from './kit.js';
+import { filterPhrase, sortFilter } from './filter.js';
+
+export const withoutZone = (f: ObjectFilter): ObjectFilter => { const { zone: _z, ...rest } = f; return sortFilter(rest); };
+
+export type Others = Extract<ConditionIR, { c: 'forPlayer' }>['who'];
+/** The player or players a condition compares with or looks at. */
+export const others: P<Others> = alt<P<Others>[]>(
+  map(alt(lit('each opponent'), lit('each other player')), () => 'eachOpponent' as const),
+  map(alt(lit('an opponent'), lit('any opponent')), () => 'anOpponent' as const),
+  map(seq(opt(word('the')), lit('defending player')), () => 'defendingPlayer' as const),
+  map(lit('each player'), () => 'eachPlayer' as const),
+  map(alt(lit('a player'), lit('any player')), () => 'aPlayer' as const),
+  map(lit('that player'), () => 'thatPlayer' as const),
+);
+export const moreFewer: P<'>' | '<'> = alt(map(word('more'), () => '>' as const), map(word('fewer', 'less'), () => '<' as const));
+const orBeyond: P<Comparison> = alt<P<Comparison>[]>(map(lit('or more'), () => '>=' as const), map(alt(lit('or fewer'), lit('or less')), () => '<=' as const));
+/** The permanents both sides are counted by: no controller of their own, on the battlefield. */
+export const counted: P<ObjectFilter> = map(filterPhrase, (f) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : withoutZone(f.f)));
+export const versus = (who: Others, f: ObjectFilter, cmp: '>' | '<'): ConditionIR => ({
+  c: 'forPlayer', who,
+  cond: { c: 'compare', a: { count: sortFilter({ ...f, controller: 'you' }) }, cmp, b: { count: sortFilter({ ...f, controller: 'thatPlayer' }) } },
+});
+
+/**
+ * What is said of one player of several, as a condition about 'thatPlayer': "(an opponent who) controls
+ * more creatures than you", "has more cards in hand than you", "lost 4 or more life this turn".
+ */
+export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([, cmp, f]) => (versus('thatPlayer', f, cmp === '>' ? '<' : '>') as Extract<ConditionIR, { c: 'forPlayer' }>).cond),
+  map(seq(word('controls', 'control'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null : { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) })),
+  map(seq(word('has', 'have'), moreFewer, lit('cards in hand than you'), opt(word('do'))), ([, cmp]) =>
+    ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { cards: 'hand' as const, of: 'thatPlayer' as const } })),
+  map(seq(word('has', 'have'), moreFewer, lit('life than you'), opt(word('do'))), ([, cmp]) =>
+    ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { lifeOf: 'thatPlayer' as const } })),
+  map(seq(word('has', 'have'), number, orBeyond, lit('cards in hand')), ([, n, cmp]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp, b: n })),
+  map(lit('(has|have) no cards in hand'), () => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '<=' as const, b: 0 })),
+  map(seq(word('has', 'have'), number, orBeyond, word('life')), ([, n, cmp]) => ({ c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp, b: n })),
+  map(seq(word('lost'), opt(seq(number, lit('or more'))), lit('life this turn')), ([, n]) => ({ c: 'happened' as const, what: 'lifeLost' as const, who: 'thatPlayer' as const, ...(n ? { n: ['>=', n[0]] as [Comparison, number] } : {}) })),
+);

@@ -60,6 +60,7 @@ import { COMPILED_TEMPLATES } from './templates/table.js';
 import { betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
+import { halvesOf } from '../halves.js';
 
 /**
  * Bumped whenever the same text may compile differently. fixtures.node.test.ts pins this number
@@ -126,6 +127,8 @@ export interface CompileOptions {
   subtypes?: readonly string[];
   /** Names of the cards of the same pool (learnNames); a book from learnKeywords brings its own. */
   names?: readonly string[];
+  /** The name the override file knows the card by, when card is one part of it (halves.ts). */
+  as?: string;
 }
 
 /** What one face is read with. */
@@ -150,6 +153,13 @@ const strip = (s: string): string => s.replace(/[.;]\s*$/, '').trim();
 // ---------------------------------------------------------------------------------------------
 // Keywords, known and invented
 // ---------------------------------------------------------------------------------------------
+
+/** CR 702.176a: the static part of impending, beside the keyword itself: the layers look at a card's own abilities only (keywordAbilities.ts has the rest). */
+const notYetACreature = (span: AbilityIR['span']): AbilityIR => ({
+  kind: 'static', conf: 'understood', span,
+  cond: { c: 'all', conds: [{ c: 'is', what: { t: 'self' }, filter: { designation: 'impended' } }, { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'time' }, cmp: '>=', b: 1 }] },
+  mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }],
+});
 
 /** A keyword the engine knows, read whole ("Ward {2}"), or null. */
 function readKnownKeyword(text: string, ctx: ParseCtx): KeywordRead | null {
@@ -457,9 +467,11 @@ function numberEffect(effect: EffectIR): EffectIR {
  * nothing about the effect that hands them out.
  */
 function ownWords(s: StepIR): string {
-  if (s.op === 'grant') return JSON.stringify({ ...s, abilities: [] });
-  if (s.op === 'token') return JSON.stringify({ ...s, spec: { ...s.spec, abilities: [] } });
-  return JSON.stringify(s);
+  // "for each opponent who controls ...": the player looked at in there is each of them in turn, named by the count itself.
+  const text = (x: unknown): string => JSON.stringify(x, (k, v: unknown) => (k === 'playersWho' ? undefined : v));
+  if (s.op === 'grant') return text({ ...s, abilities: [] });
+  if (s.op === 'token') return text({ ...s, spec: { ...s.spec, abilities: [] } });
+  return text(s);
 }
 
 /** True when an effect names a target anywhere (a mana ability has none, CR 605.1a). */
@@ -477,16 +489,19 @@ const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step',
  */
 function settleThatPlayer(body: AbilityBody): AbilityBody {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
-  if (!JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
+  const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && JSON.stringify(body.ifCond).includes('"who":"thatPlayer"');
+  if (!asksThem && !JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
+  // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
+  const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {
     const w = body.when;
     if ([w, ...(w.or ?? [])].every((e) => NAMES_A_PLAYER.includes(e.ev) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined)
       // "... becomes the target of a spell or ability an opponent controls, ... that player ...": who controls what targets it (CR 115.1).
       || (e.ev === 'becomesTarget' && e.whose !== undefined) || namesPlayer(e))) return body;
+    // "if that player controls more creatures than you" of an event that is about no player: nobody is meant.
+    if (asksThem && body.ifCond && !theirs) return { ...body, ifCond: { c: 'manual', text: conditionText(body.ifCond) } };
   }
-  // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
-  const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
   const st: { named: boolean; prev?: StepIR } = { named: false };
   const eff = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : { steps: fix(e.steps) });
   const fix = (steps: readonly StepIR[]): StepIR[] => steps.map((s): StepIR => {
@@ -495,6 +510,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'may': out = { ...s, body: eff(s.body) as EffectIR, ...(s.ifYouDo ? { ifYouDo: eff(s.ifYouDo) as EffectIR } : {}), ...(s.whenYouDo ? { whenYouDo: eff(s.whenYouDo) as EffectIR } : {}), ...(s.ifYouDont ? { ifYouDont: eff(s.ifYouDont) as EffectIR } : {}) }; break;
       case 'flip': out = { ...s, ...(s.win ? { win: eff(s.win) as EffectIR } : {}), ...(s.lose ? { lose: eff(s.lose) as EffectIR } : {}) }; break;
       case 'if': case 'pay':
+        if (s.op === 'if' && s.cond.c === 'forPlayer' && s.cond.who === 'thatPlayer' && !st.named && !(theirs && st.prev === undefined)) { out = { op: 'manual', text: cap(effectText({ steps: [s] })) }; break; }
         if (s.op === 'pay' && s.who === 'thatPlayer' && !st.named) { out = { op: 'manual', text: cap(effectText({ steps: [s] })) }; break; }
         if (s.op === 'pay' && s.each) {
           // "For each opponent who doesn't, ... that player": the player whose answer it is (effects/counterspells.ts).
@@ -512,8 +528,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         const own = ownWords(s);
         // "Choose an opponent. That player ...": the player chosen as the effect resolves.
         if (s.op === 'choosePlayer') st.named = true;
-        // (Inside "for each opponent who ..." "that player" is each of those opponents in turn.)
-        if (!st.named && own.includes('"thatPlayer"') && JSON.stringify(JSON.parse(own), (k, v: unknown) => (k === 'opponentsWho' ? undefined : v)).includes('"thatPlayer"')) {
+        if (!st.named && own.includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
           // "Tap target creature an opponent controls. Creatures that player controls ...": the controller of that creature.
@@ -747,7 +762,7 @@ function bindMeld<T>(x: T, names: readonly string[] | null): T | null {
  * (CR 712.4a), and the words of power of the spell whose cast triggered it. Anywhere else the words stay by hand.
  */
 function settleOwnWords(body: AbilityBody): AbilityBody {
-  if (body.kind === 'static' && body.cond && JSON.stringify(body.cond).includes('"c":"ownAll"')) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
+  if (body.kind === 'static' && body.cond && /"c":"ownAll"|"who":"thatPlayer"/.test(JSON.stringify(body.cond).replace(/"playersWho":.*/, ''))) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const owned = body.kind === 'triggered' && body.ifCond?.c === 'ownAll' ? body.ifCond.names : null;
   const cast = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or;
@@ -1232,7 +1247,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   if (/^~ can be your commander\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'canBeCommander', conf: 'understood', span }];
   // One keyword with its parameter, read whole first: "Partner with Name, Title" has a comma.
   const single = readKnownKeyword(piece.text, c);
-  if (single) return [{ kind: 'keyword', ...single, conf: 'understood', span }];
+  if (single) return [{ kind: 'keyword', ...single, conf: 'understood', span }, ...(single.kw === 'impending' ? [notYetACreature(span)] : [])];
   // Suspend written without its number, and one ability about time counters read whole (grammar/suspend.ts).
   const suspend = readSuspend(piece.text, piece.reminders, c);
   if (suspend) return ['keyword' in suspend ? { kind: 'keyword', ...suspend.keyword, conf: 'understood', span } : finish(suspend.triggered, span)];
@@ -1244,7 +1259,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     const out: AbilityIR[] = [];
     for (const item of items) {
       const known = readKnownKeyword(item, c);
-      if (known) { out.push({ kind: 'keyword', ...known, conf: 'understood', span }); continue; }
+      if (known) { out.push({ kind: 'keyword', ...known, conf: 'understood', span }, ...(known.kw === 'impending' ? [notYetACreature(span)] : [])); continue; }
       const other = otherKeyword(item);
       if (other && !inBook(item)) { out.push(unread(strip(item), span, 'the keyword ' + other + ' is not in the engine yet')); continue; }
       const fuzzy = fuzzyKeyword(item);
@@ -1284,7 +1299,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // A Saga's chapter: "I, II — effect" (CR 714.2). The numerals arrive as the line's label.
   const chapters = chapterNumbers(piece.label);
   if (chapters && piece.modes.length === 0) {
-    const steps = effectBody(piece.text, lex(piece.text), c).steps;
+    // "I — Stampede! — Other creatures ...": the chapter's own name, which means nothing (CR 207.2c).
+    const said = piece.text.replace(/^[A-Z][A-Za-z'!?,. -]{0,40} — (?=[A-Z~])/, '');
+    const steps = effectBody(said, lex(said), c).steps;
     if (steps.length === 0) return [unread(piece.text, span)];
     return [finish({ kind: 'triggered', when: { ev: 'chapter', chapters }, optional: false, effect: { steps } }, span)];
   }
@@ -1494,7 +1511,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     names: opts.names ?? poolNames(opts.keywords),
     book, typos: typosFrom(file), notes: [], depth: 0, links: linkWords(card.text),
   };
-  const over: CardOverride | undefined = cardOverride(file, card.name);
+  const over: CardOverride | undefined = cardOverride(file, opts.as ?? card.name);
   const lines = normalizeText(card.text, { name: card.name, subtypes: tl.subtypes, typos: f.typos });
   const ignored = new Set(over?.ignore ?? []);
   // A line that asks for a choice of modes is never left out: without it every mode under it would
@@ -1645,7 +1662,9 @@ function lowerKeys(r: Record<string, string>): KeywordBook {
  * to read both). Pure: the same card, overrides and options give the same result.
  */
 export function compileCard(card: Card, overrides?: OverrideFile | null, opts: CompileOptions & { back?: Card } = {}): CompiledCard {
-  const faces = [compileFace(card, overrides, opts)];
+  // A split, adventurer, omen or preparation card is read as its two parts (halves.ts); the override file knows it by its whole name.
+  const two = opts.back ? null : halvesOf(applyCharOverrides(card, overrides));
+  const faces = two ? two.halves.map((h) => compileFace(h, overrides, { ...opts, as: card.name })) : [compileFace(card, overrides, opts)];
   if (opts.back) faces.push(compileFace(opts.back, overrides, opts));
   return {
     def: defKey(opts.owner ?? 'builtin', card.name),

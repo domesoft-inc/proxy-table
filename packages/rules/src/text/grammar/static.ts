@@ -69,6 +69,9 @@ const subtypes1: P<string[]> = (t, i, c) => {
   return out.length > 0 ? { v: out, i: at } : null;
 };
 
+/** "can attack as though it didn't have defender". */
+const asThoughNoDefender = lit("can attack as though (it|they) (didn't|doesn't|don't) have defender");
+
 const pumpMod = (who: Affected, [p, t]: [Quantity, Quantity]): StaticIR => ({ layer: '7c', affected: who, modify: { k: 'addPT', power: p, toughness: t } });
 const grantMod = (who: Affected, abilities: AbilityIR[]): StaticIR => ({ layer: '6', affected: who, modify: { k: 'addAbilities', abilities } });
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
@@ -85,11 +88,11 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   // "gains +0/+4" is a slip for "gets".
   map(seq(word('get', 'gets', 'gain', 'gains'), addPT), ([, pt]) => [pumpMod(who, pt)]),
   map(seq(word('have', 'has', 'gain', 'gains'), granted), ([, ab]) => [grantMod(who, ab)]),
-  map(lit("can attack as though (it|they) didn't have defender"), () => [rule({ k: 'ignoresDefender', affected: who })]),
   map(lit("can't attack or block"), () => [rule({ k: 'cantAttack', affected: who }), rule({ k: 'cantBlock', affected: who })]),
   map(lit("can't block"), () => [rule({ k: 'cantBlock', affected: who })]),
   map(seq(lit("can't attack you"), opt(alt(lit('or planeswalkers you control'), lit('or a planeswalker you control')))), ([, pw]) =>
     [rule({ k: 'cantAttack', affected: who, defender: 'you', ...(pw !== undefined ? { planeswalkers: true as const } : {}) })]),
+  map(asThoughNoDefender, () => [rule({ k: 'ignoresDefender', affected: who })]),
   map(lit("can't attack"), () => [rule({ k: 'cantAttack', affected: who })]),
   map(lit('(is|are) goaded'), () => [rule({ k: 'mustAttack', affected: who, goad: true })]),
   map(seq(lit("can't be blocked by"), filterPhrase), ([, f]) => (f.plural ? [rule({ k: 'cantBeBlockedBy', affected: who, by: f.f })] : null)),
@@ -140,12 +143,21 @@ export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' 
 
 /** "<affected> <changes> [as long as <condition>]", or the condition first. */
 const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
+  // "As long as ~ is in your graveyard and you control a Mountain, creatures you control have haste": it works from there (CR 113.6b).
+  (t, i, c) => {
+    const where = seq(alt(lit('as long as ~ is in your graveyard'), lit('as long as this card is in your graveyard')), opt(seq(word('and'), condition)), punct(','))(t, i, c);
+    const rest = where ? affectedChanges(t, where.i, c) : null;
+    if (!where || !rest || rest.v.cond || rest.v.zone || rest.v.mods.some((m) => 'rule' in m) || JSON.stringify(rest.v.mods).includes('"t":"self"')) return null;
+    const cond = where.v[1]?.[1];
+    return { v: { mods: rest.v.mods, zone: 'graveyard', ...(cond ? { cond } : {}) }, i: rest.i };
+  },
   (t, i, c) => {
     const a = affected(t, i, c);
     if (!a) return null;
     const ch = changes(a.v)(t, a.i, c);
     if (!ch) return null;
-    const cond = opt(asLongAs)(t, ch.i, c) as { v: ConditionIR | undefined; i: number };
+    // "~ can't be blocked if you control a Spacecraft": of a static ability "if" says what "as long as" says (CR 611.3a).
+    const cond = opt(alt(asLongAs, map(seq(word('if'), condition), ([, k]) => k)))(t, ch.i, c) as { v: ConditionIR | undefined; i: number };
     return { v: cond.v ? { mods: ch.v, cond: cond.v } : { mods: ch.v }, i: cond.i };
   },
   (t, i, c) => {
@@ -246,6 +258,7 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(lit('~ enters tapped'), opt(punct(',')), word('unless'), condition), ([, , , unless]) =>
     [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersTapped' as const }, unless }]),
   map(lit('~ enters tapped'), () => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } }]),
+  map(lit('~ enters prepared'), () => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersPrepared' } }]),   // CR 723.3a
   // "If ~ would die, exile it instead" (CR 614.1a, 614.6).
   map(seq(lit('if ~ would die'), opt(punct(',')), lit('exile it instead')), () =>
     [{ event: 'zoneChange' as const, match: { what: 'self' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'exile' as const } }]),

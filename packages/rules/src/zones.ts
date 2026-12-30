@@ -14,10 +14,11 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { dredgeable, enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
-import { riotAfterEntering, runReadAhead, runRiot } from './keywordEnters.js';
+import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
+import { preparedAfterEntering } from './prepared.js';
 import { askEnterCopy, entersAsCopy, runEnterCopy } from './enterCopy.js';
 import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal.js';
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
@@ -368,7 +369,7 @@ function moveOne(
   // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless ..." (enterReveal.ts), likewise.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') revealAfterEntering(state, lib, result.obj, entering.reveal);
   // CR 614.12: "As ~ enters, choose ..." (enterChoice.ts), likewise.
-  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') chooseAfterEntering(state, lib, result.obj);
+  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') { chooseAfterEntering(state, lib, result.obj); preparedAfterEntering(state, lib, result.obj); }
   // Counters it entered with whose number two or more effects change: its controller is asked about their order now.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield') for (const l of entering.later) putCounters(state, lib, result.obj, l.kind, l.n, undefined, l.n);
   // Said in the log: players expect a death here, and there was none (CR 614.6).
@@ -429,6 +430,7 @@ function enterAsItIs(state: GameState, lib: CardLibrary, obj: GameObject, stack:
   entersUnderAfterEntering(state, lib, obj.id);
   revealAfterEntering(state, lib, obj.id, changes.reveal);
   chooseAfterEntering(state, lib, obj.id);
+  preparedAfterEntering(state, lib, obj.id);
   for (const l of changes.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.n);
 }
 
@@ -512,6 +514,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       revealAfterEntering(state, lib, obj.id, entering.reveal);
       entersUnderAfterEntering(state, lib, obj.id);
       chooseAfterEntering(state, lib, obj.id);
+      preparedAfterEntering(state, lib, obj.id);
     }
     // CR 508.4: put onto the battlefield attacking; it was never declared, so no 'attack' event.
     if (opts.attacking && state.turn.combat) {
@@ -585,7 +588,7 @@ export function createSpellCopy(state: GameState, init: { values: CopiableValues
  * untap a permanent instead (asked once for each draw, and for each card one draw became, CR 614.5).
  */
 /** Whether a draw may be something else instead, so that the player is asked first. */
-const offersInstead = (state: GameState, lib: CardLibrary, seat: Seat): boolean => revealsInstead(state, lib, seat) || untapInstead(state, lib, seat).length > 0;
+const offersInstead = (state: GameState, lib: CardLibrary, seat: Seat): boolean => revealsInstead(state, lib, seat) || untapInstead(state, lib, seat).length > 0 || dredgeable(state, lib, seat).length > 0;
 
 function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: readonly number[] = [], plain = 0, sure = false): ObjId[] {
   const drawn: ObjId[] = [];
@@ -645,6 +648,9 @@ export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
   return drawn;
 };
 
+/** The custom task that shuffles the library of memo.seat, once a move into it is settled (CR 701.24a). */
+export const SHUFFLE = 'shuffle';
+
 export const shuffleLibrary: ZonesModule['shuffleLibrary'] = (state, _lib, seat) => {
   const library = zoneList(state, 'library', seat);
   // CR 701.24a: randomize with the game's generator.
@@ -692,7 +698,8 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
   if ((t as Task).k === 'custom') {
     const name = (t as Task & { name?: string }).name;
-    return name === 'riot' ? runRiot(state, lib, t as Task) : name === 'readAhead' ? runReadAhead(state, lib, t as Task) : runLoyalty(state, lib, t as Task);
+    if (name === SHUFFLE) { if (typeof t.memo.seat === 'number') shuffleLibrary(state, lib, t.memo.seat); return; }
+    return name === 'riot' ? runRiot(state, lib, t as Task) : name === 'readAhead' ? runReadAhead(state, lib, t as Task) : name === 'devour' ? runDevour(state, lib, t as Task) : runLoyalty(state, lib, t as Task);
   }
   const memo = memoOf(t);
   let req = t.req;

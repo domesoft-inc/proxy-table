@@ -122,28 +122,31 @@ const lastWithArticle: P<unknown> = (t, i, c) => {
 };
 const nounJoin = alt(lastWithArticle, orJoin);
 
-/** Nouns joined by "or" and commas: alternatives within one field only. */
-const nouns: P<Noun[]> = (t, i, c) => {
+/**
+ * The nouns of a list. A list ends in "or" or "and": what follows a comma alone is the next part of
+ * the sentence ("as long as you control a Mountain, creatures you control have haste").
+ */
+const nounList: P<Noun[]> = (t, i, c) => {
   const first = noun(t, i, c);
   if (!first) return null;
-  const out = [first.v];
-  /** Where the list ends if the nouns after the last bare comma belong to something else: "six or more artifacts, creatures you control get +2/+2". */
+  const all = [first.v];
+  let keep = 1;
   let at = first.i;
-  let kept = { n: 1, i: at };
+  let end = first.i;
   for (;;) {
     const join = nounJoin(t, at, c);
     const next = join ? noun(t, join.i, c) : null;
-    if (!join || !next) break;
-    out.push(next.v);
-    const comma = t[at];
-    const bare = join.i === at + 1 && comma?.k === 'punct' && comma.p === ',';
+    if (!join || !next || next.i === at) break;
+    const bare = join.i === at + 1 && t[at]?.k === 'punct';
+    all.push(next.v);
     at = next.i;
-    if (!bare) kept = { n: out.length, i: at };
+    if (!bare) { keep = all.length; end = at; }
   }
-  return { v: out.slice(0, kept.n), i: kept.i };
+  return { v: all.slice(0, keep), i: end };
 };
 
-const nounGroup: P<Noun> = map(nouns, (input) => {
+/** Nouns joined by "or" and commas: alternatives within one field only. */
+const nounGroup: P<Noun> = map(nounList, (input) => {
   let ns = input;
   if (ns.length === 1) return ns[0] as Noun;
   // "instant or sorcery spell", "artifact or creature card": the last noun's kind is everyone's.

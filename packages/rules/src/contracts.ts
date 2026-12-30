@@ -430,7 +430,8 @@ export interface StackItemView {
   kind: StackKind;
   controller: Seat;
   /** The spell's card, or the ability's source as it was. */
-  source: { key: DefKey; name: string } | null;
+  /** part: of a card written in two parts (split, adventurer, omen, preparation), the name of the one this is; name is then the whole card's. */
+  source: { key: DefKey; name: string; part?: string } | null;
   text: string;
   targets: Target[][];
   x: number | null;

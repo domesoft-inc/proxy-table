@@ -20,8 +20,8 @@ import { keywordItems } from './keyword.js';
 import { addMana, restriction } from './mana.js';
 import { whenManaSpent } from './manaSpentOn.js';
 import { player } from './player.js';
-import { amount, count, equalTo, forEach, thatMany, whereX, withForEach } from './quantity.js';
-import { damageRecipient, eachRef, itRef, objectRef, target } from './target.js';
+import { amount, count, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach } from './quantity.js';
+import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, target } from './target.js';
 import { carriedSubject, discardsHand, playerSacrifices, search, shuffle } from './thirdPerson.js';
 import { otherMay, toldTo } from './otherMay.js';
 import { shuffleIntoClauses } from './shuffleInto.js';
@@ -89,9 +89,10 @@ const simplePlayerCards = (verb: string[], op: 'discard' | 'mill'): P<Steps> => 
   map(seq(opt(who), word(...verb), alt(count, thatMany), cards), ([p, , n]) => one({ op, who: subjectOr(p), n })),
   // "discard your hand": every card in it.
   ...(op === 'discard' ? [
-    map(seq(opt(word('you')), lit('discard any number of cards')), () => one({ op, who: 'you', n: { cards: 'hand', of: 'you' }, upTo: true })),
     map(seq(opt(word('you')), word('discard'), lit('your hand')), () => one({ op, who: 'you', n: { cards: 'hand', of: 'you' } })),
     discardsHand,
+    // "discard up to two cards", "discard any number of cards" (CR 608.2d).
+    map(seq(opt(who), word(...verb), alt(map(seq(lit('up to'), number), ([, n]) => n), map(lit('any number of'), () => ANY_NUMBER)), word('cards')), ([p, , n]) => one({ op, who: subjectOr(p), n, upTo: true as const })),
     // "discard a black card", "discards two land cards": only cards that fit (CR 701.9).
     map(seq(opt(who), word(...verb), count, filterPhrase), ([p, , n, f]) => {
       const { zone, ...filter } = f.f;
@@ -164,6 +165,9 @@ const create: P<Steps> = alt(
   // "For each opponent, create a ... token that's tapped and attacking that player or a planeswalker they control."
   map(seq(lit('for each opponent'), punct(','), word('create'), tokenPhrase, alt(map(lit('that player or a planeswalker they control'), () => false), map(lit('that player'), () => true))), ([, , , r, playerOnly]) =>
     (r.attacking && !r.attackingPlayer ? one({ op: 'token', ...r, eachOpponent: true, ...(playerOnly ? { attackingPlayer: true as const } : {}) }) : null)),
+  // "For each opponent, you create a 1/1 white Soldier creature token.": as many as there are opponents, all yours.
+  map(seq(lit('for each opponent'), punct(','), lit('you create'), tokenPhrase), ([, , , r]) =>
+    (r.attacking || r.attachTo || r.spec.copyOf || typeof r.n !== 'number' ? null : one({ op: 'token', spec: r.spec, n: r.n === 1 ? { players: 'opponents' } : { times: r.n, of: { players: 'opponents' } }, ...(r.tapped ? { tapped: true as const } : {}) }))),
   amass,
   eitherToken,
   map(seq(opt(who), word('create', 'creates'), alt(tokenPhrase, poolToken)), ([p, , r]) => {
@@ -332,6 +336,12 @@ const phasesOut: P<Steps> = alt(
 
 const goad: P<Steps> = map(seq(word('goad'), objectRef), ([, what]) => one({ op: 'goad', what }));
 
+/** Two sentences, one instruction. */
+const manaAcross: P<Steps> = alt(
+  // "Choose a color. Add one mana of that color for each charge counter on ~"; "Add an amount of mana of that color equal to ...": all of it of one colour (CR 106.1b).
+  map(seq(lit('choose a color'), punct('.'), lit('add one mana of that color'), forEach), ([, , , n]) => one({ op: 'addMana', choices: 'anyColor', n })),
+  map(seq(lit('choose a color'), punct('.'), lit('add an amount of mana of that color equal to'), quantityPhrase), ([, , , n]) => one({ op: 'addMana', choices: 'anyColor', n })),
+);
 const manaStep: P<Steps> = alt(
   // "Add {R} for each charge counter on ~": the amount counted in counters (CR 106.1, 608.2h).
   map(seq(addMana, forEachCounter), ([s, each]) => (s.op === 'addMana' && s.n === 1 && Array.isArray(s.choices) && !s.combination ? one({ ...s, n: each, ...(s.choices.length > 1 ? { combination: true as const } : {}) }) : null)),
@@ -372,12 +382,18 @@ const nextUntap = alt(
   lit("(doesn't|don't) untap during your next untap step"),
 );
 
+/** "can attack this turn as though it didn't have defender", or with "this turn" last (CR 702.3b). */
+const despiteDefender = alt(
+  lit("can attack this turn as though (it|they) didn't have defender"),
+  lit("can attack as though (it|they) didn't have defender this turn"),
+);
+
 /** A rule change made by a resolving effect (CR 611.2): "target creature can't block this turn". */
 const oneShotRule: P<Steps> = alt(
-  map(seq(objectRef, lit('can attack'), duration, lit("as though (it|they) didn't have defender")), ([what, , dur]) => one({ op: 'rule', what, rule: 'ignoresDefender', dur })),
   map(seq(objectRef, ruleWords, duration), ([what, rules, dur]) =>
     rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur }))),
   map(seq(alt(objectRef, map(word('they'), (): Ref => ({ t: 'it' }))), nextUntap), ([what]) => one({ op: 'rule', what, rule: 'doesntUntap', dur: 'nextUntap' })),
+  map(seq(objectRef, despiteDefender), ([what]) => one({ op: 'rule', what, rule: 'ignoresDefender', dur: 'untilEOT' })),
   map(seq(objectRef, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
 );
 
@@ -489,7 +505,7 @@ function cardFilter(f: NonNullable<Extract<StepIR, { op: 'dig' }>['filter']>): N
 }
 
 /** Instructions that run over a full stop; effectBody tries them at the start of each sentence. */
-const acrossSentences: P<Steps> = alt(youAndOpponentDraw, castsAcross, impulse, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
+const acrossSentences: P<Steps> = alt(youAndOpponentDraw, manaAcross, castsAcross, impulse, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -601,6 +617,9 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   map(lit('support x'), () => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, upTo: { x: true }, min: 0, max: 99, text: 'up to X other target creatures' } } })),
   map(seq(word('support'), number), ([, n]) => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, min: 0, max: n, text: 'up to ' + n + ' other target creatures' } } })),
   map(seq(word('regenerate'), objectRef), ([, what]) => one({ op: 'regenerate', what })),
+  // "discard up to two cards, then draw that many cards": as many as were discarded (CR 608.2c).
+  map(seq(simplePlayerCards(['discard', 'discards'], 'discard'), opt(punct(',')), lit('then draw that many cards'), not(word('plus'))), ([[d]]) =>
+    (d?.op === 'discard' && d.who === 'you' && d.upTo ? [d, { op: 'draw', who: 'you', n: { result: 'discarded' } }] : null)),
   map(seq(word('destroy'), target, lit('and all other permanents with the same name as that permanent')), ([, what]) => one({ op: 'destroy', what, andSameName: true })),
   verbRef('destroy', 'destroy'), verbRef('exile', 'exile'), exileFromGraveyard, verbRef('tap', 'tap'), verbRef('untap', 'untap'), verbRef('counter', 'counter'), tapOrUntap,
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).

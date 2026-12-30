@@ -230,9 +230,9 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
   if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
-  if ('opponentsWho' in q) {
-    const held = opponentsOf(state, ctx.controller).map((that) => condition(state, lib, q.opponentsWho, { ...ctx, that }));
-    return held.includes(null) ? null : held.filter((x) => x === true).length;
+  if ('playersWho' in q) {
+    const vs = apnapOrder(state).filter((s) => isPlaying(state, s) && (q.among === 'all' || s !== ctx.controller)).map((s) => condition(state, lib, q.playersWho, { ...ctx, that: s }));
+    return vs.includes(null) ? null : vs.filter((v) => v === true).length;
   }
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(state, ctx.controller);
@@ -327,7 +327,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return matchesFilter(state, f, d, ctx, lib);
     }
     case 'happened': {
-      const n = happened(state, c.what, c.who, ctx.controller, c.of);
+      if (c.who === 'thatPlayer' && ctx.that === undefined) return null;
+      const n = c.who === 'thatPlayer' ? happened(state, c.what, 'you', ctx.that as Seat, c.of) : happened(state, c.what, c.who, ctx.controller, c.of);
       return c.n ? compare(n, c.n[0], c.n[1]) : n >= 1;
     }
     case 'turnFact': return turnFact(state, c.fact, factEnv(state, lib, ctx));
@@ -496,6 +497,7 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
       bump(log.spells, b.controller);
       const d = find(b.obj);
       if (d && !d.types.includes('creature')) bump(log.noncreatureSpells, b.controller);
+      if (d && (d.types.includes('instant') || d.types.includes('sorcery'))) bump((log.instantSorcerySpells ??= Array.from({ length: state.seats }, () => 0)), b.controller);
       return;
     }
     case 'life': {
@@ -1167,7 +1169,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           let wholeByHand = false;
           if (ir.ifCond) {
             const def = fact.bindings.defender;
-            const seen: Ctx = { ...ctx, it: fact.subject, ...(fact.player === null ? {} : { player: fact.player }), ...(def && 'player' in def ? { defender: def.player } : {}) };
+            const about = fact.player ?? playerOfEvent(fact.bindings, fact.subject ?? undefined);
+            const seen: Ctx = { ...ctx, it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
               if (limited && ir.spentByEvent) limited.usedAbilities.push(index);

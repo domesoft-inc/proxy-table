@@ -8,7 +8,7 @@ import { removeFromCombat } from '../combat.js';
 import { emit } from '../events.js';
 import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
-import { getDef } from '../library.js';
+import { getDef, hasBack } from '../library.js';
 import { phaseOut } from '../phasing.js';
 import { controlForbidden, heldOn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
@@ -135,7 +135,7 @@ export function turnOver(run: Run, id: ObjId): void {
   const o = findObject(run.state, id);
   if (!o || o.card === null) return;
   const card = run.state.cards[o.card];
-  if (!card || getDef(run.lib, card.def).faces.length < 2) return;
+  if (!card || !hasBack(getDef(run.lib, card.def))) return;
   o.face = o.face === 'front' ? 'back' : 'front';
   emit(run.state, 'public', { k: 'transform', obj: id });
   // CR 306.5b speaks only of entering: a permanent that turns into a planeswalker has no loyalty

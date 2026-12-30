@@ -151,7 +151,9 @@ export function readSeat(seat: number, cards: ReadonlyMap<string, RulesCard>, ov
     const def = makeDef({
       owner: seat,
       card: asWire(front, w),
-      ...(back && backWire ? { back: asWire(back, backWire), extraBack: compiled.faces[1]?.abilities ?? [] } : {}),
+      ...(back && backWire ? { back: asWire(back, backWire) } : {}),
+      // The other face, or the second part of a card written in two.
+      ...(compiled.faces[1] ? { extraBack: compiled.faces[1].abilities } : {}),
       extra: compiled.faces[0]?.abilities ?? [],
     });
     def.compiled = compiled;

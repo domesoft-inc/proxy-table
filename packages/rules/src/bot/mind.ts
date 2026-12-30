@@ -12,6 +12,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
+import { halvesOf } from '../halves.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
@@ -135,12 +136,14 @@ function withinReach(t: Table, text: string): string {
 function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, scores: readonly { i: number; score: number }[], rest: string): number[] {
   const draws = b.texts.map((text) => drawsFor(t, text));
   const usable = b.texts.map((text) => canPoint(t, text));
+  // Escalate: he pays for one mode, and does not reckon what more of them would cost.
+  const most = b.texts.some((text) => /each mode beyond the first/.test(text)) ? Math.max(1, b.min) : b.max;
   // First counting only on modes he has something to point at, then on any: he may be wrong about those.
   for (const sure of [true, false]) {
     let left = libraryOf(t) - drawsFor(t, rest);
     const taken: number[] = [];
     for (const { i, score } of scores) {
-      if (taken.length >= b.max || (taken.length >= b.min && score <= 0.3)) break;
+      if (taken.length >= most || (taken.length >= b.min && score <= 0.3)) break;
       const others = draws.filter((_d, j) => j !== i && (usable[j] || !sure) && !taken.includes(j));
       if ((sure && !usable[i]) || (draws[i] ?? 0) + fewest(others, Math.max(0, b.min - taken.length - 1)) > left) continue;
       taken.push(i);
@@ -286,7 +289,12 @@ function prey(t: Table, text: string, phrase = text): number {
 
 function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boolean, o: BotOptions): number {
   const v = t.view;
-  const own = card.def ? t.own(card.def.name) : undefined;
+  const printed = card.def ? t.own(card.def.name) : undefined;
+  // Of a card written in two parts, the one it would be cast as (halves.ts).
+  const two = printed ? halvesOf({ mainType: '', colors: [], layout: 'normal', ...printed, name: '' }) : null;
+  const own = two ? two.halves[face === 'back' ? 1 : 0] : printed;
+  // The prepare spell of something that is not his own card: he cannot tell what it does.
+  if (card.zone === 'battlefield' && !two) return 0;
   let text = own?.text ?? card.rules?.abilities.map((a) => a.text).join('\n') ?? '';
   const line = (own?.typeLine ?? card.rules?.types.join(' ') ?? '').toLowerCase();
   const cost = manaValue(own?.manaCost ?? '');
@@ -342,7 +350,7 @@ function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boo
     if (ramps(text) && t.view.turn.number <= 7 * v.players.length) score += 2.5;
     // A second copy of a legend only dies.
     if (line.includes('legendary') && boardOf(t, t.me).some((x) => x.def?.name === card.def?.name)) return 0;
-    if (card.zone !== 'command' && face === 'back') score -= 0.5;
+    if (card.zone !== 'command' && face === 'back' && !two) score -= 0.5;
   } else {
     if (aim === 'harm') {
       const got = prey(t, text);
@@ -657,6 +665,8 @@ const trickWorth = (t: Table, o: ObjectView): number => {
 };
 
 function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObjects' }>): Answer | null {
+  // What helps to pay for a spell: the engine proposes the fewest with which it can be paid (convoke.ts). And he draws his cards rather than dredge.
+  if (/to (?:convoke|improvise|delve|harmonize)\b|\bdredging\b/.test(p.title)) return null;
   const s = plain(askedOf(b.text));
   const seen = b.from.flatMap((id) => find(t, id) ?? []);
   if (b.totalPower !== undefined) {

@@ -67,9 +67,8 @@ export type CountStep = Extract<StepIR, { op: 'draw' | 'discard' | 'mill' | 'scr
 
 export function discard(run: Run, step: CountStep, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  const n = whole(quantity(run, step.n));
+  const n = step.op === 'discard' && step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
   if (n === null) return MANUAL('Discard the cards (the engine could not work out how many).');
-  const upTo = step.op === 'discard' && step.upTo === true;
   const spared = step.op === 'discard' ? step.unlessControls : undefined;
   // "... unless they control a Plains": judged for each of them as the instruction is carried out (CR 608.2c).
   const seats = players(run, step.who, step.whoRef)
@@ -92,18 +91,19 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
     memo.them = moveNoted(run, 'discarded', all, 'graveyard', 'discard');
     return 'next';
   }
+  const upTo = step.op === 'discard' && step.upTo === true;
   if (!answers) {
     // CR 701.9a, 101.4a: each player chooses in secret, all at once.
     const prompts: Prompt[] = [];
     const asked: Seat[] = [];
     for (const seat of seats) {
       const hand = handOf(seat);
-      if (upTo ? hand.length === 0 : hand.length <= n || n === 0) continue;
+      if ((!upTo && hand.length <= n) || n === 0 || hand.length === 0) continue;
       asked.push(seat);
+      const most = Math.min(n, hand.length);
       prompts.push(makePrompt(state, {
         seat, title: 'choosing what to discard', private: true,
-        body: upTo ? { k: 'chooseObjects', from: hand, min: 0, max: Math.min(n, hand.length), text: 'Discard any number of cards.' }
-          : { k: 'chooseObjects', from: hand, min: n, max: n, text: 'Discard ' + (n === 1 ? 'a card' : n + ' cards') + '.' },
+        body: { k: 'chooseObjects', from: hand, min: upTo ? 0 : n, max: most, text: 'Discard ' + (upTo ? 'up to ' : '') + (most === 1 ? 'a card' : most + ' cards') + '.' },
         default: { k: 'chooseObjects', objs: upTo ? [] : hand.slice(0, n) },
       }));
     }
