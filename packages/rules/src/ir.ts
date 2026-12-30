@@ -526,6 +526,8 @@ export type StepIR =
       sources?: ObjectFilter;
       /** "this combat": it ends with the combat phase, not with the turn (CR 611.2a). */
       thisCombat?: true;
+      /** With player: the planeswalkers that player controls are shielded too, and what is prevented is dealt back to a creature source or a noncreature source's controller (CR 615.5). */
+      avenge?: true;
       /** A shield that stops everything and that "when damage is prevented this way" waits on: it says how much it stopped. */
       told?: true }
   /**

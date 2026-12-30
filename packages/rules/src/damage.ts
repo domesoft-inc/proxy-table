@@ -84,6 +84,7 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
     if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) continue;
     if (s.seats) {
       if ('player' in hit.to && s.seats.includes(hit.to.player)) return ALL;
+      if (s.avenge && target && hasType(target, 'planeswalker') && s.seats.includes(target.controller)) return ALL;
       continue;
     }
     if (s.objs === null) return ALL;
@@ -91,6 +92,17 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
     if (s.side !== 'to' && s.objs.includes(hit.src.id)) return ALL;
   }
   return { all: false, stop };
+}
+
+/** The shield that deals back what it prevents of this hit, if one does (CR 615.5). */
+function avenger(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): Derived | null {
+  for (const s of state.shields ?? []) {
+    if (!s.avenge || !s.seats || s.turn !== state.turn.number || (s.combat && !combat)) continue;
+    if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) continue;
+    const on = 'player' in hit.to ? s.seats.includes(hit.to.player) : target !== null && hasType(target, 'planeswalker') && s.seats.includes(target.controller);
+    if (on) return s.avenge;
+  }
+  return null;
 }
 
 /** "When damage is prevented this way", of a shield over a player that stops everything (CR 615.13). */
@@ -227,6 +239,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   const bySource = new Map<ObjId, { src: Derived; n: number }>();
   // CR 101.2, 119.7, 119.8: the rules about players and counters in force as the damage is dealt.
   const force = rulesInForce(state, lib);
+  /** What prevention dealt back, once this damage is done. */
+  const back: Hit[] = [];
   for (const hit of hits) {
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
     let n = hit.n;
@@ -234,6 +248,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (target && !(hasType(target, 'creature') || hasType(target, 'planeswalker') || hasType(target, 'battle'))) { dealt.push(0); continue; }   // CR 120.1
     const whole = n;
     if (!hit.unpreventable) n -= shielded ? shielded.stop[dealt.length] ?? 0 : prevented(state, board, hit, target, combat);
+    const by = n < whole ? avenger(state, board, hit, target, combat) : null;
+    if (by) back.push({ src: by, n: whole - Math.max(0, n), to: byId.get(hit.src.id)?.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
     if (n < whole && 'player' in hit.to) tellShields(state, hit.to.player, whole - Math.max(0, n), combat);
     // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
     const rider = target && n < whole ? preventionCounters(state, board, hit, target) : null;
@@ -317,5 +333,6 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     gainLife(state, lib, src.controller, n);
     for (const ev of eventsSince(state, before)) ev.source ??= src.id;
   }
+  if (back.length > 0) dealDamage(state, lib, back, false);
   return dealt;
 }

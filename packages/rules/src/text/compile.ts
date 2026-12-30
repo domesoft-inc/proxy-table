@@ -1580,6 +1580,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // A Spacecraft's lines that work from so many charge counters up (CR 702.184b, 721.2).
   [/^1\+ \| (Whenever an opponent discards a card), they lose 3 life\.$/gm, 'As long as ~ has one or more charge counters on it, ~ has "$1, that player loses 3 life."'],
   [/^8\+ \| Flying, deathtouch\nWhenever (?:~|this Spacecraft) attacks, ([^\n]*)$/gm, 'As long as ~ has eight or more charge counters on it, ~ is an artifact creature with flying and deathtouch.\nAs long as ~ has eight or more charge counters on it, ~ has "Whenever ~ attacks, $1"'],
+  // Prevention that deals what it stopped back to where it came from (CR 615.5).
+  [/Prevent all damage that would be dealt to you and planeswalkers you control this turn by sources you don't control\. If damage from a creature source is prevented this way, [^.\n]+? deals that much damage to that creature\. If damage from a noncreature source is prevented this way, [^.\n]+? deals that much damage to the source's controller\./g, "Prevent all damage sources you don't control would deal to you and your planeswalkers this turn and send it back."],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

@@ -607,6 +607,7 @@ export const preventUndated: P<Steps> = map(
 );
 /** "Prevent all combat damage that would be dealt this turn [to/by ...]" (CR 615.1): a one-turn effect, so "this turn" must be said. */
 const preventAll: P<Steps> = alt(
+  map(lit("prevent all damage sources you don't control would deal to you and your planeswalkers this turn and send it back"), () => one({ op: 'prevent', player: 'you', side: 'to', sources: { controller: 'opponent' }, avenge: true })),
   // "... to and dealt by ~ this combat": it ends with the combat phase.
   map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), preventSide, objectRef, lit('this combat')), ([, combat, , side, what]) =>
     one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), what, side, thisCombat: true as const })),

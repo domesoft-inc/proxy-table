@@ -217,6 +217,7 @@ export function prevent(run: Run, step: StepOf<'prevent'>): Out {
     turn: state.turn.number, combat: step.combat === true, objs, side: step.side ?? 'both',
     ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
     ...(step.thisCombat ? { thisCombat: true as const } : {}),
+    ...(step.avenge && sourceDerived(run) ? { avenge: clone(sourceDerived(run)!) } : {}),
   }];
   // After "creatures other than target creature", "it" is that creature.
   const left = step.what?.t === 'each' ? step.what.filter.notRef : undefined;

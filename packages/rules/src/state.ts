@@ -1016,6 +1016,8 @@ export interface PreventionShield {
   sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
+  /** With seats: their planeswalkers too, and the damage prevented is dealt back by this source (CR 615.5). */
+  avenge?: Derived;
 }
 
 /** A delayed triggered ability (CR 603.7). */
