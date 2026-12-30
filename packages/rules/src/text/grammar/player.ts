@@ -10,6 +10,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit('each opponent'), () => 'eachOpponent' as const),
   // Every opponent but the player the event was about (text/settleMore.ts keeps it to events that name one).
   map(lit('each other opponent'), () => 'eachOtherOpponent' as const),
+  map(lit('each of those controllers'), () => 'controllerOfEach' as const),
   map(lit('each of your opponents'), () => 'eachOpponent' as const),
   map(lit('your opponents'), () => 'eachOpponent' as const),
   map(lit('each player'), () => 'eachPlayer' as const),
@@ -44,7 +45,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
 /** The canonical words for a player (explain.ts). */
 export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   you: 'you', eachOpponent: 'each opponent', eachPlayer: 'each player', targetPlayer: 'target player',
-  defendingPlayer: 'defending player', controllerOfIt: 'its controller', controllerOfEach: 'those players', ownerOfIt: 'its owner',
+  defendingPlayer: 'defending player', controllerOfIt: 'its controller', controllerOfEach: 'each of those controllers', ownerOfIt: 'its owner',
   thatPlayer: 'that player', targetOpponent: 'target opponent', controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't",
   eachOtherOpponent: 'each other opponent', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
   enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent',
