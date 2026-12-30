@@ -499,6 +499,8 @@ export type StepIR =
   | { op: 'grant'; what: Ref; abilities: AbilityIR[]; dur: Duration;
       /** "gains your choice of flying, vigilance, or lifelink": one of abilities, chosen by the controller as the instruction runs (CR 608.2d). */
       oneOf?: true }
+  /** "That creature enters with two additional +1/+1 counters on it", said of a spell on the stack: the permanent it becomes enters with them (CR 614.12, 400.7a). */
+  | { op: 'enterWith'; what: Ref; kind: string; n: Quantity }
   | { op: 'control'; what: Ref; dur: Duration;
       /** "Target opponent gains control of ...", "that player gains control of it": who gains control; you, when absent. whoRef as for draw. */
       who?: PlayerRef; whoRef?: Ref }
@@ -1024,7 +1026,8 @@ export type Quantity =
   /** "your devotion to black": that colour's symbols among the mana costs of your permanents (CR 700.5). */
   | { devotion: Color }
   /** "each time you've cast your commander from the command zone this game" (CR 903.8). */
-  | { commanderCasts: 'you' }   // opponents: the ones you have, still in the game (CR 102.2, 800.4a)
+  /** 'it': of the commander the effect speaks of alone ("the number of times it's been cast from the command zone this game"). */
+  | { commanderCasts: 'you' | 'it' }   // opponents: the ones you have, still in the game (CR 102.2, 800.4a)
   /** In a cost change on the spell itself: its targets beyond the first ("for each target beyond the first", CR 601.2f). */
   | { targets: 'beyondFirst' }
   /**
@@ -1510,7 +1513,13 @@ export type CombatRuleIR =
 export interface LandsMana { lands: 'you' | 'opponent'; of: 'color' | 'type' }
 
 /** What mana does when it is spent on a spell (StepIR addMana whenSpent). */
-export interface ManaSpentIR { on?: ObjectFilter; sharesCommanderType?: true; effect: EffectIR; text: string }
+export interface ManaSpentIR {
+  on?: ObjectFilter; sharesCommanderType?: true; effect: EffectIR; text: string;
+  /** "Your commander": a commander its caster owns (CR 903.3). */
+  yours?: true;
+  /** "If you spend this mana to cast ..., it enters with ... counters", "if that mana is spent on ..., it gains haste": no trigger; it applies to the spell as it is cast (CR 106.6). */
+  now?: true;
+}
 
 /** What mana may be spent on (CR 106.6); manual is shown to the player and not enforced. */
 export type SpendRestrictionIR =

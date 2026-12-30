@@ -132,6 +132,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
   map(seq(lit('your devotion to'), colorWord), ([, c]) => ({ devotion: c })),
   map(lit('the number of opponents you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
+  map(lit("the number of times it's been cast from the command zone this game"), () => ({ commanderCasts: 'it' as const })),
+  map(lit("the number of times you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   map(lit('the number of tokens you created this turn'), () => ({ happened: 'tokenCreated' as const, who: 'you' as const })),
   map(lit('the number of creatures that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'anyone' as const })),
   map(lit('the number of permanents put into a graveyard from the battlefield this turn'), () => ({ happened: 'permanentDied' as const, who: 'anyone' as const })),
@@ -198,7 +200,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 /** "that many", "that much": the amount the trigger or previous instruction carried. */
-export const thatMany: P<Quantity> = map(seq(word('that'), word('many', 'much')), () => ({ bound: 'amount' }));
+export const thatMany: P<Quantity> = map(alt(seq(word('that'), word('many', 'much')), lit('that number of')), () => ({ bound: 'amount' }));
 
 /**
  * An amount and an optional "for each" after it: "a +1/+1 counter ... for each" is

@@ -1304,6 +1304,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const spentOn = last && last.op === 'addMana' && !last.whenSpent ? whenManaSpent(t, s, c) : null;
     if (spentOn && spentOn.i < e && last && last.op === 'addMana') {
       const then = body(spentOn.i);
+      const plain = JSON.stringify(then);
+      // Said of the spell itself, with no trigger: only counters it enters with and what it gains.
+      if (spentOn.v.now) {
+        if (then.steps.length === 0 || !then.steps.every((x) => (x.op === 'enterWith' || (x.op === 'grant' && !x.oneOf && x.dur === 'untilEOT')) && x.what.t === 'it') || /"op":"manual"|"t":"target"/.test(plain)) { out.steps.push({ op: 'manual', text: sliceText(text, toks, s, e) }); return; }
+        out.steps[out.steps.length - 1] = { ...last, whenSpent: { ...spentOn.v, effect: then, text: sliceText(text, toks, s, e) } };
+        return;
+      }
       if (then.steps.length > 0 && !/"op":"manual"|"t":"target"|"targetPlayer"|"targetOpponent"|"t":"it"|"thatPlayer"|"OfIt"/.test(JSON.stringify(then)) && !ownWords(then).includes('"bound":"amount"')) {
         out.steps[out.steps.length - 1] = { ...last, whenSpent: { ...spentOn.v, effect: then, text: sliceText(text, toks, s, e) } };
         return;

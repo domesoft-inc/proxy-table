@@ -237,7 +237,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
     const text = d.name + ': the promised gift';
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target }));
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target, ...(obj.stack?.enterWith ? { counters: { ...obj.stack.enterWith } } : {}) }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 712.10: it enters with the face up that was up on the stack.
     if (now && face === 'back') now.face = face;

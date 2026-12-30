@@ -8,12 +8,13 @@
 // Supported mana abilities (Stage 1): the cost is {T}, {Q}, sacrificing the source, paying
 // life and removing counters from the source; the effect is "add mana" steps with a fixed
 // number. "Remove X counters from ~: Add X mana" is supported too: activated with priority, it
-// asks for X and for the mana (the xMana task below). Anything else (a mana cost, "deals damage to you", "for each ...") is reported as
+// asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
+// player makes that mana first (poolFor). Anything else ("deals damage to you", "for each ...") is reported as
 // unsupported and never offered or planned: the players use a fix for it.
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { amountNow, isLandsMana, landsCouldProduce } from './couldProduce.js';
-import type { Color } from '@proxytable/shared';
+import type { Color, CostSymbol } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
@@ -28,6 +29,7 @@ import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playe
 import { activateForbidden, cantBeSacrificed, countersForbidden, lifeLocked } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
 import { activationLimitProblem } from './restrictions.js';
+import { assignUnits, requirementsOf } from './payment.js';
 import { condition } from './triggers.js';
 import { moveObject, moveObjects } from './zones.js';
 
@@ -48,6 +50,8 @@ export interface ManaAbilityInfo {
   sacrificeSelf: boolean;
   life: number;
   removeCounters: { kind: string; n: number }[];
+  /** Mana its cost asks for, taken from the pool as it is activated (CR 602.2b, 605.3a). */
+  mana?: readonly CostSymbol[];
   /** Cards milled to pay for it (CR 701.17b). */
   mill?: number;
   /** "Put a -0/-1 counter on ~" as part of the cost. */
@@ -122,7 +126,11 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   };
   const bad = (why: string): void => { info.unsupported ??= why; };
   if (ir.zone !== undefined && ir.zone !== 'battlefield') bad('it works from another zone');
-  if ((ir.cost.mana?.length ?? 0) > 0) bad('it costs mana');
+  // "{1}, {T}: Add {U}{B}": paid with mana already in the pool, never planned by a payment (CR 605.3a, 118.3).
+  if ((ir.cost.mana?.length ?? 0) > 0) {
+    if (ir.cost.mana?.every((s) => s.kind === 'generic' || s.kind === 'color' || s.kind === 'hybrid')) info.mana = ir.cost.mana;
+    else bad('its cost has mana the engine does not pay here');
+  }
   if (ir.who !== undefined) bad('other players may activate it');
   for (const part of ir.cost.parts) {
     if (part.k === 'sacrifice' && part.what.t === 'self') info.sacrificeSelf = true;
@@ -378,12 +386,22 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   const banned = activateForbidden(state, lib, seat, d, true);
   if (banned !== null) return refuse(banned);
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
+  if (info.mana && poolFor(state, seat, info.mana) === null) return refuse(d.name + ' costs mana to use: add that mana to your pool first.');
   if (info.mill !== undefined && zoneList(state, 'library', seat).length < info.mill) return refuse('There are not that many cards to mill.');
   if (info.sacrificeSelf && cantBeSacrificed(state, lib, id)) return refuse(d.name + " can't be sacrificed.");
   for (const c of info.removeCounters) if ((obj.counters[c.kind] ?? 0) < c.n) return refuse(d.name + ' does not have enough ' + c.kind + ' counters.');
   for (const c of info.putCounters) if (countersForbidden(state, lib, { obj: id }, c.kind)) return refuse('No ' + c.kind + ' counters can be put on ' + d.name + '.');
   if (info.x && xMax(obj, info) < 1) return refuse(d.name + ' has no ' + (info.x.counters[0] ?? '') + ' counters to remove.');
   return { ok: true, obj, d, info };
+}
+
+/** Which units of the pool pay this mana, colorless and then the most plentiful kind first; null when they cannot. Mana that may only be spent on something else is left alone (CR 106.6). */
+function poolFor(state: GameState, seat: Seat, cost: readonly CostSymbol[]): number[] | null {
+  const pool = playerOf(state, seat).pool;
+  const many = (t: ManaType): number => (t === 'C' ? 99 : pool.filter((u) => u.type === t).length);
+  const free = pool.map((u, i) => ({ u, i })).filter((x) => x.u.restriction === null).sort((a, b) => many(b.u.type) - many(a.u.type) || a.i - b.i);
+  const used = requirementsOf(cost, 0).map((req) => assignUnits(req, free.map((x) => x.u))).find((u) => u !== null) ?? null;
+  return used === null ? null : used.map((k) => (free[k] as { i: number }).i);
 }
 
 /** The most X can be for an ability whose cost removes X counters: the counters there are, less those the rest of the cost takes (CR 107.3, 118.3). */
@@ -443,6 +461,7 @@ export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: 
 function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, info: ManaAbilityInfo, index: number, units: ManaUnit[], x: number): void {
   const id = obj.id;
   // Costs (CR 602.2b, 118.3), then the mana.
+  if (info.mana) { const spent = new Set(poolFor(state, seat, info.mana) ?? []); const p = playerOf(state, seat); p.pool = p.pool.filter((_u, i) => !spent.has(i)); }
   if (info.tap) { obj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); }
   if (info.untap) { obj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }
   const ir = d.abilities[index]?.ir;
@@ -595,8 +614,8 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       const checked = checkActivation(state, lib, seat, d.id, index, field);
       if (!checked.ok) return;
       const { info } = checked;
-      // An ability that asks for X is not something a payment can tap by itself (xManaSources).
-      if (info.x) return;
+      // An ability that asks for X or for mana is not something a payment can tap by itself (xManaSources, paidManaSources).
+      if (info.x || info.mana) return;
       const produces = info.options.filter((o) => o.length > 0);
       if (produces.length === 0) return;
       found.push({
@@ -620,6 +639,21 @@ export function xManaSources(state: GameState, lib: CardLibrary, seat: Seat): { 
       if (a.ir.kind !== 'activated' || !a.ir.mana) return;
       const checked = checkActivation(state, lib, seat, d.id, index);
       if (checked.ok && checked.info.x) found.push({ source: d.id, ability: index, text: a.ir.span.text });
+    });
+  }
+  return found;
+}
+
+/** The mana abilities that cost mana which the seat's pool can pay now (CR 605.3a). */
+export function paidManaSources(state: GameState, lib: CardLibrary, seat: Seat): { source: ObjId; ability: number; produces: ManaType[][] }[] {
+  if (playerOf(state, seat).pool.length === 0) return [];
+  const found: { source: ObjId; ability: number; produces: ManaType[][] }[] = [];
+  for (const d of allChars(state, lib, 'battlefield')) {
+    if (d.controller !== seat) continue;
+    d.abilities.forEach((a, index) => {
+      if (a.ir.kind !== 'activated' || !a.ir.mana || !a.ir.cost.mana?.length) return;
+      const checked = checkActivation(state, lib, seat, d.id, index);
+      if (checked.ok && checked.info.mana && !checked.info.x && checked.info.options.some((o) => o.length > 0)) found.push({ source: d.id, ability: index, produces: checked.info.options });
     });
   }
   return found;

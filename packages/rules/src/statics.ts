@@ -112,6 +112,12 @@ function devotionIn(all: readonly Printed[], you: Seat, color: Color): number {
   return n;
 }
 
+/** How many times this commander has been cast from the command zone (CR 903.8); null when there is no such card. */
+export function castsOfThis(state: GameState, id: ObjId | null | undefined): number | null {
+  const card = id == null ? null : state.objects[id]?.card ?? null;
+  return card === null ? null : state.cards[card]?.castsFromCommand ?? null;
+}
+
 /** How many times a player has cast a commander of theirs from the command zone (CR 903.8). */
 export function commanderCasts(state: GameState, you: Seat): number {
   return Object.values(state.cards).reduce((n, c) => (c.owner === you && c.commander ? n + c.castsFromCommand : n), 0);
@@ -145,7 +151,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion);
-  if ('commanderCasts' in q) return commanderCasts(state, you);
+  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? null : commanderCasts(state, you);
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
