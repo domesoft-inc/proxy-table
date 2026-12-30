@@ -1523,6 +1523,8 @@ export type RuleModIR =
   | { k: 'manaLifeCost'; n: number }
   /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). */
   | { k: 'sacrificeForLess' }
+  /** The first tokens its controller would create each turn may be copies of the equipped creature instead (CR 614.1a). */
+  | { k: 'copyEquippedTokens' }
   /** A planeswalker that can't be attacked (CR 508.1a, 101.2). */
   | { k: 'cantBeAttacked'; affected: Ref }
   /**
