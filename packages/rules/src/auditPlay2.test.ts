@@ -82,3 +82,33 @@ describe('"it" is what the instruction before spoke of, also when that was nothi
     expect(t.life(1)).toBe(36);
   });
 });
+
+describe('"it" after an offer that was declined (CR 608.2c, 608.2d)', () => {
+  const offer = (yes: boolean): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[], []], hands: [[being('Test Caller', 'Ox', '2/2', 'When Test Caller enters, you may put a creature card from your hand onto the battlefield. It gains haste. Sacrifice it at the beginning of the next end step.'), ox('Test Calf')], []] });
+    t.cast(0, 'Test Caller', both(say(yes), pick('Test Calf')));
+    return t;
+  };
+  it('nothing was put onto the battlefield: nothing gains haste and nothing is sacrificed', () => {
+    const t = offer(false);
+    expect(keywords(t, 'Test Caller')).toStrictEqual([]);
+    upkeepOf(t, 1);
+    expect(board(t)).toStrictEqual(['Test Caller']);
+  });
+  it('taken up, it is the card that came', () => {
+    const t = offer(true);
+    expect([keywords(t, 'Test Caller'), keywords(t, 'Test Calf')]).toStrictEqual([[], ['haste']]);
+    upkeepOf(t, 1);
+    expect(board(t)).toStrictEqual(['Test Caller']);
+  });
+  it('a search that was declined', () => {
+    const t = playTable({ libraries: [[ox('Test Calf'), ...lands(1)[0]!], lands(1)[0]!], hands: [[being('Test Seeker', 'Ox', '2/2', 'When Test Seeker enters, you may search your library for a creature card, put it onto the battlefield, then shuffle. It gains haste until end of turn.')], []] });
+    t.cast(0, 'Test Seeker', say(false));
+    expect(keywords(t, 'Test Seeker')).toStrictEqual([]);
+  });
+  it('declining to gain life leaves "it" what it was', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[readCard('Test Drum', 'Enchantment', '{1}', 'Whenever a creature you control enters, you may gain 1 life. It gains haste until end of turn.')], []], hands: [[ox()], []] });
+    t.cast(0, 'Test Ox', say(false));
+    expect([t.life(0), keywords(t, 'Test Ox')]).toStrictEqual([40, ['haste']]);
+  });
+});
