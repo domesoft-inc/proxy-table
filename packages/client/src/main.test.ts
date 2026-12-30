@@ -1,7 +1,14 @@
+import { noStats, type ClientMsg, type Receipt } from '@proxytable/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { emitServerMessage } from './net/serverBus.js';
 import { fakeGlobals, FakeElement } from './testing/fakeDom.js';
 
 const did = vi.hoisted(() => [] as string[]);
+const shown = vi.hoisted(() => [] as { receipt: unknown; practice: boolean }[]);
+vi.mock('./screens.js', async (original) => ({
+  ...(await original<object>()),
+  showScoreboardLater: async (receipt: unknown, _done: unknown, _result: unknown, _index: unknown, practice = false) => void shown.push({ receipt, practice }),
+}));
 vi.mock('./store/apply.js', () => ({
   startCosmetics: () => {
     did.push('cosmetics');
@@ -31,5 +38,30 @@ describe('starting the desktop app', () => {
     expect(did).toContain('update check');
     expect(did.indexOf('update check')).toBeLessThan(did.indexOf('cosmetics'));
     expect(errors).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the receipt of a finished game', () => {
+  const result = (gameId: string) => ({ t: 'gameResult' as const, gameId, stats: { ...noStats(), damage: 40 }, won: true, draw: false, players: 2, place: 1, deck: null, table: [], seconds: 60 });
+
+  it('is the same one on the player\'s screen and on everyone else\'s, against the computer too', async () => {
+    for (const [name, value] of Object.entries(fakeGlobals())) vi.stubGlobal(name, value);
+    vi.stubGlobal('location', { search: '', protocol: 'http:', host: 'zz.localhost' });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { progression } = await import('./main.js');
+    const told: Receipt[] = [];
+    const send = (m: ClientMsg): boolean => (m.t === 'matchReceipt' && told.push(m.receipt), true);
+    emitServerMessage({ t: 'seat', seatKey: 'zz', seat: 0, room: 'ZZZA' }, send);
+    emitServerMessage({ t: 'room', id: 'ZZZA', name: 'A room', mode: 'rules', spectators: 0, ready: [] }, send);
+    const rewards = progression(() => {}, () => {});
+    rewards.noted(result('zz-computer'), {} as never);
+    expect(shown.map((s) => s.practice)).toEqual([true]);
+    expect(told).toHaveLength(1);
+    // Working it out twice deals and rolls twice: it must be the very same receipt.
+    expect(told[0]).toBe(shown[0]!.receipt);
+    rewards.paid(result('zz-people'), () => {}, {} as never);
+    await vi.waitFor(() => expect(shown).toHaveLength(2));
+    expect(shown[1]!.practice).toBe(false);
+    expect(told[1]).toBe(shown[1]!.receipt);
   });
 });

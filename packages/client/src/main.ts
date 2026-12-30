@@ -47,7 +47,7 @@ function cardLibrary(first: CardIndex, rescan: Rescan | undefined): { cards: () 
 /** The main menu's card (level, XP, Pizza Rolls, inventory), the Store Key and the post-game tally. */
 onSpectatorResult((gameId) => void showTableResultsLater(gameId));
 
-function progression(openShop: () => void, openDeckEditor: () => void) {
+export function progression(openShop: () => void, openDeckEditor: () => void) {
   return {
     storeLocked: () => !hasStoreKey(profile()),
     paid(result: Parameters<typeof payGameSaved>[0], done: () => void, index: CardIndex): void {
@@ -60,8 +60,10 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
     },
     noted(result: Parameters<typeof payGameSaved>[0], index: CardIndex): void {
       noteBotGame(result);
-      shareReceipt(result.gameId, practiceReceipt(result));
-      void showScoreboardLater(practiceReceipt(result), () => {}, result, index, true);
+      // Worked out once: it deals and rolls at random, and the others are to see what this player sees.
+      const receipt = practiceReceipt(result);
+      shareReceipt(result.gameId, receipt);
+      void showScoreboardLater(receipt, () => {}, result, index, true);
     },
     onChange: (fn: () => void) => void onProfile(fn),
     board: (): HTMLElement => challengeBoard(true),
