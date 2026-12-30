@@ -44,6 +44,21 @@ describe('a deck with cards the card database does not have', () => {
   });
 });
 
+describe('the casting odds of a card with two costs', () => {
+  const said = (name: string) => {
+    const made = makeCtx();
+    lands(made, 10);
+    made.state.add(cardNamed(name), MAIN);
+    return shown(made).el.textContent.includes('judged here by its first half only');
+  };
+  it('says which half is judged when the deck has one, and nothing otherwise', () => {
+    expect(said('Twin Paths // Broken Vow')).toBe(true);
+    // A card that turns over has one cost, in the demand as well.
+    expect(said('Moon Hermit')).toBe(false);
+    expect(said('Dawn Recruit')).toBe(false);
+  });
+});
+
 describe('Include Sideboard', () => {
   it('adds the sideboard, and never the token list or the maybeboard', () => {
     const made = makeCtx();

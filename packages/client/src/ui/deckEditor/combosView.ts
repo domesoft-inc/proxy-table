@@ -40,6 +40,9 @@ export class CombosView {
   readonly element: HTMLElement;
   private readonly body = h('div.de-an-scroll');
   private visible = false;
+  /** The combo being put together: the three pickers, and the deck they are for. */
+  private pickers: HTMLSelectElement[] = [];
+  private pickedFor = '';
   private readonly offs: (() => void)[] = [];
 
   constructor(private readonly ctx: EditorCtx) {
@@ -66,15 +69,21 @@ export class CombosView {
     const { state } = this.ctx;
     const played = state.deck.entries.filter((e) => e.zone === 'main' || e.zone === 'commander');
     const names = [...new Set(played.map((e) => e.name))].sort((a, b) => a.localeCompare(b, 'en'));
-    const picker = (label: string, none: string): HTMLSelectElement => {
+    // What was picked so far stays, as long as the card is still in this deck.
+    const picked = this.pickedFor === state.deck.id ? this.pickers.map((p) => p.value) : [];
+    this.pickedFor = state.deck.id;
+    const picker = (label: string, none: string, at: number): HTMLSelectElement => {
       const el = h('select.de-select', { 'aria-label': label }, h('option', { value: '' }, none), ...names.map((n) => h('option', { value: n }, n)));
-      el.value = '';
+      const before = picked[at] ?? '';
+      el.value = names.includes(before) ? before : '';
       return el;
     };
-    const pickers = [picker('First card', 'First card…'), picker('Second card', 'Second card…'), picker('Third card', 'Third card (optional)')];
+    const pickers = [picker('First card', 'First card…', 0), picker('Second card', 'Second card…', 1), picker('Third card', 'Third card (optional)', 2)];
+    this.pickers = pickers;
     const add = h('button.btn.primary', { type: 'button', onclick: () => {
       const pieces = [...new Set(pickers.map((p) => p.value).filter(Boolean))];
       if (pieces.length < 2) return this.ctx.toast('Pick two different cards for a combo.');
+      this.pickers = [];
       this.keep([...this.combos(), pieces]);
     } }, 'Add combo');
 

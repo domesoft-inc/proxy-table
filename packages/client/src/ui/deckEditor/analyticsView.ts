@@ -8,7 +8,7 @@ import { buildCastOdds, type CastOdds } from './castOdds.js';
 import { ANSWER_KINDS, answerGroups, instantSpeed, payoffsOf } from './deckThemes.js';
 import { playOut, type PlayOut } from './playSim.js';
 import { bars, chances, donut, empty, heatmap, percent, pip, stacked, type ChartHost, type Slice } from './charts.js';
-import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, deckNumbers, goalsOf, keywordGroups, keywordTypes, manaShares, sizeOf, type ColorKey, type DeckNumbers, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
+import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, costsOf, deckNumbers, goalsOf, keywordGroups, keywordTypes, manaShares, sizeOf, type ColorKey, type DeckNumbers, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
 import { MANA_NAME, cardBox, plural, unknownNote, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 import { READ_WORDS, readGroup, type DeckReading, type ReadGroup } from './rulesRead.js';
@@ -191,7 +191,7 @@ export class AnalyticsView {
       types: this.types(report),
       creatures: this.creatures(report),
       roles: [...this.roles(report, numbers.rows), ...this.themes(numbers.rows)],
-      odds: [...this.odds(odds), ...(games ? [...this.castOdds(games.cast), ...this.played(games.play)] : [])],
+      odds: [...this.odds(odds), ...(games ? [...this.castOdds(games.cast, numbers.rows), ...this.played(games.play)] : [])],
       check: [check, coverage],
     };
     this.sections.clear();
@@ -509,7 +509,7 @@ export class AnalyticsView {
   }
 
   /** Both at once: enough lands, and the right colors, in time. */
-  private castOdds(o: CastOdds): HTMLElement[] {
+  private castOdds(o: CastOdds, rows: readonly ReportRow[]): HTMLElement[] {
     const note = 'Enough lands and the right colors, going first. Lands only: mana rocks and creatures are not counted.';
     const commanders = o.commanders.map((c) =>
       this.panel('Casting ' + c.name, note, chances(this.host, c.chances.map((v, i) => ({ label: 'T' + (i + 1), value: v, tip: c.name + ' castable by turn ' + (i + 1) + ': ' + (v * 100).toFixed(1) + '%' })), series(3))),
@@ -522,6 +522,8 @@ export class AnalyticsView {
       ),
     );
     const hardest = this.panel('Hardest to cast on time', 'Chance of casting each on the turn that matches its cost, once it is in your hand. Lands only.', o.hardest.length === 0 ? empty() : list);
+    // Either half can be cast, so the easier question is asked here; the color demand is for casting both.
+    if (rows.some((r) => r.card !== undefined && costsOf(r.card).length > 1)) hardest.append(h('p.de-dim', null, 'A split card or adventure is judged here by its first half only. The colors your costs ask for count both halves.'));
     return [...commanders, hardest];
   }
 
