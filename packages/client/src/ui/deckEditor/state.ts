@@ -116,7 +116,11 @@ export class EditorState {
     this.decks = createMyDecks(store, timers.now);
     this.deck = emptyDeck('', timers.now());
     // The open deck's file was edited: take it in (Undo goes back), or the next save would undo the edit.
-    this.offFlush = onDeckFlush(() => this.saveNow());
+    this.offFlush = onDeckFlush(async () => {
+      await this.saveNow();
+      // Not stored: the file must wait, or it would replace edits that exist only here.
+      if (this.saved === 'failed' || this.saved === 'unsaved') throw new Error('The open deck is not saved yet');
+    });
     this.offReplaced = onDeckReplaced((deck) => {
       if (deck.id === this.deck.id) this.apply({ deck, reason: 'Read the changed deck file' });
     });

@@ -106,3 +106,17 @@ describe('a deck not yet saved when its file is compared', () => {
     made.state.dispose();
   });
 });
+
+describe('a deck that cannot be saved when its file is compared', () => {
+  it('stops the comparison', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    const save = made.state.decks.save;
+    made.state.decks.save = async () => {
+      throw new Error('no room');
+    };
+    await expect(flushDecks()).rejects.toThrow();
+    made.state.decks.save = save;
+    made.state.dispose();
+  });
+});
