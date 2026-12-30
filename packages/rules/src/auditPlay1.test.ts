@@ -76,3 +76,18 @@ describe('protection from Ring-bearers (CR 701.54, 702.16f)', () => {
     expect(readings(written('Test Warden', 'Enchantment', '{1}', 'Ring-bearers you control have trample.'))).toStrictEqual(['none']);
   });
 });
+
+describe('plurals of creature types (CR 205.3m)', () => {
+  it.each([['Hero', 'Heroes'], ['Army', 'Armies'], ['Phoenix', 'Phoenixes'], ['Octopus', 'Octopuses'], ['Walrus', 'Walruses'], ['Pony', 'Ponies']])('"%s": %s', (one, many) => {
+    const lord = readCard('Test Lord', 'Enchantment', '{1}', 'Other ' + many + ' you control have trample.');
+    const t = playTable({ battlefield: [[lord, being('Test One', one, '2/2'), being('Test Ox', 'Ox', '2/2')], []] });
+    expect([keywords(t, 'Test One').includes('trample'), keywords(t, 'Test Ox').includes('trample')]).toStrictEqual([true, false]);
+  });
+  it('words that only look alike keep their own singular', () => {
+    expect(['Horses', 'Mice', 'Tortoises', 'Zombies', 'Faeries', 'Allies', 'Oozes', 'Giraffes', 'Foxes', 'Leeches', 'Rhinos', 'Elves', 'Gates', 'Walrus', "Urza's", 'Mongooses', 'Cartouches'].map((w) => singular(w).w))
+      .toStrictEqual(['horse', 'mouse', 'tortoise', 'zombie', 'faerie', 'ally', 'ooze', 'giraffe', 'fox', 'leech', 'rhino', 'elf', 'gate', 'walrus', "urza's", 'mongoose', 'cartouche']);
+  });
+  it('"face-down" is no creature type either: left to the players', () => {
+    expect(readings(written('Test Veil', 'Enchantment', '{1}', 'Face-down creatures you control get +0/+1.'))).toStrictEqual(['none']);
+  });
+});
