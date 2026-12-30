@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardBlocks, checkBlock, insertBlock, removeBlock, replaceBlock, setCode } from './setFile.js';
+import { cardBlocks, checkBlock, insertBlock, misread, removeBlock, replaceBlock, setCode } from './setFile.js';
 import { remembered } from './remembered.js';
 import { card, setFile } from './testKit.js';
 
@@ -41,12 +41,43 @@ describe('set file blocks', () => {
     expect(more).toContain('\r\n    <card>\r\n      <name>Delta Yak</name>');
   });
 
+  it('lists a card whose opening tag says more, and nothing that only looks like one', () => {
+    const odd = card('Alpha Ox').replace('<card>', "<card id=\"1\" note='a > b'>");
+    const file = setFile(odd, card('Beta Imp').replace('<card>', '<card >'), '<card/>', '<card id="2" />', '<cardinal>x</cardinal>', card('Gamma Elk'));
+    expect(cardBlocks(file).map((b) => b.name)).toEqual(['Alpha Ox', 'Beta Imp', 'Gamma Elk']);
+    expect(cardBlocks(file)[0]!.xml).toBe(odd);
+    expect(checkBlock(odd)).toBeNull();
+    expect(misread(file)).toBeNull();
+  });
+
+  it('keeps a card that is not closed apart from the next one, and says so', () => {
+    const open = card('Alpha Ox').replace(/\s*<\/card>$/, '');
+    for (const [file, listed] of [
+      [setFile(open, card('Beta Imp'), card('Gamma Elk')), ['Beta Imp', 'Gamma Elk']],
+      // The game reads two cards here as well, but not the same two.
+      [setFile(card('Beta Imp'), open, card('Gamma Elk')), ['Beta Imp', 'Gamma Elk']],
+      [setFile(card('Beta Imp'), open), ['Beta Imp']],
+    ] as const) {
+      expect(cardBlocks(file).map((b) => b.name)).toEqual(listed);
+      expect(misread(file)).toContain('line');
+      const at = listed.length - 1;
+      expect(replaceBlock(file, at, card('Delta Yak'))).toBe(file.replace(card(listed[at]!), card('Delta Yak')));
+    }
+  });
+
+  it('says nothing of a file the game reads the same way', () => {
+    for (const file of [FILE, setFile(), setFile(card('A', { text: 'salt & pepper' })), setFile(card(''), card('Alpha Ox '))]) expect(misread(file)).toBeNull();
+  });
+
   it('checks a block typed by hand', () => {
     expect(checkBlock(card('Fine'))).toBeNull();
     for (const bad of [
       '<card><name>A</name>',
       `${card('A')}${card('B')}`,
       `hello ${card('A')}`,
+      '<card/>',
+      '<cards><name>A</name></card>',
+      card('A').replace('<name>', '<card id="2"><name>'),
       card(''),
       card('A', { text: 'salt & pepper' }),
     ]) expect(checkBlock(bad), bad).toEqual(expect.any(String));

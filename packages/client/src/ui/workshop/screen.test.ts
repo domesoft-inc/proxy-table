@@ -24,6 +24,19 @@ async function screen(library: Disk, work = memoryDisk()): Promise<FakeElement> 
   return asFake(document.body);
 }
 
+it('says that a set file has a card that is not closed, and only then', async () => {
+  const library = memoryDisk({
+    'customsets/A.xml': bytes(setFile(card('Alpha Ox').replace('</card>', ''), card('Beta Imp'))),
+    'customsets/B.xml': bytes(setFile(card('Gamma Elk'))),
+  });
+  const root = await screen(library);
+  const alert = (): FakeElement => root.find('the bar', (e) => e.classList.contains('ws-conflict') && e.attributes.get('role') === 'alert');
+  expect([alert().hidden, alert().textContent.includes('not written properly')]).toEqual([false, true]);
+  root.button('B').click();
+  await until(() => rows().some((r) => r.textContent.includes('Gamma Elk')), 'the other set');
+  expect(alert().hidden).toBe(true);
+});
+
 it('looks for a picture in one listing, and reads it only to show it', async () => {
   const files = { 'customsets/Test.xml': bytes(setFile(card('Alpha Ox'), card('Beta Imp'), card('Gamma Elk'))), 'pics/CUSTOM/Test/Alpha Ox.png': bytes('a'), 'pics/CUSTOM/Test/Beta Imp.png': bytes('b') };
   const library = memoryDisk(files);

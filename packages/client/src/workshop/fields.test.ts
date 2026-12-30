@@ -3,6 +3,16 @@ import { readFields, writeFields, type CardFields } from './fields.js';
 import { checkBlock } from './setFile.js';
 import { card } from './testKit.js';
 
+it('adds an element to a card whose opening tag says more', () => {
+  for (const open of ['<card id="1">', "<card note='a > b'>", '<card>']) {
+    const bare = `${open}</card>`;
+    const named = writeFields(bare, { ...readFields(bare, 'Test'), name: 'Ox', layout: 'saga' }, 'Test');
+    expect(named.startsWith(open)).toBe(true);
+    expect(checkBlock(named)).toBeNull();
+    expect(readFields(named, 'Test')).toMatchObject({ name: 'Ox', layout: 'saga' });
+  }
+});
+
 const write = (block: string, change: Partial<CardFields>): string => writeFields(block, { ...readFields(block, 'Test'), ...change }, 'Test');
 
 describe('card fields', () => {

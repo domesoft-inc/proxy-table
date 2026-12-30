@@ -162,6 +162,20 @@ describe('the workshop copy', () => {
     expect((await workshop.open('Test.xml')).doc.origins).toEqual([1]);
   });
 
+  it('works them out again for a copy saved when fewer of its cards were listed', async () => {
+    const odd = card('Zed Elk').replace('<card>', '<card id="1">');
+    const library = memoryDisk({ 'customsets/Test.xml': bytes(setFile(odd, card('Alpha Ox'), card('Beta Imp'))) });
+    const work = memoryDisk();
+    const workshop = createWorkshop(library, work);
+    const { doc } = await workshop.open('Test.xml');
+    const saved = editCard(doc, 2, card('Beta Imp', { text: 'Edited' }));
+    await workshop.save(saved);
+    const state = 'state/Test.xml.json';
+    // As the app wrote it when it did not list the first card.
+    await work.write(state, bytes(JSON.stringify({ ...JSON.parse(text(work.files.get(state))!), origins: [0, 1] })));
+    expect(await createWorkshop(library, work).open('Test.xml')).toEqual({ doc: saved, incoming: 'none' });
+  });
+
   it('keeps the edits of a deleted card across a restart', async () => {
     const { library, work, workshop } = disks();
     const saved = await edit(workshop, 'Gamma Elk');

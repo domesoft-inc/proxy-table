@@ -2,6 +2,7 @@
 // from what the block already says; everything else in it stays as it was.
 import { colorIdentityOf, parseCardDatabase } from '@proxytable/shared';
 import { parseCost } from './cost.js';
+import { CARD_OPEN } from './setFile.js';
 
 export interface CardFields {
   name: string;
@@ -91,12 +92,17 @@ export function readFields(block: string, code: string): CardFields {
 const PROP = ['layout', 'side', 'type', 'maintype', 'manacost', 'cmc', 'colors', 'coloridentity', 'pt', 'loyalty', 'flavortext'];
 const CARD = ['name', 'text', 'prop', 'set', 'related', 'reverse-related', 'token', 'tablerow'];
 
+function openEnd(block: string, tag: RegExp): number {
+  const open = tag.exec(block);
+  return open ? open.index + open[0].length : 0;
+}
+
 function withProp(block: string): string {
   const eol = block.includes('\r\n') ? '\r\n' : '\n';
   const empty = `<prop>${eol}      </prop>`;
   if (/<prop\s*\/>/.test(block)) return block.replace(/<prop\s*\/>/, () => empty);
   const before = find(block, 'text') ?? find(block, 'name');
-  const at = before ? before.end : block.indexOf('<card>') + '<card>'.length;
+  const at = before ? before.end : openEnd(block, CARD_OPEN);
   return `${block.slice(0, at)}${eol}      ${empty}${block.slice(at)}`;
 }
 
@@ -120,8 +126,7 @@ function put(block: string, tag: string, value: string | null, inside: 'prop' | 
     const before = find(block, order[i]!, undefined, inside);
     if (before) return `${block.slice(0, before.end)}${eol}${indent}${element}${block.slice(before.end)}`;
   }
-  const open = `<${inside || 'card'}>`;
-  const at = block.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length)).indexOf(open) + open.length;
+  const at = openEnd(block.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length)), inside === 'prop' ? /<prop>/ : CARD_OPEN);
   return `${block.slice(0, at)}${eol}${indent}${element}${block.slice(at)}`;
 }
 

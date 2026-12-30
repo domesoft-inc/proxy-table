@@ -5,6 +5,7 @@ import type { Disk } from '../desktop/disk.js';
 import { md5 } from '../desktop/md5.js';
 import { changed, freshDoc, rebase, type SetDoc } from './doc.js';
 import { noGroups, type Groups } from './groups.js';
+import { cardBlocks } from './setFile.js';
 
 /** What a sync brought since the copy was made. */
 export type Incoming = 'none' | 'arrived' | 'conflict';
@@ -161,7 +162,8 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
       return { doc: freshDoc(file, copy), incoming: 'arrived' };
     }
     let doc: SetDoc = { file, xml: copy, base, origins: kept.origins, ...(kept.deleted ? { deleted: kept.deleted } : {}) };
-    if (kept.copy !== sum || kept.from !== md5(encode(base))) doc = rebase({ file, xml: copy, base, origins: [] }, base);
+    // Or it was saved when fewer of its cards were listed (setFile.ts).
+    if (kept.copy !== sum || kept.from !== md5(encode(base)) || kept.origins.length !== cardBlocks(copy).length) doc = rebase({ file, xml: copy, base, origins: [] }, base);
     const damaged = state.damaged ? { damaged: state.damaged } : {};
     if (theirs === null || theirs === doc.base) return { doc, incoming: 'none', ...damaged };
     if (state.offered.includes(md5(encode(theirs)))) {

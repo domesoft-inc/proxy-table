@@ -18,13 +18,40 @@ const names = remembered<string>();
 const nameOf = (block: string): string =>
   names(block, () => parseCardDatabase(`<cockatrice_carddatabase version="4"><cards>${block}</cards></cockatrice_carddatabase>`)[0]?.name ?? '');
 
+/** A card's opening tag; a hand-written one may say more than `<card>`. */
+export const CARD_OPEN = /<card(?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*>/;
+const CARD_TAG = new RegExp(`${CARD_OPEN.source}|</card>`, 'g');
+
+/** The closed cards of a file. One that is not closed is left out, and does not take the next with it. */
 export function cardBlocks(file: string): Block[] {
-  return [...uncommented(file).matchAll(/<card>[\s\S]*?<\/card>/g)].map((m) => {
-    const start = m.index;
-    const end = start + m[0].length;
+  const blocks: Block[] = [];
+  let start = -1;
+  for (const tag of uncommented(file).matchAll(CARD_TAG)) {
+    if (tag[0] !== '</card>') {
+      start = tag.index;
+      continue;
+    }
+    if (start < 0) continue;
+    const end = tag.index + tag[0].length;
     const xml = file.slice(start, end);
-    return { start, end, xml, name: nameOf(xml) };
-  });
+    blocks.push({ start, end, xml, name: nameOf(xml) });
+    start = -1;
+  }
+  return blocks;
+}
+
+/** What to say when the game reads other cards from a file than the ones listed here; null when it does not. */
+export function misread(file: string): string | null {
+  const listed = cardBlocks(file).map((b) => b.name).filter((name) => name.trim() !== '');
+  let read: string[] = [];
+  try {
+    read = parseCardDatabase(file).map((c) => c.name);
+  } catch {
+    // Read as nothing.
+  }
+  if (listed.length === read.length && listed.every((name, i) => name === read[i])) return null;
+  const why = validateXml(file);
+  return `A card in this file is not written properly, so cards may be missing here and in the game. The file has to be mended in a text editor.${why === null ? '' : ` ${why}`}`;
 }
 
 export function setCode(file: string): string | undefined {
@@ -77,8 +104,8 @@ export function insertBlock(file: string, before: number, block: string): string
 /** Why a block typed by hand may not go into a set file; null when it may. */
 export function checkBlock(block: string): string | null {
   const text = block.trim();
-  if (!text.startsWith('<card>') || !text.endsWith('</card>')) return 'It has to start with <card> and end with </card>.';
-  if ((uncommented(text).match(/<card>/g) ?? []).length !== 1) return 'Only one card can be edited at a time.';
+  if (uncommented(text).search(CARD_OPEN) !== 0 || !text.endsWith('</card>')) return 'It has to start with <card> and end with </card>.';
+  if ((uncommented(text).match(/<card(?=[\s/>])/g) ?? []).length !== 1) return 'Only one card can be edited at a time.';
   if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(uncommented(text))) return 'Write & as &amp;.';
   const broken = validateXml(text);
   if (broken) return broken;
