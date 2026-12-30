@@ -486,6 +486,8 @@ const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each d
 
 /** "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom." */
 const digRead: P<Steps> = alt<P<Steps>[]>(
+  // "Copy the exiled card. If you do, you may cast the copy": one choice, made as the copy is cast.
+  map(seq(opt(lit('you may')), lit('copy the exiled card'), breakWord, lit('if you do'), punct(','), lit('you may cast the copy without paying its mana cost')), (): Steps => [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, free: true, optional: true, copy: true }]),
   // Look deep, show up to two, and where they go depends on the bargain (CR 702.166).
   map(seq(lit('look at the top twenty cards of your library'), breakWord, lit('you may reveal up to two creature cards from among them'), breakWord, lit('if ~ was kicked'), punct(','), lit('put the revealed cards onto the battlefield'), breakWord, lit('otherwise'), punct(','), lit('put the revealed cards into your hand'), breakWord, opt(word('then')), word('shuffle')), (): Steps => {
     const dig = (to: 'battlefield' | 'hand'): StepIR => ({ op: 'dig', who: 'you', n: 20, take: 2, filter: { types: ['creature'] }, to, rest: 'bottom', random: true, revealTaken: true });

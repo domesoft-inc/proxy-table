@@ -26,6 +26,7 @@ import { randomModes } from './random.js';
 import type { AbilityIR, AbilityOf, Comparison, Confidence, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
+import type { DefKey } from './library.js';
 import { faceOf, faceValues, getDef, halfCosts, isAdventure, isModalDfc, manaValueOf } from './library.js';
 import type { FaceDef } from './library.js';
 import { manaSources, xManaSources } from './mana.js';
@@ -453,7 +454,7 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
  * the caller has asked.
  */
 export function castDuringResolution(
-  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean },
+  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; copy?: boolean },
   resume: (spell: ObjId) => Task, declined: Task,
 ): Refusal | { ok: true; spell: ObjId } {
   const problem = castNowProblem(state, lib, seat, id, opts);
@@ -469,12 +470,19 @@ export function castDuringResolution(
   pushTask(state, declined);
   const checkpoint = clone(state);
   state.agenda.pop();
-  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'stack', 'cast', { commanderChoiceMade: true }));
-  if (moved.k !== 'moved' || moved.obj === null) throw new Error('castDuringResolution: ' + id + ' did not move to the stack');
-  const spell = getObject(state, moved.obj);
+  let made: ObjId;
+  if (opts.copy) {
+    // CR 707.12: a copy of the card is created and cast; the card itself is not.
+    made = zones.createSpellCopy(state, { values: faceValues(faceOf(getDef(lib, (cardOf(state, card) as { def: DefKey }).def), face)), face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from }) });
+  } else {
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'stack', 'cast', { commanderChoiceMade: true }));
+    if (moved.k !== 'moved' || moved.obj === null) throw new Error('castDuringResolution: ' + id + ' did not move to the stack');
+    made = moved.obj;
+  }
+  const spell = getObject(state, made);
   spell.face = face;
   spell.controller = seat;
-  spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
+  spell.stack ??= makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
   const via = opts.via ?? undefined;
   if (opts.free) spell.stack.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
   else if (via !== undefined) spell.stack.way = { cost: 'normal', label: '', via };

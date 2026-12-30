@@ -136,7 +136,7 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
   // The effect as it goes on when the cast is taken back (CR 734.1): past this instruction, nothing cast.
   const without: Memo = { ...memo, q: memo.q.slice(1), sub: 0, scr: null, asked: null, them: [], ...(typeof memo.pre === 'number' ? { pre: null, did: false } : {}) };
   const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;
-  const began = castDuringResolution(state, lib, run.you, chosen, { free, via: run.self, ...faces },
+  const began = castDuringResolution(state, lib, run.you, chosen, { free, via: run.self, ...faces, ...(step.copy ? { copy: true } : {}) },
     (spell) => ({ ...run.t, memo: asJson({ ...memo, sub: 1, scr: { spell }, asked: null }) }),
     { ...run.t, memo: asJson(without) });
   if (!began.ok) { memo.them = []; return 'next'; }

@@ -370,6 +370,8 @@ export type StepIR =
    */
   /** transformed: cast with its back face up (CR 310.12b, 712.8a), whatever its layout allows from hand. */
   | { op: 'castNow'; what: Ref; free?: true; optional?: true; transformed?: true;
+      /** A copy of the card is cast and the card stays where it is (CR 707.12). */
+      copy?: true;
       /** Any number of them, one after another; another player's cards that lie face up in exile too. */
       any?: true;
       /** "You may play ...": a land among them may be played instead, where a land could be (CR 305.2, 305.3). */
