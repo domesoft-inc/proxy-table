@@ -193,8 +193,11 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   if (step.filter.zone === 'hand') return MANUAL('Each of those players chooses from their hand.');
   const seats = players(run, step.who, step.whoRef);
   const picked: ObjId[][] = Array.isArray(memo.scr) ? (memo.scr as ObjId[][]).map((x) => [...x]) : [];
-  const options = (seat: Seat): ObjId[] => allChars(state, lib, 'battlefield')
-    .filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
+  // "... from their graveyard": the player's own cards there (CR 400.3); else what they control.
+  const zone = step.filter.zone === 'graveyard' ? 'graveyard' : 'battlefield';
+  const wanted = step.filter;
+  const options = (seat: Seat): ObjId[] => allChars(state, lib, zone)
+    .filter((d) => (zone === 'graveyard' ? d.owner : d.controller) === seat && matchesObjectFilter(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
   const min = (from: readonly ObjId[]): number => (step.upTo ? 0 : Math.min(n, from.length));
   if (answers) {
     const seat = seats[picked.length];

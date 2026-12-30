@@ -511,7 +511,10 @@ const asMonarch: P<Steps> = map(seq(payOrLose, punct('.'), lit("if you're the mo
 // "... then creates that many 2/2 black Zombie creature tokens".
 const wheelTokens: P<Steps> = map(seq(lit('each player discards'), alt(lit('all'), lit('each')), lit('the cards in their hand'), punct(','), lit('then creates that many 2/2 black zombie creature tokens')), () =>
   one({ op: 'wheel', who: 'eachPlayer', less: 0, token: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: ['Zombie'], power: 2, toughness: 2, abilities: [] } }));
-const acrossSentences: P<Steps> = alt(wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
+// "... then returns up to three cards from their graveyard to their hand".
+const regrow: P<Steps> = map(seq(lit('each player returns up to'), count, lit('cards from their graveyard to their hand')), ([, n]) =>
+  [{ op: 'chooses', who: 'eachPlayer', filter: { zone: 'graveyard' }, n, upTo: true }, { op: 'move', what: { t: 'it' }, to: 'hand' }] as Steps);
+const acrossSentences: P<Steps> = alt(regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
 /** An invented keyword action the cards explain in reminder text: "loot", "recruit twice". */
 const actionWord: P<Steps> = (toks, i, c) => {
