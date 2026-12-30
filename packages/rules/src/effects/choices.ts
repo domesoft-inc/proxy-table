@@ -94,13 +94,21 @@ export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.ste
 /** What an optional instruction must really have done for "if you do" to hold (effects/results.ts). */
 const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
 
+/** What a player does alone, said in full by a verb and a number. */
+const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil']);
+
 /**
  * What a "you may" offers, in the words the card is explained with. In a few words only when another
- * player is asked: those sentences speak to the controller ("you", "your").
+ * player is asked about more than their own doing: those sentences speak to the controller ("you", "your").
  */
-const offered = (run: Run, step: StepOf<'may'>, e: EffectIR): string => (step.who !== 'you' || step.whoRef ? describe(e) : inWords(run, e));
+function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
+  if (step.who === 'you' && !step.whoRef) return inWords(run, e);
+  // Another player's own doing ("target opponent may draw a card"): said to them with its number, as they do it (CR 608.2d).
+  if (e.steps.length === 0 || !e.steps.every((s) => OWN_DOING.has(s.op) && 'who' in s && s.who === step.who && (!('n' in s) || typeof s.n === 'number'))) return describe(e);
+  return inWords(run, { steps: e.steps.map((s) => { const { whoRef: _w, ...own } = s as StepIR & { whoRef?: unknown }; return { ...own, who: 'you' } as StepIR; }) });
+}
 
-/** Instructions of an effect in the words of the card, for its controller. */
+/** Instructions of an effect in the words of the card, for the player who carries them out. */
 export function inWords(run: Run, e: EffectIR): string {
   if (e.steps.length === 0) return describe(e);
   // Of a single card set aside ("if it's a land card, you may put it onto the battlefield") the question names it: there is no choice among several.
@@ -156,6 +164,23 @@ function whichIt(run: Run, e: EffectIR): string {
 
 /** What the player is asked. */
 export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' + offered(run, step, numbered(run, step.body)) + whichIt(run, numbered(run, step.body)) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '');
+
+/**
+ * What becomes of what is chosen, for the question: " to destroy", " to play" (CR 608.2d). Read off the next
+ * instruction, when that is about what was chosen and nothing else; else nothing, as before.
+ */
+function purpose(run: Run, many: boolean): string {
+  const next = run.memo.q[1];
+  if (!next || !('what' in next) || typeof next.what !== 'object' || next.what.t !== 'it') return '';
+  switch (next.op) {
+    case 'destroy': return ' to destroy';
+    case 'exile': return ' to exile';
+    case 'returnToHand': return many ? " to return to their owners' hands" : " to return to its owner's hand";
+    case 'mayCast': return next.play === true ? ' to play' : ' to cast';
+    case 'move': return next.to === 'battlefield' ? ' to put onto the battlefield' : '';
+    default: return '';
+  }
+}
 
 /** Instructions that bring something new to speak of: a card chosen, found or revealed, a token made. */
 const NAMES_NEW: ReadonlySet<string> = new Set(['chooses', 'search', 'token', 'revealUntil', 'dig', 'look', 'castNow']);
@@ -352,7 +377,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || inOrder(run, max) !== '')) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + inOrder(run, max) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
+      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (inOrder(run, max) || purpose(run, max > 1)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
@@ -396,7 +421,7 @@ function chooseFromHands(run: Run, step: Extract<StepIR, { op: 'chooses' }>, sea
         const max = Math.min(n, from.length);
         return makePrompt(state, {
           seat, for: run.obj.id, title: 'choosing from their hand', private: true,
-          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + inOrder(run, max) + '.' },
+          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + (inOrder(run, max) || purpose(run, max > 1)) + '.' },
           default: { k: 'chooseObjects', objs: step.upTo ? [] : from.slice(0, max) },
         });
       }), 'parallel');
@@ -467,9 +492,9 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
     const max = Math.min(n, from.length);
     const limit = limitOf(from);
     // "... and sacrifices the rest": the question says that it is about what stays.
-    const kept = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true) ? ' to keep' : '';
+    const kept = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true) ? ' to keep' : purpose(run, n > 1);
     return askFor(run, makePrompt(state, {
-      seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: kept ? 'choosing what is kept' : 'choosing for an effect',
+      seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: kept === ' to keep' ? 'choosing what is kept' : 'choosing for an effect',
       body: { k: 'chooseObjects', from, min: min(from), max, ...(limit ? { atMost: limit } : {}),
         text: limit ? 'Choose any number of these with total ' + (limit.stat === 'manaValue' ? 'mana value' : limit.stat) + ' ' + limit.n + ' or less' + kept + '.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (n === 1 ? 'one of these' : n + ' of these') + kept + '.' },
       default: { k: 'chooseObjects', objs: limit ? fitting(from, limit) : step.upTo ? [] : from.slice(0, max) },

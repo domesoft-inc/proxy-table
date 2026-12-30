@@ -176,6 +176,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     const source = st.kind === 'spell' ? obj.id : st.source;
     if (source !== null) for (const ev of eventsSince(state, before)) ev.source ??= source;
     if (out === 'asked') return;
+    if (FINDS.has(step.op) && run.blind === null) memo.none = memo.them.length === 0;
     if (watched) {
       // An instruction that became others (a choice, a part by hand) is not judged here: the controller says.
       const judged = out === 'next' && run.blind === null && findObject(state, obj.id) !== undefined;
@@ -220,6 +221,9 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
 }
 
 setEffectsRunner(runEffects);
+
+/** The instructions that say what "it" is by what they find, move or take: with nothing, there is no "it" (Memo none). */
+const FINDS: ReadonlySet<string> = new Set(['mill', 'discard', 'exile', 'sacrifice', 'playerSacrifices', 'destroy', 'returnToHand', 'move', 'chooses', 'search', 'revealUntil', 'dig', 'look']);
 
 /**
  * A number that changes when the game does: every object but the resolving one, the zones, the

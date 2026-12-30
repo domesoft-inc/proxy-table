@@ -10,7 +10,7 @@ import { matchesObjectFilter } from '../layers.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersOfRef, quantity, speakOf, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { proliferations } from '../replace.js';
 import { putCounters } from '../replaceTasks.js';
@@ -162,7 +162,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       }
     }
     // "Each opponent loses all counters" (CR 122.1): poison counters are kept apart from the others.
-    for (const seat of playersOfRef(run, step.on)) {
+    for (const seat of playersMeant(run, step.on)) {
       const p = state.players[seat];
       if (!p) continue;
       const held: Record<string, number> = { ...p.counters, ...(p.poison > 0 ? { poison: p.poison } : {}) };
@@ -199,7 +199,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       if (chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
     }
   }
-  for (const seat of playersOfRef(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : all, run.you);
+  for (const seat of playersMeant(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : all, run.you);
   speakOf(run, step.on, ids);
   return 'next';
 }

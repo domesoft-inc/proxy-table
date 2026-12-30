@@ -33,7 +33,15 @@ import type { EnterAsk } from './enterReveal.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
-  if (typeof q === 'number') return Math.max(0, Math.floor(q));
+  return Math.max(0, Math.floor(anyAmount(state, lib, q, obj, you, self)));
+}
+
+/** The same before it is held to a count: "twice X", "half X" and "X minus one" are worked out from what the X in them is (CR 107.3m). */
+function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
+  if (typeof q === 'number') return q;
+  if ('times' in q) return q.times * anyAmount(state, lib, q.of, obj, you, self);
+  if ('half' in q) { const n = anyAmount(state, lib, q.half, obj, you, self) / 2; return q.up ? Math.ceil(n) : Math.floor(n); }
+  if ('minus' in q) { const n = anyAmount(state, lib, q.minus[0], obj, you, self) - anyAmount(state, lib, q.minus[1], obj, you, self); return q.abs ? Math.abs(n) : n; }
   if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
   // The mana the spell that is entering was cast with (CR 601.2h); none for one that was not cast.
   if ('spent' in q) return obj?.stack?.kind !== 'spell' ? 0 : q.spent === 'colors' ? colorsAmong(obj.stack.paid.mana) : obj.stack.paid.mana.filter((u) => q.spent === 'any' || u.type === q.spent).length;
@@ -48,7 +56,7 @@ function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject
     return Math.max(0, q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0));
   }
   // Counted as the permanent is about to enter, so without it (CR 614.12).
-  return Math.max(0, quantityAsEntering(state, lib, q, you, self) ?? 0);
+  return quantityAsEntering(state, lib, q, you, self) ?? 0;
 }
 
 /** Whether "unless ..." lets the replacement off (CR 614.1c). Unknown: it applies, and the table corrects. */
@@ -118,6 +126,12 @@ export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEve
   return out;
 }
 
+/** The zone-change effects of permanents that are about to leave together, for the moves of the others (MoveRequest wereThere). */
+export function leavingEffects(state: GameState, lib: CardLibrary, ids: ReadonlySet<ObjId>): NonNullable<MoveRequest['wereThere']> {
+  return effectsOn(state, lib, 'zoneChange').flatMap((c) => (c.src !== null && c.source !== null && ids.has(c.source) && c.src.zone === 'battlefield'
+    ? [{ key: c.key, source: c.source, controller: c.controller, name: c.name, rep: c.rep }] : []));
+}
+
 /** What a replacement effect does, in a few words, for the question about the order. */
 function outcomeWords(rep: ReplacementIR): string {
   const a = rep.apply;
@@ -141,6 +155,14 @@ function outcomeWords(rep: ReplacementIR): string {
 
 export const describeEffect = (c: Applicable): string => c.name + ': ' + outcomeWords(c.rep);
 
+/** Two effects that send an object to the same place in the same way, of two copies of one permanent say: whichever comes first, the result is one, and nobody is asked. */
+function sameOutcome(a: Applicable, b: Applicable): boolean {
+  if (a === b) return true;
+  if (a.controller !== b.controller || a.rep.limit !== undefined || b.rep.limit !== undefined) return false;
+  const x = a.rep.apply;
+  return x.k === 'moveInstead' && !x.linked && !x.token && JSON.stringify(x) === JSON.stringify(b.rep.apply);
+}
+
 /**
  * Which of the effects that could apply is applied next (CR 616.1): the only one, a
  * self-replacement effect before the rest (616.1a), or the one the affected player picked. ask:
@@ -151,7 +173,7 @@ export function chooseNext<T extends Applicable>(cands: readonly T[], p: Picker)
   if (cands.length === 0) return null;
   const selfs = cands.filter((c) => c.self);
   const pool = selfs.length > 0 ? selfs : cands;
-  if (pool.length === 1) return { one: pool[0] as T };
+  if (pool.length === 1 || pool.every((c) => sameOutcome(c, pool[0] as T))) return { one: pool[0] as T };
   const pick = p.picks[p.used];
   if (pick === undefined || !Number.isInteger(pick) || pick < 0) return { ask: pool.map(describeEffect) };
   p.used += 1;
@@ -632,7 +654,10 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   // Away from the battlefield only an effect that says "from anywhere" is about the move.
   const elsewhere = obj.zone !== 'battlefield';
   if ((elsewhere && req.to !== 'graveyard') || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
-  const effects = effectsOn(state, lib, 'zoneChange').filter((c) => !elsewhere || c.rep.match.anywhere !== undefined);
+  const inForce = effectsOn(state, lib, 'zoneChange');
+  // Of what leaves in the same event and was moved before this one: as it was before the event, it was there (CR 614.4).
+  for (const w of req.wereThere ?? []) if (!inForce.some((c) => c.key === w.key)) inForce.push({ ...w, src: null, self: false });
+  const effects = inForce.filter((c) => !elsewhere || c.rep.match.anywhere !== undefined);
   const doomed = !elsewhere && (obj.counters.finality ?? 0) > 0;
   if (effects.length === 0 && !doomed) return { req, returned: false };
   const me = findObject(state, obj.id) ? chars(state, lib, obj.id) : null;

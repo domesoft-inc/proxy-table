@@ -15,7 +15,7 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { drawEffects, dredgeable, enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { drawEffects, dredgeable, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
@@ -491,12 +491,14 @@ export const moveObjects: ZonesModule['moveObjects'] = (state, lib, requests) =>
   const lkis = requests.map((r) => (findObject(state, r.obj) ? lastKnown(state, lib, r.obj) : null));
   const batch = new Set(requests.map((r) => r.obj));
   const queueAt = { index: -1 };
+  // What leaves together is replaced together (CR 614.4): "exile it instead" of one of them still speaks of the others.
+  const there = requests.length > 1 ? leavingEffects(state, lib, batch) : [];
   // One batch number for the whole call (events.ts): the seq its first event gets.
   const batchNo = state.eventSeq;
   return requests.map((req, i) => {
     // Deferred commanders queue in request order beneath whatever waits for answers.
     if (queueAt.index < 0 && state.pending) queueAt.index = state.agenda.length - 1;
-    const result = moveOne(state, lib, req, lkis[i] ?? null, batch, null, state.pending ? queueAt : null, batchNo);
+    const result = moveOne(state, lib, there.length > 0 && req.to !== 'battlefield' ? { ...req, wereThere: there } : req, lkis[i] ?? null, batch, null, state.pending ? queueAt : null, batchNo);
     return result;
   });
 };
