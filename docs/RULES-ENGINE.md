@@ -1148,6 +1148,13 @@ Rules knowingly simplified in this batch:
   (`counters.like`) copies what a permanent had as it left (CR 122.8), "choose any number of ...
   that had a counter put on them this way" (`chooses.among` with `controller: 'you'`) is read only
   right after the counters were put.
+- "Attacks and isn't blocked" is the event `unblocked`, told once blockers are declared (CR 509.3g).
+  "For as long as ~ remains on the battlefield, A, B, and C" gives every part the duration
+  (`text/grammar/durationFirst.ts`), "For each X this way, ..." is a count said first
+  (`text/grammar/forEachFirst.ts`). What is exiled "until an opponent becomes the monarch" waits in
+  `GameState.untilMonarch`, whatever becomes of the source (CR 610.3; `monarch.ts`). "Goaded for as
+  long as you control ~" is a goad with a source that ends as control of it does (`control.ts`). A
+  spell "countered this way" may be exiled (`counter.exiles`) and is then "it", to be cast.
 - Exert (`exert.ts`, CR 701.43) is a question asked as attackers are declared; the permanent then
   stays tapped through its controller's next untap step. An exchange of life totals, or of one with
   a toughness (`effects/exchangeLife.ts`, CR 701.12), happens whole or not at all.

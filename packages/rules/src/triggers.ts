@@ -663,8 +663,9 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const made: Fact[] = f && !b.copied ? [{ ...f, ev: 'createsToken', player: b.controller, bindings: { ...f.bindings, player: { player: b.controller } } }] : [];
       return f ? [f, ...made, ...enteredWith(f, e.seq, around)] : [];
     }
+    case 'unblocked':
     case 'attack': {
-      const f = objFact('attacks', b.obj);
+      const f = objFact(b.k === 'attack' ? 'attacks' : 'unblocked', b.obj);
       if (f && 'player' in b.target) f.bindings.defender = { player: b.target.player };
       if (f) f.attacked = 'player' in b.target ? b.target.player : null;
       // CR 508.1b: a planeswalker attacked; whose it is, for "attacks you or a planeswalker you control".
@@ -1286,7 +1287,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               // "that creature" after "blocks a creature" / "becomes blocked by a creature" is the other one.
               bindings: {
                 // "Whenever an opponent attacks ..., they ...": that player is the one attacking.
-                ...(when.ev === 'attacks' && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
+                ...((when.ev === 'attacks' || when.ev === 'unblocked') && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
                 // "Whenever equipped creature attacks a player, ... that player ...": the one it attacks.
                 ...(when.ev === 'attacks' && when.whose === undefined && !when.oneOrMore && when.defender !== undefined && typeof fact.attacked === 'number' ? { player: { player: fact.attacked } } : {}),
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were

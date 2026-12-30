@@ -400,5 +400,5 @@ export const watchedThisTurn: P<{ when: TriggerIR; on: Ref; dur?: 'endOfCombat' 
 const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', 'notYou'];
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
-  return ['sacrificed', 'discards', 'losesLife', 'activates', 'playsLand'].includes(w.ev) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
+  return ['sacrificed', 'discards', 'losesLife', 'activates', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
 }

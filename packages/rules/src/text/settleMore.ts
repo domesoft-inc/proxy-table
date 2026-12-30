@@ -131,6 +131,8 @@ const byHand = (s: StepIR): StepIR => ({ op: 'manual', text: cap(effectText({ st
 
 /** One sacrifice of one permanent by the controller ("sacrifice an artifact"). */
 function oneSacrifice(e: EffectIR | undefined): boolean {
+  // "Sacrifice one of them": chosen, then sacrificed.
+  if (e?.steps.length === 2 && e.steps[0]?.op === 'chooses' && e.steps[0].n === 1 && e.steps[1]?.op === 'sacrifice' && e.steps[1].what.t === 'it') return true;
   const s = e?.steps.length === 1 ? e.steps[0] : undefined;
   return s !== undefined && s.op === 'playerSacrifices' && s.who === 'you' && s.n === 1 && !s.all;
 }

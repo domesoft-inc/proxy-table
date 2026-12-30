@@ -101,10 +101,13 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   // CR 701.6a; CR 101.2 for a spell that can't be countered.
   if (target.stack?.kind === 'spell' && cantBeCountered(state, lib, id)) return 'next';
   const lki = clone(chars(state, lib, id));
-  removeFromStack(state, lib, id, 'countered', 'graveyard');
+  removeFromStack(state, lib, id, 'countered', step.exiles ? 'exile' : 'graveyard');
   // Only a spell or ability that really left the stack was countered (CR 701.6a, 608.2c).
   if (!findObject(state, id)) noteCountered(run, id, lki, target.card);
-  memo.them = [];
+  const now = step.exiles && target.card !== null ? state.cards[target.card]?.obj : undefined;
+  memo.them = now && findObject(state, now)?.zone === 'exile' ? [now] : [];
+  // It may be cast by this effect, whoever owns it (flow of castNow: what the effect itself put there).
+  if (step.exiles) memo.hits = [...memo.them];
   // "Its controller" afterwards is whoever controlled the spell as it was countered (CR 608.2h).
   run.st.bindings.itLki = { lki };
   return 'next';

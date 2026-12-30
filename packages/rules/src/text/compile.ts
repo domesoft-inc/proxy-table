@@ -10,7 +10,7 @@ import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
 import type { ManaType } from '../state.js';
-import { minConfidence, SAME_AIM, SAME_PLAYERS } from '../ir.js';
+import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
 import { parseTypeLine } from '../typeLine.js';
@@ -369,7 +369,9 @@ function numberEffect(effect: EffectIR): EffectIR {
     return { ...req, filter, apart: true };
   };
   let aimed: Ref | null = null;
-  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' ? { ...r, req: apart(r.req), i: next++ } : numberOthers(r, () => next++));
+  const given: Extract<Ref, { t: 'target' }>[] = [];
+  const numbered = (r: Extract<Ref, { t: 'target' }>): Ref => { const g = { ...r, req: apart(r.req), i: next++ }; given.push(g); return g; };
+  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => next++));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any

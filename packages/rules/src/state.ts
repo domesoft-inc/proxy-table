@@ -978,6 +978,9 @@ export interface RuleEffect {
   id: string;
   rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender';
   objs: ObjId[];
+  /** With duration 'whileSource' and youControl: it ends once controller no longer controls that permanent (control.ts). */
+  source?: ObjId;
+  youControl?: true;
   /** For 'mustAttack': the creatures are goaded by controller (CR 701.15). */
   goad?: true;
   /** Who made it; for 'mayPlay', who may play the cards. */
@@ -1344,6 +1347,8 @@ export interface GameState {
   verdict?: GameVerdict;
   /** The monarch (CR 726.1): at most one player; absent while there is none (monarch.ts). */
   monarch?: Seat;
+  /** What was exiled "until an opponent becomes the monarch", an opponent of controller, and where each goes back to (CR 610.3; monarch.ts). Absent with none. */
+  untilMonarch?: { controller: Seat; held: { id: ObjId; to: ZoneName }[] }[];
   /** Combat rules from resolved effects (CR 611.2): blocking restrictions and requirements, attack and block costs; absent until one is made. */
   combatRules?: CombatRuleEffect[];
   /**

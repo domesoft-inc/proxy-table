@@ -133,7 +133,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('blocking'), alt<P<Ref>[]>(map(lit('~'), (): Ref => ({ t: 'self' })), map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })))), ([, ref]): Part => ({ blocking: true, inCombatWith: ref })),
   // "with power greater than ~'s power", "with toughness less than its power".
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
-  map(seq(lit('that (share|shares) a creature type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref })),
+  // ("The sacrificed creature": as it last was, quantity.ts SACRIFICED; settleMore.ts says where that is known.)
+  map(seq(lit('that (share|shares) a creature type with'), alt(other, map(lit('the sacrificed (creature|permanent)'), (): Ref => ({ t: 'bound', name: 'sacrificed' })))), ([, ref]): Part => ({ sharesTypeWith: ref })),
   // "with greater power than its own", "with higher toughness than it": the same stat of both.
   map(seq(word('with'), more, stat, word('than'), other), ([, cmp, s, , of]): Part => ({ powerVs: versus(s, cmp, of, s) })),
 );

@@ -380,7 +380,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const min = step.filter && !step.must ? 0 : max;
     if (step.all) return finishDig(run, step, seat, top, from);
     // Asked even when nothing can be taken: the player is looking at the cards (CR 701.16a).
-    const where = step.to === 'hand' ? 'into your hand' : 'onto the battlefield';
+    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of your library' : 'onto the battlefield';
     return askFor(run, makePrompt(state, {
       seat, title: 'looking at the top of their library', private: !step.reveal,
       body: { k: 'chooseObjects', from, min, max, text: max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + '.' },
@@ -397,7 +397,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
 function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top: readonly ObjId[], chosen: ObjId[]): Out {
   const { state, memo } = run;
   const rest = top.filter((id) => !chosen.includes(id));
-  const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
+  const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && step.to === 'hand') showTo(state, moved, 'all');
   if (step.rest === 'bottom') {

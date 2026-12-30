@@ -134,6 +134,8 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(attachedSubject, groupSubject), word('dies', 'die')), ([a]) => ({ ev: 'dies' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(attacks|attack) alone')), ([a]) => (a.oneOrMore ? null : { ev: 'attacks' as const, ...a, alone: true as const })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), lazy(() => which)), ([a, , as]) => ({ ev: 'attacks' as const, ...a, defender: 'player' as const, defenderIs: as })),
+  // "Attacks (you) and isn't blocked", "attack you and aren't blocked" (CR 509.3g).
+  map(seq(alt(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f }))), word('attacks', 'attack'), opt(attacked), word('and'), word("isn't", "aren't"), word('blocked')), ([a, , d]) => ({ ev: 'unblocked' as const, ...a, ...(d === undefined ? {} : { defender: d }), ...('oneOrMore' in a && a.oneOrMore && a.filter?.controller === 'opponent' ? { whose: 'opponent' as const } : {}) })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), attacked), ([a, , d]) => ({ ev: 'attacks' as const, ...a, defender: d })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack')), ([a]) => ({ ev: 'attacks' as const, ...a })),
   // "blocks alone": the only creature declared as a blocker (CR 506.5).

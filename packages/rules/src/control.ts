@@ -55,6 +55,8 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
     const left = state.combatRules.filter((e) => !e.youControl || stillControlled(state, lib, { source: e.source ?? null, controller: e.controller }));
     if (left.length > 0) state.combatRules = left; else delete state.combatRules;
   }
+  // And for goad (CR 701.15).
+  if (state.ruleEffects.some((e) => e.youControl)) state.ruleEffects = state.ruleEffects.filter((e) => !e.youControl || stillControlled(state, lib, { source: e.source ?? null, controller: e.controller }));
   const stored = state.effects.some((e) => e.layer === '2');
   const held = state.zones.battlefield.some((id) => state.objects[id]?.heldBy !== undefined);
   if (!stored && !held && !staticControl(state, lib)) return;

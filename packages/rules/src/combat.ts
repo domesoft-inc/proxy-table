@@ -17,7 +17,7 @@ import { ask, isWaiting, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
 import type { AnswerChecker, CombatModule } from './contracts.js';
 import { payCost, planDeclarationPayment } from './costs.js';
-import type { ConditionIR, CostIR } from './ir.js';
+import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
 import { matchBody } from './layers.js';
 import { condition } from './triggers.js';
 import { dealDamage, shieldPick, shieldQuestion } from './damage.js';
@@ -770,6 +770,11 @@ export const declareBlockers: CombatModule['declareBlockers'] = (state, lib, tas
     return;
   }
   combat.blockersDeclared = true;
+  // "Attacks and isn't blocked" (CR 509.3g), said only where an ability listens: it is no news to anybody else.
+  const listens = (w: TriggerIR): boolean => w.ev === 'unblocked' || (w.or ?? []).some(listens);
+  if (Object.values(board(state, lib)).some((d) => d.abilities.some((a) => a.ir.kind === 'triggered' && listens(a.ir.when)))) {
+    for (const a of combat.attackers) if (!a.blocked && a.target !== null) emit(state, 'public', { k: 'unblocked', obj: a.id, target: a.target });
+  }
 };
 
 // ---------------------------------------------------------------------------------------------

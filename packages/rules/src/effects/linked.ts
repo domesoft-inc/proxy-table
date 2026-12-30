@@ -24,6 +24,14 @@ export function sourceHere(run: Run): ObjId | null {
 /** An exile with until, linked or faceDown (ir.ts); effects/zones.ts hands those here. */
 export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
   const { state, memo } = run;
+  if (step.until === 'opponentMonarch') {
+    // It does not matter what becomes of the source (CR 610.3).
+    const there = moveNoted(run, 'exiled', objectsOf(run, step.what), 'exile', 'effect');
+    memo.them = there;
+    const items = (resultItems(run, 'exiled') ?? []).flatMap((x) => (x.now !== null && there.includes(x.now) ? [{ id: x.now, to: x.lki.zone }] : []));
+    if (items.length > 0) state.untilMonarch = [...(state.untilMonarch ?? []), { controller: run.you, held: items }];
+    return 'next';
+  }
   // Only a permanent can be waited for: a spell that says so is the players' to work out.
   if (step.until && !step.holder && run.st.kind === 'spell') return MANUAL('Exile it until this leaves the battlefield (the engine only reads that on a permanent).');
   const named = step.holder ? objectsOf(run, step.holder)[0] : undefined;

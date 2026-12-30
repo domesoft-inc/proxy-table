@@ -125,6 +125,8 @@ export type EventBody =
       activated?: true }
   | { k: 'attack'; obj: ObjId; target: Target }
   | { k: 'block'; obj: ObjId; attacker: ObjId }
+  /** No creature was declared as a blocker for this attacker (CR 509.3g); said only while an ability on the battlefield asks. */
+  | { k: 'unblocked'; obj: ObjId; target: Target }
   | { k: 'attach'; obj: ObjId; to: Target | null }
   /** A shield that is used up prevented n damage to something (CR 615.7, 615.13); shield is PreventionShield.id. */
   | { k: 'prevented'; shield: string; to: Target; n: number }

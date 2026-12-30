@@ -126,7 +126,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (step.must) {
     const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
-    const of = lone === undefined ? undefined : DONE_AS[lone.op];
+    const [choice, act] = step.body.steps;
+    const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
+    const of = last === undefined ? undefined : DONE_AS[last.op];
     return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];
   }
   if (step.said !== undefined) answers = [{ k: 'yesNo', yes: step.said }];

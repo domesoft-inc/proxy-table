@@ -173,6 +173,11 @@ export function settleThat(body: Body): Settled {
     const mine = own(s, st, later) as StepIR;
     const apart = s.op === 'delayed';
     const inner: State = apart ? { cur: st.cur, seen: [...st.seen], any: st.any } : st;
+    // "Until end of turn, whenever a creature deals combat damage to you, destroy that creature": the later event's own object (CR 603.7c).
+    if (s.op === 'delayed' && s.watch === undefined && !NO_OBJECT_EVENTS.has(s.when.ev) && !s.when.or && !s.when.opposing && s.when.filter && s.when.filter.nameIsSelf !== true) {
+      inner.any = true;
+      inner.cur = { ref: null, kinds: kindsOfFilter(s.when.filter, s.when.ev === 'cast' ? 'stack' : 'battlefield') };
+    }
     const out = runNested(mine, inner, later || apart, !BRANCHES.has(s.op) ? null : oneOnly(s) ? { ...st, seen: [...st.seen] } : inner) as StepIR;
     const t = touched(out);
     // "It becomes ...": the thing spoken of stays, what it can be called changes.

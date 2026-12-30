@@ -19,7 +19,7 @@ import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { moveNoted, setAside } from './results.js';
+import { began, moveNoted, noteHere, setAside } from './results.js';
 import { filterEnv, MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
 
 /**
@@ -95,8 +95,10 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
     return 'next';
   }
   const all: ObjId[] = [];
+  if (step.reveal) began(run, 'revealed');
   for (const seat of seats) {
     const ids = cardsOf(seat);
+    if (step.reveal) for (const id of ids) noteHere(run, 'revealed', id);
     all.push(...ids);
     if (step.reveal) showTo(state, ids, 'all');
     else if (looker(seat) === seat) showTo(state, ids, [seat]);
