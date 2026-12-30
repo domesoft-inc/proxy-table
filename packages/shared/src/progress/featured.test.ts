@@ -38,6 +38,8 @@ describe('the wheel’s featured item', () => {
     expect(applyAction(p, { k: 'wheel', bet: 50 }, now + HOUR, () => 0).featured).toBeUndefined();
     expect(wonFeatured(normalizeProfile(p), now + HOUR)).toBe(true);
     expect(wonFeatured(p, now + 6 * HOUR)).toBe(false);
+    // Nor again by a spin from before that win, saved late.
+    expect(wonFeatured(p, now - 6 * HOUR)).toBe(true);
   });
 });
 

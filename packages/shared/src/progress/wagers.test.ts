@@ -102,3 +102,8 @@ it('never gives a new wager the number of an old one', () => {
 it('pays odds such as 1.15 in full', () => {
   expect(wagerPays({ amount: 100, times: 1.15 })).toBe(115);
 });
+
+it('drops a saved wager with odds no bet is ever given', () => {
+  const wager = { id: 1, room: 'r', kind: 'winner', seat: 0, pick: 0, amount: 1, times: 1e308, startingLife: 20 };
+  expect(normalizeProfile({ ...freshProfile(), wagers: [wager] }).wagers).toBeUndefined();
+});
