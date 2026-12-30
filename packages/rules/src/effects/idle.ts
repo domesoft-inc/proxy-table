@@ -81,6 +81,8 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
     const from = there(s.from);
     return !from.some((id) => id === '?' || Object.entries(findObject(state, id)?.counters ?? {}).some(([kind, n]) => n > 0 && (s.kind === undefined || s.kind === kind))) || there(s.to).length === 0;
   }
+  // With the permanent gone, nothing becomes a copy (CR 608.2c, 608.2d): "if you do" has nothing to follow.
+  if (s.op === 'becomeCopy') return s.what.t === 'self' && !objectsOf(run, s.what).some((id) => findObject(state, id)?.zone === 'battlefield');
   if (!ACTS.has(s.op)) return false;
   const on = (s.op === 'counters' ? s.on : 'what' in s ? s.what : undefined) as Ref | undefined;
   if (on === undefined || typeof on !== 'object' || !(on.t === 'it' || on.t === 'self' || (on.t === 'target' && on.req.what === 'object'))) return false;
