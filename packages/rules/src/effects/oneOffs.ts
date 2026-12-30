@@ -10,7 +10,7 @@ import type { ObjId, Seat } from '../state.js';
 import { COLORS, hasType, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, chosenOf, moveAll, objectsOf, players, showTo, topOf } from './context.js';
+import { askFor, chosenOf, derivedOf, moveAll, objectsOf, players, showTo, topOf } from './context.js';
 import { pay } from '../costs.js';
 import { getObject, playerOf } from '../state.js';
 
@@ -80,6 +80,16 @@ export function colorShield(run: Run, step: StepOf<'colorShield'>, answers: Answ
     ] },
     { op: 'combatRule', what: step.what, rule: { k: 'cantBeBlockedBy', by: { types: ['creature'], colors: [color] } }, dur: 'untilEOT' },
   ];
+}
+
+export function splitCopy(run: Run, _step: StepOf<'splitCopy'>): Out {
+  const had = derivedOf(run, { t: 'self' })?.counters['+1/+1'] ?? 0;
+  if (had < 2) return 'next';
+  run.memo.them = objectsOf(run, { t: 'it' });
+  return [{ op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [
+    { op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' } }, n: 1 },
+    { op: 'counters', on: { t: 'it' }, kind: '+1/+1', n: Math.floor(had / 2) },
+  ] } }];
 }
 
 /** The X of the cost was fixed as the ability was activated (casting.ts): nothing left to do. */
