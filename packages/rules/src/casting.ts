@@ -502,6 +502,10 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   if (ways.some((w) => freeWay(w.way) && payable(w)) && manaSourcesDetailed(state, lib, seat).every((s) => s.plain)) ways = ways.filter((w) => freeWay(w.way) || payable(w));
   const best = ways.length < 2 ? 0 : Math.max(0, ways.findIndex(payable));
 
+  // That a way is missing only for want of a card in the hand is the caster's to know (CR 400.2, hidden.ts): asked all the same, with what is left.
+  // So is that a card cast face down could be cast no other way: it would be told to be a land (CR 708.4).
+  const short = all.some((w) => wayShort(state, lib, seat, card, face, info, w.way));
+
   // CR 734.1: what to go back to. Taken before anything moves.
   const checkpoint = clone(state);
   // CR 601.2a: the card goes to the stack. (The commander zone-change choice is about hand and library only.)
@@ -524,9 +528,9 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
     // What else is asked follows from whether it is face up, so it is worked out once that is settled.
     spell.stack.text = 'A face-down 2/2 creature spell.';
     spell.stack.confidence = 'understood';
-    const chosen = wayTask(spell.id, ways, best);
+    const chosen = wayTask(spell.id, ways, best, true);
     pushTasks(state, [...(chosen ? [chosen] : []), { k: 'custom', module: 'casting', name: 'turned', stage: 0, memo: { obj: spell.id, text: info.text, confidence: info.confidence } }]);
-  } else queueCast(state, lib, spell.id, ways, best);
+  } else queueCast(state, lib, spell.id, ways, best, short);
   return { ok: true };
 };
 
@@ -535,8 +539,8 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
  * (an alternative cost, castWays.ts), whether its optional additional costs and its kicker are
  * paid (CR 118.8, 702.33a), then the sub-steps from the modes on, which follow from those answers.
  */
-function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: readonly WayOption[], best = 0): void {
-  const first = [wayTask(spell, ways, best), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell)].filter((t): t is Task => t !== null);
+function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: readonly WayOption[], best = 0, always = false): void {
+  const first = [wayTask(spell, ways, best, always), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell)].filter((t): t is Task => t !== null);
   pushTasks(state, [...first, task({ k: 'cast', obj: spell, sub: 'modes' })]);
 }
 
@@ -1596,12 +1600,19 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
 const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>
   [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast).parts, ...costs.changedParts(at, lib, seat, asCast)];
 
-/** Why this way of casting the card could not be paid for whatever mana there is, or null (costs.partsProblem). */
-function wayProblem(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): string | null {
+/** What this way of casting the card asks for besides mana, of the spell it would be. */
+function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): CostPart[] {
   const up = chars(turnedTo(state, lib, card, face), lib, card.id);
-  const asCast = turnedDown(way) ? asFaceDown(up) : way?.tag === BESTOW_TAG ? asBestowed(up) : up;
-  return costs.partsProblem(state, lib, seat, { parts: partsOfWay(state, lib, seat, way, info, asCast) }, face === card.face ? card.id : null);
+  return partsOfWay(state, lib, seat, way, info, turnedDown(way) ? asFaceDown(up) : way?.tag === BESTOW_TAG ? asBestowed(up) : up);
 }
+
+/** Why this way of casting the card could not be paid for whatever mana there is, or null (costs.partsProblem). */
+const wayProblem = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): string | null =>
+  costs.partsProblem(state, lib, seat, { parts: partsNow(state, lib, seat, card, face, info, way) }, face === card.face ? card.id : null);
+
+/** Whether it cannot only because of which cards are in the caster's hand (costs.secretlyShort). */
+const wayShort = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): boolean =>
+  costs.secretlyShort(state, lib, seat, { parts: partsNow(state, lib, seat, card, face, info, way) }, card.id);
 
 /**
  * Whether seat could pay for casting this face of a card by one of the ways it may be cast, as far

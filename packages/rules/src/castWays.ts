@@ -482,9 +482,9 @@ export function wayCost(way: CastWay | null | undefined, manaCost: readonly Cost
 // ---------------------------------------------------------------------------------------------
 
 /** The task that asks which way the spell is cast: only with two or more ways. options are kept in the task (the card has left its zone by then). */
-export function wayTask(spell: ObjId, options: readonly WayOption[], best = 0): Task | null {
-  if (options.length < 2) return null;
-  return { k: 'custom', module: 'casting', name: 'way', stage: 0, memo: { obj: spell, options: clone(options) as unknown as import('./state.js').Json, best } };
+export function wayTask(spell: ObjId, options: readonly WayOption[], best = 0, always = false): Task | null {
+  if (options.length < 2 && !always) return null;
+  return { k: 'custom', module: 'casting', name: 'way', stage: 0, memo: { obj: spell, options: clone(options) as unknown as import('./state.js').Json, best, ...(always ? { always } : {}) } };
 }
 
 /** The 'way' task: one choice among the ways, the first that can be paid (the ordinary way when it can) as the default. */
@@ -506,7 +506,7 @@ export function runWay(state: GameState, _lib: CardLibrary, t: Task): void {
     if (obj.status.faceDown && way?.tag !== 'faceDown') obj.status.faceDown = false;
     return;
   }
-  if (options.length < 2) return;
+  if (options.length < 2 && t.memo.always !== true) return;
   const prompt = makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'choosing how to cast a spell',
     body: { k: 'modes', min: 1, max: 1, texts: options.map((o) => o.text) },

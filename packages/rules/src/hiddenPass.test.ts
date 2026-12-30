@@ -172,3 +172,28 @@ describe('an optional additional cost of discarding a card of a kind: asked what
     expect(told({ hands: [[cards[0]?.[1]() as CardSpec], [], []] }, (t) => { t.cast(0, 'Test Order'); }).t.asked).toStrictEqual([]);
   });
 });
+
+describe('"rather than pay its mana cost", with a card of a kind from the hand (CR 118.9, 400.2)', () => {
+  const title = 'choosing how to cast a spell';
+  it.each([
+    ['discarded', "You may discard a land card rather than pay this spell's mana cost.\nDraw a card.", land],
+    ['exiled', "You may exile a blue card from your hand rather than pay this spell's mana cost.\nDraw a card.", (n: number) => creature('Hid Fish' + n, '{U}', 1, 1, { colors: ['U'] } as never)],
+  ] as [string, string, (n: number) => CardSpec][])('%s: cast for its mana cost it looks the same', (_what, text, fits) => {
+    const [none, one] = sameFor([0, 1, 2], (k) => told(inHand(order(text, '{2}{U}'), fits, k), (t) => { t.cast(0, 'Test Order'); }));
+    expect(none?.asked[0]).toMatchObject({ title, body: { k: 'modes', min: 1, max: 1 } });
+    expect([none, one].map((t) => (t?.asked[0]?.body.k === 'modes' ? t.asked[0].body.texts.length : 0))).toStrictEqual([1, 2]);
+  });
+  it('with an empty hand there is one way and no question', () => {
+    const { t } = told({ hands: [[order("You may discard a land card rather than pay this spell's mana cost.\nDraw a card.", '{2}{U}')], [], []] }, (x) => { x.cast(0, 'Test Order'); });
+    expect(t.asked.map((p) => p.title)).not.toContain(title);
+  });
+});
+
+describe('a card cast face down: that it could be cast no other way is not told (CR 708.4, 702.37c)', () => {
+  it('a land card with morph is asked about like a creature card with morph', () => {
+    const cards = [readCard('Hid Cave', 'Land', '', '{T}: Add {C}.\nMorph {2}'), readCard('Hid Lurker', 'Creature — Beast', '{4}{G}', 'Trample\nMorph {1}{G}', '5/4')];
+    const down: Chooser = (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => /face down/i.test(x))] } : undefined);
+    const [cave] = sameFor([0, 1], (k) => told({ hands: [[cards[k] as CardSpec], [], []] }, (t) => { t.cast(0, (cards[k] as CardSpec).card.name, down); }));
+    expect(cave?.sc.find('Hid Cave')).toMatchObject({ zone: 'battlefield', status: { faceDown: true } });
+  });
+});
