@@ -108,6 +108,26 @@ export function soften(samples: Samples): Samples {
   return samples.map((v) => (low += 0.3 * (v - low)));
 }
 
+/** Soft electric piano: a sine that starts a little bright. */
+export function keys(midi: number, length: number): Samples {
+  const f = hz(midi);
+  return voice(length + 0.2, (t) => {
+    const env = Math.min(1, t / 0.008) * Math.exp(-t * 2.2) * (t < length ? 1 : Math.max(0, 1 - (t - length) / 0.2));
+    const w = 2 * Math.PI * f * t;
+    return env * (Math.sin(w + 0.9 * Math.exp(-t * 5) * Math.sin(w)) + 0.12 * Math.sin(2 * w));
+  });
+}
+
+/** Vibraphone: a ringing bar with its slow shimmer. */
+export function vibes(midi: number, length: number): Samples {
+  const f = hz(midi);
+  return voice(length + 0.6, (t) => {
+    const env = Math.min(1, t / 0.006) * Math.exp(-t * 1.6) * (t < length ? 1 : Math.max(0, 1 - (t - length) / 0.6));
+    const shimmer = 1 + 0.18 * Math.sin(2 * Math.PI * 5.5 * t);
+    return env * shimmer * (Math.sin(2 * Math.PI * f * t) + 0.12 * Math.exp(-t * 8) * Math.sin(2 * Math.PI * 4 * f * t));
+  });
+}
+
 /** Slow, wide string-like pad: a few detuned soft partials. */
 export function pad(midi: number, length: number, detune: number): Samples {
   const f = hz(midi) * detune;

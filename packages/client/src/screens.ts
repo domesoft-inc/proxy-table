@@ -1,6 +1,7 @@
 // The screens that open over the home screen: the deck editor, the Store, the Inventory, XP and
-// Challenges, Match History, and the scoreboard after a game. None of them is needed to get to a
+// Challenges, Match History, the Casino, and the scoreboard after a game. None of them is needed to get to a
 // table, so the code of each is fetched the first time it is opened, not when the app starts.
+import { casinoMusic } from './audio/musicPlayer.js';
 import type { CardIndex } from './data/cardIndex.js';
 import type { MatchReport } from './progress/scoreboard.js';
 import type { payGameSaved } from './progress/profile.js';
@@ -111,6 +112,25 @@ export function openInventoryLayer(onShop: () => void, onDeckEditor: () => void)
     const { openInventory } = await import('./store/inventory.js');
     return () => void openInventory(layer, { onClose: () => layer.remove(), onShop, onDeckEditor });
   });
+}
+
+export function openCasinoLayer(): void {
+  const layer = layerOf('store-layer');
+  const leave = (): void => {
+    casinoMusic(false);
+    layer.remove();
+  };
+  openLayer(
+    layer,
+    async () => {
+      const { openCasino } = await import('./casino/casino.js');
+      return () => {
+        casinoMusic(true);
+        openCasino(layer, leave);
+      };
+    },
+    leave,
+  );
 }
 
 export function openHistoryLayer(): void {

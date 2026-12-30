@@ -581,6 +581,7 @@ export class RulesRoom implements RulesHost {
     return {
       table: this.g.seats.map((info, seat) => ({
         name: info.name,
+        ...(info.playerId === undefined ? {} : { playerId: info.playerId }),
         deck: player(this.g, seat).deck?.commanders.map((c) => c.name).join(' & ') ?? '',
         life: view.players[seat]!.life,
         won: over.winners.includes(seat),

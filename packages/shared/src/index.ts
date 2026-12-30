@@ -63,3 +63,12 @@ export { isPlaymatImage, parsePlaymat, PLAYMAT_LIMITS, PLAYMAT_PRESETS } from '.
 export * from './progress/index.js';
 export * from './botLines.js';
 export * from './mirror.js';
+export { BALL_R, FRAME_S, MAX_SPEED, POCKETS, TABLE, freeSpot, groupFor, groupOf, rack, roll, shoot, type Ball, type Frame, type Group, type PoolState, type Shot } from './pool.js';
+export { NOUGHTS_PAYS, type NoughtsFoe, blankNoughts, botMove, outcome, play, toMove, winningLine, type Mark, type Noughts, type NoughtsClientMsg, type NoughtsServerMsg } from './noughts.js';
+export { BLACKJACK_BET_SECONDS, BLACKJACK_SEATS, BLACKJACK_TURN_SECONDS, type BlackjackClientMsg, type BlackjackPlayer, type BlackjackServerMsg } from './blackjackProtocol.js';
+export { DUEL_PAYS, FLEET, SEA, allSunk, botShot, fits, fleetOf, holds, randomFleet, shipCells, sunkShips, type Level, type Ship, type Sighting } from './battleship.js';
+export { BOTS, HAND_SPEED, RINK, botAim, newRink, reach, rinkWinner, runRink, type Body, type Point, type Rink } from './airHockey.js';
+export type { DuelClientMsg, DuelGame, DuelPlayer, DuelServerMsg, SeaView } from './duelProtocol.js';
+export { MARBLE_SEATS, seededRandom, type MarbleClientMsg, type MarblePlayer, type MarbleServerMsg } from './marbleProtocol.js';
+export { POOL_SEATS } from './poolProtocol.js';
+export type { PoolClientMsg, PoolServerMsg, PoolTableInfo } from './poolProtocol.js';

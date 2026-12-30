@@ -220,3 +220,64 @@ describe('a finished game\'s room', () => {
     expect(server.roomCount()).toBe(0);
   });
 });
+
+describe('player ids', () => {
+  const ANN = 'a'.repeat(32);
+  const BOB = 'b'.repeat(32);
+
+  it('puts the ids sent on create and join in the finished game, also after a rejoin without one', async () => {
+    const server = await boot(fast());
+    const ann = await connect(server);
+    await ann.create('Ann', { mode: 'rules', playerId: ANN });
+    const first = await connect(server);
+    const seat = await first.join(ann.room, 'Bob', undefined, { playerId: BOB });
+    expect(seat.t).toBe('seat');
+    const bob = await connect(server);
+    await bob.join(ann.room, 'Bobby', (seat as { seatKey: string }).seatKey);
+    for (const [i, c] of [ann, bob].entries()) {
+      c.send({ t: 'rulesCards', cards: rulesCards('S' + i), reset: true });
+      c.send(rulesDeck('S' + i));
+    }
+    await ann.until(() => ann.of('rulesSummary').at(-1)!.seats.filter((s) => s.hasDeck).length === 2, 'both decks');
+    for (const p of [ann, bob]) p.send({ t: 'start' });
+    await bob.until(() => bob.of('rulesView').length > 0, 'the game');
+    await concede(bob, ann);
+    await ann.until(() => results(ann).length > 0, 'a result');
+    expect(results(ann)[0]!.table.map((p) => [p.name, p.playerId])).toEqual([['Ann', ANN], ['Bobby', BOB]]);
+  });
+
+  it('seats a player whose id is not one, and records none', async () => {
+    const server = await boot(fast());
+    const ann = await connect(server);
+    expect((await ann.create('Ann', { mode: 'rules', playerId: '<b>' })).t).toBe('seat');
+    const bob = await connect(server);
+    expect((await bob.join(ann.room, 'Bob', undefined, { playerId: 5 })).t).toBe('seat');
+    for (const [i, c] of [ann, bob].entries()) {
+      c.send({ t: 'rulesCards', cards: rulesCards('S' + i), reset: true });
+      c.send(rulesDeck('S' + i));
+    }
+    await ann.until(() => ann.of('rulesSummary').at(-1)!.seats.filter((s) => s.hasDeck).length === 2, 'both decks');
+    for (const p of [ann, bob]) p.send({ t: 'start' });
+    await bob.until(() => bob.of('rulesView').length > 0, 'the game');
+    await concede(bob, ann);
+    await ann.until(() => results(ann).length > 0, 'a result');
+    expect(results(ann)[0]!.table.map((p) => p.playerId)).toEqual([undefined, undefined]);
+  });
+});
+
+describe('a seat at a game table', () => {
+  it('is left when its connection goes to the card rooms', async () => {
+    const server = await boot(fast());
+    const ann = await connect(server);
+    const bob = await connect(server);
+    const send = (c: typeof ann, m: object) => c.send({ t: 'duel', ...m } as never);
+    const frame = (c: typeof ann) => c.frames.filter((f) => f.includes('duelTable"')).at(-1);
+    send(ann, { a: 'open', game: 'battleship', name: 'Ann', key: 'k', playerId: 'a'.repeat(32) });
+    await ann.until(() => !!frame(ann), 'the table');
+    send(bob, { a: 'sit', table: JSON.parse(frame(ann)!).id, name: 'Bob', key: 'k', playerId: 'b'.repeat(32) });
+    await bob.until(() => !!frame(bob), 'the seat');
+    expect(JSON.parse(frame(bob)!).players[0].here).toBe(true);
+    ann.send({ t: 'rooms' });
+    await bob.until(() => JSON.parse(frame(bob)!).players[0].here === false, 'the seat left');
+  });
+});

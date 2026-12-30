@@ -1,0 +1,6 @@
+/* The made-up card the testing screen shows as the game's best. */
+.td-card { display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; width: 100%; aspect-ratio: 5 / 7; padding: 10px; border-radius: 12px; background: linear-gradient(160deg, #7a2a12, #3a1208); color: #2a1a08; text-align: left; font-size: 13px; line-height: 1.25; }
+.td-card > span, .td-card > b { padding: 5px 8px; border-radius: 6px; background: #f1e2c0; font-weight: 800; }
+.td-card > .td-text { background: #f7ecd2; font-weight: 500; }
+.td-card > b { align-self: flex-end; }
+.td-card > img { flex: 1; min-height: 0; width: 100%; object-fit: cover; border-radius: 8px; background: #1b0c14; }

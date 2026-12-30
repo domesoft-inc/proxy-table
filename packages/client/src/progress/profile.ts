@@ -1,7 +1,7 @@
 // The player's profile: one, kept on their own computer. A browser keeps it in its own storage, the
 // desktop app in a file (desktop/profileFile.ts). Until openProfile() has run, which is so on the
 // testing screen and in demos, the screens show a separate test profile that is free to change.
-import {
+import { dropCards,
   HISTORY_KEPT, PAID_GAMES_KEPT, applyAction, finishGame, freshProfile, nameDrafts, normalizeMatches, normalizeProfile, setDeck,
   type ActionResult, type Profile, type ProfileAction, type Receipt, type ServerMsg,
 } from '@proxytable/shared';
@@ -277,6 +277,8 @@ function pay(result: GameResultMsg): (p: Profile) => Receipt | null {
     const old = earlier.reverse().find((id) => p.paidGames.includes(id));
     if (old !== undefined) {
       if (lastPaid?.gameId === old && JSON.stringify(p) === lastPaid.after) {
+        // What the old payment added is not there to be written over: it goes first.
+        for (const key of Object.keys(p) as (keyof Profile)[]) if (!(key in lastPaid.before)) delete p[key];
         Object.assign(p, structuredClone(lastPaid.before));
         // Absent from a profile with no draft waiting, so not put back by the line above.
         nameDrafts(p);
@@ -299,6 +301,7 @@ function pay(result: GameResultMsg): (p: Profile) => Receipt | null {
     // the server's place), taken up only here: never for a game that is not paid.
     if (result.deck) setDeck(p, result.deck);
     const receipt = finishGame(p, result.stats, result);
+    receipt.cards = dropCards(p, result.gameId, receipt.score, receipt.won, Math.random);
     p.paidGames = [...p.paidGames, result.gameId].slice(-PAID_GAMES_KEPT);
     p.matches = [...p.matches, ...normalizeMatches([{
       id: result.gameId,
@@ -342,12 +345,33 @@ export const noteBotGame = (result: GameResultMsg): void =>
 export function practiceReceipt(result: GameResultMsg): Receipt {
   const copy = structuredClone(profile());
   if (result.deck) setDeck(copy, result.deck);
-  return finishGame(copy, result.stats, result);
+  // Nothing is handed over by a game that does not count.
+  const { unlocks: _, ...receipt } = finishGame(copy, result.stats, result);
+  return receipt;
+}
+
+/** A new player id. getRandomValues works over plain http, unlike randomUUID. */
+const newPlayerId = (): string => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * The id this player is known by at a table, made the first time it is asked for. None on the testing
+ * screen and in demos, nor with a saved profile that cannot be read.
+ */
+export function myPlayerId(): string | undefined {
+  if (!mine || mine.locked) return undefined;
+  if (!mine.profile.id) {
+    const id = newPlayerId();
+    // Another open copy may have made one first: theirs stays.
+    change((p) => void (p.id ??= id));
+  }
+  return mine.profile.id;
 }
 
 /** Puts a restored backup in place of the profile. */
 export function replaceProfile(next: Profile): void {
   if (!mine) return setPref(TEST_KEY, next);
+  // A backup from before there were ids is still this player's.
+  if (!next.id && mine.profile.id) next = { ...next, id: mine.profile.id };
   mine.profile = next;
   mine.locked = false;
   mine.unsaved = [{ redo: () => undefined, whole: true }];

@@ -1,6 +1,7 @@
 // Which game server to talk to. In a browser it is whoever served the page. The desktop app is
 // served by nobody, so the player types a host's address once and it is remembered.
 import { serverUrl } from './connection.js';
+import { firstAnswering } from './findHost.js';
 
 const SERVER_KEY = 'proxytable:server';
 
@@ -40,6 +41,9 @@ export interface ServerChoice {
   set(typed: string): boolean;
 }
 
+/** An address that could not be saved: still the one in use for this run. */
+let unsaved: string | null = null;
+
 export function serverChoice(
   location: { protocol: string; host: string },
   storage: Pick<Storage, 'getItem' | 'setItem'> | null,
@@ -65,10 +69,24 @@ export function serverChoice(
       typed = next.trim();
       try {
         storage?.setItem(SERVER_KEY, typed);
+        unsaved = null;
       } catch {
         // Kept for this run only.
+        unsaved = typed;
       }
       return true;
     },
   };
+}
+
+/** The group's hosts, as the home screen knows them: for what connects from elsewhere (billiards). */
+let knownHosts: () => readonly string[] = () => [];
+export const setKnownHosts = (hosts: () => readonly string[]): void => void (knownHosts = hosts);
+
+/** The game server to connect to now: in the desktop app the first of the player's and the group's that answers. */
+export async function findServer(): Promise<string | null> {
+  const choice = serverChoice(location, localStorage);
+  if (!choice.asks) return choice.url;
+  const urls = [unsaved ?? choice.typed, ...knownHosts()].map(socketUrl).filter((u): u is string => u !== null);
+  return firstAnswering(urls);
 }

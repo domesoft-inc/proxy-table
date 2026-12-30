@@ -39,3 +39,17 @@ it('keeps the import list open when adding fails', () => {
   asFake(element).find('add', (e) => e.tagName === 'button' && e.textContent.startsWith('Add ')).dispatch('click');
   expect(under.textContent).toContain('no list of cards');
 });
+
+it('hands the chosen group of the set to the import', () => {
+  const card = { group: '', check: false, painted: '', fields: { name: 'A', typeLine: '', manaCost: '' } as CardFields };
+  const said: (string | undefined)[] = [];
+  const open = () => asFake(anvilDialog({ found: { groups: [], cards: [card] }, set: 'S', has: [false], groups: ['Goblins'], add: (_, into) => void said.push(into) }));
+  const press = (root: ReturnType<typeof open>): void => root.find('add', (e) => e.tagName === 'button' && e.textContent.startsWith('Add ')).dispatch('click');
+  press(open());
+  const picked = open();
+  const select = picked.find('into', (e) => e.getAttribute('aria-label') === 'Group in the set');
+  select.value = 'g:Goblins';
+  select.dispatch('change');
+  press(picked);
+  expect(said).toEqual([undefined, 'Goblins']);
+});

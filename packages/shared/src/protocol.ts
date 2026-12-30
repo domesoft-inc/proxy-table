@@ -59,13 +59,13 @@ export type ClientMsg =
    * refused when there is no such room, which is what a client of the room list wants.
    * spectate: watch the room without a seat (no name or seat key needed); never creates a room.
    */
-  | { t: 'join'; room: string; name: string; seatKey?: string; mode?: 'manual' | 'rules'; spectate?: boolean; create?: boolean }
+  | { t: 'join'; room: string; name: string; seatKey?: string; mode?: 'manual' | 'rules'; spectate?: boolean; create?: boolean; playerId?: string }
   /**
    * Open a new room and take its first seat (the host's). The server makes up the room's id and
    * answers with `seat` (which carries it) and `state`. roomName: what the list calls the room;
    * left out or blank, it is "<host>'s room".
    */
-  | { t: 'create'; name: string; mode?: 'manual' | 'rules'; roomName?: string }
+  | { t: 'create'; name: string; mode?: 'manual' | 'rules'; roomName?: string; playerId?: string }
   /**
    * Ask for the list of open rooms. Answered with `roomList` now and again after every change, for
    * as long as this connection is in no room. A connection that asked is not closed for not joining.
@@ -304,6 +304,8 @@ export interface PlayerView {
 /** One player of a finished game, as everyone at the table saw it. */
 export interface ResultPlayer {
   name: string;
+  /** The id of their profile, which outlives a rename. Absent from apps too old to send one, and for computer players. */
+  playerId?: string;
   /** The commanders' names; '' without one. */
   deck: string;
   life: number;

@@ -15,7 +15,7 @@ import type { Connection } from '../net/connection.js';
 import { profileOf, type DeckProfile } from '@proxytable/shared';
 import { songFor } from '../audio/songList.js';
 import { playMusic } from '../audio/musicPlayer.js';
-import type { GameResultMsg } from '../progress/profile.js';
+import { myPlayerId, profileState, type GameResultMsg } from '../progress/profile.js';
 import { openRoomFeed, type RoomFeed } from '../net/roomFeed.js';
 import type { OverrideFile } from '@proxytable/rules';
 import { deckCardData } from '../net/rulesCards.js';
@@ -29,6 +29,7 @@ import type { Ghost } from './ghosts.js';
 import type { MirrorPanel } from '@proxytable/shared';
 import { createSpectatorPanel } from './spectatorPanel.js';
 import { showGameOver } from './gameOver.js';
+import { hideWagers, showGameWagers, showLobbyWagers } from '../progress/wagers.js';
 import { askConfirm, closeConfirm } from './confirm.js';
 import { h } from './dom.js';
 import { brand } from './lobbyKit.js';
@@ -191,6 +192,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
   const banner = createNetBanner(document.body, { retry: () => client?.retry(), leave: () => leave() });
 
   function closeTable(): void {
+    hideWagers();
     if (atTable) disposeTable(root);
     atTable = false;
   }
@@ -510,6 +512,17 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       const watchers = info && info.spectators > 0 ? ` · ${watchingText(info.spectators)}` : '';
       const looking = client.rules.view;
       if (panel) spectatorPanel.update({ names: view.players.map((p) => p.name), out: view.players.map((_, i) => looking !== null && !looking.result && looking.players[i]?.status !== 'playing'), chosen: isOut && seat === null ? own : seat, whole: !rules, allCursors: getPref(ALL_CURSORS, false), autoFollow: getPref(AUTO_FOLLOW, false), windows: getPref(WINDOWS, true), bigPreview: getPref(BIG_PREVIEW, true) });
+      // The bets placed in the waiting room lock here, a watcher's too.
+      showGameWagers({
+        room,
+        ...(client.spectator ? { watching: true, over: !!rulesView?.result } : {}),
+        names: view.players.map((p) => p.name),
+        turn: (view.settings.mode === 'rules' ? rulesView?.turn.number : view.turn?.number) ?? 1,
+        rules: view.settings.mode === 'rules',
+        // As drawn: in a rules game the room's own view still holds the totals of the lobby.
+        life: shown.players.map((p) => p.life),
+        libraryCounts: view.players.map((p) => p.libraryCount),
+      });
       renderTable(shown, {
         index: rules && rulesIndex ? rulesIndex : index,
         overrides,
@@ -543,6 +556,20 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     // Still before the start.
     if (!waiting) showWaitingRoom(enteringText);
     waiting!.update(view, status.state === 'joined', client.rules, info);
+    // Wagers: before the start, for players and watchers. The test page lets one person try them
+    // against the computer.
+    if (view && !view.started) {
+      const people = view.players.length - (info?.bots?.length ?? 0);
+      const test = profileState().test;
+      showLobbyWagers(waiting!.wagers, offline && !test ? null : {
+        room,
+        // Alone, the board waits for company.
+        names: people < 2 && !test ? [] : view.players.map((p) => p.name),
+        mine: client.spectator ? -1 : view.seat,
+        startingLife: view.settings.startingLife,
+        rules: view.settings.mode === 'rules',
+      });
+    }
     if (client.notice !== null) waiting!.showNotice(client.notice);
     if (versus && view && info) {
       versus = false;
@@ -598,7 +625,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
         // The room would not seat the player (a name it does not take): its own words say why.
         return showHome(error instanceof Error && error.message ? error.message : 'The game against the computer could not be started.');
       }
-    } else connection = connect(url, entry.how === 'create' ? '' : entry.room, name, { seats, ...how });
+    } else connection = connect(url, entry.how === 'create' ? '' : entry.room, name, { seats, playerId: myPlayerId, ...how });
     client = createRoomClient(
       connection,
       deck ? deckChoice(deck.summary, deck.commanders) : null,
@@ -620,6 +647,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
   /** Forgets the connection and the room to return to. In a game the seat key stays; a lobby seat is given up. */
   function drop(): void {
     closeConfirm();
+    hideWagers();
     showOver(false);
     rulesGame?.destroy();
     rulesGame = null;

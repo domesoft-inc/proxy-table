@@ -3,9 +3,10 @@
 // Here: the menu, the lobby, and the three songs built the same way. songs/ has the instruments and
 // the songs that each build in their own way.
 
-import { MUSIC_RATE, type Loop, type Samples, hz, voice, Tape, pluck, soften, pad, flute, bass, drum, snare, crash, reed, choir, chime, forget, type OwnSong } from './songs/synth.js';
+import { MUSIC_RATE, type Loop, type Samples, hz, voice, Tape, pluck, soften, pad, flute, bass, drum, snare, crash, reed, choir, chime, forget, keys, vibes, type OwnSong } from './songs/synth.js';
 import type { SongId } from './songList.js';
 import { ball } from './songs/ball.js';
+import { casino } from './songs/casino.js';
 import { clockwork } from './songs/clockwork.js';
 import { deep } from './songs/deep.js';
 import { neon } from './songs/neon.js';
@@ -22,7 +23,7 @@ export type GameLayer = 'calm' | 'tense' | 'battle' | 'onslaught' | 'cataclysm' 
 /** A layer of the march goes by its own name; the other songs add theirs. */
 type OfSong = GameLayer | 'ascend';
 /** `ascend` is no loop: it is played once, on the way up to heaven. */
-export type TrackId = 'menu' | 'lobby' | 'heart' | OfSong | `${OfSong}@${Exclude<SongId, 'march'>}`;
+export type TrackId = 'menu' | 'lobby' | 'casino' | 'heart' | OfSong | `${OfSong}@${Exclude<SongId, 'march'>}`;
 
 /** The main menu and the deck editor: D dorian, 80 bpm, sixteen bars. */
 function menu(): Loop {
@@ -68,26 +69,6 @@ function menu(): Loop {
   ] as const;
   for (const [at, on, midi, beats] of melody) tape.add(at * bar + on * beat, flute(tape.rand, midi, beats * beat * 0.95), 0.06, 0.12, 0.6);
   return tape.finish(0.55);
-}
-
-/** Soft electric piano: a sine that starts a little bright. */
-function keys(midi: number, length: number): Samples {
-  const f = hz(midi);
-  return voice(length + 0.2, (t) => {
-    const env = Math.min(1, t / 0.008) * Math.exp(-t * 2.2) * (t < length ? 1 : Math.max(0, 1 - (t - length) / 0.2));
-    const w = 2 * Math.PI * f * t;
-    return env * (Math.sin(w + 0.9 * Math.exp(-t * 5) * Math.sin(w)) + 0.12 * Math.sin(2 * w));
-  });
-}
-
-/** Vibraphone: a ringing bar with its slow shimmer. */
-function vibes(midi: number, length: number): Samples {
-  const f = hz(midi);
-  return voice(length + 0.6, (t) => {
-    const env = Math.min(1, t / 0.006) * Math.exp(-t * 1.6) * (t < length ? 1 : Math.max(0, 1 - (t - length) / 0.6));
-    const shimmer = 1 + 0.18 * Math.sin(2 * Math.PI * 5.5 * t);
-    return env * shimmer * (Math.sin(2 * Math.PI * f * t) + 0.12 * Math.exp(-t * 8) * Math.sin(2 * Math.PI * 4 * f * t));
-  });
 }
 
 function shaker(rand: () => number): Samples {
@@ -412,6 +393,7 @@ function ownLayer(song: OwnSong, layer: OfSong): Loop {
 export function renderTrack(track: TrackId): Loop {
   if (track === 'menu') return menu();
   if (track === 'lobby') return lobby();
+  if (track === 'casino') return casino();
   if (track === 'heart') return heart();
   const [layerName, song = 'march'] = track.split('@') as [OfSong, SongId?];
   if (song === 'march' || song === 'storm' || song === 'dunes') return LAYERS[layerName](SONG[song]);

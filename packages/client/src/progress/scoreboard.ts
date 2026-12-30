@@ -1,8 +1,11 @@
 // The screen after a game: the verdict, the card of the match, the XP receipt tallying up and
 // everything that happened, over everything until closed.
 import './scoreboard.css';
-import { MANA, manaTotal, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
+import { MANA, SCRATCH_THEMES, SCRATCH_TIERS, boardSize, manaTotal, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
+import { picture } from '../casino/pictures.js';
+import { profile } from './profile.js';
 import { onReceipts, tableReceipts } from './social.js';
+import { onWagerOutcome, wagerOutcome } from './wagers.js';
 import { backUrl } from '../store/apply.js';
 import type { BACKS } from '../store/content/backs.js';
 import { motionLevel } from '../ui/motion.js';
@@ -204,7 +207,54 @@ function mvpPanel(match: MatchReport): HTMLElement {
   return panel('sb-mvp', mvp.token ? 'Your standout token' : 'Your standout card', stage, ribbon, make('div', 'sb-name', mvp.name), mvp.title ? make('div', 'sb-badge', mvp.title) : null, feats);
 }
 
-function xpPanel(r: Receipt, still: boolean): HTMLElement {
+/** The bets on this game, under its pay: what they won or lost, and what the game came to with them. */
+function wagerLines(box: HTMLElement, earned: number, gameId: string): void {
+  const came = wagerOutcome(gameId);
+  if (!came) return void box.replaceChildren();
+  const signed = (x: number): string => `${x < 0 ? '−' : '+'}${n(Math.abs(x))} 🍕`;
+  const line = (label: string, value: string, tone: string): HTMLElement => {
+    const el = make('div', `sb-line wager ${tone}`);
+    el.append(make('span', '', label), make('b', '', value));
+    return el;
+  };
+  const tone = (x: number): string => (x < 0 ? 'down' : 'up');
+  const lines: HTMLElement[] = [];
+  if (came.judged) lines.push(line(`Wagers (${came.judged} settled)`, signed(came.net), tone(came.net)));
+  if (came.pending) lines.push(line(`${came.pending} wager${came.pending === 1 ? '' : 's'} still being judged`, '…', 'up'));
+  if (came.judged) lines.push(line('Pizza Rolls from this game', signed(earned + came.net), `sum ${tone(earned + came.net)}`));
+  box.replaceChildren(...lines);
+}
+
+/** The drop that opens the casino. */
+/** A drop on the receipt: what it looks like, then its name and a line about it. */
+function drop(kind: string, art: HTMLElement, name: string, about: string, delay: number): HTMLElement {
+  const el = make('div', `sb-drop ${kind}`);
+  el.style.animationDelay = `${delay}ms`;
+  const words = make('span');
+  words.append(make('b', '', name), make('small', '', about));
+  el.append(art, words);
+  return el;
+}
+
+/** The scratch cards this game dropped, each as a little ticket in its rarity's colour. */
+function cardDrops(count: number, delay: number): HTMLElement {
+  const row = make('span', 'sb-tickets');
+  for (const card of (profile().scratchCards ?? []).slice(-count)) {
+    const tier = SCRATCH_TIERS[card.tier]!;
+    const ticket = make('i', 'sb-ticket');
+    ticket.setAttribute('style', `--tier: ${tier.color}`);
+    ticket.title = `${tier.name}${card.theme ? ` · ${SCRATCH_THEMES[card.theme].label}` : ''}`;
+    ticket.append(picture(card.theme ? SCRATCH_THEMES[card.theme].icons[0] : '🍕', '', ticket.title), make('small', '', tier.name));
+    row.append(ticket);
+  }
+  return drop('sb-card-drop', row, `${count} scratch card${count === 1 ? '' : 's'}`, `Scratch ${count === 1 ? 'it' : 'them'} in the Casino`, delay);
+}
+
+function chipDrop(delay: number): HTMLElement {
+  return drop('sb-chip-drop', make('i', 'sb-chip', '♠'), 'Casino Chip', 'The Casino is now open on the main screen', delay);
+}
+
+function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement {
   let row = 0;
   const delay = (): number => 500 + row * 120;
   const root = panel('sb-receipt', 'Experience receipt');
@@ -240,15 +290,31 @@ function xpPanel(r: Receipt, still: boolean): HTMLElement {
   line('Total XP', r.totalXp, (x) => `${n(x)} XP`, 'total');
   const rolls = line(`${n(p.rolls)} for placing + ${n(r.score)} score`, r.rolls, (x) => `+${n(x)} 🍕`, 'rolls');
   rolls.prepend(make('em', '', 'Pizza Roll payout'));
+  if (wagers) root.append(wagers);
+  // Nothing tells of the casino before it opens; the cards wait there.
+  if (r.cards) {
+    root.append(cardDrops(r.cards, delay()));
+    row += 1;
+  }
   // A huge challenge can be worth a hundred levels: sum them up instead of listing each.
   const many = r.levels.length > 6;
   if (many) {
     note(`${n(r.levels.length)} levels, up to level ${n(r.levels[r.levels.length - 1]!.level)}`, '⬆');
     note(`${n(r.levels.filter((l) => l.draft).length)} new chest picks`, '🎁');
   }
-  for (const up of many ? r.levels.filter((l) => l.storeKey) : r.levels) {
+  for (const up of many ? r.levels.filter((l) => l.storeKey || l.newChallenge) : r.levels) {
     if (up.storeKey) note('Level 1: Store Key unlocked, plus a Rare Chest', '🔑');
     else note(`Level ${up.level}${up.draft ? ': pick 1 of 3 chests' : ''}`, '⬆');
+    if (up.newChallenge) {
+      root.append(drop('sb-board-drop', make('i', 'sb-board', '★'), 'New challenge slot', `Level ${up.level}: your challenge board now holds ${boardSize(up.level)}`, delay()));
+      row += 1;
+    }
+  }
+  // What the level opens: handed over here, and only then shown on the main screen.
+  for (const id of Array.isArray(r.unlocks) ? r.unlocks : []) {
+    root.append(id === 'casino' ? chipDrop(delay())
+      : drop('sb-book-drop', picture('🏆', 'sb-book', ''), 'Sportsbook', 'Place wagers from the waiting room before a game', delay()));
+    row += 1;
   }
   if (r.levels.some((l) => l.draft || l.chest)) root.append(make('p', 'sb-dim', 'Your chests are waiting in your Inventory on the main screen.'));
   return root;
@@ -375,7 +441,12 @@ export function showScoreboard(r: Receipt, onClose: () => void = () => {}, match
   bar.append(xpBar());
   const main = make('div', `sb-main${match ? '' : ' solo'}`);
   if (match) main.append(mvpPanel(match));
-  main.append(xpPanel(r, still));
+  const wagers = make('div', 'sb-wagers');
+  const gameId = match?.gameId;
+  const bets = (): void => wagerLines(wagers, r.rolls, gameId!);
+  if (gameId) bets();
+  const rebet = gameId ? onWagerOutcome(bets) : null;
+  main.append(xpPanel(r, still, wagers));
 
   const everyone = match?.gameId ? everyonePanel(match.gameId) : null;
   // Levels beside the names fill in when the room's list arrives.
@@ -387,6 +458,7 @@ export function showScoreboard(r: Receipt, onClose: () => void = () => {}, match
   const close = (): void => {
     everyone?.stop();
     relevel?.();
+    rebet?.();
     root.remove();
     onClose();
   };

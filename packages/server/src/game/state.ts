@@ -50,6 +50,8 @@ export interface SeatInfo {
   name: string;
   seatKey: string;
   connected: boolean;
+  /** Their profile's id, told to the table with a finished game's result and nowhere else. */
+  playerId?: string;
 }
 
 export interface GameState {

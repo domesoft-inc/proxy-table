@@ -12,17 +12,19 @@ import type { CardIndex } from './data/cardIndex.js';
 import type { Rescan } from './data/rescan.js';
 import { defaultStore } from './data/kvStore.js';
 import { loadTokenArt } from './data/tokenArt.js';
-import { isDesktopApp } from './net/serverAddress.js';
+import { isDesktopApp, setKnownHosts } from './net/serverAddress.js';
 import { createSeatStore } from './net/seatStore.js';
 import { startCosmetics } from './store/apply.js';
-import { hasStoreKey, itemEntry } from '@proxytable/shared';
+import { hasCasino, hasStoreKey, itemEntry } from '@proxytable/shared';
 import { browserBacking, onProfile, noteBotGame, openProfile, payGameSaved, practiceReceipt, profile, profileState, type ProfileBacking } from './progress/profile.js';
 import { button, challengeBoard, make, xpBar } from './progress/ui.js';
+import { testLevels } from './progress/testLevels.js';
 import { onSpectatorResult, shareReceipt } from './progress/social.js';
 import './progress/profileSettings.js';
 // Listens for decks other players send.
 import './ui/deckShare.js';
-import { deckEditorOpener, openHistoryLayer, openInventoryLayer, showScoreboardLater, showTableResultsLater, storeOpener } from './screens.js';
+import { casinoEntrance } from './casino/entrance.js';
+import { deckEditorOpener, openCasinoLayer, openHistoryLayer, openInventoryLayer, showScoreboardLater, showTableResultsLater, storeOpener } from './screens.js';
 import { loadFromFolder } from './ui/folderScreen.js';
 import { enterLobby } from './ui/lobby.js';
 import { Overrides } from './ui/overrides.js';
@@ -68,26 +70,33 @@ export function progression(openShop: () => void, openDeckEditor: () => void) {
     onChange: (fn: () => void) => void onProfile(fn),
     board: (): HTMLElement => challengeBoard(true),
     card(): HTMLElement {
-      const card = make('section', 'pg-card pg-head');
+      const card = make('section', 'pg-card pg-head pg-menu');
       const purse = make('b');
       const note = make('p', 'pg-dim');
+      const casino = casinoEntrance(openCasinoLayer);
       const say = (): void => {
         const { profile: p, problem } = profileState();
         const items = p.owned.filter((id) => itemEntry(id)).length;
         const waiting = p.chests.length + p.drafts.length;
-        purse.textContent = `${p.rolls.toLocaleString('en-US')} Pizza Rolls · ${items.toLocaleString('en-US')} items${waiting ? ` · ${waiting} chest${waiting > 1 ? 's' : ''} waiting` : ''}`;
+        purse.textContent = `${p.rolls.toLocaleString('en-US')} Pizza Rolls · ${items.toLocaleString('en-US')} items${hasCasino(p) && p.scratchCards?.length ? ` · ${p.scratchCards.length} scratch card${p.scratchCards.length > 1 ? 's' : ''}` : ''}${waiting ? ` · ${waiting} chest${waiting > 1 ? 's' : ''} waiting` : ''}`;
         note.textContent = problem ?? '';
         note.hidden = !problem;
+        casino.hidden = !hasCasino(p);
       };
       say();
       const off = onProfile(() => (card.isConnected ? say() : off()));
-      card.append(
-        xpBar(),
+      const row = make('div', 'pg-head');
+      row.append(
         purse,
         button('ptl-btn', 'Inventory', () => openInventoryLayer(openShop, openDeckEditor)),
         button('ptl-btn', 'Match History', openHistoryLayer),
-        note,
+        casino,
       );
+      card.append(xpBar(), row, note);
+      // Only on the test profile of development pages.
+      const tests = testLevels();
+      if (tests.length) card.append(make('div', 'pg-head'));
+      if (tests.length) card.lastElementChild!.append(...tests);
       return card;
     },
   };
@@ -107,7 +116,8 @@ async function profileBacking(): Promise<ProfileBacking> {
 export async function startApp(root: HTMLElement): Promise<void> {
   const params = new URLSearchParams(location.search);
   const demo = import.meta.env.DEV && params.has('demo');
-  const fixtures = import.meta.env.DEV && params.has('fixtures');
+  // The demo file (demo/fileDemo.ts) says so itself: a file's address cannot be relied on to carry it.
+  const fixtures = import.meta.env.DEV && (params.has('fixtures') || 'proxyTableDemo' in globalThis);
   if (import.meta.env.DEV && params.has('workshop')) {
     startCosmetics();
     await (await import('./demo/workshop.js')).startWorkshopDemo();
@@ -156,6 +166,7 @@ export async function startApp(root: HTMLElement): Promise<void> {
     const hosting = await import('./desktop/hostCard.js');
     // While this computer hosts, its own server comes first; otherwise the group's hosts in their order.
     const editor = deckEditorOpener(library.cards);
+    setKnownHosts(() => [...hosting.ownServer(), ...desktop.savedHosts()]);
     const lobby = enterLobby({ root, index, ...(library.rescan ? { rescan: library.rescan } : {}), overrides, onDeckEditor: editor, onStore: shop, onWorkshop: async () => (await import('./desktop/workshop.js')).openDesktopWorkshop(), progression: progression(shop, editor), hosts: () => [...hosting.ownServer(), ...desktop.savedHosts()], homeExtra: desktop.libraryRow });
     let hostingNow = false;
     const host = hosting.theHosting(desktop.savedHosts);

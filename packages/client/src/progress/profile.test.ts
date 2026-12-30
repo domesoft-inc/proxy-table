@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { freshProfile, noStats } from '@proxytable/shared';
+import { CASINO_LEVEL, freshProfile, noStats } from '@proxytable/shared';
 import { PRICE, ITEMS } from '../store/catalog.js';
 import { buy, coins, owns } from '../store/wallet.js';
-import { closeProfile, openProfile, parseBackup, payGame, profile, profileState, replaceProfile, resetLocal, saved, type GameResultMsg, type ProfileBacking } from './profile.js';
+import { closeProfile, noteBotGame, openProfile, parseBackup, payGame, practiceReceipt, profile, profileState, replaceProfile, resetLocal, saved, type GameResultMsg, type ProfileBacking } from './profile.js';
 
 function disk(text: string | null = null) {
   const file = { text, writes: 0 };
@@ -32,6 +32,20 @@ describe('the profile on this computer', () => {
     payGame(result('a'));
     await saved();
     expect(JSON.parse(file.text!)).toEqual(profile());
+  });
+
+  it('drops no scratch card for a game against only computer players', async () => {
+    const { backing } = disk();
+    await openProfile(backing);
+    const won = { ...result('bots'), stats: { ...noStats(), recurred: 100 } };
+    // At the level where cards drop at all.
+    replaceProfile({ ...freshProfile(), level: CASINO_LEVEL, unlocked: ['casino'] });
+    noteBotGame(won);
+    await saved();
+    expect(practiceReceipt(won).cards).toBeUndefined();
+    expect(profile().scratchCards ?? []).toEqual([]);
+    // A win against a person does drop one.
+    expect(payGame(result('people'))!.cards).toBe(1);
   });
 
   it('writes each paid game into the match history', async () => {
@@ -88,6 +102,13 @@ describe('the profile on this computer', () => {
     expect(payGame(result('a'))).toBeNull();
     expect(payGame({ ...result('b'), supersedes: 'a' })).toBeNull();
     expect(profile().games).toBe(1);
+  });
+
+  it('hands over the unlocks again with the result that replaces the one that brought them', async () => {
+    await openProfile(disk().backing);
+    expect(payGame(result('a'))!.unlocks).toEqual(['sportsbook']);
+    expect(payGame({ ...result('b'), supersedes: 'a' })!.unlocks).toEqual(['sportsbook']);
+    expect(profile().unlocked).toEqual(['sportsbook']);
   });
 
   it('pays a superseding result as a new game when the one it names was never paid here', async () => {

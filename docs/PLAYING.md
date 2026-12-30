@@ -480,8 +480,13 @@ Your level, XP, win streak, Pizza Rolls, challenges, chests and everything you h
 **profile**. It is saved on your own computer. There is nothing to sign in to: open the app and it is
 there. Under the list of rooms the main screen shows your level and Pizza Rolls, with your
 **Inventory** and **Match History**. Your chests are in the Inventory, on its **Chests** tab. Once
-you unlock the challenge board it appears down the right side of the main screen. You can use the
-Store, the Inventory and your chests whether or not anybody is hosting.
+you unlock the challenge board it appears down the right side of the main screen. It starts with
+three challenges and gains one more every ten levels (four at level 10, five at level 20). You can
+use the Store, the Inventory and your chests whether or not anybody is hosting.
+
+**New screens arrive as drops.** The **Sportsbook** (level 1) and the **Casino** (level 10) stay hidden
+until a finished game hands them to you, on its results screen. If you were already past the level, your
+next game does it. A level that adds a challenge to your board says so there too.
 
 **When a rules game ends** you get your own results screen. Scroll down to see all of it, then press
 **Continue**.
@@ -501,6 +506,10 @@ Store, the Inventory and your chests whether or not anybody is hosting.
 answering during it. A free table has no end and no rules to count with, so it has no results screen.
 
 - **Only games played with rules count,** with at least two players.
+- **Changing your name is fine.** Your profile has its own hidden ID, so in the deck editor's **Record**
+  tab, under **Who you played**, you stay one person for everyone who played you. For games played
+  before this, or with someone on an older app, pick **Same person as…** to join two rows; **Separate**
+  undoes it. Only your own screen changes. A backup keeps your ID, a brand new profile does not.
 - **Match History** on the main screen lists those games: who played, with which commanders, final life,
   how long it took and what you earned. A free table never ends by itself, so it is not listed.
 - **Stay until the game ends.** If you close the app or leave before it is over and do not come back,
@@ -512,6 +521,84 @@ answering during it. A free table has no end and no rules to count with, so it h
 - If you play in a web browser instead of the app, the profile is kept in that browser, separately for
   each web address. Clearing the browser's data erases it.
 - Progress from before this was added is not carried over.
+
+## The casino
+
+The casino stays hidden until you reach **level 10**. The game that gets you there, or your next one if you are
+already past it, drops a **Casino Chip** on your receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the casino floor: click a game to play it. There is no real money
+in it. Playing alone works with nobody hosting;
+playing with friends needs your game server. Beside each game played
+with Pizza Rolls are your own stats: how often you have played, and the rolls spent and gained.
+
+- **Plinko:** pick a bet and drop a ball down the pegs. It falls and bounces like a real one, and the
+  slot it lands in multiplies your bet.
+- **Scratch cards:** you cannot buy them. From level 10, finishing a game of Magic can drop some: one
+  for winning and one more for every 30 points of match score, up to six. They come in thirty
+  rarities, and the rarer the card the more Pizza Rolls it pays. Drag across the card to scratch it;
+  three money bags win the rolls, about one card in five. About one card in five is themed (Magic,
+  Skyrim, NBA or America), and three treasure chests on one of those win something out of that chest.
+  That happens to about one card in a hundred.
+- **Minesweeper:** free to play. Clear every square that has no mine. The fields are 9×9 (pays 15),
+  16×16 (100), 30×30 (250), 50×50 (750) and 100×100 (1,000). Right-click, or press **Flag**, to mark a mine.
+  The whole field always fits on screen, so
+  the squares get small on the biggest ones. On those you will sometimes have to guess.
+- **Marble Race:** type how many marbles race (from 2 to as many as you like), the number of the
+  marble you think will win, how much to bet (any amount you have, or **All in**)
+  and how long the course is (about 15, 30 or 60 seconds). Only one marble wins, so the more there are
+  the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new, mixed from 80 kinds of
+  obstacle: windmills, cannons, buzzsaws, trapdoors, flippers, slime, moon gravity and many more. Leaving during a race loses
+  your bet.
+  With **With friends**, up to four of you race on your game server: anyone can change the marbles or
+  the length, each backs a marble and bet of their own, and it starts when all press **Ready**.
+- **Tic-Tac-Toe:** play the computer (easy, or one that never loses), take turns on one screen, or
+  open a table and play a friend on your game server. A win pays 10 Pizza Rolls
+  against the easy computer and 50 against the other one or a friend. The other one never loses, so
+  its 50 is there to be dreamed of.
+- **Higher or lower:** guess whether the next card is higher or lower. Each right guess grows the pot.
+  Cash out whenever you like; one wrong guess (an equal card too) loses it.
+- **Wheel of Fortune:** bet at least 50 and spin. It can multiply your bet, give some or none of it
+  back, or give a chest.
+  Beside it is the **featured prize**, one item from the Store that changes every six hours, with a countdown.
+  A lucky spin stops on the gold star and wins it: the panel says how long the odds are, and they are longer
+  the rarer the item. Each one can be won once: after that the space stays empty until the next is due.
+  The changes come at the same moment for everyone, every six hours from midnight UTC, by your computer's clock.
+- **Battleship:** hide five ships, then take turns firing. To place them, click a ship
+  in the tray, move it over the sea, left click to set it down and right click to rotate it. Play the computer (beating easy pays 25
+  Pizza Rolls, medium 50, hard 100, or switch to just for fun) or a friend on your game server.
+- **Air Hockey:** drag your mallet; first to seven goals wins. Play the computer (25, 50 or 100 for a
+  win, or just for fun) or a friend.
+  In both games against a friend, whoever opens the table names a wager (0 for fun), both press
+  **Ready**, and the winner takes both stakes. Getting up or losing your connection in the middle of a
+  game loses it.
+- **Billiards:** 8-ball for two to four, not played for rolls. Choose **Play a friend**, then one of
+  you opens a table and the others sit down at it; you all need to be on the same game server. With
+  three or four you play as two sides, and partners take their side's shots in turn. **Practice on this
+  screen** lets two people take turns on one computer. Point where you want the cue ball to go, set the
+  strength and click. After a foul the other side puts the cue ball where they like. Sink your own
+  group, then the black.
+
+### Slot machine
+
+- Pick a bet of 10, 25, 50 or 100 and press **Spin**. There are no free spins.
+- Three alike pay the most, three pizza rolls most of all (250 times your bet). Any two alike give your
+  bet back. The screen shows the whole pay table.
+- Over many spins you get back a bit less than you put in, so games stay the best way to earn.
+- Three in a row plays a jingle and the machine spits out pizza rolls. Its sounds follow the card
+  sounds volume in **Settings**.
+- The spin is decided and saved as soon as you press it; closing the app does not undo it.
+
+### Blackjack
+
+- Type any bet you like, up to all your Pizza Rolls (or press **All in**), and press **Deal**. Get closer to 21 than the dealer without going
+  over. Aces count 1 or 11; jacks, queens and kings count 10.
+- **Hit** takes a card, **Stand** ends your turn, **Double** doubles the bet for exactly one more card.
+- A win pays your bet, an ace with a ten dealt pays one and a half times, a tie gives the bet back.
+- The dealer stands on 17. There is no splitting or insurance yet.
+- A hand you leave half played is still there when you come back.
+- **With friends:** up to four sit at one table against the same dealer. One of you presses **With
+  friends** and opens a table, the others sit down at it, and everyone presses **Bet**. You play your
+  hands in turn. Whoever has not bet after 30 seconds sits that hand out, and whoever takes more than
+  45 seconds to move stands. Getting up in the middle of a hand loses the bet.
 
 ## Your inventory and card cosmetics
 
@@ -991,3 +1078,29 @@ allowance for playmat pictures one room may use (about 1.4 MB).
 
 An unexpected error is written in the window and the program keeps running, so games are not lost. If a
 game then misbehaves, close the window and start again.
+
+## Wagers on your games
+
+Once the **Sportsbook** has dropped (your first finished game from level 1), in an online game a **Wagers** icon sits at the left of the waiting room. Click it to open the
+**Sportsbook**, and click it again to put it away; it stays the way you left it. Bet your own Pizza Rolls
+before the game starts; nobody else's are touched. People watching the game can bet too, if they join
+to watch before it starts and have the Sportsbook themselves. A winning bet also earns XP, a tenth of
+the Pizza Rolls it pays, so watching can level you up too.
+
+1. Type how many Pizza Rolls to stake: any amount you have, or **All in** for the lot.
+2. Click any outcome. You can place as many as 20 bets, of as many kinds as you like.
+3. Take any bet back with **✕** and place another, as often as you like, until the game starts.
+4. When the game starts, your bets are locked. Leaving a game before it is decided loses them.
+
+- **The match:** who wins, who ends with the most life, how many rounds and how long it takes.
+- **Players:** a player's life at the end (a range or the exact number) and how many cards they draw.
+- **Battle stats** (rules tables only): spells, lands, damage, biggest hit, attacks, creatures lost,
+  tokens and life gained.
+
+Each outcome shows its chance, what it multiplies your stake by and what you would win. The odds come
+from the games your profile remembers, so early on they are mostly a plain guess. A bet nobody can
+judge (for example the figures of a computer player) gives your stake back.
+
+A rules game settles your bets by itself, and the end screen adds them to your Pizza Roll payout:
+what you won or lost, and what the game came to altogether, which can be less than nothing. At the free table, click the **wagers locked** button at
+the bottom left after everyone's second turn, press **The game is over** and say who won.

@@ -16,7 +16,8 @@
     "typecheck": "node scripts/typecheck.mjs",
     "server": "tsx packages/server/src/main.ts",
     "client": "npm run dev -w @proxytable/client",
-    "package": "npm run build -w @proxytable/client && node scripts/build-server.mjs"
+    "package": "npm run build -w @proxytable/client && node scripts/build-server.mjs",
+    "demo": "node scripts/build-demo.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

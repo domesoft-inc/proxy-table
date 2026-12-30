@@ -5,6 +5,7 @@ import { uploadMessage } from '../ui/workshop/model.js';
 import { h } from '../ui/dom.js';
 import { openWorkshop } from '../ui/workshop/workshop.js';
 import { readFields, writeFields, type CardFields } from '../workshop/fields.js';
+import { copyCurrent } from '../workshop/currentCopy.js';
 import { createWorkshop } from '../workshop/store.js';
 import { card, setFile } from '../workshop/testKit.js';
 import '../ui/styles.css';
@@ -93,6 +94,10 @@ function show(screen: Screen): void {
   closeLast = openWorkshop({
     workshop,
     library,
+    copyCurrent: async () => {
+      const { folder, files } = await copyCurrent(library, memoryDisk());
+      return `In the real app ${files.join(', ')} would now be in Documents\\Proxy Table Decks\\${folder}.`;
+    },
     showUploads: async () => {
       const offer = await workshop.offerUpload();
       return uploadMessage(offer) || `In the real app a folder opens here holding: ${offer.files.join(', ')}`;
