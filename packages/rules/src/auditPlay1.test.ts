@@ -31,3 +31,14 @@ describe('"it" after "target ... gains ..." (CR 115.1, 701.50a)', () => {
     expect([keywords(t, 'First Elf').includes('menace'), keywords(t, 'First Elf').includes('flying'), keywords(t, 'Second Elf').includes('flying')]).toStrictEqual([true, false, true]);
   });
 });
+
+describe('a name between a station symbol and its ability (CR 722.2a)', () => {
+  const ship = readCard('Test Cruiser', 'Artifact — Spacecraft', '{3}', 'Station\n4+ | Cruise Mode — Creatures you control have vigilance.\n8+ | Grand Assault Mode — Creatures you control have trample.', '4/4');
+  const has = (n: number): boolean[] => {
+    const t = playTable({ battlefield: [[placed(ship, { counters: { charge: n } }), creature('Test Ox', '{1}', 2, 2)], []] });
+    return ['vigilance', 'trample'].map((k) => keywords(t, 'Test Ox').includes(k));
+  };
+  it('each line waits for its own number of counters', () => {
+    expect([has(3), has(4), has(7), has(8)]).toStrictEqual([[false, false], [true, false], [true, false], [true, true]]);
+  });
+});
