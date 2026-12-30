@@ -72,6 +72,7 @@ function startOver(state: GameState, lib: CardLibrary, seat: Seat): void {
   const p = playerOf(state, seat);
   p.drewFromEmpty = false;
   emit(state, 'public', { k: 'note', text: 'A player starts over instead of losing the game.' });
+  drawCards(state, lib, seat, 7);
   // The total is set by gaining or losing the difference, which a rule may forbid (CR 119.5, 119.7).
   const delta = 20 - p.life;
   if (delta !== 0 && !lifeLocked(state, lib, seat, delta > 0 ? 'gain' : 'lose')) {
@@ -81,7 +82,6 @@ function startOver(state: GameState, lib: CardLibrary, seat: Seat): void {
       emit(state, 'public', { k: 'life', seat, delta, cause: 'loss' });
     }
   }
-  drawCards(state, lib, seat, 7);
 }
 
 /** Everything CR 800.4a does to the objects, in its order. */

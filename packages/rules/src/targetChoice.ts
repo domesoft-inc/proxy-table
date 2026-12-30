@@ -15,6 +15,8 @@ export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (reado
     const seen = (chosen[i] ?? []).map(of).filter((g) => g >= 0);
     if (new Set(seen).size < seen.length) return 'Choose at most one target each of those players controls for ' + req.text + '.';
     if (req.share) {
+      // "... a card type with it": with nothing chosen before, nothing shares with it.
+      if (req.shareWithPrevious && (chosen[i]?.length ?? 0) > 0 && (chosen[i - 1]?.length ?? 0) === 0) return 'Choose the target before ' + req.text + ' first.';
       const among = [...(req.shareWithPrevious ? chosen[i - 1] ?? [] : []), ...(chosen[i] ?? [])];
       const lists = among.flatMap((t) => ('obj' in t ? [req.kinds?.[t.obj] ?? []] : []));
       if (lists.length > 1 && !(lists[0] as string[]).some((k) => lists.every((l) => l.includes(k)))) return 'The targets for ' + req.text + ' have to share a ' + (req.share === 'creatureType' ? 'creature type.' : 'card type.');
@@ -69,12 +71,14 @@ function search(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[
     const req = reqs[i] as TargetReq;
     const before = req.apart ? out.flat() : [];
     const open = (legal[i] ?? []).filter((t) => !before.some((b) => sameTarget(b, t)));
-    if (open.length < req.min) return false;
+    const next = reqs[i + 1];
+    const min = next?.shareWithPrevious && next.min > 0 ? Math.max(req.min, 1) : req.min;
+    if (open.length < min) return false;
     // Every way of taking min of them, in the order given.
     const take = (from: number, picked: Target[]): boolean => {
       // Every step counts, not only a finished choice: a choice that cannot be finished is work too.
       if (++tries > MAX_TRIES) return false;
-      if (picked.length === req.min) {
+      if (picked.length === min) {
         if (req.share && apartProblem(reqs.slice(0, i + 1), [...out, picked]) !== null) return false;
         out[i] = picked;
         if (fill(i + 1)) return true;
@@ -82,7 +86,7 @@ function search(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[
         return false;
       }
       // (Stops where what is left of open could no longer make up min.)
-      for (let k = from; open.length - k >= req.min - picked.length && tries <= MAX_TRIES; k++) {
+      for (let k = from; open.length - k >= min - picked.length && tries <= MAX_TRIES; k++) {
         const t = open[k] as Target;
         if (picked.some((u) => sameGroup(req, t, u))) continue;
         if (take(k + 1, [...picked, t])) return true;

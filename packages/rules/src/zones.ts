@@ -203,7 +203,7 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
   const held: ObjId[] = [];
   if (from === 'battlefield') {
     removeFromCombat(state, old.id);
-    for (const other of objectsIn(state, 'battlefield')) {
+    for (const other of [...objectsIn(state, 'battlefield'), ...objectsIn(state, 'phased')]) {
       if (other.id === old.id || batch.has(other.id) || other.attachedTo === null) continue;
       if ('obj' in other.attachedTo && other.attachedTo.obj === old.id) {
         other.attachedTo = null;

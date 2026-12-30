@@ -1757,7 +1757,7 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
       if ('obj' in obj.attachedTo) {
         if (obj.attachedTo.obj === id) say('object ' + id + ' is attached to itself');
         // An Aura may sit on a card in a graveyard ("enchant creature card in a graveyard", CR 303.4a).
-        else if (findObject(state, obj.attachedTo.obj)?.zone !== obj.zone && !(obj.onGraveyard && findObject(state, obj.attachedTo.obj)?.zone === 'graveyard')) say('object ' + id + ' is attached to something off the battlefield');
+        else if (findObject(state, obj.attachedTo.obj)?.zone !== obj.zone && !(obj.zone === 'phased' && findObject(state, obj.attachedTo.obj)?.zone === 'battlefield') && !(obj.onGraveyard && findObject(state, obj.attachedTo.obj)?.zone === 'graveyard')) say('object ' + id + ' is attached to something off the battlefield');
       }
     }
     if (obj.revealedTo !== 'all' && !obj.revealedTo.every(seatOk)) say('object ' + id + ' is revealed to a seat out of range');

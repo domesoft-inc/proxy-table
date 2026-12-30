@@ -5,6 +5,8 @@
 // split is kept on the stack object (StackData.division, parallel to its targets written out in
 // one list) and is not changed afterwards: a target that is illegal on resolution gets nothing,
 // and its share goes to nobody (CR 608.2b).
+import { creatureTypesOf, everyCreatureType } from './creatureTypes.js';
+import { flashPermitted } from './castWays.js';
 import { sorceryNow } from './costs.js';
 import { makePrompt } from './agenda.js';
 import { effectSteps, isLegalTarget, targetSlots } from './casting.js';
@@ -59,8 +61,10 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one the engine can't tell is left to the player.
   const itLki = st?.bindings.itLki;
   // Cast as though it had flash because of what it targets: it may target only that (CR 601.3c).
-  const early = obj.stack?.kind === 'spell' && !sorceryNow(state, obj.controller, obj.id)
-    ? chars(state, lib, obj.id).abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'flashIfTargets' ? [m.rule.filter] : [])) : []))[0]
+  // Only while being cast (not new targets for a copy), and only when nothing else gives the timing.
+  const d0 = obj.stack?.kind === 'spell' && obj.stack.castFrom !== null && !sorceryNow(state, obj.controller, obj.id) ? chars(state, lib, obj.id) : null;
+  const early = d0 && !d0.types.includes('instant') && !d0.keywords.includes('flash') && !flashPermitted(state, lib, obj.controller, d0)
+    ? d0.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'flashIfTargets' ? [m.rule.filter] : [])) : []))[0]
     : undefined;
   const upTo = (req: TargetReq): TargetReq => {
     if (early) req = { ...req, filter: { ...req.filter, ...early } };
@@ -75,8 +79,11 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       return { ...req, min: needed, max: seats.length, groups };
     }
     if (req.share) {
-      const board = allChars(state, lib, 'battlefield');
-      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share === 'creatureType' ? (c.types.includes('creature') ? c.subtypes : []) : [...c.types]]));
+      const board = allChars(state, lib, req.filter?.zone ?? 'battlefield');
+      // A changeling (CR 702.73a) has every type there is here, and '*' for another changeling.
+      const every = [...new Set(board.flatMap((c) => creatureTypesOf(c))), '*'];
+      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share !== 'creatureType' ? [...c.types]
+        : everyCreatureType(c) && (c.types.includes('creature') || c.types.includes('kindred')) ? every : creatureTypesOf(c)]));
       return { ...req, kinds };
     }
     if (req.upTo === undefined || !st) return req;

@@ -1,5 +1,6 @@
 // Whether a permanent may stay attached (CR 704.5m-p, 303.4, 301.5). Its own file so that zones.ts
 // can ask what an entering Aura may enchant without importing the state-based actions.
+import { compare } from './triggers.js';
 import { isProtected, protectedByStatic } from './playerRules.js';
 import * as characteristics from './characteristics.js';
 import type { ObjectFilter } from './ir.js';
@@ -44,6 +45,8 @@ export function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<
     // An Aura whose enchant ability now speaks of the one permanent it put onto the battlefield.
     const put = state.objects[d.id]?.enchantsPut;
     if (put !== undefined) return verdict(put === to.obj && !protectedFrom(state, host, d));
+    // "Enchant creature card in a graveyard": no permanent is one (CR 303.4c).
+    if (enchant?.filter?.zone === 'graveyard') return verdict(false);
     // Without enchant data (Stage 1 does not read text) anything that exists is accepted:
     // the engine does not throw away what it cannot read.
     if (!enchant) return verdict(true);
@@ -78,6 +81,11 @@ function matchesSimple(f: ObjectFilter, d: Derived, aura: Derived): boolean {
   if (f.controller === 'you' && d.controller !== aura.controller) return false;
   if (f.controller === 'opponent' && d.controller === aura.controller) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
+  for (const k of ['power', 'toughness'] as const) {
+    const want = f[k];
+    const have = d[k];
+    if (want && (have === undefined || have === null || !compare(have, want[0], want[1]))) return false;
+  }
   if (f.not && matchesSimple(f.not, d, aura)) return false;
   return true;
 }
