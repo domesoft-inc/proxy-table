@@ -35,7 +35,7 @@ const refOf = (e: DeckEntry): ZoneRef => (e.customZone === undefined ? { zone: e
 
 /** Identifies a row of the deck: its zone, name and printing. */
 export function entryKey(e: Pick<DeckEntry, 'zone' | 'customZone' | 'name' | 'set' | 'num' | 'uuid'>): string {
-  return [e.zone, e.customZone ?? (e.zone === 'commander' ? COMMANDER_ZONE_NAME : ''), e.name, e.set, e.num, ...(e.set === '' && e.num === '' && e.uuid ? [e.uuid] : [])].join('\x01');
+  return [e.zone, e.customZone ?? (e.zone === 'commander' ? COMMANDER_ZONE_NAME : ''), e.name, e.set, e.num, ...(e.set === '' && e.uuid ? [e.uuid] : [])].join('\x01');
 }
 
 /** A card to put in the deck: its name, the printing, and whether it is a token. */

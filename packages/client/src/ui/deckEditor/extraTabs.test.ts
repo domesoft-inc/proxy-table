@@ -1,4 +1,4 @@
-import { addCard } from './model.js';
+import { addCard, entryKey } from './model.js';
 import { emptyDeck } from '../../data/myDecks.js';
 // The Cut Helper, Flashcards and Combos tabs.
 import { describe, expect, it } from 'vitest';
@@ -95,5 +95,12 @@ describe('moving a copy known only by its uuid', () => {
     const deck = { ...emptyDeck('d'), entries: [{ name: 'Plains', set: '', num: '', uuid: 'a', count: 1, zone: 'maybe' as const }] };
     const rows = addCard(deck, { name: 'Plains', set: '', num: '', uuid: 'b', isToken: false }, MAYBE)!.deck.entries;
     expect(rows.map((e) => e.uuid)).toEqual(['a', 'b']);
+  });
+});
+
+describe('rows with a number and no set', () => {
+  it('have their own keys when their uuids differ', () => {
+    const row = { name: 'Plains', set: '', num: '7', count: 1, zone: 'main' as const };
+    expect(entryKey({ ...row, uuid: 'a' })).not.toBe(entryKey({ ...row, uuid: 'b' }));
   });
 });
