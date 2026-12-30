@@ -127,6 +127,12 @@ const MENTOR: AbilityIR[] = [made('Mentor (when it attacks, a +1/+1 counter on t
 })];
 
 const IT = { t: 'it' as const };
+
+/** CR 702.95a: when it, or another creature of yours, enters, the two may be paired. */
+const SOULBOND: AbilityIR[] = [
+  made('Soulbond (you may pair it with another unpaired creature as it enters)', { kind: 'triggered', when: { ev: 'enters', filter: SELF }, ifCond: { c: 'is', what: ME, filter: { unpaired: true } }, optional: false, effect: { steps: [{ op: 'pair' }] } }),
+  made('Soulbond (you may pair it with a creature of yours that enters)', { kind: 'triggered', when: { ev: 'enters', filter: { types: ['creature'], controller: 'you', other: true } }, ifCond: { c: 'is', what: ME, filter: { unpaired: true } }, optional: false, effect: { steps: [{ op: 'pair', withIt: true }] } }),
+];
 const bigger = (stat: 'power' | 'toughness'): ConditionIR => ({ c: 'compare', a: { stat, of: IT }, cmp: '>', b: { stat, of: ME } });
 
 /** CR 702.100a: the comparison is an intervening "if", looked at again as it resolves. */
@@ -152,13 +158,14 @@ const BY_N = new Map<string, AbilityIR[]>();
 const NONE: AbilityIR[] = [];
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending'];
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   switch (a.kw) {
     case 'melee': return MELEE;
     case 'mentor': return MENTOR;
+    case 'soulbond': return SOULBOND;
     case 'evolve': return EVOLVE;
     case 'myriad': return MYRIAD;
     case 'syphon': return SYPHON;

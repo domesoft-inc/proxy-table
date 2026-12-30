@@ -234,6 +234,11 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
     for (const id of state.zones.battlefield) {
       const obj = findObject(state, id);
       if (obj) obj.deathtouched = false;
+      // CR 702.95e: unpaired once it changes controller or stops being a creature.
+      if (obj?.paired) {
+        const d = characteristics.chars(state, lib, id);
+        if (d.controller !== obj.paired.seat || !d.types.includes('creature') || !findObject(state, obj.paired.with)?.paired) delete obj.paired;
+      }
     }
   };
   if (!anything(found)) {

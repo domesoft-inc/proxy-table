@@ -123,6 +123,8 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.attackingYou) out.push('attacking you');
   if (f.onCreature) out.push("that's attached to a creature");
   if (f.targetsYou) out.push('that targets you');
+  if (f.pairedWithSource) out.push('paired by ~');
+  if (f.unpaired) out.push("that isn't paired");
   if (f.noManaSpent) out.push('that no mana was spent to cast');
   if (f.notFromHand) out.push("that wasn't cast from its owner's hand");
   if (f.controller === 'opponent') out.push(many ? 'your opponents control' : 'an opponent controls');
@@ -839,6 +841,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'transformIfAllBent': return one("if you've done all four this turn, transform ~");
     case 'returnPaidWith': return one("when that token leaves the battlefield, return all cards exiled with ~ except ~ to the battlefield tapped under their owners' control");
     case 'warpExile': return one('exile ' + refText(s.what) + ' until it is cast again');
+    case 'pair': return one('you may pair ~ with ' + (s.withIt ? 'it' : 'another unpaired creature you control'));
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
     case 'castNow': return s.once ? one('you may cast ' + refText(s.what) + ' without paying its mana cost. Do this only once each turn') : s.copy ? one('you may copy the exiled card. If you do, you may cast the copy without paying its mana cost') : one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : ''));
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));

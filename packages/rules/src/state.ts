@@ -265,6 +265,8 @@ export interface GameObject {
   prepared?: true;
   /** The permanent whose ability put this one onto the battlefield, where that ability asks (Kodama's). */
   putBy?: ObjId;
+  /** Soulbond: the creature this one is paired with, and who controlled both as they paired (CR 702.95). */
+  paired?: { with: ObjId; seat: Seat };
   /** For a battle on the battlefield: who protects it (CR 310.9). Absent on anything else. */
   protector?: Seat;
   /** The zone the object is in; always consistent with GameState.zones (checked by invariants). */

@@ -1,5 +1,7 @@
 // Instructions that are one sentence long each but ask several players in turn, so each is a step of
 // its own: what was answered so far is kept in the step's memo between questions.
+import { partnerOf } from '../filterMore.js';
+import { emit } from '../events.js';
 import { grantCast } from '../castWays.js';
 import { findObject } from '../state.js';
 import { movedTo } from './tokens.js';
@@ -138,6 +140,27 @@ export function warpExile(run: Run, step: StepOf<'warpExile'>): Out {
   for (const id of moveAll(run, here, 'exile', 'effect')) {
     const card = findObject(run.state, id);
     if (card?.kind === 'card') grantCast(run.state, [id], card.owner, 'permanent', { laterTurn: true, spellsOnly: true });
+  }
+  return 'next';
+}
+
+export function pair(run: Run, step: StepOf<'pair'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const self = run.st.source;
+  if (self === null) return 'next';
+  const can = (id: ObjId): boolean => {
+    if (findObject(state, id)?.zone !== 'battlefield' || partnerOf(state, id) !== null) return false;
+    const d = chars(state, lib, id);
+    return d.controller === run.you && d.types.includes('creature');
+  };
+  const from = (step.withIt ? objectsOf(run, { t: 'it' }) : state.zones.battlefield).filter((id) => id !== self && can(id));
+  if (!can(self) || from.length === 0) return 'next';
+  if (!answers) return pick(run, run.you, from, 0, 1, 'You may pair ' + chars(state, lib, self).name + ' with one of these.', []);
+  const chosen = chosenOf(answers, 0).find((id) => from.includes(id));
+  if (chosen !== undefined) {
+    getObject(state, self).paired = { with: chosen, seat: run.you };
+    getObject(state, chosen).paired = { with: self, seat: run.you };
+    emit(state, 'public', { k: 'note', text: chars(state, lib, self).name + ' is paired with ' + chars(state, lib, chosen).name + '.' });
   }
   return 'next';
 }

@@ -73,7 +73,7 @@ export const MORE_KEYWORDS = [
   // Mobilize N (keywordAbilities.ts, CR 702.181) and hideaway N (effects/hideaway.ts, CR 702.75): both take n.
   'mobilize', 'hideaway', 'firebending',
   // Mentor (CR 702.134), evolve (CR 702.100) and fabricate (CR 702.123) through keywordAbilities.ts; landwalk (CR 702.14) in rules.ts.
-  'mentor', 'evolve', 'fabricate',
+  'mentor', 'evolve', 'fabricate', 'soulbond',
   // A cost paid any number of times: squad copies the permanent (CR 702.157), replicate the spell (CR 702.56). Both take a cost.
   'squad', 'replicate',
   // Creatures tapped to help pay (convoke.ts, CR 702.51).
@@ -388,6 +388,8 @@ export type StepIR =
   | { op: 'hideaway'; n: Quantity }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
+  /** Soulbond: pair the source with an unpaired creature, "it" or one chosen (CR 702.95b-c). */
+  | { op: 'pair'; withIt?: true }
   /** Warp's delayed ability: exile it, and its owner may cast it on a later turn (CR 702.185a). */
   | { op: 'warpExile'; what: Ref }
   /**
@@ -918,6 +920,10 @@ export interface ObjectFilter {
   mvWithinIt?: true;
   /** "it wasn't put onto the battlefield with this ability". */
   notPutByMe?: true;
+  /** The source and what it is paired with, while it is paired (CR 702.95). */
+  pairedWithSource?: true;
+  /** Not paired with another creature (CR 702.95b). */
+  unpaired?: true;
   /** "with a different name than each Aura you control". */
   unlikeYourAuras?: true;
   /** "Share a card type with the exiled card": with a card the source exiled (CR 607.2a). */

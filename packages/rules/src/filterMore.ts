@@ -36,8 +36,15 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 export function hasMore(f: ObjectFilter): boolean {
   return f.attackingYou === true || f.onCreature === true || f.targetsYou === true || f.noManaSpent === true || f.notFromHand === true || f.onSource === true || f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
-    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.notPutByMe !== undefined || f.controllerDamagedBy !== undefined
+    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.unpaired !== undefined || f.controllerDamagedBy !== undefined
     || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+}
+
+/** What a permanent is paired with, while both are on the battlefield and paired to each other (CR 702.95). */
+export function partnerOf(state: GameState, id: ObjId): ObjId | null {
+  const me = state.objects[id];
+  const mate = me?.paired ? state.objects[me.paired.with] : undefined;
+  return me && mate && me.zone === 'battlefield' && mate.zone === 'battlefield' && mate.paired?.with === id ? mate.id : null;
 }
 
 /** The counters of a kind on an object; '*' is every kind together (CR 122.1). */
@@ -95,6 +102,11 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.attackedThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.attacked.includes(d.id) ?? false))) return false;
   // "with mana value X": only where X is known (an effect that resolves).
   if (f.manaValueX && !(env?.x !== undefined && compare(d.manaValue, f.manaValueX, env.x))) return false;
+  if (f.unpaired && partnerOf(state, d.id) !== null) return false;
+  if (f.pairedWithSource) {
+    const mate = source === null ? null : partnerOf(state, source);
+    if (mate === null || (d.id !== source && d.id !== mate)) return false;
+  }
   if (f.notPutByMe && (source === null || state.objects[d.id]?.putBy === source)) return false;
   if (f.mvWithinIt) {
     const of = env?.look?.({ t: 'it' })?.manaValue;

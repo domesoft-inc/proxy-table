@@ -82,6 +82,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   squad: info('squad', 'Squad', '702.157', 4, 'cost'),
   replicate: info('replicate', 'Replicate', '702.56', 4, 'cost'),
   mentor: info('mentor', 'Mentor', '702.134', 4),
+  soulbond: info('soulbond', 'Soulbond', '702.95', 4),
   evolve: info('evolve', 'Evolve', '702.100', 4),
   fabricate: info('fabricate', 'Fabricate', '702.123', 4, 'number'),
   forestwalk: info('forestwalk', 'Forestwalk', '702.14', 4),
