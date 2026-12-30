@@ -8,7 +8,7 @@ import { ownWords } from './settleCast.js';
 import type { AbilityBody } from './templates/table.js';
 
 /** Trigger events whose facts carry an amount. */
-function carriesAmount(w: TriggerIR): boolean {
+export function carriesAmount(w: TriggerIR): boolean {
   return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true;
 }
 
@@ -39,7 +39,7 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
   const visit = (steps: readonly StepIR[], had: boolean): boolean => {
     let have = had;
     for (const s of steps) {
-      if ((s.op === 'draw' || s.op === 'token' || s.op === 'addMana') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
+      if ((s.op === 'draw' || s.op === 'token' || s.op === 'addMana' || s.op === 'revealUntil') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
       // "with mana value less than or equal to that damage": the same.
       if (!have && /"manaValueVs":\{"cmp":"[<>=!]+","n":\{"bound":"amount"/.test(ownWords(s))) ok = false;
       if (s.op === 'roll' || s.op === 'chooseValue') have = true;

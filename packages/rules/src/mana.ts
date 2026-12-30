@@ -271,6 +271,9 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
   if (f.other && ctx.source !== undefined && ctx.source !== null && d.id === ctx.source) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
+  // "your commander" (CR 903.3): owned by the player who casts it.
+  if (f.owner === 'you' && d.owner !== (ctx.controller ?? d.controller)) return false;
+  if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;
   if (f.power && (d.power === null || !compare(f.power[0], d.power, f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(f.toughness[0], d.toughness, f.toughness[1]))) return false;
@@ -288,7 +291,7 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
  */
 const SPEND_FIELDS: ReadonlySet<string> = new Set([
   'types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'token', 'commander',
-  'keyword', 'power', 'toughness', 'manaValue', 'name',
+  'keyword', 'power', 'toughness', 'manaValue', 'name', 'owner', 'xCost', 'anyOf',
 ]);
 
 /** Whether every field of f (and of what it excludes) is one maySpend can tell. */
@@ -297,7 +300,7 @@ function spendUnderstood(f: ObjectFilter): boolean {
     if (value === undefined) continue;
     if (!SPEND_FIELDS.has(key)) return false;
   }
-  return f.not === undefined || spendUnderstood(f.not);
+  return (f.not === undefined || spendUnderstood(f.not)) && (f.anyOf ?? []).every(spendUnderstood);
 }
 
 /**

@@ -84,7 +84,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `damage.ts` | Dealing damage, shared by combat and effects: protection and static prevention, infect, wither, toxic, deathtouch, lifelink, commander damage, planeswalkers. `shieldQuestion` is the decision an affected player owes before the damage is dealt | 120, 702.2, 702.15, 702.90 |
 | `shields.ts` | Prevention shields that are used up (`PreventionShield.left`): a plan that replays the affected players' picks, which of several simultaneous hits a shield is used on and which of two prevention effects on one hit applies first; unpreventable damage leaves a shield alone; a `prevented` event for "when damage is prevented this way" | 615.7, 615.12, 615.13, 616.1 |
 | `spent.ts` | The mana spent on a spell or ability (`StackData.paid`), kept on the permanent a spell becomes only when one of its abilities asks (`GameObject.castMana`), and what produced it | 106.3, 601.2h |
-| `keywordAbilities.ts` | The abilities melee, myriad, rampage, renown, vanishing, evoke, echo, encore, embalm, eternalize and job select stand for, built as IR when the keyword is on an object (hooked into `builtin.ts`); evoke's cost is one of the ways of `castWays.ts`; `effects/encore.ts` makes encore's tokens; `effects/designations.ts` carries out the `designate` step (renowned); `effects/myriad.ts` makes myriad's tokens and their exile at end of combat | 702.121, 702.116, 702.23, 702.112, 702.63, 702.74, 702.30, 702.141, 702.128, 702.129, 702.182 |
+| `keywordAbilities.ts` | The abilities melee, myriad, rampage, renown, vanishing, evoke, echo, encore, embalm, eternalize, job select, dethrone, annihilator, afflict, bushido, battle cry, training, decayed and backup (its abilities put with it by `text/settleBackup.ts`) stand for, built as IR when the keyword is on an object (hooked into `builtin.ts`); evoke's cost is one of the ways of `castWays.ts`; `effects/encore.ts` makes encore's tokens; `effects/designations.ts` carries out the `designate` step (renowned); `effects/myriad.ts` makes myriad's tokens and their exile at end of combat | 702.121, 702.116, 702.23, 702.112, 702.63, 702.74, 702.30, 702.141, 702.128, 702.129, 702.182, 702.105, 702.165 |
 | `copyValues.ts`, `effects/becomeCopy.ts` | The copiable values of an object with the copy effects on it, and a permanent that "becomes a copy of" an object: a layer 1 effect with its exceptions. The view says so on the battlefield (`ObjectRulesView.copy`, beside the copied `name`; `ObjectView.def` still names the card it is by itself), and the table draws the copied card with a "copy" mark (`client/src/ui/rules/adapter.ts`) | 707.2, 707.3, 707.9, 613.1a |
 | `keywordCrewSuspend.ts`, `crew.ts`, `suspend.ts`, `effects/suspend.ts` | Crew: an activated ability whose cost is tapping untapped creatures with total power N or more (`CostPart.totalPower`; the question and its check in `costs.ts` and `crew.ts`), making the Vehicle an artifact creature until end of turn; a seat that could crew is given priority at its own beginning of combat and, when attacked, at declare attackers whatever its stops say (`priority.ts`, `crewMatters`). Suspend: an ability of the card in hand marked `special`, paid like a cost and carried out without the stack (`suspend.finishSpecial`, called from `casting.ts`); two triggered abilities that work in exile (the upkeep counter, the cast when the last one comes off: `castSuspended`, through `castDuringResolution`); haste for a creature cast that way (`stack.ts`); "exile ... with N time counters on it. If it doesn't have suspend, it gains suspend" (`StepIR` `suspend`, the designation `suspend` on the exiled card; reader in `text/grammar/suspend.ts`) | 702.122, 301.7, 702.62 |
 | `keywordEnters.ts` | What a keyword does as its permanent enters: riot's choice of a +1/+1 counter or haste (asked from `zones.ts`), vanishing's time counters (`replace.ts`) | 702.136, 702.63 |
@@ -95,7 +95,8 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `spentRiders.ts` | "When that mana is spent to cast a creature spell that shares a creature type with your commander, scry 1": the mana carries the rider (`ManaUnit.whenSpent`), and each unit spent on a spell that fits triggers once as the spell is cast | 106.6, 603.7 |
 | `creatureTypes.ts` | Which subtypes are creature types, sharing one, and changeling: every creature type in every zone (`state.hasSubtype` and the other matchers ask here) | 205.3m, 702.73 |
 | `enterReveal.ts` | "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless you revealed a Dragon card this way or ...": asked in private as it enters (`ReplacementIR.unlessReveal`, `replace.ts`, `zones.ts`) | 614.1c, 614.12 |
-| `dash.ts`, `spellEffects.ts` | Dash: the alternative cost (`castWays.ts`), haste and the return at the next end step. What an effect gives a permanent spell on the stack, the permanent it becomes keeps | 702.109, 400.7a |
+| `foretell.ts` | Foretell: a special action from the hand (finished in `suspend.ts`) that exiles the card face down, known to its owner only; the cast from exile on a later turn is one of the ways of `castWays.ts`. Also what a spell remembers of how it was cast (from exile, foretold, an amount worked out as it was cast) | 702.143, 116.2h |
+| `dash.ts`, `spellEffects.ts` | Dash and blitz: the alternative cost (`castWays.ts`), haste and the return, or the sacrifice, at the next end step. What an effect gives a permanent spell on the stack, the permanent it becomes keeps | 702.109, 702.152, 400.7a |
 | `copies.ts` | Copies of spells: the copy is made on the stack with the modes, X and targets of the spell, is not cast, and may get new targets where the text says so (`copySpellOnStack`, `newTargetsOffer`); as it resolves a copy of a permanent spell becomes a token (`copyBecomesToken`, called by `stack.ts`); `withExceptions` applies "except it isn't legendary" and the like to the copiable values of a token copy. `copyKeywords.ts` holds what storm, gravestorm, demonstrate and cascade stand for (the storm count is the binding `castBefore`, set by `triggers.ts` as the spell is cast); `effects/copies.ts` carries out `copySpell` and `cascade`; `text/grammar/copies.ts` reads the wordings. `triggers.ts` lets a spell on the stack see its own casting ("when you cast this spell") | 707.2, 707.9, 707.10, 702.40, 702.85, 111.12 |
 | `monarch.ts`, `blessing.ts`, `emblems.ts`, `enchantPlayer.ts`, `stateTriggers.ts` | Designations of players and what goes with them. The monarch is `GameState.monarch` (one seat or absent): `becomeMonarch` asks `playerRules.cantBecomeMonarch`, `monarchTriggers` (called by `triggers.collect` for each event) makes the two rule triggers (a card at the monarch's end step; a creature's combat damage to the monarch makes its controller the monarch), `monarchLeft` (called by `multiplayer.ts`) hands it on when the monarch leaves. The city's blessing is `'cityBlessing'` in `PlayerState.designations`, given by `checkAscend` (called with the state-based actions, for a permanent with ascend) and `ascendAsResolving` (`stack.ts`, for a spell), never taken. An emblem is a `GameObject` of kind `emblem` in the command zone whose abilities are its copiable values (`copyOf`): `statics.ts` and `rules.ts` count it among the sources of static abilities, `triggers.ts` among those that see events. An Aura with "enchant player" is attached to a player (`attachedTo: { player }`; `casting.ts`, `stack.ts` and `sba.ts` already knew how), and `enchantedPlayer` says who that is. `collectStateTriggers` (called by `priority.advance` after `triggers.collect`) puts a state trigger among the pending ones when its state is true and that trigger is neither pending nor on the stack. `effects/designations.ts` carries out `becomeMonarch` and `emblem`; `text/grammar/designations.ts` reads the wordings and `text/settleDesignations.ts` keeps them to where the engine knows whom the words mean. All of it is public and in the view (`PlayerView.monarch`, `blessing`, `emblems`); the fixes `monarch`, `blessing`, `emblem` and `removeEmblem` give and take each | 726, 702.131, 114, 303.4, 702.5d, 704.5m, 603.8 |
 | `builtin.ts` | The predefined tokens (Treasure, Food, Clue, Blood, Gold, Map) and the abilities keywords stand for (prowess, exalted, undying, persist, ward, equip, cycling) | 111.10, 702 |
@@ -128,6 +129,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `mana.ts` | addMana |
 | `damage.ts` | gainLife, loseLife, damage, fight, prevent (all damage for the turn, or a shield that is used up) |
 | `choices.ts` | modal, may, choosePlayer, chooses (one player among their own, or with `any` among the objects of every player the filter allows; `upTo`: fewer or none; told of a group: each player in turn order, in the open, CR 101.4) |
+| `inTurn.ts` | eachDoes: the same instructions for each of several players in turn order (CR 101.4) |
 | `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil; and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
@@ -896,11 +898,14 @@ a partly understood one asks only for the part that was not read.
   (603.2h; `TriggerLimitIR`); a trigger may be the nth card drawn or loss of life of a turn
   (`TriggerIR.nth`), "during each of their turns" (`turn: 'theirs'`); "Choose one that hasn't
   been chosen this turn" on an activated ability shuts the modes chosen earlier (700.2), and the
-  ability when none is left. All of it lives in `TurnLog`, which is replaced each turn, so
+  ability when none is left; without "this turn" the modes stay shut for as long as the permanent stays
+  (`GameObject.modesChosen`). What died or entered this turn is counted by a description too
+  (`Quantity` turned, `text/grammar/turnObjects.ts`): "for each nontoken creature that died this turn",
+  "if another Human died under your control this turn"; the log keeps the objects as they were, and a
+  static ability cannot ask it. All of the rest lives in `TurnLog`, which is replaced each turn, so
   nothing needs resetting. "If <condition>, A. Otherwise, B." after a trigger is one effect with
-  two branches chosen on resolution (608.2c), not an intervening "if". Not read: the same
-  sentences without "this turn" ("the second time this ability resolves", "that hasn't been
-  chosen"), a number of targets that is worked out ("up to X target creatures, where X is ...").
+  two branches chosen on resolution (608.2c), not an intervening "if". Not read: "the second
+  time this ability resolves" without "this turn", a number of targets that is worked out ("up to X target creatures, where X is ...").
   A resolving effect sees what it has itself done this turn ("draw a card, then ... if you've
   drawn three or more cards this turn", 608.2h).
 - **"When ... this turn" inside an effect** is a delayed trigger that triggers every time until
@@ -962,11 +967,13 @@ engine and applied with fix, as before.
   (615.7, 616.1), with two simplifications: a pick uses a shield on as much of one hit as it can
   stop, and everything else that prevents a hit (static abilities, protection, "prevent all")
   is one choice together.
-- 118.12: a payment inside an effect is yes or no; the engine pays with its own mana plan and the
-  first candidates for anything to be chosen.
+- 118.12: a payment inside an effect is yes or no; the engine pays with its own mana plan, and the
+  payer picks what is sacrificed, discarded or returned. A "counter ... unless" and a payment
+  several players make take the first candidates for anything to be chosen.
 - 701.15: goad forces the attack and, while there is another player to attack for nothing, keeps the
   creature off those who goaded it (`combat.ts openTargets`).
 - 701.20e, 701.22: after scry, surveil and `dig` the cards not moved keep their order.
+- 113.7, 115.2: "target spell" is never an ability; "target activated or triggered ability" (`ObjectFilter.onStack`) can be countered or copied (`copies.ts`), and an item put on the stack by hand counts as either. "Target spell or creature" is one target with two filters (`TargetReq.or`). "Destroy target artifact and target enchantment" is one instruction on several targets (`Ref` several), all destroyed at once.
 - 601.2c, 115.3: "another target" is checked across requirements where the requirement is marked
   `apart` (`TargetReq.apart`, `targetChoice.ts`): its targets are none of those chosen for the
   requirements before it, the default answer respects that, and a spell or ability with no such
@@ -1191,12 +1198,21 @@ Rules knowingly simplified in this batch:
 
 Simplified on purpose: "choose another player" is "choose an opponent" (no teams, CR 102.2-3).
 
+- What each of several players does by themselves (CR 101.4, 608.2c; StepIR `eachDoes`,
+  `effects/inTurn.ts`, `text/grammar/inTurn.ts`, `text/settleInTurn.ts`): "each player may discard their
+  hand and draw five cards", "each opponent who controls ... loses 2 life", "each player searches their
+  library for ...", and afterwards "each player who discarded a card this way", "each opponent who
+  doesn't". The whole body is done for one player after another in turn order, each being "that player";
+  who they are is settled before the first. "Who does" is read only after such an instruction.
+- "That many" right after an instruction on a whole group ("exile all creatures you control, then draw
+  that many cards") is how many it really acted on (`text/settleThatMany.ts`).
 - Looks, reveals, wider searches and choices without targets (CR 701.20, 701.23, 401.4, 402.3,
   608.2d; `effects/looks.ts`, `text/grammar/library.ts`, `text/explainLibrary.ts`): "look at the
   top N cards of your / target opponent's / that player's library" with "put them back in any
   order", "reveal the top card of your library" followed by "If it's a ..., put it ..., otherwise
   ...", "target opponent reveals their hand", "look at target opponent's hand", "reveal cards from
-  the top of your library until you reveal a ... card" (`revealUntil`), a search of "your hand,
+  the top of your library until you reveal a ... card" (`revealUntil`; also until several of them, "that
+  many" or X, into exile, for another player, and behind an "if ..."), a search of "your hand,
   graveyard, and/or library" (the player says whether the library is searched; it is shuffled only
   then), "any number of cards named ~", "reveal and put it", two cards found put in two places,
   and a card put on top after the shuffle; "tap up to two creatures", "exile up to two cards from a

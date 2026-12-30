@@ -8,7 +8,7 @@
 // Every reading here is whole or not at all: a sentence with words left over stays unread.
 import type { CostSymbol } from '@proxytable/shared';
 import { namedSuffix } from './named.js';
-import type { ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
+import type { Comparison, ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
@@ -150,6 +150,7 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
  */
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
   map(seq(lit('as long as ~ is on the stack'), opt(punct(',')), parts), ([, , mods]) => ({ mods, zone: 'stack' as const })),
+  map(seq(whileFirst, parts, lit('during your turn')), ([cond, mods]) => ({ mods, cond: { c: 'all' as const, conds: [cond, { c: 'yourTurn' as const }] } })),
   map(seq(whileFirst, parts), ([cond, mods]) => ({ mods, cond })),
   map(seq(parts, alt(lit('while you control ~'), lit('as long as you control ~'))), ([mods]) => ({ mods })),
   map(seq(parts, asLongAs), ([mods, cond]) => ({ mods, cond })),
@@ -206,6 +207,10 @@ const nthCountable = (f: ObjectFilter): boolean => ['{}', '{"types":["creature"]
 
 /** "Spells you cast", "Dragon spells your opponents cast", "spells" (everyone's). */
 const castSpells: P<Subject> = alt<P<Subject>[]>(
+  // "Creature spells you cast with power 4 or greater": the size said after who casts them.
+  map(seq(filterPhrase, casters, word('with'), word('power', 'toughness'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
+    ([f, who, , s, n, cmp]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && f.f.power === undefined && f.f.toughness === undefined
+      ? { spells: withoutZone({ ...f.f, ...(s === 'power' ? { power: [cmp, n] as [Comparison, number] } : { toughness: [cmp, n] as [Comparison, number] }) }), who } : null)),
   // "Creature spells you cast of the chosen type": the choice said after who casts them (CR 614.12; text/enterChoice.ts).
   // "Spells you cast named Brass Warden": the name said after who casts them (named.ts).
   map(seq(filterPhrase, casters, namedSuffix), ([f, who, n]) => (f.plural && (f.f.zone === 'stack' || f.f.zone === undefined) && f.f.controller === undefined && f.f.name === undefined
@@ -215,6 +220,7 @@ const castSpells: P<Subject> = alt<P<Subject>[]>(
       ? { spells: withoutZone(chosen ? { ...f.f, chosenType: true } : f.f), who } : null)),
   map(spells, (f) => ({ spells: f, who: 'eachPlayer' as const })),
 );
+const nthWord: P<number> = alt<P<number>[]>(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3));
 const subject: P<Subject> = alt<P<Subject>[]>(
   map(self, () => ({ spells: {}, who: 'you' as const, self: true as const })),
   // "Spells you cast that target the chosen player" (CR 614.12; text/enterChoice.ts keeps it to cards that make the choice).
@@ -226,10 +232,10 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   // "Spells your opponents cast that target ~" (CR 601.2c).
   map(seq(castSpells, lit('that target ~')), ([s]) => ({ ...s, targetsSelf: true as const })),
   // "The first spell you cast each turn", "your first spell (you cast) each turn".
-  map(seq(alt(lit('the first'), lit('your first')), filterPhrase, opt(lit('you cast')), lit('each turn')), ([, f]) => {
+  map(seq(word('the', 'your'), nthWord, filterPhrase, opt(lit('you cast')), lit('each turn')), ([, nth, f]) => {
     if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;
     const s = withoutZone(f.f);
-    return nthCountable(s) ? { spells: s, who: 'you' as const, nth: 1 } : null;
+    return nthCountable(s) ? { spells: s, who: 'you' as const, nth } : null;
   }),
   castSpells,
 );

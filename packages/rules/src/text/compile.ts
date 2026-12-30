@@ -10,7 +10,7 @@ import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
 import type { ManaType } from '../state.js';
-import { minConfidence } from '../ir.js';
+import { minConfidence, SAME_PLAYERS } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
 import { parseTypeLine } from '../typeLine.js';
@@ -32,6 +32,8 @@ import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './
 import { effectBody } from './grammar/effect.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
 import { settleBecome } from './grammar/become.js';
+import { settleInTurn } from './settleInTurn.js';
+import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
 import { inferZone } from './grammar/laterTimes.js';
@@ -41,6 +43,7 @@ import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
 import { settleAmount } from './settleAmount.js';
+import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
 import { settleExiled } from './settleExiled.js';
 import { settleChance } from './settleChance.js';
@@ -207,14 +210,14 @@ const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain
  */
 export const OTHER_KEYWORDS: readonly string[] = [
   'multikicker', 'suspend',
-  'escape', 'spectacle', 'ascend', 'fading', 'bushido', 'afflict', 'annihilator',
-  'banding', 'flanking', 'evolve', 'extort', 'dethrone',
-  'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'emerge', 'entwine',
+  'escape', 'spectacle', 'ascend', 'fading', 
+  'banding', 'flanking', 'evolve', 'extort',
+  'provoke', 'ninjutsu', 'bestow', 'emerge', 'entwine',
   'madness', 'morph', 'overload', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
-  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
-  'enlist', 'foretell', 'haunt', 'jump-start', 'modular', 'mutate',
+  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
+  'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second',
-  'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
+  'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
   'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning',
@@ -292,7 +295,7 @@ export function manualTexts(a: AbilityIR, quoted = true): string[] {
     else if (s.op === 'may') { steps(s.body); if (s.ifYouDo) steps(s.ifYouDo); if (s.whenYouDo) steps(s.whenYouDo); if (s.ifYouDont) steps(s.ifYouDont); }
     else if (s.op === 'flip') { if (s.win) steps(s.win); if (s.lose) steps(s.lose); }
     else if (s.op === 'modal') for (const m of s.modes) steps(m);
-    else if (s.op === 'delayed') steps(s.body);
+    else if (s.op === 'delayed' || s.op === 'eachDoes') steps(s.body);
     else if (s.op === 'pay') { if (s.then) steps(s.then); if (s.otherwise) steps(s.otherwise); for (const p of s.cost.parts) if (p.k === 'unread') out.push(p.text); }
     else if (s.op === 'if') { if (s.cond.c === 'manual') out.push(s.cond.text); steps(s.then); if (s.otherwise) steps(s.otherwise); }
     else if (s.op === 'grant') { if (quoted) for (const n of s.abilities) out.push(...manualTexts(n)); }
@@ -333,7 +336,7 @@ export function confidenceOf(a: AbilityIR): Confidence {
       else if (s.op === 'may') { walk(s.body); if (s.ifYouDo) walk(s.ifYouDo); if (s.whenYouDo) walk(s.whenYouDo); if (s.ifYouDont) walk(s.ifYouDont); }
       else if (s.op === 'flip') { if (s.win) walk(s.win); if (s.lose) walk(s.lose); }
       else if (s.op === 'modal') s.modes.forEach(walk);
-      else if (s.op === 'delayed') walk(s.body);
+      else if (s.op === 'delayed' || s.op === 'eachDoes') walk(s.body);
       else if (s.op === 'pay' || s.op === 'if') { if (s.then) walk(s.then); if (s.otherwise) walk(s.otherwise); }
     }
   };
@@ -369,8 +372,10 @@ function numberEffect(effect: EffectIR): EffectIR {
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
   // other (CR 115.1). One phrase, one target: later steps about "target player" mean the same one.
   let playerTarget: Ref | null = null;
+  let groupTarget: Ref | null = null;
   const who = <T extends { who: PlayerRef; whoRef?: Ref }>(s: T): T => {
-    if (s.whoRef) return { ...s, whoRef: ref(s.whoRef) };
+    if (s.whoRef?.t === 'target' && s.whoRef.i === SAME_PLAYERS && groupTarget) return { ...s, whoRef: groupTarget };
+    if (s.whoRef) return { ...s, whoRef: (groupTarget = ref(s.whoRef)) };
     if (s.who !== 'targetPlayer' && s.who !== 'targetOpponent') return s;
     if (playerTarget === null) {
       const opponent = s.who === 'targetOpponent';
@@ -454,6 +459,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
       // Each mode is a text of its own: a phrase in one is no phrase of another.
       case 'modal': { const faced = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...faced, modes: s.modes.map((m) => { phrases = new Map(); return steps(m); }) }); }
+      case 'eachDoes': return { ...s, body: steps(s.body) };
       case 'delayed': return { ...s, ...(s.on ? { on: ref(s.on) } : {}), body: later(s.body) as EffectIR };
       default: return s;
     }
@@ -529,6 +535,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         st.named = was;
         break;
       }
+      // Each of the players is "that player" in their turn (effects/inTurn.ts).
+      case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       case 'delayed': out = s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
@@ -698,8 +706,14 @@ export function readWholeOrByHand(a: AbilityIR): boolean {
 
 function finish(unsettled: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
-  const aimed = settleTargeter(unsettled);
+  const aimed0 = settleTargeter(unsettled);
+  const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(aimed0));
   if (aimed === null) return unread(span.text, span, 'which spell or ability is meant');
+  // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
+  if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
+  // What died or entered this turn is asked as something happens, not by an ability that is always on.
+  if ((aimed.kind === 'static' || aimed.kind === 'replacement') && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
+  if (settleInTurn(aimed) === null) return unread(span.text, span, 'who of the players is meant');
   const more = settleDesignations(settleMore(settleThatPlayer(aimed), span.text));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const chance = more === null ? null : settleAmount(more) === null || settleCast(more) === null || settleExiled(more) === null ? null : settleChance(more);
@@ -1663,7 +1677,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const settled = settleChoices(abilities);
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
-  const linked = settleEnchantPlayer(linkFace(settled));
+  const linked = settleBackup(settleEnchantPlayer(linkFace(settled)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
   const guarded = linked.map((a) => (readWholeOrByHand(a) ? a : unread(a.span.text, a.span, 'reader guard: instructions beside words that were not read')))
     // (The noun of "that creature" is a note of the reader's: no finished ability carries it, settleThat.ts.)

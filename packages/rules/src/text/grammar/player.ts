@@ -9,6 +9,8 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit('each opponent'), () => 'eachOpponent' as const),
   // Every opponent but the player the event was about (text/settleMore.ts keeps it to events that name one).
   map(lit('each other opponent'), () => 'eachOtherOpponent' as const),
+  // In a game where nobody is on your side every other player is an opponent (CR 102.2, 903.2).
+  map(lit('each other player'), () => 'eachOpponent' as const),
   map(lit('each of your opponents'), () => 'eachOpponent' as const),
   map(lit('your opponents'), () => 'eachOpponent' as const),
   map(lit('each player'), () => 'eachPlayer' as const),
@@ -28,6 +30,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   // (Without its "'s": a slip the group makes.)
   map(lit('that creature controller'), () => 'controllerOfIt' as const),
   map(lit("that permanent's controller"), () => 'controllerOfIt' as const),
+  map(alt(lit("that land's controller"), lit("that artifact's controller"), lit("that enchantment's controller")), () => 'controllerOfIt' as const),
   map(lit("its owner"), () => 'ownerOfIt' as const),
   map(lit("that creature's owner"), () => 'ownerOfIt' as const),
   map(lit("that permanent's owner"), () => 'ownerOfIt' as const),

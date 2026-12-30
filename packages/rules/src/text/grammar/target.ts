@@ -4,7 +4,7 @@ import { enchantedRef, thatRef } from './referents.js';
 import type { ObjectFilter, Quantity, Ref, TargetReq } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, seq, word } from './kit.js';
+import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtypeWord } from './vocab.js';
 import { linkedRef } from './linked.js';
@@ -39,6 +39,15 @@ const howMany: P<HowMany> = alt<P<HowMany>[]>(
 /** The amount only a target of objects takes: the others are not read with it. */
 const fixed: typeof howMany = map(howMany, (n) => (n.upTo ? null : n));
 
+/** "target activated or triggered ability you control", "target spell, activated ability, or triggered ability" (CR 113.9, 701.6a). */
+const stackItem: P<ObjectFilter> = map(seq(alt(
+  map(seq(lit('spell'), punct(','), lit('activated ability'), punct(','), lit('or triggered ability')), (): ObjectFilter['onStack'] => ['spell', 'activated', 'triggered']),
+  map(lit('activated or triggered ability'), (): ObjectFilter['onStack'] => ['activated', 'triggered']),
+  map(lit('activated ability'), (): ObjectFilter['onStack'] => ['activated']),
+  map(lit('triggered ability'), (): ObjectFilter['onStack'] => ['triggered']),
+), opt(alt(map(lit('you control'), () => 'you' as const), map(alt(lit("you don't control"), lit('an opponent controls')), () => 'opponent' as const)))),
+([onStack, whose]) => ({ ...(whose ? { controller: whose } : {}), zone: 'stack' as const, onStack }) as ObjectFilter);
+
 const playerNoun: P<'any' | 'opponent'> = alt(map(word('player', 'players'), () => 'any' as const), map(word('opponent', 'opponents'), () => 'opponent' as const));
 
 /** The requirement of one "target ..." phrase, with its index left at 0 (compile.ts numbers them). */
@@ -63,6 +72,10 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
       return ta && tb && na && JSON.stringify(na) === JSON.stringify(nb) && JSON.stringify(ra) === JSON.stringify(rb)
         ? req('object', n.min, n.max, { filter: sortFilter({ ...a.f, types: [...ta, ...tb] }) }) : null;
     }),
+    map(seq(fixed, word('target'), stackItem), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
+    // "target spell or creature", "target spell or nonland permanent": two zones, one target (CR 115.2).
+    map(seq(fixed, word('target'), lit('spell or'), filterPhrase), ([n, , , b]) =>
+      ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined && n.max === 1 ? req('object', n.min, n.max, { filter: { zone: 'stack' }, or: b.f }) : null)),
     map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
       ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) })),
     map(seq(fixed, word('target'), word('another', 'other'), filterPhrase),
@@ -97,6 +110,12 @@ export const itRef: P<Ref> = alt<P<Ref>[]>(
   ), () => ({ t: 'it' as const })),
 );
 
+/** "target artifact and target enchantment", "target artifact, target creature, target enchantment, and target land". */
+export const severalTargets: P<Ref> = map(seq(target, many(map(seq(alt(seq(punct(','), opt(word('and'))), word('and')), target), ([, r]) => r))), ([a, more]): Ref | null => {
+  const of = [a, ...more];
+  return more.length > 0 && of.every((r) => r.t === 'target' && r.req.what === 'object') ? { t: 'several', of } : null;
+});
+
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
 export const eachRef: P<Ref> = alt<P<Ref>[]>(
   map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ t: 'each' as const, filter: f.f })),
@@ -106,6 +125,12 @@ export const eachRef: P<Ref> = alt<P<Ref>[]>(
 const eachOfTarget: P<Ref> = map(seq(opt(word('each', 'all')), filterPhrase, word('target'), word('player', 'opponent'), word('controls')), ([each, f, , who]) =>
   ((each === undefined && !f.plural) || f.f.controller !== undefined || f.f.zone !== undefined ? null
     : { t: 'each' as const, filter: f.f, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who === 'opponent' ? 'opponent' as const : 'any' as const, min: 1, max: 1, text: 'target ' + who } } }));
+
+/** "all permanents except for artifacts and lands". */
+const eachExcept: P<Ref> = map(seq(word('each', 'all'), filterPhrase, lit('except for'), filterPhrase), ([, f, , not]) => {
+  const { types, ...rest } = not.f;
+  return f.f.not === undefined && types !== undefined && Object.keys(rest).length === 0 ? { t: 'each' as const, filter: sortFilter({ ...f.f, not: { types } }) } : null;
+});
 
 const bareEach: P<Ref> = map(filterPhrase, (f) => (f.plural ? { t: 'each' as const, filter: f.f } : null));
 
@@ -130,6 +155,7 @@ export const objectRef: P<Ref> = alt<P<Ref>[]>(
   othersThanTarget,
   eachOfTarget,
   oneOfThem,
+  eachExcept,
   eachRef,
   itRef,
   // "the exiled card", "the chosen creature" (linked.ts, CR 607.2).

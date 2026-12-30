@@ -55,6 +55,8 @@ const about: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('that player has'), more, lit('life than you'), opt(word('do'))), ([, cmp]) => ofThatPlayer({ c: 'compare', a: { lifeOf: 'thatPlayer' }, cmp, b: { lifeOf: 'you' } })),
   map(alt(lit("it isn't that player's turn"), lit("it's not that player's turn"), lit("it is not that player's turn")), () => ({ c: 'not', cond: ofThatPlayer({ c: 'theirTurn' }) })),
   map(alt(lit("it's that player's turn"), lit("it is that player's turn")), () => ofThatPlayer({ c: 'theirTurn' })),
+  // "Whenever a creature attacks one of your opponents, if that player is the monarch" (CR 726.1): the player attacked.
+  map(lit('that player is the monarch'), () => ({ c: 'forPlayer', who: 'defendingPlayer', cond: { c: 'playerIs', as: 'monarch' } })),
   map(alt(lit('it was kicked'), lit('it was kicked with its kicker')), () => ({ c: 'kicked' })),
 );
 
@@ -82,6 +84,7 @@ export function eventAnswers(when: TriggerIR, cond: ConditionIR): boolean {
   return [when, ...(when.or ?? [])].every((w) => {
     // "Kicked" is said of the source itself, as it enters (CR 702.33e).
     if (said.includes('"kicked"') && !(w.ev === 'enters' && w.filter?.nameIsSelf === true)) return false;
+    if (said.includes('"playerIs"')) return w.ev === 'attacks' && !w.oneOrMore && (w.defender === 'player' || w.defender === 'notYou');
     if (said.includes('"who":"thatPlayer"')) return HAS_PLAYER.includes(w.ev) || (w.ev === 'enters' && w.filter?.controller === 'opponent');
     return !said.includes('"it"') || (HAS_IT.includes(w.ev) && !w.oneOrMore);
   });

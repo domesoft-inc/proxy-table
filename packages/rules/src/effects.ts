@@ -54,6 +54,7 @@ import { gameEnd, playerRule } from './effects/gameEnd.js';
 import { chooseValue, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
 import { becomeMonarchStep, designate, emblem } from './effects/designations.js';
+import { eachDoes, inTurn } from './effects/inTurn.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
 import { acted } from './effects/acted.js';
@@ -271,6 +272,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   _reflexive: reflexive,
   _pick: pick,
   _player: bindPlayer,
+  eachDoes, _inTurn: inTurn,
   delayed,
   attach: attachStep,
   counter,

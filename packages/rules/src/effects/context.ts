@@ -20,9 +20,9 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, stamp, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, zoneList } from '../state.js';
 import { commanderCasts, devotion } from '../statics.js';
-import { quantity as amountAround, syncTurnLog } from '../triggers.js';
+import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { manaSpent } from '../spent.js';
 import { colorsAmong } from '../keywordEnters.js';
@@ -41,6 +41,8 @@ export type QStep = StepIR
   | { op: '_pick'; of: Ref }
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
+  /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
+  | { op: '_inTurn'; at: 'start' | 'did' | 'end' }
   /** The end of the turn, or of the combat phase, put off until the effect's other instructions are done (effects/turns.ts). */
   | { op: '_endTurn'; combat: boolean }
   /** Myriad (effects/myriad.ts): one token attacking what was chosen, then the delayed trigger that exiles the tokens made. */
@@ -77,6 +79,11 @@ export interface Memo {
   random?: Record<ObjId, ObjId> | null;
   /** An instruction of this very resolution exiled cards "you may play" (impulse): "those cards" are its own, not ones it was handed (effects/flow.ts delayed). */
   impulsed?: boolean;
+  /** How many cards a reveal goes on until (effects/looks.ts). */
+  want?: number;
+  /** Who did what the last eachDoes said ("each player who discarded a card this way"), and the number of the last instruction before it (effects/inTurn.ts). */
+  doers?: Seat[];
+  turnsFrom?: number;
   /** The cards a look or reveal of this resolution showed, and who could see each before (looks.ts): put back when it ends. */
   looked?: { id: ObjId; prev: Seat[] | 'all' }[];
 }
@@ -173,6 +180,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(zone === 'battlefield' ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
     }
     // The driver asks which one before the instruction runs (effects/pick.ts); reached any other way, nobody was asked.
+    case 'several': return [...new Set(ref.of.flatMap((r) => objectsOf(run, r)))];
     case 'oneOf': run.blind = 'which one was meant'; return [];
     case 'enchanted': case 'equipped': {
       const src = run.self !== null ? findObject(state, run.self) : undefined;
@@ -403,7 +411,7 @@ function lastSacrificed(state: GameState, seat: Seat): Derived | null {
 
 /** What a filter may ask about the game around an object while an instruction runs (filterMore.ts). */
 export function filterEnv(run: Run): FilterEnv {
-  return { lib: run.lib, look: (ref) => derivedOf(run, ref), amount: (q) => quantity(run, q), ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
+  return { lib: run.lib, look: (ref) => derivedOf(run, ref), named: (ref) => (ref.t === 'it' ? run.memo.them ?? [] : []), amount: (q) => quantity(run, q), ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
 }
 
 /** A number, worked out now (CR 608.2h); null when the engine cannot tell. */
@@ -416,8 +424,9 @@ export function quantity(run: Run, q: Quantity): number | null {
     const zone = seen.filter.zone ?? 'battlefield';
     const theirs = q.of ? playersOfRef(run, q.of) : null;
     const found = allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
-    return q.distinct ? new Set(found.map((d) => d.name)).size : found.length;
+    return q.distinct ? new Set(found.map((d) => d.name)).size : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
   }
+  if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }
   if ('half' in q) {
     const v = quantity(run, q.half);
     return v === null ? null : (q.up ? Math.ceil(v / 2) : Math.floor(v / 2));
@@ -427,7 +436,12 @@ export function quantity(run: Run, q: Quantity): number | null {
     return n === null ? null : n * q.times;
   }
   // What this very effect has done so far counts (CR 608.2h): the log is brought up to date first.
-  if ('happened' in q) { syncTurnLog(run.state, run.lib); return happened(run.state, q.happened, q.who, run.you); }
+  if ('happened' in q && q.who === 'thatPlayer') {
+    syncTurnLog(run.state, run.lib);
+    const seat = players(run, 'thatPlayer')[0];
+    return seat === undefined ? null : happened(run.state, q.happened, 'you', seat);
+  }
+  if ('happened' in q) { syncTurnLog(run.state, run.lib); return happened(run.state, q.happened, q.who as 'you' | 'anyone', run.you); }
   if ('result' in q) return resultAmount(run, q);
   if ('total' in q) {
     const seen = spokenOf(run, q.of);
@@ -473,6 +487,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const b = quantity(run, q.minus[1]);
     return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
+  if ('asCast' in q) return run.st.asCast?.[JSON.stringify(q.asCast)] ?? null;
   if ('startingLife' in q || 'playersWho' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
@@ -556,7 +571,7 @@ export function describe(e: EffectIR): string {
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
     grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
-    modal: 'choose a mode', choosePlayer: 'choose a player', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
+    modal: 'choose a mode', choosePlayer: 'choose a player', eachDoes: 'have each player do something', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
     dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', hideaway: 'hide a card away', dealOut: 'look at the top cards of a library', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', reselect: 'choose what a creature attacks', ringTempts: 'the Ring tempts you', meld: 'meld cards', if: 'check a condition',

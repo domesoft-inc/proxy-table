@@ -36,10 +36,6 @@ const groupMayHave: P<Pay> = (t, i, c) => {
   return { v: { op: 'pay', who: head.v[0], cost: { parts: [] }, each: true, then: { steps: body.v } }, i: body.i };
 };
 
-/** "each player may discard their hand and draw seven cards": both or neither, each for themselves, the choices in turn order before anything is done (CR 101.4). */
-const groupMayRefill: P<Pay> = map(seq(group, lit('may discard their hand and draw'), number, word('cards')), ([who, , n]): Pay =>
-  ({ op: 'pay', who, cost: { parts: [] }, each: true, then: { steps: [{ op: 'discard', who: 'thatPlayer', n: 0, all: true }, { op: 'draw', who: 'thatPlayer', n }] } }));
-
 /** "Target opponent may have you draw three cards": that player's choice, with nothing to pay; "If the player doesn't, ..." follows. */
 const oneMayHave: P<Pay> = (t, i, c) => {
   const head = lit('target opponent may have you')(t, i, c);
@@ -48,7 +44,7 @@ const oneMayHave: P<Pay> = (t, i, c) => {
 };
 
 /** A sentence that offers a payment or a choice to each of several players, or a choice to one opponent. */
-export const groupOffer: P<Pay> = alt(groupMayPay, groupMayHave, groupMayRefill, oneMayHave);
+export const groupOffer: P<Pay> = alt(groupMayPay, groupMayHave, oneMayHave);
 
 const someone = alt(lit('each opponent'), lit('each player'), lit('each of them'), lit('each one'));
 /** "For each opponent who doesn't, ...": what follows is done once for each such player (pay each, otherwise). */

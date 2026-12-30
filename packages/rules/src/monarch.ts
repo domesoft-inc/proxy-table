@@ -22,6 +22,19 @@ export function monarchOf(state: GameState): Seat | null {
   return seat !== undefined && isPlaying(state, seat) ? seat : null;
 }
 
+/** Whether a player has the most life or is tied for it, or is the monarch (CR 702.105a, 726.1). */
+export function playerIs(state: GameState, seat: Seat, as: 'mostLife' | 'monarch'): boolean {
+  if (as === 'monarch') return monarchOf(state) === seat;
+  const life = (p: Seat): number => state.players[p]?.life ?? 0;
+  return isPlaying(state, seat) && state.players.every((_p, i) => !isPlaying(state, i) || life(i) <= life(seat));
+}
+
+/** Whether the attacker attacks a player (not something they control, CR 508.5) of whom that holds. */
+export function attackingPlayer(state: GameState, id: ObjId | null | undefined, as: 'mostLife' | 'monarch'): boolean {
+  const target = state.turn.combat?.attackers.find((a) => a.id === id)?.target;
+  return target !== null && target !== undefined && 'player' in target && playerIs(state, target.player, as);
+}
+
 /** Sets or clears the designation and says so; nothing is asked. */
 function setMonarch(state: GameState, seat: Seat | null): void {
   if (seat === null) delete state.monarch;

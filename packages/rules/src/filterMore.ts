@@ -26,6 +26,8 @@ export interface FilterEnv {
   all?: readonly Derived[];
   /** What a reference names right now, or as it last was (CR 608.2h); null when nothing. Absent: only "~" is known, by its id. */
   look?: (ref: Ref) => Derived | null;
+  /** Every object a reference names, when it can be several ("all other creatures" after two were created). */
+  named?: (ref: Ref) => readonly ObjId[];
   /** The X of the spell or ability whose effect asks ("with mana value X"); absent where there is none to know. */
   x?: number;
   /** An amount as the spell or ability that asks can work it out (manaValueVs); absent where none is asking. */
@@ -40,7 +42,14 @@ export function hasMore(f: ObjectFilter): boolean {
   return f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.controllerDamagedBy !== undefined
-    || f.goaded !== undefined || f.xCost !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+    || f.goaded !== undefined || f.attackingYou !== undefined || f.xCost !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+}
+
+/** A spell, or the ability a filter asks for (CR 112.1, 113.7). An item put there by hand may be either kind of ability: the players know. */
+export function kindOnStack(state: GameState, f: ObjectFilter, d: Derived): boolean {
+  if (d.kind !== 'ability') return f.onStack === undefined || f.onStack.includes('spell');
+  const kind = state.objects[d.id]?.stack?.kind;
+  return f.onStack !== undefined && (kind === 'manual' ? f.onStack.some((k) => k !== 'spell') : f.onStack.some((k) => k === kind));
 }
 
 /** The counters of a kind on an object; '*' is every kind together (CR 122.1). */
@@ -114,6 +123,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   // "exiled with ~", "the chosen creature": the source's own links (CR 607.2a, 607.2d; linked.ts).
   if (f.linkedTo && !isLinked(state, source, f.linkedTo, d.id)) return false;
   // "that attacked this turn": the log has the ids of the creatures declared as attackers (CR 508.1).
+  if (f.attackingYou && !(you !== undefined && (state.turn.combat?.attackers ?? []).some((a) => a.id === d.id && a.target !== null && 'player' in a.target && a.target.player === you))) return false;
   if (f.attackedThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.attacked.includes(d.id) ?? false))) return false;
   // "with mana value X": only where X is known (an effect that resolves).
   if (f.manaValueX && !(env?.x !== undefined && compare(d.manaValue, f.manaValueX, env.x))) return false;
@@ -162,6 +172,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     // Nobody to ask who is meant: no match. Asked, and nothing is named any more: nothing to leave out.
     if (other === undefined) return false;
     if (other !== null && other.id === d.id) return false;
+    if (f.notRef.t === 'it' && env?.named?.(f.notRef).includes(d.id)) return false;
   }
   if (f.anyOf && !f.anyOf.some(again)) return false;
   // "of the chosen type": what was chosen for the source as it entered, or what it last had (chosen.ts, CR 614.12, 608.2h).

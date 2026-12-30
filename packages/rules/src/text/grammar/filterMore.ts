@@ -119,6 +119,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "that dealt damage to it this turn" (CR 120.3).
   map(seq(lit('that dealt damage to'), other, lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
   map(lit('with {X} in (its|their) mana (cost|costs)'), (): Part => ({ xCost: true })),
+  map(lit('attacking you'), (): Part => ({ attackingYou: true })),
   map(lit('that was dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
   map(lit('that (was|were) put there from the battlefield this turn'), (): Part => ({ diedThisTurn: true })),

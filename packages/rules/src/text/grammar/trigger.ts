@@ -3,9 +3,10 @@
 import type { ObjectFilter, TriggerIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, map, not, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { ordinal } from './condition.js';
+import { which } from './castRecord.js';
 import { bareCardName } from './named.js';
 import { linkedSubject } from './linked.js';
 import { nthTime } from './triggerLimits.js';
@@ -115,7 +116,6 @@ export const attacked: P<NonNullable<TriggerIR['defender']>> = alt<P<NonNullable
   map(alt(lit('one of your opponents'), lit('an opponent'), lit('a player other than you'), lit('another player')), () => 'notYou' as const),
   map(lit('a player'), () => 'player' as const),
   map(lit('enchanted player'), () => 'enchanted' as const),
-  map(lit('the monarch'), () => 'monarch' as const),
   // (Not "attacks you may ...": a comma left out before "you may".)
   map(seq(word('you'), not(word('may'))), () => 'you' as const),
 );
@@ -133,6 +133,7 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     (a.subject ? null : { ev: 'enters' as const, ...a, ...(y === undefined || !a.filter ? {} : { filter: withController(a.filter, y) }), ...how })),
   map(seq(alt(attachedSubject, groupSubject), word('dies', 'die')), ([a]) => ({ ev: 'dies' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(attacks|attack) alone')), ([a]) => (a.oneOrMore ? null : { ev: 'attacks' as const, ...a, alone: true as const })),
+  map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), lazy(() => which)), ([a, , as]) => ({ ev: 'attacks' as const, ...a, defender: 'player' as const, defenderIs: as })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), attacked), ([a, , d]) => ({ ev: 'attacks' as const, ...a, defender: d })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack')), ([a]) => ({ ev: 'attacks' as const, ...a })),
   // "blocks alone": the only creature declared as a blocker (CR 506.5).
@@ -184,6 +185,8 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "your graveyard": only a card, or a token, you own (CR 404.2), whoever controlled it. Not "dies": that is any graveyard.
   map(seq(subject, lit('is put into your graveyard from the battlefield')), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f, whose: 'your' as const, from: ['battlefield' as const] })),
   map(seq(subject, lit('leaves the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f })),
+  // "attacks the player with the most life or tied for most life", "attacks the monarch" (CR 702.105a, 726.1).
+  map(seq(subject, word('attacks'), lazy(() => which)), ([f, , as]) => ({ ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderIs: as })),
   map(seq(subject, word('attacks'), attacked), ([f, , d]) => ({ ev: 'attacks' as const, filter: f, defender: d })),
   map(seq(subject, word('attacks')), ([f]) => ({ ev: 'attacks' as const, filter: f })),
   map(seq(subject, word('blocks')), ([f]) => ({ ev: 'blocks' as const, filter: f })),

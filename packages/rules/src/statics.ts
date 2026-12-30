@@ -25,11 +25,12 @@ import { chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
-import { LAYERS, apnapOrder, happened, isCommander, isPlaying, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep } from './state.js';
+import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep } from './state.js';
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
-import { monarchOf } from './monarch.js';
+import { attackingPlayer, monarchOf, playerIs } from './monarch.js';
+import { castHow } from './foretell.js';
 
 const cmp = (a: number, c: Comparison, b: number): boolean =>
   c === '<' ? a < b : c === '<=' ? a <= b : c === '=' ? a === b : c === '>=' ? a >= b : c === '>' ? a > b : a !== b;
@@ -140,7 +141,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? cardsIn(state, lib, q.count, you, source, that).length : null;
   if ('count' in q) {
     const found = all.filter((p) => matchesPrinted(q.count, p, you, source, that, all));
-    return q.distinct ? new Set(found.map((p) => p.v.name)).size : found.length;
+    return q.distinct ? new Set(found.map((p) => p.v.name)).size : q.sameName ? mostOfAName(found.map((p) => p.v.name)) : found.length;
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion);
@@ -178,7 +179,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
   if ('startingLife' in q) return state.settings.startingLife;
-  if ('happened' in q) return happened(state, q.happened, q.who, you);
+  if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, you);
   return null;
 }
 
@@ -274,6 +275,9 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     // Said of a resolving effect only (effects/flow.ts).
     case 'couldNot': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
+    case 'castHow': return castHow(state.objects[source], c);
+    case 'playerIs': return playerIs(state, that ?? you, c.as);
+    case 'attackingPlayer': return attackingPlayer(state, source, c.as);
     case 'gifted': return (state.objects[source]?.designations ?? []).includes('gifted');   // CR 702.174
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');

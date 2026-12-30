@@ -413,9 +413,10 @@ describe('"Choose one that hasn\'t been chosen this turn" (CR 700.2)', () => {
     expect(t.life(1)).toBe(38);
   });
 
-  it('without "this turn" the header is not read', () => {
+  it('without "this turn" it is never again, not only this turn (turnedPlay.test.ts plays it)', () => {
     const vague = written('Test Fin', 'Artifact', '{2}', "{1}: Choose one that hasn't been chosen —\n• You gain 2 life.\n• Each opponent loses 1 life.");
-    expect(readings(vague)).not.toStrictEqual(['understood']);
+    expect(readings(vague)).toStrictEqual(['understood']);
+    expect(vague.extra[0]).toMatchObject({ effect: { steps: [{ op: 'modal', unchosenThisTurn: true, unchosenEver: true }] } });
   });
 });
 

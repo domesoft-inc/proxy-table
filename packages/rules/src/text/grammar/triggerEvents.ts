@@ -393,7 +393,7 @@ export const watchedThisTurn: P<{ when: TriggerIR; on: Ref }> = map(
 );
 
 /** The attacked ones that are one player: "that player" is who is attacked ("whenever equipped creature attacks a player, ... that player ..."). */
-const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', 'notYou', 'monarch'];
+const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', 'notYou'];
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
   return ['sacrificed', 'discards', 'losesLife', 'activates', 'playsLand'].includes(w.ev) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));

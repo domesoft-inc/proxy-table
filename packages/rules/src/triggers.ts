@@ -17,7 +17,8 @@ import { hasBlessing } from './blessing.js';
 import { castBy, castFromZone } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
-import { monarchOf, monarchTriggers } from './monarch.js';
+import { attackingPlayer, monarchOf, monarchTriggers, playerIs } from './monarch.js';
+import { castHow } from './foretell.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
 import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
@@ -36,7 +37,7 @@ import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { ANNOUNCED_X, happened, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
+import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
 import { commanderCasts, devotion } from './statics.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
@@ -208,7 +209,9 @@ function whoseOk(whose: TriggerIR['whose'], player: Seat, ctx: Ctx): boolean {
 /** A number, or null when it cannot be worked out at trigger time. */
 export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): number | null {
   if (typeof q === 'number') return q;
+  if ('count' in q && q.sameName) return mostOfAName(characteristics.allChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
+  if ('turned' in q) return turnedCount(state, lib, q, ctx);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
@@ -228,7 +231,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     return q.greatest ? (each.length === 0 ? 0 : Math.max(...each)) : each.reduce((a, b) => a + b, 0);
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
-  if ('happened' in q) return happened(state, q.happened, q.who, ctx.controller);
+  if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
   if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
@@ -254,6 +257,12 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness);
   }
   return null;
+}
+
+/** How many objects of a kind died or entered this turn, as they were then (turnFacts.ts). */
+export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx): number {
+  const log = readTurnLog(state);
+  return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib)).length;
 }
 
 /** How many objects match, in the zone the filter names or on the battlefield. */
@@ -366,6 +375,9 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     // CR 702.174: likewise the promised gift; one that was declined is not promised.
+    case 'castHow': return ctx.source === null ? null : castHow(findObject(state, ctx.source), c);
+    case 'playerIs': return playerIs(state, ctx.that ?? ctx.controller, c.as);
+    case 'attackingPlayer': return attackingPlayer(state, ctx.it ? ctx.it.id : ctx.source, c.as);
     case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
@@ -963,17 +975,21 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const fits = when.defender === 'you' ? player === you
       : when.defender === 'notYou' ? player !== null && player !== you
       : when.defender === 'player' ? player !== null
-      : when.defender === 'monarch' ? player !== null && player === monarchOf(state)
       : when.defender === 'enchanted' ? eventPlayerIs(state, 'enchanted', player, ctx.source, ctx.lki)
       : when.defender === 'youOrYours' ? player === you || walker === you
       : (player !== null && player !== you) || (walker !== null && walker !== you);
     if (!fits) return false;
+    if (when.defenderIs && (player === null || !playerIs(state, player, when.defenderIs))) return false;
   }
   if (when.attackers && (!lib || !compare(declaredWith(state, lib, when, fact, ctx), when.attackers[0], when.attackers[1]))) return false;
   if (when.alongside) {
     // "~ and at least two other creatures attack" (CR 508.1): the other creatures declared with it.
     const others = (state.turn.combat?.attackers ?? []).filter((a) => a.id !== fact.subject?.id).length;
     if (!compare(others, when.alongside[0], when.alongside[1])) return false;
+  }
+  if (when.withBigger) {
+    const own = fact.subject?.power ?? null;
+    if (!lib || own === null || !(state.turn.combat?.attackers ?? []).some((a) => a.id !== fact.subject?.id && findObject(state, a.id) !== undefined && (characteristics.chars(state, lib, a.id).power ?? 0) > own)) return false;
   }
   return true;
 }

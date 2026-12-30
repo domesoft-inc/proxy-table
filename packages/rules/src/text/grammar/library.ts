@@ -16,7 +16,7 @@ import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
-import { amount, count } from './quantity.js';
+import { amount, count, thatMany, whereX } from './quantity.js';
 import { itRef } from './target.js';
 
 type Steps = StepIR[];
@@ -85,24 +85,66 @@ const cardOnly = (f: ObjectFilter): ObjectFilter | null => {
 };
 const stop = alt(punct('.'), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
 const untilTo: P<{ to: 'hand' | 'battlefield'; tapped?: true }> = alt(
-  map(lit('into your hand'), () => ({ to: 'hand' as const })),
+  map(lit('into (your|their) hand'), () => ({ to: 'hand' as const })),
   map(seq(lit('onto the battlefield'), opt(word('tapped'))), ([, tapped]) => ({ to: 'battlefield' as const, ...(tapped ? { tapped: true as const } : {}) })),
 );
 type Rest = Extract<StepIR, { op: 'revealUntil' }>['rest'];
+/** "the rest", "the rest of the revealed cards", "all other cards revealed this way". */
+const others3 = alt(seq(lit('the rest'), opt(lit('of the revealed cards'))), lit('all other cards revealed this way'));
 const untilRest: P<Rest> = alt<P<Rest>[]>(
-  map(seq(opt(word('put')), lit('the rest on the bottom of your library in a random order')), () => 'bottomRandom' as const),
-  map(seq(opt(word('put')), lit('the rest on the bottom of your library'), opt(lit('in any order'))), () => 'bottom' as const),
-  map(seq(opt(word('put')), lit('the rest into your graveyard')), () => 'graveyard' as const),
-  map(lit('shuffle the rest into your library'), () => 'shuffle' as const),
+  map(seq(opt(word('put', 'puts')), others3, lit('on the bottom of (your|their) library in a random order')), () => 'bottomRandom' as const),
+  map(seq(opt(word('put', 'puts')), others3, lit('on the bottom of (your|their) library'), opt(lit('in any order'))), () => 'bottom' as const),
+  map(seq(opt(word('put', 'puts')), others3, lit('into (your|their) graveyard')), () => 'graveyard' as const),
+  map(seq(word('shuffle', 'shuffles'), others3, lit('into (your|their) library')), () => 'shuffle' as const),
 );
 
-/** "Reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield and the rest into your graveyard." */
-const revealUntil: P<Steps> = map(
-  seq(lit('reveal cards from the top of your library until you reveal'), word('a', 'an'), filterPhrase, stop, word('put'), alt(lit('that card'), word('it')), untilTo, stop, untilRest),
-  ([, , f, , , , to, , rest]): Steps | null => {
+/** "until you reveal a creature card", "... that many creature cards", "... X creature cards of the chosen type, where X is ...". */
+const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = alt<P<{ until: ObjectFilter; n?: Quantity }>[]>(
+  map(seq(word('a', 'an'), filterPhrase), ([, f]) => { const until = cardOnly(f.f); return until === null || f.plural ? null : { until }; }),
+  map(seq(alt(thatMany, amount), filterPhrase, opt(whereX)), ([n, f, x]) => {
     const until = cardOnly(f.f);
-    return until === null ? null : [{ op: 'revealUntil', who: 'you', until, to: to.to, ...(to.tapped ? { tapped: true as const } : {}), rest }];
-  },
+    const isX = typeof n === 'object' && 'x' in n;
+    return until === null || !f.plural || (x !== undefined && !isX) ? null : { until, n: x ?? n };
+  }),
+);
+/** "that card", "those cards", "all creature cards revealed this way": what was revealed for; the description is checked against it. */
+const untilThem: P<{ many: boolean; f?: ObjectFilter }> = alt<P<{ many: boolean; f?: ObjectFilter }>[]>(
+  map(alt(lit('that card'), word('it')), () => ({ many: false })),
+  map(alt(lit('those cards'), word('them')), () => ({ many: true })),
+  map(seq(word('all'), filterPhrase, lit('revealed this way')), ([, f]) => { const g = cardOnly(f.f); return g === null ? null : { many: true, f: g }; }),
+);
+const goes: P<{ them: { many: boolean; f?: ObjectFilter }; to: 'hand' | 'battlefield' | 'exile'; tapped?: true }> = alt<P<{ them: { many: boolean; f?: ObjectFilter }; to: 'hand' | 'battlefield' | 'exile'; tapped?: true }>[]>(
+  map(seq(word('put', 'puts'), untilThem, untilTo), ([, them1, to]) => ({ them: them1, ...to })),
+  map(seq(word('exile', 'exiles'), untilThem), ([, them1]) => ({ them: them1, to: 'exile' as const })),
+);
+type RevealUntil = Extract<StepIR, { op: 'revealUntil' }>;
+const untilStep = (who: RevealUntil['who'], u: { until: ObjectFilter; n?: Quantity }, g: { them: { many: boolean; f?: ObjectFilter }; to: RevealUntil['to']; tapped?: true }, rest: Rest): RevealUntil | null => {
+  // "Those cards" of several, "that card" of one; "all creature cards" is what was looked for and nothing else.
+  if (g.them.many !== (u.n !== undefined)) return null;
+  if (g.them.f && JSON.stringify(g.them.f) !== JSON.stringify(u.until)) return null;
+  return { op: 'revealUntil', who, until: u.until, ...(u.n === undefined ? {} : { n: u.n }), to: g.to, ...(g.tapped ? { tapped: true as const } : {}), rest };
+};
+
+/**
+ * "Reveal cards from the top of your library until you reveal a land card. Put that card onto the
+ * battlefield and the rest into your graveyard." (CR 701.20), and the same told to one other player
+ * ("that creature's controller reveals cards from the top of their library until they reveal ...").
+ */
+const revealUntil: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('reveal cards from the top of'), alt(lit('your library'), word('it')), lit('until you reveal'), untilWhat, stop, goes, stop, untilRest,
+    opt(seq(punct('.'), lit('you may cast'), alt(lit('the exiled card'), lit('that card'), word('it')), lit('without paying its mana cost')))),
+  ([, , , u, , g, , rest, cast]): Steps | null => {
+    const s = untilStep('you', u, g, rest);
+    // A card that stays exiled is spoken of by the sentence after; one exiled for nothing else is left as written.
+    if (s === null || (cast !== undefined && (s.to !== 'exile' || s.n !== undefined))) return null;
+    return cast ? [s, { op: 'castNow', what: { t: 'it' }, free: true, optional: true }] : [s];
+  }),
+  map(seq(alt(player, map(lit('the player'), () => 'thatPlayer' as const)), lit('reveals cards from the top of their library until they reveal'), untilWhat, stop, opt(alt(lit('the player'), lit('that player'), word('they'))), goes, stop, untilRest),
+    ([who, , u, , , g, , rest]): Steps | null => {
+      if (!(['controllerOfIt', 'ownerOfIt', 'thatPlayer', 'targetPlayer', 'targetOpponent', 'defendingPlayer'] as readonly string[]).includes(who)) return null;
+      const s = untilStep(who, u, g, rest);
+      return s === null ? null : [s];
+    }),
 );
 
 // --- searches ----------------------------------------------------------------------------------

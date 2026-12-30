@@ -305,7 +305,7 @@ function misspelledName(s: string, names: SelfNames): string {
 const NOT_A_LABEL_WORD = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((x) => x.toLowerCase()),
   'otherwise', 'instead', 'unless', 'while', 'after', 'before', 'during', 'once', 'only', 'next', 'both', 'every', 'no', 'non', 'pay', 'remove', 'reveal',
   'activate', 'transform', 'attach', 'goad', 'scry', 'surveil', 'mill', 'search', 'shuffle', 'prevent', 'look', 'cast', 'play', 'copy', 'flip', 'roll',
-  'kicker', 'multikicker', 'suspend', 'escape', 'bestow', 'morph', 'buyback', 'echo', 'evoke', 'dash', 'madness', 'unearth', 'ninjutsu', 'overload', 'entwine', 'level']);
+  'kicker', 'multikicker', 'suspend', 'escape', 'bestow', 'morph', 'buyback', 'echo', 'evoke', 'dash', 'blitz', 'foretell', 'madness', 'unearth', 'ninjutsu', 'overload', 'entwine', 'level']);
 
 /**
  * A label the plain pattern refuses, before a dash: numbered ("3. WEAKENED — Creatures get
@@ -332,7 +332,7 @@ function oddLabel(s: string): RegExpExecArray | null {
 const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|forecast)$/i;
 const KEYWORD_WITH_DASH = /^(?:ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|crew|enchant|protection|level|bestow|partner|impending)\b/i;
 /** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
-const KEYWORD_ALONE = /^(?:squad|replicate|unearth|mayhem|spectacle|dash|evoke|encore|embalm|eternalize|echo|harmonize|escalate)$/i;
+const KEYWORD_ALONE = /^(?:squad|replicate|unearth|mayhem|spectacle|dash|evoke|blitz|foretell|encore|embalm|eternalize|echo|harmonize|escalate)$/i;
 
 /**
  * Drops a flavour name or ability word in front of a dash: "Mamba Mode — When ~ attacks, ..."

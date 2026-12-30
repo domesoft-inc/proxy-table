@@ -31,6 +31,7 @@ import { printedName } from './library.js';
 import { castForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { turnUp } from './cloak.js';
+import { foretell } from './foretell.js';
 import { castOnlyProblem } from './restrictions.js';
 import { newId } from './rng.js';
 import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
@@ -89,12 +90,18 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
   const seat = obj.controller;
   const special = ability.special;
   const card = st.source === null ? undefined : findObject(state, st.source);
-  // The stand-in ceases to exist: nothing was activated, nothing resolves.
-  zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
+  // The stand-in ceases to exist: nothing was activated, nothing resolves. The event of that names its source as it
+  // was, which for a card being foretold only its owner may know: that one goes without an event.
+  if (special.k === 'foretell') {
+    state.zones.stack = state.zones.stack.filter((id) => id !== obj.id);
+    delete state.objects[obj.id];
+  } else zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
   if (state.casting?.obj === obj.id) endCast(state, 'finished');
   if (special.k === 'turnUp') {
     // The players may have given it to somebody else meanwhile: then it is no longer this player's to turn up.
     if (card && controllerOf(state, lib, card) === seat) turnUp(state, card);
+  } else if (special.k === 'foretell') {
+    if (card && card.zone === 'hand') foretell(state, lib, card, seat);
   } else if (card && card.zone === 'hand') {
     const n = special.n;
     const exiled = exileWithTime(state, lib, card.id, n, seat);

@@ -27,6 +27,7 @@ import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { canPay } from './costs.js';
 import type { AbilityIR, CostIR, CostPart, ObjectFilter, RuleModIR } from './ir.js';
+import { foretoldBefore } from './foretell.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { newId } from './rng.js';
@@ -197,9 +198,9 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null);
 
-interface Permission { payLife?: true; instead?: CostIR; extra?: CostPart[]; then?: 'tapped' | 'haste'; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
+interface Permission { payLife?: true; instead?: CostIR; extra?: CostPart[]; then?: 'tapped' | 'haste'; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', evoke: 'evoke', impending: 'impending', harmonize: 'harmonize', life: 'life' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', impending: 'impending', harmonize: 'harmonize', life: 'life' };
 
 /** What a static ability's permission carries over to the way: whose it is, whether it is good for one spell a turn, what it adds. */
 const said = (s: { rule: CastFrom; src: ObjId; key: string }): Permission => ({
@@ -251,7 +252,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         if (cost !== null && a.kind === 'keyword') out.push(altWay(a.kw, cost, {}));
       }
     }
-    for (const r of ownZoneRules(state, lib, obj, abilities)) perms.push({ via: obj.id, ...(r.instead ? { instead: r.instead } : {}) });
+    // CR 702.143a: a foretold card, for its foretell cost.
+    if (foretoldBefore(state, obj, seat)) for (const a of abilities) if (a.kind === 'keyword' && a.kw === 'foretell' && a.cost) out.push(altWay('foretell', a.cost, {}));
+    for (const r of ownZoneRules(state, lib, obj, abilities)) perms.push({ via: obj.id, ...(r.instead ? { instead: r.instead } : {}), ...(r.using ? { using: r.using } : {}) });
     for (const s of staticsFor(state, lib, seat, obj, d)) perms.push(said(s));
     for (const e of grants(state, seat, obj.id)) {
       if (e.cast?.frontOnly && d.face === 'back') continue;   // CR 716.3d
@@ -279,6 +282,11 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       out.push({ way, text: 'Cast it without paying its mana cost' });
       continue;
     }
+    if (p.using) {
+      // "You may cast ~ from your graveyard using its blitz ability": for that cost and no other (CR 118.9a).
+      for (const a of abilities) if (a.kind === 'keyword' && a.kw === p.using && a.cost) out.push(altWay(a.kw, a.cost, p));
+      continue;
+    }
     if (!noManaCost) {
       const text = 'Pay its mana cost ' + costText({ mana: [...manaCost], parts: [] });
       if (p.plain) out.push({ way: null, text });
@@ -299,8 +307,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (a.kind === 'keyword' && a.kw === 'spectacle' && a.cost) {
         // CR 702.137a: only if an opponent lost life this turn.
         if (condition(state, lib, { c: 'happened', what: 'lifeLost', who: 'opponent' }, { controller: seat, source: obj.id }) === true) out.push(altWay('spectacle', a.cost, p));
-      } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'evoke' || a.kw === 'impending') && a.cost) {
-        // CR 702.109a, 702.74a, 702.176a: whenever the card could be cast, for that cost instead (dash.ts and keywordAbilities.ts have what follows).
+      } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'blitz' || a.kw === 'evoke' || a.kw === 'impending') && a.cost) {
+        // CR 702.109a, 702.152a, 702.74a, 702.176a: whenever the card could be cast, for that cost instead (dash.ts and keywordAbilities.ts have what follows).
         out.push(altWay(a.kw, a.cost, p));
       } else if (a.kind === 'static') {
         for (const m of a.mods) {
@@ -333,7 +341,7 @@ export function zonePermits(state: GameState, lib: CardLibrary, seat: Seat, obj:
   const d = chars(state, lib, obj.id);
   const abilities = d.abilities.map((a) => a.ir);
   if (obj.zone === 'graveyard' && yardKeyword(state, obj, [...abilities, ...grantedYardKeywords(state, obj)])) return true;
-  if (ownZoneRule(state, lib, obj, abilities)) return true;
+  if (ownZoneRule(state, lib, obj, abilities) || foretoldBefore(state, obj, seat)) return true;
   return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'castFrom' && m.rule.zone === obj.zone && playerMatches(m.rule.who, m.src.controller, seat) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)));
 }
 
@@ -369,7 +377,7 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
     if (yardKeyword(state, o, abilities) || ownZoneRule(state, lib, o, abilities)) out.push(o);
   }
   const exiled = mods.some((m) => m.rule.zone === 'exile');
-  for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && exiled) || grants(state, seat, o.id).length > 0) out.push(o);
+  for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && exiled) || foretoldBefore(state, o, seat) || grants(state, seat, o.id).length > 0) out.push(o);
   const top = topCard(state, seat);
   const topObj = top === null ? undefined : findObject(state, top);
   // CR 401.2: never a card of the library that seat may not see, not even as an offer.

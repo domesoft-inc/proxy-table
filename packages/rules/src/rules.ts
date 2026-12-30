@@ -199,7 +199,7 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   // CR 702.16f: protection from the would-be blocker.
   if (protectedFrom(state, attacker, blocker)) return false;
   for (const m of rb.mods) {
-    if (m.rule.k === 'cantBeBlockedBy' && affects(state, m.rule, m.src, attacker, rb.all) && keptOut(state, m.rule, attacker, blocker, m.src.controller, m.src.id)) return false;
+    if (m.rule.k === 'cantBeBlockedBy' && affects(state, m.rule, m.src, attacker, rb.all) && keptOut(state, m.rule, attacker, blocker, m.src.controller, m.src.id, () => rb.all.find((d) => d.id === m.src.id)?.power ?? 0)) return false;
   }
   // The same from resolved effects ("can't be blocked by creatures with power 3 or greater this turn").
   for (const e of combatRulesOn(state, 'cantBeBlockedBy', attacker.id)) {
@@ -213,10 +213,10 @@ const cmp = (a: number, c: Comparison, b: number): boolean =>
 
 /** Whether one "can't be blocked by" rule keeps this blocker from this attacker (CR 509.1b); you and source are the rule's. */
 function keptOut(
-  state: GameState, rule: { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison }, attacker: Derived, blocker: Derived, you: Seat, source: ObjId | null,
+  state: GameState, rule: { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison; ofSource?: true }, attacker: Derived, blocker: Derived, you: Seat, source: ObjId | null, sourcePower: () => number = () => 0,
 ): boolean {
   if (!matchesObjectFilter(state, rule.by, blocker, you, source)) return false;
-  if (rule.byPower && !cmp(blocker.power ?? 0, rule.byPower, attacker.power ?? 0)) return false;
+  if (rule.byPower && !cmp(blocker.power ?? 0, rule.byPower, rule.ofSource ? sourcePower() : attacker.power ?? 0)) return false;
   return !(rule.unlessBy ?? []).some((f) => matchesObjectFilter(state, f, blocker, you, source));
 }
 

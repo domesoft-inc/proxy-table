@@ -25,7 +25,7 @@ import { findObject, hasSubtype, LAYERS, STEPS } from './state.js';
 import type { StaticInfo } from './statics.js';
 import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
 import type { FilterEnv } from './filterMore.js';
-import { hasMore, matchesMore } from './filterMore.js';
+import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { keywordCounterAbilities } from './keywordCounters.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -158,6 +158,7 @@ const compare = (cmp: Comparison, a: number, b: number): boolean => {
  */
 export function matchesObjectFilter(state: GameState, f: ObjectFilter, d: Derived, controller: Seat, source: ObjId | null, env?: FilterEnv): boolean {
   if (d.zone !== (f.zone ?? 'battlefield')) return false;
+  if (d.zone === 'stack' && !kindOnStack(state, f, d)) return false;
   return matchBody(state, f, d, controller, source, env);
 }
 
