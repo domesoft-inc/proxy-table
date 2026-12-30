@@ -79,7 +79,7 @@ export const LINES = {
     'Well played, {you}. I shall be reviewing that at some length.',
   ],
   draw: ['A draw. How diplomatic of us.'],
-  notDone: ['I have not carried out this part of {card}: "{text}" I never type a fix. If it matters, one of you may do it for me.'],
+  notDone: ['I have not carried out this part of {card}: "{text}" I never type a fix. If it matters, one of you may do it for me: I wait a moment before I go on.'],
 } as const;
 type Occasion = keyof typeof LINES;
 
