@@ -482,7 +482,7 @@ export function castDuringResolution(
   const spell = getObject(state, made);
   spell.face = face;
   spell.controller = seat;
-  spell.stack ??= makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
+  spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
   const via = opts.via ?? undefined;
   if (opts.free) spell.stack.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
   else if (via !== undefined) spell.stack.way = { cost: 'normal', label: '', via };
