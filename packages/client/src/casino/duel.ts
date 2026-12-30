@@ -298,7 +298,8 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
       const down = profile().duelStake;
       if (table?.phase === 'playing' && down && !down.over && down.round === roundOf(table)) void act({ k: 'duelEnd', round: down.round, outcome: 'lose' });
       view?.stop();
-      say({ a: 'leave' });
+      // A table not yet heard from keeps the seat, so an open wager is settled by how the game went.
+      if (table) say({ a: 'leave' });
       clearTimeout(retry);
       socket?.close();
       socket = null;

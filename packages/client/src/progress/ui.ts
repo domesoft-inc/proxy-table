@@ -331,7 +331,12 @@ export function challengeBoard(hideLocked = false): HTMLElement {
       const held = [...all.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
       all.replaceChildren(card);
       card.scrollTop = top;
-      if (held >= 0) all.querySelectorAll('button')[held]?.focus();
+      if (held >= 0) {
+        // The last refresh leaves the button used disabled; Close can always take the focus.
+        const buttons = all.querySelectorAll('button');
+        const next = buttons[held];
+        (next && !next.disabled ? next : buttons[0])?.focus();
+      }
     }
   };
   draw();

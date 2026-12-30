@@ -43,4 +43,18 @@ describe('blackjack with friends', () => {
     friends.leave();
     vi.unstubAllGlobals();
   });
+
+  it('keeps the seat of a stake brought back when left before the table answers', async () => {
+    held.profile = { ...freshProfile(), rolls: 75, tableStake: { round: 'bj1-abc:1', bet: 25, over: false } };
+    let socket!: { onopen: () => void };
+    const sent: { a: string }[] = [];
+    vi.stubGlobal('WebSocket', class { constructor() { socket = this as never; } send(data: string): void { sent.push(JSON.parse(data) as never); } close(): void {} });
+    const friends = joinBlackjack(() => {}, () => {});
+    await settle();
+    socket.onopen();
+    friends.leave();
+    expect(sent.map((m) => m.a)).toEqual(['sit']);
+    expect(held.profile.tableStake).toMatchObject({ over: false });
+    vi.unstubAllGlobals();
+  });
 });

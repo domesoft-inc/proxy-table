@@ -266,7 +266,9 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
       gone = true;
       // Getting up in the middle of a hand gives the stake up.
       if (table?.phase === 'playing' && held === `${table.id}:${table.round}`) close(held, 'lose');
-      say({ a: 'leave' });
+      // Before the table has answered, a stake brought back from last time keeps its seat: getting
+      // up now would return a hand that may already be lost.
+      if (table || held === null) say({ a: 'leave' });
       clearTimeout(retry);
       socket?.close();
       socket = null;
