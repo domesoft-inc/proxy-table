@@ -35,6 +35,41 @@ describe('"enters tapped" as an event (CR 603.6a, 110.5b)', () => {
       expect([gain(slow()), gain(man('Test Quick'))], text).toStrictEqual([1, 0]);
     }
   });
+  it('asks how it entered, not what became of it in the same resolution', () => {
+    const make = (tapped: string) => 'Create a ' + tapped + '1/1 white Soldier creature token. ';
+    const back = 'Return target creature card from your graveyard to the battlefield';
+    const life = (when: string, text: string, aim?: Chooser) => {
+      const horn = written('Test Horn', 'Enchantment', '{1}', 'Whenever a creature enters ' + when + ', you gain 1 life.');
+      const spell = written('Test Rite', 'Sorcery', '{1}', text);
+      expect([...readings(horn), ...readings(spell)], text).toStrictEqual(['understood', 'understood']);
+      const t = playTable({ life: [40, 40], battlefield: [[horn], []], hands: [[spell], []], graveyards: [[man('Test Quick')], []] });
+      t.cast(0, 'Test Rite', aim);
+      return t.life(0) - 40;
+    };
+    const both = (text: string, aim?: Chooser) => [life('tapped', text, aim), life('untapped', text, aim)];
+    // [as one that entered tapped, as one that entered untapped]
+    expect(both(make('tapped ') + 'Untap all creatures.')).toStrictEqual([1, 0]);
+    expect(both(make('') + 'Tap all creatures.')).toStrictEqual([0, 1]);
+    expect(both(make('tapped ') + 'Tap all creatures.')).toStrictEqual([1, 0]);
+    expect(both(make('') + 'Untap all creatures.')).toStrictEqual([0, 1]);
+    expect(both(make('tapped ') + 'Untap all creatures. Tap all creatures.')).toStrictEqual([1, 0]);
+    expect(both(back + ' tapped. Untap all creatures.', aimAt(['Test Quick']))).toStrictEqual([1, 0]);
+    expect(both(back + '. Tap all creatures.', aimAt(['Test Quick']))).toStrictEqual([0, 1]);
+  });
+  it('a card revealed as it enters decides it (CR 614.1c), though the question comes after', () => {
+    const den = () => written('Test Den', 'Land', '', 'As Test Den enters, you may reveal a Soldier card from your hand. Test Den enters tapped unless you revealed a Soldier card this way or you control a Soldier.');
+    expect(readings(den())).toStrictEqual(['understood']);
+    const life = (when: string, reveal: boolean) => {
+      const horn = written('Test Horn', 'Enchantment', '{1}', 'Whenever a land enters ' + when + ', you gain 1 life.');
+      const t = playTable({ life: [40, 40], battlefield: [[horn], []], hands: [[den(), man('A')], []] });
+      t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Den'), face: 'front' });
+      t.settle((p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: reveal ? p.body.from : [] } : undefined));
+      expect(t.sc.find('Test Den').status.tapped).toBe(!reveal);
+      return t.life(0) - 40;
+    };
+    expect([life('tapped', false), life('untapped', false)]).toStrictEqual([1, 0]);
+    expect([life('tapped', true), life('untapped', true)]).toStrictEqual([0, 1]);
+  });
   it('is not the replacement effect of the same words', () => {
     expect(slow().extra[0]?.kind).toBe('replacement');
     expect(written('Test Mire', 'Enchantment', '{1}', 'Creatures your opponents control enter tapped.').extra[0]?.kind).toBe('replacement');

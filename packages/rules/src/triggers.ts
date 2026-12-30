@@ -407,6 +407,8 @@ interface Fact {
   to?: ZoneName;
   /** With from: whose zone that was (the owner of the card). */
   zoneOwner?: Seat;
+  /** For an entering: whether the permanent entered tapped, whatever became of it since (CR 110.5b). */
+  enteredTapped?: boolean;
   /** For a cast: the object whose ability or effect let the card be cast (StackData.way.via). */
   via?: ObjId;
   /** For counters put or removed: their kind. */
@@ -426,6 +428,8 @@ interface Around {
   cameFrom: Map<ObjId, ZoneName>;
   /** The counters of a kind put on an object by events of this batch after seq: what it has now less this is what it had then. */
   laterCounters: (id: ObjId, kind: string, seq: number) => number;
+  /** Whether a permanent was tapped after the event seq: what the next event of this batch that taps or untaps it changed, else as it is now. */
+  tappedAfter: (d: Derived, seq: number) => boolean;
 }
 
 /** Counts an event into the log of the turn (state.ts TurnLog). */
@@ -532,6 +536,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const out: Fact[] = [];
       if (b.to === 'battlefield' && b.new !== null) {
         const f = objFact('enters', b.new);
+        if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
         if (f) { f.from = b.from; f.zoneOwner = b.seat; const paid = b.new === null ? undefined : findObject(around.state, b.new)?.paidTimes; if (paid !== undefined) f.paid = paid; out.push(f); }
         if (f) out.push(...enteredWith(f, e.seq, around));
         // CR 714.3a: a Saga enters with a lore counter, which is its first chapter.
@@ -567,6 +572,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'created': {
       if (b.zone !== 'battlefield') return [];
       const f = objFact('enters', b.obj);
+      if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
       return f ? [f, ...enteredWith(f, e.seq, around)] : [];
     }
     case 'attack': {
@@ -739,8 +745,8 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
 /** Whether a TriggerIR matches a fact, for an ability with this controller and source. lib: needed to count attackers. */
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
-  if (when.untapped && (!fact.subject || findObject(state, fact.subject.id)?.status.tapped !== false)) return false;
-  if (when.tapped && (!fact.subject || findObject(state, fact.subject.id)?.status.tapped !== true)) return false;
+  if (when.untapped && fact.enteredTapped !== false) return false;
+  if (when.tapped && fact.enteredTapped !== true) return false;
   if (when.combat && !fact.combat) return false;
   if (when.cycled && !fact.cycled) return false;
   // "Is put into exile from the battlefield": only when it left for one of those zones (CR 603.6c).
@@ -950,7 +956,11 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     for (const e of events) if (e.seq > seq && e.e.k === 'counters' && 'obj' in e.e.on && e.e.on.obj === id && e.e.kind === kind) n += e.e.delta;
     return n;
   };
-  const around: Around = { state, cameFrom, laterCounters };
+  const tappedAfter = (d: Derived, seq: number): boolean => {
+    const next = events.find((e) => e.seq > seq && (e.e.k === 'tap' || e.e.k === 'untap') && e.e.obj === d.id);
+    return next ? next.e.k === 'untap' : d.tapped;
+  };
+  const around: Around = { state, cameFrom, laterCounters, tappedAfter };
   // Counters of several kinds put on one permanent one after the other are one putting of
   // "one or more counters" (proliferate, CR 701.34); the same kind again is another.
   const counterRun = new Map<number, number>();
