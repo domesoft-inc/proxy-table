@@ -115,6 +115,7 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       } else if (isLandsMana(c)) {
         for (const other of lands) {
           if ((c.lands === 'you') !== (other.controller === d.controller)) continue;
+          if (c.subtype !== undefined && !other.subtypes.includes(c.subtype)) continue;
           for (const m of known[other.id] ?? []) if (c.of === 'type' || m !== 'C') out.add(m);
         }
       } else for (const g of c) for (const m of g) out.add(m as ManaType);

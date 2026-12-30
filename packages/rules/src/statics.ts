@@ -117,8 +117,8 @@ export function commanderCasts(state: GameState, you: Seat): number {
   return Object.values(state.cards).reduce((n, c) => (c.owner === you && c.commander ? n + c.castsFromCommand : n), 0);
 }
 
-export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color): number {
-  return devotionIn(everyoneOf(state, lib)(), you, color);
+export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color, without?: ObjId): number {
+  return devotionIn(everyoneOf(state, lib)().filter((p) => p.obj.id !== without), you, color);
 }
 
 /** The cards of a zone off the battlefield that a filter names, by their printed values (CR 208.2); their owner stands for the controller (CR 108.4a). */

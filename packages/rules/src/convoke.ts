@@ -56,7 +56,7 @@ export function waterbendReduce(cost: CostIR, n: number, x: number): { cost: Cos
 export function waterbendTask(state: GameState, lib: CardLibrary, stacked: ObjId, cost: CostIR): Task | null {
   const obj = findObject(state, stacked);
   if (!obj?.stack || obj.stack.waterbent !== undefined || !cost.waterbend) return null;
-  const amount = waterbendAmount(cost.waterbend, obj.stack.x ?? 0);
+  const amount = waterbendReduce(cost, Number.MAX_SAFE_INTEGER, obj.stack.x ?? 0).used;   // what taps can still pay after reductions
   // What pays for itself with {T} can't also help with the same cost.
   const without = cost.tap ? obj.stack.source : null;
   if (amount < 1 || waterbenders(state, lib, obj.controller, without).length === 0) return null;

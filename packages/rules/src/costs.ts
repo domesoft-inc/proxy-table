@@ -4,6 +4,7 @@
 // in full or not at all (CR 601.2h, 118.3): everything is checked first, so a refusal leaves the
 // state untouched, and only then is anything done. The 'pay' task asks the player to accept the
 // planner's proposal (payment.ts) or to pay from the pool after tapping by hand (CR 605.3a).
+import { millCount } from './replace.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, openPrompts, takeAnswer, takeAnswers } from './agenda.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
@@ -293,7 +294,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const hasMana = base.mana !== undefined;
   const sum = split(base.mana ?? [], x);
   // Additional costs and cost increases, then reductions (CR 601.2f).
-  if (sd.kind === 'spell' && obj.kind !== 'spellCopy') {
+  if (sd.kind === 'spell' && (obj.kind !== 'spellCopy' || sd.prepared || state.casting?.obj === id)) {
     if (sd.castFrom === 'command' && obj.card !== null) sum.generic += tax(state, obj.card);
     const changes = costChanges(state, lib, id);
     for (const s of changes.add) {
@@ -545,7 +546,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const tap of plan.taps) {
     const info = checkActivation(state, lib, seat, tap.source, tap.ability);
     if (!info.ok) throw new Error('payCost: a checked tap became illegal: ' + info.reason);
-    const out = activateNow(state, lib, seat, tap.source, tap.ability, optionFor(info.info, tap.produce));
+    const out = activateNow(state, lib, seat, tap.source, tap.ability, optionFor(info.info, tap.produce), true);
     if (!out.ok) throw new Error('payCost: a checked tap was refused: ' + out.reason);
   }
   const pool = playerOf(state, seat).pool;
@@ -554,7 +555,8 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const i of spend) pool.splice(i, 1);
   paid.mana = units.map((u) => clone(u));
   paid.life = pay(state, seat, lifeTotal);
-  if (parts.mill > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-parts.mill).reverse().map((obj) => makeMoveRequest(obj, 'graveyard', 'mill')));
+  if (checked.life > 0) paid.symbolLife = checked.life;
+  if (parts.mill > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-millCount(state, lib, seat, parts.mill)).reverse().map((obj) => makeMoveRequest(obj, 'graveyard', 'mill')));
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
@@ -762,17 +764,25 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
     if (among) {
       const holders = counterHolders(state, lib, ctx.seat, among.part.filter, ctx.source);
       if (holders.length > 0 && countersOnAll(state, holders) >= among.n) {
-        const each = Array.from({ length: among.n }, () => makePrompt(state, {
+        // One slot for each counter, so that the defaults never take more than a permanent has.
+        const slots = holders.flatMap((id) => Array<ObjId>(countersOnAll(state, [id])).fill(id));
+        const each = Array.from({ length: among.n }, (_, k) => makePrompt(state, {
           seat: ctx.seat, title: 'choosing counters to remove', for: ctx.obj,
           body: { k: 'chooseObjects', from: holders, min: 1, max: 1, text: 'Choose a permanent to remove one counter from.' },
-          default: { k: 'chooseObjects', objs: holders.slice(0, 1) },
+          default: { k: 'chooseObjects', objs: slots.slice(k, k + 1) },
         }));
-        ask(state, each, { ...t, stage: 1, memo: { among: among.i } });
+        const rest = doable ? objectPrompts() : [];
+        ask(state, [...each, ...rest], { ...t, stage: 1, memo: { among: among.i, n: among.n, choose: rest.length > 0 ? choose.map((c) => c.i) : [] } });
         return;
       }
     }
     if (choose.length > 0 && doable) {
-      const prompts: Prompt[] = choose.map((c) => {
+      ask(state, objectPrompts(), { ...t, stage: 1, memo: { choose: choose.map((c) => c.i) } });
+      return;
+    }
+    memo = {};
+    function objectPrompts(): Prompt[] {
+      return choose.map((c) => {
         const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
         const need = crewOf(c);
         // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
@@ -789,13 +799,17 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
           default: { k: 'chooseObjects', objs: from.slice(0, c.n) },
         });
       });
-      ask(state, prompts, { ...t, stage: 1, memo: { choose: choose.map((c) => c.i) } });
-      return;
     }
-    memo = {};
   } else if (t.stage === 1 && typeof t.memo.among === 'number') {
     const { answers } = takeAnswers(state);
-    const picked = answers.flatMap((a) => (a && a.k === 'chooseObjects' ? a.objs.slice(0, 1) : []));
+    const n = Number(t.memo.n);
+    const picked = answers.slice(0, n).flatMap((a) => (a && a.k === 'chooseObjects' ? a.objs.slice(0, 1) : []));
+    const choose = (t.memo.choose ?? []) as number[];
+    const others = answers.slice(n).map((a) => (a && a.k === 'chooseObjects' ? a.objs : []));
+    if (picked.some((id) => picked.filter((p) => p === id).length > countersOnAll(state, [id]))) {
+      runTask(state, lib, { ...t, stage: 0, memo: {} });   // more from one permanent than it has: asked again
+      return;
+    }
     // A permanent with counters of several kinds: which kind comes off is asked too.
     const left = new Map<ObjId, Record<string, number>>(picked.map((id) => [id, { ...getObject(state, id).counters }]));
     const kindsOf = (id: ObjId): string[] => Object.entries(left.get(id) ?? {}).filter(([, n]) => n > 0).map(([k]) => k);
@@ -806,10 +820,10 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
         body: { k: 'chooseType', options: kindsOf(id), free: false, text: 'Which kind of counter comes off ' + chars(state, lib, id).name + '?' },
         default: { k: 'chooseType', type: kindsOf(id)[0] as string },
       }));
-      ask(state, asks, { ...t, stage: 2, memo: { among: t.memo.among, picked } });
+      ask(state, asks, { ...t, stage: 2, memo: { among: t.memo.among, picked, choose, others } });
       return;
     }
-    memo = { choose: [t.memo.among], chosen: [picked.map((id) => id + '|' + (kindsOf(id)[0] ?? ''))] };
+    memo = { choose: [t.memo.among, ...choose], chosen: [picked.map((id) => id + '|' + (kindsOf(id)[0] ?? '')), ...others] };
   } else if (t.stage === 2 && Array.isArray(t.memo.picked)) {
     const { answers } = takeAnswers(state);
     let next = 0;
@@ -819,7 +833,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       const a = answers[next++];
       return id + '|' + (a && a.k === 'chooseType' ? a.type : kinds[0]);
     });
-    memo = { choose: [t.memo.among as number], chosen: [picks] };
+    memo = { choose: [t.memo.among as number, ...((t.memo.choose ?? []) as number[])], chosen: [picks, ...((t.memo.others ?? []) as ObjId[][])] };
   } else if (t.stage === 1) {
     const { answers } = takeAnswers(state);
     const idxs = (t.memo.choose ?? []) as number[];

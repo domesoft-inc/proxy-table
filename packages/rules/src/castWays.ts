@@ -198,6 +198,7 @@ function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   if (p.via !== undefined) way.via = p.via;
   if (p.less) way.less = clone(p.less);
   if (p.anyMana) way.anyMana = true;
+  if (p.anyColor) way.anyColor = true;
   if (p.once) way.once = true;
   if (p.once && p.key !== undefined) way.perm = p.key;
   return { way, text: 'Pay its ' + (WORDS[tag] ?? tag) + ' cost ' + costText(cost) + ' rather than its mana cost' };

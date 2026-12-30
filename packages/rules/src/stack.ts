@@ -299,7 +299,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 608.2n: an instant or sorcery is put into its owner's graveyard; CR 702.34a: one cast
     // with flashback is exiled instead.
     // CR 702.27a: a spell whose buyback was paid goes back to hand as it resolves.
-    const bought = wasKicked(obj) && chars(state, lib, obj.id).keywords.includes('buyback');
+    const bought = obj.stack?.buybackAt !== undefined;
     // CR 715.3d: a resolved Adventure is exiled, and its caster may cast the creature from there.
     const card = obj.kind === 'card' && obj.face === 'back' && obj.card !== null ? state.cards[obj.card] : undefined;
     const adventure = card !== undefined && isAdventure(getDef(lib, card.def));
@@ -316,7 +316,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
       return;
     }
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, adventure || flashedBack(state, lib, obj) ? 'exile' : bought ? 'hand' : 'graveyard', 'resolve'));
-    if (adventure && moved.k === 'moved' && moved.obj !== null) grantCast(state, [moved.obj], obj.controller, 'permanent');
+    if (adventure && moved.k === 'moved' && moved.obj !== null) grantCast(state, [moved.obj], obj.controller, 'permanent', { adventured: true as const });
   }
   emit(state, 'public', { k: 'resolve', obj: id });
 }

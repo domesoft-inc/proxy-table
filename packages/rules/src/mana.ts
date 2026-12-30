@@ -10,6 +10,7 @@
 // number. "Remove X counters from ~: Add X mana" is supported too: activated with priority, it
 // asks for X and for the mana (the xMana task below). Anything else (a mana cost, "deals damage to you", "for each ...") is reported as
 // unsupported and never offered or planned: the players use a fix for it.
+import { millCount } from './replace.js';
 import { libraryFacts } from './library.js';
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
@@ -45,6 +46,8 @@ export function refuse(reason: string): Refusal {
 
 /** What an activated mana ability costs and makes, in the terms this module can carry out. */
 export interface ManaAbilityInfo {
+  /** The places in an option whose mana goes to a player the activator chooses. */
+  given: number[];
   /** Index in the object's Derived.abilities. */
   index: number;
   tap: boolean;
@@ -90,9 +93,9 @@ export function identityColors(state: GameState, lib: CardLibrary, seat: Seat): 
 }
 
 /** The ways one addMana step can come out. Any color means one color, n times (CR 106.8 aside). */
-function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | 'devotionColor' | LandsMana, n: number, combination = false): ManaType[][] {
+function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | 'devotionColor' | LandsMana, n: number, combination = false, without?: ObjId): ManaType[][] {
   if (said === 'devotionColor') {
-    const each = COLORS.map((c) => Array.from({ length: devotion(state, lib, seat, c) }, (): ManaType => c)).filter((m) => m.length > 0);
+    const each = COLORS.map((c) => Array.from({ length: devotion(state, lib, seat, c, without) }, (): ManaType => c)).filter((m) => m.length > 0);
     return each.length === 0 ? [[]] : each;
   }
   // What the lands could produce is a list of single mana like any other (CR 106.7); none is no mana (CR 106.5).
@@ -124,7 +127,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   const ir: AbilityOf<'activated'> = entry.ir;
   const info: ManaAbilityInfo = {
     index, tap: ir.cost.tap === true, untap: ir.cost.untap === true, sacrificeSelf: false, life: 0, removeCounters: [], mill: 0,
-    options: [[]], restriction: null, oncePerTurn: ir.limit === 'oncePerTurn', unsupported: null,
+    options: [[]], given: [], restriction: null, oncePerTurn: ir.limit === 'oncePerTurn', unsupported: null,
   };
   const bad = (why: string): void => { info.unsupported ??= why; };
   if (ir.zone !== undefined && ir.zone !== 'battlefield') bad('it works from another zone');
@@ -173,7 +176,8 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
     if (step.keep) info.keep = step.keep === 'untilEndOfCombat' ? 'combat' : true;
     if (step.whenSpent) info.whenSpent = step.whenSpent;
-    const here = stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? [...(step.or ?? []), ...manaOfChosen(d)] : step.choices, n, step.combination === true);
+    const here = stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? [...(step.or ?? []), ...manaOfChosen(d)] : step.choices, n, step.combination === true, info.sacrificeSelf ? d.id : undefined);
+    if (step.toChosen) { const at = options[0]?.length ?? 0; (here[0] ?? []).forEach((_, i) => info.given.push(at + i)); }
     const next = new Map<string, ManaType[]>();
     for (const a of options) for (const b of here) next.set([...a, ...b].join(','), [...a, ...b]);
     options = [...next.values()];
@@ -429,7 +433,7 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
  * Activates without the timing check: payment calls this while the 'pay' prompt is answered
  * (the prompt is already gone by then). CR 605.3b: resolves at once.
  */
-export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, index: number, choice: number | null): Outcome {
+export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, index: number, choice: number | null, paying = false): Outcome {
   const checked = checkActivation(state, lib, seat, id, index);
   if (!checked.ok) return checked;
   const { obj, d, info } = checked;
@@ -441,7 +445,7 @@ export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: 
 }
 
 /** Pays the cost of a mana ability and adds its mana (CR 605.3b). x: the X of its cost, 0 when it has none. */
-function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, info: ManaAbilityInfo, index: number, units: ManaUnit[], x: number): void {
+function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, info: ManaAbilityInfo, index: number, units: ManaUnit[], x: number, paying = false): void {
   const id = obj.id;
   // Costs (CR 602.2b, 118.3), then the mana.
   if (info.tap) { obj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); }
@@ -459,14 +463,17 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
     emit(state, 'public', { k: 'counters', on: { obj: id }, kind: c.kind, delta: -c.n, by: seat });
   }
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
-  if (info.mill > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-info.mill).reverse().map((obj) => makeMoveRequest(obj, 'graveyard', 'mill')));
+  if (info.mill > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-millCount(state, lib, seat, info.mill)).reverse().map((obj) => makeMoveRequest(obj, 'graveyard', 'mill')));
   // "A player of your choice adds {C}": asked at once, except while paying, where only the payer's pool is any use.
-  if (ir?.kind === 'activated' && ir.effect.steps.some((s) => s.op === 'addMana' && s.toChosen) && !payingNow(state, seat)) {
-    pushTask(state, { k: 'custom', module: 'mana', name: TO_TASK, stage: 0, memo: { seat, obj: id, units: units as unknown as Json } });
-    return;
+  let mine = units;
+  if (info.given.length > 0 && !paying && !payingNow(state, seat)) {
+    const theirs = units.filter((_, i) => info.given.includes(i));
+    mine = units.filter((_, i) => !info.given.includes(i));
+    pushTask(state, { k: 'custom', module: 'mana', name: TO_TASK, stage: 0, memo: { seat, obj: id, units: theirs as unknown as Json } });
   }
-  addMana(state, seat, units);
-  emit(state, 'public', { k: 'mana', seat, source: id, added: units.map((u) => u.type), activated: true });
+  if (mine.length === 0) return;
+  addMana(state, seat, mine);
+  emit(state, 'public', { k: 'mana', seat, source: id, added: mine.map((u) => u.type), activated: true });
 }
 
 const TO_TASK = 'manaTo';

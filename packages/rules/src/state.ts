@@ -113,6 +113,8 @@ export interface StatValue { n: number; star: boolean }
  * continuous effect. characteristics.chars() starts from these and applies the layers.
  */
 export interface CopiableValues {
+  /** Exceptions of the copy effects on a Room, applied again when its doors are chosen (CR 707.9). */
+  except?: Modification[];
   /** The card these are a Room's values of (CR 709.5): a copy unlocks its own doors. */
   room?: string;
   name: string;
@@ -361,6 +363,8 @@ export type StackKind = 'spell' | 'activated' | 'triggered' | 'manual';
 
 /** Everything paid for a spell or ability (CR 601.2h), for "mana spent", refunds on cancel and bindings. */
 export interface PaidRecord {
+  /** Life paid for mana symbols (Phyrexian), 2 for each (CR 107.4f). */
+  symbolLife?: number;
   mana: ManaUnit[];
   life: number;
   /** Commander tax included in the total cost, in generic mana (CR 903.8). */
@@ -424,6 +428,8 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
+  /** The index in kicked that is the buyback cost (CR 702.27a), when it was paid. */
+  buybackAt?: number;
   /** How often squad or replicate was paid (CR 702.157a, 702.56a); absent for never. */
   times?: number;
   /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
@@ -952,7 +958,8 @@ export interface RuleEffect {
   cast?: { free?: true; /** Cast for this cost rather than the mana cost, and no other way (CR 118.9a). */ cost?: CostSymbol[]; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). */
     anyMana?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
-    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true };
+    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true;
+    /** Given to a resolved Adventure: the other face only (CR 715.3d). */ adventured?: true };
 }
 
 /**

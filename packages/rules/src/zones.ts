@@ -341,7 +341,7 @@ function moveOne(
   if (kind && req.counters[kind] === undefined) {
     loyalty = enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, obj.stack?.x ?? null);
     // CR 702.150a: compleated, and life was paid for the Phyrexian symbol: two fewer.
-    if (typeof loyalty === 'number' && obj.zone === 'stack' && (obj.stack?.paid.life ?? 0) >= 2 && hasKeyword(before!, 'compleated')) loyalty = Math.max(0, loyalty - 2);
+    if (typeof loyalty === 'number' && obj.zone === 'stack' && hasKeyword(before!, 'compleated')) loyalty = Math.max(0, loyalty - (obj.stack?.paid.symbolLife ?? 0));
     if (typeof loyalty === 'number' && loyalty > 0) req = { ...req, counters: { ...req.counters, [kind]: loyalty } };
   }
   const battleTypes = before?.types.includes('battle') ? [...before.subtypes] : null;
@@ -649,9 +649,11 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
       break;
     }
     owed -= 1;
-    if (state.turn.step === 'draw' && state.turn.active === seat && player.drawStepDraw === undefined) player.drawStepDraw = 'new';
+    const firstHere = state.turn.step === 'draw' && state.turn.active === seat && player.drawStepDraw === undefined;
+    if (firstHere) player.drawStepDraw = 'new';
     const result = moveOne(state, lib, makeMoveRequest(top, 'hand', 'draw'), null, new Set([top]), { thenDraw: n - i, seat, plain: owed }, null);
     if (result.k === 'deferred') break;
+    if (firstHere && result.k === 'moved' && result.to !== 'hand') delete player.drawStepDraw;
     if (result.k === 'moved' && result.obj !== null && result.to === 'hand') drawn.push(result.obj);
   }
   return drawn;

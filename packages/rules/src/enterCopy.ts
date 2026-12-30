@@ -4,6 +4,7 @@
 // is the next thing the agenda runs, before state-based actions and before any trigger is put on
 // the stack. The copy is an effect of layer 1 with the copiable values fixed then (CR 707.2c).
 // What the copied permanent says of its own entering (tapped, counters, a choice) applies too.
+import { payLifeAfterEntering, revealAfterEntering } from './enterReveal.js';
 import { emit } from './events.js';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
@@ -16,7 +17,7 @@ import { matchesObjectFilter } from './layers.js';
 import type { AbilityIR, ReplacementOutcome } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { newId } from './rng.js';
-import { enteringChanges, enteringLoyalty } from './replace.js';
+import { enteringChanges, enteringLoyalty, stripCounters } from './replace.js';
 import type { Derived, GameState, ObjId, Task } from './state.js';
 import { findObject, stamp } from './state.js';
 import { putCounters } from './replaceTasks.js';
@@ -60,6 +61,8 @@ function become(state: GameState, lib: CardLibrary, id: ObjId, model: ObjId, c: 
   let values = withExceptions(seen, c.mods);
   if (values !== null && c.keepOwn) values = withExceptions(values, [{ k: 'addAbilities', abilities: before.abilities.map((a) => a.ir).filter((ir) => !isCopyAbility(ir)) }]);
   if (values === null) return;
+  // Other permanents' effects already put their counters as the card moved (CR 614.12): only the rest is added.
+  const had = enteringChanges(state, lib, before, [], before.controller, null).counters;
   state.effects.push({
     id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)),
     layer: '1', timestamp: stamp(state), source: id, controller: before.controller,
@@ -72,8 +75,12 @@ function become(state: GameState, lib: CardLibrary, id: ObjId, model: ObjId, c: 
   const own = values.abilities.filter((a) => !isCopyAbility(a));
   const entering = enteringChanges(state, lib, now, own, now.controller, null);
   if (entering.tapped) obj.status.tapped = true;
+  revealAfterEntering(state, lib, id, entering.reveal);
+  if (entering.payLife !== undefined) payLifeAfterEntering(state, lib, id, entering.payLife);
+  if (entering.strip) stripCounters(state);
   // enteringChanges has already applied what changes the amount (CR 614.16): put as they are.
-  for (const [kind, n] of Object.entries(entering.counters)) {
+  for (const [kind, total] of Object.entries(entering.counters)) {
+    const n = total - (entering.strip ? 0 : had[kind] ?? 0);
     if (n <= 0) continue;
     obj.counters[kind] = (obj.counters[kind] ?? 0) + n;
     emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: n });
@@ -103,7 +110,7 @@ export function runEnterCopy(state: GameState, lib: CardLibrary, t: Task): void 
   }
   if (!d || !c) return;
   const from = options(state, lib, d, c);
-  if (from.length === 0) return;
+  if (from.length === 0) { chooseAfterEntering(state, lib, id); return; }
   ask(state, makePrompt(state, {
     seat: d.controller, for: id, title: 'choosing what ' + d.name + ' copies',
     body: { k: 'chooseObjects', from, min: 0, max: 1, text: 'Choose what ' + d.name + ' enters as a copy of, or nothing.' },

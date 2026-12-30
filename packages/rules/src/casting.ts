@@ -141,7 +141,7 @@ function faceProblem(state: GameState, lib: CardLibrary, obj: GameObject, face: 
   const def = getDef(lib, card.def);
   if (def.isToken) return def.name + ' is a token, not a card: it can be neither cast nor played.';
   // CR 715.3: an adventurer card may be cast as its spell half, from where it is normally cast.
-  if (face === 'back' && isAdventure(def) && (obj.zone === 'hand' || obj.zone === 'command')) return null;
+  if (face === 'back' && isAdventure(def) && !state.ruleEffects.some((e) => e.rule === 'mayPlay' && e.objs?.includes(obj.id) && e.cast?.adventured)) return null;
   if (face === 'back' && def.faces.length > 1 && !isModalDfc(def)) {
     return def.name + ' is cast and played front face up only: its other face comes up when it transforms.';
   }
@@ -199,7 +199,8 @@ function faceChars(state: GameState, lib: CardLibrary, obj: GameObject, face: 'f
   const base = chars(state, lib, obj.id);
   const own = cardOf(state, obj);
   if (face === obj.face && !(own && castsOneDoor(getDef(lib, own.def), obj))) return { d: base, abilities: base.abilities.map((a) => a.ir) };
-  return { d: { ...base, name: info.name, types: info.types, keywords: info.keywords, manaCost: info.manaCost }, abilities: own ? faceOf(getDef(lib, own.def), face).abilities : [] };
+  const printed = own ? faceOf(getDef(lib, own.def), face) : null;
+  return { d: { ...base, name: info.name, types: info.types, keywords: info.keywords, manaCost: info.manaCost, ...(printed ? { manaValue: manaValueOf(printed.manaCost), colors: [...printed.colors] } : {}) }, abilities: printed ? printed.abilities : [] };
 }
 
 /** The ways seat could cast the card now (castWays.ts), for a card castProblem has let through. */
@@ -626,6 +627,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const source = st.source === null ? undefined : findObject(state, st.source);
           const max = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
             : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
+          if (st.ability?.kind === 'activated' && (st.ability.xMin ?? 0) > max) { endCast(state, 'cancelled'); return; }
           const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', body: { k: 'x', max, ...(st.ability?.kind === 'activated' && st.ability.xMin !== undefined ? { min: st.ability.xMin } : {}) }, default: { k: 'x', x: st.ability?.kind === 'activated' ? st.ability.xMin ?? 0 : 0 } });
           ask(state, prompt, { ...t, stage: 3 });
           return;
@@ -720,7 +722,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const plus = st.ability?.kind === 'activated' && st.ability.loyalty !== undefined ? (st.ability.loyaltyX === '+' ? st.x ?? 0 : st.ability.loyaltyX === '-' ? 0 : st.ability.loyalty) : 0;
         if (source && source.zone === 'battlefield' && plus > 0) {
           // "If you would put counters": a cost puts them too (CR 606.4, 614.1a).
-          const put = amountPlan(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus, { picks: [], used: 0 }).n;
+          const put = amountPlan(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus, { picks: Array<number>(16).fill(0), used: 0 }).n;
           source.counters.loyalty = (source.counters.loyalty ?? 0) + put;
           emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: put, by: seat });
         }
