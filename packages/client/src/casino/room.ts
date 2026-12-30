@@ -26,6 +26,8 @@ export interface Room {
 }
 
 export interface RoomSetup {
+  /** A card of the game's own at the head of the side panel. */
+  side?: HTMLElement;
   game: CasinoGame;
   title: string;
   /** The pay table: what, and what it pays. */
@@ -84,6 +86,7 @@ export function openRoom(root: HTMLElement, onClose: () => void, setup: RoomSetu
     pays.append(line);
   }
   pays.append(make('p', 'pg-dim', setup.footnote));
+  if (setup.side) pays.prepend(setup.side);
   const meters = make('div', 'cs-meters');
   meters.append(purse);
   const table = make('section', 'cs-board');

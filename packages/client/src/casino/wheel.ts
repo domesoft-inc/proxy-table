@@ -1,15 +1,16 @@
 // The Wheel of Fortune: pay to spin, for times your bet or a chest.
-import { WHEEL_BETS, WHEEL_PRIZES } from '@proxytable/shared';
-import { act } from '../progress/profile.js';
+import { FEATURED_ODDS, WHEEL_BETS, WHEEL_PRIZES, canWin, featuredEnds, featuredItem, grantItem } from '@proxytable/shared';
+import { act, changeLocal, profile, profileState } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
 import { picture } from './pictures.js';
+import { showPrize, prizeCard } from './prize.js';
 import { betRow, n, openRoom, type Room } from './room.js';
-import { blip, chips, flick, jingle, whirl, womp } from './sound.js';
+import { blip, chips, crowd, flick, jingle, whirl, womp } from './sound.js';
 
 const SPIN_MS = 4500;
 const EACH = 360 / WHEEL_PRIZES.length;
-const FACE = (prize: (typeof WHEEL_PRIZES)[number]): string => (prize === 'chest' ? '' : prize === 0.5 ? '½×' : `${prize}×`);
+const FACE = (prize: (typeof WHEEL_PRIZES)[number]): string => (prize === 'chest' ? '' : prize === 'featured' ? '★' : prize === 0.5 ? '½×' : `${prize}×`);
 
 export function openWheel(root: HTMLElement, onClose: () => void): void {
   let spinning = false;
@@ -21,19 +22,29 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
     label.setAttribute('style', `transform: rotate(${(i + 0.5) * EACH}deg)`);
     return label;
   }));
+  // Red and purple in turn, and gold for the star, the last place.
+  const star = (WHEEL_PRIZES.length - 1) * EACH;
+  const slices = WHEEL_PRIZES.slice(0, -1).map((_, i) => `${i % 2 ? '#3a1b7a' : '#b4122b'} ${i * EACH}deg ${(i + 1) * EACH}deg`);
+  const face = `background: conic-gradient(${slices.join(', ')}, #f2b41c ${star}deg 360deg)`;
+  wheel.setAttribute('style', face);
   const stand = make('div', 'cs-stand-wheel');
   stand.append(wheel, make('i', 'cs-pointer'), make('i', 'cs-hub'));
   const spinButton = button('cs-spin cs-wheelspin', 'Spin', () => void spin());
 
   const bets = betRow(() => room.draw(), WHEEL_BETS);
   bets.element.append(spinButton);
+  const prizes = prizeCard(FEATURED_ODDS, canWin, featuredItem, featuredEnds, () => profile());
+  const extras = profileState().test ? [button('st-btn cs-test', 'Test: win the featured item', () => void spin(true))] : [];
   const room: Room = openRoom(root, onClose, {
     game: 'wheel',
     title: 'Wheel of Fortune',
     pays: [['5×', 'once round'], ['2×', 'four places'], ['1×', 'your bet back'], ['½×', 'half back'], ['0×', 'nothing'], [[picture('🎁', 'small', 'Chest')], 'a chest']],
-    footnote: 'At least 50 a spin. A chest goes to your Inventory.',
+    footnote: 'At least 50 a spin. A chest, or the featured item, goes to your Inventory.',
+    side: prizes.element,
+    extras,
     draw() {
       bets.draw();
+      prizes.draw();
       spinButton.disabled = spinning;
     },
   });
@@ -41,11 +52,17 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
   room.play.append(stand, bets.element);
   room.draw();
 
-  async function spin(): Promise<void> {
+  /** `rigged`: the testing screen's button, which stops on the star and hands the item over for nothing. */
+  async function spin(rigged = false): Promise<void> {
     if (spinning) return;
     spinning = true;
     const bet = bets.bet;
-    const came = await act({ k: 'wheel', bet });
+    let came: { wheel?: number; featured?: string; reason?: string };
+    if (rigged) {
+      const { id } = featuredItem(Date.now());
+      changeLocal((p) => void grantItem(p, id));
+      came = { wheel: WHEEL_PRIZES.indexOf('featured'), featured: id };
+    } else came = await act({ k: 'wheel', bet });
     const at = came.wheel;
     if (at === undefined) {
       spinning = false;
@@ -53,13 +70,20 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
       return room.draw();
     }
     const prize = WHEEL_PRIZES[at]!;
-    const won = prize === 'chest' ? 0 : bet * prize;
+    const won = typeof prize === 'number' ? bet * prize : 0;
     room.hidden = won;
     room.said.textContent = 'Round and round…';
     room.draw();
     const land = (): void => {
       spinning = false;
       room.hidden = 0;
+      if (came.featured) {
+        room.said.textContent = 'You won the featured item! It is in your Inventory.';
+        jingle(true);
+        crowd();
+        showPrize(root, came.featured);
+        return room.draw();
+      }
       room.said.textContent = prize === 'chest' ? 'You won a chest! It is in your Inventory.' : won > bet ? `You won ${n(won)} Pizza Rolls!` : won ? `${n(won)} of your ${n(bet)} back.` : 'Nothing this time.';
       if (prize === 5 || prize === 'chest') jingle(true);
       else if (won > bet) blip();
@@ -69,7 +93,7 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
     // Five turns and then on to where the place won comes under the pointer.
     turned = turned - (turned % 360) + 360 * 6 - (at + 0.5) * EACH;
     const still = motionLevel() !== 'full';
-    wheel.setAttribute('style', `transform: rotate(${turned}deg); transition: ${still ? 'none' : `transform ${SPIN_MS}ms cubic-bezier(0.15, 0.8, 0.2, 1)`}`);
+    wheel.setAttribute('style', `${face}; transform: rotate(${turned}deg); transition: ${still ? 'none' : `transform ${SPIN_MS}ms cubic-bezier(0.15, 0.8, 0.2, 1)`}`);
     if (still) return land();
     // Clicks that come further apart as it slows.
     chips(2);

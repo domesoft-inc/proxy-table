@@ -278,3 +278,22 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-hall-purse b { font-size: 18px; color: #ffd23f; }
 /* Wide enough for four hands side by side. */
 .cs-blackjack-room .cs-stage:has(.cs-bj-friends) { flex-basis: 760px; }
+
+/* The Wheel's featured item, and the moment it is won. */
+.cs-prize { display: grid; justify-items: center; gap: 6px; margin-bottom: 12px; padding: 10px; border-radius: 12px; border: 2px solid var(--tier); background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--tier) 30%, transparent), transparent 70%); box-shadow: 0 0 18px color-mix(in srgb, var(--tier) 50%, transparent); text-align: center; }
+.cs-prize > b, .cs-prize > span, .cs-win-card > * { overflow-wrap: anywhere; }
+.cs-prize-kicker { color: #ffd75e; font-weight: 900; letter-spacing: 2px; font-size: 12px; }
+.cs-prize-name { font-size: 17px; color: var(--tier); }
+.cs-prize-art { display: grid; place-items: center; max-width: 100%; overflow: hidden; border-radius: 8px; }
+.cs-win { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; overflow: hidden; background: rgba(6, 3, 12, 0.88); animation: cs-win-fade 250ms ease-out both; }
+.cs-win-rays { position: absolute; width: 200vmax; height: 200vmax; background: repeating-conic-gradient(color-mix(in srgb, var(--tier) 35%, transparent) 0 6deg, transparent 6deg 18deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 45%); mask: radial-gradient(circle, #000 0, transparent 45%); animation: cs-win-turn 24s linear infinite; }
+.cs-win-card { position: relative; display: grid; justify-items: center; gap: 10px; max-width: min(90vw, 460px); padding: 26px 34px; border-radius: 18px; border: 3px solid var(--tier); background: linear-gradient(160deg, #241a36, #0e0a16); box-shadow: 0 0 60px var(--tier), inset 0 0 30px color-mix(in srgb, var(--tier) 35%, transparent); text-align: center; color: #fff4d6; animation: cs-win-pop 700ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.cs-win-card h2 { margin: 0; font-size: clamp(30px, 7vw, 54px); letter-spacing: 4px; color: #ffd75e; text-shadow: 0 0 18px #ffb000, 0 4px 0 #7a4a00; }
+.cs-win-card .cs-prize-name { font-size: 24px; font-weight: 900; }
+.cs-win-bit { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: cs-win-fall 3.2s linear infinite; }
+@keyframes cs-win-fade { from { opacity: 0; } }
+@keyframes cs-win-turn { to { transform: rotate(360deg); } }
+@keyframes cs-win-pop { from { transform: scale(0.2) rotate(-8deg); opacity: 0; } }
+@keyframes cs-win-fall { to { transform: translateY(110vh) rotate(720deg); } }
+body.pt-motion-off .cs-win *, body.pt-motion-minimal .cs-win * { animation: none; }
+body.pt-motion-off .cs-win-bit, body.pt-motion-minimal .cs-win-bit { display: none; }

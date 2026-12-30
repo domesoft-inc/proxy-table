@@ -558,6 +558,9 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   Cash out whenever you like; one wrong guess (an equal card too) loses it.
 - **Wheel of Fortune:** bet at least 50 and spin. It can multiply your bet, give some or none of it
   back, or give a chest.
+  Beside it is the **featured prize**, one item from the Store that changes every six hours, with a countdown.
+  A lucky spin stops on the gold star and wins it: the panel says how long the odds are, and they are longer
+  the rarer the item.
 - **Battleship:** hide five ships, then take turns firing. To place them, click a ship
   in the tray, move it over the sea, left click to set it down and right click to rotate it. Play the computer (beating easy pays 25
   Pizza Rolls, medium 50, hard 100, or switch to just for fun) or a friend on your game server.
