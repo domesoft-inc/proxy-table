@@ -170,3 +170,35 @@ describe('two abilities written as one sentence (CR 113.3)', () => {
     expect(compileText('Whenever ~ attacks and whenever ~ blocks, draw a card.').every((a) => a.kind !== 'static')).toBe(true);
   });
 });
+
+describe('a fused split card and the override file (CR 702.102, docs section 3.3)', () => {
+  const fuse = 'Fuse (You may cast one or both halves of this card from your hand.)';
+  const text = ['You gain 2 life.', fuse, '', '---', '', 'You lose 3 life.', fuse].join('\n');
+  const face = (over: object | null, words = text) => {
+    const split: Card = { ...card('Test Hop', words, 'Instant'), manaCost: '{1}{U} // {1}{R}', layout: 'split' };
+    const c = compileCard(split, over === null ? null : { version: 1, cards: { 'Test Hop': over } } as never);
+    const a = c.faces[0]?.abilities ?? [];
+    const step = a.length === 1 && a[0]?.kind === 'spell' ? a[0].effect.steps[0] : undefined;
+    return { summary: c.faces[0]?.summary, notes: c.notes, halves: step?.op === 'modal' && step.halves ? step.modes.map((m) => m.steps) : null };
+  };
+  const gain = (n: number) => [{ op: 'gainLife', who: 'you', n }];
+  const lose = (n: number) => [{ op: 'loseLife', who: 'you', n }];
+
+  it('without overrides, or with one for another line, both halves are read as printed', () => {
+    for (const over of [null, {}, { lines: { '3': { as: 'You gain 9 life.' } } }, { ignore: [2] }]) expect(face(over)).toStrictEqual({ summary: 'understood', notes: [], halves: [gain(2), lose(3)] });
+  });
+  it('a rewritten line changes the half it is printed in, and no other', () => {
+    expect(face({ lines: { '1': { as: 'You gain 5 life.' } } }).halves).toStrictEqual([gain(5), lose(3)]);
+    expect(face({ lines: { '6': { as: 'You lose 1 life.' } } }).halves).toStrictEqual([gain(2), lose(1)]);
+    // The same with the line ends of another system.
+    expect(face({ lines: { '6': { as: 'You lose 1 life.' } } }, text.replace(/\n/g, '\r\n')).halves).toStrictEqual([gain(2), lose(1)]);
+  });
+  it('a line marked by hand in either half leaves the card to the players', () => {
+    for (const n of ['1', '6']) expect(face({ lines: { [n]: { manual: true } } })).toMatchObject({ summary: 'none', halves: null });
+  });
+  it('a line left out is left out of its own half, and a note gives its printed number', () => {
+    const more = text.replace('You lose 3 life.', 'You lose 3 life.\nDraw a card.');
+    expect(face({ ignore: [7] }, more).halves).toStrictEqual([gain(2), lose(3)]);
+    expect(face(null, text.replace('You lose 3 life.', 'You lose 3 life.\n"Hop on."'))).toStrictEqual({ summary: 'understood', notes: ['flavour text on line 7 left out'], halves: [gain(2), lose(3)] });
+  });
+});

@@ -66,7 +66,7 @@ export function drawsIn(text: string, also: readonly Drawer[] = []): number {
 
 /** The modes of words that ask to choose among some (CR 700.2), how many must be chosen, whether chance picks them, and the words around them; null when they ask for no such choice. */
 export function modesIn(text: string): { least: number; random: boolean; modes: string[]; rest: string } | null {
-  const m = /\bchoose (one or both|one or more|any number|one|two|three)\b([^\n•]*)\n?/.exec(plain(text));
+  const m = /\bchoose (one or both|one or more|any number|up to (?:one|two|three)(?=(?: of them)?\s*[—:.-]?\s*(?:\n|•|$))|one|two|three)\b([^\n•]*)\n?/.exec(plain(text));
   if (!m) return null;
   const lines = plain(text).slice(m.index + m[0].length).split(/\n|(?=•)/).map((l) => l.trim()).filter((l) => l !== '');
   const bulleted = lines.some((l) => l.startsWith('•'));
@@ -74,7 +74,7 @@ export function modesIn(text: string): { least: number; random: boolean; modes: 
   if (!bulleted && !/[—-]\s*$/.test(m[2] ?? '')) return null;
   const modes = bulleted ? lines.filter((l) => l.startsWith('•')) : lines;
   if (modes.length === 0) return null;
-  const least = m[1] === 'any number' ? 0 : m[1] === 'two' ? 2 : m[1] === 'three' ? 3 : 1;
+  const least = m[1] === 'any number' || m[1]?.startsWith('up to') ? 0 : m[1] === 'two' ? 2 : m[1] === 'three' ? 3 : 1;
   return { least, random: /\bat random\b/.test(m[2] ?? ''), modes, rest: [plain(text).slice(0, m.index), ...lines.filter((l) => !modes.includes(l))].join('\n') };
 }
 

@@ -703,12 +703,18 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     // you control get +2/+2 and can't be blocked except by ...": the objects go on, and so does a time said at the start.
     if (before && ['rule', 'pump', 'grant', 'become'].includes(before.op) && verb && verb.k === 'word' && ["can't", 'can'].includes(verb.w)) {
       const it: Token = { k: 'word', w: 'it', raw: 'it', from: verb.from, to: verb.from };
-      const more = [...(lead ? t.slice(from, lead.i) : []), it];
-      const t2 = [...t.slice(0, i), ...more, ...t.slice(i)];
-      const r2 = clause(t2, i, c) ?? clause([...t.slice(0, i), it, ...t.slice(i)], i, c);
-      if (r2 && r2.i > i + more.length && (r2.i === to + more.length || at(t2, r2.i, joiner, c) !== null || at(t2, r2.i, end, c) !== null)) {
+      // First with that time put in front, then without it ("... and can't be blocked this turn" says its own). Each
+      // try counts places in its own list of words.
+      const tried = (more: readonly Token[]): { v: StepIR[]; i: number } | null => {
+        const t2 = [...t.slice(0, i), ...more, ...t.slice(i)];
+        const r2 = clause(t2, i, c);
+        if (!r2 || r2.i <= i + more.length) return null;
+        return r2.i === to + more.length || at(t2, r2.i, joiner, c) !== null || at(t2, r2.i, end, c) !== null ? { v: r2.v, i: r2.i - more.length } : null;
+      };
+      const r2 = (lead ? tried([...t.slice(from, lead.i), it]) : null) ?? tried([it]);
+      if (r2) {
         steps.push(...r2.v);
-        i = r2.i - more.length;
+        i = r2.i;
         continue;
       }
     }
