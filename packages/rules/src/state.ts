@@ -252,6 +252,8 @@ export interface GameObject {
   kind: ObjectKind;
   /** The physical card, for kind 'card'. null otherwise. */
   card: CardKey | null;
+  /** The modes already chosen for its "choose one that hasn't been chosen" abilities (CR 700.2), each as the ability's place and the mode's. */
+  modesChosen?: string[];
   /** For kind 'token'. null otherwise. */
   tokenDef: TokenDef | null;
   owner: Seat;
@@ -711,6 +713,9 @@ export interface TurnLog {
   combatDealtToPlayers?: Record<ObjId, Seat[]>;
   /** How often each permanent (its id) and player ("p" and the seat) became a target this turn, by the seat that controls the spell or ability (CR 115.1). */
   targeted?: Record<string, number[]>;
+  /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
+  asDied?: Derived[];
+  asEntered?: Derived[];
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
   /** Cards discarded into a graveyard this turn, by the ids they have there (CR 701.9, 400.7). */
@@ -752,6 +757,13 @@ export function turnLog(state: GameState): TurnLog {
 export function readTurnLog(state: GameState): TurnLog | null {
   const have = state.turn.log;
   return have && have.turn === state.turn.number ? have : null;
+}
+
+/** How many of these names are the one most of them are (CR 201.2; an object without a name shares it with nothing, 201.2b). */
+export function mostOfAName(names: readonly string[]): number {
+  const by = new Map<string, number>();
+  for (const name of names) if (name !== '') by.set(name, (by.get(name) ?? 0) + 1);
+  return Math.max(0, ...by.values());
 }
 
 /** How much of something happened this turn, for a seat or for everyone. */

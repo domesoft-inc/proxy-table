@@ -12,6 +12,7 @@ import { amountThisWay, forEachThisWay } from './thisWay.js';
 import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
 import { asCastAmount } from './castRecord.js';
+import { forEachTurned, turnedAmount } from './turnObjects.js';
 import { turnFactAmount } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
@@ -71,6 +72,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // "the amount of mana spent to cast it" (spent.ts); "the mana value of the exiled card" (namedTokens.ts).
   amountSpent, exiledStat,
   lazy(() => turnFactAmount),
+  lazy(() => turnedAmount),
   lazy(() => asCastAmount),
   chanceAmount,
   // "the difference": between the two numbers the sentence compared (settleMore.ts says which).
@@ -113,6 +115,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
 export const quantityPhrase: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(plainQuantity, opt(seq(word('plus', 'minus'), number))), ([q, more]): Quantity =>
     (more === undefined ? q : { minus: [q, more[0] === 'plus' ? 0 - more[1] : more[1]] })),
+  // "one plus the number of instant and sorcery spells you've cast this turn".
+  map(seq(number, word('plus'), plainQuantity), ([n, , q]): Quantity => ({ minus: [q, 0 - n] })),
   // "... plus the number of Zombie cards in all graveyards": a sum, as a difference with the second turned about.
   map(seq(plainQuantity, word('plus'), plainQuantity), ([a, , b]): Quantity => ({ minus: [a, { times: -1, of: b }] })),
 );
@@ -134,6 +138,8 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each player being attacked" (CR 506.2).
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
   map(seq(lit('for each'), playersWho), ([, q]) => q),
+  lazy(() => forEachTurned),
+  map(seq(lit('for each color among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
   map(seq(lit('for each opponent'), opt(lit('you have'))), () => ({ players: 'opponents' as const })),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).

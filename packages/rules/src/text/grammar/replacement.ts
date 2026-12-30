@@ -133,6 +133,11 @@ const wouldDeal: P<Rep> = map(
   seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead),
   ([, source, , combat, , to, , m]): Rep => damageRep(source, combat, to?.[1], m));
 
+/** "If a source an opponent controls would deal damage to you, prevent 1 of that damage" (CR 615.1, 615.7). */
+const preventSome: P<Rep> = map(
+  seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, word('prevent'), number, lit('of that damage')),
+  ([, source, , combat, , to, , , n]): Rep => ({ event: 'damage', match: { ...(source !== undefined ? { source } : {}), ...(combat !== undefined ? { combat } : {}), ...(to?.[1] ?? {}) }, apply: { k: 'prevent', n } }));
+
 // --- life, cards, scry, triggers -------------------------------------------------------------
 
 const lifeGained: P<Rep> = map(
@@ -185,7 +190,7 @@ const causedAgain: P<Rep> = map(
   ([, what, verb, , source]): Rep => ({ event: 'triggerFires', match: { source, cause: { ev: verb === 'entering' ? 'enters' : verb === 'attacking' ? 'attacks' : 'dies', what } }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, preventSome, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

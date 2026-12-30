@@ -25,7 +25,7 @@ import { chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
-import { LAYERS, apnapOrder, happened, isCommander, isPlaying, objectsIn, opponentsOf, readTurnLog, sinceLastUpkeep } from './state.js';
+import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, readTurnLog, sinceLastUpkeep } from './state.js';
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
@@ -137,7 +137,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? cardsIn(state, lib, q.count, you, source, that).length : null;
   if ('count' in q) {
     const found = all.filter((p) => matchesPrinted(q.count, p, you, source, that, all));
-    return q.distinct ? new Set(found.map((p) => p.v.name)).size : found.length;
+    return q.distinct ? new Set(found.map((p) => p.v.name)).size : q.sameName ? mostOfAName(found.map((p) => p.v.name)) : found.length;
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion);

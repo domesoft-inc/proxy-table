@@ -192,7 +192,7 @@
      | Ash casts Moss Stone 0 from their hand: “{T}: Add {C}.”
      events 6/6/6/6/6, seq 242; views b3d15dcd12267d41 65f912408ed56902 7d951b9bc66d179d 636e69cc473e59d4 f6aca573c26c319d
 
-==== after 50 accepted actions: state c99c57cde7ef5701 ====
+==== after 50 accepted actions: state 548e5ab6c0653d57 ====
 Ash sees
   turn 5 (Ash), main1, priority Ash; waiting on Ash has priority
   stack (top first): Ash: Moss Stone 0 "{T}: Add {C}."
@@ -485,7 +485,7 @@ a spectator sees
      | Elm fixes the game: gives Elm priority.
      events 2/2/2/2/2, seq 388; views 24a4ffa60415656b c15a7447571398dc 6688a7e1dbc01e23 c11099f339fb5de8 40eed5a4e2862f5f
 
-==== after 100 accepted actions: state 4707572318ad5e77 ====
+==== after 100 accepted actions: state 5b934c15992c5fa7 ====
 Ash sees
   turn 9 (Ash), main2, priority Elm; waiting on Ash paying a cost
   stack (top first): Ash: Moss Scout 0 "flying"
@@ -759,7 +759,7 @@ a spectator sees
 #151 Elm {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 506; views f38abb7f20c679d2 b6dbefd7fbf37c63 15c9f1cc834440a7 582eb4291b4750c8 04724532136f5405
 
-==== after 150 accepted actions: state 6e186cf3aa92bd34 ====
+==== after 150 accepted actions: state 1e1e251ed01b753d ====
 Ash sees
   turn 11 (Dawn), end, priority Ash; waiting on Ash has priority
   stack (top first): -
@@ -1054,7 +1054,7 @@ a spectator sees
      | Bog plays Mountain.
      events 2/2/2/2/2, seq 651; views 893836b494fa824c e82f196bd9106031 b13c5368d217d70f 3525f061b9d609e4 255711c7417c5cef
 
-==== after 200 accepted actions: state f8a91243f8a63e08 ====
+==== after 200 accepted actions: state 0f8585988ab1e0e6 ====
 Ash sees
   turn 14 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): -

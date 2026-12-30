@@ -179,7 +179,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'group-payments',
-    what: 'A choice each of several players makes that is no payment of mana and no plain yes or no: "each opponent may discard a card", "may sacrifice a creature", "may pay any amount of life" (CR 118.12, 101.4). Read: "each opponent may pay {2}" with "If no one does" / "If a player does" (one payment decides) or "For each opponent who doesn\'t" (each decides, StepIR pay each), "each opponent may have you draw a card", "unless all players pay a combined cost of {5}" (pay together) and "pay {X}, where X is ..." (pay x).',
+    what: 'A choice each of several players makes that is no payment of mana and no plain yes or no: "each opponent may pay any amount of life", and "If no one does" after a choice that is no payment (CR 118.12, 101.4). Read: "each player may discard a card" with "each player who discarded a card this way" or "each opponent who doesn\'t" (StepIR eachDoes), "each opponent may pay {2}" with "If no one does" / "If a player does" (one payment decides) or "For each opponent who doesn\'t" (each decides, StepIR pay each), "each opponent may have you draw a card", "unless all players pay a combined cost of {5}" (pay together) and "pay {X}, where X is ..." (pay x).',
     example: 'When ~ enters, each opponent may discard a card. If no one does, draw a card.',
     survey: 6,
     compiledAs: 'partial: the payment is a manual step',

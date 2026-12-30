@@ -894,11 +894,14 @@ a partly understood one asks only for the part that was not read.
   (603.2h; `TriggerLimitIR`); a trigger may be the nth card drawn or loss of life of a turn
   (`TriggerIR.nth`), "during each of their turns" (`turn: 'theirs'`); "Choose one that hasn't
   been chosen this turn" on an activated ability shuts the modes chosen earlier (700.2), and the
-  ability when none is left. All of it lives in `TurnLog`, which is replaced each turn, so
+  ability when none is left; without "this turn" the modes stay shut for as long as the permanent stays
+  (`GameObject.modesChosen`). What died or entered this turn is counted by a description too
+  (`Quantity` turned, `text/grammar/turnObjects.ts`): "for each nontoken creature that died this turn",
+  "if another Human died under your control this turn"; the log keeps the objects as they were, and a
+  static ability cannot ask it. All of the rest lives in `TurnLog`, which is replaced each turn, so
   nothing needs resetting. "If <condition>, A. Otherwise, B." after a trigger is one effect with
-  two branches chosen on resolution (608.2c), not an intervening "if". Not read: the same
-  sentences without "this turn" ("the second time this ability resolves", "that hasn't been
-  chosen"), a number of targets that is worked out ("up to X target creatures, where X is ...").
+  two branches chosen on resolution (608.2c), not an intervening "if". Not read: "the second
+  time this ability resolves" without "this turn", a number of targets that is worked out ("up to X target creatures, where X is ...").
   A resolving effect sees what it has itself done this turn ("draw a card, then ... if you've
   drawn three or more cards this turn", 608.2h).
 - **"When ... this turn" inside an effect** is a delayed trigger that triggers every time until

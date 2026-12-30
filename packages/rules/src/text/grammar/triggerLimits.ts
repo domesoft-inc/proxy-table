@@ -79,16 +79,17 @@ export const nthEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 /** "for the second time each turn": which time it must be. */
 export const nthTime: P<number> = map(seq(lit('for the'), ordinal, word('time'), everyTurn), ([, n]) => n);
 
-const UNCHOSEN = /^choose one that (?:hasn't|has not|hasn’t) been chosen this turn\s*[—:-]?\s*$/i;
+const UNCHOSEN = /^choose one that (?:hasn't|has not|hasn’t) been chosen( this turn)?\s*[—:-]?\s*$/i;
 
 /**
  * "Choose one that hasn't been chosen this turn —" over a mode list: the header the reader left
  * as words becomes part of the modal instruction after it (StepIR modal.unchosenThisTurn). Only a
- * choice of exactly one mode, and only "this turn": anything else stays as words.
+ * choice of exactly one mode, "this turn" or ever (modal.unchosenEver): anything else stays as words.
  */
 export function unchosenModes(steps: StepIR[]): StepIR[] {
   const at = steps.findIndex((s) => s.op === 'manual' && UNCHOSEN.test(s.text.trim()));
   const modal = steps.find((s) => s.op === 'modal');
   if (at < 0 || !modal || modal.op !== 'modal' || modal.min !== 1 || modal.max !== 1 || modal.costs) return steps;
-  return steps.filter((_, i) => i !== at).map((s) => (s === modal ? { ...modal, unchosenThisTurn: true as const } : s));
+  const ever = UNCHOSEN.exec((steps[at] as Extract<StepIR, { op: 'manual' }>).text.trim())?.[1] === undefined;
+  return steps.filter((_, i) => i !== at).map((s) => (s === modal ? { ...modal, unchosenThisTurn: true as const, ...(ever ? { unchosenEver: true as const } : {}) } : s));
 }

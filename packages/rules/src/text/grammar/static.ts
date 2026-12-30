@@ -3,12 +3,12 @@
 // changes ("~ can't block", "~ can't be blocked", CR 613.11) and the enters replacements ("~ enters
 // tapped", "~ enters with two +1/+1 counters on it", CR 614.1c-d).
 import { enchantedRef } from './referents.js';
-import type { AbilityIR, ConditionIR, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
+import type { AbilityIR, ConditionIR, KeywordId, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { castSpellRules, castStatics } from './casts.js';
 import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
-import { besidesTypes, colorWord, subtypeWord } from './vocab.js';
+import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
 import { asLongAs, condition, unless, whileFirst } from './condition.js';
 import { cost } from './cost.js';
@@ -185,6 +185,23 @@ const spellsYouCast: P<{ spells: ObjectFilter; who: 'you' | 'eachOpponent' }> = 
   },
 );
 
+/**
+ * "Creatures with power less than ~'s power can't block creatures you control", "creatures your opponents
+ * control without flying or reach can't block creatures with power 2 or less" (CR 509.1b): the blockers named first.
+ */
+const cantBlockThem: P<StaticRead> = (t, i, c) => {
+  const weak = seq(lit("creatures with power less than ~ 's power can't block"), alt<P<Affected>[]>(map(word('it'), () => ({ t: 'self' as const })), map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null))))(t, i, c);
+  if (weak) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: weak.v[1], by: {}, byPower: '<', ...('filter' in weak.v[1] ? { ofSource: true as const } : {}) })] }, i: weak.i };
+  // "without flying or reach": the description takes "without flying" with it.
+  return map(seq(filterPhrase, opt(seq(word('or'), keywordName)), lit("can't block"), alt<P<Affected>[]>(map(word('it'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null)))), ([by, or, , who]): StaticRead | null => {
+    if (!by.plural || (by.f.zone !== undefined && by.f.zone !== 'battlefield')) return null;
+    if (!or) return { mods: [rule({ k: 'cantBeBlockedBy', affected: who, by: by.f })] };
+    const { not, ...rest } = by.f;
+    if (not?.keyword === undefined || Object.keys(not).length !== 1) return null;
+    return { mods: [rule({ k: 'cantBeBlockedBy', affected: who, by: sortFilter(rest), unlessBy: [{ keyword: not.keyword }, { keyword: or[1] as KeywordId }] })] };
+  })(t, i, c);
+};
+
 /** Rule changes that are not about one group of objects (CR 305.2, 402.2, 601.2f). */
 const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(spellsYouCast, word('cost', 'costs'), manaRun, word('less', 'more'), opt(lit('to cast'))), ([s, , delta, dir]) =>
@@ -195,6 +212,12 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit("the legend rule doesn't apply to"), filterPhrase), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'noLegendRule', affected: { filter: f.f } })] } : null)),
   map(lit('you have no maximum hand size'), () => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n: null })] })),
   map(seq(lit('your maximum hand size is'), number), ([, n]) => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n })] })),
+  // "As long as ~ is attached to a creature, you may cast creature spells from the top of your library" (CR 601.2a, 611.3a).
+  map(seq(opt(whileFirst), lit('you may cast'), filterPhrase, lit('from the top of your library')), ([cond, , f]) => {
+    const { zone, ...cards } = f.f;
+    if (!f.plural || (zone !== undefined && zone !== 'stack') || cards.controller !== undefined) return null;
+    return { mods: [rule({ k: 'castFrom', zone: 'library', cards: sortFilter(cards), who: 'you' })], ...(cond ? { cond } : {}) };
+  }),
   ...castStatics,   // "as though they had flash", "look at the top card of your library any time" (grammar/casts.ts)
 );
 
@@ -225,7 +248,7 @@ const everyTypeEverywhere: P<StaticRead> = map(
 /** Who has goaded what is itself asked of the static abilities (rules.ts), so none of them can ask it back. */
 const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.stringify(r).includes('"goaded":true') ? null : r));
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(cantBlockThem, affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

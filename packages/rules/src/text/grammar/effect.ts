@@ -619,6 +619,26 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
 /** Words between clauses: ", then", "and", ",". Filler words cost nothing (docs section 3.1). */
 const joiner = alt(seq(punct(','), opt(word('then', 'and'))), word('then', 'and', 'also'));
 
+/** "They gain haste", "the token created this way gains haste until end of turn", 'It has "..."'. */
+const theTokens = alt(alt(word('it', 'they'), lit('that token'), lit('those tokens')), alt(lit('the (token|tokens) created this way'), lit('the (token|tokens)')));
+const aboutTokens: P<{ has: true; abilities: AbilityIR[] } | { has: false; abilities: AbilityIR[]; dur: Duration }> = alt<P<{ has: true; abilities: AbilityIR[] } | { has: false; abilities: AbilityIR[]; dur: Duration }>[]>(
+  map(seq(theTokens, word('has', 'have'), quotedAbilities), ([, , abilities]) => ({ has: true as const, abilities })),
+  map(seq(theTokens, word('gain', 'gains'), granted, opt(duration)), ([, , abilities, dur]) => ({ has: false as const, abilities, dur: dur ?? 'permanent' })),
+);
+/** null when the instruction before created no token, or the words fit another reading better. */
+function sayOfTokens(steps: readonly StepIR[], said: NonNullable<ReturnType<typeof aboutTokens>>['v']): StepIR[] | null {
+  const last = steps[steps.length - 1];
+  if (!last) return null;
+  if (last.op === 'may' && !last.ifYouDo && !last.whenYouDo && !last.ifYouDont) {
+    const inner = sayOfTokens(last.body.steps, said);
+    return inner && [...steps.slice(0, -1), { ...last, body: { steps: inner } }];
+  }
+  if (last.op !== 'token') return null;   // (populating is creating a token too: keywordsMore.ts)
+  if (!said.has) return [...steps, { op: 'grant', what: { t: 'it' }, abilities: said.abilities, dur: said.dur }];
+  // What the token "has" is part of what it is: a copy of it has it too (CR 111.3, 707.2).
+  return !last.spec.copyOf && last.spec.predefined === undefined ? [...steps.slice(0, -1), { ...last, spec: { ...last.spec, abilities: [...last.spec.abilities, ...said.abilities] } }] : null;
+}
+
 /** What effectBody tells its caller besides the steps. */
 export interface EffectRead {
   steps: StepIR[];
@@ -930,6 +950,11 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
       out.steps = [{ op: 'may', who: 'you', body: { steps: [cast] }, once: true }];
       return;
     }
+    // "Create two tokens .... They gain haste.", "... It has "Sacrifice this token: Add {C}."": said of what the
+    // instruction just before created (CR 111.3, 611.2a), and part of the choice when that was a "may".
+    const ofToken = aboutTokens(t, s, c);
+    const told = ofToken && ofToken.i === e ? sayOfTokens(out.steps, ofToken.v) : null;
+    if (told) { out.steps = told; return; }
     const onlyIf = activateOnlyIf(t, s, c);
     if (onlyIf && onlyIf.i === e && out.cond === undefined) { out.cond = onlyIf.v; return; }
     // The other restrictions, and several joined by "and only" (grammar/activateOnly.ts).

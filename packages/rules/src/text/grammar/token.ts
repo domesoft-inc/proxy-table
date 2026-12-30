@@ -52,6 +52,13 @@ const tokenName: P<string> = map(seq(word('named'), many(nameWord, undefined, 1)
 
 /** "with flying and haste", "with \"...\"", "with flying and \"...\"". */
 const withAbilities: P<AbilityIR[]> = (t, i, c) => {
+  // 'with toxic 1 and "..."': a keyword with its number (CR 702.164).
+  const counted = seq(word('with'), keywordRead, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
+  if (counted && counted.v[1].kw === 'toxic') {
+    const { kw, ...extra } = counted.v[1];
+    const nested = counted.v[2] ? c.compileQuoted(counted.v[2][1]) : [];
+    return counted.v[2] && nested.length === 0 ? null : { v: [keywordAbility(kw, extra), ...nested], i: counted.i };
+  }
   const kws = seq(word('with'), keywordList, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
   if (kws) {
     const [, ks, q] = kws.v;

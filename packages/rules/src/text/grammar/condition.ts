@@ -16,6 +16,7 @@ import { spentCondition } from './spent.js';
 import { castRecordCondition } from './castRecord.js';
 import { kickedCondition } from './keywordsMore.js';
 import { escapedCondition } from './casts.js';
+import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js';
 import { turnFactCondition } from './turnFacts.js';
 import { designationCondition } from './designations.js';
 
@@ -224,6 +225,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => heldOrReturned),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition),
+  lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),
   aboutOthers,
   lifeVersus,
   aboutAttached,

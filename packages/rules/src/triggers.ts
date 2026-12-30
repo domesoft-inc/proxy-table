@@ -37,7 +37,7 @@ import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { happened, opponentsOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
+import { happened, mostOfAName, opponentsOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
 import { commanderCasts, devotion } from './statics.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
@@ -199,7 +199,9 @@ function whoseOk(whose: TriggerIR['whose'], player: Seat, ctx: Ctx): boolean {
 /** A number, or null when it cannot be worked out at trigger time. */
 export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): number | null {
   if (typeof q === 'number') return q;
+  if ('count' in q && q.sameName) return mostOfAName(characteristics.allChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
+  if ('turned' in q) return turnedCount(state, lib, q, ctx);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
@@ -244,6 +246,12 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness);
   }
   return null;
+}
+
+/** How many objects of a kind died or entered this turn, as they were then (turnFacts.ts). */
+export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx): number {
+  const log = readTurnLog(state);
+  return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib)).length;
 }
 
 /** How many objects match, in the zone the filter names or on the battlefield. */

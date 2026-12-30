@@ -25,6 +25,8 @@ export interface FilterEnv {
   all?: readonly Derived[];
   /** What a reference names right now, or as it last was (CR 608.2h); null when nothing. Absent: only "~" is known, by its id. */
   look?: (ref: Ref) => Derived | null;
+  /** Every object a reference names, when it can be several ("all other creatures" after two were created). */
+  named?: (ref: Ref) => readonly ObjId[];
   /** The X of the spell or ability whose effect asks ("with mana value X"); absent where there is none to know. */
   x?: number;
   /** An amount as the spell or ability that asks can work it out (manaValueVs); absent where none is asking. */
@@ -137,6 +139,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     // Nobody to ask who is meant: no match. Asked, and nothing is named any more: nothing to leave out.
     if (other === undefined) return false;
     if (other !== null && other.id === d.id) return false;
+    if (f.notRef.t === 'it' && env?.named?.(f.notRef).includes(d.id)) return false;
   }
   if (f.anyOf && !f.anyOf.some(again)) return false;
   // "of the chosen type": what was chosen for the source as it entered, or what it last had (chosen.ts, CR 614.12, 608.2h).

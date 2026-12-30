@@ -628,6 +628,8 @@ export type StepIR =
        * cannot be activated. Remembered in the turn's log (TurnLog.counts).
        */
       unchosenThisTurn?: true;
+      /** "Choose one that hasn't been chosen —": the same, never again for as long as the permanent stays (kept on it, GameObject.modesChosen). */
+      unchosenEver?: true;
       /** "Choose one at random —": min of the modes are picked by the game's generator when the modes would be chosen (CR 700.2), among those that can be chosen. */
       random?: true }
   /**
@@ -927,7 +929,7 @@ export type Quantity =
   /** "For each mana from an artifact source spent to cast it": asked of the spell as its permanent enters. */
   | { artifactManaSpent: true }
   /** of: only those the player of that reference controls ("creatures target player controls"). */
-  | { count: ObjectFilter; of?: Ref; /** "The number of differently named tokens": each name once. */ distinct?: true }                             // "for each ..."
+  | { count: ObjectFilter; of?: Ref; /** "The number of differently named tokens": each name once. */ distinct?: true; /** "Three or more lands with the same name": how many the name most of them share has (CR 201.2). */ sameName?: true }                             // "for each ..."
   | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }
   /** "the total power of attacking creatures", "the greatest power among creatures you control" (CR 208.3). */
   | { total: 'power' | 'toughness' | 'manaValue'; of: ObjectFilter; greatest?: true }
@@ -949,6 +951,12 @@ export type Quantity =
   /** How much of it happened this turn: "the number of creatures that died this turn", "the life you gained this turn". */
   /** "the number of opponents who control more creatures than you": the players of a group a condition about "that player" holds for (see 'forPlayer'). */
   | { playersWho: ConditionIR; among: 'opponents' | 'all' }
+  /**
+   * "the number of nontoken creatures that died this turn", "... you had enter the battlefield under
+   * your control this turn": the objects of a kind that did so this turn, as they were then
+   * (turnFacts.ts keeps them); who: whose they were then.
+   */
+  | { turned: 'died' | 'entered'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' }
   | { happened: Happening; who: 'you' | 'anyone' }                              // "2 damage for each ...": a product
   /**
    * What an earlier instruction of this effect did: "for each creature sacrificed this way", "the
@@ -1275,7 +1283,9 @@ export type RuleModIR =
        * Only blockers whose power compares so with the power of the creature they would block:
        * '>' is "by creatures with greater power", '<=' is "except by creatures with greater power".
        */
-      byPower?: Comparison }
+      byPower?: Comparison;
+      /** With byPower: compared with the power of the source of the rule, not of the creature they would block ("power less than ~'s power"). */
+      ofSource?: true }
   /** "All creatures able to block ~ do so" (CR 509.1c): a blocking requirement on every creature that could block it. */
   | { k: 'lure'; affected: { filter: ObjectFilter } | Ref }
   /** "can block an additional creature each combat" (n more), "can block any number of creatures" (n null), CR 509.1a. */

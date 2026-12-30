@@ -10,6 +10,21 @@ import type { AbilityBody } from './templates/table.js';
 const DONE: Partial<Record<StepIR['op'], ResultOf>> = { exile: 'exiled', destroy: 'destroyed', sacrifice: 'sacrificed', returnToHand: 'returned' };
 const MANY = '{"bound":"amount"}';
 
+/**
+ * "Create X Soldier creature tokens. If X is 5 or more, destroy all other creatures": said by an instant
+ * or sorcery, which is no creature itself, "other" is other than the tokens just created (CR 608.2c).
+ */
+export function settleOtherThanTokens(body: AbilityBody): AbilityBody {
+  if (body.kind !== 'spell') return body;
+  const others = (s: StepIR): StepIR => ((s.op === 'destroy' || s.op === 'exile') && s.what.t === 'each' && s.what.filter.other === true && s.what.filter.notRef === undefined
+    ? { ...s, what: { ...s.what, filter: Object.fromEntries([...Object.entries(s.what.filter).filter(([k]) => k !== 'other'), ['notRef', { t: 'it' }]]) } } as StepIR : s);
+  const steps = body.effect.steps.map((s, i, all): StepIR => {
+    if (all[i - 1]?.op !== 'token') return s;
+    return s.op === 'if' && !s.otherwise ? { ...s, then: { steps: s.then.steps.map((x, k) => (k === 0 ? others(x) : x)) } } : others(s);
+  });
+  return { ...body, effect: { steps } };
+}
+
 export function settleThatMany(body: AbilityBody): AbilityBody {
   if (!('effect' in body) || !JSON.stringify(body.effect).includes(MANY)) return body;
   if (body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].some(carriesAmount)) return body;

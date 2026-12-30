@@ -10,6 +10,7 @@
 import type { GameEvent } from './events.js';
 import type { AbilityIR, ObjectFilter, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
 import type { Derived, GameState, ObjId, Seat, StackData, Target } from './state.js';
+import { clone } from './clone.js';
 import { findObject, readTurnLog, turnLog } from './state.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -26,6 +27,9 @@ function controllerOfSource(state: GameState, id: ObjId, find: (id: ObjId) => De
   }
   return null;
 }
+
+/** An object as it is now, kept for the rest of the turn: what it can do is not asked of it any more. */
+const plain = (d: Derived): Derived => ({ ...clone(d), abilities: [] });
 
 /** Counts an event into the parts of the turn's log this file keeps. find: an object as it is or last was. */
 export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => Derived | null): void {
@@ -67,7 +71,10 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const list = (turnLog(state).leftGraveyard ??= zeros());
         list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
+      if (b.from === 'battlefield' && b.to === 'graveyard') (turnLog(state).asDied ??= []).push(plain(b.lki));
       if (b.to === 'battlefield' && b.new !== null) {
+        const d = find(b.new);
+        if (d) (turnLog(state).asEntered ??= []).push(plain(d));
         const entered = (turnLog(state).entered ??= []);
         if (!entered.includes(b.new)) entered.push(b.new);
       }
@@ -87,6 +94,8 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     }
     case 'created': {
       if (b.zone !== 'battlefield') return;
+      const made0 = find(b.obj);
+      if (made0) (turnLog(state).asEntered ??= []).push(plain(made0));
       const entered = (turnLog(state).entered ??= []);
       if (!entered.includes(b.obj)) entered.push(b.obj);
       if (inRange(b.controller) && !b.copied) {
@@ -239,6 +248,7 @@ export function resolvedTimes(state: GameState, st: StackData): number | null {
 }
 
 type Modal = Extract<StepIR, { op: 'modal' }>;
+const EVER = (index: number, mode: number): string => index + '/' + mode;
 const unchosenModal = (ability: AbilityIR | null | undefined): Modal | null => {
   if (!ability || (ability.kind !== 'activated' && ability.kind !== 'triggered')) return null;
   const m = ability.effect.steps.find((s): s is Modal => s.op === 'modal');
@@ -249,6 +259,7 @@ const unchosenModal = (ability: AbilityIR | null | undefined): Modal | null => {
 export function chosenModes(state: GameState, source: ObjId | null, index: number | null, ability: AbilityIR | null | undefined): number[] {
   const modal = unchosenModal(ability);
   if (!modal || source === null || index === null) return [];
+  if (modal.unchosenEver) return modal.modes.map((_, i) => i).filter((i) => findObject(state, source)?.modesChosen?.includes(EVER(index, i)) ?? false);
   return modal.modes.map((_, i) => i).filter((i) => countOf(state, source, 'm' + index + '/' + i) > 0);
 }
 
@@ -260,7 +271,13 @@ export function noModeLeft(state: GameState, source: ObjId, index: number, abili
 
 /** Remembers the modes chosen as the ability became activated (CR 602.2b). */
 export function noteModes(state: GameState, st: StackData): void {
-  if (!unchosenModal(st.ability) || st.source === null || st.abilityIndex === null) return;
+  const modal = unchosenModal(st.ability);
+  if (!modal || st.source === null || st.abilityIndex === null) return;
+  if (modal.unchosenEver) {
+    const on = findObject(state, st.source);
+    if (on) for (const m of st.modes) (on.modesChosen ??= []).push(EVER(st.abilityIndex, m));
+    return;
+  }
   for (const m of st.modes) bump(state, st.source, 'm' + st.abilityIndex + '/' + m);
 }
 
