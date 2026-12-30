@@ -198,6 +198,8 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-marbles-room .cs-board { max-width: 860px; }
 .cs-marbles { display: block; width: min(100%, 800px, 84vh); height: auto; aspect-ratio: 4 / 3; border: 3px solid #e8b64a; border-radius: 14px; background: #10202c; box-shadow: 0 0 40px rgba(232, 182, 74, 0.3), 0 14px 40px rgba(0, 0, 0, 0.6); }
 .cs-field { display: flex; align-items: center; gap: 6px; }
+.cs-which { margin: 2px 0; font-size: 12px; opacity: 0.8; text-align: center; }
+.cs-field input::-webkit-inner-spin-button { opacity: 1; height: 28px; cursor: pointer; }
 .cs-field input { width: 108px; padding: 7px 9px; border-radius: 8px; border: 2px solid #e8b64a; background: #fff8e8; color: #2a1c00; font: 700 15px system-ui, sans-serif; }
 .cs-length { padding: 0 10px; }
 .cs-prize { color: #ffd75e; }

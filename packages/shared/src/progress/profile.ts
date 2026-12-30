@@ -7,7 +7,7 @@ import { dropBall, type Drop } from './plinko.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
 import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
-import { MOST_MARBLES, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
+import { MOST_MARBLES, marbleBet, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
 import { WHEEL_BETS, WHEEL_PRIZES, guessHiLo, hiloOf, startHiLo, turnWheel, type Guess, type HiLo } from './games.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
@@ -454,8 +454,9 @@ function wagerEnd(p: Profile, back: (wager: Wager) => number | null): ActionResu
 /** A race begins: the stake is taken here, so leaving part way loses it. */
 function marbleStart(p: Profile, { bet, marbles, length }: Extract<ProfileAction, { k: 'marbleStart' }>): ActionResult {
   if (!marbleLength(length) || !Number.isInteger(marbles) || marbles < 2 || marbles > MOST_MARBLES) return no('That is not a race.');
-  const refused = stake(p, bet);
-  if (refused) return refused;
+  if (!marbleBet(bet, marbles)) return no('That is not a bet.');
+  if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
+  p.rolls -= bet;
   p.marbleRace = { bet, marbles, length, over: false };
   tally(p, 'marbles', 1, bet, 0);
   return { ok: true };

@@ -1,5 +1,5 @@
 // The Marble Race tables: up to four seats each, held in memory only. Works like the billiards hall.
-import { BETS, MARBLE_SEATS, MOST_MARBLES, isPlayerId, marbleLength, type MarbleClientMsg, type MarbleLength, type MarbleServerMsg } from '@proxytable/shared';
+import { BETS, MARBLE_SEATS, MOST_MARBLES, isPlayerId, marbleBet, marbleLength, type MarbleClientMsg, type MarbleLength, type MarbleServerMsg } from '@proxytable/shared';
 import { POOL_TABLE_TTL_MS, type PoolTimers } from './pool.js';
 
 export interface MarbleSocket {
@@ -100,7 +100,7 @@ export class MarbleHall<T> {
     } else if (m.a === 'pick') {
       const marble = m.marble as number;
       const bet = m.bet as number;
-      if (!Number.isInteger(marble) || marble < 1 || marble > table.marbles || !(BETS as readonly number[]).includes(bet)) return refuse('That pick cannot be made.');
+      if (!Number.isInteger(marble) || marble < 1 || marble > table.marbles || !marbleBet(bet, table.marbles)) return refuse('That pick cannot be made.');
       if (table.seats.some((s) => s && s !== me && s.marble === marble)) return refuse('Someone else has that marble.');
       me.marble = marble;
       me.bet = bet;

@@ -21,12 +21,14 @@ describe('marble race money', () => {
     expect(applyAction(p, { k: 'marbleEnd', race: 1, won: true }, 0, random).ok).toBe(false);
     expect(p.casinoStats?.marbles).toEqual({ plays: 1, spent: 25, gained: 225 });
   });
-  it('refuses a race of one, a bet not offered and a bet not affordable', () => {
+  it('refuses a race of one, a bet that is not a whole number of rolls and one not affordable', () => {
     const p = freshProfile();
     p.rolls = 20;
-    for (const [bet, marbles] of [[10, 1], [10, 2.5], [7, 5], [25, 5]] as const) {
+    for (const [bet, marbles] of [[10, 1], [10, 2.5], [0, 5], [2.5, 5], [25, 5]] as const) {
       expect(applyAction(p, { k: 'marbleStart', bet, marbles, length: 'short' }, 0, random).ok).toBe(false);
     }
     expect(p.rolls).toBe(20);
+    expect(applyAction(p, { k: 'marbleStart', bet: 17, marbles: 5, length: 'short' }, 0, random).ok).toBe(true);
+    expect(p.rolls).toBe(3);
   });
 });

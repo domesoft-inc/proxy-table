@@ -1,17 +1,16 @@
 // Marble Race: pick how many marbles and how long, back one of them, and watch. The stake is taken
 // at the start; the physics decides the winner; the profile pays when it is over. With friends, the
 // server deals one seed and every screen runs the same race.
-import { MARBLE_LENGTHS, MARBLE_SEATS, MOST_MARBLES, marblePays, seededRandom, versionProtocol, type MarbleLength, type MarbleServerMsg } from '@proxytable/shared';
+import { MARBLE_LENGTHS, MARBLE_SEATS, MOST_MARBLES, marbleBet, marblePays, seededRandom, versionProtocol, type MarbleLength, type MarbleServerMsg } from '@proxytable/shared';
 import { findServer } from '../net/serverAddress.js';
 import { act, myPlayerId, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
 import { HIGH, WIDE, createPainter, type Backer } from './marbleDraw.js';
-import { STEP, makeRace, step, type Race } from './marbleSim.js';
-import { betRow, n, openRoom, type Room } from './room.js';
+import { MOST_SHOWN, STEP, makeRace, step, type Race } from './marbleSim.js';
+import { n, openRoom, type Room } from './room.js';
 import { jingle, thunk, tick } from './sound.js';
 
-const QUICK = [2, 10, 100, 1000, 1_000_000];
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
 const COUNTDOWN_MS = 3000;
@@ -21,7 +20,6 @@ const SEAT_COLOURS = ['#ffd75e', '#ffffff', '#ff5fa8', '#5ff2ff'];
 /** For a profile with no id (the testing screen): good for as long as the page is open. */
 let passing = '';
 const playerId = (): string => myPlayerId() ?? (passing ||= `guest-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`);
-const short = (x: number): string => (x >= 1_000_000 ? `${x / 1_000_000}M` : x >= 1000 ? `${x / 1000}K` : String(x));
 
 export function openMarbles(root: HTMLElement, onClose: () => void): void {
   let length: MarbleLength = 'short';
@@ -36,31 +34,38 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     input.value = value;
     input.addEventListener('input', () => room.draw());
     // Sent to the table once typed, not at every keystroke.
-    input.addEventListener('change', () => (input === many ? changed() : pick()));
+    input.addEventListener('change', () => {
+      if (input === many) {
+        many.value = String(marbles());
+        changed();
+      } else pick();
+    });
     box.append(make('span', 'cs-label', label), input);
     return [box, input];
   };
   const [manyBox, many] = field('MARBLES', '10');
-  const [mineBox, mine] = field('YOUR MARBLE', '1');
+  const [mineBox, mine] = field('BET ON MARBLE #', '1');
+  const [betBox, stakeBox] = field('BET', '25');
   many.min = '2';
+  many.step = mine.step = stakeBox.step = '1';
   const whole = (input: HTMLInputElement): number => Math.floor(Number(input.value) || 0);
   const marbles = (): number => Math.max(2, Math.min(MOST_MARBLES, whole(many)));
   const picked = (): number => Math.max(1, Math.min(marbles(), whole(mine)));
 
-  const quick = QUICK.map((count) => button('st-btn cs-bet', short(count), () => {
-    many.value = String(count);
-    changed();
-  }));
   const lengths = MARBLE_LENGTHS.map((l) => button('st-btn cs-bet cs-length', `${l.name} ${l.seconds}s`, () => {
     length = l.id;
     changed();
   }));
-  const bets = betRow(() => {
+  const stakeNow = (): number => Math.max(0, whole(stakeBox));
+  const allIn = button('st-btn cs-bet cs-length', 'All in', () => {
+    stakeBox.value = String(profile().rolls);
     room.draw();
     pick();
   });
   const go = button('cs-spin cs-race', 'Race', () => void (online ? sendReady() : start()));
-  bets.element.append(go);
+  const betting = make('div', 'cs-controls');
+  betting.append(betBox, allIn, go);
+  const which = make('p', 'cs-which');
 
   // ---- with friends ----
   let socket: WebSocket | null = null;
@@ -76,7 +81,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
   const lobby = make('div', 'cs-marble-lobby');
 
   const top = make('div', 'cs-controls');
-  top.append(manyBox, ...quick);
+  top.append(manyBox);
   const second = make('div', 'cs-controls');
   second.append(mineBox, ...lengths);
   const prize = make('b', 'cs-prize');
@@ -96,20 +101,22 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     footnote: 'A win pays your bet × the marbles × the figure above: two marbles, short, is 1.8× your bet. Leaving during a race loses the bet.',
     draw() {
       const count = marbles();
-      bets.draw();
-      quick.forEach((b, i) => b.setAttribute('aria-pressed', String(QUICK[i] === count)));
+      const bet = stakeNow();
+      which.textContent = count > MOST_SHOWN
+        ? 'With this many, you are given a pack of marbles at random: the number above does not matter.'
+        : `Every marble wears a number, 1 to ${n(count)}. Type the one you think will finish first.`;
       lengths.forEach((b, i) => b.setAttribute('aria-pressed', String(MARBLE_LENGTHS[i]!.id === length)));
       alone.setAttribute('aria-pressed', String(!online));
       friends.setAttribute('aria-pressed', String(online));
-      for (const control of [many, mine, ...quick, ...lengths, alone, friends]) control.disabled = racing;
+      for (const control of [many, mine, stakeBox, allIn, ...lengths, alone, friends]) control.disabled = racing;
       const me = seats?.players[seats.seat];
       go.textContent = !online ? 'Race' : me?.ready ? 'Not ready' : 'Ready';
-      go.disabled = racing || profile().rolls < bets.bet || (online && !me);
+      go.disabled = racing || !marbleBet(bet, count) || profile().rolls < bet || (online && !me);
       lobby.hidden = !online;
-      prize.textContent = `1 in ${n(count)} · a win pays ${n(marblePays(bets.bet, count, length))} Pizza Rolls`;
+      prize.textContent = `1 in ${n(count)} · a win pays ${n(marblePays(bet, count, length))} Pizza Rolls`;
     },
   });
-  room.play.append(modes, lobby, top, second, prize, canvas, standing, bets.element);
+  room.play.append(modes, lobby, top, second, which, prize, canvas, standing, betting);
   room.said.textContent = 'Back a marble and start the race.';
   room.draw();
 
@@ -189,7 +196,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
   async function start(): Promise<void> {
     if (racing) return;
     racing = true;
-    const bet = bets.bet;
+    const bet = stakeNow();
     const count = marbles();
     const yourNumber = picked();
     many.value = String(count);
@@ -233,7 +240,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
 
   /** One's own marble or bet was changed. */
   function pick(): void {
-    if (online && seats) say({ a: 'pick', marble: picked(), bet: bets.bet });
+    if (online && seats) say({ a: 'pick', marble: picked(), bet: stakeNow() });
   }
 
   function sendReady(): void {
@@ -266,6 +273,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       length = msg.length;
       many.value = String(msg.marbles);
       mine.value = String(msg.players[msg.seat]?.marble ?? 1);
+      stakeBox.value = String(msg.players[msg.seat]?.bet ?? 25);
     }
     const rows = msg.players.flatMap((who, i) => {
       if (!who) return [];

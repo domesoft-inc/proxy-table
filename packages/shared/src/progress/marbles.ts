@@ -13,6 +13,9 @@ export const marbleLength = (id: unknown) => MARBLE_LENGTHS.find((l) => l.id ===
 /** As many as keep every prize a whole number that can be counted exactly. */
 export const MOST_MARBLES = 1_000_000_000;
 
+/** Any whole stake, so long as its prize can still be counted exactly. */
+export const marbleBet = (bet: number, marbles: number): boolean => Number.isInteger(bet) && bet >= 1 && Number.isSafeInteger(bet * marbles);
+
 /** The race being run, or the last one. */
 export interface MarbleRace {
   bet: number;

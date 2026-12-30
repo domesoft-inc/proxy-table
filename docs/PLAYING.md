@@ -478,7 +478,8 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - **Minesweeper:** free to play. Clear every square that has no mine. The fields are 9×9 (pays 15),
   16×16 (30), 30×30 (50), 50×50 (70) and 100×100 (100). Right-click, or press **Flag**, to mark a mine.
   On the biggest fields you will sometimes have to guess.
-- **Marble Race:** choose how many marbles race (from 2 to as many as you like), which one is yours,
+- **Marble Race:** type how many marbles race (from 2 to as many as you like), the number of the
+  marble you think will win, how much to bet (any amount you have, or **All in**)
   and how long the course is (about 15, 30 or 60 seconds). Only one marble wins, so the more there are
   the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new: windmills, bumpers,
   hammers, conveyors, springboards, portals, fans, whirlpools, sliding floors and more. Leaving during a race loses

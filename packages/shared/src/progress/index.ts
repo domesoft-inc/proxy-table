@@ -6,7 +6,7 @@ export { BETS, CASINO_GAMES, SYMBOLS, payout, type CasinoGame, type CasinoStats,
 export { handValue, type Hand, type Outcome } from './blackjack.js';
 export { PEGS, PLINKO, PLINKO_FRAME_S, PLINKO_PAYS, PLINKO_SLOTS, type BallAt, type Drop } from './plinko.js';
 export { MARKETS, WAGERS_OPEN, WAGER_KINDS, WAGER_STATS, chance, describeWager, lifeRanges, rangesFor, seenFor, timesFor, won as wagerWon, type GameFacts, type Market, type OddsAsk, type Range, type Wager, type WagerKind, type WagerStat } from './wagers.js';
-export { MARBLE_LENGTHS, MOST_MARBLES, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
+export { MARBLE_LENGTHS, MOST_MARBLES, marbleLength, marbleBet, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 export { MINE_SIZES, around, layField, sweep, type MineField, type MineSize } from './mines.js';
 export { CARDS_KEPT, ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCORE_PER_CARD, SCRATCH_THEMES, SCRATCH_TIERS, THEMED_CHANCE, dropCard, type Prize, type ScratchCard, type ScratchTheme } from './scratch.js';
 export { WHEEL_BETS, WHEEL_PRIZES, hiloPays, winningRanks, type Guess, type HiLo } from './games.js';
