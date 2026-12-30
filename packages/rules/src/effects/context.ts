@@ -515,6 +515,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seat = players(run, q.of)[0];
     return seat === undefined ? null : zoneList(run.state, q.cards, seat).length;
   }
+  if ('wore' in q) return (derivedOf(run, { t: 'it' })?.wore ?? []).filter((x) => (q.by === undefined || x.controller === run.you) && x.subtypes.some((s) => s.toLowerCase() === q.wore.toLowerCase())).length;
   if ('stat' in q) {
     const d = derivedOf(run, q.of);
     if (!d) return null;

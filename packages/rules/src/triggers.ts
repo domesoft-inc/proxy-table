@@ -45,7 +45,7 @@ import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
 } from './state.js';
 import { ownedTogether } from './meld.js';
-import { newId } from './rng.js';
+import { newId, nextInt } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { wasGifted, wasKicked } from './kicker.js';
@@ -1519,7 +1519,10 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   }
   const reqs = announcedReqs(state, lib, obj);
   if (reqs.length === 0) return;
-  const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req)));
+  const legal = reqs.map((req) => {
+    const all = req.max === 0 ? [] : targetCandidates(state, lib, obj, req);
+    return req.byChance && all.length > 1 ? [all[nextInt(state, all.length)] as Target] : all;
+  });
   const first = firstTargets(reqs, legal);
   if (first === null) {
     // CR 603.3d (and CR 115.3 for "another target"): no legal choice for a target it requires: the ability is removed from the stack.

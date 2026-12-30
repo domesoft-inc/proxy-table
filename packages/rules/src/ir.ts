@@ -1228,6 +1228,8 @@ export type Quantity =
   /** of: only those the player of that reference controls ("creatures target player controls"). */
   | { count: ObjectFilter; of?: Ref; /** "The number of counters among creatures target player controls": the counters on them, not the things (CR 122.1). */ counters?: true; /** "The number of differently named tokens": each name once. */ distinct?: true; /** "Three or more lands with the same name": how many the name most of them share has (CR 201.2). */ sameName?: true }                             // "for each ..."
   | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }
+  /** "For each Aura you controlled that was attached to it": what was attached to the permanent that left, as it left (CR 603.10a, 608.2h). */
+  | { wore: string; by?: 'you' }
   /** "the total power of attacking creatures", "the greatest power among creatures you control" (CR 208.3). */
   | { total: 'power' | 'toughness' | 'manaValue'
       /** Every counter on them: "the number of counters among artifacts you control" (CR 122.1). */
@@ -2097,6 +2099,8 @@ export interface TargetReq {
   atMost?: { stat: TotalStat; n: number; values?: Record<string, number> };
   /** "with equal toughness": the same for every one of them; values as for atMost. */
   equal?: { stat: TotalStat; values?: Record<string, number> };
+  /** "Target card from your graveyard chosen at random": the seeded generator chooses among the legal ones as a triggered ability is put on the stack (CR 603.3d). */
+  byChance?: true;
   /** With onePer or apartPlayers, filled in as the targets are asked for: what each such player controls (division.ts). */
   groups?: string[][];
   /** The phrase as written, for the prompt. */

@@ -327,6 +327,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
   map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
   adjectiveWord,
+  // "Whenever an enchanted creature dies": any of them. Without the article it is the one the source is on (Ref enchanted).
+  (t, i, c) => (i > 0 && word('an')(t, i - 1, c) ? map(word('enchanted', 'equipped'), (w): Adj => ({ more: { attached: w as 'enchanted' | 'equipped' } }))(t, i, c) : null),
 );
 
 /** The comma of "non-Saga, nonland permanent": only between two exclusions. */

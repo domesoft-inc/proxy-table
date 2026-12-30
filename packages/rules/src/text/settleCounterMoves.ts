@@ -20,6 +20,14 @@ export function counterMovesFit(body: object): boolean {
     if (ownOnly && 'cost' in body && soldItself(body.cost as CostIR)) return amongFits(body, words);
     if (!when || ![when, ...(when.or ?? [])].every((w) => GONE.includes(w.ev) && !w.oneOrMore)) return false;
   }
+  if (words.includes('"wore":')) {
+    const when = 'when' in body ? body.when as TriggerIR : null;
+    if (!when || ![when, ...(when.or ?? [])].every((w) => GONE.includes(w.ev) && !w.oneOrMore)) return false;
+    // "It" is what left only in the first instruction: after another one it may be something else.
+    if (!('effect' in body) || (body.effect as EffectIR).steps.some((s, i) => i > 0 && JSON.stringify(s).includes('"wore":'))) return false;
+  }
+  // Targets chosen at random are chosen as a triggered ability is put on the stack (triggers.ts chooseTargets); nothing else may read it.
+  if (words.includes('"byChance":true') && !('when' in body)) return false;
   if (words.includes('"samePut"')) {
     const when = 'when' in body ? body.when as TriggerIR : null;
     if (!when || when.ev !== 'countersPut' || !when.oneOrMore || when.or) return false;

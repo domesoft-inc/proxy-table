@@ -108,6 +108,7 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
     // "target spell or creature", "target spell or nonland permanent": two zones, one target (CR 115.2).
     map(seq(fixed, word('target'), lit('spell or'), filterPhrase), ([n, , , b]) =>
       ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined && n.max === 1 ? req('object', n.min, n.max, { filter: { zone: 'stack' }, or: b.f }) : null)),
+    map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
     kindsOfTarget,
     map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
       ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) })),

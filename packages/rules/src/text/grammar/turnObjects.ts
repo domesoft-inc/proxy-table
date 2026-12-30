@@ -13,9 +13,11 @@ type Read = ReturnType<typeof filterPhrase> extends { v: infer V } | null ? V : 
 
 /** What is still known of an object that has left: what it was, never what it was doing or where it is. */
 const KEPT: readonly string[] = ['types', 'allTypes', 'supertypes', 'subtypes', 'colors', 'token', 'not', 'other', 'power', 'toughness', 'manaValue', 'keyword', 'zone', 'nameIsSelf'];
+/** "Modified", "enchanted": a permanent that died is known by the counters and the attachments it left with (CR 700.9, 603.10a). */
+const MODIFIED = /^\[\{"counters":\{"kind":"\*"\}\},\{"attached":"equipped"\},\{"attached":"enchanted","attachedBy":"itsController"\}\]$/;
 const kept = (f: Read, turned: Turned['turned'], who: Turned['who']): Turned | null => {
   const { zone, controller, ...rest } = f.f;
-  if ((zone !== undefined && zone !== 'battlefield') || Object.keys(rest).some((k) => !KEPT.includes(k))) return null;
+  if ((zone !== undefined && zone !== 'battlefield') || Object.keys(rest).some((k) => !KEPT.includes(k) && !(turned === 'died' && (k === 'attached' || (k === 'anyOf' && MODIFIED.test(JSON.stringify(rest.anyOf))))))) return null;
   // "Died" is said of creatures and planeswalkers (CR 700.4): a kind that may be something else is asked for by its type or subtype.
   const whose = controller === undefined ? who : controller === 'you' && who === 'anyone' ? 'you' as const : null;
   return whose === null ? null : { turned, filter: sortFilter(rest as ObjectFilter), who: whose };

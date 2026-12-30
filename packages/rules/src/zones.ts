@@ -292,6 +292,10 @@ function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   // The engine keeps no copiable values of an object that is gone; that they were another's is kept (CR 707.2).
   const obj = findObject(state, id);
   if (obj && isCopying(state, obj)) lki.copied = true;
+  if (obj?.zone === 'battlefield') {
+    const on = objectsIn(state, 'battlefield').filter((o) => o.attachedTo !== null && 'obj' in o.attachedTo && o.attachedTo.obj === id);
+    if (on.length > 0) lki.wore = on.map((o) => { const d = chars(state, lib, o.id); return { id: o.id, controller: d.controller, subtypes: [...d.subtypes] }; });
+  }
   return lki;
 }
 

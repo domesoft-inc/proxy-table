@@ -155,7 +155,12 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (!(by !== null && (readTurnLog(state)?.combatDamagedPlayers?.[by]?.includes(d.controller) ?? false))) return false;
   }
   if (f.colorCount && !compare(d.colors.length, f.colorCount[0], f.colorCount[1])) return false;
-  if (f.attached && !hasAttached(state, d.id, f.attached, env, f.attachedBy === 'itsController' ? d.controller : f.attachedBy ? you : undefined, f.attachedKind)) return false;
+  if (f.attached) {
+    const by = f.attachedBy === 'itsController' ? d.controller : f.attachedBy ? you : undefined;
+    // A permanent that has left: what was attached to it as it did (CR 603.10a).
+    const kind = (f.attachedKind ?? (f.attached === 'equipped' ? 'equipment' : 'aura')).toLowerCase();
+    if (d.wore ? !d.wore.some((x) => (by === undefined || x.controller === by) && x.subtypes.some((s) => s.toLowerCase() === kind)) : !hasAttached(state, d.id, f.attached, env, by, f.attachedKind)) return false;
+  }
   if (f.attachedBy === 'you' && you === undefined) return false;
   if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env)) return false;
   if (f.namedAsSelf) {

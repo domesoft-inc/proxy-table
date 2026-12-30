@@ -40,7 +40,7 @@ import { ifYouDid, joinTokenFollowers, tokenHaving } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
 import { moreClauses } from './others.js';
 import { controlClauses } from './control.js';
-import { castClauses, castPermission, castsAcross, gainsFlashback, ownGraveyardCard } from './casts.js';
+import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
 import { subjectClauses } from './subjects.js';
 import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
 import { preventNext, preventThen, shieldTrigger, whenPrevented } from './shields.js';
@@ -1524,6 +1524,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const noCast = at(t, s, seq(lit("if you don't"), opt(punct(','))), c);
     if (noCast !== null && lastCast?.op === 'castNow' && lastCast.optional && !lastCast.any && !lastCast.play && !lastCast.by) {
       out.steps.push({ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'cast' } }, then: body(noCast) });
+      return;
+    }
+    // "At the beginning of your next upkeep, you may cast that card ... If that spell would be put into your graveyard, exile it instead" (CR 614.1a).
+    const castNext = lastCast?.op === 'delayed' ? lastCast.body.steps[lastCast.body.steps.length - 1] : lastCast;
+    if (castNext?.op === 'castNow' && !castNext.exile && !castNext.copy && whole(ifYardExile) && lastCast) {
+      const kept: StepIR = { ...castNext, exile: true };
+      out.steps[out.steps.length - 1] = lastCast.op === 'delayed' ? { ...lastCast, body: { steps: [...lastCast.body.steps.slice(0, -1), kept] } } : kept;
       return;
     }
     // What follows a coin flip (CR 705).

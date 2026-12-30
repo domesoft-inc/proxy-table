@@ -213,6 +213,8 @@ export interface Derived {
    * information taken as an object moves has it (zones.ts).
    */
   copied?: true;
+  /** What was attached to a permanent as it left the battlefield (CR 603.10a, 608.2h), also what left with it; absent when nothing was. */
+  wore?: { id: ObjId; controller: Seat; subtypes: string[] }[];
   /**
    * Whether a permanent is every creature type (changeling, CR 702.73a), as the layers worked it
    * out, and kept only when that is not what its keywords say: true for one whose changeling was

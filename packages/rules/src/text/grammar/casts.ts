@@ -281,7 +281,8 @@ const othersLibrary: P<Ref> = alt<P<Ref>[]>(
 const spendAny = seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), word('it')));
 
 /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), after the leave to cast it. */
-const exiledAfter = seq(punct('.'), lit('if that (spell|card) would be put into'), alt(word('a', 'your'), lit("its owner's")), word('graveyard'), opt(lit('this turn')), opt(punct(',')), lit('exile it instead'));
+export const ifYardExile = seq(lit('if that (spell|card) would be put into'), alt(word('a', 'your'), lit("its owner's")), word('graveyard'), opt(lit('this turn')), opt(punct(',')), lit('exile it instead'));
+const exiledAfter = seq(punct('.'), ifYardExile);
 /** What may be cast while the effect resolves, of a kind: "a spell with mana value 4 or less from your hand", "an instant or sorcery spell from your graveyard". */
 const kindToCast: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, opt(alt(map(lit('from your hand'), () => 'hand' as const), map(lit('from your graveyard'), () => 'graveyard' as const))), opt(map(seq(lit('with mana value'), amount, lit('or less')), ([, n]) => n))), ([, f, from, most]) => {
   const zone = from ?? (f.f.zone === 'stack' ? undefined : f.f.zone);
