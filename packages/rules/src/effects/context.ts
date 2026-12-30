@@ -44,6 +44,8 @@ export type QStep = StepIR
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
   | { op: '_inTurn'; at: 'start' | 'did' | 'end' }
+  /** "Each player searches their library for ...": all of these players at the same time (effects/cards.ts searchTogether). */
+  | { op: '_searchTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'search' }> }
   /** Inside StepIR eachOne: what "it" is from here on. */
   | { op: '_it'; binding: Run['st']['bindings'][string] | null }
   /** The end of the turn, or of the combat phase, put off until the effect's other instructions are done (effects/turns.ts). */
