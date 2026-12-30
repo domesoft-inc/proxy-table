@@ -228,6 +228,22 @@ describe('an Incubator token enters with its counters (CR 701.53a, 122.6)', () =
   });
 });
 
+describe('a spell that may be cast for nothing, and its mana cost (CR 118.9, 601.2b)', () => {
+  const rite = readCard('Test Rite', 'Sorcery', '{3}{R}', 'If you control a commander, you may cast this spell without paying its mana cost.\nYou gain 5 life.');
+  const ways = (n: number, extra: CardSpec[] = []): string[] => {
+    const t = playTable({ pools: ['', ''], hands: [[rite], []], battlefield: [[commander('Test Lord', '{3}', 3, 3), ...extra, ...Array.from({ length: n }, () => basic('Mountain'))], []] });
+    t.cast(0, 'Test Rite', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [1] } : undefined));
+    expect(t.life(0)).toBe(45);
+    return t.asked.flatMap((p) => (p.body.k === 'modes' ? p.body.texts : []));
+  };
+  it('the mana cost is not offered to a player who cannot pay it', () => {
+    expect([ways(0), ways(3)]).toStrictEqual([[], []]);
+  });
+  it('and is to one who can: "may" is a choice', () => {
+    expect(ways(4)).toStrictEqual(['Pay its mana cost {3}{R}', 'Cast it without paying its mana cost']);
+  });
+});
+
 describe('what only one player may know stays with that player (CR 400.2, 701.20e)', () => {
   type Allowed = Record<string, readonly number[] | 'all'>;
   /** Plays, and reads after every action what each seat and a spectator are sent: the names and hidden ids that are not theirs. */

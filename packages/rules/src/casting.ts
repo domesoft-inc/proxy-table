@@ -29,7 +29,7 @@ import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { manaSources, paidManaSources, slowMana, xManaSources } from './mana.js';
+import { manaSources, manaSourcesDetailed, paidManaSources, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -54,7 +54,7 @@ import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
 import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
-import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -491,12 +491,16 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   // CR 601.2b: the ways it may be cast, worked out while the card is still where it is cast from.
   // One whose sacrifice, discard, life or the like nobody could pay is none of them (CR 601.2h, 118.3); with no other the spell is not begun.
   const all = waysOf(state, lib, seat, card, face, info);
-  const ways = all.filter((w) => wayProblem(state, lib, seat, card, face, info, w.way) === null);
+  let ways = all.filter((w) => wayProblem(state, lib, seat, card, face, info, w.way) === null);
   if (ways.length === 0 && all[0]) return no(wayProblem(state, lib, seat, card, face, info, all[0].way) ?? 'You cannot pay for that spell.');
 
   // The way suggested is the first that can be paid as things stand.
   const taxed = from === 'command' ? commanderTax(state, cardOf(state, card)?.key ?? '') : 0;
-  const best = ways.length < 2 ? 0 : Math.max(0, ways.findIndex((w) => couldPayToCast(state, lib, seat, card, face, info, chars(turnedTo(state, lib, card, face), lib, card.id), taxed, state, (x) => JSON.stringify(x) === JSON.stringify(w.way))));
+  const payable = (w: WayOption): boolean => couldPayToCast(state, lib, seat, card, face, info, chars(turnedTo(state, lib, card, face), lib, card.id), taxed, state, (x) => JSON.stringify(x) === JSON.stringify(w.way));
+  // CR 601.2b: a cost that cannot be paid is no choice. Said only where the spell can be had for nothing, and where no
+  // permanent makes mana that the engine leaves to its player (a card drawn with it, a die: payment.ts).
+  if (ways.some((w) => freeWay(w.way) && payable(w)) && manaSourcesDetailed(state, lib, seat).every((s) => s.plain)) ways = ways.filter((w) => freeWay(w.way) || payable(w));
+  const best = ways.length < 2 ? 0 : Math.max(0, ways.findIndex(payable));
 
   // CR 734.1: what to go back to. Taken before anything moves.
   const checkpoint = clone(state);
