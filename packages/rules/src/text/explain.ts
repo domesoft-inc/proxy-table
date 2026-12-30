@@ -835,7 +835,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'colorShield': return one('choose a color. Another target creature you control gains toxic 1 and hexproof from that color until end of turn. It can\'t be blocked by creatures of that color this turn');
     case 'grantRebound': return one('it gains rebound');
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
-    case 'castNow': return s.copy ? one('you may copy the exiled card. If you do, you may cast the copy without paying its mana cost') : one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : ''));
+    case 'castNow': return s.once ? one('you may cast ' + refText(s.what) + ' without paying its mana cost. Do this only once each turn') : s.copy ? one('you may copy the exiled card. If you do, you may cast the copy without paying its mana cost') : one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : ''));
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));
     case 'cascade': return one(s.of ? 'cascade for ' + refText(s.of) + ' (exile cards from the top of your library until you exile a nonland card with lesser mana value, you may cast it without paying its mana cost, and put the rest on the bottom in a random order)' : 'cascade');
     case 'rule': {
@@ -1048,6 +1048,7 @@ function plainTriggerText(w: TriggerIR): string {
       if (w.nth !== undefined) return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast your ' : 'casts their ') + (['first', 'second', 'third', 'fourth'][w.nth - 1] ?? 'first') + ' spell each turn';
       return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast' : 'casts') + ' ' + (f ? article(filterText({ ...f, zone: 'stack' })) : 'a spell') + (w.targeting ? ' that targets ' + (w.targeting.nameIsSelf ? '~' : article(filterText(w.targeting))) : '') + (w.notOwned ? " they don't own" : '') + (w.notFromHand ? ' from anywhere other than ' + (w.whose === 'your' ? 'your' : 'their') + ' hand' : '');
     case 'mills': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'mill' : 'mills') + (w.oneOrMore ? ' one or more ' + filterText({ ...(f ?? {}), zone: 'library' }, true) : ' ' + article(filterText({ ...(f ?? {}), zone: 'library' })));
+    case 'scries': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'scry or surveil' : 'scries or surveils');
     case 'proliferates': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'proliferate' : 'proliferates');
     case 'draws': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'draw' : 'draws') + ' a card' + (w.notFirstOfDrawStep ? ' except the first one they draw in each of their draw steps' : '');
     case 'gainsLife': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'gain' : 'gains') + ' life';

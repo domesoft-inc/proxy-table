@@ -118,6 +118,8 @@ export type EventBody =
   | { k: 'draw'; seat: Seat; n: number; firstOfDrawStep?: true }
   /** A player proliferated (CR 701.34), with or without choosing anything. */
   | { k: 'proliferated'; seat: Seat }
+  /** A player scried or surveilled (CR 701.22, 701.25). */
+  | { k: 'scried'; seat: Seat; surveil?: true }
   /** A permanent phased out or back in (CR 702.26): no change of zones. */
   | { k: 'phased'; obj: ObjId; out: boolean }
   | { k: 'tap' | 'untap'; obj: ObjId }

@@ -204,6 +204,8 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
       if (step.op === 'scry') moveAll(run, chosen, 'library', 'effect', { pos: 'bottom' });
       else moveAll(run, chosen, 'graveyard', 'effect');
     }
+    // CR 701.22c: a scry or surveil of nothing is no event.
+    if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}) });
     done += 1;
     memo.scr = done;
   }

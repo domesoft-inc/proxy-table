@@ -691,6 +691,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const f = objFact('crewed', b.obj);
       return f ? [f] : [];
     }
+    case 'scried':
+      return [{ ...base, ev: 'scries', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'proliferated':
       return [{ ...base, ev: 'proliferates', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'draw':

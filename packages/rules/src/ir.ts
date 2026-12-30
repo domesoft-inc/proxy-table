@@ -372,6 +372,8 @@ export type StepIR =
    */
   /** transformed: cast with its back face up (CR 310.12b, 712.8a), whatever its layout allows from hand. */
   | { op: 'castNow'; what: Ref; free?: true; optional?: true; transformed?: true;
+      /** "Do this only once each turn": once a card has been cast this way (CR 603.2h). */
+      once?: true;
       /** A copy of the card is cast and the card stays where it is (CR 707.12). */
       copy?: true;
       /** Any number of them, one after another; another player's cards that lie face up in exile too. */
@@ -1190,7 +1192,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'chapterResolved' | 'crewed'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'chapterResolved' | 'crewed'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
     /* untapped (below) is said only of 'enters'. */

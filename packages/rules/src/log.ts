@@ -278,6 +278,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       const left = event.was?.hand === undefined ? '' : ' (hand: ' + event.was.hand + ', library: ' + event.was.library + ')';
       return who(e.seat) + ' draws ' + count(e.n, 'card') + left + '.';
     }
+    case 'scried': return who(e.seat) + (e.surveil ? ' surveils.' : ' scries.');
     case 'proliferated': return who(e.seat) + ' proliferates.';
     case 'phased': return capital(obj(e.obj)) + (e.out ? ' phases out.' : ' phases back in.');
     case 'tap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes tapped.' : by + ' taps ' + obj(e.obj) + '.'; }

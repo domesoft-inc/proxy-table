@@ -1,6 +1,7 @@
 // Permissions to cast, and casting while an effect resolves (CR 601.2a, 601.3, 608.2g, 118.9):
 // "you may cast that card this turn", "you may cast it without paying its mana cost".
 // castWays.ts keeps the permissions and says what they cost; casting.castDuringResolution casts.
+import { readTurnLog, turnLog } from '../state.js';
 import { makePrompt } from '../agenda.js';
 import { castDuringResolution, castNowProblem, playLandNowProblem, putPlayedLand } from '../casting.js';
 import { grantCast, hiddenZone } from '../castWays.js';
@@ -54,17 +55,20 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
  */
 export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
+  const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
   if (memo.sub === 1) {
     // Back from the cast: the spell is on the stack above this, or it is gone again.
     const scr = memo.scr as { spell?: string } | null;
     const spell = scr && typeof scr.spell === 'string' ? findObject(state, scr.spell) : undefined;
     const cast = spell && spell.zone === 'stack' && spell.stack?.complete ? [spell.id] : [];
+    if (onceKey !== null && cast.length > 0) (turnLog(state).counts ??= {})[onceKey] = 1;
     if (!step.any || cast.length === 0) { if (!step.any) memo.them = cast; return 'next'; }
     // "Any number": on to the next one.
     memo.sub = 0;
     memo.scr = null;
     answers = null;
   }
+  if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) { memo.them = []; return 'next'; }
   const free = step.free === true;
   // "The exiled card" of a permanent that changed hands may be another player's (CR 607.2a): it is cast
   // or played from exile all the same, and goes to its owner's zones afterwards.
