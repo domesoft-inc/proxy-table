@@ -1008,6 +1008,8 @@ export interface RuleEffect {
    */
   duration: EffectDuration | 'nextUntap' | 'untilEndOfYourNextTurn';
   createdTurn: number;
+  /** With nextUntap: that player's next untap step, whoever controls the permanent then (exert, CR 701.43a); its controller's when not said. */
+  untapOf?: Seat;
   /**
    * For 'mayPlay', what the permission says beyond "you may play them" (castWays.ts): free, "without
    * paying its mana cost" (CR 118.9); less, a cost reduction for spells cast by it; source, the

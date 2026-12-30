@@ -289,3 +289,18 @@ describe('an X that nothing the engine knows sets is left to the players (CR 107
     'When ~ enters, it gains "{X}, {T}: This creature deals X damage to any target."',
   ])('read: %s', (text) => expect(read(text)).toBe(true));
 });
+
+
+describe('exerted: it does not untap in the next untap step of the player who exerted it (CR 701.43a)', () => {
+  it('given back at the end of the turn it untaps with its owner\'s permanents', () => {
+    const exert: Chooser = (p) => (p.title === 'choosing which attackers to exert' && p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from } : undefined);
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Loan', 'Sorcery', '{1}', 'Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn.')], []],
+      battlefield: [[], [being('Test Runner', 'Ox', '2/2', 'You may exert ~ as it attacks. When you do, you gain 1 life.')]] });
+    t.cast(0, 'Test Loan', aimAt(['Test Runner']));
+    fight(t, [['Test Runner', 1]], [], exert);
+    expect([t.life(0), t.sc.find('Test Runner').status.tapped]).toStrictEqual([41, true]);
+    const turn = t.sc.state.turn.number;
+    advance(t, (s) => s.turn.number === turn + 1 && s.turn.step === 'main1');
+    expect(t.sc.find('Test Runner').status.tapped).toBe(false);
+  });
+});

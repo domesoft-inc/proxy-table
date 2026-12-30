@@ -132,7 +132,8 @@ function untapAll(state: GameState, lib: CardLibrary, seat: Seat): void {
   // "... during its controller's next untap step": this was that step.
   const ids = new Set(own.map((o) => o.id));
   state.ruleEffects = state.ruleEffects
-    .map((e) => (e.duration === 'nextUntap' ? { ...e, objs: e.objs.filter((id) => !ids.has(id)) } : e))
+    .map((e) => (e.duration === 'nextUntap' && e.untapOf === undefined ? { ...e, objs: e.objs.filter((id) => !ids.has(id)) } : e))
+    .filter((e) => e.duration !== 'nextUntap' || e.untapOf !== seat)
     .filter((e) => e.duration !== 'nextUntap' || e.objs.some((id) => findObject(state, id) !== undefined));
 }
 
