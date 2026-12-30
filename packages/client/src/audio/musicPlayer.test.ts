@@ -413,3 +413,62 @@ describe('the song of a game', () => {
     expect(music.song()).toBe('dunes');
   });
 });
+
+describe('the song of a room', () => {
+  /** What was asked for that belongs to a song: the heartbeat is every song's. */
+  const ofSongs = (asked: TrackId[]) => asked.filter((id) => id !== 'heart' && id !== 'lobby');
+
+  it('is not made while the music is muted; turned up, only the song of the room the player is in now is', async () => {
+    const { music, asked, made, playing } = setup();
+    setVolume('music', { muted: true });
+    music.play('game', 'neon');
+    music.play('lobby');
+    music.play('game', 'tavern');
+    await made();
+    expect(asked).toEqual([]);
+    setVolume('music', { muted: false });
+    await made();
+    expect(ofSongs(asked)).toContain('calm@tavern');
+    expect(ofSongs(asked).every((id) => id.endsWith('@tavern'))).toBe(true);
+    expect(playing()).toContain(441_000);
+    // Muted and turned up again in the same game: still the room's song.
+    setVolume('music', { muted: true });
+    setVolume('music', { muted: false });
+    await made();
+    expect(ofSongs(asked).every((id) => id.endsWith('@tavern'))).toBe(true);
+    music.play(null);
+  });
+
+  it('is given up while still being made when the player goes on to another room', async () => {
+    const { music, asked, made, sources, drops } = setup();
+    music.play('game', 'deep');
+    music.play('lobby');
+    music.play('game', 'ball');
+    expect(drops()).toBe(2);
+    await made();
+    // The first room's song got no further than its first layers, and nothing of it was started.
+    expect(asked.filter((id) => id.endsWith('@deep'))).toEqual(['calm@deep', 'tense@deep', 'battle@deep']);
+    expect(asked).toContain('heavenCataclysm@ball');
+    expect(sources.filter((s) => s.buffer!.length === 30)).toHaveLength(1);
+  });
+
+  it('is not tried again at every update of the table when it cannot be made', async () => {
+    const { music, asked, made } = setup({ fail: true });
+    for (let i = 0; i < 5; i++) {
+      music.play('game', 'clockwork');
+      await made();
+    }
+    expect(asked).toEqual(['calm@clockwork', 'tense@clockwork', 'battle@clockwork', 'heart']);
+  });
+
+  it('takes over from the waiting room tune only once it is ready', async () => {
+    const { music, made, madeFirst, playing } = setup();
+    music.play('lobby');
+    await made();
+    music.play('game', 'neon');
+    expect(playing()).toEqual([20]);
+    await madeFirst();
+    expect(playing()).not.toContain(20);
+    expect(playing()).toContain(441_000);
+  });
+});
