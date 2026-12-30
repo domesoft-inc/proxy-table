@@ -1,4 +1,4 @@
-// Whether an optional instruction could only do nothing (CR 608.2d: a player can't choose what is impossible).
+// Whether an optional instruction could only do nothing (CR 608.2d: a player can't choose what is impossible; CR 118.3, 118.12: nor pay with what is not there).
 import { allChars } from '../characteristics.js';
 import type { EffectIR, Ref, StepIR } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';

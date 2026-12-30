@@ -132,7 +132,7 @@ describe('a payment says what it takes besides tapping (CR 118.3, 605.3a)', () =
   });
 });
 
-describe('"up to one hundred target creatures" (CR 115.1b)', () => {
+describe('"up to one hundred target creatures" (CR 601.2c)', () => {
   it('may be a hundred, and not one more', () => {
     const herder = readCard('Test Herder', 'Legendary Creature — Human Warrior', '{1}', 'Whenever Test Herder attacks, up to one hundred target creatures each get +0/+X until end of turn, where X is the number of cards in your hand.', '0/7');
     const t = playTable({ libraries: lands(2), hands: [[ox('Card A'), ox('Card B')], []], battlefield: [[herder, ...Array.from({ length: 101 }, (_, i) => token('Calf ' + i, 1, 1))], []] });
