@@ -85,4 +85,20 @@ describe('the casino', () => {
     expect(rolls(el)).toBe(0);
     vi.useRealTimers();
   });
+
+  it('shows a win on the testing screen without spinning or saving anything', () => {
+    resetLocal();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const root = document.createElement('div');
+    openCasino(root, () => {});
+    const el = asFake(root);
+    const show = el.find('test', (x) => x.classList.contains('cs-test'));
+    show.click();
+    expect(lines(el)).toEqual(['Pizza roll', 'Pizza roll', 'Pizza roll']);
+    show.click();
+    expect(lines(el)).toEqual(['Crown', 'Crown', 'Crown']);
+    expect(profile().rolls).toBe(0);
+    expect(profile().casino).toBeUndefined();
+    expect(heard.jingle.mock.calls).toEqual([[true], [false]]);
+  });
 });

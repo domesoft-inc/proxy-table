@@ -134,8 +134,8 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
     });
   }
 
-  async function spin(): Promise<void> {
-    if (spinning) return;
+  /** The machine starting up, before anything is known of how it will stop. */
+  function start(): void {
     spinning = true;
     spray.replaceChildren();
     leverSound();
@@ -143,6 +143,26 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
     cabinet.classList.remove('won');
     cabinet.classList.add('spinning');
     said.textContent = 'Spinning…';
+  }
+
+  /** The reels have stopped: says and shows what came of it. */
+  function land(result: Spin, words: string): void {
+    spinning = false;
+    cabinet.classList.remove('spinning');
+    cabinet.classList.toggle('won', result.win > result.stake);
+    said.textContent = words;
+    const [a, b, c] = result.reels;
+    if (a === b && b === c) {
+      jingle(a === 0);
+      spit(SPRAY[a]!);
+    } else if (result.win > 0) blip();
+    if (result.win > 0) reels.forEach((reel, i) => reel.window.classList.toggle('hit', result.reels.filter((x) => x === result.reels[i]).length > 1));
+    draw();
+  }
+
+  async function spin(): Promise<void> {
+    if (spinning) return;
+    start();
     const came = await act({ k: 'spin', bet });
     const result = came.spin;
     if (!result) {
@@ -153,19 +173,17 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
     }
     // The stake is gone at once; the win shows when the reels have stopped.
     purse.textContent = `${n(profile().rolls - result.win)} Pizza Rolls`;
-    roll(result, () => {
-      spinning = false;
-      cabinet.classList.remove('spinning');
-      cabinet.classList.toggle('won', result.win > result.stake);
-      said.textContent = wonWords(result);
-      const [a, b, c] = result.reels;
-      if (a === b && b === c) {
-        jingle(a === 0);
-        spit(SPRAY[a]!);
-      } else if (result.win > 0) blip();
-      if (result.win > 0) reels.forEach((reel, i) => reel.window.classList.toggle('hit', result.reels.filter((x) => x === result.reels[i]).length > 1));
-      draw();
-    });
+    roll(result, () => land(result, wonWords(result)));
+  }
+
+  /** Testing screen and development pages only: stops on three alike, each press the next, and keeps nothing. */
+  let shown = 0;
+  function showWin(): void {
+    if (spinning) return;
+    const at = shown++ % SYMBOLS.length;
+    const result: Spin = { reels: [at, at, at], stake: bet, win: bet * SYMBOLS[at]!.pays, free: false };
+    start();
+    roll(result, () => land(result, `Test only, nothing saved. ${wonWords(result)}`));
   }
 
   const off = onProfile(() => draw());
@@ -214,6 +232,9 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
   pays.append(make('p', 'pg-dim', 'Any two alike give your bet back.'));
 
   draw();
-  page.append(head, machine, note, pays);
+  page.append(head, machine, note);
+  // Never true of a player's own profile, so never in the app.
+  if (profileState().test) page.append(button('st-btn cs-test', 'Test: show a win', showWin));
+  page.append(pays);
   root.append(page);
 }
