@@ -140,8 +140,14 @@ const pick: P<Pick | null> = alt<P<Pick | null>[]>(
   map(number, (n) => ({ n })),
   map(opt(word('all', 'each', 'the', 'those')), () => null),
 );
-const picked: P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }> = map(seq(pick, noun, done, THIS_WAY, opt(alt(lit('from your graveyard'), lit('from (a|their|its) graveyard'), lit("from (its|their) owner's graveyard")))),
-  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}) }, pick: p }));
+/** The same thing, and whether the words are of cards ("a creature card", not "a creature"): what left the battlefield is then judged as the card it is now (CR 109.2). */
+const nounOrCard: P<{ f?: ObjectFilter; plural: boolean; card: boolean }> = (toks, i, c) => {
+  const r = noun(toks, i, c);
+  return r && { v: { ...r.v, card: toks.slice(i, r.i).some((t) => t.k === 'word' && /^cards?$/.test(t.w)) }, i: r.i };
+};
+const LEFT_FIELD: ReadonlySet<ResultOf> = new Set(['died', 'destroyed', 'sacrificed', 'exiled']);
+const picked: P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }> = map(seq(pick, nounOrCard, done, THIS_WAY, opt(alt(lit('from your graveyard'), lit('from (a|their|its) graveyard'), lit("from (its|their) owner's graveyard")))),
+  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}), ...(n.card && n.f && LEFT_FIELD.has(of) ? { card: true as const } : {}) }, pick: p }));
 type How = Pick_<Move, 'tapped' | 'under'>;
 type Pick_<T, K extends keyof T> = { [P2 in K]?: T[P2] };
 const how: P<How> = alt<P<How>[]>(

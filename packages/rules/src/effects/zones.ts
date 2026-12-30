@@ -199,6 +199,13 @@ export function returnToHand(run: Run, step: StepOf<'returnToHand'>): Out {
   return 'next';
 }
 
+/** Where the cards chosen go, for the question (CR 608.2d). */
+function movedFor(step: StepOf<'move'>, many: boolean): string {
+  if (step.to === 'battlefield') return ' to put onto the battlefield' + (step.tapped ? ' tapped' : '') + (step.under === 'you' ? ' under your control' : '');
+  if (step.to === 'hand') return many ? " to put into their owners' hands" : " to put into its owner's hand";
+  return step.to === 'exile' ? ' to exile' : step.to === 'library' ? ' to put into a library' : step.to === 'graveyard' ? ' to put into a graveyard' : '';
+}
+
 export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   let ids = objectsOf(run, step.what).filter((id) => movable(run, id, step.what));
@@ -221,7 +228,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     } else if (!answers && max > 0 && (min < max || ids.length > max)) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',
-        body: { k: 'chooseObjects', from: ids, min, max, text: 'Choose ' + (min === max ? (max === 1 ? 'one of these' : max + ' of these') : 'up to ' + max + ' of these') + '.' },
+        body: { k: 'chooseObjects', from: ids, min, max, text: 'Choose ' + (min === max ? (max === 1 ? 'one of these' : max + ' of these') : 'up to ' + max + ' of these') + movedFor(step, max > 1) + '.' },
         default: { k: 'chooseObjects', objs: ids.slice(0, min) },
       }));
     }

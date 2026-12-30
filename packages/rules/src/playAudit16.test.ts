@@ -146,3 +146,34 @@ describe('"for as long as this creature remains on the battlefield" (CR 611.2b)'
     expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Guard')).power).toBe(1);
   });
 });
+
+describe('"return a creature card put into a graveyard this way to the battlefield" (CR 608.2c, 608.2h, 303.4)', () => {
+  const rite = readCard('Test Rite', 'Sorcery', '{0}', 'Destroy all creatures, then return a creature card put into a graveyard this way to the battlefield under your control.');
+  const wake = spell('Test Wake', 'Until end of turn, target land becomes a 3/3 Elemental creature that\'s still a land.');
+  const wood = basic('Forest', 'Test Wood');
+  const run = (extra: CardSpec[]): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[wake, rite], []], battlefield: [[wood, ...extra], []] });
+    t.cast(0, 'Test Wake', aimAt(['Test Wood']));
+    t.cast(0, 'Test Rite');
+    return t;
+  };
+  it('is asked of the card in the graveyard: a land that was a creature is no creature card', () => {
+    const t = run([ox('Test Ant'), ox('Test Bee')]);
+    const p = t.asked.find((q) => q.body.k === 'chooseObjects');
+    expect(p?.body.k === 'chooseObjects' ? t.names(p.body.from).length : 0).toBe(2);
+    expect(yard(t)).toContain('Test Wood');
+    expect(board(run([]))).toStrictEqual([]);
+  });
+  it('the question says what for', () => {
+    expect(choices(run([ox('Test Ant'), ox('Test Bee')]))).toStrictEqual(['Choose one of these to put onto the battlefield under your control.']);
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Rite', 'Sorcery', '{0}', 'Destroy all creatures, then return a creature card put into a graveyard this way to your hand.')], []], battlefield: [[ox('Test Ant'), ox('Test Bee')], []] });
+    t.cast(0, 'Test Rite');
+    expect(choices(t)).toStrictEqual(["Choose one of these to put into its owner's hand."]);
+  });
+  it('a "creature" put there this way is one that was a creature', () => {
+    const t = playTable({ libraries: lands(2), hands: [[wake, readCard('Test Toll', 'Sorcery', '{0}', 'Destroy all creatures. You gain 1 life for each creature destroyed this way.')], []], battlefield: [[wood, ox()], []] });
+    t.cast(0, 'Test Wake', aimAt(['Test Wood']));
+    t.cast(0, 'Test Toll');
+    expect(lives(t)).toStrictEqual([42, 40]);
+  });
+});
