@@ -104,6 +104,20 @@ describe('the sample hand of a deck with cards the card database does not have',
   });
 });
 
+describe('the sample hand of a deck with a very long row', () => {
+  it('draws from every copy that the odds count', () => {
+    const made = makeCtx();
+    made.state.apply(addCard(made.state.deck, made.state.toAdd(cardNamed('Plains')), MAIN));
+    made.state.apply(setCount(made.state.deck, entryKey(made.state.deck.entries[0]!), 999));
+    made.state.apply(addCard(made.state.deck, made.state.toAdd(cardNamed('Dawn Recruit')), MAIN, 100));
+    const view = new SampleHand(made.ctx, () => 0.5);
+    view.setVisible(true);
+    const el = asFake(view.element);
+    expect(text(el, 'de-hand-library')).toContain('1092 cards left');
+    expect(text(el, 'de-hand-opening')).toContain('2% of your opening hands have two to four lands');
+  });
+});
+
 describe('the odds by subtype', () => {
   it('reads the front face only, and no dash or card type as a subtype', () => {
     const twoFaced = { ref: { name: 'Zz Two Faces', set: '', num: '' }, card: indexCard('Zz Two Faces', 'Creature — Human Werewolf // Creature — Werewolf', '{1}{G}') };

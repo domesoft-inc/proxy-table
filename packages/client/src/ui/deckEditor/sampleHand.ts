@@ -14,7 +14,7 @@ import { h, setChildren } from '../dom.js';
 import { chances, pip, type ChartHost } from './charts.js';
 import { buildReport, costsOf, deckNumbers, sizeOf, subtypesOf, type DeckNumbers, type ReportRow } from './deckReport.js';
 import { cardBox, plural, select, unknownNote, type EditorCtx } from './kit.js';
-import { commandersOf } from './model.js';
+import { MAX_COPIES, commandersOf } from './model.js';
 
 const CRITERIA = ['Card Name', 'Type', 'Subtype', 'Mana Value'] as const;
 type Criterion = (typeof CRITERIA)[number];
@@ -194,7 +194,7 @@ export class SampleHand {
       .filter((e) => e.zone === 'main')
       .flatMap((e) => {
         const item = { ref: { name: e.name, set: e.set, num: e.num }, card: state.cardOf(e) };
-        return Array.from({ length: Math.min(e.count, 250) }, () => item);
+        return Array.from({ length: Math.min(e.count, MAX_COPIES) }, () => item);
       });
     this.laidOut = { entries: state.deck.entries, cards };
     return cards;
