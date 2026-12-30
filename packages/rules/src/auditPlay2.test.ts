@@ -163,3 +163,17 @@ describe('"put the rest on the bottom of your library in a random order" (CR 401
     'Look at the top five cards of your library. You may put a creature card from among them into your hand. Put the rest on the bottom of your library in a random order.',
   ])('nobody knows it: %s', (words) => expect(orders(words).size).toBeGreaterThan(3));
 });
+
+describe('"partner with" another card that shares a word of this card\'s name (CR 201.5, 702.124j)', () => {
+  const twin = (name: string, other: string): CardSpec => readCard(name, 'Legendary Creature — Elf', '{1}', 'Partner with ' + other + '\nWhenever ' + name.split(' ')[0] + ' attacks, you gain 1 life.', '2/2');
+  it('the search looks for the other name as it is printed', () => {
+    const t = playTable({ libraries: [[basic('Plains'), ox('Berin Levellane'), basic('Plains')], []], hands: [[twin('Alva Levellane', 'Berin Levellane')], []] });
+    t.cast(0, 'Alva Levellane', both(aimAt([0]), both(say(true), (p) => (p.body.k === 'chooseObjects' || p.body.k === 'search' ? pick('Berin Levellane')(p, t) : undefined))));
+    expect(t.names(t.hand(0))).toStrictEqual(['Berin Levellane']);
+  });
+  it('the rest of the card still speaks of itself by its short name', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[twin('Alva Levellane', 'Berin Levellane')], []] });
+    fight(t, [['Alva Levellane', 1]]);
+    expect(t.life(0)).toBe(41);
+  });
+});

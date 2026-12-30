@@ -217,7 +217,8 @@ const AS_A_KIND_AFTER = new Set(['creature', 'creatures', 'token', 'tokens', 'ca
 /** Replaces self-references with "~" (CR 201.5): names, "this creature" and the like, pronouns. */
 export function replaceSelf(s: string, names: SelfNames): string {
   // "Create Ember Bright, a legendary ... token" on a card named Ash Bright: the token's own name, whatever word of it the card has too (CR 111.4).
-  const parts = s.split(/(?<=\bcreate )((?:[A-Z][\w'-]* ?)+)(?=, a legendary\b)/);
+  // "Partner with Berin Vale" on a card named Alva Vale: the other card's name, never this card's (CR 702.124j).
+  const parts = s.split(/((?<=\bcreate )(?:[A-Z][\w'-]* ?)+(?=, a legendary\b)|(?<=^[Pp]artner with ).+)/m);
   if (parts.length > 1) return parts.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
   let out = s;
   for (const n of names.exact) {
