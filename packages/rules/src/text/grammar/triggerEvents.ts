@@ -90,12 +90,12 @@ const counterWords: P<{ counter?: string }> = alt(
 const many: P<boolean> = alt(map(lit('one or more'), () => true), map(word('a', 'an'), () => false));
 const group = (yes: boolean): { oneOrMore?: true } => (yes ? { oneOrMore: true as const } : {});
 
+const anyOrdinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.indexOf(w) + 1);
 /**
  * CR 122.1, 122.6: counters put on a permanent or removed from one. "You put", "you remove": the
  * player who does it. "a counter": once for each counter; "one or more counters": once for each
  * permanent they go on.
  */
-const anyOrdinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.indexOf(w) + 1);
 const counterEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "When the tenth +1/+1 counter is put on ~": the event that brings it to ten or past it.
   map(seq(word('the'), anyOrdinal, counterKind, lit('counter is put on ~')), ([, n, kind]) => (n > 1 ? { ev: 'countersPut' as const, oneOrMore: true as const, counter: kind, reaches: n, filter: { nameIsSelf: true as const } } : null)),
@@ -345,13 +345,14 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
  * "When you sacrifice a Food this turn, ...": inside an effect, a delayed triggered ability that
  * lasts until the turn ends (CR 603.7b).
  */
+export const delayedThisTurn: P<TriggerIR> = map(seq(word('when', 'whenever'), oneEvent, lit('this turn')), ([, e]) => (e.or ? null : e));
+
+/** "When you next cast an instant or sorcery spell this turn": the first such event only (CR 603.7b). */
 export const nextCastThisTurn: P<TriggerIR> = (t, i, c) => {
   const at = lit('when you next cast')(t, i, c);
   const r = at ? delayedThisTurn([...t.slice(0, i + 2), ...t.slice(i + 3)], i, c) : null;
   return r && r.v.ev === 'cast' && !r.v.oneOrMore && r.v.nth === undefined ? { v: r.v, i: r.i + 1 } : null;
 };
-
-export const delayedThisTurn: P<TriggerIR> = map(seq(word('when', 'whenever'), oneEvent, lit('this turn')), ([, e]) => (e.or ? null : e));
 
 /**
  * "When that creature dies this turn, ...", "When it becomes tapped this turn, ...": one permanent the

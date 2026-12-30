@@ -159,11 +159,11 @@ function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number
   if (fact.ev === 'cast' && fact.nth !== undefined && reads.has('castNth')) out.castNth = { n: fact.nth };
   // The words of power a Shout was cast with, fixed as it triggers.
   if (fact.ev === 'cast' && reads.has('castWords')) out.castWords = { n: fact.words ?? 0 };
-  // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
   // "The amount of mana spent to cast that spell" (CR 601.2h), fixed as it triggers.
   if (fact.ev === 'cast' && reads.has(CAST_MANA)) out[CAST_MANA] = { n: fact.mana ?? 0 };
   // CR 107.3k, 107.3m: X in "when you cast this spell" and "when ~ enters" is the X announced for that spell.
   if (fact.x !== undefined && ir.when.filter?.nameIsSelf && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x };
+  // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
   if (reads.has('timesPaid')) out.timesPaid = { n: fact.paid ?? 0 };
   return out;
 }
