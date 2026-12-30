@@ -246,3 +246,37 @@ describe('the words of an ability a token or another permanent was given name it
     expect(lives(t)).toStrictEqual([40, 37]);
   });
 });
+
+describe('a search taken through each step and a cast called off tell nobody what they may not know (CR 400.2, 701.23)', () => {
+  const SECRET = ['Hid Isle', 'Hid Ox', 'Hid Next', 'Hid Card'];
+  /** What each other seat and a spectator are sent, but for the ids. */
+  const leaks = (t: PlayTable, allowed: readonly string[] = []): string[] => [1, 2, null].flatMap((seat) => {
+    const all = JSON.stringify([viewFor(t.sc.state, t.sc.lib, seat), eventsFor(t.sc.state, t.sc.lib, seat, t.sc.state.events), t.sc.state.events.map((e) => logLine(t.sc.state, t.sc.lib, e, ['Ann', 'Ben', 'Cat']))]);
+    return SECRET.filter((n) => !allowed.includes(n) && all.includes(n)).map((n) => String(seat) + ' ' + n);
+  });
+  const works = thing('Test Works', 'Artifact', 'This artifact enters with two charge counters on it.\n{T}, Remove a counter from this artifact: Choose one —\n• Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n• Draw a card.');
+  const table = (top: CardSpec): PlayTable => playTable({ players: 3, libraries: [[top, ox('Hid Next')], [], []], hands: [[works, ox('Hid Card')], [], []] });
+  it('found, not found and declined look the same to the others until the card is there', () => {
+    for (const fits of [true, false]) {
+      const t = table(fits ? readCard('Hid Isle', 'Basic Land — Island', '', '') : ox('Hid Ox'));
+      t.cast(0, 'Test Works');
+      const seen = (): string[] => [1, 2, null].map((s) => JSON.stringify({ ...viewFor(t.sc.state, t.sc.lib, s), v: 0 }));
+      const before = seen();
+      const act = { t: 'activate' as const, obj: t.sc.id('Test Works'), ability: chars(t.sc.state, t.sc.lib, t.sc.id('Test Works')).abilities.findIndex((a) => a.ir.kind === 'activated') };
+      t.d.act(0, act);
+      expect(leaks(t)).toStrictEqual([]);
+      t.d.act(0, { t: 'cancel' });
+      expect(seen()).toStrictEqual(before);
+      t.d.act(0, act);
+      const waits: boolean[] = [];
+      t.settle((p) => {
+        expect(leaks(t)).toStrictEqual([]);
+        if (p.body.k === 'modes') return { k: 'modes', modes: [0] };
+        if (t.sc.state.zones.stack.length > 0 && p.seat === 0) waits.push(viewFor(t.sc.state, t.sc.lib, 1).waiting.some((w) => w.seat === 0));
+        return undefined;
+      });
+      expect(waits).toStrictEqual([true]);
+      expect(leaks(t, ['Hid Isle'])).toStrictEqual([]);
+    }
+  });
+});
