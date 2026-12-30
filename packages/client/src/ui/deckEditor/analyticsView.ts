@@ -8,7 +8,7 @@ import { buildCastOdds, type CastOdds } from './castOdds.js';
 import { ANSWER_KINDS, answerGroups, instantSpeed, payoffsOf } from './deckThemes.js';
 import { playOut, type PlayOut } from './playSim.js';
 import { bars, chances, donut, empty, heatmap, percent, pip, stacked, type ChartHost, type Slice } from './charts.js';
-import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, deckNumbers, goalsOf, keywordGroups, keywordTypes, manaShares, sizeOf, type ColorKey, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
+import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, deckNumbers, goalsOf, keywordGroups, keywordTypes, manaShares, sizeOf, type ColorKey, type DeckNumbers, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
 import { MANA_NAME, cardBox, plural, unknownNote, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 import { READ_WORDS, readGroup, type DeckReading, type ReadGroup } from './rulesRead.js';
@@ -30,6 +30,14 @@ type SectionId = (typeof SECTIONS)[number][0];
 
 const title = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const one = (n: number): string => n.toFixed(2);
+
+/** The sample games of a deck, dealt once and kept beside its other numbers: dealt again only when its cards change. */
+const dealt = new WeakMap<DeckNumbers, { cast: CastOdds; play: PlayOut }>();
+function sampleGames(played: DeckNumbers): { cast: CastOdds; play: PlayOut } {
+  const games = dealt.get(played) ?? { cast: buildCastOdds(played.rows, played.identity), play: playOut(played.rows, played.identity) };
+  dealt.set(played, games);
+  return games;
+}
 
 export class AnalyticsView {
   readonly element: HTMLElement;
@@ -160,7 +168,7 @@ export class AnalyticsView {
     const report = numbers.report;
     const odds = numbers.odds();
     // What can be drawn: the cards that are played, whether or not the sideboard is counted.
-    const played = deckNumbers(state.deck.entries, state.cardOf);
+    const games = odds.librarySize >= 7 ? sampleGames(deckNumbers(state.deck.entries, state.cardOf)) : null;
     this.report = report;
     this.drawer.hidden = true;
     this.tipBox.hidden = true;
@@ -183,7 +191,7 @@ export class AnalyticsView {
       types: this.types(report),
       creatures: this.creatures(report),
       roles: [...this.roles(report, numbers.rows), ...this.themes(numbers.rows)],
-      odds: [...this.odds(odds), ...(odds.librarySize >= 7 ? [...this.castOdds(buildCastOdds(played.rows, played.identity)), ...this.played(playOut(played.rows, played.identity))] : [])],
+      odds: [...this.odds(odds), ...(games ? [...this.castOdds(games.cast), ...this.played(games.play)] : [])],
       check: [check, coverage],
     };
     this.sections.clear();

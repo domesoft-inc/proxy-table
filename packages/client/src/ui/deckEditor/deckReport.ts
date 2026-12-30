@@ -197,8 +197,8 @@ function put<K>(map: Map<K, Group>, key: K, name: string, count: number): void {
 const perLetter = (): Record<ManaLetter, Group> => ({ W: new Map(), U: new Map(), B: new Map(), R: new Map(), G: new Map(), C: new Map() });
 const addTo = (group: Group, name: string, count: number): void => void group.set(name, (group.get(name) ?? 0) + count);
 
-/** How many reports have been built: for the tests that count what an edit costs. */
-export const work = { reports: 0 };
+/** How many reports have been built and how often sample games were dealt: for the tests that count what an edit costs. */
+export const work = { reports: 0, games: 0 };
 
 export function buildReport(rows: readonly ReportRow[], identity?: readonly Color[]): Report {
   work.reports += 1;
