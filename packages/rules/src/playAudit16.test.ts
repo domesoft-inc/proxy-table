@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { asCommander, basic, creature, token, type CardSpec } from './testing/scenario.js';
 import { describe as logLine } from './log.js';
 import { eventsFor, viewFor } from './view.js';
@@ -203,5 +203,21 @@ describe('"Pay 1 life: Add {C}" may be used as often as the payment needs (CR 11
   });
   it('only once where the ability says so', () => {
     expect(offered(table(40, [lord(' Activate only once each turn.')]))).toBe(false);
+  });
+});
+
+describe('a "you may" says the number it is about once that is known (CR 608.2d, 608.2h)', () => {
+  it('a card with mana value no greater than the damage dealt', () => {
+    const brood = being('Test Brood', 'Dragon', '3/5', 'Flying\nWhenever one or more Dragons you control deal combat damage to a player, you may put a permanent card with mana value less than or equal to that damage from your hand onto the battlefield.');
+    const t = playTable({ libraries: lands(2), hands: [[creature('Test Five', '{5}', 5, 5)], []], battlefield: [[brood, being('Test Whelp', 'Dragon', '2/2', 'Flying')], []] });
+    fight(t, [['Test Brood', 1], ['Test Whelp', 1]], [], say(true));
+    expect(questions(t)).toStrictEqual(['You may: put a permanent card with mana value less than or equal to 5 from your hand onto the battlefield']);
+    expect(board(t)).toContain('Test Five');
+  });
+  it('as many cards as there were votes', () => {
+    const vote = readCard('Test Vote', 'Sorcery', '{0}', "Council's dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.");
+    const t = playTable({ players: 3, libraries: lands(3), hands: [[vote, ox('Test Ant'), ox('Test Bee')], [], []] });
+    t.cast(0, 'Test Vote', both((p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'free' } : undefined), say(true)));
+    expect(questions(t)).toStrictEqual(['You may: put up to 3 permanent cards from your hand onto the battlefield']);
   });
 });
