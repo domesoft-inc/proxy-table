@@ -319,8 +319,8 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (step.ifYouDont && lone?.op === 'counters' && lone.on.t === 'self' && !objectsOf(run, lone.on).some((id: ObjId) => state.objects[id]?.zone === 'battlefield')) return [...step.ifYouDont.steps];
   // "You may exile up to one other target artifact" with none chosen: there is nothing to say yes to (CR 601.2c, 608.2d).
   if (!step.must && lone && 'what' in lone && typeof lone.what === 'object' && lone.what.t === 'target' && lone.what.req.min === 0 && announcedTargets(run, lone.what.i).length === 0) return [...(step.ifYouDont?.steps ?? [])];
-  // "When you do" follows what was done (CR 603.12): not where no counter can be put.
-  const none = lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
+  // "When you do" follows what was done (CR 603.12): not where no counter can be put, nor where what it speaks of has gone.
+  const none = (step.must && doesNothing(run, step.body)) || lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
     const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];

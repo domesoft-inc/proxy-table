@@ -1,7 +1,7 @@
 // Readings that played as if right and were not, found by playing forty more cards of the precons one by
 // one, each with an invented card of the same wording: the seventeenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
@@ -11,6 +11,7 @@ const spell = (name: string, text: string): CardSpec => readCard('Test ' + name,
 const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 const questions = (t: PlayTable): [number, string][] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text] as [number, string]] : []));
+const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const doom = spell('Doom', 'Destroy target permanent.');
 
 describe('a whole hand can be discarded also when it holds no card (CR 118.5, 608.2d)', () => {
@@ -73,5 +74,29 @@ describe('a creature that is to deal damage has gone: none is dealt, and nobody 
   it('and "excess damage dealt this way" is none', () => {
     const words = "Target creature you control deals damage equal to its power to target creature you don't control. If excess damage was dealt this way, draw a card.";
     expect(outcome(bite(words, 'Test Ox'))).toStrictEqual([0, 0, false]);
+  });
+});
+
+describe('"put a +1/+1 counter on ~. When you do, ...": not when ~ has gone (CR 603.12)', () => {
+  const jaw = (words: string, goes: boolean): PlayTable => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[ox('Calf', 1, 1), doom], []], battlefield: [[being('Jaw', 'Shark', '2/2', 'Whenever another creature you control enters, ' + words), ox('Elk')], []] });
+    t.put(0, 'Test Calf');
+    while (t.sc.all('Test Calf', { zone: 'battlefield' }).length === 0) t.d.pass(t.sc.state.turn.priority as number);
+    if (goes) t.cast(0, 'Test Doom', aimAt(['Test Jaw']));
+    else t.settle(both(say(true), aimAt(['Test Elk'])));
+    return t;
+  };
+  const words = 'put a +1/+1 counter on Test Jaw. When you do, tap target creature.';
+  it('no counter was put, so nothing follows', () => {
+    const t = jaw(words, true);
+    expect([zoneOf(t, 'Test Jaw'), kinds(t), t.sc.find('Test Elk').status.tapped]).toStrictEqual(['graveyard', ['targets'], false]);
+  });
+  it('with ~ there it does', () => {
+    const t = jaw(words, false);
+    expect([countersOf(t, 'Test Jaw'), t.sc.find('Test Elk').status.tapped]).toStrictEqual([1, true]);
+  });
+  it('a counter on some creature you control is still put when ~ has gone', () => {
+    const t = jaw('put a +1/+1 counter on a creature you control. When you do, you gain 3 life.', true);
+    expect(lives(t)).toStrictEqual([43, 40]);
   });
 });
