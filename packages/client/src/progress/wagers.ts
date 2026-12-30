@@ -2,9 +2,10 @@
 // ends. A rules game settles itself from what the server reports; at the free table someone says who
 // won. The bets are each player's own: nothing is sent to the others.
 import './wagers.css';
+import { testRefill } from '../casino/refill.js';
 import { BETS, DRAW_RANGES, chance, describeWager, lifeRanges, timesFor, type GameFacts, type ServerMsg, type WagerKind } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
-import { act, profile } from './profile.js';
+import { act, profile, profileState } from './profile.js';
 import { button, make } from './ui.js';
 
 /** Bets close once everyone has had this many turns. */
@@ -31,6 +32,7 @@ let panel: { element: HTMLElement; draw(): void } | null = null;
 let started: { room: string; libraries: number[] } | null = null;
 /** The last rules game's result, waiting for every seat's draws. */
 let result: Extract<ServerMsg, { t: 'gameResult' }> | null = null;
+let receipts: Extract<ServerMsg, { t: 'tableReceipts' }> | null = null;
 
 const open = (): number => (table ? Math.max(0, table.names.length * OPEN_TURNS - table.turn + 1) : 0);
 
@@ -43,15 +45,24 @@ async function settle(facts: GameFacts): Promise<void> {
   panel?.draw();
 }
 
+/** A rules game's end arrives in two messages, in either order: who won, and every seat's draws. */
+function judge(): void {
+  if (!table?.rules || !result || receipts?.gameId !== result.gameId) return;
+  const draws = table.names.map((_, seat) => receipts!.rows.find((r) => r.seat === seat)?.stats?.draws ?? null);
+  const winner = result.draw ? null : result.table.findIndex((p) => p.won);
+  const facts = { winner: winner === -1 ? null : winner, life: result.table.map((p) => p.life), draws };
+  result = null;
+  receipts = null;
+  if (profile().wagers?.some((w) => w.room === table!.room)) void settle(facts);
+}
+
 onServerMessage((message: ServerMsg) => {
   if (message.t === 'gameResult') result = message;
-  else if (message.t === 'tableReceipts' && table?.rules && result && result.gameId === message.gameId) {
-    const draws = table.names.map((_, seat) => message.rows.find((r) => r.seat === seat)?.stats?.draws ?? null);
-    const winner = result.draw ? null : result.table.findIndex((p) => p.won);
-    const facts = { winner: winner === -1 ? null : winner, life: result.table.map((p) => p.life), draws };
-    result = null;
-    if (profile().wagers?.some((w) => w.room === table!.room)) void settle(facts);
-  }
+  // A game against the computer reports this way: it counts for bets only on the test page.
+  else if (message.t === 'botResult' && profileState().test) result = message.result;
+  else if (message.t === 'tableReceipts') receipts = message;
+  else return;
+  judge();
 });
 
 const choose = (label: string, options: readonly string[]): [HTMLElement, HTMLSelectElement, (next: readonly string[]) => void] => {
@@ -135,7 +146,7 @@ function build(): { element: HTMLElement; draw(): void } {
   ending.append(make('p', 'pg-dim', 'When the game is over, say how it went. Life is read off the table.'), winnerRow, drawnBox, over);
   const said = make('p', 'wg-said');
   said.setAttribute('aria-live', 'polite');
-  body.append(head, purse, when, form, list, ending, said);
+  body.append(head, purse, when, form, list, ending, said, ...testRefill());
   element.append(tab, body);
   for (const control of [kind, who, pick]) control.addEventListener('change', () => draw());
   exact.addEventListener('input', () => draw());
@@ -231,4 +242,5 @@ export function hideWagers(): void {
   table = null;
   started = null;
   result = null;
+  receipts = null;
 }

@@ -15,7 +15,7 @@ import type { Connection } from '../net/connection.js';
 import { profileOf, type DeckProfile } from '@proxytable/shared';
 import { songFor } from '../audio/music.js';
 import { playMusic } from '../audio/musicPlayer.js';
-import { myPlayerId, type GameResultMsg } from '../progress/profile.js';
+import { myPlayerId, profileState, type GameResultMsg } from '../progress/profile.js';
 import { openRoomFeed, type RoomFeed } from '../net/roomFeed.js';
 import type { OverrideFile } from '@proxytable/rules';
 import { deckCardData } from '../net/rulesCards.js';
@@ -515,7 +515,9 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       // Wagers: for a player seated in a game with other people.
       const own_ = view.seat;
       const people = view.players.length - (info?.bots?.length ?? 0);
-      showWagers(offline || client.spectator || people < 2 ? null : {
+      // The test page lets one person try them, against the computer.
+      const alone = offline || people < 2;
+      showWagers(client.spectator || (alone && !profileState().test) ? null : {
         room,
         names: view.players.map((p) => p.name),
         mine: own_,
