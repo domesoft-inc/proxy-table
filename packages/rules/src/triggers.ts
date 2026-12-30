@@ -79,7 +79,14 @@ interface Ctx {
 export function itOf(state: GameState, lib: CardLibrary, bindings: Readonly<Record<string, Binding>>): Derived | undefined {
   const { it, itLki } = bindings;
   if (itLki && 'lki' in itLki && itLki.lki.zone === 'battlefield') return itLki.lki;
-  return it && 'obj' in it && findObject(state, it.obj) ? characteristics.chars(state, lib, it.obj) : undefined;
+  if (!it || !('obj' in it)) return undefined;
+  if (findObject(state, it.obj)) return characteristics.chars(state, lib, it.obj);
+  // It entered, or was cast, and has gone since: as it last was where the ability found it.
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const b = state.events[i]?.e;
+    if (b?.k === 'zone' && b.old === it.obj) return b.lki;
+  }
+  return undefined;
 }
 
 function compare(a: number, cmp: Comparison, b: number): boolean {
@@ -1289,6 +1296,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const several = typeof ir.limit === 'object' ? ir.limit : null;
           const left = several ? limitLeft(state, c.d.id, index, several, fact.player) : Infinity;
           if (left <= 0) return;
+          // "Do this only once each turn": done already this turn, it does not trigger (CR 603.2h; effects/choices.ts and counterspells.ts note it).
+          const offer = ir.effect.steps.length === 1 ? ir.effect.steps[0] : undefined;
+          if ((offer?.op === 'may' || offer?.op === 'pay') && offer.once && readTurnLog(state)?.counts?.[c.d.id + ':' + index + ':done']) return;
           // "while ...": part of the event, so asked now and not again (CR 603.2).
           if (when.while && condition(state, lib, when.while, { ...ctx, it: fact.subject }) !== true) return;
           // CR 603.4: an intervening "if" is checked now; one the engine cannot read triggers and is confirmed later.

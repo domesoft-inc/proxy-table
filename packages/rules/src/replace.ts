@@ -587,9 +587,17 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   const elsewhere = obj.zone !== 'battlefield';
   if ((elsewhere && req.to !== 'graveyard') || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
   const effects = effectsOn(state, lib, 'zoneChange').filter((c) => !elsewhere || c.rep.match.anywhere !== undefined);
-  if (effects.length === 0) return { req, returned: false };
+  const doomed = !elsewhere && (obj.counters.finality ?? 0) > 0;
+  if (effects.length === 0 && !doomed) return { req, returned: false };
   const me = findObject(state, obj.id) ? chars(state, lib, obj.id) : null;
   if (!me) return { req, returned: false };
+  // CR 122.1h: finality counters, however many, are one replacement effect of the permanent they are on.
+  if (doomed) {
+    effects.push({
+      key: me.id + '#finality', source: me.id, src: me, controller: me.controller, name: 'Finality counter', self: false,
+      rep: { event: 'zoneChange', match: { what: 'self', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } },
+    });
+  }
   const all = effects.filter((c) => {
     const m = c.rep.match;
     // A copy of a spell and a token are no cards.
@@ -636,6 +644,17 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
 // ---------------------------------------------------------------------------------------------
 // Regeneration (CR 701.19): a shield against the next destruction of a permanent this turn.
 // ---------------------------------------------------------------------------------------------
+
+/** Takes a shield counter off the permanent, if it has one: instead of being destroyed by an effect, or with damage it would be dealt (CR 122.1c). */
+export function useShieldCounter(state: GameState, id: ObjId): boolean {
+  const obj = findObject(state, id);
+  const n = obj?.counters.shield ?? 0;
+  if (!obj || n < 1) return false;
+  if (n === 1) delete obj.counters.shield;
+  else obj.counters.shield = n - 1;
+  emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'shield', delta: -1 });
+  return true;
+}
 
 /** Uses up one shield of the permanent, if it has one this turn: tapped, out of combat and healed instead of destroyed (CR 701.19a). */
 export function useRegeneration(state: GameState, id: ObjId): boolean {

@@ -1,4 +1,5 @@
 // Creating tokens (CR 111, 707.2).
+import { chooseAttacked } from './attackWhat.js';
 import { PREDEFINED_TOKENS } from '../builtin.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
@@ -192,7 +193,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     const room = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);
     let attacking: Target | null = null;
     if (step.attacking && state.turn.combat && state.turn.active === seat) {
-      // CR 508.4: it attacks what the source attacks, else the first defending player.
+      // CR 508.4: what the source attacks, else the first defending player, until its controller has chosen (attackWhat.ts).
       const src = state.turn.combat.attackers.find((a) => a.id === (run.self ?? run.st.source));
       const other = state.turn.combat.attackers[0];
       attacking = src?.target ?? (src ? { player: src.defender } : other ? { player: other.defender } : opponentsOf(state, seat)[0] !== undefined ? { player: opponentsOf(state, seat)[0] as Seat } : null);
@@ -214,6 +215,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     const to = objectsOf(run, step.attachTo)[0];
     if (to !== undefined) for (const id of made) attach(state, lib, id, to);
   }
+  // CR 508.4: what each attacks is its controller's choice, unless the instruction says it.
+  if (step.attacking && !step.attackingPlayer && !step.attackingWho && !attacks) chooseAttacked(run, made);
   memo.them = made;
   return byHand.length > 0 ? byHand.map((text) => ({ op: 'manual' as const, text })) : 'next';
 }

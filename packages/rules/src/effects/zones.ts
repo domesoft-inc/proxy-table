@@ -1,5 +1,6 @@
 // Moving permanents and cards: destroy, exile, sacrifice, return to hand, put somewhere (CR 701.8,
 // 701.21, 400).
+import { chooseAttacked } from './attackWhat.js';
 import { randomizeBottom } from './looks.js';
 import { makePrompt } from '../agenda.js';
 import type { Derived } from '../state.js';
@@ -17,7 +18,7 @@ import { findObject, getObject, hasKeyword, hasType, isToken, opponentsOf } from
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
-import { useRegeneration } from '../replace.js';
+import { useRegeneration, useShieldCounter } from '../replace.js';
 import { moveNoted } from './results.js';
 import { auraHosts, auraMayGoOn } from './aside.js';
 import { attach, turnOver } from './permanents.js';
@@ -34,7 +35,7 @@ export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   }
   const ids = all.filter((id) => {
     const o = getObject(state, id);
-    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id));
+    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id)) && !useShieldCounter(state, id);
   });
   const destroyed = moveNoted(run, 'destroyed', ids, 'graveyard', 'destroy');
   // What was not destroyed (indestructible, regenerated, replaced) is still what the text
@@ -148,7 +149,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
 
 /**
  * CR 508.4: a creature put onto the battlefield attacking, in its controller's combat, attacks
- * what the source attacks, else what the first attacker attacks, else the first opponent. It was
+ * what the source attacks, else what the first attacker attacks, else the first opponent, until its controller has chosen (attackWhat.ts). It was
  * never declared as an attacker, so there is no 'attack' event. Outside that combat it just enters.
  */
 function enterAttacking(run: Run, ids: readonly ObjId[], asked?: Target): void {
@@ -245,6 +246,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   }
   if (step.to === 'library' && step.random) for (const seat of new Set(moved.map((id) => getObject(state, id).owner))) randomizeBottom(state, seat, moved.filter((id) => getObject(state, id).owner === seat));
   if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : undefined);
+  if (step.to === 'battlefield' && step.attacking && !step.asReturned) chooseAttacked(run, moved);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = moved;
   return 'next';

@@ -32,6 +32,8 @@ export function settleDesignations(body: AbilityBody | null): AbilityBody | null
   if (body.kind === 'static' || body.kind === 'replacement' || body.kind === 'keyword') return NAMED.test(all) ? null : body;
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   if (body.kind === 'spell' && ENCHANTED.test(all)) return null;
+  // "The exiled card's owner" is about what another ability of the permanent exiled (CR 607.2a), not about this effect's own exile.
+  if (all.includes('"ownersOfExiled"') && (body.kind === 'spell' || /"op":"exile/.test(all))) return null;
   if (body.kind === 'activated' && (NAMED.test(JSON.stringify(body.cost)) || (body.cond !== undefined && NAMED.test(JSON.stringify(body.cond))))) return null;
   if (body.kind !== 'triggered') return body;
   if (body.ifCond !== undefined && NAMED.test(JSON.stringify(body.ifCond))) return null;

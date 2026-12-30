@@ -57,6 +57,8 @@ export type QStep = StepIR
   | { op: '_myriadToken'; attacks: Target } | { op: '_myriadExile' }
   /** One opponent's tokens of an eachOpponent token instruction, attacking them or their planeswalker. */
   | { op: '_tokenAt'; step: Extract<StepIR, { op: 'token' }>; attacks: Target }
+  /** These creatures, put there attacking, may attack one of the others instead (CR 508.4, effects/attackWhat.ts). */
+  | { op: '_attackWhat'; ids: ObjId[]; others: Target[] }
   /** These players shuffle their libraries: the shuffle of "shuffles it into their library", put off until a move that waits on a choice is done (effects/shuffleInto.ts). */
   | { op: '_shuffleLibraries'; seats: Seat[] };
 
@@ -290,6 +292,10 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return its.length === 0 ? [] : apnapOrder(state).filter((s) => !its.includes(s));
     }
     case 'attackingOpponent': { const seat = state.turn.active; return seat === run.you || !state.turn.combat ? [] : alive([seat]); }
+    case 'ownersOfExiled': {
+      const owners = objectsOf(run, { t: 'linked', key: 'exiled' }).map((id) => getObject(state, id).owner);
+      return alive(apnapOrder(state).filter((seat) => owners.includes(seat)));
+    }
     case 'giftee': { const seat = run.st.giftTo; return seat === undefined || seat === null ? [] : alive([seat]); }
     case 'chosenPlayer': {
       // The player chosen for the source as it entered (chosen.ts), or the one it last had (CR 608.2h); nobody when none was.
@@ -387,6 +393,12 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
   const past = ref.t === 'self' ? run.st.sourceLki : ((ref.t === 'it' && !run.memo.aimed) || (ref.t === 'bound' && ref.name === 'itLki')) && itLki && 'lki' in itLki ? itLki.lki : null;
   if (past && (!here || here.zone !== 'battlefield')) return past;
   if (id !== undefined) return chars(run.state, run.lib, id);
+  // What the event was about has gone since ("that spell's mana value", of a spell countered meanwhile): as it last was (CR 608.2h).
+  if (ref.t === 'bound' && ref.name === 'it') {
+    const about = bindingObj(run.st.bindings.it);
+    const was = about === null ? null : leftAs(run.state, about) ?? lastSeen(run.state, about);
+    if (was) { run.blind = null; return was; }
+  }
   // "It" entered and has left again before this resolved: it is spoken of as it last was on the battlefield (CR 113.7a, 608.2h).
   if (ref.t === 'it' && !past) {
     const gone = run.memo.them.find((x) => findObject(run.state, x) === undefined);
@@ -518,6 +530,10 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('wore' in q) return (derivedOf(run, { t: 'it' })?.wore ?? []).filter((x) => (q.by === undefined || x.controller === run.you) && x.subtypes.some((s) => s.toLowerCase() === q.wore.toLowerCase())).length;
   if ('stat' in q) {
+    // What linked abilities exiled may be several cards, or none any more: the sum of what each says (CR 607.3).
+    if (q.of.t === 'linked' && q.of.key === 'exiled') {
+      return objectsOf(run, q.of).map((id) => chars(run.state, run.lib, id)).reduce((sum, d) => sum + ((q.stat === 'manaValue' ? d.manaValue : q.stat === 'power' ? d.power : d.toughness) ?? 0), 0);
+    }
     const d = derivedOf(run, q.of);
     if (!d) return null;
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;

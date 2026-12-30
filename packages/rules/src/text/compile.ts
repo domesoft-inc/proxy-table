@@ -76,7 +76,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 37;
+export const COMPILER_VERSION = 38;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -364,19 +364,26 @@ function numberTargets(body: AbilityBody): AbilityBody {
  */
 function numberEffect(effect: EffectIR): EffectIR {
   let next = 0;
+  /** What was asked for so far. */
+  const before: TargetReq[] = [];
   // ("The chosen creature" in an ability of its own, put on the stack later, would be that target no more: left to the players.)
   const later = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : JSON.stringify(e).includes('"i":' + SAME_AIM + ',') ? { steps: [{ op: 'manual', text: 'What was chosen before' }] } : numberEffect(e));
   // "Another target creature" after an earlier target of the same effect: not what was chosen for
   // those (CR 115.3, TargetReq.apart). With no target before it, "another" is "other than this permanent".
   const apart = (req: TargetReq): TargetReq => {
-    if (next === 0 || req.filter?.other !== true || !/\b(?:another|other) targets?\b|\btarget (?:another|other)\b|\ba (?:second|third) target\b/i.test(req.text)) return req;
+    if (before.length === 0 || req.filter?.other !== true || !/\b(?:another|other) targets?\b|\btarget (?:another|other)\b|\ba (?:second|third) target\b/i.test(req.text)) return req;
+    // After a target player, or targets that could be no such thing ("destroy target artifact ... other target
+    // creatures"), it is still other than this permanent.
+    if (before.every((r) => r.what === 'player')) return req;
+    const types = req.filter.types;
+    if (types && before.every((r) => r.what === 'player' || (r.what === 'object' && r.filter?.types !== undefined && !r.filter.types.some((x) => types.includes(x))))) return { ...req, apart: true };
     const { other: _o, ...filter } = req.filter;
     return { ...req, filter, apart: true };
   };
   let aimed: Ref | null = null;
   const given: Extract<Ref, { t: 'target' }>[] = [];
-  const numbered = (r: Extract<Ref, { t: 'target' }>): Ref => { const g = { ...r, req: apart(r.req), i: next++ }; given.push(g); return g; };
-  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => next++));
+  const numbered = (r: Extract<Ref, { t: 'target' }>): Ref => { const g = { ...r, req: apart(r.req), i: next++ }; given.push(g); before.push(g.req); return g; };
+  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -390,6 +397,7 @@ function numberEffect(effect: EffectIR): EffectIR {
     if (playerTarget === null) {
       const opponent = s.who === 'targetOpponent';
       playerTarget = { t: 'target', i: next++, req: { what: 'player', players: opponent ? 'opponent' : 'any', min: 1, max: 1, text: opponent ? 'target opponent' : 'target player' } };
+      before.push(playerTarget.req);
     }
     return { ...s, whoRef: playerTarget };
   };

@@ -11,7 +11,7 @@ import { planPayment } from '../payment.js';
 import { ruledUncounterable } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
-import { costText as wholeCost, payText } from '../text/explain.js';
+import { costText as wholeCost, payQuestion, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying, readTurnLog, turnLog } from '../state.js';
 import type { Out, QStep, Run } from './context.js';
@@ -88,7 +88,7 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     if (!answers && isPlaying(state, payer) && canPayNow(run, payer, step.unless, target.id)) {
       return askFor(run, makePrompt(state, {
         seat: payer, for: target.id, title: 'deciding whether to pay',
-        body: { k: 'yesNo', text: 'Pay ' + costText(step.unless) + '? Otherwise your spell or ability is countered.' }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: payQuestion(costText(step.unless)) + ' Otherwise your spell or ability is countered.' }, default: { k: 'yesNo', yes: false },
       }));
     }
     const a = answers?.[0];
@@ -186,7 +186,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       memo.scr = done;
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: 'deciding whether to pay',
-        body: { k: 'yesNo', text: 'Pay ' + costText(cost) + '?' }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: payQuestion(costText(cost)) }, default: { k: 'yesNo', yes: false },
       }));
     }
     done += 1;
@@ -206,7 +206,7 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   if (!a) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to pay',
-      body: { k: 'yesNo', text: 'Pay ' + payText(step) + '?' }, default: { k: 'yesNo', yes: false },
+      body: { k: 'yesNo', text: payQuestion(payText(step)) }, default: { k: 'yesNo', yes: false },
     }));
   }
   if (a.k === 'yesNo') {
@@ -248,7 +248,7 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
     const no = step.otherwise ? ' If you do not: ' + describe(step.otherwise) + '.' : '';
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: free ? 'deciding whether to allow something' : 'deciding whether to pay',
-      body: { k: 'yesNo', text: (free ? 'Have this happen: ' + yes + '?' : 'Pay ' + costText(cost) + '?' + (step.then ? ' If you do: ' + yes + '.' : '')) + no }, default: { k: 'yesNo', yes: false },
+      body: { k: 'yesNo', text: (free ? 'Have this happen: ' + yes + '?' : payQuestion(costText(cost)) + (step.then ? ' If you do: ' + yes + '.' : '')) + no }, default: { k: 'yesNo', yes: false },
     }));
   }
   // Everyone has chosen: the payments, then what follows for each player in the same order.

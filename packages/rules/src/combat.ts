@@ -115,14 +115,12 @@ function liveTarget(state: GameState, b: Board, attacker: CombatAttacker): Targe
 // Declare attackers (CR 508.1, 802.3)
 // ---------------------------------------------------------------------------------------------
 
-export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
-  const active = state.turn.active;
-  if (!isPlaying(state, active)) return [];
-  const b = board(state, lib);
+/** What the active player's creatures may attack: CR 802.2, 508.1b: every opponent, and every planeswalker an opponent controls. */
+export function attackable(state: GameState, lib: CardLibrary, b = board(state, lib)): Target[] {
   const ids = state.zones.battlefield;
-  // CR 802.2, 508.1b: every opponent, and every planeswalker an opponent controls.
   const targets: Target[] = [];
-  for (const seat of opponentsOf(state, active)) {
+  const opponents = opponentsOf(state, state.turn.active);
+  for (const seat of opponents) {
     targets.push({ player: seat });
     for (const id of ids) {
       const d = at(b, id);
@@ -130,12 +128,20 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
     }
   }
   // CR 310.5, 310.9b: every battle an opponent protects, the attacking player's own Sieges included.
-  const opponents = opponentsOf(state, active);
   for (const id of ids) {
     const d = at(b, id);
     const protector = findObject(state, id)?.protector;
     if (d && hasType(d, 'battle') && protector !== undefined && opponents.includes(protector)) targets.push({ obj: id });
   }
+  return targets;
+}
+
+export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
+  const active = state.turn.active;
+  if (!isPlaying(state, active)) return [];
+  const b = board(state, lib);
+  const ids = state.zones.battlefield;
+  const targets = attackable(state, lib, b);
   if (targets.length === 0) return [];
   const already = new Set(state.turn.combat?.attackers.map((a) => a.id) ?? []);
   const rb = ruleBoard(state, lib, Object.values(b));
