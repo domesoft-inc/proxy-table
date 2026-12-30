@@ -103,3 +103,23 @@ describe('the order of abilities that are the same one is not asked for (CR 603.
     expect([asked(both2, 'orderTriggers'), asked(two, 'orderTriggers')]).toStrictEqual([1, 1]);
   });
 });
+
+describe('replacement effects whose order changes nothing are not asked about (CR 616.1)', () => {
+  const giant = (name: string, how: string): CardSpec => being(name, 'Giant', '4/4', 'If another source you control would deal damage to an opponent or a permanent an opponent controls, it deals ' + how + ' instead.');
+  const strike = (...more: CardSpec[]): [number[], number] => {
+    const t = playTable({ libraries: lands(2), battlefield: [[...more, ox()], []] });
+    fight(t, [['Test Ox', 1]]);
+    return [lives(t), asked(t, 'replacement')];
+  };
+  it('"that much damage plus 1" twice over', () => {
+    expect(strike(giant('Giant A', 'that much damage plus 1'))).toStrictEqual([[40, 37], 0]);
+    expect(strike(giant('Giant A', 'that much damage plus 1'), giant('Giant B', 'that much damage plus 1'))).toStrictEqual([[40, 36], 0]);
+    expect(strike(giant('Giant A', 'that much damage plus 1'), giant('Giant B', 'that much damage plus 2'))).toStrictEqual([[40, 35], 0]);
+  });
+  it('"double that damage" twice over', () => {
+    expect(strike(giant('Giant A', 'double that damage'), giant('Giant B', 'double that damage'))).toStrictEqual([[40, 32], 0]);
+  });
+  it('plus 1 and double are asked about: the order matters', () => {
+    expect(strike(giant('Giant A', 'that much damage plus 1'), giant('Giant B', 'double that damage'))).toStrictEqual([[40, 34], 1]);
+  });
+});

@@ -163,6 +163,14 @@ function sameOutcome(a: Applicable, b: Applicable): boolean {
   return x.k === 'moveInstead' && !x.linked && !x.token && JSON.stringify(x) === JSON.stringify(b.rep.apply);
 }
 
+/** Effects that all only add to an amount, or all only multiply it by a whole number: in any order the amount is the same, and nobody is asked. */
+function anyOrder(pool: readonly Applicable[]): boolean {
+  const alone = pool.every((c) => c.rep.limit === undefined && c.rep.optional === undefined && c.rep.unless === undefined);
+  const sum = (c: Applicable): boolean => c.rep.apply.k === 'change' && (c.rep.apply.times ?? 1) === 1 && typeof c.rep.apply.by === 'number' && c.rep.apply.by >= 0;
+  const product = (c: Applicable): boolean => c.rep.apply.k === 'change' && Number.isInteger(c.rep.apply.times ?? 1) && (c.rep.apply.times ?? 1) >= 1 && c.rep.apply.by === 0;
+  return alone && (pool.every(sum) || pool.every(product));
+}
+
 /**
  * Which of the effects that could apply is applied next (CR 616.1): the only one, a
  * self-replacement effect before the rest (616.1a), or the one the affected player picked. ask:
@@ -173,7 +181,7 @@ export function chooseNext<T extends Applicable>(cands: readonly T[], p: Picker)
   if (cands.length === 0) return null;
   const selfs = cands.filter((c) => c.self);
   const pool = selfs.length > 0 ? selfs : cands;
-  if (pool.length === 1 || pool.every((c) => sameOutcome(c, pool[0] as T))) return { one: pool[0] as T };
+  if (pool.length === 1 || pool.every((c) => sameOutcome(c, pool[0] as T)) || anyOrder(pool)) return { one: pool[0] as T };
   const pick = p.picks[p.used];
   if (pick === undefined || !Number.isInteger(pick) || pick < 0) return { ask: pool.map(describeEffect) };
   p.used += 1;
@@ -467,7 +475,7 @@ export function damagePlan(
       const selfs = left.filter((c) => c.self);
       const pool: (Applicable | null)[] = selfs.length > 0 ? selfs : [...left, ...(prevention ? [null] : [])];
       let k = 0;
-      if (pool.length > 1) {
+      if (pool.length > 1 && !(pool.every((c): c is Applicable => c !== null) && anyOrder(pool))) {
         const pick = p.picks[p.used];
         if (pick === undefined || !Number.isInteger(pick) || pick < 0) {
           if (plan.ask === null) {

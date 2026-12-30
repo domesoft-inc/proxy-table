@@ -966,7 +966,8 @@ engine and applied with fix, as before.
   engine does not keep when a counter was put on (613.7).
 - 616.1: the affected player is asked the order of replacement effects on a zone change, tokens,
   counters, damage, life gained, cards drawn; not when all of them would send the object to the
-  same place in the same way. Simplifications: "enters tapped" and "enters
+  same place in the same way, nor when all of them only add to an amount or all only multiply it.
+  Simplifications: "enters tapped" and "enters
   with counters" are applied together without a question (they do not change one another); a
   permanent entering under two or more counter-changing effects is put onto the battlefield with
   its own counters and the question follows at once, before state-based actions; damage is asked
