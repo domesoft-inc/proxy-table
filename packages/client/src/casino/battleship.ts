@@ -153,6 +153,7 @@ function placing(changed: () => void) {
       draw();
       changed();
     }),
+    make('p', 'pg-dim', 'Right click to rotate, or press Rotate.'),
   );
   const hint = make('p', 'pg-dim');
   const row = make('div', 'cs-placing-row');
