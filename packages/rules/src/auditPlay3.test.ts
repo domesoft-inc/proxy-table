@@ -98,3 +98,36 @@ describe('keywords an ability gives to spells on the stack (CR 611.3a, 702.15b)'
     expect(hit('lifelink')).toStrictEqual([true, 0]);
   });
 });
+
+describe('an Aura whose ability triggers as the enchanted creature dies finds itself in the graveyard (CR 400.7f)', () => {
+  const exile = readCard('Test Gone', 'Instant', '{1}', 'Exile target creature.');
+  const table = (says: string): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[ox()], []], hands: [[readCard('Test Gift', 'Enchantment — Aura', '{1}', 'Enchant creature\n' + says), kill, exile], []] });
+    t.cast(0, 'Test Gift', aimAt(['Test Ox']));
+    return t;
+  };
+  const back = "When enchanted creature dies, return that card to the battlefield under its owner's control. Return this card to the battlefield attached to that creature at the beginning of the next end step.";
+  it('and comes back attached to that creature', () => {
+    const t = table(back);
+    t.cast(0, 'Test Kill', aimAt(['Test Ox']));
+    expect([board(t), yard(t)]).toStrictEqual([['Test Ox'], ['Test Kill', 'Test Gift']]);
+    upkeepOf(t, 1);
+    expect(t.sc.find('Test Gift').attachedTo).toStrictEqual({ obj: t.sc.id('Test Ox') });
+  });
+  it('but stays there when that creature is gone (CR 303.4i)', () => {
+    const t = table(back);
+    t.cast(0, 'Test Kill', aimAt(['Test Ox']));
+    t.cast(0, 'Test Gone', aimAt(['Test Ox']));
+    upkeepOf(t, 1);
+    expect([board(t), yard(t)]).toStrictEqual([[], ['Test Kill', 'Test Gift', 'Test Gone']]);
+  });
+  it('or goes to the hand; when nothing died it does not', () => {
+    const says = "When enchanted creature dies, return this card to its owner's hand.";
+    const t = table(says);
+    t.cast(0, 'Test Kill', aimAt(['Test Ox']));
+    expect(t.names(t.hand(0))).toContain('Test Gift');
+    const other = table(says);
+    other.cast(0, 'Test Gone', aimAt(['Test Ox']));
+    expect(yard(other)).toContain('Test Gift');
+  });
+});
