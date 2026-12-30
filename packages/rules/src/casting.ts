@@ -7,6 +7,7 @@
 //
 // The caster keeps turn.priority while casting (CR 117.3c gives it back anyway); nothing else
 // can be started meanwhile because the agenda is not empty.
+import { linkedIds } from './linked.js';
 import { amountPlan, counterEffects } from './replace.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
@@ -564,7 +565,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         st.modes = [...new Set(takeAnswer(state, 'modes').modes)].sort((a, b) => a - b);
         stage = 2;
       }
-      if (stage === 2) {
+      // "X is the mana value of that card": nothing to choose (CR 107.3i).
+      if (stage === 2 && steps.some((s) => s.op === 'xOfExiled')) {
+        const card = linkedIds(state, st.source, 'exiled')[0];
+        st.x = card === undefined ? 0 : chars(state, lib, card).manaValue;
+      } else if (stage === 2) {
         if (hasX(state, lib, obj)) {
           // CR 107.3a, 601.2h: X is bounded by what the player could pay as things stand, so that
           // any X that may be announced can be paid (mana made by hand first counts: it is in the pool).

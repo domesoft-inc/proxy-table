@@ -530,6 +530,8 @@ export type StepIR =
   | { op: 'prepare'; what: Ref }  // "~ becomes prepared"
   /** The top card of each player's library is exiled with this kind of counter on it. */
   | { op: 'collectTops'; counter: string }
+  /** "X is the mana value of that card": X in the cost is not chosen but read off the exiled card (CR 107.3i). Does nothing itself. */
+  | { op: 'xOfExiled' }
   | { op: 'exiledToGrave' }  // "Otherwise, you may put a face-up exiled card they own into their graveyard"
   | { op: 'unattach'; from: Ref; itself?: true }                                                       // CR 701.3d: all Equipment
   /** "Each opponent loses all counters" (CR 122.1). */

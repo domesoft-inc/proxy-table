@@ -28,6 +28,11 @@ const pick = (run: Run, seat: Seat, from: ObjId[], min: number, max: number, tex
 
 const COLOR_WORD: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
+/** The X of the cost was fixed as the ability was activated (casting.ts): nothing left to do. */
+export function xOfExiled(_run: Run, _step: StepOf<'xOfExiled'>): Out {
+  return 'next';
+}
+
 /** "Exile the top card of each player's library with a collection counter on it." */
 export function collectTops(run: Run, step: StepOf<'collectTops'>): Out {
   const { state } = run;
