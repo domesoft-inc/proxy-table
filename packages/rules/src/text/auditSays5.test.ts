@@ -32,6 +32,10 @@ describe('which thing is meant', () => {
   it('the mana value of the card exiled, not of each creature', () => {
     expect(says("Exile target instant or sorcery card from your graveyard. Creatures you control get +X/+0 until end of turn, where X is that card's mana value.", true)).toContain("where X is that card's mana value");
   });
+  it('the mana value of the spell cast, not of the creature that grows', () => {
+    expect(says("Whenever you cast an instant or sorcery spell, ~ gets +X/+0 until end of turn, where X is that spell's mana value.")).toContain("where X is that spell's mana value");
+    expect(says("Whenever you cast an instant or sorcery spell, ~ gets +X/+0 until end of turn, where X is ~'s toughness.")).toContain("where X is ~'s toughness");
+  });
   it('several cards are "them"', () => {
     const drain = says("Look at the top card of each player's library, then exile those cards face down. You may play them without paying their mana costs for as long as they remain exiled.", true);
     expect(drain).toBe("understood: Look at the top card of each player's library. Exile them face down. You may play them for as long as they remain exiled without paying their mana costs.");

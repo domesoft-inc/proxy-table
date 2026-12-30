@@ -1973,7 +1973,7 @@ export function explainAbility(a: AbilityIR): string {
       // Whenever you attack with several, "those creatures" are all of them.
       const said = a.when.oneOrMore && !a.when.opposing ? effectText(a.effect, true) : a.when.opposing ? effectText(a.effect).replace(/\b[Ii]t\b(?!')/, (m) => (m === 'It' ? 'That creature' : 'that creature')) : effectText(a.effect);
       // After a spell was cast, "its colors" are that spell's, said outright beside "~".
-      const spoken = a.when.ev === 'cast' ? said.replace(/\bfor each of its colors\b/g, "for each of that spell's colors") : said;
+      const spoken = a.when.ev === 'cast' ? said.replace(/\bfor each of its colors\b/g, "for each of that spell's colors").replace(/(~ gets [^.]*, where X is )its (?=mana value|power|toughness)/, "$1that spell's ") : said;
       // "It" is by then the token the ability made: what the event was about is said outright, and so is the token.
       const steps = JSON.stringify(a.effect.steps);
       const token = steps.includes('"op":"token"');
