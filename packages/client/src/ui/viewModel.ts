@@ -75,7 +75,10 @@ export function pileKey(card: CardView, signature = '', byHand = false, index?: 
   if (counters.length > 0 && !byHand) return null;
   // A token's art does not keep it apart, but two tokens that only share a name stay apart: the key is
   // what the printing says the token is. With no card data for it, the printing itself.
-  const data = card.token && index ? lookup(index, card) : undefined;
+  const found = card.token && index ? lookup(index, card) : undefined;
+  // Looked up by name only, the data is of some other printing and says nothing about this one.
+  const ref = card.ref;
+  const data = found && (ref.set === '' || !found.printings || found.printings.some((p) => p.set === ref.set && p.num === ref.num)) ? found : undefined;
   const what = data ? [card.ref.name, data.typeLine, data.pt, data.text].join('\x01') : refKey(card.ref);
   return [what, card.owner, card.tapped ? 'tapped' : 'untapped', card.token ? 'token' : 'card', card.transformed ? 'flipped' : '', signature, ...counters.map(([k, n]) => k + '=' + n)].join('\x02');
 }
