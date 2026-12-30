@@ -15,7 +15,7 @@ import type { DbCard } from './cardDb.js';
 import { GROUP_BYS, SORT_KEYS, groupDeck, type DeckGroup, type DeckSection, type SortKey } from './deckGroups.js';
 import { deckNumbers, sizeOf } from './deckReport.js';
 import { MANA_NAME, cardBox, draggable, dropTarget, menu, plural, select, slider, type EditorCtx, type MenuItem } from './kit.js';
-import { MAIN, SIDE, changeCount, entryKey, removeEntry, setCommander, swapEntry } from './model.js';
+import { MAIN, SIDE, changeCount, entryKey, isPlayed, removeEntry, setCommander, swapEntry } from './model.js';
 
 const CARD_RATIO = 1.396;
 const SUGGESTIONS = 15;
@@ -140,11 +140,14 @@ export class DeckView {
     setChildren(
       this.chips,
       COLORS.flatMap(([letter, name]) => {
-        const count = state.deck.entries.reduce((sum, e) => {
+        const shown = state.deck.entries.filter((e) => {
           const card = state.cardOf(e);
-          return sum + (card && hasColor(card, letter) ? e.count : 0);
-        }, 0);
-        if (count === 0 && !this.wanted.has(letter)) return [];
+          return card !== undefined && hasColor(card, letter);
+        });
+        // A color only the sideboard has can still be highlighted there.
+        if (shown.length === 0 && !this.wanted.has(letter)) return [];
+        // The cards counted are those of the numbers above: the main deck and the commanders.
+        const count = shown.reduce((sum, e) => sum + (isPlayed(e) ? e.count : 0), 0);
         const chip = h('button.de-dv-chip', { type: 'button', title: plural(count, name + ' card'), 'aria-label': 'Highlight ' + name + ' cards', onclick: () => this.toggleColor(letter) }, '{' + letter + '}', h('span', null, String(count)));
         chip.setAttribute('aria-pressed', String(this.wanted.has(letter)));
         return [chip];
@@ -209,10 +212,19 @@ export class DeckView {
 
   // ---- folding ----
 
+  /** The zones and groups folded away in each deck, by the deck's id, for as long as the editor is open. */
+  private readonly folded = new Map<string, Set<string>>();
+  private foldedNow(): Set<string> {
+    const { id } = this.ctx.state.deck;
+    const folded = this.folded.get(id) ?? new Set<string>();
+    this.folded.set(id, folded);
+    return folded;
+  }
+
   /** A heading that opens and folds what is under it. */
   private heading(tag: 'h3.de-zone-banner' | 'h4.de-group-banner', id: string, text: string, under: HTMLElement): HTMLElement {
-    const { state } = this.ctx;
-    under.hidden = state.prefs.foldedStacks.includes(id);
+    const folded = this.foldedNow();
+    under.hidden = folded.has(id);
     const button = h(
       'button.de-fold',
       {
@@ -220,8 +232,8 @@ export class DeckView {
         onclick: (event: Event) => {
           event.stopPropagation?.();
           under.hidden = !under.hidden;
-          const others = state.prefs.foldedStacks.filter((x) => x !== id);
-          state.setPref('foldedStacks', under.hidden ? [...others, id] : others);
+          if (under.hidden) folded.add(id);
+          else folded.delete(id);
           button.setAttribute('aria-expanded', String(!under.hidden));
         },
       },

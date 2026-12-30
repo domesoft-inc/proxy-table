@@ -5,7 +5,7 @@ import { isLand, parseManaSource, type Color } from '@proxytable/shared';
 import type { IndexCard } from '../../data/cardIndex.js';
 import { seeded } from '../../set/worlds/scene.js';
 import { manaValueOf } from './castOdds.js';
-import { frontType, shuffle } from './deckReport.js';
+import { frontType, shuffle, work } from './deckReport.js';
 import { TURNS, type Group, type ReportRow } from './deckReport.js';
 
 const DEALS = 3000;
@@ -46,6 +46,7 @@ interface Sim {
 }
 
 export function playOut(rows: readonly ReportRow[], identity?: readonly Color[]): PlayOut {
+  work.games += 1;
   const tapped = { always: new Map<string, number>(), sometimes: new Map<string, number>() };
   const library: Sim[] = [];
   const commanders: Sim[] = [];

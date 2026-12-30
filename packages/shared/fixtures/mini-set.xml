@@ -2,8 +2,8 @@
 <cockatrice_carddatabase version="4">
   <sets>
     <set>
-      <name>Luke</name>
-      <longname>Luke</longname>
+      <name>Loom</name>
+      <longname>Loom</longname>
       <settype>Custom</settype>
       <releasedate>2026-12-08</releasedate>
     </set>
@@ -26,7 +26,7 @@ Your first spell you cast each turn cost X less to cast where X is the number of
         <pt>2/4</pt>
         <format-commander>legal</format-commander>
       </prop>
-      <set rarity="mythic" num="100">Luke</set>
+      <set rarity="mythic" num="100">Loom</set>
       <related>Soldier</related>
       <tablerow>2</tablerow>
     </card>
@@ -48,7 +48,7 @@ Instant spells your opponents cast cost {1} more to cast.</text>
         <pt>5/5</pt>
         <format-commander>legal</format-commander>
       </prop>
-      <set rarity="rare" num="3">Luke</set>
+      <set rarity="rare" num="3">Loom</set>
       <related attach="transform">Ahzidal 2</related>
       <tablerow>2</tablerow>
     </card>
@@ -67,7 +67,7 @@ Instant spells you cast cost {1} less to cast.</text>
         <coloridentity>R</coloridentity>
         <format-commander>legal</format-commander>
       </prop>
-      <set rarity="rare" num="4">Luke</set>
+      <set rarity="rare" num="4">Loom</set>
       <tablerow>1</tablerow>
     </card>
     <card>
@@ -82,8 +82,8 @@ Instant spells you cast cost {1} less to cast.</text>
         <colors>W</colors>
         <pt>1/1</pt>
       </prop>
-      <set num="8">Luke</set>
-      <set rarity="common" num="9">Luke2</set>
+      <set num="8">Loom</set>
+      <set rarity="common" num="9">Loom2</set>
       <token>1</token>
       <tablerow>1</tablerow>
     </card>
@@ -99,7 +99,7 @@ Instant spells you cast cost {1} less to cast.</text>
         <cmc>0</cmc>
         <flavortext>"Don't geniuses live in a lamp?"</flavortext>
       </prop>
-      <set rarity="common" num="1">Luke</set>
+      <set rarity="common" num="1">Loom</set>
       <tablerow>0</tablerow>
     </card>
     <card>
@@ -118,7 +118,7 @@ Instant spells you cast cost {1} less to cast.</text>
         <coloridentity>WUG</coloridentity>
         <loyalty>3</loyalty>
       </prop>
-      <set rarity="mythic" num="4">Luke</set>
+      <set rarity="mythic" num="4">Loom</set>
       <tablerow>1</tablerow>
     </card>
   </cards>

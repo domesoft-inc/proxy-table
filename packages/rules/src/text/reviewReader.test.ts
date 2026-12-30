@@ -296,3 +296,84 @@ describe('what the words can and cannot mean (CR 608.2c)', () => {
     expect(JSON.stringify(understood('Whenever ' + event + ', ' + copy.replace('For', 'for')))).toContain('"copyOf":{"t":"each"');
   });
 });
+
+describe('"Until end of turn, A gets ... and can\'t ...": the time said first and a time said again (CR 611.2a)', () => {
+  const said = (text: string): unknown[] => {
+    const a = one(text, { isSpell: true });
+    return a.conf === 'understood' && a.kind === 'spell' ? a.effect.steps.map((s) => [s.op, 'dur' in s ? s.dur : null]) : [a.conf];
+  };
+  it.each<[string, unknown[]]>([
+    // The second instruction says its own time.
+    ["Until end of turn, target creature gets +2/+0 and can't be blocked this turn.", [['pump', 'untilEOT'], ['rule', 'untilEOT']]],
+    ["Until end of turn, target creature gets +2/+0 and can't block until your next turn.", [['pump', 'untilEOT'], ['rule', 'untilYourNextTurn']]],
+    ["Until end of turn, creatures you control get +2/+2 and can't be blocked by Walls this turn.", [['pump', 'untilEOT'], ['combatRule', 'untilEOT']]],
+    // The reader goes on right after it, not some words later.
+    ["Until end of turn, target creature gets +2/+0 and can't block this turn, then draw a card.", [['pump', 'untilEOT'], ['rule', 'untilEOT'], ['draw', null]]],
+    ["Until end of turn, target creature gets +2/+0 and can't block this turn, then you gain 2 life and draw a card.", [['pump', 'untilEOT'], ['rule', 'untilEOT'], ['gainLife', null], ['draw', null]]],
+    // Only the time at the start: it is said of both, as before.
+    ["Until end of turn, creatures you control get +2/+2 and can't be blocked by Walls.", [['pump', 'untilEOT'], ['combatRule', 'untilEOT']]],
+    ["Until your next turn, target creature gets +1/+1 and can't be blocked by more than one creature.", [['pump', 'untilYourNextTurn'], ['combatRule', 'untilYourNextTurn']]],
+    ["Target creature gets +2/+0 until end of turn and can't be blocked this turn.", [['pump', 'untilEOT'], ['rule', 'untilEOT']]],
+    // No time that reads for the second instruction: never one without an end.
+    ["Until your next turn, target creature gets +2/+0 and can't attack or block.", ['none']],
+    ["Until end of turn, target creature gets +2/+0 and can't be countered.", ['none']],
+    ["Until end of turn, target creature gets +2/+0 and can't block this turn and frobnicates.", ['none']],
+  ])('%s', (text, expected) => {
+    expect(said(text)).toStrictEqual(expected);
+  });
+});
+
+describe('how many modes the header asks for (CR 700.2)', () => {
+  const list = '\n• Draw a card.\n• You gain 2 life.\n• Create a Treasure token.';
+  const HEADERS: [string, number, number][] = [
+    ['choose one', 1, 1], ['choose two', 2, 2], ['choose three', 3, 3], ['choose one or more', 1, 3], ['choose any number', 0, 3],
+    ['choose up to one', 0, 1], ['choose up to two', 0, 2], ['choose two of them', 2, 2],
+  ];
+  const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+  const modal = (text: string, isSpell = false) => {
+    const a = understood(text, { isSpell });
+    const steps = a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered' ? a.effect.steps : [];
+    const s = steps[steps.length - 1];
+    // What the explanation says is the same number.
+    if (steps.length === 1) expect(explainAbility(a)).toBe(text.replace(' of them', ''));
+    return s?.op === 'modal' ? [steps.length, s.min, s.max, s.modes.length] : null;
+  };
+  it.each(HEADERS)('%s: a spell, a triggered and an activated ability alike', (header, min, max) => {
+    expect(modal(cap(header) + ' —' + list, true)).toStrictEqual([1, min, max, 3]);
+    expect(modal('When ~ enters, ' + header + ' —' + list)).toStrictEqual([1, min, max, 3]);
+    expect(modal('{2}, {T}: ' + cap(header) + ' —' + list)).toStrictEqual([1, min, max, 3]);
+  });
+  it('"one or both" of two', () => {
+    const two = ' —\n• Draw a card.\n• You gain 2 life.';
+    expect([modal('When ~ enters, choose one or both' + two), modal('{T}: Choose one or both' + two)]).toStrictEqual([[1, 1, 2, 2], [1, 1, 2, 2]]);
+  });
+  it('after another instruction, and after a condition', () => {
+    expect(modal('{2}, {T}: Draw a card, then choose two —' + list)).toStrictEqual([2, 2, 2, 3]);
+    expect(modal('When ~ enters, if you control a Forest, choose two —' + list)).toStrictEqual([1, 2, 2, 3]);
+  });
+  it('modes without bullets under "Choose up to two —" are modes, not three instructions', () => {
+    const a = understood('Choose up to two —\nDraw a card.\nYou gain 2 life.\nCreate a Treasure token.', { isSpell: true });
+    expect(a.kind === 'spell' && a.effect.steps).toMatchObject([{ op: 'modal', min: 0, max: 2 }]);
+  });
+  it('modes picked at random, or not chosen before this turn, and a line about choosing both, are as they were', () => {
+    const step = (text: string) => { const a = understood(text); return a.kind === 'triggered' || a.kind === 'activated' ? a.effect.steps : []; };
+    expect(step('When ~ enters, choose two at random —' + list)).toMatchObject([{ op: 'modal', min: 2, max: 2, random: true }]);
+    expect(step("{2}: Choose one that hasn't been chosen this turn —" + list)).toMatchObject([{ op: 'modal', min: 1, max: 1, unchosenThisTurn: true }]);
+    expect(step('When ~ enters, choose one —\n• Draw a card.\n• You gain 2 life.\nIf you control a Forest, you may choose both instead.')).toMatchObject([{ op: 'modal', min: 1, max: 1, maxIf: { max: 2 } }]);
+  });
+  it.each([
+    'When ~ enters, choose four —' + list,
+    'When ~ enters, you may choose two —' + list,
+    'When ~ enters, target opponent chooses two —' + list,
+    'When ~ enters, you may pay {2}. If you do, choose two —' + list,
+    "{2}: Choose two that haven't been chosen this turn —" + list,
+    'When ~ enters, choose two. You may choose the same mode more than once.' + list,
+  ])('a header not read is by hand with its modes: %s', (text) => {
+    expect(one(text).conf).toBe('none');
+  });
+  it('"choose up to two target creatures" is no header', () => {
+    expect(one('Choose up to two target creatures. Frobnicate them.', { isSpell: true }).conf).toBe('none');
+    const a = compileText('Choose up to two target creatures.\nDraw a card.', { isSpell: true });
+    expect(JSON.stringify(a)).not.toContain('"modal"');
+  });
+});

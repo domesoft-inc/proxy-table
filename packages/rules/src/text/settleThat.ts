@@ -125,6 +125,11 @@ export function settleThat(body: Body): Settled {
     if (Array.isArray(x)) return x.map((y) => own(y, st, later));
     const rec = x as Rec;
     if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later, rec.each === true);
+    // "That creature's controller": the engine knows the controller of "it" only.
+    if (rec.t === 'player' && typeof rec.noun === 'string') {
+      if (resolve(rec.noun as ThatNoun, st, later, false).t !== 'it') unclear ??= 'whose controller "that ' + rec.noun + "'s controller\" means";
+      return { t: 'player', p: rec.p };
+    }
     // "For each land you control, create a token that's a copy of it": "it" is each of them only when
     // nothing was spoken of before that "it" could mean instead.
     if (rec.t === 'each' && rec.saidIt === true) {
@@ -205,6 +210,7 @@ export function strip(x: unknown): unknown {
   if (Array.isArray(x)) return x.map(strip);
   const rec = x as Rec;
   if (rec.t === 'it' && 'noun' in rec) return { t: 'it' };
+  if (rec.t === 'player' && 'noun' in rec) return { t: 'player', p: rec.p };
   if (rec.t === 'bound' && 'noun' in rec) return { t: 'bound', name: rec.name };
   return Object.fromEntries(Object.entries(rec).filter(([k]) => !(k === 'saidIt' && rec.t === 'each')).map(([k, v]) => [k, strip(v)]));
 }

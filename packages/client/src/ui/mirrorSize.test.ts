@@ -53,6 +53,41 @@ describe('a mirrored window', () => {
     expect(item.style['top']).toBe('596px');
   });
 
+  it('is placed again only when the player\'s windows or this screen changed, not at every move of a pointer', () => {
+    const layer = new MirrorLayer();
+    const show = (p = panel) => layer.show([p], 'Ann', () => document.createElement('div'));
+    show();
+    // Whatever a pointer message brings, the copy is not written to again.
+    styleOf(layer)['width'] = 'untouched';
+    show();
+    show();
+    expect(styleOf(layer)['width']).toBe('untouched');
+    // The watcher's window is made larger.
+    vi.stubGlobal('innerWidth', 1600);
+    show();
+    vi.stubGlobal('innerWidth', 800);
+    expect([styleOf(layer)['width'], styleOf(layer)['transform']]).toEqual(['800px', 'scale(1)']);
+    show();
+    expect(styleOf(layer)['transform']).toBe('scale(0.5)');
+    // The player moved the window.
+    show({ ...panel, x: 0.5 });
+    expect(styleOf(layer)['left']).toBe('50%');
+  });
+
+  it('follows the watcher\'s own side panel when that alone moves', () => {
+    let top = 100;
+    const rail = { getBoundingClientRect: () => ({ left: 500, top, width: 300, height: 40, bottom: top + 40 }) };
+    Object.assign(document, { querySelector: (selector: string) => (selector === 'aside.side .rail-tabs' ? rail : null) });
+    const layer = new MirrorLayer();
+    const show = () => layer.show([{ ...panel, node: { g: 'div', c: 'rail-tabs' } }], 'Ann', () => document.createElement('div'));
+    show();
+    expect(styleOf(layer)['top']).toBe('100px');
+    top = 160;
+    show();
+    Object.assign(document, { querySelector: undefined });
+    expect(styleOf(layer)['top']).toBe('160px');
+  });
+
   it('is drawn as fractions of the screen when the player did not say their size', () => {
     const layer = new MirrorLayer();
     const { vw: _w, vh: _h, card: _c, ...plain } = panel;

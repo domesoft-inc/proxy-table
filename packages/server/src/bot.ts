@@ -30,6 +30,8 @@ const BURST_REST_MS = 30_000;
 
 /** Milliseconds it takes over a move, so that a person can follow it. */
 const PACE = { pass: 250, answer: 350, play: 900, attack: 1100 } as const;
+/** How long it leaves the board to the people at the table before it says "done" to a part to be carried out by hand; counted again from each change they make. */
+export const BY_HAND_MS = 15_000;
 /** Refusals in a row, with nothing accepted between, before it stops asking and leaves the answer to the game. */
 const MAX_REFUSALS = 6;
 
@@ -104,7 +106,8 @@ export class BotSeat {
   private heard: readonly string[] | null = null;
   /** Answers to other computer players since a person last spoke, so that two of them cannot go on for ever. */
   private chain = 0;
-  private replies: TimerId[] = [];
+  /** Lines on their way to the chat; each leaves the list as it is said. */
+  private readonly replies = new Set<TimerId>();
   private nag: TimerId | undefined;
   private rings: TimerId[] = [];
   private resting = false;
@@ -126,6 +129,10 @@ export class BotSeat {
   /** A bell rang a short while ago, so it leaves people alone. */
   private rang: TimerId | undefined;
   private refusals = 0;
+  /** The question to carry something out by hand it has spoken of, by its id. */
+  private spokenOf: string | null = null;
+  /** The table (its version) at which it is giving people a moment to do that. */
+  private holding = -1;
   private closed = false;
 
   constructor(private readonly o: BotSeatOptions) {
@@ -170,7 +177,7 @@ export class BotSeat {
     const from = this.names[by];
     if (to !== this.seat || from === undefined || this.silent || this.answered !== undefined || this.o.isBot?.(from) === true) return;
     const reply = dinged(from, this.talk, this.voice());
-    this.replies.push(this.o.timers.setTimeout(() => this.closed || this.silent || this.o.act({ t: 'chat', text: reply }), 700 + Math.floor(this.flavor() * 1500)));
+    this.sayIn(700 + Math.floor(this.flavor() * 1500), reply, () => !this.silent);
     this.answered = this.o.timers.setTimeout(() => (this.answered = undefined), 8000);
   }
 
@@ -182,6 +189,7 @@ export class BotSeat {
   close(): void {
     this.closed = true;
     for (const timer of [...this.replies, ...this.rings, this.nag, this.answered]) this.o.timers.clearTimeout(timer);
+    this.replies.clear();
     this.stop();
     this.o.timers.clearTimeout(this.rang);
     this.point(null);
@@ -195,6 +203,7 @@ export class BotSeat {
     this.nudge = undefined;
     for (const step of this.gesture) this.o.timers.clearTimeout(step);
     this.gesture = [];
+    this.holding = -1;
   }
 
   private point(aim: BotAim | null): void {
@@ -208,6 +217,8 @@ export class BotSeat {
 
   /** Looks at the table again: after every change of it, and when somebody has come back to it. */
   wake(): void {
+    // The same table sent again (somebody chatted): the moment it is giving them goes on.
+    if (this.timer !== undefined && this.holding === this.v && this.refusals === 0) return;
     this.stop();
     const { view, v } = this;
     if (this.closed || !view || !this.o.company()) return;
@@ -218,7 +229,9 @@ export class BotSeat {
     const steps = action ? gestureOf(view, action) : [];
     this.point(steps[0] ?? null);
     if (!action) return this.wait(view);
-    const pace = paceOf(action);
+    const byHand = this.refusals === 0 && this.mention(view, action);
+    if (byHand) this.holding = v;
+    const pace = byHand ? BY_HAND_MS : paceOf(action);
     this.gesture = steps.slice(1).map((aim, i) => this.o.timers.setTimeout(() => this.o.company() && this.point(aim), Math.round((pace * (i + 1)) / steps.length)));
     this.timer = this.o.timers.setTimeout(() => {
       this.timer = undefined;
@@ -227,7 +240,6 @@ export class BotSeat {
       if (!this.o.company()) return this.point(null);
       if (this.refusals >= MAX_REFUSALS) return this.o.giveUp(v);
       this.memory = memory;
-      this.mention(view, action);
       this.o.act({ t: 'rules', action, v });
     }, pace);
   }
@@ -260,7 +272,16 @@ export class BotSeat {
 
   private say(line: string | null): void {
     // Out of the way of the broadcast this came from.
-    if (line !== null) this.o.timers.setTimeout(() => this.closed || this.o.act({ t: 'chat', text: line }), 400);
+    if (line !== null) this.sayIn(400, line);
+  }
+
+  /** Says it after a while, if `still` holds then; never once it has left. */
+  private sayIn(ms: number, text: string, still: () => boolean = () => true): void {
+    const timer = this.o.timers.setTimeout(() => {
+      this.replies.delete(timer);
+      if (still()) this.o.act({ t: 'chat', text });
+    }, ms);
+    this.replies.add(timer);
   }
 
   private speak(before: SeatView | null, now: SeatView): void {
@@ -331,7 +352,7 @@ export class BotSeat {
       const reply = answer(text, from, this.talk, this.voice(), this.view ? visibleCard(this.view, this.flavor) : undefined, me);
       // A run of bells answers an insult only when it was said to this player by name: "you suck" may be for anyone at the table.
       if (named && hearing(text, me) === 'insult' && this.flavor() < 0.4) this.pester(from, 'insult');
-      this.replies.push(this.o.timers.setTimeout(() => this.closed || this.silent || this.o.act({ t: 'chat', text: reply }), 1200 + Math.floor(this.flavor() * 2000)));
+      this.sayIn(1200 + Math.floor(this.flavor() * 2000), reply, () => !this.silent);
     }
   }
 
@@ -340,12 +361,18 @@ export class BotSeat {
    * whole card the engine did not read) is not carried out. It says so every time, even when it is
    * quiet, with the card's name and the words, so that the table can do it with a fix: it never
    * pretends. The words are those of a spell or ability on the stack, which everyone may read.
+   * It says so as soon as it is asked, once, and answers a while later (BY_HAND_MS): what follows
+   * in the same effect is then carried out on a board they could set right. True for such an answer.
    */
-  private mention(view: SeatView, action: Action): void {
-    const body = view.myPrompt?.body;
-    if (action.t !== 'answer' || action.answer.k !== 'resolveByHand' || body?.k !== 'resolveByHand') return;
+  private mention(view: SeatView, action: Action): boolean {
+    const prompt = view.myPrompt;
+    const body = prompt?.body;
+    if (action.t !== 'answer' || action.answer.k !== 'resolveByHand' || body?.k !== 'resolveByHand') return false;
+    if (this.spokenOf === prompt?.id) return true;
+    this.spokenOf = prompt?.id ?? null;
     // The spell's card, or the ability's source (StackItemView.source): public, like the words themselves.
     const item = body.obj === null ? undefined : view.stack.find((x) => x.id === body.obj);
     this.say(notDoneRemark(item?.source?.name ?? null, body.text));
+    return true;
   }
 }

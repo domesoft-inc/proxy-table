@@ -98,6 +98,7 @@ export class ChatPanel {
     const rules = settings.mode === 'rules';
     this.stepsToggle.hidden = !rules;
     this.list.classList.toggle('manual', !rules);
+    // Also when no line is new: a line's card may reach the table after the line does.
     notePrints(this.seen, this.ui());
     if (this.shownSteps === this.everyStep && log.length === this.shown.length && log.every((line, i) => line === this.shown[i])) return;
     if (this.heard) {

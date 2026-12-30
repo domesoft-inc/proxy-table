@@ -30,6 +30,14 @@ describe('Card Anvil’s cards', () => {
     expect(cards[1]!.fields).toMatchObject({ token: true, manaCost: '' });
   });
 
+  it('are read past an emptied place in the export', () => {
+    const holed = JSON.stringify({ stores: { 'render-storage': { state: { groups: [null, { id: 'g1', name: 'Pond' }], cards: { a: null, b: 'x', c: made({ name: 'Mud Frog' }), d: { scryfallCard: null, scryfallOverrides: null } } } } } });
+    const read = readAnvil(holed);
+    expect(read.cards.map((c) => c.fields.name)).toEqual(['Mud Frog']);
+    expect(read.groups).toEqual([{ id: 'g1', name: 'Pond' }]);
+    expect(() => readAnvil('{"stores":{}}')).toThrow('There are no cards');
+  });
+
   it('are added after the set’s cards, numbered on from the highest, and replace only when asked', () => {
     const doc = freshDoc('Test.xml', setFile(card('Alpha Ox').replace('num="1"', 'num="007"')));
     const next = addFromAnvil(doc, [cards[0]!, cards[2]!], 'Test');

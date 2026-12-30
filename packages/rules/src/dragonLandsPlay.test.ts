@@ -2,23 +2,16 @@
 // "Spend this mana only to cast a Dragon spell or an Omen spell" (CR 106.6) and "Return target
 // Dragon creature card or Ugin planeswalker card from your graveyard to your hand" (CR 115.1).
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { Seat } from './state.js';
-import { aimAt, playTable, written, type PlayTable } from './testing/play.js';
-import { type CardSpec } from './testing/scenario.js';
+import { aimAt, playTable, written, type PlayTable, readCard } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
 
-const read = (name: string, type: string, cost: string, text: string): CardSpec => {
-  const card = written(name, type, cost, text);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const offered = (t: PlayTable, seat: Seat, name: string): boolean =>
   legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id(name));
 
 describe('"Spend this mana only to cast a Dragon spell or an Omen spell." (CR 106.6)', () => {
-  const eye = read('Storm Eye', 'Land', '', '{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Dragon spell or an Omen spell.');
+  const eye = readCard('Storm Eye', 'Land', '', '{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Dragon spell or an Omen spell.');
   const whelp = written('Test Whelp', 'Creature — Dragon', '{R}', '', { pt: '1/1' });
   const sign = written('Test Sign', 'Sorcery — Omen', '{R}', 'Draw a card.');
   const ogre = written('Test Ogre', 'Creature — Ogre', '{R}', '', { pt: '2/2' });
@@ -45,7 +38,7 @@ describe('"Spend this mana only to cast a Dragon spell or an Omen spell." (CR 10
 });
 
 describe('"Return target Dragon creature card or Ugin planeswalker card from your graveyard to your hand." (CR 115.1)', () => {
-  const haven = read('Spirit Refuge', 'Land', '', '{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Return target Dragon creature card or Ugin planeswalker card from your graveyard to your hand.');
+  const haven = readCard('Spirit Refuge', 'Land', '', '{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Return target Dragon creature card or Ugin planeswalker card from your graveyard to your hand.');
   const whelp = written('Test Whelp', 'Creature — Dragon', '{R}', '', { pt: '1/1' });
   const sage = written('Test Sage', 'Legendary Planeswalker — Ugin', '{4}', '', { loyalty: '4' });
   const ogre = written('Test Ogre', 'Creature — Ogre', '{R}', '', { pt: '2/2' });

@@ -4,25 +4,19 @@
 //  - a colored-only reduction as the spell is really paid for.
 import { describe, expect, it } from 'vitest';
 import { whyNot } from './casting.js';
-import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameState, Seat } from './state.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, playTable, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, written, type PlayTable, readCard } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const offered = (t: PlayTable, seat: Seat, name: string): boolean => legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id(name));
 const bolt = (name: string): CardSpec => written(name, 'Instant', '{R}', name + ' deals 1 damage to any target.');
 
 describe('"Your opponents can\'t cast spells during your turn."', () => {
-  const lord = (): CardSpec => read('Test Elder', 'Legendary Creature — Elder Dragon', '{4}{G}{W}', 'This spell can\'t be countered.\nFlying, lifelink\nYour opponents can\'t cast spells during your turn.', '5/7');
+  const lord = (): CardSpec => readCard('Test Elder', 'Legendary Creature — Elder Dragon', '{4}{G}{W}', 'This spell can\'t be countered.\nFlying, lifelink\nYour opponents can\'t cast spells during your turn.', '5/7');
 
   it('says the line back', () => {
     expect(explainAbility(lord().extra[3]!)).toBe("Your opponents can't cast spells during your turn.");
@@ -56,7 +50,7 @@ describe('"Your opponents can\'t cast spells during your turn."', () => {
 });
 
 describe('"Spells your opponents cast that target this creature cost an additional 3 life to cast."', () => {
-  const terror = (): CardSpec => read('Test Terror', 'Creature — Dragon', '{3}{R}{R}', 'Flying\nSpells your opponents cast that target this creature cost an additional 3 life to cast.', '5/4');
+  const terror = (): CardSpec => readCard('Test Terror', 'Creature — Dragon', '{3}{R}{R}', 'Flying\nSpells your opponents cast that target this creature cost an additional 3 life to cast.', '5/4');
   const bear = written('Test Bear', 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
   const theirMain = (s: GameState): boolean => s.turn.active === 1 && s.turn.step === 'main1' && s.turn.priority === 1 && !s.pending && s.zones.stack.length === 0;
   const table = (): PlayTable => {
@@ -132,7 +126,7 @@ describe('"Spells your opponents cast that target this creature cost an addition
   });
 
   it('a modal spell with another mode that needs no such target is still offered, and that mode is the one suggested (CR 700.2, 601.2c)', () => {
-    const charm = read('Test Charm', 'Instant', '{R}', 'Choose one —\n• Test Charm deals 1 damage to target creature with flying.\n• Draw a card.');
+    const charm = readCard('Test Charm', 'Instant', '{R}', 'Choose one —\n• Test Charm deals 1 damage to target creature with flying.\n• Draw a card.');
     const t = playTable({ hands: [[], [charm]], battlefield: [[terror()], []], libraries: [deck(), deck()] });
     advance(t, theirMain);
     t.sc.state.players[1]!.pool.push({ type: 'R', snow: false, source: null, restriction: null });
@@ -168,9 +162,9 @@ describe('"Spells your opponents cast that target this creature cost an addition
 });
 
 describe('a target that costs more with another target that costs less (CR 601.2c, 601.2f)', () => {
-  const rival = read('Marked Rival', 'Artifact', '{2}', 'As Marked Rival enters the battlefield, choose a player.\nSpells you cast that target the chosen player cost {1} less to cast.');
-  const thorn = read('Test Thorn', 'Creature — Plant', '{1}{G}', 'Spells your opponents cast that target this creature cost {1} more to cast.', '2/2');
-  const jab = read('Twin Jab', 'Instant', '{R}', 'Twin Jab deals 1 damage to target creature and 1 damage to target player.');
+  const rival = readCard('Marked Rival', 'Artifact', '{2}', 'As Marked Rival enters the battlefield, choose a player.\nSpells you cast that target the chosen player cost {1} less to cast.');
+  const thorn = readCard('Test Thorn', 'Creature — Plant', '{1}{G}', 'Spells your opponents cast that target this creature cost {1} more to cast.', '2/2');
+  const jab = readCard('Twin Jab', 'Instant', '{R}', 'Twin Jab deals 1 damage to target creature and 1 damage to target player.');
   const red = { type: 'R' as const, snow: false, source: null, restriction: null };
 
   it('the creature is offered when the spell can also target the player who makes it cost that much less: {R} pays for both', () => {
@@ -194,7 +188,7 @@ describe('a target that costs more with another target that costs less (CR 601.2
 });
 
 describe('a colored-only reduction when the spell is paid for (CR 118.7c, 601.2f)', () => {
-  const shifter = read('Vast Shifter', 'Legendary Creature — Shapeshifter', '{7}', 'Changeling (This card is every creature type.)\nAs Vast Shifter enters, choose a creature type.\nSpells of the chosen type you cast cost {W}{U}{B}{R}{G} less to cast. This effect reduces only the amount of colored mana you pay.', '6/6');
+  const shifter = readCard('Vast Shifter', 'Legendary Creature — Shapeshifter', '{7}', 'Changeling (This card is every creature type.)\nAs Vast Shifter enters, choose a creature type.\nSpells of the chosen type you cast cost {W}{U}{B}{R}{G} less to cast. This effect reduces only the amount of colored mana you pay.', '6/6');
   const big = written('Big Elf', 'Creature — Elf', '{4}{R}{W}{W}', '', { pt: '5/5' });
 
   it('{4}{R}{W}{W} is paid with {4}{W}, and the payment says why', () => {
@@ -211,7 +205,7 @@ describe('a colored-only reduction when the spell is paid for (CR 118.7c, 601.2f
 });
 
 describe('a colored-only reduction and hybrid symbols (CR 118.7c, 601.2b)', () => {
-  const prism = read('Test Prism', 'Enchantment', '{G}', 'Spells you cast cost {W}{U} less to cast. This effect reduces only the amount of colored mana you pay.');
+  const prism = readCard('Test Prism', 'Enchantment', '{G}', 'Spells you cast cost {W}{U} less to cast. This effect reduces only the amount of colored mana you pay.');
 
   it('{W}{U} less takes both symbols of {W/U}{W/B}, whichever is written first', () => {
     for (const cost of ['{W/U}{W/B}', '{W/B}{W/U}']) {
@@ -223,7 +217,7 @@ describe('a colored-only reduction and hybrid symbols (CR 118.7c, 601.2b)', () =
   });
 
   it('{W} less on {W/U}{W/B}: either symbol may be the one paid with white, so one blue or one black mana pays, in either printed order (issue 75)', () => {
-    const lens = read('Test Lens', 'Enchantment', '{G}', 'Spells you cast cost {W} less to cast. This effect reduces only the amount of colored mana you pay.');
+    const lens = readCard('Test Lens', 'Enchantment', '{G}', 'Spells you cast cost {W} less to cast. This effect reduces only the amount of colored mana you pay.');
     for (const cost of ['{W/U}{W/B}', '{W/B}{W/U}']) {
       for (const mana of ['U', 'B', 'W'] as const) {
         const t = playTable({ pools: [mana, ''], hands: [[written('Twin Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[lens], []], libraries: [deck(), deck()] });
@@ -242,7 +236,7 @@ describe('a colored-only reduction and hybrid symbols (CR 118.7c, 601.2b)', () =
   });
 
   it('as many symbols come off as can, however many ways there are to take them: eight of eight, in either printed order (CR 118.7c)', () => {
-    const wide = read('Wide Prism', 'Enchantment', '{G}', 'Spells you cast cost {W}{W}{W}{W}{U}{U}{U}{U} less to cast. This effect reduces only the amount of colored mana you pay.');
+    const wide = readCard('Wide Prism', 'Enchantment', '{G}', 'Spells you cast cost {W}{W}{W}{W}{U}{U}{U}{U} less to cast. This effect reduces only the amount of colored mana you pay.');
     for (const cost of ['{W/U}{W/U}{W/U}{W/U}{W/B}{W/B}{W/B}{W/B}', '{W/B}{W/B}{W/B}{W/B}{W/U}{W/U}{W/U}{W/U}', '{W/U}{W/B}{W/U}{W/B}{W/U}{W/B}{W/U}{W/B}']) {
       const t = playTable({ pools: ['', ''], hands: [[written('Wide Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[wide], []], libraries: [deck(), deck()] });
       expect(offered(t, 0, 'Wide Cat'), cost).toBe(true);
@@ -259,7 +253,7 @@ describe('a colored-only reduction and hybrid symbols (CR 118.7c, 601.2b)', () =
   });
 
   it('the outcome taken is one that can be paid with the life the spell costs besides: {U/R} for {R}, not {W/P} for life already owed (CR 119.4, 601.2f)', () => {
-    const toll = read('Test Toll', 'Enchantment', '{B}', 'Spells you cast cost an additional 3 life to cast.');
+    const toll = readCard('Test Toll', 'Enchantment', '{B}', 'Spells you cast cost an additional 3 life to cast.');
     for (const cost of ['{W/U}{W/P}{U/R}', '{U/R}{W/P}{W/U}']) {
       const t = playTable({ pools: ['R', ''], hands: [[written('Odd Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[prism, toll], []], libraries: [deck(), deck()] });
       // 3 life to the Toll leaves 1: no 2 life for {W/P}, but the red mana pays {U/R}.
@@ -281,7 +275,7 @@ describe('a colored-only reduction and hybrid symbols (CR 118.7c, 601.2b)', () =
 });
 
 describe('"Spells you cast cost an additional 3 life to cast." (CR 118.8, 601.2f, 119.4)', () => {
-  const toll = read('Test Toll', 'Enchantment', '{B}', 'Spells you cast cost an additional 3 life to cast.');
+  const toll = readCard('Test Toll', 'Enchantment', '{B}', 'Spells you cast cost an additional 3 life to cast.');
 
   it('a spell is offered only to a player who has the life for it', () => {
     const t = playTable({ hands: [[bolt('My Bolt')], [bolt('Their Bolt')]], battlefield: [[toll], []], libraries: [deck(), deck()] });

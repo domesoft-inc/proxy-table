@@ -8,7 +8,7 @@ import { chars } from '../characteristics.js';
 import { defaultAnswer, waitingOn } from '../engine.js';
 import type { StepIR } from '../ir.js';
 import type { Step } from '../state.js';
-import { aimAt, both, fight, pick, playTable, readings, written, type Chooser, type PlayTable } from '../testing/play.js';
+import { aimAt, both, fight, pick, playTable, readings, written, type Chooser, type PlayTable, countersOf } from '../testing/play.js';
 import { asCommander, basic, placed, type CardSpec } from '../testing/scenario.js';
 import { compileText } from './compile.js';
 import { explainAbility } from './explain.js';
@@ -48,7 +48,6 @@ const respond = (t: PlayTable, seat: number, name: string, choose?: Chooser): vo
 const count = (t: PlayTable, name: string, seat?: number): number =>
   t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name && (seat === undefined || chars(t.sc.state, t.sc.lib, id).controller === seat)).length;
 const abilityOf = (t: PlayTable, name: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated');
-const counters = (t: PlayTable, name: string, kind = '+1/+1'): number => t.sc.find(name).counters[kind] ?? 0;
 const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const modes = (...chosen: number[]): Chooser => (prompt) => (prompt.body.k === 'modes' ? { k: 'modes', modes: chosen } : undefined);
 /** Everyone takes the default until that step of a turn of that seat begins, with nothing waiting. */
@@ -238,7 +237,7 @@ describe('counters removed and life gained this way', () => {
     const font = card('Test Font', 'Artifact', '{2}', '{1}{W}, {T}: Remove all counters from Test Font. You gain 2 life for each counter removed this way.');
     const t = playTable({ battlefield: [[placed(font, { counters: { charge: 2, '+1/+1': 1 } })], []] });
     t.activate(0, 'Test Font', abilityOf(t, 'Test Font'));
-    expect([t.life(0), counters(t, 'Test Font', 'charge')]).toStrictEqual([46, 0]);
+    expect([t.life(0), countersOf(t, 'Test Font', 'charge')]).toStrictEqual([46, 0]);
     const dry = playTable({ battlefield: [[font], []] });
     dry.activate(0, 'Test Font', abilityOf(dry, 'Test Font'));
     expect(dry.life(0)).toBe(40);
@@ -248,7 +247,7 @@ describe('counters removed and life gained this way', () => {
     const shave = card('Test Shave', 'Sorcery', '{1}{B}', 'Remove two +1/+1 counters from target creature. Draw a card for each counter removed this way.');
     const t = playTable({ hands: [[shave], []], battlefield: [[], [placed(bear, { counters: { '+1/+1': 1 } })]], libraries: [[cub, ogre, relic], []], draw: 0 });
     t.cast(0, 'Test Shave', aimAt(['Test Bear']));
-    expect([t.hand(0).length, counters(t, 'Test Bear')]).toStrictEqual([1, 0]);
+    expect([t.hand(0).length, countersOf(t, 'Test Bear')]).toStrictEqual([1, 0]);
   });
 
   const gift = card('Test Gift', 'Sorcery', '{1}{W}', 'Any number of other target players each gain 4 life. You gain life equal to the life gained this way.');
@@ -281,15 +280,15 @@ describe('tapped and untapped this way', () => {
   };
   it('untapped: a counter', () => {
     const t = run({ tapped: true }, 1);
-    expect([t.sc.find('Test Bear').status.tapped, counters(t, 'Test Bear')]).toStrictEqual([false, 1]);
+    expect([t.sc.find('Test Bear').status.tapped, countersOf(t, 'Test Bear')]).toStrictEqual([false, 1]);
   });
   it('tapped instead: none', () => {
     const t = run({}, 0);
-    expect([t.sc.find('Test Bear').status.tapped, counters(t, 'Test Bear')]).toStrictEqual([true, 0]);
+    expect([t.sc.find('Test Bear').status.tapped, countersOf(t, 'Test Bear')]).toStrictEqual([true, 0]);
   });
   it('told to untap what was untapped already: nothing was untapped this way', () => {
     const t = run({}, 1);
-    expect([t.sc.find('Test Bear').status.tapped, counters(t, 'Test Bear')]).toStrictEqual([false, 0]);
+    expect([t.sc.find('Test Bear').status.tapped, countersOf(t, 'Test Bear')]).toStrictEqual([false, 0]);
   });
 });
 

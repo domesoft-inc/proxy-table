@@ -5,6 +5,8 @@ import { modeTexts, targetReqs, targetsFor } from './casting.js';
 import { emit } from './events.js';
 import type { StepIR } from './ir.js';
 import type { CardLibrary } from './library.js';
+import type { Modal } from './modes.js';
+import { onlyModes } from './modes.js';
 import { nextInt } from './rng.js';
 import type { GameObject, GameState } from './state.js';
 
@@ -15,9 +17,9 @@ import type { GameObject, GameState } from './state.js';
  * (CR 700.2a-b), is left out of the draw; when none can be chosen the draw is among them all, and
  * the rules about a missing target then say what becomes of the spell or ability.
  */
-export function randomModes(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>): number[] {
+export function randomModes(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[], modal: Modal): number[] {
   const all = modal.modes.map((_m, i) => i);
-  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => targetsFor(state, lib, obj, req));
+  const there = (mode: number): boolean => targetReqs(steps, onlyModes(steps, modal, [mode])).every((req) => targetsFor(state, lib, obj, req));
   const able = all.filter(there);
   const from = able.length > 0 ? able : all;
   const want = Math.min(Math.max(1, modal.min), from.length);

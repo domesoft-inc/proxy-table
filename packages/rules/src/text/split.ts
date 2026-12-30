@@ -46,8 +46,8 @@ export interface SplitOptions {
   spell?: boolean;
 }
 
-/** A line that ends by asking for a choice of modes: "Choose one —", "When ~ enters, choose two —" (CR 700.2). */
-export const MODE_HEADER = /(?:^|[\s,.:])choose (?:one|two|three|one or both|one or more|any number)\b[^.•]*—\s*$/i;
+/** A line that ends by asking for a choice of modes: "Choose one —", "When ~ enters, choose two —", "Choose up to two —" (CR 700.2). */
+export const MODE_HEADER = /(?:^|[\s,.:])choose (?:(?:one|two|three|one or both|one or more|any number)\b[^.•]*|up to (?:one|two|three)(?: of them)?\s*)—\s*$/i;
 /** A line about the number of modes itself: never a mode. */
 const MODE_RIDER = /\byou may choose (?:both|two|three|all three|more|any number|up to \w+)\b/i;
 const BACK_REFERENCE = /\b(?:that|those) (creature|player|permanent)s?\b/i;

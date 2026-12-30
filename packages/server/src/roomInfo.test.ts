@@ -35,9 +35,8 @@ class Person implements Peer {
 
 /** Ann and three computer players of the highest level, who own everything there is. */
 function table(): { room: Room; ann: Person } {
-  // Levels and looks are drawn with Math.random: just under 1 is the top of every draw.
-  vi.spyOn(Math, 'random').mockReturnValue(0.999999);
-  const room = rulesRegistry().reg.create('RULE', 'rules')!;
+  // Levels and looks are drawn with the room's flavour chance: just under 1 is the top of every draw.
+  const room = rulesRegistry(1, () => 0.999999).reg.create('RULE', 'rules')!;
   const ann = new Person(room, 'Ann');
   for (let i = 0; i < 3; i++) expect(ann.bot({ op: 'add' })).toBeNull();
   return { room, ann };
@@ -53,6 +52,18 @@ describe('the room message', () => {
     expect(ann.info.bots![0]!.kit!.level).toBeGreaterThan(100_000);
     expect(JSON.stringify(ann.info).includes('"items"')).toBe(false);
     expect(JSON.stringify(ann.info).length).toBeLessThan(1000);
+  });
+
+  it('goes to each connection with the text the room has made of it, as the state does', () => {
+    const { room, ann } = table();
+    const texts: [string, string | undefined][] = [];
+    const watcher: Peer = { send: (m, text) => void texts.push([JSON.stringify(m), text]), evict() {} };
+    room.addSpectator(watcher);
+    room.sendState(null, watcher);
+    ann.do({ t: 'chat', text: 'hello' });
+    const standing = texts.filter(([m]) => /^\{"t":"(state|room|rules)/.test(m));
+    expect(standing.length).toBeGreaterThan(2);
+    for (const [m, text] of standing) expect(text).toBe(m);
   });
 
   it('is put into text once for a broadcast, however many are connected, and sent to nobody when it has not changed', () => {

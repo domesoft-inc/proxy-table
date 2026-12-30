@@ -1,7 +1,7 @@
 // Room registry: one Game per room id (four letters), the live connection of each seat, and the clocks that
 // free an abandoned lobby seat and delete a room nobody has been connected to for a while. No
 // sockets here: a Peer is anything that can be sent a ServerMsg.
-import { cleanText } from './validate.js';
+import { cleanText, seatIn } from './validate.js';
 import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary } from '@proxytable/shared';
 import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS, BOT_LINES_PER_GAME, PERSONAS, isPersona, looksFor, MAX_BOT_LEVEL, parseBotLines, type ExtraLines, backFor, finishGame, freshProgress, kitFor, pickLevel, type BotKit, type BotOptions, type Receipt, type ReceiptRow } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
@@ -18,8 +18,11 @@ import { closeGap } from './seatShift.js';
 import { isReceipt } from './receipt.js';
 
 export interface Peer {
-  /** False: it could not be sent (the connection is closing or too far behind). */
-  send(msg: AnyServerMsg): boolean | void;
+  /**
+   * False: it could not be sent (the connection is closing or too far behind). `text`: the message
+   * as JSON, when the room has made it already, so that a socket need not make it again.
+   */
+  send(msg: AnyServerMsg, text?: string): boolean | void;
   /** A newer connection took this one's seat: tell it, forget the seat, and close it. */
   evict(): void;
   /** The room it watches is closing (spectators only): close the connection. */
@@ -44,19 +47,20 @@ type CountedResult = GameResult & { seconds: number };
  * Where the counted result of the game stands with its players, as one value. It is the only record
  * of it on the server: the rules host says what verdict the game has now and keeps nothing of what
  * was handed out, and Room.settle alone moves this on.
- *  - none: the game has no result, or one that counts for nobody. A game whose ending the players
- *    took back is here again; `replaced` are the ids of the results handed out for it before,
- *    oldest first, for its next ending to name.
+ *  - none: the game has no result (`verdict` null), or one that counts for nobody. A game whose
+ *    ending the players took back is here again; `replaced` are the ids of the results handed out
+ *    for it before, oldest first, for its next ending to name.
  *  - owed: it ended, and the players of the `unpaid` seats (never empty) have not been sent theirs.
  *  - settled: every seat's player has been sent theirs. It is kept for a player who comes back.
- * `verdict` is the game's verdict the result was counted for (Game.verdict).
+ * `verdict` is the game's verdict the result was counted for (Game.verdict), so that a verdict that
+ * stands is counted once and not at every line of chat after it.
  *
  * Undo and "undo the verdict" are never refused for the result's sake, settled or not: the manual
  * way out must stay open. They move this back to none, and the next ending is a new result that
  * supersedes every one before it; each player's app takes back or puts right what it was paid.
  */
 type Settlement =
-  | { k: 'none'; replaced: string[] }
+  | { k: 'none'; verdict: string | null; replaced: string[] }
   | { k: 'owed'; verdict: string; result: CountedResult; unpaid: Set<number> }
   | { k: 'settled'; verdict: string; result: CountedResult };
 
@@ -67,6 +71,7 @@ export type ResultState = Settlement['k'];
 export const DING_COOLDOWN_MS = 5_000;
 
 export class Room {
+  /** When each seat last rang somebody's bell. */
   private readonly rungAt = new Map<number, number>();
   /** seat -> its live connection. A seat with no entry is disconnected. */
   private readonly peers = new Map<number, Peer>();
@@ -105,9 +110,10 @@ export class Room {
   onChange: () => void = () => {};
   /** Called when the lobby countdown has freed a seat (the registry sets it). */
   onSeatFreed: () => void = () => {};
-  /** The finished game's result and who is still owed it. Seats never move once a game has started. */
+  /** Everyone who may follow a player (watchersNow). */
   private readonly watchers: Watchers = this.watchersNow();
-  private settlement: Settlement = { k: 'none', replaced: [] };
+  /** The finished game's result and who is still owed it. Seats never move once a game has started. */
+  private settlement: Settlement = { k: 'none', verdict: null, replaced: [] };
   /** Who has pressed Ready, and each player's level, by the connection, since seats move. */
   private readonly readied = new Set<Peer>();
   private readonly levels = new WeakMap<Peer, number>();
@@ -118,8 +124,7 @@ export class Room {
   private table: { gameId: string; rows: ReceiptRow[] } | null = null;
   /** The ending those rows are about, or were before it was taken back; null: there has been none. */
   private tableVerdict: string | null = null;
-  /** The last verdict of a game with a computer player that was told, and the id it was told under. */
-  /** verdict: null once taken back. */
+  /** The last verdict of a game with a computer player that was told (null once taken back), and the id it was told under. */
   private practice: { verdict: string | null; gameId: string; replaced: string[] } | null = null;
 
   constructor(
@@ -196,7 +201,10 @@ export class Room {
     if (level !== undefined && level !== 'gentle' && level !== 'steady') return 'Unknown level.';
     if (m.op === 'add') return this.addBot(level ?? 'steady');
     if (m.op === 'options') {
-      for (const key of ['personalities', 'chat', 'cosmetics'] as const) if (typeof m[key] === 'boolean') this.botOptions[key] = m[key] as boolean;
+      for (const key of ['personalities', 'chat', 'cosmetics'] as const) {
+        const on = m[key];
+        if (typeof on === 'boolean') this.botOptions[key] = on;
+      }
       for (const b of this.bots) this.dress(b.seat, b.bot);
       return null;
     }
@@ -205,9 +213,9 @@ export class Room {
       this.extraLines = parseBotLines(m.text);
       return null;
     }
-    const bot = typeof m.seat === 'number' ? this.peers.get(m.seat) : undefined;
-    if (!(bot instanceof BotSeat)) return 'There is no computer player in that seat.';
-    const seat = m.seat as number;
+    const seat = seatIn(m.seat);
+    const bot = seat === null ? undefined : this.peers.get(seat);
+    if (seat === null || !(bot instanceof BotSeat)) return 'There is no computer player in that seat.';
     switch (m.op) {
       case 'set':
         if (m.persona !== undefined && m.persona !== 'random' && !isPersona(m.persona)) return 'Unknown personality.';
@@ -266,6 +274,7 @@ export class Room {
       level,
       timers: this.timers,
       rng: this.rng,
+      chatter: this.flavor,
       act,
       point: (aim) => {
         const seat = this.seatOf(bot);
@@ -345,6 +354,20 @@ export class Room {
     if (on) this.readied.add(peer);
     else this.readied.delete(peer);
     if (on) this.startIfAllReady(from);
+  }
+
+  /**
+   * The Start button: a vote like Ready, but whoever presses it is told when nothing starts. The
+   * words for them, or null. Follow it with broadcast().
+   */
+  pressStart(from: number): string | null {
+    if (this.started) return 'The game has already started.';
+    this.voteReady(from, true);
+    if (this.started) return null;
+    const ready = new Set(this.readySeats());
+    const awaited = this.game.roster().filter((_, seat) => !ready.has(seat)).map((s) => s.name);
+    // Everyone is ready and it still did not start: the game has said why itself (a deck is missing).
+    return awaited.length > 0 ? `You are ready. The game starts once everyone is; still waiting for: ${awaited.join(', ')}` : null;
   }
 
   /** from: the seat whose vote it is, who is told why when the game refuses to start; null when the room tries by itself, and nobody is. */
@@ -483,8 +506,8 @@ export class Room {
 
   /** A `playmat` message that names a seat: the host's, for a computer player before the start. */
   layBotMat(host: PlaymatPeer, from: number, m: Record<string, unknown>): { error: string; abuse: boolean } | null {
-    const seat = m.seat as number;
-    if (from !== 0 || this.started || this.presence(seat) !== 'bot') return { error: 'There is no computer player there to lay a playmat for.', abuse: false };
+    const seat = seatIn(m.seat);
+    if (seat === null || from !== 0 || this.started || this.presence(seat) !== 'bot') return { error: 'There is no computer player there to lay a playmat for.', abuse: false };
     return this.playmats.place(seat, host, m.mat);
   }
 
@@ -497,7 +520,7 @@ export class Room {
   private info(): { msg: AnyServerMsg; json: string } {
     const kitOf = ({ level, chests, rolls }: BotKit) => ({ level, chests, rolls });
     const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona, ...(this.botOptions.cosmetics && bot.kit ? { kit: kitOf(bot.kit) } : {}) })), botOptions: { ...this.botOptions } } : {};
-    const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.watchers.size, ready: this.readySeats(), ...bots };
+    const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), ...bots };
     const json = JSON.stringify(msg);
     if (this.lastInfo?.json !== json) this.lastInfo = { msg, json };
     return this.lastInfo;
@@ -523,6 +546,7 @@ export class Room {
     if (gone) this.readied.delete(gone);
     closeGap(this.peers, seat);
     closeGap(this.awaySince, seat);
+    closeGap(this.rungAt, seat);
     this.playmats.removeSeat(seat);
     this.backs.removeSeat(seat);
     this.pov.removeSeat(seat);
@@ -632,7 +656,7 @@ export class Room {
       for (const to of [...this.peers.values(), ...this.spectators]) to.send({ t: 'tableReceipts', gameId: '', rows: [] });
     }
     if (this.practice && verdict !== this.practice.verdict) this.practice.verdict = null;
-    if ((was.k === 'none' ? null : was.verdict) === verdict) return;
+    if (was.verdict === verdict) return;
     // Every earlier ending, not only the last: a player who was away for two corrections was paid for an older one.
     const replaced = was.k === 'none' ? was.replaced : [...(was.result.replaces ?? []), was.result.gameId];
     // A game counts, for everyone in it, when at least two people played it; alone against computer players it is practice.
@@ -641,7 +665,7 @@ export class Room {
     const people = count?.seats.map((s) => s.seat).filter((seat) => !bots.has(seat)) ?? [];
     if (verdict === null || !count || people.length < 2) {
       if (verdict !== null && this.bots.length > 0 && this.practice?.verdict !== verdict) this.tellPractice(verdict);
-      if (was.k !== 'none') this.settlement = { k: 'none', replaced };
+      this.settlement = { k: 'none', verdict, replaced };
       return;
     }
     const seconds = Math.round((this.now() - (this.startedAt ?? this.now())) / 1000);
@@ -721,20 +745,21 @@ export class Room {
 
   /** To one seated person, and back to the sender; it never reaches the log or anyone else. */
   whisper(from: number | null, fromName: string, sender: Peer, m: Record<string, unknown>): string | null {
-    const to = m.to;
+    const to = seatIn(m.to);
     const text = cleanText(m.text, 1, LIMITS.maxChat);
     if (text === null) return 'Chat text must be 1 to 500 characters.';
-    const peer = typeof to === 'number' && to !== from && !this.bots.some((b) => b.seat === to) ? this.peers.get(to) : undefined;
-    if (!peer || (typeof m.name === 'string' && m.name !== this.seatName(to as number))) return 'That player is not here to whisper to.';
-    const msg: AnyServerMsg = { t: 'whisper', from: fromName, to: this.seatName(to as number), text };
+    const peer = to !== null && to !== from && this.presence(to) === 'here' ? this.peers.get(to) : undefined;
+    if (to === null || !peer || (typeof m.name === 'string' && m.name !== this.seatName(to))) return 'That player is not here to whisper to.';
+    const msg: AnyServerMsg = { t: 'whisper', from: fromName, to: this.seatName(to), text };
     peer.send(msg);
     sender.send({ ...msg, mine: true });
     return null;
   }
 
   /** One player rings another's bell: everyone connected hears of it, at most once per wait per player. */
-  ding(from: number, to: number): void {
-    if (from === to || !Number.isInteger(to) || to < 0 || to >= this.game.seatStatus().length) return;
+  ding(from: number, seat: unknown): void {
+    const to = seatIn(seat);
+    if (to === null || from === to || to >= this.game.seatStatus().length) return;
     const now = this.now();
     if (now - (this.rungAt.get(from) ?? -Infinity) < DING_COOLDOWN_MS) return;
     this.rungAt.set(from, now);
@@ -786,7 +811,7 @@ export class Room {
     const json = text ?? JSON.stringify(msg);
     sent.set(msg.t, { msg, json });
     if (last?.json === json) return;
-    peer.send(msg);
+    peer.send(msg, json);
   }
 
   /** Rules rooms: brings the away and turn timers up to date. */
@@ -822,6 +847,8 @@ export interface RegistryOptions {
   timers?: Timers;
   /** Chance for the computer player's choices. Default Math.random. */
   rng?: () => number;
+  /** Chance for levels, looks, voices and bells of computer players, which decide nothing in play. Default Math.random. */
+  flavor?: () => number;
   /** Called whenever the room list may have changed: a room came, went or changed. */
   onChange?: () => void;
 }
@@ -860,7 +887,7 @@ export class RoomRegistry {
    */
   create(code: string, mode: RoomMode = 'manual', label: string | null = null): Room | null {
     if (this.rooms.size >= this.opts.maxRooms && !this.evictOne()) return null;
-    const room = new Room(code, this.opts.makeGame(mode), this.opts.seatGraceMs, this.opts.playmatBudget, this.timers, this.opts.now ?? Date.now, this.opts.rng);
+    const room = new Room(code, this.opts.makeGame(mode), this.opts.seatGraceMs, this.opts.playmatBudget, this.timers, this.opts.now ?? Date.now, this.opts.rng, this.opts.flavor);
     room.label = label;
     room.onChange = () => this.opts.onChange?.();
     room.onSeatFreed = () => {

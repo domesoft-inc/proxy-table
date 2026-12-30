@@ -1,5 +1,5 @@
 // Tavern Brawl: a 6/8 jig in G mixolydian, 32 bars.
-import { MUSIC_RATE, type Loop, type Samples, hz, voice, Tape, pluck, soften, bass, drum, snare, crash, reed, choir, chime, once, take, resonate, saw, type OwnSong } from './synth.js';
+import { MUSIC_RATE, type Loop, type Samples, hz, voice, Tape, written, pluck, soften, bass, drum, snare, crash, reed, choir, chime, once, take, resonate, saw, type OwnSong } from './synth.js';
 /** Eighths to the second: 116 dotted-quarter beats a minute. */
 const JIG_EIGHTH = 60 / 116 / 3;
 const JIG_BAR = JIG_EIGHTH * 6;
@@ -28,20 +28,9 @@ const CHORDS: Record<Chord, readonly [number, number, readonly number[]]> = {
   D: [38, 45, [53, 57, 62]],
 };
 
-const STEP: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const SCALE = [0, 2, 4, 5, 7, 9, 11];
 
-interface Note { bar: number; eighth: number; midi: number; long: number }
-
-const NOTES: Note[] = TUNE.flatMap((text, bar) => {
-  let eighth = 0;
-  return text.split(' ').map((word) => {
-    const [name, long = '1'] = word.split(':');
-    const note = { bar, eighth, midi: 12 * (Number(name![1]) + 1) + STEP[name![0]!]!, long: Number(long) };
-    eighth += note.long;
-    return note;
-  });
-});
+const NOTES = written(TUNE, 6);
 
 /** A third below, staying in the key. */
 function third(midi: number): number {
@@ -209,7 +198,7 @@ function jig(wetness: number, peakDb: number, play: (bar: JigBar) => void): Loop
     play({
       tape, at, on, root, fifth, notes,
       tune: (sound) => {
-        for (const n of NOTES) if (n.bar === at) sound(n.eighth, n.midi, on(n.eighth + n.long) - on(n.eighth), n.eighth % 3 === 0 ? 1 : 0.72);
+        for (const n of NOTES) if (n.bar === at) sound(n.unit, n.midi, on(n.unit + n.long) - on(n.unit), n.unit % 3 === 0 ? 1 : 0.72);
       },
     });
   }

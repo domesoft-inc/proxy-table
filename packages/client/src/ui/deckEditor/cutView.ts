@@ -32,13 +32,15 @@ export class CutView {
     if (visible) this.draw();
   }
 
-  /** The main deck's rows that may be offered for cutting. */
+  /** The main deck's rows that may be offered for cutting: one for each card, its first printing. */
   private candidates(): DeckEntry[] {
     const { state } = this.ctx;
-    return state.deck.entries.filter((e) => {
+    const found = new Map<string, DeckEntry>();
+    for (const e of state.deck.entries) {
       const card = state.cardOf(e);
-      return e.zone === 'main' && e.count > 0 && (this.lands.checked || !card || !isLand(card));
-    });
+      if (e.zone === 'main' && e.count > 0 && !found.has(e.name) && (this.lands.checked || !card || !isLand(card))) found.set(e.name, e);
+    }
+    return [...found.values()];
   }
 
   private draw(): void {

@@ -11,7 +11,9 @@ import type { Answer, Prompt } from '../prompts.js';
 import type { WireCard } from '../library.js';
 import type { ObjId, Seat } from '../state.js';
 import { stackTop } from '../state.js';
+import { isAutomatic } from '../effects/automatic.js';
 import { compileCard } from '../text/compile.js';
+import { explainAbility } from '../text/explain.js';
 import { driver, everyoneStopsEverywhere } from './harness.js';
 import type { CardSpec, Scenario, ScenarioOptions } from './scenario.js';
 import { scenario } from './scenario.js';
@@ -34,6 +36,25 @@ export function written(name: string, typeLine: string, manaCost: string, text: 
 
 /** How well the compiler read each ability of a written card, for assertions that the pipeline is real. */
 export const readings = (card: CardSpec): Confidence[] => card.extra.map((a) => a.conf);
+
+/**
+ * The card, checked: every ability of it was read, the engine carries all of it out by itself, and
+ * it can be explained. Throws and says which ability is not.
+ */
+export function read(card: CardSpec): CardSpec {
+  for (const a of card.extra) {
+    if (a.conf !== 'understood' || !isAutomatic(a)) throw new Error(card.card.name + ': ' + (a.conf === 'understood' ? 'not carried out by itself' : 'read as "' + a.conf + '"') + ': ' + a.span.text);
+    if (/undefined|\[object/.test(explainAbility(a))) throw new Error(card.card.name + ': explained as ' + explainAbility(a));
+  }
+  return card;
+}
+
+/** The same of a card written here; one with rules text must have an ability to show for it. */
+export function readCard(name: string, typeLine: string, manaCost: string, text: string, pt?: string): CardSpec {
+  const card = read(written(name, typeLine, manaCost, text, pt === undefined ? {} : { pt }));
+  if (text !== '' && card.extra.length === 0) throw new Error(name + ': nothing was read of: ' + text);
+  return card;
+}
 
 /** The body of an instant or sorcery, as data. */
 export const spellOf = (text: string, steps: StepIR[], conf: Confidence = 'understood'): AbilityIR =>
@@ -185,6 +206,12 @@ export function blockChoices(t: PlayTable, attacks: [string, Seat][]): Record<st
   }
   return {};
 }
+
+/** How many counters of a kind the object of that name has. */
+export const countersOf = (t: PlayTable, name: string, kind = '+1/+1'): number => t.sc.find(name).counters[kind] ?? 0;
+
+/** How many permanents of that name are on the battlefield. */
+export const countNamed = (t: PlayTable, name: string): number => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name).length;
 
 /** Chooses these targets (by card name or player seat) for the targets prompt, in order of the requirements. */
 export function aimAt(...groups: (string | Seat)[][]): Chooser {

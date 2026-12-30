@@ -15,9 +15,9 @@ function picked(path: string, content = ''): File {
 describe('dirFromFileList', () => {
   const files = [
     picked('Cockatrice/cards.xml', 'real'),
-    picked('Cockatrice/customsets/Tyler.xml', 'tyler'),
-    picked('Cockatrice/pics/CUSTOM/Caelan/Caelan/Art.png', 'png'),
-    picked('Cockatrice/pics/CUSTOM/Tyler/A.jpg', 'a'),
+    picked('Cockatrice/customsets/Thicket.xml', 'thicket'),
+    picked('Cockatrice/pics/CUSTOM/Cinder/Cinder/Art.png', 'png'),
+    picked('Cockatrice/pics/CUSTOM/Thicket/A.jpg', 'a'),
     picked('Cockatrice/decks/My Deck.cod', 'deck'),
   ];
 
@@ -33,7 +33,7 @@ describe('dirFromFileList', () => {
   });
 
   it('hands back the very files that were picked', async () => {
-    const art = await findFile(dirFromFileList(files), 'pics', 'custom', 'caelan', 'Caelan', 'art.PNG');
+    const art = await findFile(dirFromFileList(files), 'pics', 'custom', 'cinder', 'Cinder', 'art.PNG');
     expect(art?.name).toBe('Art.png');
     expect(await art!.getFile()).toBe(files[2]);
   });
@@ -49,16 +49,16 @@ describe('dirFromFileList', () => {
     const root = dirFromFileList([
       picked('Cockatrice/cards.xml', cardsXml([{ name: 'Real Card', sets: [['RC', '1']] }])),
       picked('Cockatrice/tokens.xml', cardsXml([{ name: 'Bird', token: true }])),
-      picked('Cockatrice/customsets/Tyler.xml', cardsXml([{ name: 'Home Brew', sets: [['Tyler', '2']] }])),
-      picked('Cockatrice/pics/CUSTOM/Tyler/Home Brew.jpg', 'jpg'),
-      picked('Cockatrice/decks/My Deck.cod', codXml('My Deck', [['Home Brew', 2, 'Tyler', '2']])),
+      picked('Cockatrice/customsets/Thicket.xml', cardsXml([{ name: 'Home Brew', sets: [['Thicket', '2']] }])),
+      picked('Cockatrice/pics/CUSTOM/Thicket/Home Brew.jpg', 'jpg'),
+      picked('Cockatrice/decks/My Deck.cod', codXml('My Deck', [['Home Brew', 2, 'Thicket', '2']])),
     ]);
     const index = await loadIndex(root, () => {}, { store: createMemoryStore(), parser: recordingParser(), remote: null, createObjectUrl: () => 'blob:art' });
     expect(index.warnings).toEqual([]);
     expect([...index.byName.keys()].sort()).toEqual(['Bird', 'Home Brew', 'Real Card']);
     expect(await index.listDecks()).toEqual([{ file: 'My Deck.cod', name: 'My Deck' }]);
     expect((await index.loadDeck('My Deck.cod')).entries[0]?.count).toBe(2);
-    expect(await index.images.customArt(['Home Brew'], ['Tyler'])).toBe('blob:art');
+    expect(await index.images.customArt(['Home Brew'], ['Thicket'])).toBe('blob:art');
   });
 
   it('says so when nothing was picked, and ignores files that come without a folder path', async () => {

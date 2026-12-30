@@ -27,6 +27,8 @@ describe('a card played', () => {
   it('says nothing on a first look, an undo or a whole board arriving at once', () => {
     expect(plays(null, table(), [], index)).toEqual([]);
     expect(plays(empty, table([bear], { log: ['Bob undoes their last action'] }), [], index)).toEqual([]);
+    // Only typed in the chat: the play is still held up.
+    expect(plays(empty, table([bear], { log: ['Bob: he undoes their last action'] }), [], index)).toHaveLength(1);
     const many = [1, 2, 3, 4].map((n) => cardView('Test Bear', { iid: 'm' + n }));
     expect(plays(empty, table(many), [], index)).toEqual([]);
   });

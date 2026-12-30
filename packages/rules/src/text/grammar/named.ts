@@ -6,12 +6,12 @@
 // compile.ts learnNames): nothing here guesses where a name ends. The card's own name never gets
 // this far, normalize.ts has made it "~" (CR 201.5).
 import type { ConditionIR, ObjectFilter } from '../../ir.js';
+import { sideless } from '../../library.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import { plainCharacters } from '../normalize.js';
 import type { P } from './kit.js';
 import { lit, many, map, opt, punct, seq, word } from './kit.js';
-import { sideless } from './sideless.js';
 
 /** One pool name as the words the lexer makes of it; punctuation is left out on both sides. */
 interface Entry { name: string; words: string[] }

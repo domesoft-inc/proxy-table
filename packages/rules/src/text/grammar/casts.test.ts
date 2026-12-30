@@ -41,6 +41,26 @@ describe('cast permissions and costs as cards write them (grammar/casts.ts)', ()
     expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
   });
 
+  it.each([
+    'Exile the top two cards of your library. This turn, you may play those cards without paying their mana costs.',
+    'Exile the top two cards of your library. You may play those cards this turn without paying their mana costs.',
+    'Exile the top two cards of your library. You may play those cards without paying their mana costs this turn.',
+  ])('reads the same leave in each order it is said: %s', (text) => {
+    expect(bare(one(text, true))).toStrictEqual({ kind: 'spell', effect: { steps: [{ op: 'impulse', who: 'you', n: 2, dur: 'untilEOT', free: true }] } });
+  });
+
+  it.each<[string, object]>([
+    ['You may play it this turn.', { dur: 'untilEOT', play: true }],
+    ['You may cast it this turn without paying its mana cost.', { dur: 'untilEOT', free: true }],
+    ['Until your next turn, you may play it.', { dur: 'untilYourNextTurn', play: true }],
+    ['Until end of turn, you may cast it.', { dur: 'untilEOT' }],
+    ['For as long as that card remains exiled, you may cast it, and mana of any type can be spent to cast it.', { dur: 'permanent', anyMana: true }],
+    ['You may cast it for as long as it remains exiled.', { dur: 'permanent' }],
+  ])('says how long, and on what terms, a card may be cast: %s', (text, terms) => {
+    const a = one('Exile target card from your graveyard. ' + text, true);
+    expect(a.kind === 'spell' && a.effect.steps[1]).toStrictEqual({ op: 'mayCast', what: { t: 'it' }, ...terms });
+  });
+
   it('"you may cast that card this turn" is a permission, "without paying its mana cost" with no time a cast now', () => {
     const later = one('Exile target card from your graveyard. You may cast it this turn.', true);
     expect(later.kind === 'spell' && later.effect.steps.map((s) => s.op)).toStrictEqual(['exile', 'mayCast']);

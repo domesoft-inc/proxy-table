@@ -7,20 +7,20 @@
     <comments>Small deck for the deck parser tests: one of each zone name Cockatrice writes.</comments>
     <tags/>
     <zone name="main">
-        <card number="1" name="Ahzidal 1" setShortName="Luke" collectorNumber="3"/>
-        <card number="3" name="120 Conch Street" setShortName="Luke" collectorNumber="1"/>
-        <card number="1" name="Buzzer Beater_ Final Possession" setShortName="Tyler" collectorNumber="51"/>
-        <card number="1" name="Sol Ring  " setShortName="Tyler" collectorNumber="232"/>
+        <card number="1" name="Ahzidal 1" setShortName="Loom" collectorNumber="3"/>
+        <card number="3" name="120 Conch Street" setShortName="Loom" collectorNumber="1"/>
+        <card number="1" name="Buzzer Beater_ Final Possession" setShortName="Thicket" collectorNumber="51"/>
+        <card number="1" name="Sol Ring  " setShortName="Thicket" collectorNumber="232"/>
         <card number="4" name="Plains"/>
-        <card number="1" name="Abraham Lincoln" setShortName="Luke" collectorNumber="4" uuid="00000000-0000-4000-8000-000000000001"/>
+        <card number="1" name="Abraham Lincoln" setShortName="Loom" collectorNumber="4" uuid="00000000-0000-4000-8000-000000000001"/>
     </zone>
     <zone name="Commander">
-        <card number="1" name="General Tullius" setShortName="Luke" collectorNumber="100"/>
+        <card number="1" name="General Tullius" setShortName="Loom" collectorNumber="100"/>
     </zone>
     <zone name="tokens">
-        <card number="2" name="Soldier" setShortName="Luke" collectorNumber="8"/>
+        <card number="2" name="Soldier" setShortName="Loom" collectorNumber="8"/>
     </zone>
     <zone name="side">
-        <card number="1" name="Oracle Arena 2" setShortName="Tyler" collectorNumber="187"/>
+        <card number="1" name="Oracle Arena 2" setShortName="Thicket" collectorNumber="187"/>
     </zone>
 </cockatrice_deck>

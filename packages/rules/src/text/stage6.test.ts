@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from '../characteristics.js';
 import { defaultAnswer, waitingOn } from '../engine.js';
 import type { Step } from '../state.js';
-import { aimAt, both, fight, playTable, readings, say, written, type Chooser, type PlayTable } from '../testing/play.js';
+import { aimAt, both, fight, playTable, readings, say, written, type Chooser, type PlayTable, countersOf } from '../testing/play.js';
 import { basic, type CardSpec } from '../testing/scenario.js';
 import type { Card } from '@proxytable/shared';
 import { compileCards, compileText } from './compile.js';
@@ -44,7 +44,6 @@ const tokens = (t: PlayTable, name: string, seat?: number): number =>
   t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name && (seat === undefined || chars(t.sc.state, t.sc.lib, id).controller === seat)).length;
 const abilityOf = (t: PlayTable, name: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated');
 const stats = (t: PlayTable, name: string): [number | null, number | null] => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
-const counters = (t: PlayTable, name: string, kind = '+1/+1'): number => t.sc.find(name).counters[kind] ?? 0;
 const floating = (t: PlayTable, seat: number): number => t.sc.state.players[seat]?.pool.length ?? 0;
 /** Everyone takes the default (passes, mostly) until that step of a turn of that seat begins, with nothing waiting. */
 const passTo = (t: PlayTable, step: Step, active: number, choose: Chooser = () => undefined): void => {
@@ -89,10 +88,10 @@ describe('conditions inside an effect (CR 608.2c)', () => {
     const rally = card('Test Rally', 'Sorcery', '{1}{W}', 'Put a +1/+1 counter on each creature you control. Then, if you control three or more creatures, draw a card.');
     const few = playTable({ hands: [[rally], []], battlefield: [[bear, cub], []], libraries: [[relic], []] });
     few.cast(0, 'Test Rally');
-    expect([counters(few, 'Test Bear'), few.hand(0).length]).toStrictEqual([1, 0]);
+    expect([countersOf(few, 'Test Bear'), few.hand(0).length]).toStrictEqual([1, 0]);
     const many = playTable({ hands: [[rally], []], battlefield: [[bear, cub, ogre], []], libraries: [[relic], []] });
     many.cast(0, 'Test Rally');
-    expect([counters(many, 'Test Ogre'), many.hand(0).length]).toStrictEqual([1, 1]);
+    expect([countersOf(many, 'Test Ogre'), many.hand(0).length]).toStrictEqual([1, 1]);
   });
 
   it('"..., if you control an artifact" at the end of the sentence', () => {
@@ -206,7 +205,7 @@ describe('whose things an instruction speaks of', () => {
     const boon = card('Test Boon', 'Sorcery', '{1}{G}', 'Put a +1/+1 counter on each of up to three target creatures.');
     const t = playTable({ hands: [[boon], []], battlefield: [[bear, cub], [ogre]] });
     t.cast(0, 'Test Boon', aimAt(['Test Bear', 'Test Ogre']));
-    expect([counters(t, 'Test Bear'), counters(t, 'Test Cub'), counters(t, 'Test Ogre')]).toStrictEqual([1, 0, 1]);
+    expect([countersOf(t, 'Test Bear'), countersOf(t, 'Test Cub'), countersOf(t, 'Test Ogre')]).toStrictEqual([1, 0, 1]);
   });
 
   it('"up to two target creatures each get +1/+1 until end of turn"', () => {
@@ -232,10 +231,10 @@ describe('trigger events (CR 603.2)', () => {
     const biter = card('Test Biter', 'Creature — Wolf', '{1}{G}', 'Whenever Test Biter deals combat damage to a creature, put a +1/+1 counter on Test Biter.', '2/3');
     const unblocked = playTable({ battlefield: [[biter], [cub]] });
     fight(unblocked, [['Test Biter', 1]]);
-    expect(counters(unblocked, 'Test Biter')).toBe(0);
+    expect(countersOf(unblocked, 'Test Biter')).toBe(0);
     const blocked = playTable({ battlefield: [[biter], [cub]] });
     fight(blocked, [['Test Biter', 1]], [['Test Cub', 'Test Biter']]);
-    expect(counters(blocked, 'Test Biter')).toBe(1);
+    expect(countersOf(blocked, 'Test Biter')).toBe(1);
   });
 
   it('"Whenever an opponent casts a spell during your turn": only then', () => {
@@ -293,10 +292,10 @@ describe('what happened earlier this turn (the turn\'s log)', () => {
     const fiend = card('Test Fiend', 'Creature — Vampire', '{2}{B}', 'Whenever a creature dealt damage by Test Fiend this turn dies, put a +1/+1 counter on Test Fiend.', '3/3');
     const t = playTable({ battlefield: [[fiend], [bear, cub]], hands: [[bolt], []] });
     t.cast(0, 'Test Bolt', aimAt(['Test Cub']));
-    expect(counters(t, 'Test Fiend')).toBe(0);
+    expect(countersOf(t, 'Test Fiend')).toBe(0);
     fight(t, [['Test Fiend', 1]], [['Test Bear', 'Test Fiend']]);
     expect(t.sc.find('Test Bear').zone).toBe('graveyard');
-    expect(counters(t, 'Test Fiend')).toBe(1);
+    expect(countersOf(t, 'Test Fiend')).toBe(1);
   });
 
   it('"Whenever you cast your second spell each turn": the second, not the first or third', () => {
@@ -332,11 +331,11 @@ describe('what happened earlier this turn (the turn\'s log)', () => {
     const stalker = card('Test Stalker', 'Creature — Rogue', '{1}{B}', 'When Test Stalker enters, put two +1/+1 counters on it if an opponent lost life this turn.', '1/1');
     const calm = playTable({ hands: [[stalker], []] });
     calm.cast(0, 'Test Stalker');
-    expect(counters(calm, 'Test Stalker')).toBe(0);
+    expect(countersOf(calm, 'Test Stalker')).toBe(0);
     const hurt = playTable({ hands: [[stalker, bolt], []] });
     hurt.cast(0, 'Test Bolt', aimAt([1]));
     hurt.cast(0, 'Test Stalker');
-    expect(counters(hurt, 'Test Stalker')).toBe(2);
+    expect(countersOf(hurt, 'Test Stalker')).toBe(2);
     const mage = card('Test Mage', 'Creature — Wizard', '{1}{R}', "Whenever Test Mage attacks, it gets +2/+0 until end of turn if you've cast a noncreature spell this turn.", '1/1');
     const quiet = playTable({ battlefield: [[mage], []], hands: [[bolt], []] });
     fight(quiet, [['Test Mage', 1]]);
@@ -374,7 +373,7 @@ describe('amounts and choices that follow from an event', () => {
     const t = playTable({ battlefield: [[maul, chief], []], hands: [[], [bear, cub, relic]] });
     fight(t, [['Test Mauler', 1]]);
     expect(t.hand(1)).toHaveLength(1);
-    expect(counters(t, 'Test Mauler')).toBe(2);
+    expect(countersOf(t, 'Test Mauler')).toBe(2);
   });
 
   it('"You may ... If you don\'t, ...": one or the other', () => {
@@ -435,9 +434,9 @@ describe('stun counters (CR 122.1d)', () => {
     const deck = [cub, ogre, relic, drake];
     const t = playTable({ hands: [[net], []], battlefield: [[], [bear]], libraries: [deck, deck.map((c, i) => again(c, 'Their Card ' + i))] });
     t.cast(0, 'Test Net', aimAt(['Test Bear']));
-    expect([t.sc.find('Test Bear').status.tapped, counters(t, 'Test Bear', 'stun')]).toStrictEqual([true, 1]);
+    expect([t.sc.find('Test Bear').status.tapped, countersOf(t, 'Test Bear', 'stun')]).toStrictEqual([true, 1]);
     passTo(t, 'upkeep', 1);
-    expect([t.sc.find('Test Bear').status.tapped, counters(t, 'Test Bear', 'stun')]).toStrictEqual([true, 0]);
+    expect([t.sc.find('Test Bear').status.tapped, countersOf(t, 'Test Bear', 'stun')]).toStrictEqual([true, 0]);
     passTo(t, 'upkeep', 0);
     passTo(t, 'upkeep', 1);
     expect(t.sc.find('Test Bear').status.tapped).toBe(false);

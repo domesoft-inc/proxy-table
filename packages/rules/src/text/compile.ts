@@ -56,6 +56,7 @@ import { KEYWORD_IDS } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { AbilityBody } from './templates/table.js';
 import { COMPILED_TEMPLATES } from './templates/table.js';
+import { betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 
@@ -64,7 +65,7 @@ import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 20;
+export const COMPILER_VERSION = 23;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -708,7 +709,7 @@ function unread(text: string, span: Span, why?: string): AbilityIR {
 // One ability
 // ---------------------------------------------------------------------------------------------
 
-const MODAL = /^(?:(.*?)[,.]?\s+)?choose (one|two|three|one or both|one or more|any number)(?: of them)?\s*[—:.-]?\s*$/i;
+const MODAL = /^(?:(.*?)[,.]?\s+)?choose (one|two|three|one or both|one or more|any number|up to (?:one|two|three))(?: of them)?\s*[—:.-]?\s*$/i;
 /** "Choose one and pay the additional cost. If <condition>, cast it without paying the additional cost." (the modes carry the costs). */
 const PAID_MODES = /^choose (one|two|three|one or both|one or more|any number) and pay the additional cost\.?(?:\s*if (.+?)[,.]\s*cast (?:it|~|this spell) without paying the additional cost)?\.?$/i;
 /** "• Name — {1} — Draw a card.": a mode's flavour name, its additional cost, its text. */
@@ -752,9 +753,11 @@ function settleOwnWords(body: AbilityBody): AbilityBody {
 }
 
 /** "Choose one —" left as words by the effect grammar, and nothing else: the header of the modes under it. Words before it are kept. */
-const modeHeader = (s: StepIR): boolean => s.op === 'manual' && /^choose (?:one|two|three|one or both|one or more|any number)(?: of them)?\s*[—:.-]?\s*$/i.test(s.text.trim());
+const modeHeader = (s: StepIR): boolean => s.op === 'manual' && /^choose (?:one|two|three|one or both|one or more|any number|up to (?:one|two|three))(?: of them)?\s*[—:.-]?\s*$/i.test(s.text.trim());
 
+/** The least and the most modes to choose of n (CR 700.2). */
 function howMany(how: string, n: number): [number, number] {
+  if (how.startsWith('up to ')) return [0, howMany(how.slice('up to '.length), n)[1]];
   return how === 'one' ? [1, 1] : how === 'two' ? [2, 2] : how === 'three' ? [3, 3] : how === 'one or both' ? [1, 2] : how === 'one or more' ? [1, n] : [0, n];
 }
 
@@ -769,6 +772,12 @@ function modalStep(head: string, modes: readonly string[], c: ParseCtx): StepIR 
   const m = MODAL.exec(head);
   const [min, max] = howMany((m?.[2] ?? 'one').toLowerCase(), modes.length);
   return { op: 'modal', min, max, modes: modes.map((raw) => { const t = modeText(raw); const toks = lex(t); return { steps: effectBody(t, toks, c).steps }; }) };
+}
+
+/** The modes under a triggered or activated ability take the place of the header among its instructions, which says how many are chosen (CR 700.2). */
+function underHeader(steps: readonly StepIR[], modes: readonly string[], c: ParseCtx): StepIR[] {
+  const head = steps.find(modeHeader);
+  return unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep(head?.op === 'manual' ? head.text.trim() : 'choose one', modes, c)]);
 }
 
 /** A modal spell whose modes each have an additional cost (CR 601.2b, 700.2); null when the head or a cost does not read. */
@@ -854,7 +863,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     let start = 0;
     for (let i = 0; i <= before.length; i++) {
       const tk = before[i];
-      if (i === before.length || (tk && tk.k === 'punct' && tk.p === ',')) {
+      if (i === before.length || (tk && tk.k === 'punct' && tk.p === ',' && !betweenNon(before, i, c))) {
         if (i > start) parts.push([start, i]);
         start = i + 1;
       }
@@ -872,7 +881,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     pieces = { ...pieces, parts: [...pieces.parts, ...unreadParts] };
   }
   const eff = effectBody(text, toks, c, colon + 1);
-  const steps = modes.length > 0 ? unchosenModes([...eff.steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]) : eff.steps;
+  const steps = modes.length > 0 ? underHeader(eff.steps, modes, c) : eff.steps;
   const effect: EffectIR = { steps };
   // "Tap X untapped tokens you control: Add X mana": mana.ts cannot ask which to tap, so it is carried out as any other ability is
   // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
@@ -972,7 +981,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const [when, , cond] = th.v;
     const eff = effectBody(text, toks, c, th.i);
     let steps = eff.steps;
-    if (modes.length > 0) steps = unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]);
+    if (modes.length > 0) steps = underHeader(steps, modes, c);
     // "triggers only twice each turn"; "if ..., A. Otherwise, B." (grammar/triggerLimits.ts).
     const limited = takeTriggerLimit(steps);
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;
@@ -1150,8 +1159,6 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     const only = base[0];
     if (base.length === 1 && only && only.kind === 'triggered' && only.conf === 'understood' && !steps.some((s) => s.op === 'manual')) return [{ ...only, optional: false, effect: { steps }, span }];
   }
-  // "Attacks you and/or one or more planeswalkers you control" is one attack on either (CR 508.1).
-  piece = { ...piece, text: piece.text.replace(/\battacks you and\/or one or more planeswalkers you control\b/i, 'attacks you or a planeswalker you control') };
   // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
   // "Has mobilize X, where X is its power" (CR 702.181a), written out: the keyword takes only a number.
@@ -1169,18 +1176,12 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   // "For each opponent, choose up to one target creature that player controls. ~ deals X damage to each of those creatures."
   piece = { ...piece, text: piece.text.replace(/\bFor each opponent, choose up to one target creature that player controls\. (.+?) deals X damage to each of those creatures\. You create\b/i, 'For each opponent, $1 deals X damage to up to one target creature that player controls. Create') };
-  // "Non-Saga, nonland permanent": two exclusions, read without the comma between them.
-  piece = { ...piece, text: piece.text.replace(/\b(non-?[A-Za-z]+), (?=non-?[A-Za-z]+ (?:permanent|creature|card|spell)s?\b)/gi, '$1 ') };
   // "Where X is that Saga's mana value": the Saga the event is about.
   if (/final chapter ability of a Saga/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bthat Saga's mana value\b/i, 'its mana value') };
-  // "During your turn, ..." is what "as long as it's your turn" says.
-  piece = { ...piece, text: piece.text.replace(/^During your turn, ([^.]+? (?:are|have|has|gets?) )/, "As long as it's your turn, $1") };
   // "Sacrifice this artifact: It deals 20 damage": with nothing else spoken of, "it" is what was sacrificed.
   piece = { ...piece, text: piece.text.replace(/(\bsacrifice ~[^:"]*: )it deals\b/i, '$1~ deals') };
   // "Except her name is ~ and she has this ability. Then put a +1/+1 counter on her": the card, called him or her.
   if (/\bexcept ~ name is\b/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bexcept ~ name\b/i, 'except its name').replace(/\band ~ has this ability\b/i, 'and it has this ability').replace(/\bcounters? on ~/gi, (m) => m.replace(/~$/, 'it')) };
-  // "Create Avacyn, a legendary ... creature token": the token's name said first (CR 111.4).
-  piece = { ...piece, text: piece.text.replace(/\bCreate ([A-Z][A-Za-z'-]+), (a legendary [^.]*? creature token)\b/, 'Create $2 named $1') };
   // "Its controller may pay 1 life. If they do, they draw a card": "they" is that controller.
   piece = { ...piece, text: piece.text.replace(/(its controller may pay [^.]*\. If they do, )they draw\b/i, '$1its controller draws') };
   // A quoted ability of a creature token that calls itself "this token" says "this creature" (CR 201.4).
@@ -1416,31 +1417,38 @@ const shiftTargets = (steps: StepIR[], n: number): StepIR[] => JSON.parse(JSON.s
 /**
  * A split card with fuse (CR 702.102, 709), as one spell that chooses one or both of its halves,
  * each with its own cost. Null when either half was not read whole: the card is then read as it
- * stands, and played by hand.
+ * stands, and played by hand. Each half is read with the lines of the other left empty, so that a
+ * line has the number it has on the card: the override file speaks of lines by it, and so do the notes.
  */
-function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): AbilityIR[] | null {
+function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): { abilities: AbilityIR[]; notes: string[] } | null {
   if (card.layout !== 'split' || !/^fuse\b/im.test(card.text)) return null;
-  const texts = card.text.split(/^-{3,}\s*$/m).map((t) => t.replace(/^fuse\b.*$/gim, '').trim());
+  const printed = card.text.split(/\r?\n/);
+  let half = 0;
+  const halfOf = printed.map((l) => (/^-{3,}\s*$/.test(l) ? (half++, null) : /^fuse\b/i.test(l) ? null : half));
+  const texts = Array.from({ length: half + 1 }, (_, h) => printed.map((l, k) => (halfOf[k] === h ? l : '')).join('\n'));
   const costs = card.manaCost.split('//').map((c) => parseManaCost(c.trim()));
   if (texts.length !== 2 || costs.length !== 2) return null;
   const modes: EffectIR[] = [];
+  const notes: string[] = [];
   for (const text of texts) {
-    const read = compileFace({ ...card, layout: 'normal', text }, file, opts).abilities;
+    const { abilities: read, notes: said } = compileFace({ ...card, layout: 'normal', text }, file, opts);
     if (read.length === 0 || read.some((a) => a.kind !== 'spell' || a.conf !== 'understood')) return null;
     const steps = read.flatMap((a) => (a.kind === 'spell' ? a.effect.steps : []));
     modes.push({ steps: shiftTargets(steps, targetsIn(modes[0]?.steps ?? [])) });
+    notes.push(...said);
   }
-  return [{
+  const abilities: AbilityIR[] = [{
     kind: 'spell', conf: 'understood', span: { line: 0, from: 0, to: card.text.length, text: card.text },
     effect: { steps: [{ op: 'modal', min: 1, max: 2, modes, costs: costs.map((mana) => (mana ? { mana, parts: [] } : null)), halves: true }] },
   }];
+  return { abilities, notes: [...new Set(notes)] };
 }
 
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
   // A corrected type line changes how the text reads (a spell's text is its effect), CR 205.
   const card = applyCharOverrides(printed, file);
   const halves = fused(card, file, opts);
-  if (halves) return { abilities: halves, summary: 'understood', notes: [] };
+  if (halves) return { ...halves, summary: 'understood' };
   const tl = parseTypeLine(card.typeLine, card.mainType);
   const book: KeywordBook = { ...lowerKeys(file?.keywords ?? {}), ...(opts.keywords ?? {}) };
   const f: FaceCtx = {
@@ -1562,6 +1570,15 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const guarded = linked.map((a) => (readWholeOrByHand(a) ? a : unread(a.span.text, a.span, 'reader guard: instructions beside words that were not read')))
     // (The noun of "that creature" is a note of the reader's: no finished ability carries it, settleThat.ts.)
     .map((a) => (JSON.stringify(a).includes('"noun":') ? withoutNouns(a) as AbilityIR : a));
+  // The lines of an instant or sorcery are one effect (CR 608.2c), and each was read by itself with its
+  // targets counted from 0: those of a later line come after those of the lines above (CR 601.2c).
+  let used = 0;
+  guarded.forEach((a, i) => {
+    if (a.kind !== 'spell') return;
+    const own = targetsIn(a.effect.steps);
+    if (used > 0 && own > 0) guarded[i] = { ...a, effect: { ...a.effect, steps: shiftTargets(a.effect.steps, used) } };
+    used += own;
+  });
   const summary = guarded.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood');
   return { abilities: guarded, summary, notes: [...new Set(f.notes)] };
 }

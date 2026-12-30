@@ -50,7 +50,7 @@ export function rulesGame(seed = 1, settings: Partial<import('@proxytable/shared
 }
 
 /** A registry whose rooms are rules rooms on a ManualClock, as rooms.ts makes them for the server. */
-export function rulesRegistry(seed = 1): { reg: RoomRegistry; clock: ManualClock } {
+export function rulesRegistry(seed = 1, flavor: () => number = seeded(seed + 1000)): { reg: RoomRegistry; clock: ManualClock } {
   const clock = new ManualClock();
   const reg = new RoomRegistry({
     ttlMs: 30 * 60_000,
@@ -60,6 +60,7 @@ export function rulesRegistry(seed = 1): { reg: RoomRegistry; clock: ManualClock
     makeGame: (mode) => new Game({ rng: seeded(seed), newSeatKey: keys(), mode, rulesHost: (g) => new RulesRoom(g) }),
     now: clock.now,
     timers: clock,
+    flavor,
   });
   return { reg, clock };
 }

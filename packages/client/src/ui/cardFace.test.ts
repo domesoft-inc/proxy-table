@@ -4,7 +4,7 @@ import { asFake } from '../testing/fakeDom.js';
 import { indexCard, useFakeDom } from '../testing/tableKit.js';
 import { cardArt, frameOf, ImageCache, textFace, textSize } from './cardFace.js';
 
-const REF = { name: 'Sol Ring', set: 'Tyler', num: '232' };
+const REF = { name: 'Sol Ring', set: 'Thicket', num: '232' };
 
 function setup(results: (string | null | Error)[], retryAfterMs = 1000) {
   let time = 0;
@@ -27,7 +27,7 @@ describe('cardArt', () => {
     const cache = new ImageCache(async (r) => (asked.push(r.set), r.set ? null : 'blob:any'));
     const art = asFake(cardArt(REF, indexCard('Sol Ring', 'Artifact', '{1}', ''), cache));
     for (let i = 0; i < 8; i++) await Promise.resolve();
-    expect(asked).toEqual(['Tyler', '']);
+    expect(asked).toEqual(['Thicket', '']);
     expect(art.elements().some((el) => el.tagName === 'img')).toBe(true);
   });
 });

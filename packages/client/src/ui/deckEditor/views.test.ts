@@ -16,7 +16,7 @@ import { DeckView } from './deckView.js';
 import { adoptDeck, importDeckFiles } from './dialogs.js';
 import { openDeckEditor } from './index.js';
 import { setDragged } from './kit.js';
-import { MAIN, SIDE, addCard, commandersOf, entryKey, zoneCount } from './model.js';
+import { MAIN, MAYBE, SIDE, addCard, commandersOf, entryKey, zoneCount } from './model.js';
 import { oddsRows } from './sampleHand.js';
 import { AUTOSAVE_MS } from './state.js';
 import { cardNamed, flush, makeCtx, manualTimers, testIndex } from './testKit.js';
@@ -691,6 +691,19 @@ describe('the deck in pictures: finding, folding and acting on cards', () => {
     expect(rowsOf(el, 'de-dv-stat').map((x) => x.textContent)).toEqual(['4cards', '1lands', '0creatures', '0average mana value', '3not in your card database']);
   });
 
+  it('counts the colors of the cards that are played, as the numbers above them do', () => {
+    const { state, el } = opened();
+    const chips = () => rowsOf(el, 'de-dv-chip').map((x) => x.textContent);
+    expect(chips()).toEqual(['W2', 'C1']);
+    state.add(cardNamed('Dawn Recruit'), SIDE);
+    state.add(cardNamed('Tidecaller Adept'), MAYBE);
+    state.addAsCommander(cardNamed('Captain Ilsa Vane'));
+    // Blue is the commander's too; a color only beside the deck still has its button.
+    expect(chips()).toEqual(['W3', 'U1', 'C1']);
+    state.apply(addCard(state.deck, state.toAdd(cardNamed('Stormcrown Titan')), SIDE));
+    expect(chips()).toEqual(['W3', 'U1', 'R0', 'C1']);
+  });
+
   it('dims the cards that do not match what is typed or the colors pressed', () => {
     const { view, tiles, named } = opened();
     const dimmed = () => tiles().map((t) => t.classList.contains('dim'));
@@ -718,6 +731,26 @@ describe('the deck in pictures: finding, folding and acting on cards', () => {
     expect(groups()).toEqual([true, false]);
     fold('Maindeck (3)').click();
     expect(rowsOf(el, 'de-stack-groups')[0]!.hidden).toBe(true);
+  });
+
+  it('folds a group in the deck that is open, not in every deck', async () => {
+    const { state, view, el } = opened();
+    const fold = (title: string): FakeElement => el.find(title, (x) => x.classList.contains('de-fold') && x.textContent === title);
+    const groups = () => rowsOf(el, 'de-stack-cards').map((x) => x.hidden);
+    fold('Creature (2)').click();
+    const first = state.deck.id;
+    await state.newDeck();
+    state.add(cardNamed('Dawn Recruit'), MAIN);
+    view.draw();
+    expect(groups()).toEqual([false]);
+    // The first deck is as it was left; an edit does not unfold it.
+    await state.open(first);
+    expect(groups()).toEqual([true, false]);
+    state.add(cardNamed('Dawn Recruit'), MAIN);
+    expect(groups()).toEqual([true, false]);
+    fold('Creature (3)').click();
+    view.draw();
+    expect(groups()).toEqual([false, false]);
   });
 
   it('shows buttons for the selected card', () => {
@@ -782,6 +815,13 @@ describe('the card database: copies, quick filters and the deck', () => {
     labelled(el, 'Mana value 1').click();
     expect(names()).toContain('Dawn Recruit');
     expect(view.results.every((c) => c.cmc === 1)).toBe(true);
+  });
+
+  it('says "or more" of the highest mana value alone', () => {
+    const { el } = tableView();
+    labelled(el, 'Mana value 6').click();
+    labelled(el, 'Mana value 7 or more').click();
+    expect(chips(el)).toEqual(['Mana value 6×', 'Mana value 7+×']);
   });
 
   it('hides what the deck already has when asked', () => {
@@ -899,5 +939,67 @@ describe('hiding tabs from the View menu', () => {
     close();
     await flush();
     expect(await store.get('deckeditor:prefs')).toMatchObject({ hiddenTabs: expect.arrayContaining(['Flashcards', 'Record']) });
+  });
+});
+
+describe('the card database and the cards beside the deck', () => {
+  it('lets a maybeboard copy be taken out from the database', () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAYBE);
+    made.state.setPref('dbView', 'Table');
+    const view = new DbView(made.ctx, { viewportHeight: () => 2000 });
+    const less = asFake(view.element).byTitle('Take out a copy of Plains');
+    expect(less.disabled).toBe(false);
+  });
+
+  it('shows lands from the shortcut even with a mana value picked', () => {
+    const made = makeCtx();
+    made.state.setPref('dbRefine', true);
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    const view = new DbView(made.ctx, { viewportHeight: () => 2000 });
+    const el = asFake(view.element);
+    el.find('mana value 2', (x) => x.getAttribute('aria-label') === 'Mana value 2').click();
+    el.find('lands', (x) => x.classList.contains('de-db-need') && x.textContent.startsWith('Lands')).click();
+    expect(view.results.map((c) => c.name)).toContain('Plains');
+  });
+});
+
+describe('the deck in pictures: other zones', () => {
+  it('offers to move a maybeboard card to the maindeck', () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAYBE);
+    const view = new DeckView(made.ctx);
+    made.state.setCurrentRow(entryKey(made.state.deck.entries[0]!));
+    view.draw();
+    expect(asFake(view.element).button('Move to maindeck').disabled).toBe(false);
+  });
+
+  it('folds one of two zones that share a name', () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), { zone: 'main', customZone: 'Extras' });
+    made.state.add(cardNamed('Island'), { zone: 'side', customZone: 'Extras' });
+    const view = new DeckView(made.ctx);
+    view.draw();
+    asFake(view.element).find('a zone heading', (x) => x.classList.contains('de-fold') && x.textContent.startsWith('Extras')).click();
+    view.draw();
+    expect(rowsOf(asFake(view.element), 'de-stack-groups').map((g) => g.hidden)).toEqual([true, false]);
+  });
+});
+
+describe('what bringing in several deck files does to the editor', () => {
+  it('switches decks once for a bulk import, and reports a failed save as one', async () => {
+    const made = makeCtx();
+    const file = (name: string) => ({ name, text: async () => '1 Plains' });
+    let switches = 0;
+    made.state.onDeck(() => switches++);
+    await importDeckFiles(made.ctx, [file('a.txt'), file('b.txt')]);
+    await flush();
+    expect(switches).toBe(1);
+    made.state.decks.save = async () => {
+      throw new Error('the disk is full');
+    };
+    await importDeckFiles(made.ctx, [file('c.txt')]);
+    await flush();
+    expect(made.layer.textContent).toContain('Decks that could not be savedc.txt: the disk is full');
   });
 });

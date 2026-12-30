@@ -26,7 +26,7 @@ import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
 import { predefinedList, tokenPhrase } from './token.js';
-import { COLOR_WORDS } from './vocab.js';
+import { colorWord } from './vocab.js';
 
 type Rep = ReplacementIR;
 const comma = opt(punct(','));
@@ -56,7 +56,8 @@ const wouldDie: P<Rep> = map(seq(opt(ONCE), word('if'), selfOr(aThing), lit('wou
 
 /** "If a nontoken creature an opponent controls would die, instead exile that card and create a 2/2 black Zombie creature token." */
 const diesForToken: P<Rep> = map(seq(word('if'), aThing, lit('would die'), comma, lit('instead exile that card and create'), tokenPhrase), ([, what, , , , r]): Rep | null =>
-  (r.tapped || r.attacking || r.attachTo || r.spec.copyOf || r.n !== 1 ? null : { event: 'zoneChange', match: { what, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile', token: r.spec } }));
+  // (A token of a name alone, "a Lucky Coin token", is looked up as an effect makes it; nothing can be asked or looked up in the middle of a move.)
+  (r.tapped || r.attacking || r.attachTo || r.spec.copyOf || r.n !== 1 || r.spec.types.length === 0 ? null : { event: 'zoneChange', match: { what, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile', token: r.spec } }));
 
 // --- tokens ----------------------------------------------------------------------------------
 
@@ -104,7 +105,6 @@ const countersPut: P<Rep> = map(
 
 // --- damage ----------------------------------------------------------------------------------
 
-const colorWord: P<NonNullable<ObjectFilter['colors']>[number]> = tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk.w] ?? null : null));
 /** "a source", "a red source you control", "another red source you control". */
 const aSource: P<ObjectFilter> = map(
   seq(alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), opt(colorWord), word('source'), opt(alt(map(lit('you control'), () => 'you' as const), map(lit('an opponent controls'), () => 'opponent' as const)))),

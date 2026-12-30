@@ -14,7 +14,7 @@ export type CostSymbol =
   | { kind: 'hybrid'; options: (Color | 'C' | number)[] }
   /**
    * Pay one mana or 2 life. Bare `{P}` has no `c` and no `options`: one mana of any color (a guess
-   * about what a bare P means that nobody has confirmed; see HANDOFF.md). `{W/P}` carries its color.
+   * about what a bare P means that nobody has confirmed). `{W/P}` carries its color.
    * `options` is a Phyrexian hybrid: `{G/W/P}` is G or W or 2 life, `{2/P}` is two mana or 2 life,
    * `{C/P}` is colorless mana or 2 life.
    */

@@ -25,6 +25,8 @@ import { announceTargets, effectSteps, modalMax, modeTexts, suggestedModes, targ
 import * as characteristics from './characteristics.js';
 import { clone } from './clone.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
+import type { Modal } from './modes.js';
+import { modalsOf, modesFor, nextList, settleModes } from './modes.js';
 import { randomModes } from './random.js';
 import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
@@ -405,6 +407,8 @@ interface Fact {
   to?: ZoneName;
   /** With from: whose zone that was (the owner of the card). */
   zoneOwner?: Seat;
+  /** For an entering: whether the permanent entered tapped, whatever became of it since (CR 110.5b). */
+  enteredTapped?: boolean;
   /** For a cast: the object whose ability or effect let the card be cast (StackData.way.via). */
   via?: ObjId;
   /** For counters put or removed: their kind. */
@@ -424,6 +428,8 @@ interface Around {
   cameFrom: Map<ObjId, ZoneName>;
   /** The counters of a kind put on an object by events of this batch after seq: what it has now less this is what it had then. */
   laterCounters: (id: ObjId, kind: string, seq: number) => number;
+  /** Whether a permanent was tapped after the event seq: what the next event of this batch that taps or untaps it changed, else as it is now. */
+  tappedAfter: (d: Derived, seq: number) => boolean;
 }
 
 /** Counts an event into the log of the turn (state.ts TurnLog). */
@@ -530,6 +536,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const out: Fact[] = [];
       if (b.to === 'battlefield' && b.new !== null) {
         const f = objFact('enters', b.new);
+        if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
         if (f) { f.from = b.from; f.zoneOwner = b.seat; const paid = b.new === null ? undefined : findObject(around.state, b.new)?.paidTimes; if (paid !== undefined) f.paid = paid; out.push(f); }
         if (f) out.push(...enteredWith(f, e.seq, around));
         // CR 714.3a: a Saga enters with a lore counter, which is its first chapter.
@@ -565,6 +572,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'created': {
       if (b.zone !== 'battlefield') return [];
       const f = objFact('enters', b.obj);
+      if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
       return f ? [f, ...enteredWith(f, e.seq, around)] : [];
     }
     case 'attack': {
@@ -642,8 +650,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // Who let it be cast from there, for "a spell cast this way" (castWays.ts).
       const via = cast?.way?.via;
       const modes = cast?.modes ?? [];
-      const words = modes.length === 0 ? 0 : (subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : []))
-        .reduce((n, s) => n + (s.op === 'modal' ? modes.reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0) : 0), 0);
+      const words = !cast ? 0 : modalsOf((subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])))
+        .reduce((n, s, list) => n + modesFor(cast, list).reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0), 0);
       return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, ...(cast?.times === undefined ? {} : { paid: cast.times }), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
     }
     case 'activate': {
@@ -737,7 +745,8 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
 /** Whether a TriggerIR matches a fact, for an ability with this controller and source. lib: needed to count attackers. */
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
-  if (when.untapped && (!fact.subject || findObject(state, fact.subject.id)?.status.tapped !== false)) return false;
+  if (when.untapped && fact.enteredTapped !== false) return false;
+  if (when.tapped && fact.enteredTapped !== true) return false;
   if (when.combat && !fact.combat) return false;
   if (when.cycled && !fact.cycled) return false;
   // "Is put into exile from the battlefield": only when it left for one of those zones (CR 603.6c).
@@ -822,6 +831,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const fits = when.defender === 'you' ? player === you
       : when.defender === 'notYou' ? player !== null && player !== you
       : when.defender === 'player' ? player !== null
+      : when.defender === 'enchanted' ? eventPlayerIs(state, 'enchanted', player, ctx.source, ctx.lki)
       : when.defender === 'youOrYours' ? player === you || walker === you
       : (player !== null && player !== you) || (walker !== null && walker !== you);
     if (!fits) return false;
@@ -946,7 +956,11 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     for (const e of events) if (e.seq > seq && e.e.k === 'counters' && 'obj' in e.e.on && e.e.on.obj === id && e.e.kind === kind) n += e.e.delta;
     return n;
   };
-  const around: Around = { state, cameFrom, laterCounters };
+  const tappedAfter = (d: Derived, seq: number): boolean => {
+    const next = events.find((e) => e.seq > seq && (e.e.k === 'tap' || e.e.k === 'untap') && e.e.obj === d.id);
+    return next ? next.e.k === 'untap' : d.tapped;
+  };
+  const around: Around = { state, cameFrom, laterCounters, tappedAfter };
   // Counters of several kinds put on one permanent one after the other are one putting of
   // "one or more counters" (proliferate, CR 701.34); the same kind again is another.
   const counterRun = new Map<number, number>();
@@ -1196,15 +1210,27 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   }
   if (phase === 'modes' && answers) {
     const a = answers[0];
-    if (a?.k === 'modes') st.modes = [...new Set(a.modes)].sort((x, y) => x - y);
-    noteModes(state, st);
-  } else if (phase !== 'targets') {
-    const modal = steps.find((s) => s.op === 'modal');
-    // "Choose one at random": the game's generator picks as the ability is put on the stack (random.ts).
-    if (modal && modal.op === 'modal' && modal.random && st.modes.length === 0 && modal.modes.length > 0) st.modes = randomModes(state, lib, obj, steps, modal);
-    else if (modal && modal.op === 'modal' && st.modes.length === 0 && modal.modes.length > 0) {
+    const list = nextList(steps, st);
+    if (a?.k === 'modes' && list >= 0) {
+      settleModes(steps, st, list, a.modes);
+      if (list === 0) noteModes(state, st);   // the list that says "that hasn't been chosen this turn"
+    }
+  }
+  if (phase === null || phase === 'modes') {
+    // Each list of modes is asked about in turn (CR 700.2, modes.ts).
+    for (let list = nextList(steps, st); list >= 0; list = nextList(steps, st)) {
+      const modal = modalsOf(steps)[list] as Modal;
+      // "Choose one at random": the game's generator picks as the ability is put on the stack (random.ts).
+      if (modal.random && modal.modes.length > 0) {
+        settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
+        continue;
+      }
+      if (modal.modes.length === 0) {
+        settleModes(steps, st, list, []);
+        continue;
+      }
       // "That hasn't been chosen this turn" with every mode chosen: no legal choice, so the ability is removed (CR 700.2, 603.3c).
-      if (noModeLeft(state, st.source ?? '', st.abilityIndex ?? -1, st.ability as AbilityIR)) {
+      if (list === 0 && noModeLeft(state, st.source ?? '', st.abilityIndex ?? -1, st.ability as AbilityIR)) {
         zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
         return;
       }

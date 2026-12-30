@@ -1,6 +1,8 @@
 // Writes bot-lines.txt for the shared Drive folder: a million different lines for each personality,
 // each an opener, something the personality says, and two sign-offs. Run from the repository root:
 //   npx tsx tools/bot-lines/generate.mjs [lines for each personality] [output file]
+// A million each makes a file of about 1.3 GB; 20000 each is enough to try it, about 26 MB. Git
+// ignores the file under any name that starts with bot-lines and ends with .txt.
 // The same limits as the built-in lines: the nasty ones swear about the game, with no slurs, nothing
 // sexual, nothing about who anyone is, and nothing telling anyone to come to harm.
 import fs from 'node:fs';
@@ -214,6 +216,12 @@ const next = (p) => {
   return `${p.who} ${what} | ${line}\n`;
 };
 
+// How big it will be, from the first lines of each: said before the disk is filled.
+const sample = Math.min(EACH, 1000);
+const sampled = people.map((p) => ({ ...p })).reduce((sum, p) => sum + Array.from({ length: sample }, () => Buffer.byteLength(next(p))).reduce((a, b) => a + b, 0), 0);
+const expected = sample > 0 ? (sampled / sample) * EACH : 0;
+console.log(`Writing ${OUT}: about ${expected >= 1e9 ? (expected / 1e9).toFixed(2) + ' GB' : (expected / 1e6).toFixed(1) + ' MB'}.`);
+
 const out = fs.createWriteStream(OUT);
 out.write('# Made by tools/bot-lines/generate.mjs. One line each: personality moment | what to say\n');
 let chunk = '';
@@ -227,4 +235,4 @@ for (let i = 0; i < EACH; i++) {
 }
 out.end(chunk);
 await once(out, 'finish');
-console.log(`${EACH} lines for each of ${people.length} personalities, ${(fs.statSync(OUT).size / 1e9).toFixed(2)} GB, longest ${longest} characters, combinations ${Math.min(...people.map((p) => p.total))} and up`);
+console.log(`${EACH} lines for each of ${people.length} personalities, ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB, longest ${longest} characters, combinations ${Math.min(...people.map((p) => p.total))} and up`);

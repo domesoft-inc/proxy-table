@@ -6,14 +6,14 @@
 // game" / "loses the game" (CR 104.2b, 104.3e).
 //
 // Every reading here is whole or not at all: a sentence with words left over stays unread.
-import type { Color, CostSymbol } from '@proxytable/shared';
+import type { CostSymbol } from '@proxytable/shared';
 import { namedSuffix } from './named.js';
 import type { ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
-import { COLOR_WORDS } from './vocab.js';
-import { asLongAs, condition } from './condition.js';
+import { colorWord } from './vocab.js';
+import { asLongAs, condition, whileFirst } from './condition.js';
 import { manaRun } from './cost.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { duration } from './duration.js';
@@ -98,7 +98,6 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(alt(lit("players' life totals can't change"), lit("each player's life total can't change"), lit("life totals can't change")), () => ({ k: 'lifeCantChange' as const, who: 'eachPlayer' as const })),
 );
 
-const colorWord: P<Color> = tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk.w] ?? null : null));
 
 /** What "can't be the target of" is followed by: spells of a kind, or spells and abilities, of opponents or of anyone. */
 const targetedBy: P<NonNullable<Rule<'objectCant'>['by']>> = alt<P<NonNullable<Rule<'objectCant'>['by']>>[]>(
@@ -118,7 +117,7 @@ const targetedBy: P<NonNullable<Rule<'objectCant'>['by']>> = alt<P<NonNullable<R
 
 const cardZone: P<ZoneName> = alt<P<ZoneName>[]>(map(word('library', 'libraries'), () => 'library' as const), map(word('hand', 'hands'), () => 'hand' as const), map(word('graveyard', 'graveyards'), () => 'graveyard' as const), map(word('exile'), () => 'exile' as const));
 /** "Creatures your opponents control can't enter the battlefield from their libraries, hands, or graveyards" (CR 614.17a). */
-const cantEnter: P<StaticIR[]> = map(seq(filterPhrase, CANT, word('enter'), opt(lit('the battlefield')), word('from'), opt(word('their')), many(cardZone, seq(opt(punct(',')), opt(word('or', 'and'))), 1)), ([f, , , , , , from]) =>
+const cantEnter: P<StaticIR[]> = map(seq(filterPhrase, CANT, word('enter'), opt(lit('the battlefield')), word('from'), opt(word('their')), many(cardZone, alt<P<unknown>[]>(seq(punct(','), opt(word('or', 'and'))), word('or', 'and')), 1)), ([f, , , , , , from]) =>
   (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? [rule({ k: 'objectCant', affected: { filter: withoutZone(f.f) }, what: 'enter', from })] : null));
 
 /** Rules about objects: what they are about comes first. */
@@ -150,7 +149,7 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
  */
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
   map(seq(lit('as long as ~ is on the stack'), opt(punct(',')), parts), ([, , mods]) => ({ mods, zone: 'stack' as const })),
-  map(seq(asLongAs, punct(','), parts), ([cond, , mods]) => ({ mods, cond })),
+  map(seq(whileFirst, parts), ([cond, mods]) => ({ mods, cond })),
   map(seq(parts, alt(lit('while you control ~'), lit('as long as you control ~'))), ([mods]) => ({ mods })),
   map(seq(parts, asLongAs), ([mods, cond]) => ({ mods, cond })),
   // "Your opponents can't cast spells during your turn": the rule holds while it is that turn.

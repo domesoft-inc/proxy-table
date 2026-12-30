@@ -130,6 +130,159 @@ describe('the deck folder in Documents', () => {
     expect((await decks.load(deck.id))!.entries.map((e) => e.name)).toEqual(['Island']);
   });
 
+  describe('a file renamed by hand', () => {
+    const rename = (at: ReturnType<typeof folder>, from: string, to: string): void => {
+      at.files.set(to, at.files.get(from)!);
+      at.files.delete(from);
+    };
+    const setUp = async () => {
+      const at = folder();
+      const store = memoryStore();
+      const decks = createMyDecks(store);
+      const both = deckFolder(at, store);
+      const deck = named('Harbor');
+      await decks.save(deck);
+      await both.save(deck);
+      return { at, decks, both, deck };
+    };
+
+    it('is still the file of the same deck, and keeps its new name', async () => {
+      const { at, decks, both, deck } = await setUp();
+      rename(at, 'Harbor.cod', 'old list.cod');
+      await both.scan();
+      await both.scan();
+      expect((await decks.list()).map((d) => d.name)).toEqual(['Harbor']);
+      const more = { ...deck, comments: 'more' };
+      await decks.save(more);
+      await both.save(more);
+      expect([...at.files.keys()]).toEqual(['old list.cod']);
+      expect(at.files.get('old list.cod')).toContain('more');
+      // An edit by hand is still read into it.
+      at.files.set('old list.cod', cod('Harbor', 'Forest'));
+      await both.scan();
+      expect((await decks.load(deck.id))!.entries.map((e) => e.name)).toEqual(['Forest']);
+      // Renamed here, the file follows as any other does.
+      await both.save({ ...(await decks.load(deck.id))!, name: 'Hearth' });
+      expect([...at.files.keys()]).toEqual(['Hearth.cod']);
+    });
+
+    it('is found again when the deck changes, or is deleted, before the folder is looked at', async () => {
+      const changed = await setUp();
+      rename(changed.at, 'Harbor.cod', 'harbor.cod');
+      await changed.both.save({ ...changed.deck, comments: 'more' });
+      expect([...changed.at.files.keys()]).toEqual(['harbor.cod']);
+      const deleted = await setUp();
+      rename(deleted.at, 'Harbor.cod', 'old list.cod');
+      await deleted.decks.remove(deleted.deck.id);
+      await deleted.both.remove(deleted.deck.id);
+      await deleted.both.scan();
+      expect([deleted.at.files.size, (await deleted.decks.list()).length]).toEqual([0, 0]);
+    });
+
+    it('is the player\'s own still when it was before', async () => {
+      const at = folder({ 'my list.cod': cod('Cool Deck', 'Forest') });
+      const store = memoryStore();
+      const both = deckFolder(at, store);
+      await both.scan();
+      rename(at, 'my list.cod', 'my list v2.cod');
+      await both.scan();
+      const decks = await createMyDecks(store).list();
+      expect(decks).toHaveLength(1);
+      await both.remove(decks[0]!.id);
+      expect([...at.files.keys()]).toEqual(['my list v2.cod']);
+    });
+
+    describe('while the player has a file of their own that says the same', () => {
+      /** The app's Harbor.cod and the player's copy of it, both known. */
+      const withCopy = async () => {
+        const all = await setUp();
+        all.at.files.set('backup.cod', all.at.files.get('Harbor.cod')!);
+        await all.both.scan();
+        return all;
+      };
+
+      for (const order of ['the copy', 'the app’s file']) {
+        it('is nobody’s but the player’s when both were renamed, with ' + order + ' listed first', async () => {
+          const { at, decks, both } = await withCopy();
+          const renames: [string, string][] = [['backup.cod', 'backup v2.cod'], ['Harbor.cod', 'Harbor v2.cod']];
+          for (const [from, to] of order === 'the copy' ? renames : renames.reverse()) rename(at, from, to);
+          await both.scan();
+          for (const { id } of await decks.list()) {
+            await decks.remove(id);
+            await both.remove(id);
+          }
+          expect([...at.files.keys()].sort()).toEqual(['Harbor v2.cod', 'backup v2.cod']);
+          // Nor do the deleted decks come back from them.
+          await both.scan();
+          expect(await decks.list()).toEqual([]);
+        });
+      }
+
+      it('is the player’s when it could be either of two that are gone', async () => {
+        const { at, both, deck } = await withCopy();
+        rename(at, 'backup.cod', 'backup v2.cod');
+        at.files.delete('Harbor.cod');
+        await both.remove(deck.id);
+        expect([...at.files.keys()]).toEqual(['backup v2.cod']);
+      });
+
+      it('is the player’s also when the copy’s own deck was deleted before', async () => {
+        const { at, decks, both, deck } = await withCopy();
+        const copy = (await decks.list()).find((d) => d.id !== deck.id)!;
+        await decks.remove(copy.id);
+        await both.remove(copy.id);
+        rename(at, 'backup.cod', 'backup v2.cod');
+        at.files.delete('Harbor.cod');
+        await both.remove(deck.id);
+        expect([...at.files.keys()]).toEqual(['backup v2.cod']);
+      });
+
+      it('is followed when only one of the two was renamed', async () => {
+        const { at, decks, both, deck } = await withCopy();
+        rename(at, 'Harbor.cod', 'Harbor v2.cod');
+        await both.scan();
+        expect(await decks.list()).toHaveLength(2);
+        await both.remove(deck.id);
+        expect([...at.files.keys()]).toEqual(['backup.cod']);
+      });
+    });
+
+    it('is the player’s when one file is gone and two new ones say the same', async () => {
+      const { at, both, deck } = await setUp();
+      const text = at.files.get('Harbor.cod')!;
+      at.files.delete('Harbor.cod');
+      at.files.set('one.cod', text);
+      at.files.set('two.cod', text);
+      await both.remove(deck.id);
+      expect([...at.files.keys()]).toEqual(['one.cod', 'two.cod']);
+    });
+
+    it('is followed for each of two decks renamed at once', async () => {
+      const { at, decks, both } = await setUp();
+      const other = named('Hearth');
+      await decks.save(other);
+      await both.save(other);
+      rename(at, 'Harbor.cod', 'a.cod');
+      rename(at, 'Hearth.cod', 'b.cod');
+      await both.scan();
+      expect(await decks.list()).toHaveLength(2);
+      await both.remove(other.id);
+      expect([...at.files.keys()]).toEqual(['a.cod']);
+    });
+
+    it('is another deck when it is a copy, or says something else', async () => {
+      const copied = await setUp();
+      copied.at.files.set('Copy.cod', copied.at.files.get('Harbor.cod')!);
+      await copied.both.scan();
+      expect(await copied.decks.list()).toHaveLength(2);
+      const edited = await setUp();
+      edited.at.files.delete('Harbor.cod');
+      edited.at.files.set('Other.cod', cod('Harbor', 'Forest'));
+      await edited.both.scan();
+      expect(await edited.decks.list()).toHaveLength(2);
+    });
+  });
+
   it('gives a file to every deck that has none', async () => {
     const at = folder();
     const store = memoryStore();

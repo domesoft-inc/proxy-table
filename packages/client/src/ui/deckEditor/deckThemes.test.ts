@@ -56,6 +56,29 @@ describe('payoffs against support', () => {
   });
 });
 
+describe('the creature types a card has', () => {
+  it('are the words after the dash of its front face, as in every other view', () => {
+    const themes = payoffsOf([
+      row('Frostcaller', 'Creature - Human', 'Snow creatures you control have vigilance.\nCreate a 1/1 white Snow creature token.'),
+      row('Drift Bear', 'Snow Creature — Bear', 'Other Bears you control get +1/+1.\nHumans you control have reach.\nEach Beast you control has trample.'),
+      row('Moon Bear', 'Creature — Bear // Creature — Beast', ''),
+    ]);
+    const support = (name: string): string[] | undefined => themes.find((t) => t.name === name)?.support && [...themes.find((t) => t.name === name)!.support.keys()].sort();
+    expect(support('Bear')).toEqual(['Drift Bear', 'Moon Bear']);
+    // A plain hyphen is a dash too.
+    expect(support('Human')).toEqual(['Frostcaller']);
+    // "Snow" stands before the dash: not a creature type of the bear. The token's maker still supplies it.
+    expect(support('Snow')).toEqual(['Frostcaller']);
+    // Only the front face is read.
+    expect(support('Beast')).toBeUndefined();
+  });
+
+  it('are not read from a card that is no creature', () => {
+    const themes = payoffsOf([row('Chief', 'Creature — Elf', 'Other Elves you control get +1/+1.'), row('Grove Pact', 'Enchantment — Elf', '')]);
+    expect([...themes.find((t) => t.name === 'Elf')!.support.keys()]).toEqual(['Chief']);
+  });
+});
+
 describe('counterspells with a type ruled out', () => {
   it('answer everything else', () => {
     expect(hits('Counter target nonland spell.')).toEqual(['Creatures', 'Artifacts', 'Enchantments', 'Planeswalkers']);

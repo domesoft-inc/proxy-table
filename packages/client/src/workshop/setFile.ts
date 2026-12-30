@@ -1,6 +1,7 @@
 // A set file edited as text, one <card> block at a time, so that everything not being edited stays
 // byte for byte as it was.
 import { parseCardDatabase, validateXml } from '@proxytable/shared';
+import { remembered } from './remembered.js';
 import { unescapeXml } from './xmlText.js';
 
 export interface Block {
@@ -10,26 +11,58 @@ export interface Block {
   name: string;
 }
 
-/** Comments overwritten with spaces: the same length, so positions still fit the file. */
-const uncommented = (file: string): string => file.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length));
+/** Comments and CDATA overwritten with spaces, as a tag in them is text: the same length, so positions still fit the file. */
+export const tagsOnly = (file: string): string => file.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, (c) => ' '.repeat(c.length));
 /** Reading a name means parsing the block, and every change reads every name again: they are remembered. */
-const names = new Map<string, string>();
-function nameOf(block: string): string {
-  let name = names.get(block);
-  if (name === undefined) {
-    name = parseCardDatabase(`<cockatrice_carddatabase version="4"><cards>${block}</cards></cockatrice_carddatabase>`)[0]?.name ?? '';
-    names.set(block, name);
+const names = remembered<string>();
+const nameOf = (block: string): string =>
+  names(block, () => parseCardDatabase(`<cockatrice_carddatabase version="4"><cards>${block}</cards></cockatrice_carddatabase>`)[0]?.name ?? '');
+
+/** A card's opening tag; a hand-written one may say more than `<card>`. */
+export const CARD_OPEN = /<card(?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*>/;
+const CARD_TAG = new RegExp(`${CARD_OPEN.source}|</card>`, 'g');
+
+/** The closed cards of a file. One that is not closed is left out, and does not take the next with it. */
+export function cardBlocks(file: string): Block[] {
+  const blocks: Block[] = [];
+  let start = -1;
+  for (const tag of tagsOnly(file).matchAll(CARD_TAG)) {
+    if (tag[0] !== '</card>') {
+      start = tag.index;
+      continue;
+    }
+    if (start < 0) continue;
+    const end = tag.index + tag[0].length;
+    const xml = file.slice(start, end);
+    blocks.push({ start, end, xml, name: nameOf(xml) });
+    start = -1;
   }
-  return name;
+  return blocks;
 }
 
-export function cardBlocks(file: string): Block[] {
-  return [...uncommented(file).matchAll(/<card>[\s\S]*?<\/card>/g)].map((m) => {
-    const start = m.index;
-    const end = start + m[0].length;
-    const xml = file.slice(start, end);
-    return { start, end, xml, name: nameOf(xml) };
-  });
+/**
+ * Where the cards that versions up to 0.1.21 listed are in `cardBlocks`: they knew only `<card>` as
+ * an opening tag, and took a tag in CDATA for a real one. Null when one of theirs is none of these.
+ */
+export function formerPlaces(file: string): number[] | null {
+  const blocks = cardBlocks(file);
+  const listed = file.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length)).matchAll(/<card>[\s\S]*?<\/card>/g);
+  const places = [...listed].map((m) => blocks.findIndex((b) => b.start === m.index || b.end === m.index + m[0].length));
+  return places.includes(-1) || new Set(places).size < places.length ? null : places;
+}
+
+/** What to say when the game reads other cards from a file than the ones listed here; null when it does not. */
+export function misread(file: string): string | null {
+  const listed = cardBlocks(file).map((b) => b.name).filter((name) => name.trim() !== '');
+  let read: string[] = [];
+  try {
+    read = parseCardDatabase(file).map((c) => c.name);
+  } catch {
+    // Read as nothing.
+  }
+  if (listed.length === read.length && listed.every((name, i) => name === read[i])) return null;
+  const why = validateXml(file);
+  return `A card in this file is not written properly, so cards may be missing here and in the game. The file has to be mended in a text editor.${why === null ? '' : ` ${why}`}`;
 }
 
 export function setCode(file: string): string | undefined {
@@ -70,7 +103,7 @@ export function insertBlock(file: string, before: number, block: string): string
   const indent = before0 !== null && before0.trim() === '' ? before0 : '    ';
   let at = blocks[before]?.start;
   if (at === undefined) {
-    at = uncommented(file).lastIndexOf('</cards>');
+    at = tagsOnly(file).lastIndexOf('</cards>');
     if (at < 0) throw new Error('This set file has no list of cards.');
   }
   const line = lineStart(file, at);
@@ -82,9 +115,9 @@ export function insertBlock(file: string, before: number, block: string): string
 /** Why a block typed by hand may not go into a set file; null when it may. */
 export function checkBlock(block: string): string | null {
   const text = block.trim();
-  if (!text.startsWith('<card>') || !text.endsWith('</card>')) return 'It has to start with <card> and end with </card>.';
-  if ((uncommented(text).match(/<card>/g) ?? []).length !== 1) return 'Only one card can be edited at a time.';
-  if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(uncommented(text))) return 'Write & as &amp;.';
+  if (tagsOnly(text).search(CARD_OPEN) !== 0 || !text.endsWith('</card>')) return 'It has to start with <card> and end with </card>.';
+  if ((tagsOnly(text).match(/<card(?=[\s/>])/g) ?? []).length !== 1) return 'Only one card can be edited at a time.';
+  if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(tagsOnly(text))) return 'Write & as &amp;.';
   const broken = validateXml(text);
   if (broken) return broken;
   return nameOf(text).trim() === '' ? 'The card needs a name.' : null;

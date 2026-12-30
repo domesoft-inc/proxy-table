@@ -102,11 +102,12 @@ function toCard(raw: Record<string, unknown>): AnvilCard | null {
 }
 
 export function readAnvil(manifest: string): AnvilExport {
-  const state = (JSON.parse(manifest) as { stores?: Record<string, { state?: { cards?: object; groups?: { id: string; name: string }[] } }> }).stores?.['render-storage']?.state;
+  const state = (JSON.parse(manifest) as { stores?: Record<string, { state?: { cards?: object; groups?: ({ id: string; name: string } | null)[] } }> }).stores?.['render-storage']?.state;
   if (!state?.cards) throw new Error('There are no cards in this Card Anvil export.');
-  const cards = Object.values(state.cards).flatMap((raw) => toCard(raw as Record<string, unknown>) ?? []);
+  // A place whose card was deleted may hold null.
+  const cards = Object.values(state.cards).flatMap((raw: unknown) => (typeof raw === 'object' && raw !== null ? toCard(raw as Record<string, unknown>) ?? [] : []));
   nameTokens(cards);
-  return { groups: (state.groups ?? []).map(({ id, name }) => ({ id, name })), cards };
+  return { groups: (state.groups ?? []).flatMap((g) => (g ? [{ id: g.id, name: g.name }] : [])), cards };
 }
 
 const key = (name: string): string => name.trimStart().toLowerCase();

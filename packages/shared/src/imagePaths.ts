@@ -14,7 +14,7 @@ export function imageFileName(cardName: string): string {
 /**
  * Where a custom card's art may live, relative to `pics/CUSTOM`, in try-order.
  * The flat form `<Set>/<name>.<ext>` comes first, then the nested form
- * `<Set>/<Set>/<name>.<ext>` (Caelan's art is one folder deeper). Paths use `/`.
+ * `<Set>/<Set>/<name>.<ext>` (some sets' art is one folder deeper). Paths use `/`.
  */
 export function customImageCandidates(cardName: string, set: string): string[] {
   // A straight apostrophe is legal in a Windows file name, but some machines and tools write it as

@@ -27,14 +27,35 @@ export interface RuleBoard {
   mods: { rule: RuleModIR; src: Derived }[];
 }
 
-export function ruleBoard(state: GameState, lib: CardLibrary, all: Derived[] = allChars(state, lib, 'battlefield')): RuleBoard {
+/** A question being answered that asks for the board again and again while nothing changes, and the board once it was read. */
+let asking: { state: GameState; lib: CardLibrary; board: RuleBoard | null } | null = null;
+
+/**
+ * Answers a question that only looks at the state (which actions to offer) with the board read
+ * once: ruleBoard gives the same one until answer returns. answer must not change the state.
+ */
+export function withOneBoard<T>(state: GameState, lib: CardLibrary, answer: () => T): T {
+  const before = asking;
+  if (before?.state !== state || before.lib !== lib) asking = { state, lib, board: null };
+  try {
+    return answer();
+  } finally {
+    asking = before;
+  }
+}
+
+export function ruleBoard(state: GameState, lib: CardLibrary, given?: Derived[]): RuleBoard {
+  if (given === undefined && asking?.state === state && asking.lib === lib) return (asking.board ??= readBoard(state, lib, allChars(state, lib, 'battlefield')));
+  return readBoard(state, lib, given ?? allChars(state, lib, 'battlefield'));
+}
+
+function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoard {
   const mods: RuleBoard['mods'] = [];
   // (Emblems too: their abilities work from the command zone, CR 114.4.)
-  const there = [...all, ...emblemChars(state, lib)];
+  const there: [Derived, 'battlefield' | 'command'][] = [...all, ...emblemChars(state, lib)].map((d) => [d, 'battlefield']);
   // CR 113.6, 903: a card in the command zone, for its abilities that say they work from there.
-  const commanders = state.zones.command.length === 0 ? [] : objectsIn(state, 'command').filter((o) => o.kind === 'card').map((o) => chars(state, lib, o.id));
-  for (const src of [...there, ...commanders]) {
-    const where = there.includes(src) ? 'battlefield' : 'command';
+  const commanders: [Derived, 'battlefield' | 'command'][] = state.zones.command.length === 0 ? [] : objectsIn(state, 'command').filter((o) => o.kind === 'card').map((o) => [chars(state, lib, o.id), 'command']);
+  for (const [src, where] of [...there, ...commanders]) {
     for (const entry of src.abilities) {
       const ir = entry.ir;
       if (ir.kind !== 'static' || !worksIn(ir, where)) continue;

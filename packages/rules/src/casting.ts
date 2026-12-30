@@ -21,7 +21,9 @@ import { reducedActivation } from './costs.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
 import { emit } from './events.js';
 import { randomModes } from './random.js';
-import type { AbilityIR, AbilityOf, Comparison, Confidence, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
+import type { Modal, ModeLists } from './modes.js';
+import { chosenSteps, modalsOf, modeLists, modesFor, nextList, onlyModes, settleModes } from './modes.js';
+import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, halfCosts, isModalDfc, manaValueOf } from './library.js';
@@ -30,8 +32,8 @@ import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects,
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
-import { extraLandDrops, untargetable } from './rules.js';
-import type { CardType, CastStage, Derived, GameObject, GameState, ObjId, Seat, Target, Task } from './state.js';
+import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
+import type { CardType, CastStage, Derived, GameObject, GameState, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
   permanentsOf, playerOf, sameTarget, task,
@@ -509,12 +511,29 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
   switch (t.sub) {
     case 'modes': {
       // CR 601.2b: modes first, then the value of X.
+      // Each list of modes is asked about in turn (CR 700.2, modes.ts); the answer is for the one asked last.
       let stage = t.stage;
+      if (stage === 1) {
+        const list = nextList(steps, st);
+        settleModes(steps, st, list, takeAnswer(state, 'modes').modes);
+        // Another list is asked about next: a choice of this one that needs a target there is not is said at once (CR 601.2c, 601.2e).
+        if (nextList(steps, st) >= 0) {
+          const own = targetReqs(steps, modalsOf(steps).map((_m, k) => (k === list ? modesFor(st, k) : [])));
+          if (!own.every((req) => targetsFor(state, lib, obj, req))) {
+            endCast(state, 'cancelled');
+            return;
+          }
+        }
+        stage = 0;
+      }
       if (stage === 0) {
-        const modal = steps.find((s) => s.op === 'modal');
-        // "Choose one at random": nobody is asked (random.ts).
-        if (modal && modal.op === 'modal' && modal.random) st.modes = randomModes(state, lib, obj, steps, modal);
-        else if (modal && modal.op === 'modal') {
+        for (let list = nextList(steps, st); list >= 0; list = nextList(steps, st)) {
+          const modal = modalsOf(steps)[list] as Modal;
+          // "Choose one at random": nobody is asked (random.ts).
+          if (modal.random) {
+            settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
+            continue;
+          }
           const min = Math.min(modal.min, modal.modes.length);
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
@@ -525,10 +544,6 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           ask(state, prompt, { ...t, stage: 1 });
           return;
         }
-        stage = 2;
-      }
-      if (stage === 1) {
-        st.modes = [...new Set(takeAnswer(state, 'modes').modes)].sort((a, b) => a - b);
         stage = 2;
       }
       if (stage === 2) {
@@ -698,15 +713,11 @@ function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: r
 
 /** CR 601.2b, 601.2f: the additional costs of the modes chosen join the total cost. */
 function withModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[], cost: ReturnType<typeof costs.totalCost>): ReturnType<typeof costs.totalCost> {
-  const modal = steps.find((s): s is Extract<StepIR, { op: 'modal' }> => s.op === 'modal' && s.costs !== undefined);
-  if (!modal || !obj.stack || modeCostsWaived(state, lib, obj, modal)) return cost;
+  if (!obj.stack) return cost;
+  const extras = extraModeCosts(state, lib, obj, obj.stack, steps);
   const mana: CostSymbol[] = clone(cost.mana ?? []);
   const parts = [...cost.parts];
-  let any = false;
-  for (const i of obj.stack.modes) {
-    const extra = modal.costs?.[i];
-    if (!extra) continue;
-    any = true;
+  for (const extra of extras) {
     for (const s of extra.mana ?? []) {
       const generic = s.kind === 'generic' ? mana.find((m) => m.kind === 'generic') : undefined;
       if (s.kind === 'generic' && generic && generic.kind === 'generic') generic.n += s.n;
@@ -715,7 +726,13 @@ function withModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, step
     }
     parts.push(...clone(extra.parts));
   }
-  return any ? { ...cost, mana, parts } : cost;
+  return extras.length > 0 ? { ...cost, mana, parts } : cost;
+}
+
+/** The additional costs of the modes chosen, of every list of modes, that have to be paid now. */
+function extraModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, st: StackData, steps: readonly StepIR[]): CostIR[] {
+  const lists = modeLists(steps, st);
+  return modalsOf(steps).flatMap((modal, k) => (modal.costs === undefined || modeCostsWaived(state, lib, obj, modal) ? [] : (lists[k] ?? []).flatMap((i) => modal.costs?.[i] ?? [])));
 }
 
 /** The permanents a rule in force makes a spell cost more for targeting ("Spells your opponents cast that target ~ cost an additional 3 life to cast", CR 601.2f). */
@@ -845,8 +862,7 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   if (!st) return false;
   // CR 107.3b: a spell cast without paying its mana cost, or for another cost without X, has an X of 0 and nobody is asked.
   const d = st.kind === 'spell' ? chars(state, lib, obj.id) : null;
-  const modal = effectSteps(state, lib, obj).find((s): s is Extract<StepIR, { op: 'modal' }> => s.op === 'modal' && s.costs !== undefined);
-  const ofModes = modal && !modeCostsWaived(state, lib, obj, modal) ? st.modes.flatMap((i) => modal.costs?.[i]?.mana ?? []) : [];
+  const ofModes = extraModeCosts(state, lib, obj, st, effectSteps(state, lib, obj)).flatMap((extra) => extra.mana ?? []);
   const mana = d ? [...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
   // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
   return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && st.ability.loyaltyX !== undefined)
@@ -942,8 +958,8 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
  * reflexive or delayed trigger, CR 603.12, 603.7) are objects of their own: their targets are
  * chosen when THEY are activated or put on the stack (CR 602.2b, 603.3d), so they are not walked.
  */
-export function targetReqs(steps: readonly StepIR[], modes: readonly number[]): TargetReq[] {
-  return targetSlots(steps, modes).map((slot) => slot.req);
+export function targetReqs(steps: readonly StepIR[], lists: ModeLists): TargetReq[] {
+  return targetSlots(steps, lists).map((slot) => slot.req);
 }
 
 /**
@@ -951,8 +967,7 @@ export function targetReqs(steps: readonly StepIR[], modes: readonly number[]): 
  * The targets chosen are kept in this order (StackData.targets), so of a modal effect the list
  * holds only those of the chosen modes: a reference finds its own by its number, not by position.
  */
-export function targetSlots(steps: readonly StepIR[], modes: readonly number[]): { i: number; req: TargetReq }[] {
-  const chosen = steps.flatMap((s) => (s.op === 'modal' ? modes.flatMap((i) => s.modes[i]?.steps ?? []) : [s]));
+export function targetSlots(steps: readonly StepIR[], lists: ModeLists): { i: number; req: TargetReq }[] {
   const found = new Map<number, TargetReq>();
   const walk = (value: unknown): void => {
     if (typeof value !== 'object' || value === null) return;
@@ -976,7 +991,7 @@ export function targetSlots(steps: readonly StepIR[], modes: readonly number[]):
     }
     Object.values(rec).forEach(walk);
   };
-  walk(chosen);
+  walk(chosenSteps(steps, lists));
   return [...found.keys()].sort((a, b) => a - b).map((i) => ({ i, req: found.get(i) as TargetReq }));
 }
 
@@ -1013,7 +1028,7 @@ export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, r
  */
 export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, without: readonly ObjId[] = []): number[] {
   const min = Math.min(modal.min, modal.modes.length);
-  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => targetsFor(state, lib, as, req, without));
+  const there = (mode: number): boolean => targetReqs(steps, onlyModes(steps, modal, [mode])).every((req) => targetsFor(state, lib, as, req, without));
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);
   if (able.length >= min) return able.slice(0, min);
@@ -1224,10 +1239,9 @@ function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
  */
 function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameObject, without: readonly ObjId[] = []): boolean {
   const steps = effectSteps(state, lib, as);
-  const modal = steps.find((s) => s.op === 'modal');
   const caster = { ...as, controller: seat };
-  const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal, without) : [];
-  const reqs = targetReqs(steps, modes);
+  const lists = modalsOf(steps).map((modal) => suggestedModes(state, lib, caster, steps, modal, without));
+  const reqs = targetReqs(steps, lists);
   if (!reqs.every((req) => targetsFor(state, lib, caster, req, without))) return false;
   if (!reqs.some((req) => req.apart)) return true;
   // CR 601.2c, 115.3: with "another target", there must be different ones to choose.
@@ -1236,7 +1250,7 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
     return without.length === 0 ? all : all.filter((c) => !('obj' in c && without.includes(c.obj)));
   };
   // "For each opponent, ... another target ...": as many as there are opponents with a legal one (division.ts).
-  const announced = reqs.some((req) => req.onePer) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes } }) : reqs;
+  const announced = reqs.some((req) => req.onePer) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes: lists[0] ?? [], ...(lists.length > 1 ? { moreModes: lists.slice(1) } : {}) } }) : reqs;
   const needed = reqs.map((req, i) => (req.onePer ? announced[i] ?? req : req));
   return firstTargets(needed, needed.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
 }
@@ -1278,7 +1292,7 @@ function dearBefore(state: GameState, lib: CardLibrary, seat: Seat, card: GameOb
   if (sources.length === 0) return [];
   const caster = { ...asSpell, controller: seat };
   const steps = effectSteps(state, lib, caster);
-  const reqs = targetReqs(steps, steps.flatMap((s) => (s.op === 'modal' ? s.modes.map((_m, i) => i) : [])));
+  const reqs = targetReqs(steps, modalsOf(steps).map((modal) => modal.modes.map((_m, i) => i)));
   return sources.filter((id) => !aimedWith(state, lib, caster, reqs, id).some((targets) => {
     const aimed: GameObject = { ...asSpell, stack: asSpell.stack ? { ...asSpell.stack, targets } : null };
     return couldPayToCast(state, lib, seat, card, face, info, asCast, tax, { ...state, objects: { ...state.objects, [card.id]: aimed } });
@@ -1290,7 +1304,8 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
     // CR 700.2: a mode chosen earlier this turn is not offered again by "that hasn't been chosen this turn".
     // Only the choice made as the ability is activated (CR 602.2b): a later choice inside its effect is another matter.
     const st = prompt.for === null || state.casting?.obj !== prompt.for ? undefined : findObject(state, prompt.for)?.stack;
-    const spent = st ? chosenModes(state, st.source, st.abilityIndex, st.ability) : [];
+    // It is the first list that says so (turnFacts.ts), and only its own choice is held to it.
+    const spent = st?.ability?.kind === 'activated' && nextList(st.ability.effect.steps, st) === 0 ? chosenModes(state, st.source, st.abilityIndex, st.ability) : [];
     return answer.modes.some((m) => spent.includes(m)) ? 'That mode was already chosen this turn.' : null;
   }
   if (prompt.body.k !== 'targets' || answer.k !== 'targets') return null;
@@ -1325,6 +1340,10 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
  * as the timing rules and the quick affordability check (costs.canPay) allow. Pure.
  */
 export function playableActions(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
+  return withOneBoard(state, lib, () => offered(state, lib, seat));
+}
+
+function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
   const hints: ActionHint[] = [];
   if (state.stage !== 'playing' || !isPlaying(state, seat)) return hints;
   if (canCancel(state, seat)) hints.push({ action: { t: 'cancel' }, obj: state.casting?.obj ?? null, label: 'Cancel' });
