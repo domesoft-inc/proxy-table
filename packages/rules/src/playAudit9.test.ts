@@ -176,3 +176,44 @@ describe('"you may reveal the top card of your library" with no card there (CR 6
     expect([questions(t).length, t.hand(0).length]).toStrictEqual([1, 1]);
   });
 });
+
+describe('the same words of one permanent, triggered twice for one event, are not put in order (CR 603.3b, 603.2d)', () => {
+  const orders = (t: PlayTable): string[][] => t.asked.flatMap((p) => (p.body.k === 'orderTriggers' ? [p.body.items.map((x) => x.text)] : []));
+  const echo = being('Test Echo', 'Elemental Horror', '3/5', 'If a permanent entering causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.');
+  const herald = (name: string, text: string): CardSpec => being(name, 'Elemental', '1/1', 'Whenever this creature or another Elemental you control enters, ' + text);
+  const enter = (...there: CardSpec[]): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[being('Test Spark', 'Elemental', '1/1')], []], battlefield: [there, []] });
+    t.put(0, 'Test Spark');
+    t.settle();
+    return t;
+  };
+  it('one ability, an additional time: no question, and both resolve', () => {
+    const t = enter(echo, herald('Test Herald', 'you gain 1 life.'));
+    expect([orders(t), lives(t)]).toStrictEqual([[], [42, 40]]);
+  });
+  it('also when it says what entered (each counter goes on that one)', () => {
+    const t = enter(echo, being('Test Patron', 'Elemental', '1/1', 'Whenever another Elemental you control enters, put a +1/+1 counter on it.'));
+    expect([orders(t), countersOf(t, 'Test Spark', '+1/+1')]).toStrictEqual([[], 2]);
+  });
+  it('two different permanents are still asked about', () => {
+    const t = enter(herald('Test Herald', 'you gain 1 life.'), herald('Test Crier', 'you gain 2 life.'));
+    expect([orders(t).length, lives(t)]).toStrictEqual([1, [43, 40]]);
+  });
+  const ravine = readCard('Test Ravine', 'Land', '', '{T}: Add {C}.\n{0}: Until end of turn, this land becomes a 3/3 red and green Elemental creature with "Whenever this creature attacks, put a +1/+1 counter on it." It\'s still a land.');
+  const strike = (also: CardSpec | null = null): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[ravine, ...(also ? [also] : [])], []] });
+    t.activate(0, 'Test Ravine', 1);
+    if (!also) t.activate(0, 'Test Ravine', 1);
+    fight(t, [['Test Ravine', 1], ...(also ? [['Test Drummer', 1] as [string, number]] : [])]);
+    return t;
+  };
+  it('a quoted ability had twice: no question, two counters', () => {
+    const t = strike();
+    expect([orders(t), countersOf(t, 'Test Ravine', '+1/+1')]).toStrictEqual([[], 2]);
+  });
+  it('and next to another it is said with the name of what has it', () => {
+    const t = strike(being('Test Drummer', 'Elf', '1/1', 'Whenever this creature attacks, you gain 1 life.'));
+    expect(orders(t)[0]?.some((x) => x.startsWith('Whenever Test Ravine attacks'))).toBe(true);
+    expect(orders(t).flat().some((x) => x.includes('~'))).toBe(false);
+  });
+});

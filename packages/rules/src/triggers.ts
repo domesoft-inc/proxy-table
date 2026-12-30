@@ -1579,7 +1579,8 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
 
 /** The ordering prompt for one seat's triggers, default: the order they triggered. */
 function orderPrompt(state: GameState, seat: Seat, mine: readonly PendingTrigger[]) {
-  const items: TriggerOption[] = mine.map((t) => ({ id: t.id, source: t.source, text: t.text }));
+  // A quoted ability says "~" for what has it: here its name, as the player reads it.
+  const items: TriggerOption[] = mine.map((t) => ({ id: t.id, source: t.source, text: t.sourceLki ? t.text.replaceAll('~', () => t.sourceLki?.name ?? '~') : t.text }));
   return makePrompt(state, {
     seat,
     title: 'ordering triggered abilities',
@@ -1594,12 +1595,16 @@ const OF_THE_EVENT = /"(?:it|bound|aside|attackedBySelf|linked|result|that\w+|co
 /**
  * One ability of one permanent, triggered several times ("whenever you draw a card" for two cards), that
  * says nothing of what triggered it: in any order the stack is the same, and there is nothing to ask (CR 603.3b).
+ * So too the same words of one permanent that triggered twice for one event: an additional time (CR 603.2d), or
+ * had twice ("gains '...' until end of turn" two times over).
  */
 function allAlike(mine: readonly PendingTrigger[]): boolean {
   const [first] = mine;
   const ir = first?.ability;
   if (!first || !ir || ir.kind !== 'triggered' || first.source === null || first.confidence !== 'understood') return false;
   const said = JSON.stringify(ir);
+  const what = JSON.stringify(first.bindings);
+  if (mine.every((t) => t.source === first.source && t.event === first.event && t.delayed === null && t.builtin === null && t.confidence === 'understood' && JSON.stringify(t.ability) === said && JSON.stringify(t.bindings) === what)) return true;
   if (OF_THE_EVENT.test(JSON.stringify([ir.effect, ir.ifCond ?? null]))) return false;
   return mine.every((t) => t.source === first.source && t.abilityIndex === first.abilityIndex && t.delayed === null && t.builtin === null && t.controller === first.controller && JSON.stringify(t.ability) === said);
 }
