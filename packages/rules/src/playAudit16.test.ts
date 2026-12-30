@@ -5,7 +5,7 @@ import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import { advance } from './testing/advance.js';
 import { aimAt, both, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
-import { asCommander, basic, creature, token, type CardSpec } from './testing/scenario.js';
+import { basic, creature, type CardSpec } from './testing/scenario.js';
 import { describe as logLine } from './log.js';
 import { eventsFor, viewFor } from './view.js';
 
@@ -219,5 +219,21 @@ describe('a "you may" says the number it is about once that is known (CR 608.2d,
     const t = playTable({ players: 3, libraries: lands(3), hands: [[vote, ox('Test Ant'), ox('Test Bee')], [], []] });
     t.cast(0, 'Test Vote', both((p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'free' } : undefined), say(true)));
     expect(questions(t)).toStrictEqual(['You may: put up to 3 permanent cards from your hand onto the battlefield']);
+  });
+});
+
+describe('taking some of the top cards: the question says what becomes of the others (CR 608.2d)', () => {
+  const asked = (text: string, library: CardSpec[] = [ox('L1'), basic('Island', 'L2'), ox('L3')]): string[] => {
+    const t = playTable({ libraries: [library, []], hands: [[readCard('Test Peek', 'Sorcery', '{0}', text)], []] });
+    t.cast(0, 'Test Peek');
+    return choices(t);
+  };
+  it('they go to the hand, the graveyard or the bottom of the library', () => {
+    expect(asked('Look at the top three cards of your library. You may put any number of permanent cards from among them onto the battlefield. Put the rest into your hand.')).toStrictEqual(['Choose up to 3 to put onto the battlefield. The rest go into your hand.']);
+    expect(asked('Reveal the top three cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest into your graveyard.')).toStrictEqual(['Choose up to 1 to put onto the battlefield tapped. The rest go into your graveyard.']);
+    expect(asked('Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in a random order.')).toStrictEqual(['Choose 1 to put into your hand. The rest go on the bottom of your library in a random order.']);
+  });
+  it('nothing is said of others when there are none', () => {
+    expect(asked('Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard.', [ox('L1')])).toStrictEqual(['Choose 1 to put into your hand.']);
   });
 });

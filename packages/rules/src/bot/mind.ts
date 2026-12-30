@@ -710,7 +710,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     }
     return { k: 'chooseObjects', objs: first };
   }
-  const s = plain(askedOf(b.text));
+  // What becomes of the others ("The rest go into your graveyard.") is not what is done with those chosen.
+  const s = plain(askedOf(b.text)).replace(/ the rest go .*$/s, '');
   const seen = b.from.flatMap((id) => find(t, id) ?? []);
   // A vote (CR 701.38): for the best of the others' when it is lost to them, the best of his own when that is good for it, else for none or the least.
   if (p.title === 'voting') {
