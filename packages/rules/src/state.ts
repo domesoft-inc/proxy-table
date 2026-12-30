@@ -789,6 +789,8 @@ export interface TurnLog {
   combatDealtToPlayers?: Record<ObjId, Seat[]>;
   /** How often each permanent (its id) and player ("p" and the seat) became a target this turn, by the seat that controls the spell or ability (CR 115.1). */
   targeted?: Record<string, number[]>;
+  /** The activated abilities with targets, in order: who activated each, and the objects it targeted as they were then (CR 602.2b, 115.1). */
+  aimedAbilities?: { seat: Seat; at: Derived[] }[];
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];

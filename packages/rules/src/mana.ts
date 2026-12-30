@@ -523,7 +523,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   for (const c of info.putCounters) putCounters(state, lib, id, c.kind, c.n, seat);
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
   addMana(state, seat, units);
-  emit(state, 'public', { k: 'mana', seat, source: id, added: units.map((u) => u.type), activated: true });
+  emit(state, 'public', { k: 'mana', seat, source: id, added: units.map((u) => u.type), activated: true, ...(info.tap ? { tapped: true as const } : {}) });
   if (info.rider && ir?.kind === 'activated') runRider(state, lib, seat, d, index, ir, info.rider, x);
 }
 

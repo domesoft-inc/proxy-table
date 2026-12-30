@@ -1466,6 +1466,8 @@ export interface TriggerIR {
      * playsLand: CR 305.1.
      */
     | 'sacrificed' | 'discards' | 'countersPut' | 'counterRemoved' | 'exiled' | 'leavesGraveyard' | 'putIntoGraveyard' | 'losesLife' | 'activates' | 'playsLand'
+    /** tapsForMana: a player tapped a permanent for mana, by a mana ability with {T} in its cost (CR 106.12). */
+    | 'tapsForMana'
     /** A prevention shield prevented damage (CR 615.13); only in the delayed trigger an effect makes for its own shield (objs holds the shield's id). */
     | 'prevented'
     /**
@@ -1540,6 +1542,8 @@ export interface TriggerIR {
   while?: ConditionIR;
   /** For becomesTarget: only of a spell, not of an ability ("becomes the target of a spell"). */
   bySpell?: true;
+  /** For becomesTarget: only of an activated ability (CR 113.3b, 602). */
+  byActivated?: true;
   /** For becomesTarget: "you or a creature you control becomes the target" (also), "you become the target" (only), CR 115.1. */
   you?: 'also' | 'only';
   /** For dies: only a creature dealt damage this turn by the source, or by what the source is attached to. */
@@ -1789,6 +1793,12 @@ export type RuleModIR =
   /** "Artifact spells you cast have replicate {2}{U}" (CR 702.56a): a keyword such spells have on the stack (spellKeywords.ts). */
   /** "Equip abilities you activate that target ~ cost {2} less to activate" (CR 601.2f, 602.2b): n generic less; self: only when the source is the target. */
   | { k: 'equipLess'; n: number; self?: true }
+  /**
+   * "The first activated ability you activate during your turn that targets a creature you control costs {2}
+   * less to activate" (CR 601.2f, 602.2b): n generic less for an ability with such an object among its
+   * targets; first: only the first such ability of the turn (TurnLog.aimedAbilities); yourTurn: only in your own.
+   */
+  | { k: 'activateLess'; n: number; targets: ObjectFilter; first?: true; yourTurn?: true }
   | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
   | { k: 'lookAtTop'; who: PlayerRef }

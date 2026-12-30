@@ -11,7 +11,7 @@ import { clone } from './clone.js';
 import { commanderColors, tax } from './commander.js';
 import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contracts.js';
 import { emit } from './events.js';
-import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity } from './ir.js';
+import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
@@ -23,10 +23,11 @@ import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
 import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
-import { condition } from './triggers.js';
+import { condition, syncTurnLog } from './triggers.js';
+import { matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, zoneList } from './state.js';
+import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
 import { kickerNotes } from './kicker.js';
 import { payableWith, wayCost, wayNotes } from './castWays.js';
@@ -234,14 +235,28 @@ const isEquip = (ir: AbilityOf<'activated'>): boolean => /^equip\b/i.test(ir.spa
  * is only offered, and the creature that says it of itself may still become its target.
  */
 function equipLess(state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf<'activated'>, targets: readonly Target[] | null): number {
-  if (!isEquip(ir)) return 0;
+  const equip = isEquip(ir);
   let off = 0;
   for (const m of ruleBoard(state, lib).mods) {
+    if (m.rule.k === 'activateLess' && m.src.controller === seat) { off += aimedLess(state, lib, seat, m.rule, m.src.id, ir, targets); continue; }
+    if (!equip) continue;
     if (m.rule.k !== 'equipLess' || m.src.controller !== seat) continue;
     if (m.rule.self && targets !== null && !targets.some((t) => 'obj' in t && t.obj === m.src.id)) continue;
     off += m.rule.n;
   }
   return off;
+}
+
+/** The same for "the first activated ability you activate during your turn that targets a creature you control": 0 unless this one is it. */
+function aimedLess(state: GameState, lib: CardLibrary, seat: Seat, r: Extract<RuleModIR, { k: 'activateLess' }>, src: ObjId, ir: AbilityOf<'activated'>, targets: readonly Target[] | null): number {
+  if (r.yourTurn && state.turn.active !== seat) return 0;
+  if (targets === null ? !JSON.stringify(ir.effect).includes('"t":"target"') : !targets.some((t) => 'obj' in t && findObject(state, t.obj) !== undefined && matchesObjectFilter(state, r.targets, chars(state, lib, t.obj), seat, src))) return 0;
+  if (r.first) {
+    syncTurnLog(state, lib);
+    // Each earlier one is judged by its targets as they were when it was activated (CR 603.2h by analogy: what did happen).
+    if ((readTurnLog(state)?.aimedAbilities ?? []).some((a) => a.seat === seat && a.at.some((d) => matchesObjectFilter(state, r.targets, d, seat, src)))) return 0;
+  }
+  return r.n;
 }
 
 /** Builds a cost without absent-or-undefined fields: state must stay plain JSON. */

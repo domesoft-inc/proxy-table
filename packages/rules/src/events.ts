@@ -124,7 +124,9 @@ export type EventBody =
       by?: Seat }
   | { k: 'mana'; seat: Seat; source: ObjId | null; added: string[];
       /** The mana came from activating a mana ability of source (CR 605.1a, 605.3b), which is an activation though it never uses the stack. */
-      activated?: true }
+      activated?: true;
+      /** With {T} in the cost of that ability: the permanent was tapped for mana (CR 106.12). */
+      tapped?: true }
   | { k: 'attack'; obj: ObjId; target: Target }
   | { k: 'block'; obj: ObjId; attacker: ObjId }
   /** No creature was declared as a blocker for this attacker (CR 509.3g); said only while an ability on the battlefield asks. */

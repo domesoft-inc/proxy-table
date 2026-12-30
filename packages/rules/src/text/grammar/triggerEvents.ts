@@ -160,6 +160,8 @@ const lifeEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const activateEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(lit('an opponent activates an ability of'), onePermanent, lit('they control')), ([, f]) => (f.controller === undefined ? { ev: 'activates' as const, whose: 'opponent' as const, filter: sortFilter({ ...f, controller: 'opponent' }) } : null)),
   map(seq(whoseWord, word('activate', 'activates'), lit('an ability of'), onePermanent), ([w, , , f]) => ({ ev: 'activates' as const, whose: w, filter: f })),
+  // "An opponent taps an artifact for mana" (CR 106.12).
+  map(seq(whoseWord, word('tap', 'taps'), onePermanent, lit('for mana')), ([w, , f]) => ({ ev: 'tapsForMana' as const, whose: w, filter: f })),
   map(seq(whoseWord, word('activate', 'activates'), lit('an ability')), ([w]) => ({ ev: 'activates' as const, whose: w })),
 );
 
@@ -449,5 +451,5 @@ export const watchedFor: P<{ when: TriggerIR; on: Ref; dur: 'untilEOT' | 'untilY
 const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', 'notYou'];
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
-  return ['sacrificed', 'discards', 'losesLife', 'activates', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
+  return ['sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
 }

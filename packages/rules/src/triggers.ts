@@ -786,9 +786,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     }
     case 'mana': {
       // CR 605.1a, 605.3b: activating a mana ability is activating an ability, though nothing goes on the stack.
-      if (!b.activated || b.source === null) return [];
+      if (b.source === null) return [];
       const subject = find(b.source);
-      return [{ ...base, ev: 'activates', subject, player: b.seat, bindings: { player: { player: b.seat }, ...(subject ? { it: { obj: b.source } } : {}) } }];
+      const by = { ...base, subject, player: b.seat, bindings: { player: { player: b.seat }, ...(subject ? { it: { obj: b.source } } : {}) } };
+      return [...(b.activated ? [{ ...by, ev: 'activates' as const }] : []), ...(b.tapped ? [{ ...by, ev: 'tapsForMana' as const }] : [])];
     }
     case 'prevented':
       // A shield that is used up prevented damage (CR 615.13): only the delayed trigger made for that shield listens (when.objs).
@@ -971,6 +972,10 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.bySpell) {
     const by = fact.bindings.targeter;
     if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'spell') return false;
+  }
+  if (when.byActivated) {
+    const by = fact.bindings.targeter;
+    if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'activated') return false;
   }
   if (when.ev === 'becomesTarget' && when.nth !== undefined) {
     const n = (fact.targetedBy ?? []).reduce((sum, k, seat) => sum + (when.whose === undefined || whoseOk(when.whose, seat, ctx) ? k : 0), 0);

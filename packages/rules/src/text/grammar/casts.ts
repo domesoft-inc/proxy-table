@@ -112,6 +112,12 @@ export const castStatics: P<StaticRead>[] = [
     const s = c.mana?.length === 1 && c.parts.length === 0 ? c.mana[0] : undefined;
     return s?.kind === 'generic' ? { mods: [rule({ k: 'equipLess', n: s.n, ...(self !== undefined ? { self: true as const } : {}) })] } : null;
   }),
+  // "The first activated ability you activate during your turn that targets a creature you control costs {2} less to activate" (CR 601.2f, 602.2b).
+  map(seq(alt(map(lit('the first activated ability you activate'), () => true), map(lit('activated abilities you activate'), () => false)), opt(lit('during your turn')), lit('that (targets|target)'), word('a', 'an'), filterPhrase, lit('(costs|cost)'), lazy(() => cost), lit('less to activate')), ([first, turn, , , f, , c]) => {
+    const s = c.mana?.length === 1 && c.parts.length === 0 ? c.mana[0] : undefined;
+    return s?.kind !== 'generic' || f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null
+      : { mods: [rule({ k: 'activateLess', n: s.n, targets: f.f, ...(first ? { first: true as const } : {}), ...(turn !== undefined ? { yourTurn: true as const } : {}) })] };
+  }),
   // "Artifact spells you cast have replicate {2}{U}" (CR 702.56a, 611.3a): said of the spell on the stack, where the cost is asked and the ability triggers (spellKeywords.ts).
   map(seq(spells, lit('you cast have replicate'), dash, cost), ([f, , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
     : { mods: [rule({ k: 'spellsHave', spells: f, ability: keywordAbility('replicate', { cost: c }) })] })),
