@@ -122,6 +122,10 @@ export function inWords(run: Run, e: EffectIR): string {
  */
 const openAmount = (q: Quantity): boolean => typeof q === 'object' && ['count', 'countersOn', 'total', 'times', 'bound', 'turned'].some((k) => k in q) && !/"zone":"(?!battlefield|graveyard)/.test(JSON.stringify(q));
 
+/** "Its power", of something everyone sees, or saw as it last was: not of a card in a hand or a library. */
+const openStat = (run: Run, q: Quantity): boolean => typeof q === 'object' && 'stat' in q && ['target', 'it', 'self'].includes(q.of.t)
+  && objectsOf(run, q.of).every((id) => { const o = findObject(run.state, id); return o !== undefined && !o.status.faceDown && o.zone !== 'hand' && o.zone !== 'library'; });
+
 /**
  * The same offer with its number worked out: "put 4 +1/+1 counters on target creature" and not "X, where X
  * is the number of counters on it", of which the player cannot tell who "it" is. As it stands when the engine cannot tell it yet.
@@ -130,13 +134,27 @@ function numbered(run: Run, e: EffectIR): EffectIR {
   const [s] = e.steps;
   if (e.steps.length !== 1 || !s) return e;
   const mine = s.op === 'draw' || s.op === 'mill' || s.op === 'gainLife' || s.op === 'loseLife' ? s.who === 'you' && !s.whoRef : s.op === 'counters' ? s.on.t !== 'each' && !s.like && !s.samePut && !s.own : s.op === 'token' && !s.every && !s.eachOpponent;
-  if (!mine || !('n' in s) || s.n === undefined || !openAmount(s.n as Quantity)) return e;
+  if (!mine || !('n' in s) || s.n === undefined || !(openAmount(s.n as Quantity) || openStat(run, s.n as Quantity))) return e;
   const n = whole(quantity(run, s.n as Quantity));
   return n === null ? e : { ...e, steps: [{ ...s, n } as StepIR] };
 }
 
+/** The name of an object an instruction speaks of, when everybody can see what it is; else nothing. */
+export function openName(run: Run, id: ObjId): string {
+  const o = findObject(run.state, id);
+  return o && !o.status.faceDown && (o.zone === 'battlefield' || o.zone === 'exile' || o.zone === 'graveyard') ? chars(run.state, run.lib, o.id).name : '';
+}
+
+/** Which one "it" is, after an offer that begins with it ("exile it (Test Ox)"): several such questions follow each other when several creatures die together. */
+function whichIt(run: Run, e: EffectIR): string {
+  const first = e.steps[0];
+  const it = first === undefined || NAMES_NEW.has(first.op) || !JSON.stringify(first).includes('"t":"it"') ? [] : objectsOf(run, { t: 'it' });
+  const name = it.length === 1 && it[0] !== run.self ? openName(run, it[0] as ObjId) : '';
+  return name === '' ? '' : ' (' + name + ')';
+}
+
 /** What the player is asked. */
-export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' + offered(run, step, numbered(run, step.body)) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '');
+export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' + offered(run, step, numbered(run, step.body)) + whichIt(run, numbered(run, step.body)) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '');
 
 /** Instructions that bring something new to speak of: a card chosen, found or revealed, a token made. */
 const NAMES_NEW: ReadonlySet<string> = new Set(['chooses', 'search', 'token', 'revealUntil', 'dig', 'look', 'castNow']);
@@ -226,6 +244,30 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   return 'next';
 }
 
+/** What a player who is told to choose may choose among, in the zone the instruction names (CR 608.2d). */
+function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat): ObjId[] {
+  const { state, lib, memo } = run;
+  // Among their own permanents, or (filter.zone 'hand') the cards in their hand, which nobody else sees.
+  const hand = step.filter.zone === 'hand';
+  const zone = step.filter.zone ?? 'battlefield';
+  const wide = (): ObjId[] => {
+    // Whose they are is what the filter says, as the controller of the ability reads it.
+    const seen = spokenOf(run, step.filter);
+    if (seen === null) return [];
+    return allChars(state, lib, zone).filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+  };
+  // "A nonland card from it" (CR 608.2d): among the cards the reveal before showed, whoever's they are.
+  const { zone: _shown, ...said } = step.filter;
+  const from = step.aside ? objectsOf(run, { t: 'aside' }).filter((id) => matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
+    : step.among ? memo.them.filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)) && (step.filter.controller !== 'you' || chars(state, lib, id).controller === run.you))
+    : step.any && !hand ? wide()
+    : allChars(state, lib, hand ? 'hand' : 'battlefield')
+      .filter((d) => (hand ? d.owner === seat && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)) : d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id);
+  if (!hand || !step.orYard) return from;
+  // "from your hand or graveyard": their graveyard besides.
+  return [...from, ...allChars(state, lib, 'graveyard').filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)];
+}
+
 /**
  * "Target opponent chooses a creature they control" (CR 608.2d): that player picks among their
  * own permanents that fit; what they pick is "it" for the instructions that follow. Fewer than
@@ -259,25 +301,10 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     memo.them = [];
     return 'next';
   }
-  // Among their own permanents, or (filter.zone 'hand') the cards in their hand, which nobody else sees.
   const hand = step.filter.zone === 'hand';
   const zone = step.filter.zone ?? 'battlefield';
   const scr: { yard?: Seat } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as { yard?: Seat }) : {};
-  const wide = (): ObjId[] => {
-    // Whose they are is what the filter says, as the controller of the ability reads it.
-    const seen = spokenOf(run, step.filter);
-    if (seen === null) return [];
-    return allChars(state, lib, zone).filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
-  };
-  // "A nonland card from it" (CR 608.2d): among the cards the reveal before showed, whoever's they are.
-  const { zone: _shown, ...said } = step.filter;
-  let from = step.aside ? objectsOf(run, { t: 'aside' }).filter((id) => matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
-    : step.among ? memo.them.filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)) && (step.filter.controller !== 'you' || chars(state, lib, id).controller === run.you))
-    : step.any && !hand ? wide()
-    : allChars(state, lib, hand ? 'hand' : 'battlefield')
-      .filter((d) => (hand ? d.owner === seat && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)) : d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id);
-  // "from your hand or graveyard": their graveyard besides.
-  if (hand && step.orYard) from = [...from, ...allChars(state, lib, 'graveyard').filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)];
+  let from = choiceAmong(run, step, seat);
   if (step.any && zone === 'graveyard' && step.filter.controller === undefined) {
     // "from a graveyard": the cards of one graveyard (CR 404.2), named first when several hold cards that fit.
     const yards = [...new Set(from.map((id) => getObject(state, id).owner))];

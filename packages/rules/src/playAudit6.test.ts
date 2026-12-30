@@ -3,13 +3,61 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
-import { playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const thing = (name: string, type: string, text: string): CardSpec => readCard(name, type, '{1}', text);
+const spell = (name: string, text: string): CardSpec => readCard(name, 'Instant', '{0}', text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
+const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
+const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
+const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+const doom = spell('Test Doom', 'Destroy target permanent.');
+
+describe('several questions of one kind say what each is about (CR 608.2d)', () => {
+  const urn = thing('Test Urn', 'Artifact', "Whenever a creature with toughness 4 or greater is put into your graveyard from the battlefield, you may exile it.\nAt the beginning of the end step, if three or more cards have been exiled with this artifact, sacrifice it. If you do, return those cards to the battlefield under their owner's control.");
+  const wipe = spell('Test Wipe', 'Destroy all creatures.');
+  const four = (name: string): CardSpec => ox(name, 1, 4);
+  const table = (own: CardSpec[], choose: Chooser): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[wipe, doom], []], battlefield: [[urn, ...own], [ox('Their Ox', 4, 4)]] });
+    t.cast(0, 'Test Wipe', choose);
+    return t;
+  };
+  it('each names its creature, also when they died together', () => {
+    const t = table([four('Ox A'), four('Ox B'), four('Ox C'), ox('Test Runt', 4, 3)], say(true));
+    expect(questions(t).sort()).toStrictEqual(['You may: exile it (Ox A)', 'You may: exile it (Ox B)', 'You may: exile it (Ox C)']);
+    expect(exiled(t).sort()).toStrictEqual(['Ox A', 'Ox B', 'Ox C']);
+    advance(t, (s) => s.turn.active === 1);
+    expect([board(t).sort(), exiled(t)]).toStrictEqual([['Ox A', 'Ox B', 'Ox C'], []]);
+  });
+  it('the one said yes to is the one exiled; with fewer than three nothing comes back', () => {
+    const t = table([four('Ox A'), four('Ox B'), four('Ox C')], (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: !p.body.text.includes('Ox B') } : undefined));
+    expect(exiled(t).sort()).toStrictEqual(['Ox A', 'Ox C']);
+    advance(t, (s) => s.turn.active === 1);
+    expect(board(t)).toStrictEqual(['Test Urn']);
+  });
+  it('the artifact destroyed while its ability waits is not sacrificed, and the cards stay in exile', () => {
+    const t = table([four('Ox A'), four('Ox B'), four('Ox C')], say(true));
+    advance(t, (s) => s.turn.step === 'end' && s.zones.stack.length === 1);
+    t.cast(0, 'Test Doom', aimAt(['Test Urn']));
+    expect([board(t), exiled(t).length]).toStrictEqual([[], 3]);
+  });
+});
+
+describe('"you may gain life equal to the power of target creature" says how much (CR 608.2d, 608.2h)', () => {
+  const wall = being('Test Wall', 'Spirit Wall', '1/6', 'Defender, flying\nAt the beginning of your end step, you may gain life equal to the power of target creature you control.');
+  const end = (target: CardSpec): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[wall, target], []] });
+    advance(t, (s) => s.turn.active === 1, both(aimAt([target.card.name]), say(true)));
+    return t;
+  };
+  it('the number is in the question', () => {
+    const t = end(ox('Test Giant', 5, 5));
+    expect([questions(t), t.life(0)]).toStrictEqual([['You may: gain 5 life'], 45]);
+  });
+});
 
 describe('a payment says what it takes besides tapping (CR 118.3, 605.3a)', () => {
   const staff = thing('Test Staff', 'Artifact', '{T}, Pay 1 life: Destroy target permanent you own.\n{T}, Pay 2 life: Add one mana of any color.');

@@ -12,7 +12,7 @@ import { newId, nextInt } from '../rng.js';
 import { manaSpent, spentFrom } from '../spent.js';
 import { condition, playerOfEvent, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
-import { inWords } from './choices.js';
+import { inWords, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
 import { findObject, isPlaying } from '../state.js';
@@ -92,8 +92,7 @@ export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
 /** What a delayed ability is called where it waits and on the stack: its words, and which object they speak of, so that two of a kind can be told apart (CR 603.7c). */
 function laterText(run: Run, body: EffectIR, bindings: Run['st']['bindings']): string {
   const it = JSON.stringify(body).includes('"t":"it"') ? bindings.it : undefined;
-  const o = it && 'obj' in it ? findObject(run.state, it.obj) : undefined;
-  const seen = o && !o.status.faceDown && (o.zone === 'battlefield' || o.zone === 'exile' || o.zone === 'graveyard') ? chars(run.state, run.lib, o.id).name : '';
+  const seen = it && 'obj' in it ? openName(run, it.obj) : '';
   return inWords(run, body) + (seen === '' ? '' : ' (' + seen + ')');
 }
 
