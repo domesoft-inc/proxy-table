@@ -687,7 +687,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt this turn'
       + (s.what ? (s.side === 'to' ? ' to ' : s.side === 'by' ? ' by ' : ' to and dealt by ') + refText(s.what) : ''));
-    case 'choosePlayer': return one(s.from === 'opponent' ? 'choose an opponent' : 'choose a player');
+    case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : ''));
     case 'look': return one(lookText(s, { filterText, amountText, article }));
     case 'revealUntil': return one(revealUntilText(s, { filterText, amountText, article }));
     // Suspend (CR 702.62; effects/suspend.ts).

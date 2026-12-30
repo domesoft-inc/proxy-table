@@ -88,7 +88,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
  */
 export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer' }>, answers: Answer[] | null): Out {
   const { state } = run;
-  const options = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
+  const all = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
+  const top = Math.max(...all.map((s) => state.players[s]?.life ?? 0));
+  const options = step.mostLife ? all.filter((s) => (state.players[s]?.life ?? 0) === top) : all;
   const what = step.from === 'opponent' ? 'an opponent' : 'a player';
   if (!answers && options.length > 1) {
     return askFor(run, makePrompt(state, {

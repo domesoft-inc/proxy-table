@@ -620,7 +620,8 @@ export type StepIR =
    * the effect resolves (CR 608.2d); it is not a target (CR 115.1). The player chosen is "that
    * player" (the 'player' binding) for the rest of the effect and for what it sets up.
    */
-  | { op: 'choosePlayer'; from: 'opponent' | 'any' }
+  /** mostLife: "a player with the most life or tied for most life". */
+  | { op: 'choosePlayer'; from: 'opponent' | 'any'; mostLife?: true }
   /**
    * "Target opponent chooses a creature they control": that player picks n of their own permanents
    * as the effect resolves (CR 608.2d); the instructions after it speak of "it" or "them".
