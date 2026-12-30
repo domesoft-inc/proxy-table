@@ -476,6 +476,8 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
   }));
 }
 
+const CHANCE: readonly string[] = ['coin', 'roll', 'random'];
+
 /**
  * Activates without the timing check: payment calls this while the 'pay' prompt is answered
  * (the prompt is already gone by then). CR 605.3b: resolves at once.
@@ -495,6 +497,8 @@ export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: 
     const there = findObject(trial, id);
     if (there) carryOut(trial, lib, seat, there, d, info, index, unitsOf(d, info, option), 0);
     if (trial.agenda.length !== before || trial.pending !== pending) return refuse(d.name + ' asks a question as it adds its mana. Cancel, activate it first, then pay with the mana.');
+    // What chance decides (a coin, a card discarded at random) must not be seen first and then taken back with the spell (CR 734.1).
+    if (state.casting !== null && trial.events.some((ev) => ev.seq > (state.events.at(-1)?.seq ?? 0) && CHANCE.includes(ev.e.k))) return refuse(d.name + ' leaves something to chance as it adds its mana. Cancel, activate it first, then pay with the mana.');
   }
   carryOut(state, lib, seat, obj, d, info, index, unitsOf(d, info, option), 0);
   return { ok: true };

@@ -7,6 +7,8 @@
 // of the comparison: the games are seeded alike, so even the ids and the event numbers must agree. Where
 // what follows has to differ (a land card is discarded, or none is) the comparison ends with the question.
 import { describe, expect, it } from 'vitest';
+import { decide, newMemory } from './bot/index.js';
+import { apply } from './engine.js';
 import { describe as logLine } from './log.js';
 import type { Seat } from './state.js';
 import { aimAt, both, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
@@ -17,7 +19,6 @@ const filler = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Pla
 const land = (n: number): CardSpec => basic('Forest', 'Hid Land' + n);
 const beast = (n: number): CardSpec => creature('Hid Beast' + n, '{1}', 2, 2);
 const dud = (n: number): CardSpec => readCard('Hid Dud' + n, 'Enchantment', '{9}{9}', '');
-const ox = creature('Test Ox', '{1}', 2, 2);
 /** Three cards, of which k fit. */
 const some = (fits: (n: number) => CardSpec, k: number): CardSpec[] => Array.from({ length: 3 }, (_x, i) => (i < k ? fits(i) : dud(i)));
 const order = (text: string, cost = '{0}'): CardSpec => readCard('Test Order', 'Sorcery', cost, text);
@@ -295,5 +296,22 @@ describe('a commander found in a library or drawn (CR 903.9b)', () => {
     expect(t.sc.find('Hid Lord').zone).toBe('hand');
     expect(heard.join()).not.toContain('their commander goes');
     expect(heard.join()).not.toContain('Hid Lord');
+  });
+});
+
+describe('what chance decides is not seen before a spell being paid for can no longer be taken back (CR 734.1)', () => {
+  it.each(['{T}: Add {R}{R}. Flip a coin. If you lose the flip, this artifact deals 1 damage to you.', '{T}: Add {G}. Discard a card at random.', '{T}: Add {G}. Roll a six-sided die. You gain life equal to the result.'])('%s', (text) => {
+    const t = playTable({ hands: [[creature('Test Elk', '{3}{G}', 2, 2), dud(1), dud(2)], []], battlefield: [[readCard('Test Egg', 'Artifact', '{1}', text)], []], libraries: [filler(), filler()] });
+    const use = () => viewFor(t.sc.state, t.sc.lib, 0).myActions.find((a) => a.action.t === 'manaAbility')?.action as Record<string, unknown> | undefined;
+    const hint = use();
+    t.d.act(0, { t: 'cast', obj: t.sc.id('Test Elk'), face: 'front' });
+    const hand = t.hand(0).length;
+    const r = apply(t.sc.state, t.sc.lib, 0, { ...(use() ?? hint) } as never, t.sc.state.v);
+    expect(r).toMatchObject({ ok: false });
+    expect(JSON.stringify(r)).toContain('to chance');
+    t.d.act(0, { t: 'cancel' });
+    // Before the spell it is activated like any other.
+    expect(apply(t.sc.state, t.sc.lib, 0, { ...hint } as never, t.sc.state.v).ok).toBe(true);
+    expect(hand).toBe(t.hand(0).length - 1);
   });
 });
