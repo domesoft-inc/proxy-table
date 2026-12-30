@@ -770,7 +770,7 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (aimed === null) return unread(span.text, span, 'which spell or ability is meant');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
-  if (aimed.kind === 'triggered' && strayX(aimed)) return unread(span.text, span, 'which X is meant');
+  if (aimed.kind === 'triggered' && strayX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   if ((aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');

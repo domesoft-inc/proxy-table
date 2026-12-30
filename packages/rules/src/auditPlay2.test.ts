@@ -281,6 +281,10 @@ describe('an X that nothing the engine knows sets is left to the players (CR 107
     'When you cycle this card, create an X/X blue Shark creature token with flying.',
     'When ~ is turned face up, create X 1/1 red Goblin creature tokens.',
   ])('left by hand: %s', (text) => expect(read(text)).toBe(false));
+  it('it still triggers, and says what to do', () => {
+    const [a] = compileText('When ~ becomes monstrous, create X 1/1 green Hydra creature tokens.');
+    expect(a?.kind === 'triggered' && a.effect.steps).toStrictEqual([{ op: 'manual', text: 'When ~ becomes monstrous, create X 1/1 green Hydra creature tokens.' }]);
+  });
   it.each([
     'When ~ becomes monstrous, create X 1/1 green Hydra creature tokens, where X is the number of lands you control.',
     'When you cycle this card, you may pay {X}. If you do, create X 1/1 white Soldier creature tokens.',
