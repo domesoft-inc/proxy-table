@@ -1602,6 +1602,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const plain = chain(text, toks, s, e, c);
     out.steps.push(...(plain.some((x) => x.op === 'manual') ? durationFirst(clause, toks, s, e, c) ?? plain : plain));
   };
+  /** Every ", where X is ..." of the text, for the X of its other sentences. */
+  const definitions: Quantity[] = [];
   for (const [s0, e0] of sentences(all)) {
     if (e0 <= skipTo) continue;
     const s = Math.max(s0, from);
@@ -1615,6 +1617,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const r = whereX(toks.slice(0, e0), u, c);
       if (r && r.i === e0) { e = u; x = r.v; break; }
     }
+    if (x !== null) definitions.push(x);
     const before = out.steps.length;
     prevFrom = thisFrom;
     thisFrom = before;
@@ -1627,6 +1630,16 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const had = JSON.stringify(defined) !== JSON.stringify(out.steps.slice(start));
       // An X nobody used is not understood: keep the words.
       out.steps = had ? [...out.steps.slice(0, start), ...defined] : [...out.steps, { op: 'manual', text: sliceText(text, toks, e, e0) }];
+    }
+  }
+  // "Draw X cards, where X is ... . You gain twice X life": one X in the whole text (CR 107.3c, 107.3i).
+  const [theX] = definitions;
+  if (theX !== undefined && definitions.length === 1) {
+    const whole = defineX(out.steps, theX);
+    if (JSON.stringify(whole) !== JSON.stringify(out.steps)) {
+      // "Where X is its power": in another sentence "it" may be something else by then.
+      if (JSON.stringify(theX).includes('"t":"it"')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };
+      out.steps = whole;
     }
   }
   out.steps = foldCopies(joinTokenFollowers(drawnForDiscarded(out.steps)), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
