@@ -17,6 +17,7 @@ import { alt, lazy, lit, map, opt, punct, seq, tok, word } from './kit.js';
 import { condition } from './condition.js';
 import type { KeywordRead } from './keyword.js';
 import { player } from './player.js';
+import { itRef, objectRef } from './target.js';
 
 type Steps = StepIR[];
 
@@ -61,8 +62,14 @@ const getEmblem: P<Steps> = map(seq(lit('you get an emblem with'), quoted), ([, 
   return abilities ? [{ op: 'emblem', abilities }] : null;
 });
 
+/** "~ becomes prepared", "each creature you control becomes prepared", "target creature becomes unprepared" (CR 723.3a-b). */
+const becomePrepared: P<Steps> = map(
+  seq(alt(objectRef, itRef), word('become', 'becomes'), word('prepared', 'unprepared')),
+  ([what, , w]) => [{ op: 'designate', what, as: 'prepared', ...(w === 'unprepared' ? { off: true as const } : {}) }],
+);
+
 /** The clauses of this file; effect.ts lists them. */
-export const designationClauses: P<Steps>[] = [becomeMonarch, getEmblem];
+export const designationClauses: P<Steps>[] = [becomeMonarch, getEmblem, becomePrepared];
 
 // ---------------------------------------------------------------------------------------------
 // Conditions

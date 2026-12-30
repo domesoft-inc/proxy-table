@@ -22,7 +22,7 @@ import type { AbilityIR, TargetReq } from './ir.js';
 import { OTHER_SUBTYPES } from './ir.js';
 import { markGifted, markKicked, wasGifted, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
-import { findDef, printedValues } from './library.js';
+import { findDef, hasBack, printedValues } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { CopiableValues, GameObject, GameState, Modification, ObjId, Seat, StackData, Target, TokenDef } from './state.js';
 import { cardOf, findObject, makeMoveRequest } from './state.js';
@@ -41,7 +41,7 @@ export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject
   // CR 707.10g: the copy of a double-faced permanent spell has both faces, and so has the token it becomes.
   const card = cardOf(state, orig);
   const def = card ? findDef(lib, card.def) : undefined;
-  if (def && def.faces.length > 1 && isPermanentSpell(chars(state, lib, orig.id))) return 'the spell is a double-faced permanent card';
+  if (def && hasBack(def) && isPermanentSpell(chars(state, lib, orig.id))) return 'the spell is a double-faced permanent card';
   return null;
 }
 
@@ -62,6 +62,7 @@ export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameO
     complete: true,
     copy: { def: cardOf(state, orig)?.def ?? st.copy?.def ?? null },
   };
+  delete stack.castCopy;
   return zones.createSpellCopy(state, { values, face: orig.face, controller, stack });
 }
 

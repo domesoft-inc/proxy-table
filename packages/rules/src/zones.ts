@@ -18,6 +18,7 @@ import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replace
 import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
+import { preparedAfterEntering } from './prepared.js';
 import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal.js';
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
@@ -362,7 +363,7 @@ function moveOne(
   // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless ..." (enterReveal.ts), likewise.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') revealAfterEntering(state, lib, result.obj, entering.reveal);
   // CR 614.12: "As ~ enters, choose ..." (enterChoice.ts), likewise.
-  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') chooseAfterEntering(state, lib, result.obj);
+  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') { chooseAfterEntering(state, lib, result.obj); preparedAfterEntering(state, lib, result.obj); }
   // Counters it entered with whose number two or more effects change: its controller is asked about their order now.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield') for (const l of entering.later) putCounters(state, lib, result.obj, l.kind, l.n, undefined, l.n);
   // Said in the log: players expect a death here, and there was none (CR 614.6).
@@ -479,6 +480,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
     revealAfterEntering(state, lib, obj.id, entering.reveal);
     entersUnderAfterEntering(state, lib, obj.id);
     chooseAfterEntering(state, lib, obj.id);
+    preparedAfterEntering(state, lib, obj.id);
     // CR 508.4: put onto the battlefield attacking; it was never declared, so no 'attack' event.
     if (opts.attacking && state.turn.combat) {
       const defender = defenderFor(state, lib, opts.attacking);
@@ -608,6 +610,9 @@ export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
   return drawn;
 };
 
+/** The custom task that shuffles the library of memo.seat, once a move into it is settled (CR 701.24a). */
+export const SHUFFLE = 'shuffle';
+
 export const shuffleLibrary: ZonesModule['shuffleLibrary'] = (state, _lib, seat) => {
   const library = zoneList(state, 'library', seat);
   // CR 701.24a: randomize with the game's generator.
@@ -654,6 +659,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
   if ((t as Task).k === 'custom') {
     const name = (t as Task & { name?: string }).name;
+    if (name === SHUFFLE) { if (typeof t.memo.seat === 'number') shuffleLibrary(state, lib, t.memo.seat); return; }
     return name === 'riot' ? runRiot(state, lib, t as Task) : name === 'readAhead' ? runReadAhead(state, lib, t as Task) : runLoyalty(state, lib, t as Task);
   }
   const memo = memoOf(t);

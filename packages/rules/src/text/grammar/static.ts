@@ -243,6 +243,7 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(lit('~ enters tapped'), opt(punct(',')), word('unless'), condition), ([, , , unless]) =>
     [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersTapped' as const }, unless }]),
   map(lit('~ enters tapped'), () => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } }]),
+  map(lit('~ enters prepared'), () => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersPrepared' } }]),   // CR 723.3a
   // "If ~ would die, exile it instead" (CR 614.1a, 614.6).
   map(seq(lit('if ~ would die'), opt(punct(',')), lit('exile it instead')), () =>
     [{ event: 'zoneChange' as const, match: { what: 'self' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'exile' as const } }]),

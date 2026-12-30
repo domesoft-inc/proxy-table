@@ -124,6 +124,15 @@ export interface CopiableValues {
   toughness: StatValue | null;
   loyalty: StatValue | null;
   abilities: AbilityIR[];
+  /** The prepare spell of a preparation card (CR 723.2b). */
+  inset?: InsetSpell;
+}
+
+/** The spell in the inset frame of a preparation card (CR 723.2): what a copy of it is cast as. */
+export interface InsetSpell {
+  values: CopiableValues;
+  text: string;
+  noManaCost: boolean;
 }
 
 /**
@@ -261,6 +270,8 @@ export interface GameObject {
   zone: ZoneName;
   /** Which face is up (CR 712). */
   face: 'front' | 'back';
+  /** A split card on the stack, or looked at as it would be cast: only the half that face names (CR 709.3b). Absent on anything else. */
+  half?: true;
   /** Layer 1 (CR 707.2): set when the object is a copy. null: values come from the def or tokenDef. */
   copyOf: CopiableValues | null;
   status: ObjectStatus;
@@ -421,6 +432,8 @@ export interface StackData {
    * spell it copies had, so a view can show its picture. Absent on everything else.
    */
   copy?: { def: DefKey | null };
+  /** A copy that is itself cast and paid for: a prepare spell (CR 723.3c). A copy of that spell is not. */
+  castCopy?: true;
 }
 
 /** How a spell is being cast (StackData.way, castWays.ts). */
@@ -907,7 +920,8 @@ export interface RuleEffect {
    */
   cast?: { free?: true; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). */
-    anyMana?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true };
+    anyMana?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
+    /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true };
 }
 
 /**

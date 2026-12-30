@@ -219,10 +219,13 @@ function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
  */
 export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, abilities: readonly AbilityIR[], manaCost: readonly CostSymbol[], noManaCost: boolean): WayOption[] {
   const out: WayOption[] = [];
-  if (obj.kind !== 'card' || !mayBeCastBy(state, seat, obj)) return out;
+  // The copy of a prepare spell may be cast from exile by the controller of its permanent (CR 723.3c; casting.ts).
+  const copy = obj.kind === 'spellCopy' && obj.zone === 'exile' && obj.controller === seat;
+  if (!copy && (obj.kind !== 'card' || !mayBeCastBy(state, seat, obj))) return out;
   const zone = obj.zone;
   const perms: Permission[] = [];
-  if (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) {
+  if (copy) perms.push({});
+  else if (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) {
     perms.push({ plain: true });
     for (const s of staticsFor(state, lib, seat, obj, d)) if (s.rule.payLife) perms.push({ payLife: true, via: s.src, ...(s.rule.oncePerTurn ? { once: true as const, key: s.key } : {}) });
   } else {
@@ -236,6 +239,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     if (ownZoneRule(state, lib, obj, abilities)) perms.push({ via: obj.id });
     for (const s of staticsFor(state, lib, seat, obj, d)) perms.push({ via: s.src, ...(s.rule.oncePerTurn ? { once: true as const, key: s.key } : {}) });
     for (const e of grants(state, seat, obj.id)) {
+      if (e.cast?.frontOnly && d.face === 'back') continue;   // CR 716.3d
       const p: Permission = {};
       if (e.cast?.source !== undefined) p.via = e.cast.source;
       if (e.cast?.free) p.free = true;

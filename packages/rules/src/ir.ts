@@ -387,7 +387,7 @@ export type StepIR =
       /** Its activated abilities can't be activated, mana abilities included (detain, CR 701.35a, 605.1a). */
       | 'cantActivate'; dur: Duration | 'nextUntap' }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
-  | { op: 'designate'; what: Ref; as: Designation }
+  | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */
   | { op: 'becomeMonarch'; who: PlayerRef; whoRef?: Ref }
   /**
@@ -736,7 +736,7 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged';
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
-export type Designation = 'renowned' | 'monstrous' | 'evoked' | 'level2' | 'level3';
+export type Designation = 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'level2' | 'level3';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
@@ -1400,6 +1400,8 @@ export interface EventFilter {
 /** What happens instead. */
 export type ReplacementOutcome =
   | { k: 'entersTapped' }
+  /** "~ enters prepared" (CR 723.3a; prepared.ts). */
+  | { k: 'entersPrepared' }
   | { k: 'entersWithCounters'; kind: string; n: Quantity }
   | { k: 'moveInstead'; to: ZoneName;                  // "exile it instead", commander to the command zone
       /** Another ability of the same card speaks of the cards "exiled with ~" (CR 607.2a): the source remembers what this effect exiled. */

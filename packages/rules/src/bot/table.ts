@@ -6,7 +6,7 @@ import type { KeywordId } from '../ir.js';
 import type { ObjId, Seat, Target } from '../state.js';
 
 /** What the computer player knows of a card in its OWN deck: the words printed on it. */
-export interface OwnCard { manaCost: string; typeLine: string; text: string }
+export interface OwnCard { manaCost: string; typeLine: string; text: string; layout?: string }
 
 /** One way of looking at a card or permanent: its printed numbers and words. */
 export interface Table {

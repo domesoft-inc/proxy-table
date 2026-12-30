@@ -75,7 +75,8 @@ function refOf(obj: ObjectView, name: string, opts: AdaptOptions): CardRef {
 export function isCopy(obj: ObjectView): boolean {
   const r = obj.rules;
   if (!obj.def || !r || obj.zone !== 'battlefield' || obj.faceDown) return false;
-  return r.copy === true || (r.name !== '' && r.name !== obj.def.name);
+  // (A card written in two parts goes by its whole name in `def`, by one of them or both in the game.)
+  return r.copy === true || (r.name !== '' && r.name !== obj.def.name && !obj.def.name.split(' // ').includes(r.name));
 }
 
 /** The name the table shows an object under: what it is a copy of while it is one, else its own. null: hidden. */

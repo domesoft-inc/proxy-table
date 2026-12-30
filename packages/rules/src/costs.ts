@@ -238,7 +238,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const x = sd.x ?? 0;
   let base: CostIR = { parts: [] };
   if (sd.kind === 'spell') {
-    if (obj.kind !== 'spellCopy') {
+    if (obj.kind !== 'spellCopy' || sd.castCopy) {
       const d = chars(state, lib, id);
       // CR 601.2b, 118.9: the way it is cast says what is paid: the mana cost, another cost
       // (flashback, escape, spectacle), or nothing in its place (castWays.ts).
@@ -273,7 +273,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const hasMana = base.mana !== undefined;
   const sum = split(base.mana ?? [], x);
   // Additional costs and cost increases, then reductions (CR 601.2f).
-  if (sd.kind === 'spell' && obj.kind !== 'spellCopy') {
+  if (sd.kind === 'spell' && (obj.kind !== 'spellCopy' || sd.castCopy)) {
     if (sd.castFrom === 'command' && obj.card !== null) sum.generic += tax(state, obj.card);
     const changes = costChanges(state, lib, id);
     for (const s of changes.add) {
@@ -601,7 +601,7 @@ function askToPay(state: GameState, lib: CardLibrary, t: TaskOf<'pay'>, ctx: Pay
   const plan = proposal(state, lib, t, ctx, memo);
   // CR 601.2f: what made the total differ from the printed cost is said with it.
   const spell = findObject(state, t.obj);
-  const changes = [...(spell && spell.stack?.kind === 'spell' && spell.kind !== 'spellCopy' ? costChanges(state, lib, t.obj).notes : []), ...kickerNotes(state, lib, spell), ...wayNotes(state, lib, spell)];   // CR 702.33a: the kicker it includes; CR 118.9: the way it is cast
+  const changes = [...(spell && spell.stack?.kind === 'spell' && (spell.kind !== 'spellCopy' || spell.stack.castCopy) ? costChanges(state, lib, t.obj).notes : []), ...kickerNotes(state, lib, spell), ...wayNotes(state, lib, spell)];   // CR 702.33a: the kicker it includes; CR 118.9: the way it is cast
   const prompt = makePrompt(state, {
     seat: ctx.seat, title: 'paying a cost', for: ctx.obj,
     body: { k: 'pay', cost: t.cost, plan, ...(changes.length > 0 ? { changes } : {}) }, default: { k: 'pay', plan },

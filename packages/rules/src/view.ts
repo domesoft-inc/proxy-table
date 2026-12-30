@@ -212,6 +212,16 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     if (reading) readings[key] = reading;
   };
 
+  /** A card written in two parts (split, adventurer, omen, preparation) is named to the client by its whole name: the one its owner's database has the picture under. */
+  const wholeCard = (key: DefKey | null, name: string): { name: string; face: 'front' } | null => {
+    const def = key === null || key === '' ? undefined : findDef(lib, key);
+    return def?.two !== undefined && def.faces.some((f) => f.name === name) ? { name: def.name, face: 'front' } : null;
+  };
+  const sourceOf = (key: DefKey | null, name: string): NonNullable<StackItemView['source']> => {
+    const whole = wholeCard(key, name);
+    return whole ? { key: key ?? '', name: whole.name, part: name } : { key: key ?? '', name };
+  };
+
   const objectView = (obj: GameObject): ObjectView => {
     const known = sees(obj);
     const values = known ? printedValues(state, lib, obj) : null;
@@ -235,7 +245,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
       owner: obj.owner,
       controller: controllerOf(state, lib, obj),
       // A token without a definition of its own has no key: '' says so.
-      def: values ? { key: key ?? '', name: values.name, face: obj.face, ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
+      def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
       // Only commanders: a stable key on any other card would link it across hidden zones (CR 400.7).
       card: card?.commander ? card.key : null,
       tapped: obj.status.tapped,
@@ -268,9 +278,12 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
         const values = printedValues(state, lib, obj);
         const key = defKeyOf(state, obj);
         noteReading(key);
-        if (values) source = { key: key ?? '', name: values.name };
+        if (values) source = sourceOf(key, values.name);
       } else text = '';
-    } else source = knownSource(state, obj, viewer);
+    } else {
+      const from = knownSource(state, obj, viewer);
+      source = from && sourceOf(from.key, from.name);
+    }
     return {
       id: obj.id,
       kind: s.kind,

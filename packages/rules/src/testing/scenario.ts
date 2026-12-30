@@ -31,6 +31,8 @@ import { defaultSettings, invariants, makeObject, makeState, objectsIn, stamp, t
 export interface CardSpec {
   card: WireCard;
   extra: AbilityIR[];
+  /** The abilities of the second part of a card written in two (text/halves.ts). */
+  extraBack?: AbilityIR[];
   commander: boolean;
   /** The other face of a transforming card (CR 712). */
   back?: CardSpec;
@@ -78,7 +80,7 @@ function spec(name: string, cost: string, types: string, opts: CardOpts, more: P
 
 /** What library.makeDef needs for a test card, both faces. */
 export function defInput(owner: Seat | 'builtin', card: CardSpec): DefInput {
-  return card.back ? { owner, card: card.card, extra: card.extra, back: card.back.card, extraBack: card.back.extra } : { owner, card: card.card, extra: card.extra };
+  return card.back ? { owner, card: card.card, extra: card.extra, back: card.back.card, extraBack: card.back.extra } : { owner, card: card.card, extra: card.extra, ...(card.extraBack ? { extraBack: card.extraBack } : {}) };
 }
 
 /** A creature: creature('Bear', '{1}{G}', 2, 2, { keywords: ['trample'], subtypes: ['Bear'] }). */

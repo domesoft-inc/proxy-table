@@ -1,6 +1,8 @@
 // Designations a resolving effect gives a permanent (CR 702.112b): "it becomes renowned"; the
 // monarch, a designation of a player (CR 726, monarch.ts); and emblems (CR 114, emblems.ts).
 import { emit } from '../events.js';
+import { chars } from '../characteristics.js';
+import { copiableValuesOf } from '../copyValues.js';
 import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, objectsOf, players, sourceDerived } from './context.js';
@@ -32,10 +34,20 @@ export function designate(run: Run, step: StepOf<'designate'>): Out {
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   for (const id of ids) {
     const o = getObject(state, id);
+    if (step.off) {
+      // CR 723.3b: it is not prepared any more.
+      if ((o.designations ?? []).includes(step.as)) {
+        o.designations = (o.designations ?? []).filter((x) => x !== step.as);
+        emit(state, 'public', { k: 'note', text: chars(state, run.lib, id).name + ' is no longer ' + step.as + '.' });
+      }
+      continue;
+    }
     if ((o.designations ?? []).includes(step.as)) continue;
+    // CR 723.3a: only a permanent with a prepare spell can become prepared.
+    if (step.as === 'prepared' && !copiableValuesOf(state, run.lib, o)?.inset) continue;
     o.designations = [...(o.designations ?? []), step.as];
     if (step.as === 'monstrous') emit(state, 'public', { k: 'monstrous', obj: id });
-    else emit(state, 'public', { k: 'note', text: (ids.length === 1 && id === run.self ? sourceDerived(run)?.name ?? 'It' : 'A permanent') + ' is now ' + step.as.replace('level', 'level ') + '.' });
+    else emit(state, 'public', { k: 'note', text: (step.as === 'prepared' && !o.status.faceDown ? chars(state, run.lib, id).name : ids.length === 1 && id === run.self ? sourceDerived(run)?.name ?? 'It' : 'A permanent') + ' is now ' + step.as.replace('level', 'level ') + '.' });
   }
   if (ids.length > 0) memo.them = ids;
   return 'next';

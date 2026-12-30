@@ -16,9 +16,11 @@ import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
+import { getDef } from './library.js';
+import { grantCast } from './castWays.js';
 import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, Seat, TaskOf } from './state.js';
-import { findObject, getObject, makeMoveRequest, stackTop } from './state.js';
+import { cardOf, findObject, getObject, makeMoveRequest, stackTop } from './state.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { markGifted, markKicked, wasKicked } from './kicker.js';
@@ -265,6 +267,10 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // with flashback is exiled instead; CR 702.88a: so is one with rebound cast from the hand.
     const again = rebounds(state, lib, obj);
     const caster = obj.controller;
+    if (insetResolved(state, lib, obj)) {
+      emit(state, 'public', { k: 'resolve', obj: id });
+      return;
+    }
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, again || flashedBack(state, lib, obj) ? 'exile' : 'graveyard', 'resolve'));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (now && now.zone === 'exile') reboundLater(state, now, caster);
@@ -283,6 +289,27 @@ export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, 
   zones.moveObject(state, lib, makeMoveRequest(id, how !== 'fix' && flashedBack(state, lib, obj) ? 'exile' : to, cause));
   if (how !== 'fix') emit(state, 'public', { k: how, obj: id });
 };
+
+/**
+ * A card cast as an Adventure is exiled as it resolves, and whoever controlled it may play it from
+ * there, only not as an Adventure (CR 716.3d); one cast as an Omen is shuffled into its owner's
+ * library (CR 721.3d). A copy of either is no card and just ceases to exist (CR 707.10a).
+ */
+function insetResolved(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
+  const card = obj.kind === 'card' ? cardOf(state, obj) : undefined;
+  const two = card && obj.face === 'back' ? getDef(lib, card.def).two : undefined;
+  if (two !== 'adventure' && two !== 'omen') return false;
+  if (two === 'omen') {
+    // Under the move, which may have to ask a commander's owner first (CR 903.9b).
+    pushTask(state, { k: 'custom', module: 'zones', name: zones.SHUFFLE, stage: 0, memo: { seat: obj.owner } });
+    zones.moveObject(state, lib, makeMoveRequest(obj.id, 'library', 'resolve'));
+    return true;
+  }
+  const moved = zones.moveObject(state, lib, makeMoveRequest(obj.id, 'exile', 'resolve'));
+  const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+  if (now?.zone === 'exile') grantCast(state, [now.id], obj.controller, 'permanent', { frontOnly: true });
+  return true;
+}
 
 /** CR 702.88a: a card with rebound, cast from the hand. A copy was not cast from anywhere (CR 707.10). */
 function rebounds(state: GameState, lib: CardLibrary, obj: GameObject): boolean {

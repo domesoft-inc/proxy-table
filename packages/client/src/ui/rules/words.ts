@@ -65,7 +65,7 @@ export function objName(names: Names, id: string | null | undefined): string {
   const obj = names.objects.get(id);
   if (obj) return shownName(obj) ?? (obj.zone === 'hand' || obj.zone === 'library' ? 'a hidden card' : 'a face-down card');
   const item = names.stack.find((s) => s.id === id);
-  if (item) return item.source ? (item.kind === 'spell' ? item.source.name : 'ability of ' + item.source.name) : item.kind === 'spell' ? 'a face-down spell' : 'an ability';
+  if (item) return item.source ? (item.kind === 'spell' ? '' : 'ability of ') + (item.source.part ?? item.source.name) : item.kind === 'spell' ? 'a face-down spell' : 'an ability';
   return 'a card no longer there';
 }
 

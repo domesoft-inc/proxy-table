@@ -12,6 +12,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
+import { halvesOf } from '../text/halves.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
@@ -286,7 +287,12 @@ function prey(t: Table, text: string, phrase = text): number {
 
 function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boolean, o: BotOptions): number {
   const v = t.view;
-  const own = card.def ? t.own(card.def.name) : undefined;
+  const printed = card.def ? t.own(card.def.name) : undefined;
+  // Of a card written in two parts, the one it would be cast as (text/halves.ts).
+  const two = printed ? halvesOf({ mainType: '', colors: [], layout: 'normal', ...printed, name: '' }) : null;
+  const own = two ? two.halves[face === 'back' ? 1 : 0] : printed;
+  // The prepare spell of something that is not his own card: he cannot tell what it does.
+  if (card.zone === 'battlefield' && !two) return 0;
   let text = own?.text ?? card.rules?.abilities.map((a) => a.text).join('\n') ?? '';
   const line = (own?.typeLine ?? card.rules?.types.join(' ') ?? '').toLowerCase();
   const cost = manaValue(own?.manaCost ?? '');
@@ -342,7 +348,7 @@ function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boo
     if (ramps(text) && t.view.turn.number <= 7 * v.players.length) score += 2.5;
     // A second copy of a legend only dies.
     if (line.includes('legendary') && boardOf(t, t.me).some((x) => x.def?.name === card.def?.name)) return 0;
-    if (card.zone !== 'command' && face === 'back') score -= 0.5;
+    if (card.zone !== 'command' && face === 'back' && !two) score -= 0.5;
   } else {
     if (aim === 'harm') {
       const got = prey(t, text);

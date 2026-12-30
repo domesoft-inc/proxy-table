@@ -59,6 +59,7 @@ import { COMPILED_TEMPLATES } from './templates/table.js';
 import { betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
+import { halvesOf } from './halves.js';
 
 /**
  * Bumped whenever the same text may compile differently. fixtures.node.test.ts pins this number
@@ -125,6 +126,8 @@ export interface CompileOptions {
   subtypes?: readonly string[];
   /** Names of the cards of the same pool (learnNames); a book from learnKeywords brings its own. */
   names?: readonly string[];
+  /** The name the override file knows the card by, when card is one part of it (halves.ts). */
+  as?: string;
 }
 
 /** What one face is read with. */
@@ -1459,7 +1462,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     names: opts.names ?? poolNames(opts.keywords),
     book, typos: typosFrom(file), notes: [], depth: 0, links: linkWords(card.text),
   };
-  const over: CardOverride | undefined = cardOverride(file, card.name);
+  const over: CardOverride | undefined = cardOverride(file, opts.as ?? card.name);
   const lines = normalizeText(card.text, { name: card.name, subtypes: tl.subtypes, typos: f.typos });
   const ignored = new Set(over?.ignore ?? []);
   // A line that asks for a choice of modes is never left out: without it every mode under it would
@@ -1596,7 +1599,9 @@ function lowerKeys(r: Record<string, string>): KeywordBook {
  * to read both). Pure: the same card, overrides and options give the same result.
  */
 export function compileCard(card: Card, overrides?: OverrideFile | null, opts: CompileOptions & { back?: Card } = {}): CompiledCard {
-  const faces = [compileFace(card, overrides, opts)];
+  // A split, adventurer, omen or preparation card is read as its two parts (halves.ts); the override file knows it by its whole name.
+  const two = opts.back ? null : halvesOf(applyCharOverrides(card, overrides));
+  const faces = two ? two.halves.map((h) => compileFace(h, overrides, { ...opts, as: card.name })) : [compileFace(card, overrides, opts)];
   if (opts.back) faces.push(compileFace(opts.back, overrides, opts));
   return {
     def: defKey(opts.owner ?? 'builtin', card.name),

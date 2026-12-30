@@ -28,7 +28,7 @@ import { KEYWORD_IDS, keywordAbility } from './ir.js';
 import { tapsToAttack } from './keywords.js';
 import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
-import { findDef } from './library.js';
+import { findDef, hasBack } from './library.js';
 import { newId } from './rng.js';
 import { removeFromStack } from './stack.js';
 import { endThisCombat } from './turn.js';
@@ -176,7 +176,7 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       const obj = findObject(state, op.obj) as GameObject;
       const card = obj.card === null ? undefined : state.cards[obj.card];
       const def = card ? findDef(lib, card.def) : undefined;
-      return def && def.faces.length > 1 ? null : 'That card has only one face.';
+      return def && hasBack(def) ? null : 'That card has only one face.';
     }
     case 'removeFromCombat': return c.onBattlefield(op.obj);
     case 'addAttacker':
