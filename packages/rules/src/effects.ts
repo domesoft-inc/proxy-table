@@ -28,8 +28,8 @@ import { modesFor, modesSettled } from './modes.js';
 import type { CardLibrary } from './library.js';
 import { givePriority } from './priority.js';
 import type { Answer } from './prompts.js';
-import type { GameState, Json, ObjId, TaskOf } from './state.js';
-import { findObject } from './state.js';
+import type { GameState, Json, ObjId, StackData, TaskOf } from './state.js';
+import { findObject, readTurnLog } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { describe, handedOn } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
@@ -90,6 +90,24 @@ import { meld } from './meld.js';
 const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', ENTER_REVEAL, 'riot']);
 
 /**
+ * CR 400.7f: an ability that triggered as the enchanted permanent left the battlefield finds the card its
+ * Aura became in the graveyard, put there with that permanent or afterwards for being attached to nothing
+ * (CR 704.5m). null: it is not there (any more), or this is no such ability.
+ */
+function auraInYard(state: GameState, st: StackData): ObjId | null {
+  const was = st.sourceLki;
+  if (st.ability?.kind !== 'triggered' || !was || was.card === null || !was.subtypes.includes('Aura')) return null;
+  if (![st.ability.when, ...(st.ability.when.or ?? [])].some((w) => w.subject === 'attached' && (w.ev === 'dies' || w.ev === 'leaves' || w.ev === 'putIntoGraveyard'))) return null;
+  return (readTurnLog(state)?.died ?? []).find((id) => { const o = findObject(state, id); return o?.zone === 'graveyard' && o.card === was.card; }) ?? null;
+}
+
+/** What "~" is while a spell or ability resolves: the spell, the ability's source, or null when that is gone (CR 400.7). */
+function ownObject(state: GameState, id: ObjId, st: StackData): ObjId | null {
+  if (st.kind === 'spell') return id;
+  return st.source !== null && findObject(state, st.source) ? st.source : auraInYard(state, st);
+}
+
+/**
  * Runs the 'effects' phase of a 'resolveTop' task: carries out the instructions of the stack
  * object from where the memo says, until they are done (then queues the 'finish' phase) or a
  * question is open.
@@ -132,7 +150,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   const st = obj.stack;
   const run: Run = {
     state, lib, t, memo, obj, st, you: obj.controller,
-    self: st.kind === 'spell' ? obj.id : st.source !== null && findObject(state, st.source) ? st.source : null,
+    self: ownObject(state, obj.id, st),
   };
   for (;;) {
     const step = memo.q[0];
@@ -191,7 +209,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
       return;
     }
     // The source may have gone meanwhile.
-    run.self = st.kind === 'spell' ? obj.id : st.source !== null && findObject(state, st.source) ? st.source : null;
+    run.self = ownObject(state, obj.id, st);
   }
   // What the instructions showed of hidden cards stops being shown (CR 701.20a; effects/looks.ts).
   endLooks(state, memo);

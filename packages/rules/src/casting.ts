@@ -889,6 +889,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const counted = st.ability?.kind === 'activated' && st.ability.perTurn !== undefined;
         if (source && st.abilityIndex !== null && (counted || (limited && !source.usedAbilities.includes(st.abilityIndex)))) source.usedAbilities.push(st.abilityIndex);
         noteModes(state, st);
+        // CR 702.49a: the card is revealed from the hand to activate its ability, so everyone learns which it is.
+        if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
         emit(state, 'public', { k: 'activate', obj: obj.id, controller: seat });
       }
       const nested = state.casting?.obj === obj.id && state.casting.nested === true;

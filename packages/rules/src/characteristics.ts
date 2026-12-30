@@ -69,6 +69,8 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
     d.manaValue = manaValueOf(d.manaCost);
     d.colors = colorsOfCost(d.manaCost);
   }
+  // On the stack each {X} of the mana cost is the X announced (CR 202.3e); anywhere else it is 0.
+  if (obj.zone === 'stack' && obj.stack?.kind === 'spell' && obj.stack.x) d.manaValue += obj.stack.x * d.manaCost.filter((s) => s.kind === 'x').length;
   // What was chosen for it as it entered: an anchor word's abilities, and the choice for last known information (chosen.ts).
   applyChosen(d, obj);
   if (isBestowed(obj)) applyBestow(d);   // CR 702.103b

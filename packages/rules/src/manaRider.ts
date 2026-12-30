@@ -12,6 +12,8 @@ import type { CardLibrary } from './library.js';
 import type { AbilityOf, EffectIR, Quantity, StepIR } from './ir.js';
 import type { Derived, GameState, Json, ObjId, Seat, TaskOf } from './state.js';
 import { findObject } from './state.js';
+import type { DamagePlan } from './replace.js';
+import { damagePlan } from './replace.js';
 import { condition } from './triggers.js';
 import { createStackAbility } from './zones.js';
 
@@ -26,12 +28,20 @@ export const plainRider = (steps: readonly StepIR[]): boolean => steps.every((s)
   ? s.cond.c !== 'manual' && plainRider(s.then.steps) && plainRider(s.otherwise?.steps ?? [])
   : PLAIN.has(s.op)));
 
-/** The life the rider takes from the ability's controller, as far as can be told before it happens (what replaces or prevents it is not looked at). */
+/** Damage to that player with what changes it, a doubling for one (CR 614.1a); where the order of several changes matters, the most it can be. What prevents damage is not counted on. */
+function harm(state: GameState, lib: CardLibrary, src: Derived, n: number): number {
+  const plan = (first: number): DamagePlan => damagePlan(state, lib, allChars(state, lib, 'battlefield'), new Map(), [{ src, to: { player: src.controller }, n }], false, [first], () => false);
+  const one = plan(0);
+  const picks = one.used === 0 ? 1 : 8;
+  return Math.max(...Array.from({ length: picks }, (_, k) => plan(k).n[0] ?? n));
+}
+
+/** The life the rider takes from the ability's controller, as far as can be told before it happens. */
 export function riderLife(state: GameState, lib: CardLibrary, d: Derived, steps: readonly StepIR[]): number {
   const n = (q: Quantity): number => Math.max(0, amountNow(state, lib, d, allChars(state, lib, 'battlefield'), q) ?? 1);
   const of = (e: EffectIR | undefined): number => (e ? riderLife(state, lib, d, e.steps) : 0);
   return steps.reduce((sum, s) => {
-    if (s.op === 'damage') return sum + (s.to.t === 'player' && (s.to.p === 'you' || s.to.p === 'eachPlayer') ? n(s.n) : 0);
+    if (s.op === 'damage') return sum + (s.to.t === 'player' && (s.to.p === 'you' || s.to.p === 'eachPlayer') ? harm(state, lib, d, n(s.n)) : 0);
     if (s.op === 'loseLife') return sum + (s.who === 'you' || s.who === 'eachPlayer' ? n(s.n) : 0);
     if (s.op === 'if') {
       const holds = condition(state, lib, s.cond, { controller: d.controller, source: d.id });

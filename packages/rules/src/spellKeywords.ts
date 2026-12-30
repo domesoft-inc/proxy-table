@@ -2,13 +2,16 @@
 // controller casts (CR 702.56a, 611.3a; PlayerRuleIR spellsHave), and sunburst that an effect gave to this
 // spell (CR 702.44a; what an effect fixed on a permanent spell goes on to the permanent, CR 400.7a). The
 // layers work out permanents only (layers.ts), so characteristics.ts adds these before it reads the
-// keywords. The other abilities an effect gives a spell are of use on the permanent it becomes.
+// keywords. A static ability that says it of spells ("instant and sorcery spells you control have
+// lifelink", CR 611.3a) gives them every keyword it names: the source of the damage is the spell (CR
+// 702.15b). The other abilities an effect gives a spell are of use on the permanent it becomes.
 import type { AbilityIR, ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import { matchBody } from './layers.js';
 import type { Derived, GameState, ObjId } from './state.js';
 import { findObject, objectsIn } from './state.js';
+import { staticEffects } from './statics.js';
 
 type Gift = { spells: ObjectFilter; ability: AbilityIR };
 const giftsOf = (abilities: readonly AbilityIR[]): Gift[] => abilities.flatMap((a) =>
@@ -28,6 +31,10 @@ export function givenToSpell(state: GameState, lib: CardLibrary, d: Derived, cha
     const source = charsOf(o.id);
     if (source.controller !== d.controller) continue;
     for (const g of giftsOf(source.abilities.map((a) => a.ir))) if (matchBody(state, g.spells, d, d.controller, o.id)) given.push(g.ability);
+  }
+  for (const e of staticEffects(state, lib)) {
+    if (e.modify.k !== 'addAbilities' || !('filter' in e.affected) || e.affected.filter.zone !== 'stack') continue;
+    if (matchBody(state, e.affected.filter, d, e.controller, e.source)) given.push(...e.modify.abilities.filter((a) => a.kind === 'keyword'));
   }
   for (const ir of given) {
     if (ir.kind !== 'keyword') continue;

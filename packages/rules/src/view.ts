@@ -36,6 +36,14 @@ function stillHidden(state: GameState, obj: GameObject): boolean {
   return Object.values(now.checkpoint.objects).some((o) => o.card === obj.card && o.zone === 'exile' && o.status.faceDown);
 }
 
+/** A card in a hand whose own ability on the stack keeps it revealed (CR 702.49b): from when the ability is activated, not while the activation can still be taken back. */
+function shownByAbility(state: GameState, obj: GameObject): boolean {
+  return state.zones.stack.some((id) => {
+    const st = state.objects[id]?.stack;
+    return st?.source === obj.id && st.complete && st.ability?.kind === 'activated' && st.ability.shown === true;
+  });
+}
+
 /**
  * Whether a seat (null: a spectator) may know which card an object is, where it is now. The one
  * rule every other module uses for "can this seat see it" (zones.ts event visibility, fix.ts
@@ -47,7 +55,7 @@ export function canSee(state: GameState, obj: GameObject, seat: Seat | null): bo
   // CR 401.2: nobody may look at a library, its owner included.
   if (obj.zone === 'library') return false;
   // CR 402.3: a player may look at their own hand.
-  if (obj.zone === 'hand') return seat !== null && seat === obj.owner;
+  if (obj.zone === 'hand') return (seat !== null && seat === obj.owner) || shownByAbility(state, obj);
   // CR 708.5: the controller of a face-down permanent or spell may look at it; a card exiled
   // face down is its owner's to look at (its controller off the battlefield, CR 406.3).
   // What a permanent hid away is for the player who controls that permanent (CR 702.75a).

@@ -28,6 +28,20 @@ function controllerOfSource(state: GameState, id: ObjId, find: (id: ObjId) => De
   return null;
 }
 
+/**
+ * CR 122.6, 122.6a: a permanent that enters with counters had them put on it, by its controller. No event
+ * says so by itself, so what it has now is taken without what was put on it (or removed) after it entered.
+ */
+function noteEnteredWith(state: GameState, d: Derived, seq: number): void {
+  const later = (kind: string): number => state.events.reduce((n, e) => (e.seq > seq && e.e.k === 'counters' && 'obj' in e.e.on && e.e.on.obj === d.id && e.e.kind === kind ? n + e.e.delta : n), 0);
+  if (!Object.entries(d.counters).some(([kind, n]) => n - later(kind) > 0)) return;
+  const got = (turnLog(state).gotCounters ??= []);
+  if (!got.includes(d.id)) got.push(d.id);
+  if (!d.types.includes('creature')) return;
+  const list = (turnLog(state).countersOnCreatures ??= Array.from({ length: state.seats }, () => 0));
+  list[d.controller] = (list[d.controller] ?? 0) + 1;
+}
+
 /** An object as it is now, kept for the rest of the turn: what it can do is not asked of it any more. */
 const plain = (d: Derived): Derived => ({ ...clone(d), abilities: [] });
 
@@ -96,7 +110,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       if (b.from === 'battlefield' && b.to === 'graveyard') (turnLog(state).asDied ??= []).push(plain(b.lki));
       if (b.to === 'battlefield' && b.new !== null) {
         const d = find(b.new);
-        if (d) (turnLog(state).asEntered ??= []).push(plain(d));
+        if (d) { (turnLog(state).asEntered ??= []).push(plain(d)); noteEnteredWith(state, d, e.seq); }
         const entered = (turnLog(state).entered ??= []);
         if (!entered.includes(b.new)) entered.push(b.new);
       }
@@ -121,7 +135,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     case 'created': {
       if (b.zone !== 'battlefield') return;
       const made0 = find(b.obj);
-      if (made0) (turnLog(state).asEntered ??= []).push(plain(made0));
+      if (made0) { (turnLog(state).asEntered ??= []).push(plain(made0)); noteEnteredWith(state, made0, e.seq); }
       const entered = (turnLog(state).entered ??= []);
       if (!entered.includes(b.obj)) entered.push(b.obj);
       if (inRange(b.controller) && !b.copied) {

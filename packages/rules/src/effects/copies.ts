@@ -127,9 +127,6 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
 interface CascadeScr { exiled: ObjId[]; hit: ObjId | null; spell?: ObjId; found?: ObjId; limit?: number }
 const isCascadeScr = (v: unknown): v is CascadeScr => typeof v === 'object' && v !== null && !Array.isArray(v) && Array.isArray((v as { exiled?: unknown }).exiled);
 
-/** How many {X} a mana cost has: on the stack each counts as the X announced (CR 107.3f, 202.3e). */
-const xCount = (cost: readonly { kind: string }[]): number => cost.filter((s) => s.kind === 'x').length;
-
 /**
  * The mana value cascade compares with (CR 702.85a): of the spell that has it. On the stack that
  * counts the X chosen for it (CR 202.3e); once the spell has left the stack, what it was when the
@@ -141,8 +138,7 @@ function cascadeValue(run: Run, of: Ref | undefined): number | null {
   const id = of === undefined || of.t === 'self' ? run.st.source : b && 'obj' in b ? b.obj : null;
   const spell = id === null ? undefined : findObject(state, id);
   if (spell && spell.zone === 'stack' && spell.stack) {
-    const d = chars(state, lib, spell.id);
-    return d.manaValue + xCount(d.manaCost) * (spell.stack.x ?? 0);
+    return chars(state, lib, spell.id).manaValue;
   }
   if (of === undefined || of.t === 'self') return run.st.sourceLki ? run.st.sourceLki.manaValue : null;
   // "Spells you cast have cascade": the spell as it left the stack, from the event of its leaving.

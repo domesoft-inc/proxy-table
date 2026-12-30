@@ -182,6 +182,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       perTurn?: number;
       /** "Any player may activate this ability", "any opponent may ..." (CR 602.2, 113.8): who besides, or instead of, the source's controller. The player who activates it controls it on the stack. */
       who?: 'anyOpponent' | 'anyPlayer';
+      /** Activated from the hand by revealing the card, which stays revealed until the ability has left the stack (ninjutsu, CR 702.49a-b; view.ts canSee). */
+      shown?: true;
       /**
        * Not an activated ability by the rules but a special action written like one (CR 116.2f): once
        * its cost is paid it is carried out at once, without the stack. suspend: exile the card from
@@ -840,7 +842,7 @@ export type StepIR =
    * "that player" in it. cond: only those of whom it holds as the instruction begins. did: only those
    * who did, or did not do, what the eachDoes before this one said ("each opponent who doesn't").
    */
-  | { op: 'eachDoes'; who: 'eachPlayer' | 'eachOpponent' | 'attackingOpponent'; cond?: ConditionIR; did?: boolean; body: EffectIR }
+  | { op: 'eachDoes'; who: 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean; body: EffectIR }
   /**
    * "Target opponent chooses a creature they control": that player picks n of their own permanents
    * as the effect resolves (CR 608.2d); the instructions after it speak of "it" or "them".
@@ -1084,6 +1086,9 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'eachOtherOpponent'
   /** "Each player other than its controller": everyone but who controls, or last controlled, what the instruction before acted on (CR 608.2h). */
   | 'eachButControllerOfIt'
+  /** "... its owner draws a card and each other player loses 2 life": everyone but the player just spoken of (text/settleOthers.ts). */
+  | 'eachButOwnerOfIt'
+  | 'eachButThatPlayer'
   /** "~'s controller": who controls the source as the instruction runs; not "you" in an ability another player may activate (CR 602.2). */
   | 'sourceController'
   /** The opponent promised a gift as the spell was cast (CR 702.174). */
