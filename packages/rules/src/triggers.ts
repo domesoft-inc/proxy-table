@@ -25,6 +25,8 @@ import { announceTargets, effectSteps, modalMax, modeTexts, suggestedModes, targ
 import * as characteristics from './characteristics.js';
 import { clone } from './clone.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
+import type { Modal } from './modes.js';
+import { modalsOf, modesFor, nextList, settleModes } from './modes.js';
 import { randomModes } from './random.js';
 import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
@@ -642,8 +644,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // Who let it be cast from there, for "a spell cast this way" (castWays.ts).
       const via = cast?.way?.via;
       const modes = cast?.modes ?? [];
-      const words = modes.length === 0 ? 0 : (subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : []))
-        .reduce((n, s) => n + (s.op === 'modal' ? modes.reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0) : 0), 0);
+      const words = !cast ? 0 : modalsOf((subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])))
+        .reduce((n, s, list) => n + modesFor(cast, list).reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0), 0);
       return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, ...(cast?.times === undefined ? {} : { paid: cast.times }), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
     }
     case 'activate': {
@@ -1196,16 +1198,27 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   }
   if (phase === 'modes' && answers) {
     const a = answers[0];
-    if (a?.k === 'modes') st.modes = [...new Set(a.modes)].sort((x, y) => x - y);
-    if (a?.k === 'modes' && st.modes.length === 0) st.noModes = true;
-    noteModes(state, st);
-  } else if (phase !== 'targets') {
-    const modal = steps.find((s) => s.op === 'modal');
-    // "Choose one at random": the game's generator picks as the ability is put on the stack (random.ts).
-    if (modal && modal.op === 'modal' && modal.random && st.modes.length === 0 && modal.modes.length > 0) st.modes = randomModes(state, lib, obj, steps, modal);
-    else if (modal && modal.op === 'modal' && st.modes.length === 0 && modal.modes.length > 0) {
+    const list = nextList(steps, st);
+    if (a?.k === 'modes' && list >= 0) {
+      settleModes(steps, st, list, a.modes);
+      if (list === 0) noteModes(state, st);   // the list that says "that hasn't been chosen this turn"
+    }
+  }
+  if (phase === null || phase === 'modes') {
+    // Each list of modes is asked about in turn (CR 700.2, modes.ts).
+    for (let list = nextList(steps, st); list >= 0; list = nextList(steps, st)) {
+      const modal = modalsOf(steps)[list] as Modal;
+      // "Choose one at random": the game's generator picks as the ability is put on the stack (random.ts).
+      if (modal.random && modal.modes.length > 0) {
+        settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
+        continue;
+      }
+      if (modal.modes.length === 0) {
+        settleModes(steps, st, list, []);
+        continue;
+      }
       // "That hasn't been chosen this turn" with every mode chosen: no legal choice, so the ability is removed (CR 700.2, 603.3c).
-      if (noModeLeft(state, st.source ?? '', st.abilityIndex ?? -1, st.ability as AbilityIR)) {
+      if (list === 0 && noModeLeft(state, st.source ?? '', st.abilityIndex ?? -1, st.ability as AbilityIR)) {
         zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
         return;
       }

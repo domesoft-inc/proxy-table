@@ -3,6 +3,7 @@
 // instruction speaks of: objects, players, numbers, conditions.
 import { ask } from '../agenda.js';
 import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../casting.js';
+import { modeLists } from '../modes.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import { chosenFor } from '../chosen.js';
 import { emit } from '../events.js';
@@ -27,7 +28,10 @@ import { resultAmount, resultObjects } from './results.js';
 import { linkedObjects } from './linked.js';
 
 /** An instruction in the queue: the IR's own, or the reflexive trigger a "when you do" leaves behind (CR 603.12). */
-export type QStep = StepIR | { op: '_reflexive'; effect: EffectIR; text: string }
+export type QStep = StepIR
+  /** A list of modes chosen as the spell was cast or the ability put on the stack (CR 700.2, modes.ts), with what was chosen from it. */
+  | { op: '_chosen'; steps: StepIR[] }
+  | { op: '_reflexive'; effect: EffectIR; text: string }
   /** The controller picks one of what of names; it becomes "it" for the instruction that follows (Ref oneOf, effects/pick.ts). */
   | { op: '_pick'; of: Ref }
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
@@ -115,16 +119,20 @@ export function bindingObj(b: Binding | undefined): ObjId | null {
   return b && 'obj' in b ? b.obj : null;
 }
 
+function slotsOf(run: Run): ReturnType<typeof targetSlots> {
+  const steps = effectSteps(run.state, run.lib, run.obj);
+  return targetSlots(steps, modeLists(steps, run.st));
+}
+
 /** The targets chosen for requirement i that are still legal (CR 608.2b: the others are left out). */
 export function legalTargets(run: Run, i: number): Target[] {
   // The chosen targets are listed in the order of the requirements of the chosen modes (CR 700.2).
-  const slots = targetSlots(effectSteps(run.state, run.lib, run.obj), run.st.modes);
-  return chosenAt(run, slots.findIndex((slot) => slot.i === i));
+  return chosenAt(run, slotsOf(run).findIndex((slot) => slot.i === i));
 }
 
 /** The same by place in the list of chosen targets, for code that looks through all of them. */
 export function chosenAt(run: Run, at: number): Target[] {
-  const req = targetSlots(effectSteps(run.state, run.lib, run.obj), run.st.modes)[at]?.req ?? null;
+  const req = slotsOf(run)[at]?.req ?? null;
   return (run.st.targets[at] ?? []).filter((target) => isLegalTarget(run.state, run.lib, run.obj, req, target));
 }
 

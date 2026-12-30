@@ -64,7 +64,7 @@ import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 21;
+export const COMPILER_VERSION = 22;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -1577,6 +1577,15 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const guarded = linked.map((a) => (readWholeOrByHand(a) ? a : unread(a.span.text, a.span, 'reader guard: instructions beside words that were not read')))
     // (The noun of "that creature" is a note of the reader's: no finished ability carries it, settleThat.ts.)
     .map((a) => (JSON.stringify(a).includes('"noun":') ? withoutNouns(a) as AbilityIR : a));
+  // The lines of an instant or sorcery are one effect (CR 608.2c), and each was read by itself with its
+  // targets counted from 0: those of a later line come after those of the lines above (CR 601.2c).
+  let used = 0;
+  guarded.forEach((a, i) => {
+    if (a.kind !== 'spell') return;
+    const own = targetsIn(a.effect.steps);
+    if (used > 0 && own > 0) guarded[i] = { ...a, effect: { ...a.effect, steps: shiftTargets(a.effect.steps, used) } };
+    used += own;
+  });
   const summary = guarded.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood');
   return { abilities: guarded, summary, notes: [...new Set(f.notes)] };
 }
