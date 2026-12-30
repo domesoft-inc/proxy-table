@@ -37,8 +37,13 @@ export function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<
       if (arg.includes('opponent')) return verdict(to.player !== d.controller);
       return verdict(arg.includes('player'));
     }
+    // An Aura on a card in a graveyard (CR 303.4a) stays while that card is there; the graveyard is not on the board.
+    if (enchant?.filter?.zone === 'graveyard' && state.objects[d.id]?.enchantsPut === undefined && state.objects[to.obj]?.zone === 'graveyard') return verdict(true);
     const host = byId.get(to.obj);
     if (!host || host.id === d.id) return verdict(false);
+    // An Aura whose enchant ability now speaks of the one permanent it put onto the battlefield.
+    const put = state.objects[d.id]?.enchantsPut;
+    if (put !== undefined) return verdict(put === to.obj && !protectedFrom(state, host, d));
     // Without enchant data (Stage 1 does not read text) anything that exists is accepted:
     // the engine does not throw away what it cannot read.
     if (!enchant) return verdict(true);

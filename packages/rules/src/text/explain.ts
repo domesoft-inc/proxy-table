@@ -845,6 +845,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'warpExile': return one('exile ' + refText(s.what) + ' until it is cast again');
     case 'pair': return one('you may pair ~ with ' + (s.withIt ? 'it' : 'another unpaired creature you control'));
     case 'stationCharge': return one('put charge counters equal to the tapped creature\'s power on ~');
+    case 'animate': return one('return enchanted creature card to the battlefield under your control and attach ~ to it');
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
     case 'castNow': return s.once ? one('you may cast ' + refText(s.what) + ' without paying its mana cost. Do this only once each turn') : s.copy ? one('you may copy the exiled card. If you do, you may cast the copy without paying its mana cost') : one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : ''));
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));

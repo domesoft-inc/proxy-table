@@ -1,5 +1,6 @@
 // Instructions that are one sentence long each but ask several players in turn, so each is a step of
 // its own: what was answered so far is kept in the step's memo between questions.
+import { stamp } from '../state.js';
 import { partnerOf } from '../filterMore.js';
 import { emit } from '../events.js';
 import { grantCast } from '../castWays.js';
@@ -170,6 +171,23 @@ export function stationCharge(run: Run, _step: StepOf<'stationCharge'>): Out {
   // The creature as it is, or as it last was if it has left (CR 608.2h).
   const power = run.st.paid.tapped.filter((id) => id !== run.st.source).reduce((sum, id) => sum + Number((findObject(state, id) ? chars(state, lib, id).power : state.leftValues?.[id]?.values.power) ?? 0), 0);
   return power > 0 ? [{ op: 'counters', kind: 'charge', n: power, on: { t: 'self' } }] : 'next';
+}
+
+export function animate(run: Run, _step: StepOf<'animate'>): Out {
+  const { state } = run;
+  const self = run.st.source === null ? undefined : findObject(state, run.st.source);
+  // "If it's on the battlefield": the Aura, still on a card in a graveyard.
+  if (!self || self.zone !== 'battlefield' || !self.attachedTo || !('obj' in self.attachedTo)) return 'next';
+  const card = findObject(state, self.attachedTo.obj);
+  if (!card || card.zone !== 'graveyard') return 'next';
+  const put = moveAll(run, [card.id], 'battlefield', 'effect', { controller: run.you })[0];
+  if (put === undefined) return 'next';
+  self.enchantsPut = put;
+  self.attachedTo = { obj: put };
+  self.timestamp = stamp(state);
+  emit(state, 'public', { k: 'attach', obj: self.id, to: { obj: put } });
+  run.memo.them = [put];
+  return 'next';
 }
 
 /** The X of the cost was fixed as the ability was activated (casting.ts): nothing left to do. */

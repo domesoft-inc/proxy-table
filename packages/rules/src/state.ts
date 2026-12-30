@@ -265,6 +265,8 @@ export interface GameObject {
   prepared?: true;
   /** The permanent whose ability put this one onto the battlefield, where that ability asks (Kodama's). */
   putBy?: ObjId;
+  /** An Aura that now enchants only the permanent it put onto the battlefield, by that permanent's id (Animate Dead). */
+  enchantsPut?: ObjId;
   /** Soulbond: the creature this one is paired with, and who controlled both as they paired (CR 702.95). */
   paired?: { with: ObjId; seat: Seat };
   /** For a battle on the battlefield: who protects it (CR 310.9). Absent on anything else. */
@@ -1735,7 +1737,8 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
       targetOk(obj.attachedTo, 'object ' + id + ' attachedTo');
       if ('obj' in obj.attachedTo) {
         if (obj.attachedTo.obj === id) say('object ' + id + ' is attached to itself');
-        else if (findObject(state, obj.attachedTo.obj)?.zone !== obj.zone) say('object ' + id + ' is attached to something off the battlefield');
+        // An Aura may sit on a card in a graveyard ("enchant creature card in a graveyard", CR 303.4a).
+        else if (findObject(state, obj.attachedTo.obj)?.zone !== obj.zone && findObject(state, obj.attachedTo.obj)?.zone !== 'graveyard') say('object ' + id + ' is attached to something off the battlefield');
       }
     }
     if (obj.revealedTo !== 'all' && !obj.revealedTo.every(seatOk)) say('object ' + id + ' is revealed to a seat out of range');

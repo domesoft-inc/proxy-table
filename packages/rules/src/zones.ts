@@ -235,7 +235,8 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
       const target = req.attachTo;
       if (target !== null) {
         const ok = 'obj' in target
-          ? findObject(state, target.obj)?.zone === 'battlefield'
+          // A graveyard card too ("enchant creature card in a graveyard", CR 303.4a); the state-based check removes any other Aura put there.
+          ? ['battlefield', 'graveyard'].includes(findObject(state, target.obj)?.zone ?? '')
           : Number.isInteger(target.player) && target.player >= 0 && target.player < state.seats;
         if (ok) created.attachedTo = clone(target);
       }

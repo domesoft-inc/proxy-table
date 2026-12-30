@@ -1516,6 +1516,8 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // "That creature" is the one the Aura was on as it left.
+  [/(attach [^.\n]+? to it\. When [^,\n]+? leaves the battlefield, )that creature's controller sacrifices it\./g, '$1sacrifice enchanted creature by its controller.'],
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
   // Affinity given to spells is the cost reduction it stands for (CR 702.41a).
   [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
@@ -1587,6 +1589,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(target nonlegendary creature that crewed) it this turn/g, '$1 ~ this turn'],
   // An attack of yours setting off the attacker's own ability (Ascension).
   [/Whenever a creature you control attacking causes a triggered ability of that creature to trigger, put a quest counter on [^.\n]+?\. Then if it has four or more quest counters on it, you may copy that ability\./g, 'Whenever an attacking ability of a creature you control triggers, put a quest counter on ~. Then if ~ has four or more quest counters on it, you may copy that ability.'],
+  // The change of what the Aura enchants is part of returning the card (the animate step).
+  [/^(When [^,\n]+? enters), if it's on the battlefield, it loses "enchant creature card in a graveyard" and gains "enchant creature put onto the battlefield with [^"\n]+?\." Return/gm, '$1, return'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],
