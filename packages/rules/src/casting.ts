@@ -1438,6 +1438,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (req === null) return true;
     if (targetForbidden(state, lib, target, obj)) return false;   // CR 702.11d, 702.18: a player with hexproof or shroud
     if (req.what === 'object') return false;
+    if (req.onTurn && target.player !== state.turn.active) return false;
     const who = req.players ?? 'any';
     return who === 'any' || (who === 'you') === (target.player === you);
   }

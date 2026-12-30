@@ -1536,7 +1536,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'damageAsWither': return 'All damage is dealt as though its source had wither';
     case 'damageUnpreventable': return "Damage can't be prevented";
     case 'damageAsInfect': return 'All damage is dealt to ' + (r.who === 'you' ? 'you' : 'players') + ' as though its source had infect';
-    case 'keepsMana': return (r.who === 'you' ? 'You' : 'Players') + " don't lose unspent " + (r.color ? { W: 'white ', U: 'blue ', B: 'black ', R: 'red ', G: 'green ' }[r.color] : '') + 'mana as steps and phases end';
+    case 'keepsMana': if (r.colorless) return 'If ' + (r.who === 'you' ? 'you' : 'a player') + ' would lose unspent mana, that mana becomes colorless instead'; return (r.who === 'you' ? 'You' : 'Players') + " don't lose unspent " + (r.color ? { W: 'white ', U: 'blue ', B: 'black ', R: 'red ', G: 'green ' }[r.color] : '') + 'mana as steps and phases end';
     case 'lifeCantChange':
       if (r.who !== 'you') return "Players' life totals can't change";
       return r.exceptCombatDamage ? "Your life total can't be reduced by sources other than combat damage" : "Your life total can't change";

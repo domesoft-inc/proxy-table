@@ -201,9 +201,12 @@ export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 
   return false;
 }
 
+/** Whether mana the seat would lose becomes colorless instead (CR 614.1a, 106.4). */
+export const manaTurnsColorless = (force: InForce[], seat: Seat): boolean => force.some((f) => f.rule.k === 'keepsMana' && f.rule.colorless === true && names(f, f.rule.who, seat));
+
 /** Whether mana of this type stays in the seat's pool as a step or phase ends (CR 500.5, 106.4). */
 export function keepsMana(force: InForce[], seat: Seat, type: string): boolean {
-  return force.some((f) => f.rule.k === 'keepsMana' && names(f, f.rule.who, seat) && (f.rule.color === undefined || f.rule.color === type));
+  return force.some((f) => f.rule.k === 'keepsMana' && !f.rule.colorless && names(f, f.rule.who, seat) && (f.rule.color === undefined || f.rule.color === type));
 }
 
 /** Whether damage to the seat is dealt as though its source had infect (CR 702.90b). */

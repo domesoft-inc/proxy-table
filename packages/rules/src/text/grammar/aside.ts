@@ -67,6 +67,24 @@ const spellKind: P<ObjectFilter> = map(filterPhrase, (f) => {
 /** "You may cast an instant or sorcery spell with mana value X or less from among them without paying its mana cost", after cards were milled (CR 608.2g; thisWay.ts keeps it to such an ability). */
 export const castMilled: P<Steps> = map(seq(lit('you may cast'), word('a', 'an'), spellKind, alt(lit('from among them'), lit('from among the milled cards'), lit('from among the cards milled this way')), free), ([, , only]) =>
   [{ op: 'castNow', what: { t: 'result', of: 'milled' }, free: true, optional: true, ...(Object.keys(only).length > 0 ? { only } : {}) }]);
+/**
+ * "Target opponent [whose turn it is] may cast a spell from their hand without paying its mana cost" (CR 608.2g),
+ * with what you do when they did and when they did not.
+ */
+export const castTheirs: P<Steps> = map(
+  seq(lit('target opponent'), opt(lit('whose turn it is')), lit('may cast'), word('a', 'an'), spellKind, lit('from their hand'), free,
+    opt(map(seq(punct('.'), lit('if they do'), punct(','), lit('you copy that spell'), opt(seq(punct('.'), lit('you may choose new targets for the copy')))), ([, , , , fresh]) => fresh !== undefined)),
+    opt(map(seq(punct('.'), lit("if they don't"), punct(','), lit('you draw a card')), () => true))),
+  ([, turn, , , only, , , copied, drawn]) => {
+    const IT_IS = { t: 'it' as const };
+    const yes: Steps = copied === undefined ? [] : [{ op: 'copySpell', what: IT_IS, ...(copied ? { newTargets: true as const } : {}) }];
+    const no: Steps = drawn === undefined ? [] : [{ op: 'draw', who: 'you', n: 1 }];
+    return [
+      { op: 'castNow', what: { t: 'each', filter: { controller: 'you', zone: 'hand' } }, by: 'targetOpponent', optional: true, free: true, ...(Object.keys(only).length > 0 ? { only } : {}),
+        byRef: { t: 'target', i: 0, req: { what: 'player', players: 'opponent', ...(turn !== undefined ? { onTurn: true as const } : {}), min: 1, max: 1, text: 'target opponent' + (turn !== undefined ? ' whose turn it is' : '') } } },
+      ...(yes.length + no.length === 0 ? [] : [{ op: 'if' as const, cond: { c: 'result' as const, of: 'cast' as const }, then: { steps: yes }, ...(no.length > 0 ? { otherwise: { steps: no } } : {}) }]),
+    ];
+  });
 /** "if that spell's mana value is 8 or less", "... is less than or equal to its power". */
 const ifCheap: P<{ cmp: '<='; n: Quantity }> = map(seq(lit("if that spell's mana value is"), alt(
   map(seq(number, lit('or less')), ([n]): Quantity => n),

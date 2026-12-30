@@ -28,7 +28,7 @@ import type { CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task, ZoneName } from './state.js';
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
-import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, rulesInForce } from './playerRules.js';
+import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, manaTurnsColorless, rulesInForce } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
 import { activationLimitProblem } from './restrictions.js';
 import { assignUnits, requirementsOf } from './payment.js';
@@ -738,6 +738,6 @@ export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]
 /** Mana empties as a step or phase ends (CR 500.5); all: also what an effect lets a player keep until the turn ends. lib: with it, the rules that keep mana are asked. */
 export function emptyPools(state: GameState, all = true, lib: CardLibrary | null = null): void {
   const force = lib !== null && state.players.some((p) => p.pool.length > 0) ? rulesInForce(state, lib) : [];
-  for (const p of state.players) p.pool = p.pool.filter((u) => (!all && u.keep === true) || keepsMana(force, p.seat, u.type));
+  for (const p of state.players) p.pool = p.pool.flatMap((u) => ((!all && u.keep === true) || keepsMana(force, p.seat, u.type) ? [u] : manaTurnsColorless(force, p.seat) ? [{ ...u, type: 'C' as const }] : []));
 }
 

@@ -471,7 +471,9 @@ export type StepIR =
       /** "An instant or sorcery spell from among them": asked of the part that would be cast, too (CR 709.3, 715.3). */
       only?: ObjectFilter;
       /** "They may cast that card": another player decides, casts it and controls the spell (CR 601.2, 112.2). */
-      by?: PlayerRef }
+      by?: PlayerRef;
+      /** With by: the player as a target (CR 115.1), as whoRef is elsewhere. */
+      byRef?: Ref }
   /**
    * "Put the rest on the bottom of your library in a random order", "if you don't, put that card into
    * your hand" (hits: only the cards that were looked for): the cards the instructions before set
@@ -1712,7 +1714,9 @@ export type RuleModIR =
    * exceptCombatDamage: combat damage still takes life ("can't be reduced by sources other than combat damage").
    */
   /** "You don't lose unspent red mana as steps and phases end" (CR 106.4, 500.5): mana of this color, or all of it. */
-  | { k: 'keepsMana'; who: PlayerRef; color?: Color }
+  | { k: 'keepsMana'; who: PlayerRef; color?: Color;
+      /** "If you would lose unspent mana, that mana becomes colorless instead": it stays, but as colorless mana. */
+      colorless?: true }
   | { k: 'lifeCantChange'; who: PlayerRef; only?: 'gain' | 'lose'; exceptCombatDamage?: true }
   | { k: 'maxHandSize'; who: PlayerRef; n: number | null }                              // CR 402.2; null is no maximum
   /** "Skip your draw step", "players skip their untap steps" (CR 500.11, 614.10): each such step or phase of those players does not happen. */
@@ -1969,6 +1973,8 @@ export interface TargetReq {
   /** "target spell or creature": what fits this filter will do as well, in the zone this one names (CR 115.1a, 115.2). */
   or?: ObjectFilter;
   players?: 'any' | 'opponent' | 'you';
+  /** "Target opponent whose turn it is": only the active player (CR 102.1). */
+  onTurn?: true;
   min: number;
   max: number;
   /** "Up to X target creatures": the most is this amount as the targets are chosen (CR 601.2c, 603.3d; division.ts announcedReqs), and max only bounds it. */
