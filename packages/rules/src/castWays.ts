@@ -250,17 +250,20 @@ function carry(way: CastWay, p: Permission): void {
 }
 const andPay = (p: Permission): string => (p.extra ? ' and ' + costText({ parts: p.extra }).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '') + (p.as === undefined ? '' : ' (as your ' + p.as + ' spell of this turn)');
 
+/** The cost of a way as it stands in a sentence: mana alone as it is, anything else in brackets ("(exile a red card in your hand)"). */
+const inSentence = (cost: CostIR): string => (cost.parts.length === 0 ? costText(cost) : '(' + costText(cost).replace(/^[A-Z](?=[a-z])/, (ch) => ch.toLowerCase()) + ')');
+
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   // ("If you control a commander, you may cast this spell without paying its mana cost": nothing is paid in its place.)
   const free = cost.mana === undefined && cost.parts.length === 0;
-  const way: CastWay = { cost: 'alt', alt: clone(cost), tag, label: free ? 'without paying its mana cost' : 'for its ' + (WORDS[tag] ?? tag) + ' cost, ' + costText(cost) + ', rather than its mana cost' };
+  const way: CastWay = { cost: 'alt', alt: clone(cost), tag, label: free ? 'without paying its mana cost' : 'for its ' + (WORDS[tag] ?? tag) + ' cost' + (cost.parts.length === 0 ? ', ' + costText(cost) + ', ' : ' ' + inSentence(cost) + ' ') + 'rather than its mana cost' };
   if (p.via !== undefined) way.via = p.via;
   if (p.less) way.less = clone(p.less);
   if (p.anyMana) way.anyMana = true;
   if (p.once) way.once = true;
   if (p.once && p.key !== undefined) way.perm = p.key;
   carry(way, p);
-  return { way, text: (free ? 'Cast it without paying its mana cost' : 'Pay its ' + (WORDS[tag] ?? tag) + ' cost ' + costText(cost) + ' rather than its mana cost') + andPay(p) };
+  return { way, text: (free ? 'Cast it without paying its mana cost' : 'Pay its ' + (WORDS[tag] ?? tag) + ' cost ' + inSentence(cost) + ' rather than its mana cost') + andPay(p) };
 }
 
 /**

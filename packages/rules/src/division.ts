@@ -80,7 +80,9 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
     const n = totalOf(state, lib, obj, st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
     const { upTo: _u, exactly, ...rest } = req;
     const max = Math.min(req.max, n === null ? req.max : Math.max(0, Math.floor(n)));
-    return { ...rest, max, ...(exactly && n !== null ? { min: max } : {}) };
+    // The number is said with the words, which speak of an X nobody was told (CR 107.3).
+    const text = n === null ? req.text : req.text.replace(/\bup to x\b/i, () => 'up to X (' + max + ')');
+    return { ...rest, text, max, ...(exactly && n !== null ? { min: max } : {}) };
   };
   return slots.map((s) => ({ ...s, req: upTo(s.req) })).map((slot) => (d && total !== null && slot.i === d.i ? { ...slot.req, min: Math.min(slot.req.min, total), max: Math.min(slot.req.max, total) } : slot.req));
 }

@@ -484,6 +484,17 @@ describe('the question panel', () => {
   });
 });
 
+describe('a player in the words of a question', () => {
+  it('is known to the engine only as "Seat 2": the panel says the name, in a question, a mode and an effect\'s words', () => {
+    const asked = (body: Prompt['body'], dflt: Answer): string => panel(prompt(body, dflt)).root.textContent;
+    const yes = asked({ k: 'yesNo', text: 'Does Seat 2 get one more of each kind of counter they have?' }, { k: 'yesNo', yes: false });
+    expect(yes).toContain('Does Bob get one more of each kind of counter they have?');
+    expect(asked({ k: 'modes', min: 1, max: 1, texts: ['Seat 1 (you)', 'Seat 2'] }, { k: 'modes', modes: [0] })).toMatch(/Ann \(you\).*Bob/);
+    // A seat nobody sits in stays as it is.
+    expect(asked({ k: 'yesNo', text: 'Attack Seat 3?' }, { k: 'yesNo', yes: false })).toContain('Attack Seat 3?');
+  });
+});
+
 describe('costs and requirements of combat in the prompts (CR 508.1g, 509.1c-d)', () => {
   const two = { mana: [{ kind: 'generic', n: 2 }] as never, parts: [] };
 

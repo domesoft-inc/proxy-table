@@ -59,6 +59,16 @@ export function seatName(names: Names, seat: number): string {
   return names.players[seat] ?? 'Seat ' + (seat + 1);
 }
 
+/**
+ * What the engine says in a question, with the players by name: it knows a player only as "Seat 2", as in the notes of
+ * the log (packages/rules log.ts). Ids and everything else in it are as they were.
+ */
+export function withNames<T>(names: Names, said: T): T {
+  if (typeof said === 'string') return said.replace(/\bSeat (\d+)\b/g, (_seat, n: string) => seatName(names, Number(n) - 1)) as T;
+  if (Array.isArray(said)) return said.map((x: unknown) => withNames(names, x)) as T;
+  return typeof said === 'object' && said !== null ? Object.fromEntries(Object.entries(said).map(([k, v]) => [k, withNames(names, v)])) as T : said;
+}
+
 /** An object's name as the viewer may know it. */
 export function objName(names: Names, id: string | null | undefined): string {
   if (id === null || id === undefined) return 'nothing';

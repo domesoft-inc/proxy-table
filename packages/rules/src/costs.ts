@@ -877,6 +877,12 @@ const SAY: Record<ObjectPart['k'], string> = {
   sacrifice: 'Choose what to sacrifice', discard: 'Choose what to discard', exile: 'Choose what to exile',
   returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard', counterOn: 'Choose what to put the counters on',
 };
+/** What is being paid for, by name: a spell, or the source of an ability. */
+function payingFor(state: GameState, lib: CardLibrary, ctx: PayContext): string {
+  const id = findObject(state, ctx.obj)?.stack?.kind === 'spell' ? ctx.obj : ctx.source;
+  const o = id === null ? undefined : findObject(state, id);
+  return o && !o.status.faceDown ? ' to pay for ' + chars(state, lib, o.id).name : '';
+}
 /** Prompt titles: what the player is doing, as the table reads it after their name (prompts.ts). */
 const DOING: Record<ObjectPart['k'], string> = {
   sacrifice: 'choosing what to sacrifice', discard: 'choosing what to discard', exile: 'choosing what to exile',
@@ -887,14 +893,14 @@ const DOING: Record<ObjectPart['k'], string> = {
 export const fromHand = (state: GameState, from: readonly ObjId[]): boolean => from.some((id) => findObject(state, id)?.zone === 'hand');
 
 /**
- * What a part takes when there is no choice: nothing (X = 0), or, of cards to exile or to discard, exactly as many as it
- * takes. Of a hand only when that is the whole hand: else going on without a question would tell the others how many
+ * What a part takes when there is no choice: nothing (X = 0), or exactly as many cards or permanents as there are for it.
+ * Of a hand only when that is the whole hand: else going on without a question would tell the others how many
  * cards in it fit (CR 400.2). null: the payer is asked.
  */
 function onlyChoice(state: GameState, seat: Seat, part: ObjectPart, from: readonly ObjId[], n: number): ObjId[] | null {
   if (part.k === 'tapOther' && part.totalPower !== undefined) return null;
   if (n === 0) return [];
-  if ((part.k !== 'exile' && part.k !== 'discard') || from.length !== n) return null;
+  if (from.length !== n) return null;
   return !fromHand(state, from) || zoneList(state, 'hand', seat).length === n ? [...from] : null;
 }
 
@@ -960,13 +966,19 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       // take what the other needs, so those are both asked.)
       const settled = { i: [] as number[], objs: [] as string[][] };
       const settle = (i: number, objs: string[] | null): boolean => { if (objs) { settled.i.push(i); settled.objs.push(objs); } return objs !== null; };
-      const openChoose = choose.filter((c) => !settle(c.i, onlyChoice(state, ctx.seat, c.part, candidatesFor(state, lib, ctx.seat, c.part, ctx.source), c.n)));
+      // One permanent never pays for two parts, so what is settled for one leaves less for the next: until nothing more is.
+      const left = (part: ObjectPart): ObjId[] => candidatesFor(state, lib, ctx.seat, part, ctx.source).filter((id) => !settled.objs.some((o) => o.includes(id)));
+      let openChoose = choose;
+      for (let was = -1; was !== openChoose.length;) {
+        was = openChoose.length;
+        openChoose = openChoose.filter((c) => !settle(c.i, onlyChoice(state, ctx.seat, c.part, left(c.part), c.n)));
+      }
       const openSpread = spread.filter((c) => !(spread.length === 1 && settle(c.i, onlySpread(counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n))));
       if (openChoose.length + openSpread.length === 0) memo = { choose: settled.i, chosen: settled.objs };
       else {
         const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
         const prompts: Prompt[] = openChoose.map((c) => {
-          const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source).filter((id) => !settled.objs.some((o) => o.includes(id)));
+          const from = left(c.part);
           const need = crewOf(c);
           // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
           if (need !== undefined) {
@@ -978,7 +990,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
           }
           return makePrompt(state, {
             seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard' || fromHand(state, from),
-            body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] },
+            body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
             default: { k: 'chooseObjects', objs: each?.[choose.indexOf(c)] ?? from.slice(0, c.n) },
           });
         });

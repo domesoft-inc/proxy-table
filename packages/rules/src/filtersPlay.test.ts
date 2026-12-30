@@ -80,11 +80,11 @@ describe('counters on it (CR 122.1)', () => {
 
   it('a cost: "sacrifice a creature with a +1/+1 counter on it" takes only such a creature', () => {
     const altar = readCard('Test Altar', 'Artifact', '{2}', 'Sacrifice a creature with a +1/+1 counter on it: You gain 3 life.');
-    const t = playTable({ battlefield: [[altar, bear, placed(cub, { counters: { '+1/+1': 1 } })], []] });
+    const t = playTable({ battlefield: [[altar, bear, placed(cub, { counters: { '+1/+1': 1 } }), placed(again(cub, 'Test Pup'), { counters: { '+1/+1': 1 } })], []] });
     // The other creature has no counter: it is never offered.
     const offered: string[][] = [];
     t.activate(0, 'Test Altar', 0, (p, table) => { if (p.body.k === 'chooseObjects') offered.push(table.names(p.body.from)); return undefined; });
-    expect(offered).toStrictEqual([['Test Cub']]);
+    expect(offered).toStrictEqual([['Test Cub', 'Test Pup']]);
     expect([zone(t, 'Test Bear'), zone(t, 'Test Cub'), t.life(0)]).toStrictEqual(['battlefield', 'graveyard', 43]);
   });
 

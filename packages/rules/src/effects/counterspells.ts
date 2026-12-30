@@ -14,7 +14,7 @@ import { removeFromStack } from '../stack.js';
 import { costText as wholeCost, payQuestion, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying, readTurnLog, turnLog } from '../state.js';
-import { inWords } from './choices.js';
+import { comesOfIt } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
 import { MANUAL, askFor, describe, objectsOf, players, quantity, whole } from './context.js';
 import { began, noteCountered } from './results.js';
@@ -142,7 +142,7 @@ function orElse(run: Run, step: Extract<StepIR, { op: 'pay' }>, seat: Seat): str
     const id = JSON.stringify(e).includes('"t":"it"') ? objectsOf(run, { t: 'it' })[0] : undefined;
     const o = id === undefined ? undefined : findObject(run.state, id);
     const name = o && o.zone === 'battlefield' && !o.status.faceDown ? chars(run.state, run.lib, o.id).name : '';
-    return ' ' + when + ': ' + (seat === run.you ? inWords(run, e) : describe(e)) + (name === '' ? '' : ' (' + name + ')') + '.';
+    return ' ' + when + ': ' + comesOfIt(run, e, seat, step.who) + (name === '' ? '' : ' (' + name + ')') + '.';
   };
   return said(step.then, 'If you do') + said(step.otherwise, 'If you do not');
 }
@@ -269,8 +269,8 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
     if (seat === undefined) break;
     if (!free && !canPayNow(run, seat, cost, run.self)) { said.push(false); continue; }
     memo.scr = said;
-    const yes = step.then ? describe(step.then) : 'nothing more';
-    const no = step.otherwise ? ' If you do not: ' + describe(step.otherwise) + '.' : '';
+    const yes = step.then ? comesOfIt(run, step.then, seat, 'thatPlayer') : 'nothing more';
+    const no = step.otherwise ? ' If you do not: ' + comesOfIt(run, step.otherwise, seat, 'thatPlayer') + '.' : '';
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: free ? 'deciding whether to allow something' : 'deciding whether to pay',
       body: { k: 'yesNo', text: (free ? 'Have this happen: ' + yes + '?' : payQuestion(costText(cost)) + (step.then ? ' If you do: ' + yes + '.' : '')) + no }, default: { k: 'yesNo', yes: false },

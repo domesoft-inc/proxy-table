@@ -15,12 +15,22 @@ import * as zones from '../zones.js';
 import { inWords, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
+import type { GameState, ObjId, Target } from '../state.js';
 import { findObject, isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
 import { damagedObjects, mostDealtTo, resultItems, resultObjects } from './results.js';
 import { resolvedTimes, turnFact } from '../turnFacts.js';
+
+/** What a spell that is on the stack no more targeted, from the last event that announced it; nothing when it had no target. */
+function lastTargets(state: GameState, id: ObjId): Target[] {
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const b = state.events[i]?.e;
+    if (b?.k === 'target' && b.obj === id) return b.targets;
+  }
+  return [];
+}
 
 export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): Out {
   const { state } = run;
@@ -183,7 +193,10 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       return spell !== undefined && (!cond.filter || matchBody(run.state, { ...cond.filter, controller: 'any' }, chars(run.state, run.lib, spell.id), run.you, run.self, filterEnv(run)));
     }
     case 'spellTargets': {
-      const list = objectsOf(run, cond.what).flatMap((id) => findObject(run.state, id)?.stack?.targets ?? []).flat();
+      // A spell that has left the stack since targeted what it last did there (CR 608.2h): its targets were announced.
+      const there = objectsOf(run, cond.what).filter((id) => findObject(run.state, id)?.stack);
+      const about = cond.what.t === 'it' ? run.st.bindings.it : cond.what.t === 'bound' ? run.st.bindings[cond.what.name] : undefined;
+      const list = there.length === 0 && about && 'obj' in about ? lastTargets(run.state, about.obj) : there.flatMap((id) => findObject(run.state, id)?.stack?.targets ?? []).flat();
       return list.some((t) => ('player' in t ? cond.player === true : findObject(run.state, t.obj)?.zone === 'battlefield' && matchBody(run.state, cond.filter, chars(run.state, run.lib, t.obj), run.you, run.self, filterEnv(run))));
     }
     case 'playerChosen': return run.st.bindings.player !== undefined;

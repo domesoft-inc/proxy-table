@@ -248,6 +248,18 @@ describe('what a cost takes is asked only when there is a choice (CR 118.3, 601.
     const more = paid('exile two cards from your graveyard', { graveyards: [ox('Test Elk'), ox('Test Ram'), ox('Test Cow')] }, pick('Test Cow', 'Test Elk'));
     expect([choices(more).length, yard(more)]).toStrictEqual([1, ['Test Ram', 'Test Rite']]);
   });
+  it('what one part takes leaves less for the next, down to no choice', () => {
+    const altar = thing('Test Altar', 'Enchantment', 'Sacrifice an artifact, Sacrifice a creature: You gain 1 life.');
+    const use = (...own: CardSpec[]): [number, string[]] => {
+      const t = playTable({ libraries: lands(2), battlefield: [[altar, ...own], []] });
+      t.activate(0, 'Test Altar', 0);
+      expect(lives(t)).toStrictEqual([41, 40]);
+      return [choices(t).length, yard(t)];
+    };
+    const golem = readCard('Test Golem', 'Artifact Creature — Golem', '{1}', '', '1/1');
+    expect(use(golem, ox('Test Elk'))).toStrictEqual([0, ['Test Golem', 'Test Elk']]);
+    expect(use(golem, ox('Test Elk'), ox('Test Ram'))[0]).toBe(1);
+  });
   it('the only card in hand', () => {
     const t = paid('discard a card', { hands: [ox('Test Elk')] });
     expect([choices(t), yard(t)]).toStrictEqual([[], ['Test Elk', 'Test Rite']]);

@@ -189,7 +189,7 @@ export function cascade(run: Run, step: StepOf<'cascade'> | StepOf<'discover'>, 
   };
   const question = (hit: ObjId): Out => askFor(run, makePrompt(state, {
     seat: you, for: run.obj.id, title: 'deciding whether to cast the card ' + finds + ' found',
-    body: { k: 'yesNo', text: Finds + ': cast ' + chars(state, lib, hit).name + ' without paying its mana cost?', pick: true }, default: { k: 'yesNo', yes: false },
+    body: { k: 'yesNo', text: Finds + ': cast ' + chars(state, lib, hit).name + ' without paying its mana cost?' + (step.op === 'discover' ? ' If you do not, it is put into your hand.' : ''), pick: true }, default: { k: 'yesNo', yes: false },
   }));
   if (scr === null) {
     const most = step.op === 'discover' ? quantity(run, step.n) : null;

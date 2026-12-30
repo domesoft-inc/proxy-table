@@ -460,11 +460,12 @@ describe('the pay task', () => {
       kind: 'activated', conf: 'understood', span: dataSpan('x'), mana: false, timing: 'instant',
       cost: { mana: costOf('{1}').mana as never, parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { types: ['creature'], other: true } }, n: 1 }] }, effect: { steps: [] },
     };
-    const sc = table([forest(1), creature('Goat', '{G}', 1, 1), creature('Engine', '{2}', 1, 1, { abilities: [ability] })]);
+    // Two to choose from: a cost only one creature can pay is no question (CR 118.3).
+    const sc = table([forest(1), creature('Goat', '{G}', 1, 1), creature('Lamb', '{G}', 1, 1), creature('Engine', '{2}', 1, 1, { abilities: [ability] })]);
     const id = putAbilityOnStack(sc.state, sc.lib, sc.id('Engine'), ability);
     startPay(sc, id);
     const ask1 = prompt(sc);
-    expect(ask1.body).toMatchObject({ k: 'chooseObjects', min: 1, max: 1, from: [sc.id('Goat')] });
+    expect(ask1.body).toMatchObject({ k: 'chooseObjects', min: 1, max: 1, from: [sc.id('Goat'), sc.id('Lamb')] });
     expect(recordAnswer(sc.state, 0, ask1.id, ask1.default)).toBeNull();
     step(sc);
     const ask2 = prompt(sc);
