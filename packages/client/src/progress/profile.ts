@@ -277,6 +277,8 @@ function pay(result: GameResultMsg): (p: Profile) => Receipt | null {
     const old = earlier.reverse().find((id) => p.paidGames.includes(id));
     if (old !== undefined) {
       if (lastPaid?.gameId === old && JSON.stringify(p) === lastPaid.after) {
+        // What the old payment added is not there to be written over: it goes first.
+        for (const key of Object.keys(p) as (keyof Profile)[]) if (!(key in lastPaid.before)) delete p[key];
         Object.assign(p, structuredClone(lastPaid.before));
         // Absent from a profile with no draft waiting, so not put back by the line above.
         nameDrafts(p);
