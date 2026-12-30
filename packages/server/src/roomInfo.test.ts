@@ -101,6 +101,18 @@ describe("a computer player's deck", () => {
     expect(worn(ann, start)).toBeGreaterThan(0);
   });
 
+  it('stays gone once new card data has cleared it, whatever becomes of the cosmetics', () => {
+    const { room, ann } = table();
+    deal(ann);
+    const has = (): boolean => room.game.viewFor(0).players[1]!.hasDeck;
+    expect(has()).toBe(true);
+    expect(ann.bot({ op: 'give', seat: 1, msg: { t: 'rulesCards', cards: rulesCards('S1'), reset: true } })).toBeNull();
+    expect(has()).toBe(false);
+    expect(ann.bot({ op: 'options', cosmetics: false })).toBeNull();
+    expect(ann.bot({ op: 'options', cosmetics: true })).toBeNull();
+    expect(has()).toBe(false);
+  });
+
   it('wears nothing with cosmetics off, also when they are turned off after it was given', () => {
     const { ann } = table();
     deal(ann);

@@ -116,7 +116,7 @@ export class Room {
   private extraLines: ExtraLines = {};
   /** The finished game's end-of-match lines, for everyone's screen. */
   private table: { gameId: string; rows: ReceiptRow[] } | null = null;
-  /** The ending those rows are about. */
+  /** The ending those rows are about, or were before it was taken back; null: there has been none. */
   private tableVerdict: string | null = null;
   /** The last verdict of a game with a computer player that was told, and the id it was told under. */
   /** verdict: null once taken back. */
@@ -232,8 +232,14 @@ export class Room {
         const kept = this.game.takeAllMessages(seat);
         const error = kept.find((x) => x.t === 'error');
         if (error?.t === 'error') return error.text;
-        if (give.t === 'rulesCards') bot.learn((give as Extract<AnyClientMsg, { t: 'rulesCards' }>).cards, give.reset === true);
-        else {
+        if (give.t === 'rulesCards') {
+          bot.learn((give as Extract<AnyClientMsg, { t: 'rulesCards' }>).cards, give.reset === true);
+          // New card data cleared its deck in the game: there is none to dress again.
+          if (give.reset === true) {
+            bot.given = null;
+            bot.wears = false;
+          }
+        } else {
           bot.given = give;
           bot.wears = wears;
           this.startIfAllReady(null);
@@ -661,8 +667,12 @@ export class Room {
     this.tellTable();
   }
 
+  /** peer: only them, who has just come (back). One who was away when the ending was taken back may still show its rows. */
   tellTable(peer?: Peer): void {
-    if (!this.table) return;
+    if (!this.table) {
+      if (peer && this.tableVerdict !== null) peer.send({ t: 'tableReceipts', gameId: '', rows: [] });
+      return;
+    }
     for (const to of peer ? [peer] : [...this.peers.values(), ...this.spectators]) to.send({ t: 'tableReceipts', ...this.table });
   }
 
