@@ -102,3 +102,26 @@ describe('discarding a card of a kind: whoever holds other cards is asked, whate
     expect(quiet([dud(1)], 'Discard a card.')).toStrictEqual([]);
   });
 });
+
+describe('choosing a card of a kind from a hand: asked whatever fits (CR 400.2, 608.2d)', () => {
+  const title = 'choosing for an effect';
+  const ask = (text: string, k: number, choose?: Chooser) => told(inHand(order(text, '{X}'), land, k), (t) => { t.put(0, 'Test Order', (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined)); untilAsked(t, 0, title, choose); });
+  it('"put up to X land cards from your hand": none put looks the same for none, one and two', () => {
+    for (const text of ['Put up to two land cards from your hand onto the battlefield tapped.', 'Put up to X land cards from your hand and/or graveyard onto the battlefield tapped.']) {
+      const [none] = sameFor([0, 1, 2], (k) => told(inHand(order(text, '{X}'), land, k), (t) => { t.cast(0, 'Test Order', both((p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined), decline)); }));
+      expect(none?.asked.at(-1)?.body, text).toMatchObject({ k: 'chooseObjects', from: [], max: 0, text: 'No card in your hand can be chosen to put onto the battlefield.' });
+    }
+  });
+  it('told to, or having said yes: asked for none and one as for two', () => {
+    sameFor([0, 1, 2], (k) => ask('Put a land card from your hand onto the battlefield.', k));
+    sameFor([0, 1, 2], (k) => ask('Put a land card from your hand or graveyard onto the battlefield.', k));
+    sameFor([0, 1, 2], (k) => ask('You may put a land card from your hand onto the battlefield.', k, agree));
+  });
+  it('and the one that fits is put there', () => {
+    const run = (k: number) => told(inHand(order('Put a land card from your hand onto the battlefield.'), land, k), (t) => { t.cast(0, 'Test Order'); }).t;
+    expect([run(1).sc.find('Hid Land0').zone, run(0).hand(0).length, run(1).hand(0).length]).toStrictEqual(['battlefield', 3, 2]);
+  });
+  it('a hand without a card hides nothing', () => {
+    expect(told({ hands: [[order('Put a land card from your hand onto the battlefield.')], [], []] }, (t) => { t.cast(0, 'Test Order'); }).t.asked).toStrictEqual([]);
+  });
+});

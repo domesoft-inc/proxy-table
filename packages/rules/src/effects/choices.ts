@@ -24,6 +24,7 @@ import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole } from './context.js';
 import { chainText } from '../text/explain.js';
 import { bareVerb } from '../text/explainBecome.js';
+import { holdsSecret } from '../hidden.js';
 
 /**
  * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
@@ -538,7 +539,10 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   // "... then sacrifices the rest": the question says that it is about what stays, and whoever does not answer keeps all they may.
   const keeps = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true);
   const unseen = step.aside === true && from.some((id) => { const o = getObject(state, id); return o.zone !== 'exile' && o.zone !== 'graveyard' && o.revealedTo !== 'all'; });
-  if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || inOrder(run, max) !== '')) {
+  // Of a hand, or of cards the player looks at, how many fit is theirs to know (CR 400.2, hidden.ts): asked also when there is one way only.
+  const ofKind = Object.keys(step.filter).some((k) => k !== 'zone' && k !== 'controller');
+  const secret = (hand && ofKind && holdsSecret(state, seat)) || (unseen && lookingAt(run, seat));
+  if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || secret || inOrder(run, max) !== '')) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
       body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
@@ -546,10 +550,10 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     }));
   }
   // Asked also when none of them fits: the player is looking at the cards (CR 701.20e), and the others are not told that none did (CR 400.2).
-  if (!answers && n > 0 && from.length === 0 && step.aside && lookingAt(run, seat)) {
+  if (!answers && n > 0 && from.length === 0 && (secret || (step.aside && lookingAt(run, seat)))) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'choosing for an effect', private: true,
-      body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: 'You are looking at these cards. None of them can be chosen' + purpose(run, true) + '.' },
+      body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: (secret ? 'No card in your hand can be chosen' + purpose(run, false) : 'You are looking at these cards. None of them can be chosen' + purpose(run, true)) + '.' },
       default: { k: 'chooseObjects', objs: [] },
     }));
   }
