@@ -35,6 +35,11 @@ describe('blackjack with friends', () => {
     table(2, 'betting', 0);
     await settle();
     expect(held.profile.rolls).toBe(100);
+    table(3, 'playing', 10);
+    await settle();
+    socket.onmessage({ data: JSON.stringify({ t: 'blackjackError', text: 'That table is gone.' }) });
+    await settle();
+    expect(held.profile.rolls).toBe(100);
     friends.leave();
     vi.unstubAllGlobals();
   });

@@ -139,19 +139,24 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
 
   /** The hand this visit has a stake on; leaving the table forgets it, and the stake with it. */
   let held: string | null = null;
+  /** Gives back a stake on a hand whose end this player cannot learn; nothing when it was paid. */
+  function refund(round: string | null): void {
+    if (round === null) return;
+    paying = paying.then(async () => {
+      const down = profile().tableStake;
+      if (down?.round === round && !down.over) await act({ k: 'bjTableEnd', round, outcome: 'push' });
+    });
+  }
+
   /** The profile keeps up with the table: stakes what is down, and takes what it paid. */
   function settle(t: Table): void {
     const me = t.players[t.seat];
     const round = `${t.id}:${t.round}`;
     // A hand staked in this visit that the table has moved past: the connection was down when it
     // ended, and nobody can say how it went, so the stake comes back.
-    const missed = held !== null && held !== round ? held : null;
-    if (missed) {
+    if (held !== null && held !== round) {
+      refund(held);
       held = null;
-      paying = paying.then(async () => {
-        const down = profile().tableStake;
-        if (down?.round === missed && !down.over) await act({ k: 'bjTableEnd', round: missed, outcome: 'push' });
-      });
     }
     if (!me?.bet || t.phase === 'betting') return;
     held = round;
@@ -211,6 +216,9 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
       else if (msg.t === 'blackjackError' || msg.t === 'error') {
         tell(msg.text);
         if (msg.text === 'That table is gone.' && sitting) {
+          // The server forgot the hand: a stake on it comes back.
+          refund(held);
+          held = null;
           sitting = null;
           table = null;
           element.replaceChildren(status, nameBox, open, list);
