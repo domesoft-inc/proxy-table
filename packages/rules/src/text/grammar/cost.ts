@@ -61,6 +61,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('remove'), count, opt(counterKind), word('counter', 'counters'), word('from'), alt(map(word('a', 'an'), () => false), map(word('another'), () => true)), filterPhrase), ([, n, kind, , , another, f]) =>
     (!f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { part: { k: 'removeCounters' as const, kind: kind ?? '*', n, among: another ? sortFilter({ ...f.f, other: true }) : f.f, one: true as const } } : null)),
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), alt(lit('~'), word('it'))), ([, n, kind]) => ({ part: { k: 'putCounters' as const, kind, n } })),
+  // "Blight 1" (CR 701.68a).
+  map(seq(word('blight'), count), ([, n]) => (typeof n !== 'number' || n < 1 ? null : { part: { k: 'counterOn' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const], controller: 'you' as const } }, n: 1, counter: { kind: '-1/-1', n } } })),
   map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),
   map(seq(lit('exile ~ from your'), word('graveyard', 'hand')), ([, z]) => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1, from: z as 'graveyard' | 'hand' } })),
   map(lit('exile ~'), () => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1 } })),

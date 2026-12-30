@@ -240,7 +240,9 @@ export type AbilityOf<K extends AbilityKind> = Extract<AbilityIR, { kind: K }>;
 export interface CostIR { mana?: CostSymbol[]; tap?: true; untap?: true; parts: CostPart[] }
 export type CostPart =
   /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */
-  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard'; what: Selection; n: Quantity;
+  /** counterOn: "Blight 1" (CR 701.68a), counters put on n creatures the payer controls; counter says which and how many on each. */
+  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn'; what: Selection; n: Quantity;
+      counter?: { kind: string; n: number };
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
       /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
@@ -950,6 +952,8 @@ export type Ref =
   | { t: 'voted' }
   /** "Each creature that convoked this spell": those still there (CR 702.51c). */
   | { t: 'convoked' }
+  /** "An Equipment that was attached to ~", after ~ left the battlefield: what was attached to the source as it left and is still there (CR 603.10a, 608.2h). */
+  | { t: 'wasAttached'; filter: ObjectFilter }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
   | { t: 'oneOf'; of: Ref }
   /** "target artifact and target enchantment": each its own target (CR 115.1), all acted on at once (CR 608.2c). One object may be both (CR 115.3). */
@@ -1732,6 +1736,8 @@ export type RuleModIR =
   /** "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a, 611.3a): castWays.ts offers the cost, stack.ts gives the permanent the keyword. */
   | { k: 'spellsEvoke'; spells: ObjectFilter; cost: CostIR }
   /** "Artifact spells you cast have replicate {2}{U}" (CR 702.56a): a keyword such spells have on the stack (spellKeywords.ts). */
+  /** "Equip abilities you activate that target ~ cost {2} less to activate" (CR 601.2f, 602.2b): n generic less; self: only when the source is the target. */
+  | { k: 'equipLess'; n: number; self?: true }
   | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
   | { k: 'lookAtTop'; who: PlayerRef }

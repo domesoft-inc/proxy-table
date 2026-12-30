@@ -25,6 +25,7 @@ import { amount, equalTo } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
+import { castMilled } from './aside.js';
 
 type Steps = StepIR[];
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn';
@@ -106,6 +107,11 @@ export const castStatics: P<StaticRead>[] = [
   // "Enchantment spells you cast have affinity for Auras" (CR 702.41a): they cost {1} less for each you control.
   map(seq(spells, lit('you cast have affinity for'), filterPhrase), ([f, , per]) => (!per.plural || (per.f.zone !== undefined && per.f.zone !== 'battlefield') || per.f.controller !== undefined ? null
     : { mods: [rule({ k: 'costChange', spells: f, who: 'you', delta: [{ kind: 'generic', n: 1 }], reduce: true, per: { count: sortFilter({ ...per.f, controller: 'you' }) } })] })),
+  // "Equip abilities you activate that target ~ cost {2} less to activate" (CR 602.2b, 601.2f).
+  map(seq(lit('equip abilities you activate'), opt(lit('that target ~')), word('cost'), lazy(() => cost), lit('less to activate')), ([, self, , c]) => {
+    const s = c.mana?.length === 1 && c.parts.length === 0 ? c.mana[0] : undefined;
+    return s?.kind === 'generic' ? { mods: [rule({ k: 'equipLess', n: s.n, ...(self !== undefined ? { self: true as const } : {}) })] } : null;
+  }),
   // "Artifact spells you cast have replicate {2}{U}" (CR 702.56a, 611.3a): said of the spell on the stack, where the cost is asked and the ability triggers (spellKeywords.ts).
   map(seq(spells, lit('you cast have replicate'), dash, cost), ([f, , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
     : { mods: [rule({ k: 'spellsHave', spells: f, ability: keywordAbility('replicate', { cost: c }) })] })),
@@ -226,6 +232,7 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   // "You may cast target Zombie creature card from your graveyard this turn" (CR 601.2a, 611.2).
   map(seq(lit('you may'), word('cast', 'play'), target, dur), ([, verb, what, d]) => (ownGraveyardCard(what) ? mayCast(what, d, { play: verb === 'play' }) : null)),
   lazy(() => castFromZone),
+  lazy(() => castMilled),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
   // "You may cast an instant or sorcery card exiled with ~, and mana of any type can be spent to cast that spell" (CR 607.2a, 608.2g, 609.4b).
   map(seq(lit('you may cast'), word('a', 'an'), filterPhrase, opt(unpaid), opt(anyMana)), ([, , f, free, any]): Steps | null => {

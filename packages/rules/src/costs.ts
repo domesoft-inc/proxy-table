@@ -19,12 +19,13 @@ import {
   activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, unitsOf,
 } from './mana.js';
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
+import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
 import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
 import { condition } from './triggers.js';
 import type { PaymentPlan, Prompt } from './prompts.js';
-import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, TaskOf, ZoneName } from './state.js';
+import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
 import { kickerNotes } from './kicker.js';
@@ -205,7 +206,7 @@ export function changedParts(state: GameState, lib: CardLibrary, seat: Seat, d: 
 
 /** An activated ability's cost with what makes it cheaper taken off (CR 602.2b, 601.2f), as the permanent stands. */
 export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, ir: AbilityOf<'activated'>): CostIR {
-  const off = ir.cost.mana ? activationLess(state, lib, seat, source, ir.less) : 0;
+  const off = ir.cost.mana ? activationLess(state, lib, seat, source, ir.less) + equipLess(state, lib, seat, ir, null) : 0;
   if (off === 0 || !ir.cost.mana) return ir.cost;
   const sum = split(ir.cost.mana, 0);
   reduceBy(sum, { kind: 'generic', n: off });
@@ -223,6 +224,24 @@ function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: 
   if (less.cond && condition(state, lib, less.cond, { controller: seat, source }) !== true) return 0;
   const times = less.per === undefined ? 1 : counted(state, lib, less.per, seat, source, 0) ?? 0;
   return less.n * Math.max(0, Math.floor(times));
+}
+
+/** Whether an activated ability is the one equip stands for (CR 702.6a; builtin.ts keywordAbilityOf). */
+const isEquip = (ir: AbilityOf<'activated'>): boolean => /^equip\b/i.test(ir.span.text) && ir.effect.steps[0]?.op === 'attach';
+
+/**
+ * What "equip abilities you activate cost {N} less to activate" takes off (CR 602.2b, 601.2f). targets null: the ability
+ * is only offered, and the creature that says it of itself may still become its target.
+ */
+function equipLess(state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf<'activated'>, targets: readonly Target[] | null): number {
+  if (!isEquip(ir)) return 0;
+  let off = 0;
+  for (const m of ruleBoard(state, lib).mods) {
+    if (m.rule.k !== 'equipLess' || m.src.controller !== seat) continue;
+    if (m.rule.self && targets !== null && !targets.some((t) => 'obj' in t && t.obj === m.src.id)) continue;
+    off += m.rule.n;
+  }
+  return off;
 }
 
 /** Builds a cost without absent-or-undefined fields: state must stay plain JSON. */
@@ -300,7 +319,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   }
   // "This ability costs {1} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f).
   const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
-  const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less);
+  const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
   if (off > 0) reduceBy(sum, { kind: 'generic', n: off });
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
   return costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
@@ -310,13 +329,13 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
 // Non-mana parts
 // ---------------------------------------------------------------------------------------------
 
-type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' }>;
+type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' }>;
 
 const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: CardLibrary; seat: Seat }): number | null =>
   typeof q === 'object' && 'commanderColors' in q ? (who ? commanderColors(who.state, who.lib, who.seat) : null) :
   typeof q === 'number' ? (Number.isInteger(q) && q >= 0 ? q : null) : typeof q === 'object' && 'x' in q ? x : null;
 
-const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', toGraveyard: 'put into its owner\'s graveyard' };
+const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', toGraveyard: 'put into its owner\'s graveyard', counterOn: 'put counters on' };
 
 /** The zone the objects of a part come from. */
 function zoneOfPart(part: ObjectPart): ZoneName {
@@ -336,6 +355,7 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   // What the source itself exiled may be anybody's card (CR 607.2a).
   if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat : obj.owner !== seat && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
   if (part.k === 'tapOther' && obj.status.tapped) return false;
+  if (part.k === 'counterOn' && !canPutOn(state, lib, id, part.counter?.kind ?? '')) return false;   // CR 701.68b
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
   if (filter === null) return true;
   return matchesFilter(filter, chars(state, lib, id), { controller: seat, source, attached: attachedIn(state, lib) });
@@ -633,6 +653,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       for (const id of objs) { getObject(state, id).status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); paid.tapped.push(id); }
       continue;
     }
+    if (part.k === 'counterOn') { for (const id of objs) if (part.counter) putCounters(state, lib, id, part.counter.kind, part.counter.n, seat); continue; }
     const to: ZoneName = part.k === 'returnToHand' ? 'hand' : part.k === 'exile' ? 'exile' : 'graveyard';
     const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? (part.cycling ? 'cycle' : 'discard') : 'cost';
     for (const id of objs) moves.push(makeMoveRequest(id, to, cause));
@@ -769,12 +790,12 @@ function planFor(state: GameState, lib: CardLibrary, ctx: PayContext): PaymentPl
 
 const SAY: Record<ObjectPart['k'], string> = {
   sacrifice: 'Choose what to sacrifice', discard: 'Choose what to discard', exile: 'Choose what to exile',
-  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard',
+  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard', counterOn: 'Choose what to put the counters on',
 };
 /** Prompt titles: what the player is doing, as the table reads it after their name (prompts.ts). */
 const DOING: Record<ObjectPart['k'], string> = {
   sacrifice: 'choosing what to sacrifice', discard: 'choosing what to discard', exile: 'choosing what to exile',
-  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with',
+  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on',
 };
 
 const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 && !cost.tap && !cost.untap && cost.parts.length === 0;

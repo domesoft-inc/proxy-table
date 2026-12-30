@@ -7,7 +7,7 @@
 import type { ConditionIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
-import { alt, ahead, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
+import { lazy, alt, ahead, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
 import { cardOnly, untilWhat } from './library.js';
 import { counterKind } from './counterWords.js';
 import { assimilated } from './keywordsMore.js';
@@ -64,6 +64,9 @@ const spellKind: P<ObjectFilter> = map(filterPhrase, (f) => {
   const { zone, ...rest } = f.f;
   return zone !== 'stack' || rest.controller !== undefined || rest.onStack !== undefined ? null : sortFilter(rest);
 });
+/** "You may cast an instant or sorcery spell with mana value X or less from among them without paying its mana cost", after cards were milled (CR 608.2g; thisWay.ts keeps it to such an ability). */
+export const castMilled: P<Steps> = map(seq(lit('you may cast'), word('a', 'an'), spellKind, alt(lit('from among them'), lit('from among the milled cards'), lit('from among the cards milled this way')), free), ([, , only]) =>
+  [{ op: 'castNow', what: { t: 'result', of: 'milled' }, free: true, optional: true, ...(Object.keys(only).length > 0 ? { only } : {}) }]);
 /** "if that spell's mana value is 8 or less", "... is less than or equal to its power". */
 const ifCheap: P<{ cmp: '<='; n: Quantity }> = map(seq(lit("if that spell's mana value is"), alt(
   map(seq(number, lit('or less')), ([n]): Quantity => n),

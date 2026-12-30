@@ -200,7 +200,7 @@ const create: P<Steps> = alt(
     const n = withForEach(r.n, each);
     return n === null || r.attacking || r.attachTo ? null : one({ op: 'token', spec: r.spec, n, ...(r.tapped ? { tapped: true as const } : {}) });
   }),
-  amass, empowerJace,
+  amass, empowerJace, lazy(() => theirChoice),
   eitherToken,
   // "For each creature exiled this way, its controller creates a 2/2 green Boar creature token": each player as many as were theirs (CR 608.2h).
   map(seq(forEachThisWay, opt(punct(',')), lit('its controller creates'), tokenPhrase), ([each, , , r]) => {
@@ -424,6 +424,8 @@ const control: P<Steps> = map(seq(lit('gain control of'), objectRef, opt(duratio
 const attach: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('attach'), objectRef, word('to'), objectRef), ([, what, , to]) => one({ op: 'attach', what, to })),
   // "attach an Equipment you control to ~", "attach it to a creature you control": one of them, chosen as this is carried out (CR 608.2d).
+  // "attach an Equipment that was attached to ~ to that creature", said after ~ has left (Ref wasAttached).
+  map(seq(word('attach'), word('a', 'an'), filterPhrase, lit('that was attached to'), alt(word('it'), lit('~')), word('to'), objectRef), ([, , f, , , , to]) => (f.plural || f.f.zone !== undefined || to.t === 'each' ? null : one({ op: 'attach', what: { t: 'wasAttached', filter: f.f }, to, pick: 'what' }))),
   map(seq(word('attach'), word('a', 'an'), filterPhrase, word('to'), objectRef), ([, , f, , to]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ op: 'attach', what: { t: 'each', filter: f.f }, to, pick: 'what' }))),
   map(seq(word('attach'), objectRef, word('to'), word('a', 'an'), filterPhrase), ([, what, , , f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ op: 'attach', what, to: { t: 'each', filter: f.f }, pick: 'to' }))),
 );
@@ -450,6 +452,11 @@ const manaStep: P<Steps> = alt(
 
 /** One player, never a group: who may be told to choose. */
 const CHOOSERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'targetPlayer', 'targetOpponent', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt'];
+
+/** "Return a nonland card of an opponent's choice from your graveyard to your hand": you say which opponent, and they choose among your cards (CR 608.2d). */
+const theirChoice: P<Steps> = map(seq(word('return'), word('a', 'an'), filterPhrase, lit("of an opponent's choice from your graveyard to your hand")), ([, , f]) =>
+  (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [
+    { op: 'choosePlayer', from: 'opponent' }, { op: 'chooses', who: 'thatPlayer', filter: sortFilter({ ...f.f, controller: 'you', zone: 'graveyard' }), n: 1, any: true }, { op: 'returnToHand', what: { t: 'it' } }]));
 
 /** "Any number of target opponents each sacrifice a creature and lose 3 life": what follows "and" is theirs too (effect.ts chain). */
 const sacrificeOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), word('sacrifice'), given), ([t, , , g]): Steps | null =>

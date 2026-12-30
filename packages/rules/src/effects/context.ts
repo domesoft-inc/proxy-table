@@ -201,6 +201,11 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : [];
     }
     case 'player': return [];
+    case 'wasAttached': {
+      const was = run.st.source ?? run.self;
+      const left = was === null ? undefined : [...state.events].reverse().find((e) => e.e.k === 'zone' && e.e.from === 'battlefield' && (e.e.old === was || e.e.new === was));
+      return left?.e.k !== 'zone' ? [] : (left.e.held ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));
+    }
     case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
     case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined);
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);

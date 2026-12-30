@@ -173,7 +173,11 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
     case 'countersRemoved': return log?.countersRemoved ?? 0;
     case 'countersPut': return log?.countersPut ?? 0;
     // Who really drew (CR 121.1): a draw that was replaced by something else is none.
-    case 'drew': syncTurnLog(run.state, run.lib); return run.state.players.filter((_p, s) => (q.filter?.controller !== 'opponent' || s !== run.you) && (turnLog(run.state).cardsDrawn?.[s] ?? 0) > (log?.drawnBefore?.[s] ?? 0)).length;
+    case 'drew':
+      // No instruction to draw was carried out: nobody drew this way, whatever they drew before.
+      if (log?.ran.drew === undefined) return 0;
+      syncTurnLog(run.state, run.lib);
+      return run.state.players.filter((_p, s) => (q.filter?.controller !== 'opponent' || s !== run.you) && (q.filter?.controller !== 'you' || s === run.you) && (turnLog(run.state).cardsDrawn?.[s] ?? 0) > (log?.drawnBefore?.[s] ?? 0)).length;
     case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
     case 'excess': return (log?.damage ?? []).reduce((a, d) => a + d.excess, 0);
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).

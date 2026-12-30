@@ -917,7 +917,8 @@ export type Modification =
   /** "Are every creature type" (CR 205.3m). elsewhere: also its controller's creature spells and owned creature cards off the battlefield. */
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
-  | { k: 'addLinkedActivated' }
+  /** cards: "of all land cards exiled with ~"; creature cards when absent. */
+  | { k: 'addLinkedActivated'; cards?: CardType }
   /**
    * "Has the power, toughness, and creature types of the last creature card exiled with it" (CR 607.2a,
    * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.
