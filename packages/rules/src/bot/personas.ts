@@ -232,14 +232,16 @@ export const VOICES: Record<string, Voice> = {
 // are table talk, and nobody is answered sharply, or rung at, for them.
 const WHOM = "(?:you|u|ya|ur|bot|robot|computer|machine)";
 const HARD = '(?:stupid|idiot\\w*|loser|noob|dumb\\w*|pathetic|moron\\w*|useless|worthless|ugly|trash|garbage|awful|terrible|bad|worst|crap\\w*|shit\\w*)';
-const EXTRA = "(?:(?:so|such|really|just|a|an|the|total|complete|absolute|fucking|pretty|very|too|kind of|all) )*";
+const EXTRA = "(?:(?:so|such|really|totally|absolutely|just|a|an|the|total|complete|absolute|fucking|pretty|very|too|kind of|all) )*";
 /** What the listener's own name is read as (hearing). */
 const NAMED = 'thisplayer';
+/** What somebody has that an insult can be about: a deck, a play; not the luck of the game. */
+const THING = "(?!(?:\\w+ )?(?:luck|hands?|draws?|topdecks?|mulligans?|mana|lands?|rolls?|dice)\\b)\\w+(?: \\w+)?";
 const INSULTS: readonly RegExp[] = [
   // The same said of the listener by name. "Bad" and the like need an "is": "my bad J.A.R.V.I.S." and "J.A.R.V.I.S. bad luck" are table talk.
   new RegExp('\\b(?:fuck|screw|hate|damn) ' + NAMED + '\\b'),
-  new RegExp('\\b' + NAMED + "(?:'s \\w+(?: \\w+)?)? (?:is|was) " + EXTRA + HARD + '\\b'),
-  new RegExp('\\b' + NAMED + "(?:'s \\w+(?: \\w+)?)? (?:really |totally |all )?(?:suck|stink|blow)s?\\b"),
+  new RegExp('\\b' + NAMED + "(?:'s " + THING + ')? (?:is|was) ' + EXTRA + HARD + '\\b'),
+  new RegExp('\\b' + NAMED + "(?:'s " + THING + ')? ' + EXTRA + '(?:suck|stink|blow)s?\\b'),
   new RegExp('\\b(?:stupid|dumb\\w*|pathetic|useless|worthless) ' + NAMED + '\\b'),
   // "fuck you", "I hate you", "screw this bot"
   new RegExp('\\b(?:fuck|screw|hate|damn) (?:(?:this|the|that) )?' + WHOM + '\\b'),
@@ -250,9 +252,9 @@ const INSULTS: readonly RegExp[] = [
   // "stupid bot"
   new RegExp('\\b' + HARD + ' (?:bot|robot|computer|machine)\\b'),
   // "you suck", "this bot sucks"
-  new RegExp('\\b' + WHOM + ' (?:really |totally |all )?(?:suck|stink|blow)s?\\b'),
+  new RegExp('\\b' + WHOM + ' ' + EXTRA + '(?:suck|stink|blow)s?\\b'),
   // "your deck sucks", "your deck is garbage"
-  new RegExp("\\b(?:your|ur) \\w+(?: \\w+)? (?:sucks?|stinks?|(?:is|are|was|were) " + EXTRA + HARD + ')\\b'),
+  new RegExp('\\b(?:your|ur) ' + THING + ' (?:sucks?|stinks?|(?:is|are|was|were) ' + EXTRA + HARD + ')\\b'),
   // Nothing but the word: "idiot", "you loser!"
   /^\W*(?:you |u )?(?:stupid|idiot\w*|loser|noob|dumb\w*|pathetic|moron\w*)\W*$/,
 ];

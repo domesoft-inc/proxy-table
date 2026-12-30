@@ -45,19 +45,27 @@ export function damageIn(text: string): number | null {
   return hit === undefined ? null : amount(hit);
 }
 
+/** Somebody else these words may have draw: the controller or owner of something, or a player spoken of or targeted. */
+export type Drawer = 'holder' | 'player';
+
 /**
  * How many cards these words have whoever says them draw: "draw two cards", "each player draws a card",
- * a bare "draw" (as a question is sometimes put). What an opponent, a named player or the controller of
- * something else draws is not counted.
+ * a bare "draw" (as a question is sometimes put). What an opponent draws is never counted; what the
+ * controller or owner of something, or a player spoken of, draws only when that is he too (also).
  */
-export function drawsIn(text: string): number {
+export function drawsIn(text: string, also: readonly Drawer[] = []): number {
+  const s = plain(text);
   let n = 0;
-  for (const m of plain(text).matchAll(/(?<!\b(?:opponents?|target player|that player|other player|they|controller|owner)(?: may)? )\bdraws?\b(?! step)(?: (x|\d+|an?|one|two|three|four|five|six|seven) (?:more |additional )?cards?)?/g)) n += amount(m[1]);
+  for (const m of s.matchAll(/\bdraws?\b(?! step)(?: (x|\d+|an?|one|two|three|four|five|six|seven) (?:more |additional )?cards?)?/g)) {
+    const who = /\b(opponents?|target player|that player|other player|they|controller|owner)(?: may)? $/.exec(s.slice(0, m.index))?.[1];
+    const drawer: Drawer | null = who === 'controller' || who === 'owner' ? 'holder' : who === 'target player' || who === 'that player' || who === 'they' ? 'player' : null;
+    if (who === undefined || (drawer !== null && also.includes(drawer))) n += amount(m[1]);
+  }
   return n;
 }
 
-/** The modes of words that ask to choose among some (CR 700.2), how many must be chosen, and the words around them; null when they ask for no such choice. */
-export function modesIn(text: string): { least: number; modes: string[]; rest: string } | null {
+/** The modes of words that ask to choose among some (CR 700.2), how many must be chosen, whether chance picks them, and the words around them; null when they ask for no such choice. */
+export function modesIn(text: string): { least: number; random: boolean; modes: string[]; rest: string } | null {
   const m = /\bchoose (one or both|one or more|any number|one|two|three)\b([^\n•]*)\n?/.exec(plain(text));
   if (!m) return null;
   const lines = plain(text).slice(m.index + m[0].length).split(/\n|(?=•)/).map((l) => l.trim()).filter((l) => l !== '');
@@ -67,7 +75,7 @@ export function modesIn(text: string): { least: number; modes: string[]; rest: s
   const modes = bulleted ? lines.filter((l) => l.startsWith('•')) : lines;
   if (modes.length === 0) return null;
   const least = m[1] === 'any number' ? 0 : m[1] === 'two' ? 2 : m[1] === 'three' ? 3 : 1;
-  return { least, modes, rest: [plain(text).slice(0, m.index), ...lines.filter((l) => !modes.includes(l))].join('\n') };
+  return { least, random: /\bat random\b/.test(m[2] ?? ''), modes, rest: [plain(text).slice(0, m.index), ...lines.filter((l) => !modes.includes(l))].join('\n') };
 }
 
 export const sweeps = (text: string): boolean => /(?:destroy|exile) (?:all|each)|all creatures get -|damage to each creature|return all [^.]*owners?' hands?/.test(plain(text));

@@ -70,24 +70,60 @@ const STOPS: Omit<StopPrefs, 'passUntil'> = {
   own: ['main1', 'declareBlockers', 'main2'], opponents: ['end'], onOpponentStack: true, whenAttacked: true, skipWhenNothingToDo: false, autoCommanderToCommand: true,
 };
 
-/**
- * Whether these words would have him draw more cards than his library holds, which loses the game
- * (CR 704.5b). The count is his own seat's, as his view gives it.
- */
-const decksMe = (t: Table, text: string): boolean => drawsIn(text) > (t.view.players.find((p) => p.seat === t.me)?.libraryCount ?? 0);
+const libraryOf = (t: Table): number => t.view.players.find((p) => p.seat === t.me)?.libraryCount ?? 0;
 
 /**
- * The same before the modes are chosen (CR 601.2b): only when there are too few modes he could choose
- * instead. One with nothing for him to point it at is none of them.
+ * How many cards these words would have him draw. "Its controller" is he unless he has something of
+ * an opponent's to point them at, and "target player" is he when being chosen is good (aimAt).
  */
-function mustDeckMe(t: Table, text: string): boolean {
+function drawsFor(t: Table, text: string): number {
+  if (drawsIn(text, ['holder', 'player']) === drawsIn(text)) return drawsIn(text);
+  const s = plain(text);
+  const harm = aimOf(text) === 'harm';
+  const mine = /\btarget [^.]*\byou (?:control|own)\b/.test(s);
+  const theirs = /\btarget [^.]*(?:\bopponents? controls?|\byou don't control)\b/.test(s) || (harm && prey(t, text) > 0);
+  return drawsIn(text, [...(mine || !theirs ? ['holder' as const] : []), ...(/\btarget player\b/.test(s) && !harm ? ['player' as const] : [])]);
+}
+
+/** Whether a mode has something for him to point it at, as far as he can tell. */
+const canPoint = (t: Table, mode: string): boolean => {
+  const aim = aimOf(mode);
+  return aim === 'harm' ? prey(t, mode) > 0 : aim !== 'help' || creaturesOf(t, t.me).length > 0 || /\btarget player\b/.test(plain(mode));
+};
+
+/** The fewest cards that n of these modes draw together; Infinity when there are not so many. */
+const fewest = (draws: readonly number[], n: number): number => (draws.length < n ? Infinity : [...draws].sort((a, b) => a - b).slice(0, n).reduce((sum, d) => sum + d, 0));
+
+/**
+ * Whether these words must have him draw more cards than his library holds, which loses the game
+ * (CR 704.5b). Of modes still to be chosen (CR 700.2) he takes ones that together leave him enough,
+ * if there are such; of modes picked at random the worst is expected.
+ */
+function decksMe(t: Table, text: string): boolean {
   const choice = modesIn(text);
-  if (!choice || !choice.modes.some((m) => decksMe(t, choice.rest + '\n' + m))) return decksMe(t, choice ? choice.rest : text);
-  const open = choice.modes.filter((m) => {
-    const aim = aimOf(m);
-    return !decksMe(t, choice.rest + '\n' + m) && (aim === 'harm' ? prey(t, m) > 0 : aim !== 'help' || creaturesOf(t, t.me).length > 0);
-  });
-  return open.length < choice.least;
+  if (!choice) return drawsFor(t, text) > libraryOf(t);
+  const left = libraryOf(t) - drawsFor(t, choice.rest);
+  const draws = choice.modes.map((m) => drawsFor(t, m));
+  if (draws.reduce((sum, d) => sum + d, 0) <= left) return false;
+  if (choice.random) return -fewest(draws.map((d) => -d), Math.min(draws.length, Math.max(1, choice.least))) > left;
+  return fewest(draws.filter((_d, i) => canPoint(t, choice.modes[i] as string)), choice.least) > left;
+}
+
+/** The modes he takes, best first, as long as all of them together do not draw him out of the game and the least number can still be reached. */
+function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, scores: readonly { i: number; score: number }[], rest: string): number[] {
+  const draws = b.texts.map((text) => drawsFor(t, text));
+  const usable = b.texts.map((text) => canPoint(t, text));
+  let left = libraryOf(t) - drawsFor(t, rest);
+  const taken: number[] = [];
+  for (const { i, score } of scores) {
+    if (taken.length >= b.max || (taken.length >= b.min && score <= 0.3)) break;
+    const others = draws.filter((_d, j) => j !== i && usable[j] && !taken.includes(j));
+    if ((draws[i] ?? 0) + fewest(others, Math.max(0, b.min - taken.length - 1)) > left) continue;
+    taken.push(i);
+    left -= draws[i] ?? 0;
+  }
+  // No choice leaves him enough cards, or enough to point at: the best ones, as they come.
+  return taken.length >= b.min ? taken : scores.slice(0, b.min).map((s) => s.i);
 }
 
 const key = (a: Action): string => (a.t === 'cast' || a.t === 'playLand' ? a.t + ' ' + a.obj + ' ' + a.face : a.t === 'activate' ? a.t + ' ' + a.obj + ' ' + a.ability : a.t);
@@ -254,7 +290,7 @@ function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boo
   if (!lasting && card.rules?.conf === 'none') return 0;
 
   // Not a spell that draws him out of the game, nor a permanent that does so as it enters.
-  if (mustDeckMe(t, lasting ? plain(text).split(/[.\n]/).filter((s) => /^\s*when [^,]*\benters\b/.test(s) && !/you may/.test(s)).join('. ') : text)) return 0;
+  if (decksMe(t, lasting ? plain(text).split(/[.\n]/).filter((s) => /^\s*when [^,]*\benters\b/.test(s) && !/you may/.test(s)).join('. ') : text)) return 0;
 
   const aim = aimOf(text);
   let score = 0;
@@ -358,7 +394,7 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
     return !main ? 0 : /\bif\b/.test(effect) ? (v.turn.step === 'main2' ? 2 : 0) : 8;
   }
 
-  if (mustDeckMe(t, effect)) return 0;
+  if (decksMe(t, effect)) return 0;
   const loyal = /^\s*\[?([+-]?\d+|0)\]?$/.exec(cost);
   let score = Math.max(0, gainIn(effect));
   const aim = aimOf(effect);
@@ -462,9 +498,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     case 'targets': return aimAt(t, p, b);
     case 'modes': {
-      const scores = b.texts.map((text, i) => ({ i, score: (decksMe(t, text) ? -100 : 0) + gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).sort((x, y) => y.score - x.score);
-      const n = Math.max(b.min, Math.min(b.max, scores.filter((s) => s.score > 0.3).length));
-      return { k: 'modes', modes: scores.slice(0, n).map((s) => s.i).sort((x, y) => x - y) };
+      const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).sort((x, y) => y.score - x.score);
+      return { k: 'modes', modes: chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y) };
     }
     // All he can pay (the engine says how much that is). An X of nothing is not worth the card: think again.
     case 'x': return b.max !== null && b.max > 0 ? { k: 'x', x: b.max } : 'back';
@@ -477,8 +512,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     case 'yesNo': {
       if (endsGame(b.text)) return null;
       const s = plain(b.text);
-      // "You may draw a card" with nothing to draw is a way to lose the game.
-      if (decksMe(t, s)) return { k: 'yesNo', yes: false };
+      // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
+      if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };
       const life = /pay (\d+) life|lose (\d+) life/.exec(s);
       if (life && lifeOf(t, t.me) - Number(life[1] ?? life[2]) < 8) return { k: 'yesNo', yes: false };
       if (/sacrifice/.test(s)) return { k: 'yesNo', yes: gainIn(s) > 3 };

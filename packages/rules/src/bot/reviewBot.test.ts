@@ -63,7 +63,6 @@ describe('drawing from a library that has too few cards', () => {
     expect(withPriority(study(), 2)).toStrictEqual({ t: 'pass' });
   });
   it('casts a modal spell when he can choose modes that draw nothing, and only then', () => {
-    const modal = (head: string, ...modes: string[]) => written('Test Study', 'Sorcery', '{1}{G}', head + ' —\n' + modes.map((m) => '• ' + m).join('\n'));
     const [life, draw] = ['You gain 12 life.', 'Draw a card.'];
     expect(withPriority(modal('Choose one', life, draw), 0)).toMatchObject({ t: 'cast' });
     expect(withPriority(modal('Choose one or both', life, draw), 0)).toMatchObject({ t: 'cast' });
@@ -83,11 +82,44 @@ describe('drawing from a library that has too few cards', () => {
     expect(move(relic('• Draw two cards.\n• Draw a card.'))).toStrictEqual({ t: 'pass' });
   });
   it('a card its controller or owner draws is not his', () => {
-    expect(['Its controller draws a card.', 'Its owner draws two cards.', "That creature's controller may draw a card.", 'That player may draw a card.', 'Each opponent may draw a card.'].map(drawsIn)).toStrictEqual([0, 0, 0, 0, 0]);
-    expect(['Draw a card.', 'You may draw a card.', 'Each player draws two cards.', 'You and that player each draw a card.'].map(drawsIn)).toStrictEqual([1, 1, 2, 1]);
+    expect(['Its controller draws a card.', 'Its owner draws two cards.', "That creature's controller may draw a card.", 'That player may draw a card.', 'Each opponent may draw a card.'].map((s) => drawsIn(s))).toStrictEqual([0, 0, 0, 0, 0]);
+    expect(['Draw a card.', 'You may draw a card.', 'Each player draws two cards.', 'You and that player each draw a card.'].map((s) => drawsIn(s))).toStrictEqual([1, 1, 2, 1]);
     const swap = written('Test Swap', 'Sorcery', '{1}{G}', 'Exile target creature. Its controller draws a card.');
     const sc = scenario({ players: 2, hands: [[swap], []], pools: ['GGGG', ''], battlefield: [[], [creature('Vast Beast', '{5}{G}{G}', 7, 7)]], libraries: [[], forests(3, 'Far Wood')] });
     expect(decide(viewFor(sc.state, sc.lib, 0), fresh(), { level: 'steady', own: ownOf(swap), dice: () => 0.99 })).toMatchObject({ t: 'cast' });
+  });
+  /** A modal spell with these modes. */
+  const modal = (head: string, ...modes: string[]) => written('Test Study', 'Sorcery', '{1}{G}', head + ' —\n' + modes.map((m) => '• ' + m).join('\n'));
+  it('counts the draws of all the modes chosen together', () => {
+    const [life, one, two] = ['You gain 12 life.', 'Draw a card.', 'Draw two cards.'];
+    expect(withPriority(modal('Choose two', one, 'Draw a card. You gain 1 life.'), 1)).toStrictEqual({ t: 'pass' });
+    expect(withPriority(modal('Choose two', one, two), 3)).toMatchObject({ t: 'cast' });
+    for (const [head, modes, library, drawn] of [['Choose one or both', [one, two], 2, 2], ['Choose two', [two, one, 'Draw a card. You gain 1 life.'], 2, 2], ['Choose two', [life, two, one], 1, 1]] as const) {
+      expect(withPriority(modal(head, ...modes), library), head).toMatchObject({ t: 'cast' });
+      const { state } = castAs(modal(head, ...modes), forests(library));
+      expect([state.players[0]?.status, library - state.zones.library[0]!.length], head).toStrictEqual(['playing', drawn]);
+    }
+  });
+  it('counts what a controller draws when that will be him', () => {
+    const move = (text: string, mine: CardSpec[], theirs: CardSpec[], library = 0) => {
+      const card = written('Test Swap', 'Sorcery', '{1}{G}', text);
+      const sc = scenario({ players: 2, hands: [[card], []], pools: ['GGGG', ''], battlefield: [mine, theirs], libraries: [forests(library), forests(3, 'Far Wood')] });
+      return decide(viewFor(sc.state, sc.lib, 0), fresh(), { level: 'steady', own: ownOf(card), dice: () => 0.99 })?.t;
+    };
+    const beast = () => [creature('Vast Beast', '{5}{G}{G}', 7, 7)];
+    const grow = 'Put a +1/+1 counter on target creature. Its controller draws a card.';
+    expect([move(grow, beast(), []), move(grow, beast(), beast()), move(grow, beast(), [], 1)]).toStrictEqual(['pass', 'pass', 'cast']);
+    expect(move('Destroy target creature. Its controller draws a card.', beast(), beast())).toBe('cast');
+    expect(move('Exile target creature you control. Its controller draws two cards. You gain 12 life.', beast(), beast())).toBe('pass');
+    expect([move('Target player draws two cards.', beast(), []), move('Target player draws two cards.', beast(), [], 2)]).toStrictEqual(['pass', 'cast']);
+  });
+  it('trusts no safe mode to be the one picked at random', () => {
+    const relic = (head: string) => written('Test Relic', 'Artifact', '{1}', '{G}: ' + head + ' —\n• You gain 12 life.\n• Draw a card.');
+    const move = (card: CardSpec, library: number) => {
+      const sc = scenario({ players: 2, battlefield: [[card], []], pools: ['GGGG', ''], libraries: [forests(library), forests(3, 'Far Wood')] });
+      return decide(viewFor(sc.state, sc.lib, 0), fresh(), { level: 'steady', own: ownOf(card), dice: () => 0.99 })?.t;
+    };
+    expect([move(relic('Choose one at random'), 0), move(relic('Choose one at random'), 1), move(relic('Choose one'), 0)]).toStrictEqual(['pass', 'activate', 'activate']);
   });
   it('does not choose the mode that draws them', () => {
     const sc = scenario({ players: 2, libraries: [[], forests(3, 'Far Wood')] });
@@ -116,10 +148,10 @@ describe('what a chat line sounds like', () => {
   ])('"%s" is an insult', (line) => {
     expect(hearing(line)).toBe('insult');
   });
-  it.each(['J.A.R.V.I.S. sucks', 'jarvis is trash', 'J.A.R.V.I.S. is so bad', 'stupid JARVIS', 'I hate J.A.R.V.I.S.', "J.A.R.V.I.S.'s deck is garbage", 'you suck, J.A.R.V.I.S.'])('"%s" insults the player of that name', (line) => {
+  it.each(['J.A.R.V.I.S. sucks', 'jarvis is trash', 'J.A.R.V.I.S. is so bad', 'stupid JARVIS', 'I hate J.A.R.V.I.S.', "J.A.R.V.I.S.'s deck is garbage", "J.A.R.V.I.S.'s deck sucks", 'you fucking suck, J.A.R.V.I.S.', 'J.A.R.V.I.S. fucking sucks', 'you just totally suck', 'you suck, J.A.R.V.I.S.'])('"%s" insults the player of that name', (line) => {
     expect(hearing(line, 'J.A.R.V.I.S.')).toBe('insult');
   });
-  it.each(['not bad, J.A.R.V.I.S.', 'my bad J.A.R.V.I.S.', 'bad luck JARVIS', 'J.A.R.V.I.S. bad luck', 'J.A.R.V.I.S. is not bad'])('"%s" does not', (line) => {
+  it.each(['not bad, J.A.R.V.I.S.', 'my bad J.A.R.V.I.S.', 'bad luck JARVIS', 'J.A.R.V.I.S. bad luck', 'J.A.R.V.I.S. is not bad', "J.A.R.V.I.S.'s luck is terrible", "J.A.R.V.I.S.'s opening hand is garbage", "J.A.R.V.I.S.'s draws suck", 'your luck is terrible', 'your hand was awful, J.A.R.V.I.S.'])('"%s" does not', (line) => {
     expect(hearing(line, 'J.A.R.V.I.S.')).not.toBe('insult');
   });
   it('praise after a greeting is praise, and a greeting alone is a greeting', () => {
