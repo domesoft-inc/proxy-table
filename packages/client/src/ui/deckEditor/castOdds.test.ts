@@ -55,3 +55,17 @@ describe('lands of two mana', () => {
     expect(buildCastOdds([twin, row('Pair', 'Legendary Creature', '{W}{W}', 1, true)]).commanders[0]!.chances[0]).toBe(1);
   });
 });
+
+describe('a land that taps in one of several ways', () => {
+  const filter = { card: indexCard('Filter', 'Land', '', '{T}: Add {R}{W}, {W}{U} or {U}{R}.', {}), set: '', num: '', count: 1 };
+  const odds = (cost: string) => buildCastOdds([filter, island(98), row('Captain', 'Legendary Creature', cost, 1, true)]).commanders[0]!.chances[7]!;
+
+  it('never makes mana that no one way gives', () => {
+    expect(odds('{R}{R}')).toBe(0);
+    expect(odds('{R}{W}')).toBeGreaterThan(0);
+  });
+
+  it('settles a cost of many either-or symbols quickly', () => {
+    expect(buildCastOdds([island(99), row('Captain', 'Legendary Creature', '{2/W}'.repeat(16), 1, true)]).commanders[0]!.chances[7]).toBe(0);
+  });
+});
