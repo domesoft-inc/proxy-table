@@ -91,3 +91,42 @@ describe('plurals of creature types (CR 205.3m)', () => {
     expect(readings(written('Test Veil', 'Enchantment', '{1}', 'Face-down creatures you control get +0/+1.'))).toStrictEqual(['none']);
   });
 });
+
+describe('a rule for the turn over a described group (CR 611.2c)', () => {
+  const late = (text: string, more: CardSpec[], theirs: CardSpec[] = [], aim?: number): PlayTable => {
+    const t = playTable({ battlefield: [more, theirs], hands: [[readCard('Test Order', 'Sorcery', '{1}', text), readCard('Late Wall', 'Creature — Wall', '{1}', 'Haste\nDefender', '2/2'), readCard('Late Ox', 'Creature — Ox', '{1}', 'Haste', '2/2')], []] });
+    t.cast(0, 'Test Order', aim === undefined ? undefined : aimAt([aim]));
+    return t;
+  };
+  it('a creature that comes later in the turn attacks despite defender', () => {
+    const t = late("Creatures you control with defender can attack this turn as though they didn't have defender.", []);
+    t.cast(0, 'Late Wall');
+    fight(t, [['Late Wall', 1]]);
+    expect(t.life(1)).toBe(38);
+  });
+  it('one the words do not mean can block', () => {
+    const t = late("Creatures without flying can't block this turn.", [creature('Test Ox', '{1}', 2, 2)], [creature('Test Bear', '{1}', 2, 2), readCard('Test Bird', 'Creature — Bird', '{1}', 'Flying', '1/1')]);
+    expect(blockChoices(t, [['Test Ox', 1]])).toStrictEqual({ 'Test Bird': ['Test Ox'] });
+  });
+  it('one that comes later cannot be blocked', () => {
+    const t = late("Creatures you control can't be blocked this turn.", [], [creature('Test Bear', '{1}', 2, 2)]);
+    t.cast(0, 'Late Ox');
+    expect(blockChoices(t, [['Late Ox', 1]])).toStrictEqual({});
+  });
+  it("only the creatures of the player who was targeted", () => {
+    const t = late("Creatures target player controls can't attack this turn.", [], [], 1);
+    t.cast(0, 'Late Ox');
+    fight(t, [['Late Ox', 1]]);
+    expect(t.life(1)).toBe(38);
+    const mine = late("Creatures target player controls can't attack this turn.", [], [], 0);
+    mine.cast(0, 'Late Ox');
+    fight(mine, []);
+    const asked = mine.asked.filter((p) => p.body.k === 'attackers').length;
+    expect([mine.life(1), asked]).toStrictEqual([40, 0]);
+  });
+  it('a creature named by itself is the only one', () => {
+    const t = playTable({ battlefield: [[creature('Test Ox', '{1}', 2, 2)], [creature('Test Bear', '{1}', 2, 2), creature('Test Cub', '{1}', 1, 1)]], hands: [[readCard('Test Order', 'Sorcery', '{1}', "Target creature can't block this turn.")], []] });
+    t.cast(0, 'Test Order', aimAt(['Test Bear']));
+    expect(blockChoices(t, [['Test Ox', 1]])).toStrictEqual({ 'Test Cub': ['Test Ox'] });
+  });
+});

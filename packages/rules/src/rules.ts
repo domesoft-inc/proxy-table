@@ -79,7 +79,8 @@ function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived
 
 /** Whether a rule about objects applies to d right now: from a static ability or from a resolved effect. */
 export function hasRule(state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): boolean {
-  if (state.ruleEffects.some((e) => e.rule === k && e.objs.includes(d.id))) return true;
+  if (state.ruleEffects.some((e) => e.rule === k && (e.objs.includes(d.id)
+    || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))))) return true;
   return rb.mods.some((m) => m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 

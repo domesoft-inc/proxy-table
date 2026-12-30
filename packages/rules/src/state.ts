@@ -992,6 +992,9 @@ export interface RuleEffect {
   id: string;
   rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender';
   objs: ObjId[];
+  /** Instead of objs: whatever fits when it is asked, of this player's only with matchSeat (CR 611.2c, an effect that changes no characteristic). */
+  match?: import('./ir.js').ObjectFilter;
+  matchSeat?: Seat;
   /** With duration 'whileSource' and youControl: it ends once controller no longer controls that permanent (control.ts). */
   source?: ObjId;
   youControl?: true;
