@@ -7,7 +7,7 @@ export const STEP = 1 / 120;
 export const MOST_SHOWN = 3000;
 
 /** Something that happened, for the screen to make a show of. */
-export interface Hit { x: number; y: number; kind: 'bumper' | 'spring' | 'hammer' | 'portal' }
+export interface Hit { x: number; y: number; kind: 'bumper' | 'spring' | 'hammer' | 'portal' | 'saw' | 'boost' | 'cannon' }
 const HITS_KEPT = 60;
 
 export interface Race extends Course {
@@ -28,6 +28,9 @@ export interface Race extends Course {
   near: { discs: Disc[]; bars: Bar[]; zones: Zone[] }[];
   /** Since the screen last took them. */
   hits: Hit[];
+  /** The last time the race got further, and how far that was. */
+  moved: number;
+  mark: number;
 }
 
 const BAND = 200;
@@ -43,13 +46,13 @@ function file(race: Race): void {
       if (band) add(band);
     }
   };
-  for (const d of race.discs) put(d.y - d.r - (d.swing?.length ?? 0), d.y + d.r, (b) => b.discs.push(d));
+  for (const d of race.discs) put(d.y - d.r - (d.swing?.length ?? 0) - (d.orbit?.r ?? 0), d.y + d.r + (d.orbit?.r ?? 0), (b) => b.discs.push(d));
   for (const bar of race.bars) {
-    const rise = bar.spin ? bar.half : Math.abs(Math.sin(bar.angle)) * bar.half;
+    const rise = bar.spin || bar.flap ? bar.half : Math.abs(Math.sin(bar.angle)) * bar.half;
     put(bar.y - rise, bar.y + rise, (b) => b.bars.push(bar));
   }
   for (const z of race.zones) {
-    if (z.kind === 'fan') put(z.y, z.y + z.h, (b) => b.zones.push(z));
+    if ('h' in z) put(z.y, z.y + z.h, (b) => b.zones.push(z));
     else put(z.y - z.r, z.y + z.r, (b) => b.zones.push(z));
   }
 }
@@ -63,7 +66,7 @@ export function makeRace(marbles: number, seconds: number, random: () => number)
     r, count, seconds, random,
     x: new Float64Array(count), y: new Float64Array(count), vx: new Float64Array(count), vy: new Float64Array(count),
     near: [], hits: [],
-    time: 0, lead: 0, leader: 0, winner: null,
+    time: 0, lead: 0, leader: 0, winner: null, moved: 0, mark: 0,
   };
   file(race);
   // Who starts where is shuffled, so no number is favoured.
@@ -84,6 +87,8 @@ export function makeRace(marbles: number, seconds: number, random: () => number)
 
 /** Where a swinging hammer's head is now. */
 export function discAt(d: Disc, time: number): [number, number] {
+  if (d.slide) return [d.x + Math.sin(time * d.slide.rate + d.slide.phase) * d.slide.reach, d.y];
+  if (d.orbit) return [d.x + Math.cos(time * d.orbit.rate + d.orbit.phase) * d.orbit.r, d.y + Math.sin(time * d.orbit.rate + d.orbit.phase) * d.orbit.r];
   if (!d.swing) return [d.x, d.y];
   const { length, reach, rate, phase } = d.swing;
   const a = Math.sin(time * rate + phase) * reach;
@@ -93,11 +98,17 @@ export function discAt(d: Disc, time: number): [number, number] {
 /** A bar's two ends now, and its middle. */
 export function barAt(bar: Bar, time: number): { x: number; y: number; x1: number; y1: number; x2: number; y2: number } {
   const x = bar.x + (bar.slide ? Math.sin(time * bar.slide.rate + bar.slide.phase) * bar.slide.reach : 0);
-  const turn = bar.angle + bar.spin * time;
+  const turn = bar.angle + bar.spin * time + (bar.flap ? Math.sin(time * bar.flap.rate + bar.flap.phase) * bar.flap.reach : 0);
   const ax = Math.cos(turn) * bar.half;
   const ay = Math.sin(turn) * bar.half;
   return { x, y: bar.y, x1: x - ax, y1: bar.y - ay, x2: x + ax, y2: bar.y + ay };
 }
+
+/** A trapdoor that is open just now. */
+export const gone = (bar: Bar, time: number): boolean => !!bar.blink && (time + bar.blink.phase) % bar.blink.period < bar.blink.open;
+
+/** Which way a cannon's barrel points just now: downward, swinging. */
+export const aim = (z: { phase: number }, time: number): number => Math.PI / 2 + Math.sin(time * 2.2 + z.phase) * 1.25;
 
 /** Puts marble `i` outside whatever is at (px, py) within `reach`, and bounces it off a surface moving at (sx, sy). */
 function bounce(race: Race, i: number, px: number, py: number, reach: number, sx: number, sy: number, kick = 0): boolean {
@@ -177,15 +188,25 @@ function note(race: Race, hit: Hit): void {
   if (race.hits.length < HITS_KEPT) race.hits.push(hit);
 }
 
-/** Air, whirlpools and portals. */
+/** Air, slime, pads, cannons, whirlpools and portals. */
 function zones(race: Race, i: number, list: readonly Zone[]): void {
   for (const z of list) {
     const x = race.x[i]!;
     const y = race.y[i]!;
-    if (z.kind === 'fan') {
+    if ('h' in z) {
       if (x < z.x || x > z.x + z.w || y < z.y || y > z.y + z.h) continue;
-      race.vx[i] = race.vx[i]! + z.fx * STEP;
-      race.vy[i] = race.vy[i]! + z.fy * STEP;
+      if (z.kind === 'goo') {
+        race.vx[i] = race.vx[i]! * (1 - 4 * STEP);
+        race.vy[i] = race.vy[i]! * (1 - 4 * STEP);
+      } else if (z.kind === 'boost') {
+        if (race.time - z.struck > 0.15) note(race, { x, y, kind: 'boost' });
+        z.struck = race.time;
+        race.vx[i] = z.fx || race.vx[i]!;
+        race.vy[i] = z.fy;
+      } else {
+        race.vx[i] = race.vx[i]! + z.fx * STEP;
+        race.vy[i] = race.vy[i]! + z.fy * STEP;
+      }
       continue;
     }
     const dx = x - z.x;
@@ -198,6 +219,21 @@ function zones(race: Race, i: number, list: readonly Zone[]): void {
       const inward = 420 * STEP;
       race.vx[i] = race.vx[i]! + (-dy / d) * round - (dx / d) * inward;
       race.vy[i] = race.vy[i]! + (dx / d) * round - (dy / d) * inward;
+    } else if (z.kind === 'push') {
+      if (d > z.r) continue;
+      const shove = 2000 * (1 - d / z.r) * STEP;
+      race.vx[i] = race.vx[i]! + (dx / d) * shove;
+      race.vy[i] = race.vy[i]! + (dy / d) * shove;
+    } else if (z.kind === 'cannon') {
+      if (d >= z.r) continue;
+      const way = aim(z, race.time) + (race.random() - 0.5) * 0.2;
+      // Set down clear of the mouth, or it would be caught again at once.
+      race.x[i] = z.x + Math.cos(way) * (z.r + race.r + 2);
+      race.y[i] = z.y + Math.sin(way) * (z.r + race.r + 2);
+      race.vx[i] = Math.cos(way) * 640;
+      race.vy[i] = Math.sin(way) * 640;
+      z.struck = race.time;
+      note(race, { x: z.x, y: z.y, kind: 'cannon' });
     } else if (d < z.r) {
       note(race, { x: z.x, y: z.y, kind: 'portal' });
       z.struck = race.time;
@@ -244,23 +280,26 @@ export function step(race: Race): void {
         const [px, py] = discAt(d, race.time);
         let sx = 0;
         let sy = 0;
-        if (d.swing) {
+        if (d.swing || d.slide || d.orbit) {
           const [bx, by] = discAt(d, race.time - STEP);
           sx = (px - bx) / STEP;
           sy = (py - by) / STEP;
         }
-        if (bounce(race, i, px, py, d.r + r, sx, sy, d.kind === 'bumper' ? 320 : 0) && d.kind !== 'peg') {
+        if (bounce(race, i, px, py, d.r + r, sx, sy, d.kind === 'bumper' ? 320 : d.kind === 'saw' ? 260 : 0) && d.kind !== 'peg') {
           if (race.time - d.struck > 0.15) note(race, { x: px, y: py, kind: d.kind });
           d.struck = race.time;
         }
       }
       for (const bar of band.bars) {
+        if (gone(bar, race.time)) continue;
         const at = barAt(bar, race.time);
         const [px, py] = nearest(x[i]!, y[i]!, at.x1, at.y1, at.x2, at.y2);
         const slid = bar.slide ? Math.cos(race.time * bar.slide.rate + bar.slide.phase) * bar.slide.reach * bar.slide.rate : 0;
-        const sx = -(py - at.y) * bar.spin + slid + Math.cos(bar.angle) * bar.carry;
-        const sy = (px - at.x) * bar.spin + Math.sin(bar.angle) * bar.carry;
-        if (!bounce(race, i, px, py, r + 5, bar.spin || bar.slide ? sx : 0, bar.spin || bar.slide ? sy : 0, bar.kind === 'spring' ? 430 : 0)) continue;
+        const turning = bar.spin + (bar.flap ? Math.cos(race.time * bar.flap.rate + bar.flap.phase) * bar.flap.reach * bar.flap.rate : 0);
+        const sx = -(py - at.y) * turning + slid + Math.cos(bar.angle) * bar.carry;
+        const sy = (px - at.x) * turning + Math.sin(bar.angle) * bar.carry;
+        const moving = turning || bar.slide;
+        if (!bounce(race, i, px, py, r + 5, moving ? sx : 0, moving ? sy : 0, bar.kind === 'spring' ? 430 : 0)) continue;
         if (bar.carry) {
           // The belt takes hold.
           vx[i] = vx[i]! + (sx - vx[i]!) * 0.12;
@@ -288,5 +327,17 @@ export function step(race: Race): void {
     }
   }
   race.lead = Math.max(race.lead, best);
+  if (race.lead > race.mark + 12) {
+    race.mark = race.lead;
+    race.moved = race.time;
+  } else if (race.time - race.moved > 4) {
+    // Nobody has got any further for a while: the course gives a shake to those in front.
+    race.moved = race.time;
+    for (let i = 0; i < count; i++) {
+      if (y[i]! < best - 300) continue;
+      vx[i] = vx[i]! + (random() - 0.5) * 700;
+      vy[i] = vy[i]! + (random() - 0.3) * 600;
+    }
+  }
   if (race.winner === null && best >= race.finish) race.winner = race.leader;
 }

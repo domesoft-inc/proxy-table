@@ -5,9 +5,13 @@ export interface Disc {
   x: number;
   y: number;
   r: number;
-  kind: 'peg' | 'bumper' | 'hammer';
+  kind: 'peg' | 'bumper' | 'hammer' | 'saw';
   /** A hammer swings from a point `length` above (x, y): how far in radians, how fast, and from where. */
   swing?: { length: number; reach: number; rate: number; phase: number };
+  /** Sliding side to side. */
+  slide?: { reach: number; rate: number; phase: number };
+  /** Going round (x, y). */
+  orbit?: { r: number; rate: number; phase: number };
   /** When a marble last struck it, for the screen. */
   struck: number;
 }
@@ -17,11 +21,15 @@ export interface Bar {
   y: number;
   half: number;
   angle: number;
-  kind: 'ramp' | 'blade' | 'belt' | 'spring' | 'slider';
+  kind: 'ramp' | 'blade' | 'belt' | 'spring' | 'slider' | 'flipper' | 'piston' | 'door';
   /** Turning, in radians a second. */
   spin: number;
   /** Sliding side to side. */
   slide?: { reach: number; rate: number; phase: number };
+  /** Swinging back and forth about its middle. */
+  flap?: { reach: number; rate: number; phase: number };
+  /** Gone for the first `open` seconds of every `period`. */
+  blink?: { period: number; open: number; phase: number };
   /** A belt carries what lies on it this fast along its length. */
   carry: number;
   struck: number;
@@ -32,10 +40,24 @@ export type Zone =
   | { kind: 'fan'; x: number; y: number; w: number; h: number; fx: number; fy: number }
   /** Drags marbles round and in; `turn` is 1 or -1. */
   | { kind: 'vortex'; x: number; y: number; r: number; turn: number }
+  /** Low gravity over a box. */
+  | { kind: 'moon'; x: number; y: number; w: number; h: number; fx: number; fy: number }
+  /** A pad that throws whatever crosses it: (fx, fy) is the speed it leaves at. */
+  | { kind: 'boost'; x: number; y: number; w: number; h: number; fx: number; fy: number; struck: number }
+  /** Thick slime: slows whatever is in it. */
+  | { kind: 'goo'; x: number; y: number; w: number; h: number }
+  /** Shoves marbles away from its middle. */
+  | { kind: 'push'; x: number; y: number; r: number }
+  /** Catches a marble and fires it out along its swinging barrel. */
+  | { kind: 'cannon'; x: number; y: number; r: number; phase: number; struck: number }
   /** Whatever touches the mouth comes out at (tx, ty). */
   | { kind: 'portal'; x: number; y: number; r: number; tx: number; ty: number; struck: number };
 
-export const SECTIONS = ['pegs', 'ramps', 'windmills', 'bumpers', 'hammers', 'belts', 'springs', 'portals', 'fans', 'vortex', 'sliders'] as const;
+export const SECTIONS = [
+  'pegs', 'ramps', 'windmills', 'bumpers', 'hammers', 'belts', 'springs', 'portals', 'fans', 'vortex', 'sliders',
+  'gears', 'funnel', 'flippers', 'seesaws', 'bumpercars', 'orbits', 'roulette', 'pistons', 'boosters', 'repulsors',
+  'goo', 'moon', 'cannons', 'trampolines', 'giantwheel', 'trapdoors', 'diamonds', 'sawblades', 'pachinko',
+] as const;
 export type Section = (typeof SECTIONS)[number];
 
 export interface Course {
@@ -48,14 +70,16 @@ export interface Course {
   sections: { kind: Section; y: number; height: number }[];
 }
 
-const HEIGHTS: Record<Section, number> = { pegs: 260, ramps: 420, windmills: 320, bumpers: 300, hammers: 290, belts: 380, springs: 340, portals: 360, fans: 320, vortex: 340, sliders: 340 };
+const HEIGHTS: Record<Section, number> = { pegs: 260, ramps: 420, windmills: 320, bumpers: 300, hammers: 290, belts: 380, springs: 340, portals: 360, fans: 320, vortex: 340, sliders: 340,
+  gears: 320, funnel: 360, flippers: 320, seesaws: 380, bumpercars: 320, orbits: 340, roulette: 360, pistons: 380, boosters: 340, repulsors: 320,
+  goo: 280, moon: 320, cannons: 340, trampolines: 320, giantwheel: 440, trapdoors: 360, diamonds: 320, sawblades: 340, pachinko: 300 };
 
 /** One contraption in the strip from `left`, `wide` across, its top at `y`. */
 function lay(course: Course, kind: Section, left: number, wide: number, y: number, random: () => number): void {
   const between = (a: number, b: number): number => a + random() * (b - a);
   const sign = (): number => (random() < 0.5 ? -1 : 1);
-  const disc = (x: number, at: number, r: number, what: Disc['kind'], swing?: Disc['swing']): void =>
-    void course.discs.push({ x, y: at, r, kind: what, struck: -9, ...(swing ? { swing } : {}) });
+  const disc = (x: number, at: number, r: number, what: Disc['kind'], swing?: Disc['swing'], more: Partial<Disc> = {}): void =>
+    void course.discs.push({ x, y: at, r, kind: what, struck: -9, ...(swing ? { swing } : {}), ...more });
   const bar = (what: Bar['kind'], x: number, at: number, half: number, angle: number, more: Partial<Bar> = {}): void =>
     void course.bars.push({ kind: what, x, y: at, half, angle, spin: 0, carry: 0, struck: -9, ...more });
   const mid = left + wide / 2;
@@ -70,6 +94,9 @@ function lay(course: Course, kind: Section, left: number, wide: number, y: numbe
     const start = between(0, Math.PI);
     for (let blade = 0; blade < 2; blade++) bar('blade', x, at, half, start + (blade * Math.PI) / 2, { spin: turn });
   };
+
+  /** A barrel's angle when the barrel is at rest, so no two swing together. */
+  const any = (): number => between(0, 6);
 
   switch (kind) {
     case 'pegs':
@@ -137,6 +164,110 @@ function lay(course: Course, kind: Section, left: number, wide: number, y: numbe
     case 'sliders':
       for (let row = 0; row < 3; row++) {
         bar('slider', mid, y + 60 + row * 105, wide * between(0.13, 0.2), between(-0.12, 0.12), { slide: { reach: wide * 0.28, rate: between(0.9, 1.7) * sign(), phase: between(0, 6) } });
+      }
+      break;
+    case 'gears':
+      for (let row = 0; row < 2; row++) {
+        for (let k = 0; k < 3; k++) {
+          const turn = (row + k) % 2 ? 2.4 : -2.4;
+          const start = any();
+          const x = left + wide * (0.2 + 0.3 * k + (row ? 0.06 : -0.06));
+          for (let blade = 0; blade < 3; blade++) bar('blade', x, y + 90 + row * 140, 34, start + (blade * Math.PI) / 3, { spin: turn });
+        }
+      }
+      break;
+    case 'funnel':
+      shelf(-1, y + 80, wide * 0.42, 0.45);
+      shelf(1, y + 80, wide * 0.42, 0.45);
+      wheel(mid + between(-40, 40), y + 245, 58);
+      break;
+    case 'flippers':
+      for (const [at, down, tilt] of [[0.14, 90, 1], [0.86, 90, -1], [0.37, 225, -1], [0.63, 225, 1]] as const) {
+        bar('flipper', left + wide * at, y + down, wide * 0.11, tilt * 0.3, { flap: { reach: 0.6, rate: between(3, 5) * tilt, phase: any() } });
+      }
+      break;
+    case 'seesaws':
+      for (const [at, down] of [[0.3, 80], [0.72, 185], [0.42, 300]] as const) {
+        bar('flipper', left + wide * at, y + down, wide * 0.17, 0, { flap: { reach: 0.45, rate: between(1, 1.8) * sign(), phase: any() } });
+      }
+      break;
+    case 'bumpercars':
+      for (let row = 0; row < 3; row++) disc(mid, y + 60 + row * 95, 24, 'bumper', undefined, { slide: { reach: wide * 0.4, rate: between(1, 2.2) * sign(), phase: any() } });
+      break;
+    case 'orbits':
+      for (const [at, down] of [[0.3, 110], [0.7, 225]] as const) {
+        const rate = between(1.2, 2.2) * sign();
+        for (let k = 0; k < 3; k++) disc(left + wide * at, y + down, 15, 'peg', undefined, { orbit: { r: 72, rate, phase: (k * Math.PI * 2) / 3 } });
+      }
+      break;
+    case 'roulette': {
+      const rate = between(0.8, 1.4) * sign();
+      disc(mid, y + 180, 36, 'bumper');
+      for (let k = 0; k < 7; k++) disc(mid, y + 180, 13, 'peg', undefined, { orbit: { r: 135, rate, phase: (k * Math.PI * 2) / 7 } });
+      break;
+    }
+    case 'pistons':
+      for (let row = 0; row < 4; row++) {
+        const from = row % 2 ? side : -side;
+        shelf(from, y + 55 + row * 90, wide * 0.36, 0.14, 'piston', { slide: { reach: wide * 0.13, rate: between(2, 3.4), phase: any() } });
+      }
+      break;
+    case 'boosters':
+      for (let k = 0; k < 3; k++) {
+        const way = k === 1 ? 0 : sign();
+        course.zones.push({ kind: 'boost', x: left + wide * between(0.08, 0.7), y: y + 50 + k * 100, w: wide * 0.22, h: 40, fx: way * 520, fy: way ? -180 : 620, struck: -9 });
+      }
+      for (let x = left + 50; x < left + wide - 30; x += 100) disc(x + between(-20, 20), y + 110 + between(-10, 10), 7, 'peg');
+      break;
+    case 'repulsors':
+      for (const [at, down] of [[0.27, 80], [0.73, 140], [0.45, 245]] as const) {
+        course.zones.push({ kind: 'push', x: left + wide * at + between(-30, 30), y: y + down, r: 88 });
+        disc(left + wide * at, y + down, 12, 'peg');
+      }
+      break;
+    case 'goo':
+      course.zones.push({ kind: 'goo', x: left + wide * between(0, 0.35), y: y + 80, w: wide * 0.65, h: 100 });
+      for (let x = left + 40; x < left + wide - 20; x += 90) disc(x + between(-15, 15), y + 230 + between(-10, 10), 7, 'peg');
+      break;
+    case 'moon':
+      course.zones.push({ kind: 'moon', x: left + 10, y: y + 30, w: wide - 20, h: 260, fx: 0, fy: -520 });
+      for (let k = 0; k < 5; k++) disc(left + wide * (0.12 + k * 0.19) + between(-20, 20), y + (k % 2 ? 210 : 100), 22, 'bumper');
+      break;
+    case 'cannons':
+      shelf(side, y + 60, wide * 0.5, 0.3);
+      course.zones.push({ kind: 'cannon', x: left + wide * (side < 0 ? 0.74 : 0.26), y: y + 170, r: 32, phase: any(), struck: -9 });
+      course.zones.push({ kind: 'cannon', x: left + wide * (side < 0 ? 0.3 : 0.7), y: y + 270, r: 32, phase: any(), struck: -9 });
+      break;
+    case 'trampolines':
+      for (const [at, down] of [[0.22, 90], [0.66, 130], [0.4, 225], [0.84, 260]] as const) bar('spring', left + wide * at, y + down, wide * 0.1, between(0.14, 0.26) * sign());
+      break;
+    case 'giantwheel': {
+      const turn = between(0.7, 1.1) * sign();
+      const start = any();
+      for (let blade = 0; blade < 4; blade++) bar('blade', mid, y + 220, Math.min(190, wide * 0.34), start + (blade * Math.PI) / 4, { spin: turn });
+      break;
+    }
+    case 'trapdoors':
+      for (let row = 0; row < 3; row++) {
+        const first = any();
+        for (const half of [0, 1]) {
+          bar('door', left + wide * (0.25 + half * 0.5), y + 70 + row * 110, wide * 0.235, half ? -0.07 : 0.07, { blink: { period: 2.6, open: 1.1, phase: first + half * 1.3 } });
+        }
+      }
+      break;
+    case 'diamonds':
+      for (let row = 0; row < 3; row++) {
+        for (let x = left + 70 + (row % 2) * 70; x < left + wide - 40; x += 140) {
+          for (const tilt of [Math.PI / 4, -Math.PI / 4]) bar('ramp', x + between(-10, 10), y + 60 + row * 95, 18, tilt);
+        }
+      }
+      break;
+    case 'sawblades':
+      for (let row = 0; row < 3; row++) disc(mid, y + 70 + row * 100, 27, 'saw', undefined, { slide: { reach: wide * 0.36, rate: between(1.4, 2.6) * sign(), phase: any() } });
+      break;
+    case 'pachinko':
+      for (let row = 0; row < 5; row++) {
+        for (let x = left + 26 + (row % 2) * 26; x < left + wide - 14; x += 52) disc(x, y + 30 + row * 52, 4, 'peg');
       }
       break;
   }

@@ -1,7 +1,7 @@
 // Painting a marble race: glossy rolling marbles, lit metal and neon contraptions, sparks, a camera
 // that eases after the leader, and a scoreboard over the top. Reads the race, never changes it.
 import type { Section } from './marbleCourse.js';
-import { barAt, discAt, type Race } from './marbleSim.js';
+import { aim, barAt, discAt, gone, type Race } from './marbleSim.js';
 
 export const WIDE = 960;
 export const HIGH = 720;
@@ -11,9 +11,13 @@ export interface Backer { marble: number; label: string; colour: string }
 
 const HUES = 16;
 const hueOf = (i: number): number => ((i * 137.5) % 360);
-const TITLES: Record<Section, string> = { pegs: 'PEG FOREST', ramps: 'THE SLIDES', windmills: 'WINDMILLS', bumpers: 'BUMPER ALLEY', hammers: 'HAMMER TIME', belts: 'CONVEYORS', springs: 'SPRINGBOARDS', portals: 'PORTALS', fans: 'WIND TUNNEL', vortex: 'WHIRLPOOL', sliders: 'SHIFTING FLOORS' };
+const TITLES: Record<Section, string> = { pegs: 'PEG FOREST', ramps: 'THE SLIDES', windmills: 'WINDMILLS', bumpers: 'BUMPER ALLEY', hammers: 'HAMMER TIME', belts: 'CONVEYORS', springs: 'SPRINGBOARDS', portals: 'PORTALS', fans: 'WIND TUNNEL', vortex: 'WHIRLPOOL', sliders: 'SHIFTING FLOORS',
+  gears: 'GEAR WORKS', funnel: 'THE FUNNEL', flippers: 'FLIPPERS', seesaws: 'SEESAWS', bumpercars: 'BUMPER CARS', orbits: 'ORBITERS', roulette: 'ROULETTE', pistons: 'PISTONS', boosters: 'BOOST PADS', repulsors: 'REPULSORS',
+  goo: 'SLIME PIT', moon: 'MOON GRAVITY', cannons: 'CANNONS', trampolines: 'TRAMPOLINES', giantwheel: 'THE BIG WHEEL', trapdoors: 'TRAPDOORS', diamonds: 'DIAMOND FIELD', sawblades: 'BUZZSAWS', pachinko: 'PACHINKO' };
 /** Each section's light, as a hue. */
-const LIGHT: Record<Section, number> = { pegs: 42, ramps: 205, windmills: 14, bumpers: 320, hammers: 0, belts: 130, springs: 80, portals: 270, fans: 185, vortex: 235, sliders: 25 };
+const LIGHT: Record<Section, number> = { pegs: 42, ramps: 205, windmills: 14, bumpers: 320, hammers: 0, belts: 130, springs: 80, portals: 270, fans: 185, vortex: 235, sliders: 25,
+  gears: 35, funnel: 210, flippers: 340, seesaws: 160, bumpercars: 55, orbits: 290, roulette: 355, pistons: 15, boosters: 95, repulsors: 5,
+  goo: 110, moon: 250, cannons: 20, trampolines: 195, giantwheel: 300, trapdoors: 30, diamonds: 175, sawblades: 0, pachinko: 45 };
 
 interface Spark { x: number; y: number; vx: number; vy: number; life: number; hue: number; size: number }
 
@@ -183,6 +187,70 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       c.fillRect(20, s.y - 14, race.width - 40, 2);
     }
     for (const z of race.zones) {
+      if (z.kind === 'boost') {
+        if (!near(z.y, z.h + 20)) continue;
+        const lit = Math.max(0, 1 - (t - z.struck) / 0.25);
+        c.fillStyle = `rgba(160,255,90,${0.16 + lit * 0.35})`;
+        c.fillRect(z.x, z.y, z.w, z.h);
+        c.strokeStyle = '#d6ff9a';
+        c.lineWidth = 4;
+        c.beginPath();
+        // Chevrons running the way it throws.
+        const way = Math.atan2(z.fy, z.fx);
+        for (let k = 0; k < 3; k++) {
+          const run = ((t * 2 + k / 3) % 1) - 0.5;
+          const x = z.x + z.w / 2 + Math.cos(way) * run * 50;
+          const y = z.y + z.h / 2 + Math.sin(way) * run * 30;
+          for (const side of [2.4, -2.4]) {
+            c.moveTo(x, y);
+            c.lineTo(x + Math.cos(way + side) * 16, y + Math.sin(way + side) * 16);
+          }
+        }
+        c.stroke();
+        continue;
+      }
+      if (z.kind === 'goo') {
+        if (!near(z.y, z.h + 20)) continue;
+        c.fillStyle = 'rgba(90,230,60,0.28)';
+        c.fillRect(z.x, z.y, z.w, z.h);
+        c.fillStyle = 'rgba(190,255,150,0.6)';
+        for (let i = 0; i < 26; i++) {
+          c.beginPath();
+          c.arc(z.x + ((i * 97) % z.w), z.y + z.h - ((t * (10 + (i % 5) * 7) + i * 31) % z.h), 2 + (i % 4), 0, Math.PI * 2);
+          c.fill();
+        }
+        beam(z.x, z.y, z.x + z.w, z.y, 5, 105);
+        continue;
+      }
+      if (z.kind === 'moon') {
+        if (!near(z.y, z.h + 20)) continue;
+        c.fillStyle = 'rgba(120,120,255,0.1)';
+        c.fillRect(z.x, z.y, z.w, z.h);
+        c.fillStyle = '#fff';
+        for (let i = 0; i < 40; i++) {
+          c.globalAlpha = 0.2 + 0.6 * Math.abs(Math.sin(t * 2 + i));
+          c.fillRect(z.x + ((i * 131) % z.w), z.y + z.h - ((t * 24 + i * 47) % z.h), 3, 3);
+        }
+        c.globalAlpha = 1;
+        continue;
+      }
+      if (z.kind === 'push') {
+        if (!near(z.y, z.r)) continue;
+        for (let k = 0; k < 3; k++) {
+          const run = (t * 0.9 + k / 3) % 1;
+          ring(z.x, z.y, 12 + run * (z.r - 12), `rgba(255,90,90,${0.7 * (1 - run)})`, 4);
+        }
+        continue;
+      }
+      if (z.kind === 'cannon') {
+        if (!near(z.y, 80)) continue;
+        const way = aim(z, t);
+        const lit = Math.max(0, 1 - (t - z.struck) / 0.25);
+        beam(z.x, z.y, z.x + Math.cos(way) * 52, z.y + Math.sin(way) * 52, 26, 28, lit);
+        orb(z.x, z.y, z.r, 215, lit);
+        ring(z.x, z.y, z.r * 0.5, '#ffd75e', 4);
+        continue;
+      }
       if (z.kind === 'fan') {
         if (!near(z.y, 200)) continue;
         c.fillStyle = 'rgba(120,230,255,0.07)';
@@ -274,6 +342,24 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
         c.stroke();
         orb(at.x1, at.y1, 11, 130, 0);
         orb(at.x2, at.y2, 11, 130, 0);
+      } else if (bar.kind === 'door') {
+        if (gone(bar, t)) {
+          c.setLineDash([8, 10]);
+          c.strokeStyle = 'rgba(255,190,90,0.35)';
+          c.lineWidth = 4;
+          c.beginPath();
+          c.moveTo(at.x1, at.y1);
+          c.lineTo(at.x2, at.y2);
+          c.stroke();
+          c.setLineDash([]);
+        } else beam(at.x1, at.y1, at.x2, at.y2, 12, 34);
+      } else if (bar.kind === 'flipper') {
+        beam(at.x1, at.y1, at.x2, at.y2, 13, 345);
+        orb(at.x, at.y, 11, 45, 0);
+      } else if (bar.kind === 'piston') {
+        beam(at.x1, at.y1, at.x2, at.y2, 20, 15);
+        orb(at.x1, at.y1, 11, 45, 0);
+        orb(at.x2, at.y2, 11, 45, 0);
       } else if (bar.kind === 'spring') {
         // Coils under the pad, squashed for a moment when struck.
         const low = 30 - lit * 14;
@@ -291,10 +377,21 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       }
     }
     for (const d of race.discs) {
-      if (!near(d.y, (d.swing?.length ?? 0) + 60)) continue;
+      if (!near(d.y, (d.swing?.length ?? 0) + (d.orbit?.r ?? 0) + 60)) continue;
       const [x, y] = discAt(d, t);
       const lit = Math.max(0, 1 - (t - d.struck) / 0.3);
-      if (d.kind === 'hammer') {
+      if (d.kind === 'saw') {
+        c.fillStyle = '#c9d2df';
+        c.beginPath();
+        for (let k = 0; k <= 32; k++) {
+          const a = (k / 32) * Math.PI * 2 + t * 9;
+          const out = k % 2 ? d.r + 7 : d.r - 3;
+          c.lineTo(x + Math.cos(a) * out, y + Math.sin(a) * out);
+        }
+        c.fill();
+        orb(x, y, d.r * 0.7, 215, lit);
+        orb(x, y, 6, 0, lit);
+      } else if (d.kind === 'hammer') {
         const top = d.y - d.swing!.length;
         beam(d.x, top, x, y, 7, 215);
         orb(d.x, top, 10, 215, 0);
@@ -471,7 +568,7 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       const dt = Math.min(0.05, (now - (was || now)) / 1000);
       was = now;
       for (const hit of race.hits.splice(0)) {
-        if (near(hit.y)) burst(hit.x, hit.y, hit.kind === 'portal' ? 280 : hit.kind === 'spring' ? 80 : hit.kind === 'hammer' ? 20 : 320, hit.kind === 'portal' ? 14 : 8, 150);
+        if (near(hit.y)) burst(hit.x, hit.y, hit.kind === 'portal' ? 280 : hit.kind === 'spring' || hit.kind === 'boost' ? 80 : hit.kind === 'hammer' || hit.kind === 'cannon' ? 20 : hit.kind === 'saw' ? 200 : 320, hit.kind === 'portal' ? 14 : 8, 150);
       }
       backdrop(race, from, view);
       g.setTransform(scale, 0, 0, scale, 0, -from * scale);
