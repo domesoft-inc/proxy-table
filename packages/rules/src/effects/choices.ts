@@ -321,6 +321,9 @@ export function purpose(run: Run, many: boolean): string {
 /** Instructions that bring something new to speak of: a card chosen, found or revealed, a token made. */
 const NAMES_NEW: ReadonlySet<string> = new Set(['chooses', 'search', 'token', 'revealUntil', 'dig', 'look', 'castNow']);
 
+/** What the others read of a "you may" while it is decided. */
+export const MAY_TITLE = 'deciding whether to do something optional';
+
 export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Out {
   const { state } = run;
   const seat = players(run, step.who, step.whoRef)[0];
@@ -356,7 +359,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (step.said !== undefined) answers = [{ k: 'yesNo', yes: step.said }];
   if (!answers) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: 'deciding whether to do something optional', ...(asideInPrivate(run) ? { private: true } : {}),
+      seat, for: run.obj.id, title: MAY_TITLE, ...(asideInPrivate(run) ? { private: true } : {}),
       body: { k: 'yesNo', text: offerText(run, step) }, default: { k: 'yesNo', yes: false },
     }));
   }

@@ -197,3 +197,31 @@ describe('a card cast face down: that it could be cast no other way is not told 
     expect(cave?.sc.find('Hid Cave')).toMatchObject({ zone: 'battlefield', status: { faceDown: true } });
   });
 });
+
+describe('"look at the top card of your library. If it\'s a land card, you may ...": the player says when to go on also when it is none (CR 701.20e)', () => {
+  const title = 'deciding whether to do something optional';
+  const top = (text: string, k: number, choose: Chooser = decline) => told({ hands: [[order(text)], [], []], libraries: [[...some(land, k).slice(0, 1), ...filler()], filler(), filler()] }, (t) => { t.cast(0, 'Test Order', choose); });
+  it('a no, and a card that is none, look the same', () => {
+    for (const text of [
+      "Look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped.",
+      "Look at the top card of your library. If it's a land card, you may put it onto the battlefield. If you don't put the card onto the battlefield, put it into your hand.",
+    ]) {
+      const [none] = sameFor([0, 1], (k) => top(text, k));
+      expect(none?.asked, text).toHaveLength(1);
+      expect(none?.asked[0], text).toMatchObject({ seat: 0, title, private: true, body: { k: 'chooseObjects', max: 0, text: 'You are looking at this card. Nothing can be done with it now: go on when you have seen it.' } });
+    }
+  });
+  it("of an opponent's library: the owner is told nothing either", () => {
+    const text = "Look at the top card of target opponent's library. If it's a land card, you may put it into their graveyard.";
+    const run = (k: number) => told({ hands: [[order(text)], [], []], libraries: [filler(), [...some(land, k).slice(0, 1), ...filler()], filler()] }, (t) => { t.cast(0, 'Test Order', both(aimAt([1]), decline)); });
+    const [none, one] = sameFor([0, 1], run);
+    expect([none, one].map((t) => t?.asked.length)).toStrictEqual([2, 2]);
+  });
+  it('a land card can still be put onto the battlefield', () => {
+    expect(top("Look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped.", 1, say(true)).t.sc.find('Hid Land0').zone).toBe('battlefield');
+  });
+  it('a card everyone sees needs no such question', () => {
+    const { t } = top("Reveal the top card of your library. If it's a land card, you may put it onto the battlefield.", 0);
+    expect(t.asked.map((p) => p.title)).not.toContain(title);
+  });
+});

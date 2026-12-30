@@ -21,6 +21,7 @@ import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
 import { ableToEnter, thenEnchant } from './aside.js';
+import { asksAbout } from './flow.js';
 import { began, moveNoted, noteHere, setAside } from './results.js';
 import { filterEnv, MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
 
@@ -119,7 +120,7 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
       default: { k: 'chooseObjects', objs: [] },
     }));
   }
-  const asksAnyway = next !== undefined && (next.op === 'may' || next.op === 'chooses') && next.who === 'you';
+  const asksAnyway = next !== undefined && (((next.op === 'may' || next.op === 'chooses') && next.who === 'you') || (next.op === 'if' && asksAbout(run, next)));
   if (step.reveal || theirs.length === 0 || asksAnyway) return 'next';
   return askFor(run, makePrompt(state, {
     seat: run.you, title: 'looking at cards', private: true,

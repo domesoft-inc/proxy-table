@@ -4,7 +4,7 @@ import { makePrompt, pushTask } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { emit } from '../events.js';
-import type { AbilityOf, ConditionIR, EffectIR } from '../ir.js';
+import type { AbilityOf, ConditionIR, EffectIR, StepIR } from '../ir.js';
 import { dataSpan } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
@@ -12,7 +12,7 @@ import { newId, nextInt } from '../rng.js';
 import { manaSpent, spentFrom } from '../spent.js';
 import { condition, playerOfEvent, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
-import { inWords, openName } from './choices.js';
+import { MAY_TITLE, inWords, lookingAt, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
 import type { GameState, ObjId, Target } from '../state.js';
@@ -34,7 +34,9 @@ function lastTargets(state: GameState, id: ObjId): Target[] {
 
 export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): Out {
   const { state } = run;
-  if (answers) {
+  // Back from the look alone (below): the condition is asked again.
+  const looked = answers?.[0]?.k === 'chooseObjects';
+  if (answers && !looked) {
     const a = answers[0];
     return a?.k === 'yesNo' && a.yes ? step.then.steps : step.otherwise?.steps ?? [];
   }
@@ -46,8 +48,31 @@ export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): 
       body: { k: 'yesNo', text: 'Is this true? ' + (step.cond.c === 'manual' ? step.cond.text : step.cond.c === 'couldNot' ? 'what the card said to do just before could not be done' : step.cond.c === 'unpaid' ? 'the player did not pay' : 'the condition of this effect') }, default: { k: 'yesNo', yes: false },
     }));
   }
-  return holds ? step.then.steps : step.otherwise?.steps ?? [];
+  const [taken, other] = holds ? [step.then.steps, step.otherwise?.steps ?? []] : [step.otherwise?.steps ?? [], step.then.steps];
+  // "Look at the top card of your library. If it's a land card, you may ...": a question for a land card alone would tell
+  // everybody what it is (CR 400.2, 701.20e, hidden.ts). Whoever looks at another card is told to go on, which to the others is the same.
+  const title = asksAbout(run, step) ? offerTitle(other) : null;
+  if (!looked && title !== null && offerTitle(taken) !== title) {
+    const seen = (run.memo.aside ?? []).filter((id) => findObject(state, id)?.zone === 'library');
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title, private: true,
+      body: { k: 'chooseObjects', from: seen, min: 0, max: 0, text: 'You are looking at ' + (seen.length === 1 ? 'this card. Nothing can be done with it now: go on when you have seen it.' : 'these cards. Nothing can be done with them now: go on when you have seen them.') },
+      default: { k: 'chooseObjects', objs: [] },
+    }));
+  }
+  return taken;
 }
+
+/** What the others read while the player is asked by the first of these instructions whether they do something; null when it asks nothing of the kind. */
+function offerTitle(steps: readonly StepIR[]): string | null {
+  const [first] = steps;
+  if (first?.op === 'may' && first.who === 'you' && !first.whoRef && !first.must) return MAY_TITLE;
+  return first?.op === 'castNow' && first.optional && !first.by && first.what.t === 'it' ? 'deciding whether to ' + (first.play ? 'play' : 'cast') + ' a card' : null;
+}
+
+/** Whether what is done next hangs on a card that only the player who looks at it knows, and one answer to that would be a question to them. */
+export const asksAbout = (run: Run, step: StepOf<'if'>): boolean => lookingAt(run, run.you) && /"t":"(it|aside)"/.test(JSON.stringify(step.cond))
+  && (offerTitle(step.then.steps) !== null || offerTitle(step.otherwise?.steps ?? []) !== null);
 
 export function flip(run: Run, step: StepOf<'flip'>): Out {
   const { state } = run;
