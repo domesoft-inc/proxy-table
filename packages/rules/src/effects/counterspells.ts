@@ -10,6 +10,7 @@ import { planPayment } from '../payment.js';
 import { ruledUncounterable } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
+import { costText as wholeCost } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying } from '../state.js';
 import type { Out, QStep, Run } from './context.js';
@@ -33,16 +34,27 @@ function canPayNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): bo
  * Pays a cost as part of an effect (CR 118.12): the engine's own plan for the mana, the first
  * candidates for anything to be chosen. False when it could not be paid; nothing is paid then.
  */
-function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boolean {
+function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked?: ObjId[]): boolean {
   const { state, lib } = run;
   const plan = planPayment(state, lib, seat, cost, { x: null, forObj: null });
   if (plan === null && (cost.mana ?? []).length > 0) return false;
   const chosen: ObjId[][] = cost.parts.map((part) => {
     if (!namesObjects(part) || part.what.t === 'self') return [];
     const n = typeof part.n === 'number' ? part.n : 0;
+    if (picked && part === toPick(run, seat, cost, source)?.part) return picked;
     return costs.candidatesFor(state, lib, seat, part, source).slice(0, n);
   });
   return costs.payCost(state, lib, seat, cost, source, { plan, x: null, chosen }, null).ok;
+}
+
+/** The first part of a cost with more things to pay it with than it takes: which ones is the payer's choice (CR 601.2b, 118.3). */
+function toPick(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): { part: CostIR['parts'][number]; from: ObjId[]; n: number } | null {
+  for (const part of cost.parts) {
+    if (!namesObjects(part) || part.what.t === 'self' || typeof part.n !== 'number') continue;
+    const from = costs.candidatesFor(run.state, run.lib, seat, part, source);
+    if (from.length > part.n) return { part, from, n: part.n };
+  }
+  return null;
 }
 
 function costText(cost: CostIR): string {
@@ -56,7 +68,7 @@ function costText(cost: CostIR): string {
       default: return '{?}';
     }
   }).join('');
-  const parts = cost.parts.map((p) => (p.k === 'life' ? 'pay ' + (typeof p.n === 'number' ? p.n : 'some') + ' life' : p.k === 'unread' ? p.text : p.k));
+  const parts = cost.parts.map((p) => (p.k === 'life' ? 'pay ' + (typeof p.n === 'number' ? p.n : 'some') + ' life' : p.k === 'unread' ? p.text : wholeCost({ parts: [p] })));
   return [mana, ...parts].filter((x) => x !== '').join(', ') || 'nothing';
 }
 
@@ -123,7 +135,15 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     if (answers) {
       const a = answers[0];
       answers = null;
-      if (a && a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self)) return step.then?.steps ?? 'next';
+      const which = a && a.k === 'yesNo' && a.yes ? toPick(run, seat, cost, run.self) : null;
+      if (which) {
+        memo.scr = done;
+        return askFor(run, makePrompt(state, {
+          seat, for: run.obj.id, title: 'choosing what to pay with',
+          body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(cost) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
+        }));
+      }
+      if (a && (a.k === 'chooseObjects' ? payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return step.then?.steps ?? 'next';
     } else if (canPayNow(run, seat, cost, run.self)) {
       memo.scr = done;
       return askFor(run, makePrompt(state, {

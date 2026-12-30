@@ -32,12 +32,19 @@ export const moreRestrictions: P<SpendRestrictionIR>[] = [
     const b = bare(sources.f);
     return a && b && !spells.plural && !sources.plural && Object.keys(a).length > 0 && same(a, b) ? { k: 'spellsOrAbilities', filter: a } : null;
   })),
-  // "... to cast artifact spells or activate abilities of artifacts": one description for both.
-  map(seq(HEAD, word('cast'), filterPhrase, word('or'), ACTIVATE, word('of'), filterPhrase), ([, , spells, , , , sources]): SpendRestrictionIR | null => {
+  // "... to cast your commander" (CR 903.3).
+  map(seq(HEAD, lit('cast your commander')), (): SpendRestrictionIR => ({ k: 'spells', filter: { commander: true, owner: 'you' } })),
+  // "... to cast spells with mana value 5 or greater or spells with {X} in their mana costs": either will do.
+  map(seq(HEAD, word('cast'), filterPhrase, word('or'), filterPhrase), ([, , one, , two]): SpendRestrictionIR | null => {
+    const [a, b] = [one, two].map((r) => (r.plural && r.f.zone === 'stack' ? bare(r.f) : null));
+    return a && b && Object.keys(a).length > 0 && Object.keys(b).length > 0 ? { k: 'spells', filter: { anyOf: [a, b] } } : null;
+  }),
+  // "... to cast artifact spells or activate abilities of artifacts", "... of Elemental sources": one description for both.
+  sourceAsSpell(map(seq(HEAD, word('cast'), filterPhrase, word('or'), ACTIVATE, word('of'), filterPhrase), ([, , spells, , , , sources]): SpendRestrictionIR | null => {
     const a = bare(spells.f);
     const b = bare(sources.f);
     return a && b && Object.keys(a).length > 0 && same(a, b) ? { k: 'spellsOrAbilities', filter: a } : null;
-  }),
+  })),
   // "... to cast creature spells or activate abilities": abilities of anything.
   map(seq(HEAD, word('cast'), filterPhrase, word('or'), ACTIVATE), ([, , spells]): SpendRestrictionIR | null => {
     const a = bare(spells.f);

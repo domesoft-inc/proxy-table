@@ -229,7 +229,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     return q.greatest ? (each.length === 0 ? 0 : Math.max(...each)) : each.reduce((a, b) => a + b, 0);
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
-  if ('happened' in q) return happened(state, q.happened, q.who, ctx.controller);
+  if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
   if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
@@ -953,6 +953,10 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     // "~ and at least two other creatures attack" (CR 508.1): the other creatures declared with it.
     const others = (state.turn.combat?.attackers ?? []).filter((a) => a.id !== fact.subject?.id).length;
     if (!compare(others, when.alongside[0], when.alongside[1])) return false;
+  }
+  if (when.withBigger) {
+    const own = fact.subject?.power ?? null;
+    if (!lib || own === null || !(state.turn.combat?.attackers ?? []).some((a) => a.id !== fact.subject?.id && findObject(state, a.id) !== undefined && (characteristics.chars(state, lib, a.id).power ?? 0) > own)) return false;
   }
   return true;
 }

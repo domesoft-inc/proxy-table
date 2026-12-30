@@ -23,6 +23,9 @@ export const moreGrantable: P<KeywordRead>[] = [
   map(seq(word('renown'), atLeastOne), ([, n]) => ({ kw: 'renown' as const, n })),
   map(word('flanking'), () => ({ kw: 'flanking' as const })),
   map(word('dethrone'), () => ({ kw: 'dethrone' as const })),
+  map(seq(word('annihilator', 'afflict', 'bushido'), atLeastOne), ([kw, n]) => ({ kw: kw as 'annihilator' | 'afflict' | 'bushido', n })),
+  map(lit('battle cry'), () => ({ kw: 'battleCry' as const })),
+  map(word('training', 'decayed'), (kw) => ({ kw: kw as 'training' | 'decayed' })),
   map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
 ];
 

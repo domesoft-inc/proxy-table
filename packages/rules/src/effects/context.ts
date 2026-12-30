@@ -436,7 +436,12 @@ export function quantity(run: Run, q: Quantity): number | null {
     return n === null ? null : n * q.times;
   }
   // What this very effect has done so far counts (CR 608.2h): the log is brought up to date first.
-  if ('happened' in q) { syncTurnLog(run.state, run.lib); return happened(run.state, q.happened, q.who, run.you); }
+  if ('happened' in q && q.who === 'thatPlayer') {
+    syncTurnLog(run.state, run.lib);
+    const seat = players(run, 'thatPlayer')[0];
+    return seat === undefined ? null : happened(run.state, q.happened, 'you', seat);
+  }
+  if ('happened' in q) { syncTurnLog(run.state, run.lib); return happened(run.state, q.happened, q.who as 'you' | 'anyone', run.you); }
   if ('result' in q) return resultAmount(run, q);
   if ('total' in q) {
     const seen = spokenOf(run, q.of);

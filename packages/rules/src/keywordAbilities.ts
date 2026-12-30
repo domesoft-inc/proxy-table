@@ -245,13 +245,43 @@ function backup(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   }];
 }
 
-const NUMBERED = { rampage, renown, mobilize, hideaway, fabricate } as const;
+const ATTACKS = { ev: 'attacks' as const, filter: SELF };
+/** CR 702.86a. */
+const annihilator = (n: number): AbilityIR[] => [made('Annihilator ' + n + ' (when it attacks, defending player sacrifices ' + n + ' permanent' + (n === 1 ? '' : 's') + ')', {
+  kind: 'triggered', when: ATTACKS, optional: false, effect: { steps: [{ op: 'playerSacrifices', who: 'defendingPlayer', filter: { zone: 'battlefield' }, n }] },
+})];
+/** CR 702.130a. */
+const afflict = (n: number): AbilityIR[] => [made('Afflict ' + n + ' (when it becomes blocked, defending player loses ' + n + ' life)', {
+  kind: 'triggered', when: { ev: 'becomesBlocked', filter: SELF }, optional: false, effect: { steps: [{ op: 'loseLife', who: 'defendingPlayer', n }] },
+})];
+/** CR 702.45a: blocking and becoming blocked never happen to one creature at once. */
+const bushido = (n: number): AbilityIR[] => (['blocks', 'becomesBlocked'] as const).map((ev) => made('Bushido ' + n + ' (when it blocks or becomes blocked, +' + n + '/+' + n + ' until end of turn)', {
+  kind: 'triggered', when: { ev, filter: SELF }, optional: false, effect: { steps: [{ op: 'pump', what: ME, p: n, t: n, dur: 'untilEOT' }] },
+}));
+/** CR 702.91a. */
+const BATTLE_CRY: AbilityIR[] = [made('Battle cry (when it attacks, each other attacking creature gets +1/+0 until end of turn)', {
+  kind: 'triggered', when: ATTACKS, optional: false,
+  effect: { steps: [{ op: 'pump', what: { t: 'each', filter: { types: ['creature'], other: true, attacking: true } }, p: 1, t: 0, dur: 'untilEOT' }] },
+})];
+/** CR 702.149a: which creatures attack, and their power, is part of the event and not asked again as it resolves. */
+const TRAINING: AbilityIR[] = [made('Training (when it attacks with another creature with greater power, a +1/+1 counter on it)', {
+  kind: 'triggered', when: { ...ATTACKS, withBigger: true }, optional: false, effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
+})];
+/** CR 702.147a: a static ability and a triggered one. */
+const DECAYED: AbilityIR[] = [
+  freeze({ kind: 'static' as const, mods: [{ rule: { k: 'cantBlock' as const, affected: ME } }], conf: 'understood' as const, span: dataSpan("Decayed (it can't block)") }),
+  made('Decayed (when it attacks, sacrifice it at end of combat)', {
+    kind: 'triggered', when: ATTACKS, optional: false, effect: { steps: [{ op: 'delayed', when: { ev: 'step', step: 'endCombat', whose: 'each' }, body: { steps: [{ op: 'sacrifice', what: ME }] } }] },
+  }),
+];
+
+const NUMBERED = { annihilator, afflict, bushido, rampage, renown, mobilize, hideaway, fabricate } as const;
 
 const BY_N = new Map<string, AbilityIR[]>();
 
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'dethrone', 'backup'];
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -264,6 +294,9 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'impending': return IMPENDING;
     case 'foretell': return foretellAbilities(a);
     case 'dethrone': return DETHRONE;
+    case 'battleCry': return BATTLE_CRY;
+    case 'training': return TRAINING;
+    case 'decayed': return DECAYED;
     case 'backup': return backup(a);
     case 'encore': return fromYard(a, { steps: [{ op: 'encore' }] });   // CR 702.141a, effects/encore.ts
     case 'embalm': case 'eternalize': return embalmed(a);
@@ -283,7 +316,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'station': return STATION;
     case 'crew': return crewAbilities(a);
     case 'suspend': return suspendAbilities(a);
-    case 'rampage': case 'renown': case 'mobilize': case 'hideaway': case 'fabricate': {
+    case 'annihilator': case 'afflict': case 'bushido': case 'rampage': case 'renown': case 'mobilize': case 'hideaway': case 'fabricate': {
       // A number that was not read (data only: the reader always gives one) makes nothing rather than a guess.
       if (a.n === undefined || !Number.isInteger(a.n) || a.n < 1) return NONE;
       const key = a.kw + a.n;

@@ -209,6 +209,14 @@ const counters: P<Steps> = alt(
   // "Put a shield counter on a creature you control": which one is chosen as it is done, no target (CR 608.2d). "Blight 2" (CR 701.68a).
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), alt(word('a', 'an'), word('another')), filterPhrase), ([, n, kind, , , another, f]) =>
     (f.plural || f.f.controller !== 'you' || f.f.zone !== undefined ? null : onChosen(another === 'another' ? { ...f.f, other: true } : f.f, kind, n))),
+  // "Put a +1/+1 counter on each of up to two Soldiers you control": which ones is chosen as it is done (CR 608.2d).
+  map(seq(word('put'), count, counterKind, word('counter', 'counters'), lit('on each of up to'), number, filterPhrase), ([, n, kind, , , most, f]): Steps | null => {
+    if (!f.plural || f.f.controller !== 'you' || f.f.zone !== undefined) return null;
+    const { controller: _c, ...filter } = f.f;
+    return [{ op: 'chooses', who: 'you', filter: sortFilter(filter), n: most, upTo: true }, { op: 'counters', kind, n, on: { t: 'it' } }];
+  }),
+  // "Put a number of +1/+1 counters equal to ~'s power on another target creature you control."
+  map(seq(lit('put a number of'), counterKind, word('counters'), equalTo, word('on'), objectRef), ([, kind, , n, , on]) => one({ op: 'counters', kind, n, on })),
   map(seq(word('blight'), amount), ([, n]) => onChosen({ types: ['creature'], controller: 'you' }, '-1/-1', n)),
   // "Put a -1/-1 counter on target creature, two -1/-1 counters on another target creature, and three -1/-1 counters on a third target creature."
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), target, many(map(seq(punct(','), opt(word('and')), count, counterKind, word('counter', 'counters'), word('on'), target), ([, , n, kind, , , on]): StepIR => ({ op: 'counters', kind, n, on })), undefined, 1)),
@@ -412,7 +420,7 @@ const topCards: P<Quantity> = alt(
   map(seq(lit('the top'), amount, lit('cards of your library')), ([, n]) => n),
 );
 const breakWord = alt(punct('.'), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
-const thoseCards = alt(word('it', 'them'), lit('that card'), lit('those cards'));
+const thoseCards = alt(word('it', 'them'), lit('that card'), lit('those cards'), lit('cards exiled this way'));
 const impulseDur: P<'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn'> = alt(
   map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const),
   // Through that turn's cleanup step, not only up to its start (CR 611.2b, 514.2).
@@ -597,8 +605,13 @@ function perController(steps: Steps, onePer: 'opponent' | 'player', anyNumber = 
 /** "For each opponent, ...", "for any number of opponents, ...", "for each player, ...": what the clause after it is said once for. */
 const forEachOf: P<'opponent' | 'some' | 'player'> = map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'some' as const), map(lit('for each player'), () => 'player' as const)), punct(',')), ([who]) => who);
 
+/** "Each opponent loses life equal to the life that player lost this turn": an amount of each one's own, which one instruction for all of them cannot have (inTurn.ts reads it). */
+const ownAmounts = (steps: Steps): boolean => steps.some((s) => ('who' in s && (s.who === 'eachOpponent' || s.who === 'eachPlayer') || (s.op === 'damage' && s.to.t === 'player' && (s.to.p === 'eachOpponent' || s.to.p === 'eachPlayer')))
+  && 'n' in s && JSON.stringify(s.n)?.includes('"thatPlayer"') === true);
+
 /** One clause; the longest reading wins. */
-export const clause: P<Steps> = longest<P<Steps>[]>(
+export const clause: P<Steps> = (t, i, c) => { const r = anyClause(t, i, c); return r && ownAmounts(r.v) ? null : r; };
+const anyClause: P<Steps> = longest<P<Steps>[]>(
   actionWord, preventAll, movesThisWay, lifeOfTargets,
   // The clause is read once, and never a second "for each player, " inside it, which would mean nothing.
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
@@ -653,6 +666,8 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // "exile target creature with three time counters on it. If it doesn't have suspend, it gains suspend" (suspend.ts).
   ...suspendClauses,
   lazy(() => playerSteps),
+  // "Each opponent sacrifices a creature and you return ...": told to you, the same as said to nobody.
+  map(seq(word('you'), ahead(word('return', 'add', 'put', 'create', 'exile', 'destroy', 'tap', 'untap')), lazy(() => clause)), ([, , steps]) => steps),
   combatClause,
   // "If that creature would die this turn, exile it instead" (replacement.ts).
   ...replacementClauses,
@@ -717,7 +732,7 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true
   unlessTogether,
   map(seq(word('unless'), who, word('pay', 'pays'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
   // "unless you return a land you control to its owner's hand": a cost that is not mana (CR 118.12).
-  map(seq(word('unless'), word('you'), ahead(word('return')), cost), ([, , , c]) => ({ who: 'you' as const, cost: c })),
+  map(seq(word('unless'), word('you'), ahead(word('return', 'sacrifice', 'discard')), cost), ([, , , c]) => ({ who: 'you' as const, cost: c })),
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
 );
 const lifeCost: P<CostIR> = map(seq(number, word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));

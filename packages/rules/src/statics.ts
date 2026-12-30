@@ -179,7 +179,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
   if ('startingLife' in q) return state.settings.startingLife;
-  if ('happened' in q) return happened(state, q.happened, q.who, you);
+  if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, you);
   return null;
 }
 

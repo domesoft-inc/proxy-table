@@ -210,11 +210,11 @@ const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain
  */
 export const OTHER_KEYWORDS: readonly string[] = [
   'multikicker', 'suspend',
-  'escape', 'spectacle', 'ascend', 'fading', 'bushido', 'afflict', 'annihilator',
+  'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
-  'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'emerge', 'entwine',
+  'provoke', 'ninjutsu', 'bestow', 'emerge', 'entwine',
   'madness', 'morph', 'overload', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
-  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
+  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second',
   'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',

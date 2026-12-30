@@ -48,7 +48,7 @@ const pt: P<[Quantity, Quantity]> = tok((tk) => {
 const nameWord: P<string> = tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w) ? tk.raw : null));
 
 /** "named Ember Wisp": capitalised words up to "with" or the end. */
-const tokenName: P<string> = map(seq(word('named'), many(nameWord, undefined, 1)), ([, ws]) => ws.join(' '));
+const tokenName: P<string> = map(seq(word('named'), many(alt(nameWord, map(seq(word('of'), opt(word('the')), nameWord), ([, the, w]) => 'of ' + (the ? 'the ' : '') + w)), undefined, 1)), ([, ws]) => ws.join(' '));
 
 /** "with flying and haste", "with \"...\"", "with flying and \"...\"". */
 const withAbilities: P<AbilityIR[]> = (t, i, c) => {

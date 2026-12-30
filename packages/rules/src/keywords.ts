@@ -67,6 +67,12 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   blitz: info('blitz', 'Blitz', '702.152', 4, 'cost'),
   foretell: info('foretell', 'Foretell', '702.143', 4, 'cost'),
   dethrone: info('dethrone', 'Dethrone', '702.105', 4),
+  annihilator: info('annihilator', 'Annihilator', '702.86', 4, 'number'),
+  afflict: info('afflict', 'Afflict', '702.130', 4, 'number'),
+  bushido: info('bushido', 'Bushido', '702.45', 4, 'number'),
+  battleCry: info('battleCry', 'Battle cry', '702.91', 4),
+  training: info('training', 'Training', '702.149', 4),
+  decayed: info('decayed', 'Decayed', '702.147', 4),
   backup: info('backup', 'Backup', '702.165', 4, 'number'),
   evoke: info('evoke', 'Evoke', '702.74', 4, 'cost'),
   // A cast trigger that copies the spell (copyKeywords.ts, effects/copies.ts).

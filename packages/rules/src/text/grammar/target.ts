@@ -126,6 +126,12 @@ const eachOfTarget: P<Ref> = map(seq(opt(word('each', 'all')), filterPhrase, wor
   ((each === undefined && !f.plural) || f.f.controller !== undefined || f.f.zone !== undefined ? null
     : { t: 'each' as const, filter: f.f, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who === 'opponent' ? 'opponent' as const : 'any' as const, min: 1, max: 1, text: 'target ' + who } } }));
 
+/** "all permanents except for artifacts and lands". */
+const eachExcept: P<Ref> = map(seq(word('each', 'all'), filterPhrase, lit('except for'), filterPhrase), ([, f, , not]) => {
+  const { types, ...rest } = not.f;
+  return f.f.not === undefined && types !== undefined && Object.keys(rest).length === 0 ? { t: 'each' as const, filter: sortFilter({ ...f.f, not: { types } }) } : null;
+});
+
 const bareEach: P<Ref> = map(filterPhrase, (f) => (f.plural ? { t: 'each' as const, filter: f.f } : null));
 
 /**
@@ -149,6 +155,7 @@ export const objectRef: P<Ref> = alt<P<Ref>[]>(
   othersThanTarget,
   eachOfTarget,
   oneOfThem,
+  eachExcept,
   eachRef,
   itRef,
   // "the exiled card", "the chosen creature" (linked.ts, CR 607.2).

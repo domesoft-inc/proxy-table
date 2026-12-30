@@ -71,6 +71,11 @@ export function inTurn(toks: readonly Token[], i: number, c: ParseCtx, read: (to
   // "~ deals 5 damage to each opponent who discarded their hand this way".
   for (let k = i + 1; k < toks.length; k++) {
     const last = whoOfThem(toks, k, c);
+    // "it deals damage to each opponent equal to the number of cards in that player's hand": worked out for each.
+    const each = last ? null : everyone(toks, k, c);
+    if (each && toks.slice(each.i).some((tk, j, rest) => tk.k === 'word' && tk.w === 'that' && rest[j + 1]?.k === 'word' && /^player('s)?$/.test((rest[j + 1] as { w: string }).w))) {
+      return make({ who: each.v }, false, [...toks.slice(i, k), ...thatPlayer(toks[k]?.from ?? from), ...toks.slice(each.i)]);
+    }
     if (last) return last.i === toks.length ? make(last.v, false, [...toks.slice(i, k), ...thatPlayer(toks[k]?.from ?? from)]) : null;
   }
   return null;

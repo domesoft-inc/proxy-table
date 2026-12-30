@@ -79,6 +79,8 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'foretell',
   // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
   'dethrone',
+  // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
+  'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed',
   // Counters on a creature as it enters, and its own abilities to another creature (keywordAbilities.ts, CR 702.165): takes a number.
   'backup',
   // The group's own keyword (keywordAbilities.ts).
@@ -939,6 +941,8 @@ export interface ObjectFilter {
   chosenName?: true;
   /** "creatures that attacked this turn": a permanent that was declared as an attacker this turn (CR 508.1), from the turn's log. */
   attackedThisTurn?: true;
+  /** "creatures attacking you": the player, not a planeswalker they control (CR 506.2, 508.1b). */
+  attackingYou?: true;
 }
 
 /** A number an instruction uses, fixed when the instruction runs (CR 608.2h) unless it sits in a static ability. */
@@ -980,7 +984,8 @@ export type Quantity =
    * (turnFacts.ts keeps them); who: whose they were then.
    */
   | { turned: 'died' | 'entered'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' }
-  | { happened: Happening; who: 'you' | 'anyone' }                              // "2 damage for each ...": a product
+  /** thatPlayer: only inside an effect that knows who that is. */
+  | { happened: Happening; who: 'you' | 'anyone' | 'thatPlayer' }                              // "2 damage for each ...": a product
   /**
    * What an earlier instruction of this effect did: "for each creature sacrificed this way", "the
    * life gained this way" (CR 608.2c). paid: what was discarded or sacrificed to pay the ability's cost.
@@ -1251,6 +1256,8 @@ export interface TriggerIR {
   attackers?: [Comparison, number];
   /** "~ and at least two other creatures attack": how many other creatures attack with the subject (CR 508.1). */
   alongside?: [Comparison, number];
+  /** At least one other creature with greater power than the subject attacks with it (training, CR 702.149a): looked at as they are declared, never again. */
+  withBigger?: true;
   /**
    * For attacks: who is attacked (CR 506.2, 508.1b). you: the ability's controller; notYou: another
    * player ("a player other than you", "one of your opponents"); player: any player, not a
