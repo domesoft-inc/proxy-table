@@ -256,8 +256,9 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   for (const { obj: id } of found.unattach) {
     const obj = findObject(state, id);
     if (!obj || obj.attachedTo === null) continue;
+    const from = 'obj' in obj.attachedTo ? obj.attachedTo.obj : undefined;
     obj.attachedTo = null;
-    emit(state, 'public', { k: 'attach', obj: id, to: null });
+    emit(state, 'public', { k: 'attach', obj: id, to: null, ...(from !== undefined ? { from } : {}) });
   }
   clearFlags();
   for (const id of found.protect) chooseProtector(state, lib, id);

@@ -151,7 +151,7 @@ export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
     const on = getObject(state, id).attachedTo;
     if (on && 'obj' in on && hosts.has(on.obj) && chars(state, lib, id).subtypes.includes('Equipment')) {
       getObject(state, id).attachedTo = null;
-      emit(state, 'public', { k: 'attach', obj: id, to: null });
+      emit(state, 'public', { k: 'attach', obj: id, to: null, from: on.obj });
     }
   }
   return 'next';
@@ -217,8 +217,9 @@ export function attach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjI
   if (obj.attachedTo && 'obj' in obj.attachedTo && obj.attachedTo.obj === to) return true;   // CR 701.3b
   // Moving it would unattach it from where it is (CR 701.3d), which a rule may say can't happen (CR 101.2).
   if (heldOn(state, lib, obj)) return false;
+  const from = obj.attachedTo && 'obj' in obj.attachedTo ? obj.attachedTo.obj : undefined;
   obj.attachedTo = { obj: to };
   obj.timestamp = stamp(state);
-  emit(state, 'public', { k: 'attach', obj: what, to: { obj: to } });
+  emit(state, 'public', { k: 'attach', obj: what, to: { obj: to }, ...(from !== undefined ? { from } : {}) });
   return true;
 }

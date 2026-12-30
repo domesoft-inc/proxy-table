@@ -129,7 +129,8 @@ export type EventBody =
       activated?: true }
   | { k: 'attack'; obj: ObjId; target: Target }
   | { k: 'block'; obj: ObjId; attacker: ObjId }
-  | { k: 'attach'; obj: ObjId; to: Target | null }
+  /** from: the permanent it was on until now, when it was on one (CR 701.3d). */
+  | { k: 'attach'; obj: ObjId; to: Target | null; from?: ObjId }
   /** A shield that is used up prevented n damage to something (CR 615.7, 615.13); shield is PreventionShield.id. */
   | { k: 'prevented'; shield: string; to: Target; n: number }
   | { k: 'control'; obj: ObjId; from: Seat; to: Seat }

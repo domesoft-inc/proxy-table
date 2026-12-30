@@ -206,7 +206,7 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
       if ('obj' in other.attachedTo && other.attachedTo.obj === old.id) {
         other.attachedTo = null;
         held.push(other.id);
-        emit(state, 'public', { k: 'attach', obj: other.id, to: null });
+        emit(state, 'public', { k: 'attach', obj: other.id, to: null, from: old.id });
       }
     }
   }

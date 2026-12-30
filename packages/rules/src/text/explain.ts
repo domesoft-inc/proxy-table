@@ -1011,6 +1011,7 @@ function plainTriggerText(w: TriggerIR): string {
     }
     case 'becomesBlocked': return 'Whenever ' + subject + ' becomes blocked' + (w.opposing ? ' by ' + aFilter(w.opposing) : '');
     case 'untapped': return 'Whenever ' + subject + ' becomes untapped';
+    case 'unattached': return 'Whenever ' + subject + ' becomes unattached from a permanent';
     case 'transforms': return 'Whenever ' + subject + ' transforms' + (w.toBack ? ' to its back face' : '');
     case 'chapterResolved': return 'Whenever the final chapter ability of a Saga you control resolves';
     case 'tapped': return 'Whenever ' + subject + ' becomes tapped';
