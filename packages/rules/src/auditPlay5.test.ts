@@ -3,7 +3,7 @@
 // enters with put on another one too, damage that can't be prevented, and tapping for mana that makes none.
 import { describe, expect, it } from 'vitest';
 import { aimAt, both, countersOf, pick, playTable, readCard, say, type PlayTable } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text: string): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
@@ -58,5 +58,33 @@ describe('"the same number and kind of counters" as another creature was given (
     const gift = table([readCard('Test Gift', 'Instant', '{1}', 'Put two +1/+1 counters on target creature.')]);
     gift.cast(0, 'Test Gift', both(aimAt(['Test Ox']), say(true)));
     expect(countersOf(gift, 'Test Captain')).toBe(2);
+  });
+});
+
+describe("damage that can't be prevented still has what follows its prevention (CR 615.12)", () => {
+  const guard = being('Test Guard', 'Human', '1/1', 'Flash\nWhen Test Guard enters, choose target creature you control. If damage would be dealt to that creature this turn, prevent that damage and put that many +1/+1 counters on it.');
+  const skull = readCard('Test Skull', 'Artifact', '{1}', "Damage can't be prevented.");
+  /** Three damage to the ox: its counters and its damage. */
+  const hit = (mine: (CardSpec | ReturnType<typeof placed>)[], hand: CardSpec[]): number[] => {
+    const t = playTable({ libraries: lands(2), battlefield: [[ox('Test Ox', 2, 9), ...mine], []], hands: [hand, [zap]] });
+    if (hand.length > 0) t.cast(0, 'Test Guard', aimAt(['Test Ox']));
+    t.d.pass(0);
+    t.cast(1, 'Test Zap', aimAt(['Test Ox']));
+    return [countersOf(t, 'Test Ox'), t.sc.find('Test Ox').damage];
+  };
+  it('that many counters, and the damage too', () => {
+    expect(hit([], [guard])).toStrictEqual([3, 0]);
+    expect(hit([skull], [guard])).toStrictEqual([3, 3]);
+    expect(hit([skull], [])).toStrictEqual([0, 3]);
+  });
+  it('the same of an Equipment that says so', () => {
+    const plate = placed(readCard('Test Plate', 'Artifact — Equipment', '{1}', 'If equipped creature would be dealt damage, prevent that damage and put that many +1/+1 counters on it.\nEquip {1}'), { attachedTo: 'Test Ox' });
+    expect(hit([plate], [])).toStrictEqual([3, 0]);
+    expect(hit([plate, skull], [])).toStrictEqual([3, 3]);
+  });
+  it('but nothing "for each 1 damage prevented this way": none was', () => {
+    const vigil = readCard('Test Vigil', 'Enchantment', '{1}', 'If damage would be dealt to another creature you control, prevent that damage. Put a +1/+1 counter on that creature for each 1 damage prevented this way.');
+    expect(hit([vigil], [])).toStrictEqual([3, 0]);
+    expect(hit([vigil, skull], [])).toStrictEqual([0, 3]);
   });
 });
