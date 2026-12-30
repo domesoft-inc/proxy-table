@@ -134,6 +134,65 @@ describe('what a report contains', () => {
     expect(make(f).fixes).toHaveLength(1);
   });
 
+  describe('with two fixes sent before the first answer', () => {
+    const sentTwo = () => {
+      const f = game();
+      f.controller.fix({ op: 'tap', obj: 'a1', tapped: true });
+      f.controller.fix({ op: 'counters', on: { obj: 'a1' }, kind: 'charge', delta: 1 });
+      return f;
+    };
+    const taken = (op: object) => ({ t: 'rulesEvents' as const, events: [{ seq: 1, vis: 'public', e: { k: 'fix', seat: 0, op } } as never], lines: [] });
+    const tap = taken({ op: 'tap', obj: 'a1', tapped: true });
+    const counters = taken({ op: 'counters', on: { obj: 'a1' }, kind: 'charge', delta: 1 });
+    const no = { t: 'rulesRefused' as const, v: 6, reason: 'The table has changed.', stale: true as const };
+    const ops = (f: ReturnType<typeof game>) => make(f).fixes.map((x) => x.op.op);
+
+    it('leaves out the second when only the first was made', () => {
+      const f = sentTwo();
+      f.receive(tap);
+      f.receive(no);
+      expect(ops(f)).toEqual(['tap']);
+    });
+
+    it('leaves out the first when only the second was made', () => {
+      const f = sentTwo();
+      f.receive(no);
+      f.receive(counters);
+      expect(ops(f)).toEqual(['counters']);
+      f.receive(no);
+      expect(ops(f)).toEqual(['counters']);
+    });
+
+    it('leaves out both when both were refused, and neither when both were made', () => {
+      const refused = sentTwo();
+      refused.receive(no);
+      refused.receive(no);
+      expect(ops(refused)).toEqual([]);
+      const made = sentTwo();
+      made.receive(tap);
+      made.receive(counters);
+      made.receive(no);
+      expect(ops(made)).toEqual(['tap', 'counters']);
+    });
+  });
+
+  it('does not hold a fix whose answer was lost with the connection against a later one', () => {
+    const f = game();
+    f.controller.fix({ op: 'tap', obj: 'a1', tapped: true });
+    f.receive({ t: 'rulesSummary', protocol: 1, seats: [], overrides: null } as never);
+    f.controller.fix({ op: 'counters', on: { obj: 'a1' }, kind: 'charge', delta: 1 });
+    f.receive({ t: 'rulesRefused', v: 5, reason: 'No.' });
+    expect(make(f).fixes.map((x) => x.op.op)).toEqual(['tap']);
+  });
+
+  it('leaves out a refused fix also when something else was sent after it', () => {
+    const f = game();
+    f.controller.fix({ op: 'tap', obj: 'a1', tapped: true });
+    f.controller.act({ t: 'pass' });
+    f.receive({ t: 'rulesRefused', v: 5, reason: 'No.' });
+    expect(make(f).fixes).toEqual([]);
+  });
+
   it('leaves out a fix the game refused', () => {
     const f = game();
     f.controller.fix({ op: 'tap', obj: 'a1', tapped: true });
