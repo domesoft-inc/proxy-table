@@ -128,6 +128,24 @@ describe('what is loaded when the app starts', () => {
     expect(names(loadedWith(resolve(src, 'store/store.ts')))).toContain('set/uiThemes.ts');
   });
 
+  it('leaves the rules engine, the card-text compiler and the offline room for when they are needed', () => {
+    const rules = names(atStart).filter((f) => f.startsWith('../../rules/src/'));
+    // Only the small files the table's own controls use (ui/rules/basics.ts), and what those need.
+    expect(rules).toEqual(expect.arrayContaining(['../../rules/src/state.ts', '../../rules/src/typeLine.ts']));
+    expect(rules.filter((f) => f.startsWith('../../rules/src/text/') || f.startsWith('../../rules/src/effects') || /\/(index|engine|casting|triggers|combat|view)\.ts$/.test(f))).toEqual([]);
+    expect(rules.length).toBeLessThan(12);
+    expect(names(atStart).filter((f) => f.startsWith('../../server/') || f.startsWith('offline/') || f === 'ui/rules/tokenReader.ts')).toEqual([]);
+    expect(names(loadedWith(resolve(src, 'offline/offlineRoom.ts')))).toEqual(expect.arrayContaining(['../../server/src/rooms.ts', '../../rules/src/engine.ts']));
+    expect(names(loadedWith(resolve(src, 'ui/rules/tokenReader.ts')))).toContain('../../rules/src/text/compile.ts');
+  });
+
+  it('has an offline room that runs in a page: none of its files imports Node or the socket library', () => {
+    const files = [...loadedWith(resolve(src, 'offline/offlineRoom.ts'))].filter((f) => f.endsWith('.ts'));
+    const outside = files.flatMap((f) => readText(readFileSync(f, 'utf8'), f).from.filter((spec) => spec.startsWith('node:') || spec === 'ws').map((spec) => relative(src, f) + ' imports ' + spec));
+    expect(files.length).toBeGreaterThan(100);
+    expect(outside).toEqual([]);
+  });
+
   it('leaves what makes the music and the sounds to the sound worker', () => {
     expect(names(atStart)).toEqual(expect.arrayContaining(['audio/songList.ts', 'store/sound/builder.ts']));
     expect(names(atStart).filter((f) => ['audio/music.ts', 'store/sound/render.ts', 'store/sound/recipes.ts'].includes(f) || f.startsWith('audio/songs/'))).toEqual([]);
@@ -137,7 +155,7 @@ describe('what is loaded when the app starts', () => {
   it('never waits at the top of a file, so two chunks cannot wait for each other', () => {
     const all = new Set(atStart);
     // What a screen brings with it is loaded while the first chunk may still be asked for more.
-    for (const later of ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts', 'store/content/themes.ts', 'store/content/themeSkin.ts', 'store/themeStage.ts', 'store/chests/opening.ts', 'store/sound/render.ts']) {
+    for (const later of ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts', 'store/content/themes.ts', 'store/content/themeSkin.ts', 'store/themeStage.ts', 'store/chests/opening.ts', 'store/sound/render.ts', 'offline/offlineRoom.ts', 'ui/rules/tokenReader.ts']) {
       for (const file of loadedWith(resolve(src, later))) all.add(file);
     }
     expect(names([...all].filter((file) => readFile(file).waitsAtTop))).toEqual([]);

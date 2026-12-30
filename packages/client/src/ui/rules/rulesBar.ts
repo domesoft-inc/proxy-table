@@ -3,7 +3,7 @@
 // waits for, the question being asked, ONE big button that always says what it will do (Space), the
 // "pass until" buttons, and a row of tools. Built once; a new view only changes text and what
 // is greyed out, so a click is never lost to a redraw.
-import { STEPS } from '@proxytable/rules';
+import { STEPS } from './basics.js';
 import type { Step } from '@proxytable/rules';
 import { askConfirm } from '../confirm.js';
 import { h, setChildren, setText, symbolEl } from '../dom.js';

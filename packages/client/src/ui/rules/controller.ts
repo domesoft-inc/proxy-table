@@ -9,6 +9,7 @@ import type { RulesRoomState } from '../../net/roomClient.js';
 import { commanderSeatsOf, objectsById, shownName } from './adapter.js';
 import { PromptDraft } from './draft.js';
 import { STEP, STEP_WORDS } from './logLines.js';
+import { loadTokenReader, withTokenReader } from './tokenText.js';
 import { translateManual, type TranslateContext } from './translate.js';
 import { answerText, type Names } from './words.js';
 
@@ -240,6 +241,7 @@ export class RulesController {
     private readonly now: () => number = () => Date.now(),
   ) {
     this.off = link.onRules((m) => this.take(m));
+    void loadTokenReader();
   }
 
   destroy(): void {
@@ -552,6 +554,13 @@ export class RulesController {
 
   /** A manual table control used in a rules room (menus, drag and drop, life buttons). */
   sendManual(msg: ClientMsg, anchor: Anchor = null): boolean {
+    if (msg.t !== 'token' || !this.view) return this.sendNow(msg, anchor);
+    let sent = true;
+    withTokenReader(() => (sent = this.sendNow(msg, anchor)));
+    return sent;
+  }
+
+  private sendNow(msg: ClientMsg, anchor: Anchor): boolean {
     const view = this.view;
     if (!view) return this.link.send(msg);
     const out = translateManual(msg, view, {
