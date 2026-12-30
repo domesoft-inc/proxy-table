@@ -315,3 +315,80 @@ describe('what chance decides is not seen before a spell being paid for can no l
     expect(hand).toBe(t.hand(0).length - 1);
   });
 });
+
+describe('searching, looking, scrying: the same is heard whichever cards there are (CR 701.20e, 701.22, 701.23, 701.25)', () => {
+  const over = (text: string, fits: (n: number) => CardSpec, choose: Chooser = decline) => (k: number) =>
+    told({ hands: [[order(text)], [], []], libraries: [[...some(fits, k), ...some(dud, 3).map((_c, i) => dud(i + 5))], filler(), filler()] }, (t) => { t.cast(0, 'Test Order', choose); });
+  it.each([
+    'Search your library for a land card, put it onto the battlefield, then shuffle.',
+    'Search your library for a land card, reveal it, put it into your hand, then shuffle.',
+    'Search your library for up to two land cards, reveal them, put them into your hand, then shuffle.',
+    'You may search your library for a land card, put it onto the battlefield tapped, then shuffle.',
+  ])('nothing found, or nothing there to find: %s', (text) => { sameFor([0, 1, 3], over(text, land, both(say(true), decline))); });
+  it.each([
+    'Look at the top three cards of your library. You may reveal a land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.',
+    'Look at the top three cards of your library. You may put a land card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.',
+    'Look at the top three cards of your library. You may cast a spell with mana value 2 or less from among them without paying its mana cost. Put the rest on the bottom of your library in a random order.',
+    "Look at the top card of your library. If it's a land card, you may put it onto the battlefield.",
+    'Scry 2.', 'Surveil 0.',
+  ])('declined, or nothing that fits: %s', (text) => {
+    sameFor([0, 1, 2], over(text, land));
+    sameFor([0, 1, 2], over(text, beast));
+  });
+  it('surveil: a card kept is not told, only that one was put into the graveyard is', () => {
+    const run = (k: number) => told({ hands: [[order('Surveil 1.')], [], []], libraries: [[...some(land, k), ...filler()], filler(), filler()] }, (t) => { t.put(0, 'Test Order'); untilAsked(t, 0, 'nothing', () => undefined); });
+    expect(difference(run(1).heard, run(0).heard)).toBeNull();
+  });
+});
+
+describe('each player chooses without seeing what the others chose (CR 101.4a, 400.2)', () => {
+  it.each(['Each player discards a card.', 'Each player may discard a card. Each player who does draws a card.', 'Each player puts a card from their hand on the bottom of their library.'])('%s', (text) => {
+    // The last player is still to choose: what the first two chose is not in what they are sent.
+    const run = (k: number) => told({ hands: [[order(text), dud(1), dud(2)], [dud(3), dud(4)], [dud(5), dud(6)]] }, (t) => {
+      t.put(0, 'Test Order');
+      for (let i = 0; i < 20 && !(t.sc.state.pending && t.sc.state.pending.prompts.every((p, n) => p.seat === 2 || t.sc.state.pending?.answers[n] !== null)); i++) {
+        const { pending, turn } = t.sc.state;
+        const mine = pending?.prompts.find((p, n) => pending.answers[n] === null && p.seat !== 2);
+        if (!mine) { if (pending || turn.priority === null) break; t.d.pass(turn.priority); continue; }
+        const { body } = mine;
+        t.d.act(mine.seat, { t: 'answer', prompt: mine.id, answer: body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [body.from[k] as string] } : { k: 'yesNo', yes: true } });
+      }
+    }, 0);
+    const [a, b] = [run(0), run(1)];
+    const last = (x: { heard: string[] }) => x.heard.filter((h) => h.startsWith('[2,') || h.startsWith('[null,'));
+    expect(difference(last(a), last(b))).toBeNull();
+    expect(a.t.sc.state.pending?.prompts.some((p) => p.seat === 2)).toBe(true);
+  });
+});
+
+describe('a card face down (CR 708.4, 708.5, 708.9)', () => {
+  const pair = [readCard('Hid Newt', 'Creature — Beast', '{4}{G}', 'Trample\nMorph {1}{G}', '5/4'), readCard('Hid Vole', 'Creature — Rat', '{2}{G}', 'Reach\nMorph {3}{G}', '1/1')];
+  const down: Chooser = (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => /face down/i.test(x))] } : undefined);
+  const name = (k: number) => (pair[k] as CardSpec).card.name;
+  const cast = (k: number, extra: CardSpec[] = []) => (then: (t: PlayTable) => void) => told({ hands: [[pair[k] as CardSpec, ...extra], [], []] }, (t) => { t.cast(0, name(k), down); then(t); });
+  it('cast, on the battlefield and through the turns, nothing says which it is', () => { sameFor([0, 1], (k) => cast(k)((t) => { t.d.pass(t.sc.state.turn.priority as Seat); })); });
+  it('it is shown as it leaves for any zone, a hand too', () => {
+    for (const text of ['Destroy target creature.', "Return target creature to its owner's hand."]) {
+      const { t, heard } = cast(0, [order(text)])((x) => { x.cast(0, 'Test Order', aimAt(['Hid Newt'])); });
+      expect(t.sc.find('Hid Newt').zone).not.toBe('battlefield');
+      expect(heard.at(-1)).toContain('Hid Newt');
+    }
+  });
+});
+
+describe('the computer player and the fix tools know what their seat knows', () => {
+  const setup = (k: number) => playTable({ players: 3, hands: [[beast(9), basic('Forest')], some(k === 0 ? land : beast, 2), [dud(4)]], libraries: [[...some(k === 0 ? land : beast, 1), ...filler()], [...some(beast, k), ...filler()], filler()] });
+  it('the same move, whatever the others hold and whatever lies in the libraries', () => {
+    const moves = [0, 1].map((k) => { const t = setup(k); const view = viewFor(t.sc.state, t.sc.lib, 0); return JSON.stringify([view, decide(view, newMemory(), { level: 'steady', own: () => undefined, dice: () => 0.4 })]); });
+    expect(moves[0]).toBe(moves[1]);
+  });
+  it('a card of another hand cannot be shown or looked at by a fix, and the refusal does not name it', () => {
+    const t = setup(1);
+    const theirs = t.sc.id('Hid Beast0', { zone: 'hand', owner: 1 });
+    for (const op of [{ op: 'reveal', objs: [theirs], to: 'all' }, { op: 'reveal', objs: [theirs], to: [0] }, { op: 'move', obj: theirs, to: 'battlefield' }]) {
+      const r = apply(t.sc.state, t.sc.lib, 0, { t: 'fix', op } as never, t.sc.state.v);
+      expect(r.ok).toBe(false);
+      expect(JSON.stringify(r)).not.toContain('Hid ');
+    }
+  });
+});
