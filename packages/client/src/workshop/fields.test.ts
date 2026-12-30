@@ -63,6 +63,19 @@ describe('card fields', () => {
     expect(write(none, { power: '2', toughness: '2', number: '1' })).toBe(card('A'));
   });
 
+  it('adds to the real <prop>, not to one in a comment or CDATA', () => {
+    const inert = ['<!-- <prop> -->', '<!-- <prop/> -->', '<!-- <prop><pt>9/9</pt></prop> -->', '<![CDATA[<prop>]]>', '<![CDATA[<prop/>]]>', '<![CDATA[<prop></prop>]]>'];
+    for (const said of inert) for (const real of ['', '<prop/>', '<prop />', '<prop></prop>', '<prop><layout>saga</layout></prop>']) {
+      const block = `<card>\n<name>Ox</name>\n<text>Reach ${said}</text>\n${real}\n</card>`;
+      const next = writeFields(block, { ...readFields(block, ''), power: '3', toughness: '4' }, '');
+      expect(checkBlock(next), block).toBeNull();
+      expect(readFields(next, '')).toMatchObject({ name: 'Ox', power: '3', toughness: '4', layout: real.includes('saga') ? 'saga' : 'normal' });
+      expect(next).toContain(`<text>Reach ${said}</text>`);
+      // Taking it out again leaves that text alone too.
+      expect(writeFields(next, { ...readFields(next, ''), power: '', toughness: '' }, '')).toContain(`<text>Reach ${said}</text>`);
+    }
+  });
+
   it('gives a card without <prop> one, rather than writing into the <card> tag', () => {
     for (const bare of ['<card>\n<name>Bare</name>\n</card>', '<card>\n<name>Bare</name>\n<prop/>\n</card>']) {
       const out = write(bare, { typeLine: 'Creature' });

@@ -100,7 +100,8 @@ function openEnd(block: string, tag: RegExp): number {
 function withProp(block: string): string {
   const eol = block.includes('\r\n') ? '\r\n' : '\n';
   const empty = `<prop>${eol}      </prop>`;
-  if (/<prop\s*\/>/.test(block)) return block.replace(/<prop\s*\/>/, () => empty);
+  const closed = /<prop\s*\/>/.exec(tagsOnly(block));
+  if (closed) return block.slice(0, closed.index) + empty + block.slice(closed.index + closed[0].length);
   const before = find(block, 'text') ?? find(block, 'name');
   const at = before ? before.end : openEnd(block, CARD_OPEN);
   return `${block.slice(0, at)}${eol}      ${empty}${block.slice(at)}`;
@@ -108,7 +109,7 @@ function withProp(block: string): string {
 
 /** Replaces, adds (on its own line, in order) or removes (with its line) one element. */
 function put(block: string, tag: string, value: string | null, inside: 'prop' | '' = ''): string {
-  if (inside === 'prop' && !/<prop>/.test(block)) {
+  if (inside === 'prop' && !/<prop>/.test(tagsOnly(block))) {
     if (value === null) return block;
     block = withProp(block);
   }
