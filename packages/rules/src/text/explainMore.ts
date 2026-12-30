@@ -43,7 +43,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   const out: string[] = [];
   if (f.owner === 'you') out.push('you own');
   if (f.not?.attached) out.push((many ? "that aren't " : "that isn't ") + f.not.attached);
-  if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
+  if (f.attachedKind) out.push('with ' + (/^[AEIOU]/.test(f.attachedKind) ? 'an ' : 'a ') + f.attachedKind + ' attached to ' + (many ? 'them' : 'it'));
+  else if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
   if (f.attachedTo) out.push('attached to ' + (f.attachedTo === 'self' ? '~' : f.attachedTo === 'it' ? 'it' : many ? 'creatures' : 'a creature'));
   if (f.counters) out.push(countersText(f.counters));
   if (f.colorCount && !moreAdjectives({ colorCount: f.colorCount }).length) {

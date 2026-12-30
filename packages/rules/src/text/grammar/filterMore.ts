@@ -91,6 +91,9 @@ export const LATER: { quantity?: P<Quantity>; filter?: P<{ f: ObjectFilter; plur
 
 /** A suffix after the noun. */
 export const moreSuffix: P<Part> = alt<P<Part>[]>(
+  // "with a Communicator attached to them": the subtype of what is attached (CR 301.5, 303.4).
+  map(seq(word('with'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null, lit('attached to (it|them)')), ([, , g]): Part | null =>
+    (Object.keys(g.f).join() === 'subtypes' && g.f.subtypes?.length === 1 && !g.plural ? { attached: 'equipped', attachedKind: g.f.subtypes[0] as string } : null)),
   // "attached to it", "that are attached to ~", "that's attached to a creature" (CR 301.5, 303.4).
   map(seq(opt(alt(word("that's"), lit('that is'), lit('that are'))), lit('attached to'), alt<P<NonNullable<ObjectFilter['attachedTo']>>[]>(
     map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),

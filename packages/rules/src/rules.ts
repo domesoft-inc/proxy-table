@@ -12,7 +12,7 @@ import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target } from './state.js';
-import { findObject, hasType, objectsIn } from './state.js';
+import { findObject, hasType, objectsIn, opponentsOf } from './state.js';
 import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
 
@@ -305,6 +305,11 @@ export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): 
   for (const e of combatRulesFor(state, rb, 'mustAttackYou', d)) {
     const seat = e.whom ?? e.controller;
     if (seat !== d.controller) out.set(seat, (out.get(seat) ?? 0) + 1);
+  }
+  for (const m of staticRulesOn(state, rb, 'mustAttackMost', d)) {
+    const foes = opponentsOf(state, m.src.controller);
+    const most = Math.max(...foes.map((s) => state.players[s]?.life ?? 0));
+    for (const s of foes) if (state.players[s]?.life === most && s !== d.controller) out.set(s, (out.get(s) ?? 0) + 1);
   }
   return out;
 }

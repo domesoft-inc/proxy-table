@@ -881,6 +881,21 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
 const joiner = alt(seq(punct(','), opt(word('then', 'and'))), word('then', 'and', 'also'));
 
 const additional: P<{ kind: string; n: number }> = map(seq(count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on it')), ([n, , kind]) => (typeof n === 'number' ? { kind, n } : null));
+/** "It enters with X additional +1/+1 counters on it if it's a creature and X additional charge counters on it if it's a Vehicle" (CR 614.12), of the one card just put onto the battlefield. */
+type EntersWith = NonNullable<Extract<StepIR, { op: 'move' }>['entersWith']>;
+const entersWithMore: P<EntersWith> = map(seq(lit('it enters with'), many(map(seq(count, word('additional'), counterKind, word('counter', 'counters'), lit('on it'), opt(seq(lit("if it's"), word('a', 'an'), filterPhrase))), ([n, , kind, , , only]) =>
+  (only && (only[2].plural || only[2].f.zone !== undefined || only[2].f.controller !== undefined) ? null : { kind, n, ...(only ? { if: only[2].f } : {}) })), word('and'), 1)), ([, list]) => list);
+function entersSo(steps: readonly StepIR[], entersWith: EntersWith): StepIR[] | null {
+  const last = steps[steps.length - 1];
+  if (last?.op === 'may' && !last.ifYouDo && !last.whenYouDo && !last.ifYouDont) {
+    const body = entersSo(last.body.steps, entersWith);
+    return body && [...steps.slice(0, -1), { ...last, body: { steps: body } }];
+  }
+  if (last?.op !== 'move' || last.to !== 'battlefield' || last.counters || last.entersWith) return null;
+  const chosen = steps[steps.length - 2];
+  const single = (last.what.t === 'target' && last.what.req.max === 1) || (last.what.t === 'it' && chosen?.op === 'chooses' && chosen.n === 1);
+  return single ? [...steps.slice(0, -1), { ...last, entersWith }] : null;
+}
 const entersThisWay: P<{ counters: { kind: string; n: number }; countersIf?: ObjectFilter }> = alt<P<{ counters: { kind: string; n: number }; countersIf?: ObjectFilter }>[]>(
   map(seq(lit('each of them enters with'), additional), ([, counters]) => ({ counters })),
   map(seq(word('if'), word('a', 'an'), filterPhrase, lit('enters this way'), punct(','), lit('it enters with'), additional), ([, , f, , , , counters]) =>
@@ -1384,6 +1399,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "Each of them enters with an additional -1/-1 counter on it", of all of them.
     const extra = lastStep?.op === 'move' && lastStep.to === 'battlefield' && !lastStep.counters ? entersThisWay(t, s, c) : null;
     if (extra && extra.i === e && lastStep?.op === 'move' && (extra.v.countersIf === undefined || (lastStep.what.t === 'target' && lastStep.what.req.max === 1))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, ...extra.v }]; return; }
+    const more = entersWithMore(t, s, c);
+    if (more && more.i === e) { const put = entersSo(out.steps, more.v); if (put) { out.steps = put; return; } }
     if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(lit("(it|they) can't be regenerated"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
     // "Look at ...; or look at ...": one of two things, and nothing here asks which. Both halves stay unread (library.ts).
     const halves = orHalves(all, e, to);

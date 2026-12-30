@@ -14,7 +14,7 @@ import type { Step, ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P, Res } from './kit.js';
-import { alt, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lit, longest, map, not, number, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { ORDINAL_WORDS } from './vocab.js';
 import { attackYou } from './shields.js';
@@ -160,8 +160,8 @@ const lifeEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const activateEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(lit('an opponent activates an ability of'), onePermanent, lit('they control')), ([, f]) => (f.controller === undefined ? { ev: 'activates' as const, whose: 'opponent' as const, filter: sortFilter({ ...f, controller: 'opponent' }) } : null)),
   map(seq(whoseWord, word('activate', 'activates'), lit('an ability of'), onePermanent), ([w, , , f]) => ({ ev: 'activates' as const, whose: w, filter: f })),
-  // "An opponent taps an artifact for mana" (CR 106.12).
-  map(seq(whoseWord, word('tap', 'taps'), onePermanent, lit('for mana')), ([w, , f]) => ({ ev: 'tapsForMana' as const, whose: w, filter: f })),
+  // "An opponent taps an artifact for mana" (CR 106.12). One that adds mana is a mana ability itself (CR 605.1b; RuleModIR tapBonus).
+  map(seq(whoseWord, word('tap', 'taps'), onePermanent, lit('for mana'), not(seq(punct(','), alt(word('add'), lit('you add'), lit('that player adds'))))), ([w, , f]) => ({ ev: 'tapsForMana' as const, whose: w, filter: f })),
   map(seq(whoseWord, word('activate', 'activates'), lit('an ability')), ([w]) => ({ ev: 'activates' as const, whose: w })),
 );
 

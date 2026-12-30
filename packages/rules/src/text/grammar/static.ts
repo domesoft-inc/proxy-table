@@ -119,6 +119,8 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     [{ layer: '5' as const, affected: who, modify: { k: 'addColors' as const, colors: [color] } }]),
   map(lit("can't be blocked"), () => [rule({ k: 'cantBeBlocked', affected: who })]),
   map(lit('(attacks|attack) each combat if able'), () => [rule({ k: 'mustAttack', affected: who })]),
+  // "Attacks an opponent with the most life among your opponents each combat if able" (CR 508.1d).
+  map(seq(lit('(attacks|attack) an opponent with the most life'), opt(lit('among your opponents')), lit('each combat if able')), () => [rule({ k: 'mustAttackMost', affected: who })]),
   map(lit('(blocks|block) each combat if able'), () => [rule({ k: 'mustBlock', affected: who })]),
   map(lit("doesn't untap during its controller's untap step unless that player is the monarch"), () => [rule({ k: 'doesntUntap', affected: who, unlessMonarch: true })]),
   map(seq(alt(lit("doesn't untap during"), lit("don't untap during"), lit('does not untap during')),

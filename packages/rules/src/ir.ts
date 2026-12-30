@@ -610,7 +610,7 @@ export type StepIR =
   | { op: 'process'; body: EffectIR }
   | { op: 'again' }
   /** "Each player exiles cards from the top of their library until they exile ...": all set aside for what follows, the ones looked for as its hits (Ref aside). */
-  | { op: 'exileEach'; until: ObjectFilter }
+  | { op: 'exileEach'; until: ObjectFilter; /** Absent: each player. reveals: they are shown and stay on top. */ who?: PlayerRef; reveals?: true }
   /** "An opponent chooses a nonland card exiled this way. ... the other cards": that one is set aside no more. */
   | { op: 'keepOut'; by: PlayerRef }
   /** "Creatures you control gain flying until end of turn if a creature you control has flying. The same is true for ...": each ability of these kinds that one of among has. */
@@ -731,6 +731,8 @@ export type StepIR =
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */
       countersIf?: ObjectFilter;
+      /** "It enters with X additional +1/+1 counters on it if it's a creature and ..." (CR 614.12): of the one card moved. */
+      entersWith?: { kind: string; n: Quantity; if?: ObjectFilter }[];
       /** "Return ~ from your graveyard ...": only what is in that zone as the instruction runs is moved (CR 608.2c, 400.7). */
       from?: ZoneName;
       /** "onto the battlefield tapped and attacking": during its controller's combat it enters attacking (CR 508.4). */
@@ -1127,6 +1129,8 @@ export interface ObjectFilter {
   attached?: 'equipped' | 'enchanted';
   /** With attached: "by an Aura you control", or by one its own controller controls ("modified", CR 700.9). */
   attachedBy?: 'you' | 'itsController';
+  /** "with a Communicator attached to it": with attached, a permanent of this subtype and no other. */
+  attachedKind?: string;
   /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing. */
   attachedTo?: 'self' | 'creature' | 'it';
   /** "goaded": some player has goaded it (CR 701.15). Never in a static ability. */
@@ -1694,12 +1698,16 @@ export type RuleModIR =
   | { k: 'cantAttackUnless'; affected: { filter: ObjectFilter } | Ref; cond: ConditionIR }
   /** "assigns combat damage equal to its toughness rather than its power" (CR 510.1a). */
   | { k: 'damageByToughness'; affected: { filter: ObjectFilter } | Ref }
+  /** "~ attacks an opponent with the most life among your opponents each combat if able" (CR 508.1d): any one of those tied will do. */
+  | { k: 'mustAttackMost'; affected: { filter: ObjectFilter } | Ref }
   | { k: 'extraLandDrops'; who: PlayerRef; n: number }                                  // CR 305.2
   | { k: 'costChange'; spells: ObjectFilter; who: PlayerRef; delta: CostSymbol[]; reduce: boolean   // CR 601.2f
       /** The change is made once for each of these ("for each creature you control", "costs X less, where X is ..."). */
       per?: Quantity;
       /** Only that player's nth spell of the turn ("the first spell you cast each turn"). */
       nth?: number;
+      /** In an instruction: "the next artifact spell you cast this turn": it becomes nth, counted from the spells cast before it (effects/gameEnd.ts). */
+      next?: true;
       /** "Spells your opponents cast that target ~": only spells with the source of the rule among their targets (CR 601.2c). */
       targetsSelf?: true;
       /** "cost an additional 3 life to cast": life paid on top of the rest (CR 118.8, 119.4); delta is then empty. */

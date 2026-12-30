@@ -361,7 +361,7 @@ function zoneOfPart(part: ObjectPart): ZoneName {
 
 /** "A modified creature" (CR 700.9): whether an Equipment, or an Aura of who controls it, is attached to this permanent. */
 const attachedIn = (state: GameState, lib: CardLibrary) => (f: ObjectFilter, d: Derived): boolean =>
-  f.attached !== undefined && (f.attachedBy === undefined || f.attachedBy === 'itsController') && hasAttached(state, d.id, f.attached, { lib }, f.attachedBy === 'itsController' ? d.controller : undefined);
+  f.attached !== undefined && (f.attachedBy === undefined || f.attachedBy === 'itsController') && hasAttached(state, d.id, f.attached, { lib }, f.attachedBy === 'itsController' ? d.controller : undefined, f.attachedKind);
 
 /** Whether seat may use this object for the part: where it is, whose it is, what it is, whether it is tapped. */
 function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart, source: ObjId | null, id: ObjId, filter: ObjectFilter | null): boolean {
