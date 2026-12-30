@@ -4,11 +4,12 @@
 // say how much they were about.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, countersOf, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, countersOf, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
+const thing = (name: string, text = ''): CardSpec => readCard(name, 'Artifact', '{1}', text);
 const spell = (name: string, text: string, cost = '{1}'): CardSpec => readCard(name, 'Instant', cost, text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
@@ -107,5 +108,31 @@ describe('what a card is as it enters counts what the battlefield makes of it (C
       return countersOf(t, 'Soldier');
     };
     expect([made([lord, tribe]), made([lord])]).toStrictEqual([1, 0]);
+  });
+});
+
+describe('questions say how much they are about (CR 608.2d)', () => {
+  const texts = (t: PlayTable, k: 'yesNo' | 'chooseType'): string[] => t.asked.flatMap((p) => (p.body.k === k && 'text' in p.body ? [String(p.body.text)] : []));
+  it('"put that number of counters on target creature": the number, not that of the target\'s counters', () => {
+    const keeper = being('Test Keeper', 'Human Cleric', '1/5', 'Whenever another permanent you control is put into a graveyard from the battlefield, if it had one or more counters on it, you may put that number of +1/+1 counters on target creature.');
+    const t = playTable({ libraries: lands(2), battlefield: [[keeper, placed(thing('Test Rock'), { counters: { charge: 3, page: 1 } }), ox()], []], hands: [[wreck], []] });
+    let aimed = 0;
+    t.cast(0, 'Test Wreck', both(say(true), (p, x) => (p.body.k === 'targets' ? aimAt([aimed++ === 0 ? 'Test Rock' : 'Test Ox'])(p, x) : undefined)));
+    expect([texts(t, 'yesNo'), countersOf(t, 'Test Ox')]).toStrictEqual([['You may: put four +1/+1 counters on target creature'], 4]);
+  });
+  const shape = (n: number): string[] => {
+    const illusion = being('Test Phantom', 'Illusion', '6/6', 'When this creature enters, you may draw a card for each other creature you control that shares a creature type with it. If you do, discard a card.');
+    const t = playTable({ libraries: lands(2), battlefield: [Array.from({ length: n }, (_, i) => being('Test Shade ' + i, 'Illusion', '1/1')), []], hands: [[illusion], []] });
+    t.cast(0, 'Test Phantom', say(false));
+    return texts(t, 'yesNo');
+  };
+  it('how many cards, also when it is one or none', () => {
+    expect([shape(2), shape(1), shape(0)]).toStrictEqual([['You may: draw two cards'], ['You may: draw a card'], ['You may: draw zero cards']]);
+  });
+  it('a number that a hidden hand gives is not said: others see the question', () => {
+    const seer = being('Test Seer', 'Wizard', '1/1', 'When this creature enters, you may draw a card for each creature card in your hand.');
+    const t = playTable({ libraries: lands(2), hands: [[seer, ox()], []] });
+    t.cast(0, 'Test Seer', say(false));
+    expect(texts(t, 'yesNo')).toStrictEqual(['You may: draw a card for each creature in your hand']);
   });
 });
