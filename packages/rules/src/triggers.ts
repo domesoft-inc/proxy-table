@@ -29,7 +29,7 @@ import { randomModes } from './random.js';
 import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
-import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, ObjectFilter, Quantity, TriggerIR } from './ir.js';
+import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TriggerIR } from './ir.js';
 import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
@@ -43,7 +43,7 @@ import { ownedTogether } from './meld.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { wasKicked } from './kicker.js';
+import { wasGifted, wasKicked } from './kicker.js';
 import { factPlayers, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -140,14 +140,37 @@ function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): Filt
  */
 function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; paid?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
+  if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
+  const reads = bindingsRead(ir.effect);
   // Storm (CR 702.40a): the spells cast before it this turn, fixed as it triggers; copies are not cast and never counted.
-  if (fact.ev === 'cast' && fact.before !== undefined && JSON.stringify(ir.effect).includes('"bound":"castBefore"')) out.castBefore = { n: fact.before };
-  if (fact.ev === 'cast' && fact.nth !== undefined && JSON.stringify(ir.effect).includes('"bound":"castNth"')) out.castNth = { n: fact.nth };
+  if (fact.ev === 'cast' && fact.before !== undefined && reads.has('castBefore')) out.castBefore = { n: fact.before };
+  if (fact.ev === 'cast' && fact.nth !== undefined && reads.has('castNth')) out.castNth = { n: fact.nth };
   // The words of power a Shout was cast with, fixed as it triggers.
-  if (fact.ev === 'cast' && JSON.stringify(ir.effect).includes('"bound":"castWords"')) out.castWords = { n: fact.words ?? 0 };
+  if (fact.ev === 'cast' && reads.has('castWords')) out.castWords = { n: fact.words ?? 0 };
   // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
-  if ((fact.ev === 'cast' || fact.ev === 'enters') && JSON.stringify(ir.effect).includes('"bound":"timesPaid"')) out.timesPaid = { n: fact.paid ?? 0 };
+  if (reads.has('timesPaid')) out.timesPaid = { n: fact.paid ?? 0 };
   return out;
+}
+
+/** Remembered per effect of the library, which is frozen and shared: a constant of the card, never game state. */
+const READS = new WeakMap<object, ReadonlySet<string>>();
+
+/** The names of the bindings an effect reads anywhere in it ({ bound: 'castNth' } and the like). */
+export function bindingsRead(effect: EffectIR): ReadonlySet<string> {
+  const known = READS.get(effect);
+  if (known) return known;
+  const names = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (typeof v !== 'object' || v === null) return;
+    if (Array.isArray(v)) { for (const x of v) walk(x); return; }
+    for (const [k, x] of Object.entries(v)) {
+      if (k === 'bound' && typeof x === 'string') names.add(x);
+      else walk(x);
+    }
+  };
+  walk(effect);
+  if (Object.isFrozen(effect)) READS.set(effect, names);
+  return names;
 }
 
 /** "your", "opponent" or "each" (the default), for the player an event concerns. */
@@ -299,7 +322,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
-    case 'gifted': return ctx.source === null ? null : findObject(state, ctx.source)?.stack?.giftTo !== undefined;
+    // CR 702.174: likewise the promised gift; one that was declined is not promised.
+    case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
     case 'escaped': return ctx.source === null ? null : (findObject(state, ctx.source)?.designations ?? []).includes('escaped');
@@ -377,6 +401,8 @@ interface Fact {
   opposing?: Derived | null;
   /** The zone the object came from: for a zone change, a spell cast and a land played. */
   from?: ZoneName;
+  /** For leaves: the zone the permanent went to. */
+  to?: ZoneName;
   /** With from: whose zone that was (the owner of the card). */
   zoneOwner?: Seat;
   /** For a cast: the object whose ability or effect let the card be cast (StackData.way.via). */
@@ -515,7 +541,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         const it: Record<string, Binding> = { itLki: { lki: clone(b.lki) } };
         if (b.new !== null) it.it = { obj: b.new };
         const leave = { ...base, subject: b.lki, player: b.lki.controller, looksBack: true, bindings: it, was: b.old, ...(b.held ? { held: b.held } : {}) };
-        out.push({ ...leave, ev: 'leaves' });
+        out.push({ ...leave, ev: 'leaves', to: b.to });
         if (b.to === 'graveyard') out.push({ ...leave, ev: 'dies', ...(b.cause === 'sacrifice' ? { sacrificed: true as const } : {}) });
         // CR 701.21a: a sacrifice; "that player" is who sacrificed it.
         if (b.cause === 'sacrifice') out.push({ ...leave, ev: 'sacrificed', bindings: { ...it, player: { player: b.lki.controller } } });
@@ -714,6 +740,8 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.untapped && (!fact.subject || findObject(state, fact.subject.id)?.status.tapped !== false)) return false;
   if (when.combat && !fact.combat) return false;
   if (when.cycled && !fact.cycled) return false;
+  // "Is put into exile from the battlefield": only when it left for one of those zones (CR 603.6c).
+  if (when.to && (fact.to === undefined || !when.to.includes(fact.to))) return false;
   if (when.mode !== undefined && !(fact.modes ?? []).includes(when.mode)) return false;   // the mode that says it was chosen (CR 700.2)
   // "Attacks alone", "blocks alone" (CR 506.5): the only creature declared as an attacker, or as a
   // blocker. collect runs once every defending player has declared (priority.ts), so the count is whole.

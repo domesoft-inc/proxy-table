@@ -2,20 +2,19 @@
 // costs ask for against what it can make, its types and creatures, what its cards do, the odds of
 // drawing them, the Commander deck check and how much of it the rules engine plays by itself.
 // Any number that stands for cards can be pressed to see which.
-import { MANA_LETTERS, type CardRef, type Color, type ManaLetter } from '@proxytable/shared';
+import { MANA_LETTERS, type CardRef, type ManaLetter } from '@proxytable/shared';
 import { h, setChildren } from '../dom.js';
 import { buildCastOdds, type CastOdds } from './castOdds.js';
 import { ANSWER_KINDS, answerGroups, instantSpeed, payoffsOf } from './deckThemes.js';
 import { playOut, type PlayOut } from './playSim.js';
 import { bars, chances, donut, empty, heatmap, percent, pip, stacked, type ChartHost, type Slice } from './charts.js';
-import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, buildOdds, buildReport, goalsOf, keywordGroups, keywordTypes, sizeOf, type ColorKey, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
-import { cardBox, plural, type EditorCtx } from './kit.js';
+import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, deckNumbers, goalsOf, keywordGroups, keywordTypes, manaShares, sizeOf, type ColorKey, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
+import { MANA_NAME, cardBox, plural, unknownNote, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 import { READ_WORDS, readGroup, type DeckReading, type ReadGroup } from './rulesRead.js';
 
 // The game's own colours for its five kinds of mana; every use is labelled with the symbol too.
 const MANA_COLOR: Record<ManaLetter, string> = { W: '#d9b84a', U: '#338ced', B: '#8d86a8', R: '#eb6263', G: '#0aac23', C: '#7f8a9c' };
-const MANA_NAME: Record<ManaLetter, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
 const COLOR_SLICE: Record<ColorKey, { label: string; color: string; pip?: string }> = {
   W: { label: 'White', color: MANA_COLOR.W, pip: 'W' }, U: { label: 'Blue', color: MANA_COLOR.U, pip: 'U' }, B: { label: 'Black', color: MANA_COLOR.B, pip: 'B' },
   R: { label: 'Red', color: MANA_COLOR.R, pip: 'R' }, G: { label: 'Green', color: MANA_COLOR.G, pip: 'G' }, Multi: { label: 'Multicolor', color: '#c78f3f' }, Colorless: { label: 'Colorless', color: MANA_COLOR.C, pip: 'C' },
@@ -38,6 +37,9 @@ export class AnalyticsView {
   private readonly drawer = h('aside.de-drill', { hidden: true, 'aria-label': 'Cards behind the number' });
   private readonly tipBox = h('div.de-tip', { hidden: true, role: 'tooltip' });
   private readonly sections = new Map<SectionId, HTMLElement>();
+  /** Where each section's panels stand, and the report they were drawn from: one section can be drawn again alone. */
+  private readonly grids = new Map<SectionId, HTMLElement>();
+  private report: Report | null = null;
   private readonly offs: (() => void)[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private visible = false;
@@ -62,7 +64,7 @@ export class AnalyticsView {
     this.element = h(
       'section.de-analytics',
       { 'aria-label': 'Deck Analytics' },
-      h('div.de-an-bar', null, nav, h('label.de-inline', { title: 'Count every zone of the deck, not only the main deck' }, include, 'Include Sideboard'), wide),
+      h('div.de-an-bar', null, nav, h('label.de-inline', { title: 'Count the sideboard too, not only the main deck and commanders. Tokens and the maybeboard are never counted.' }, include, 'Include Sideboard'), wide),
       this.body,
       this.drawer,
       this.tipBox,
@@ -74,6 +76,9 @@ export class AnalyticsView {
   setVisible(visible: boolean): void {
     this.visible = visible;
     this.tipBox.hidden = true;
+    // A redraw still waiting is not needed: hidden works nothing out, shown draws now.
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
     if (visible) this.draw();
   }
 
@@ -148,25 +153,15 @@ export class AnalyticsView {
 
   // ---- what is counted ----
 
-  private rows(): { rows: ReportRow[]; main: ReportRow[] } {
-    const { state } = this.ctx;
-    const all = state.prefs.includeSideboard;
-    const make = (keep: (zone: string) => boolean): ReportRow[] =>
-      state.deck.entries.flatMap((e) => {
-        const card = keep(e.zone) ? state.cardOf(e) : undefined;
-        return card ? [{ card, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }] : [];
-      });
-    const main = make((zone) => zone === 'main' || zone === 'commander');
-    return { rows: all ? make(() => true) : main, main };
-  }
-
   draw(): void {
     const { state } = this.ctx;
-    const { rows, main } = this.rows();
-    const identity = [...new Set(commandersOf(state.deck).flatMap((c) => state.cardOf(c)?.colorIdentity ?? []))] as Color[];
-    const own = identity.length > 0 ? identity : undefined;
-    const report = buildReport(rows, own);
-    const odds = buildOdds(main, own);
+    // Worked out once for a deck, here or in whichever view asked first.
+    const numbers = deckNumbers(state.deck.entries, state.cardOf, state.prefs.includeSideboard ? 'withSideboard' : 'played');
+    const report = numbers.report;
+    const odds = numbers.odds();
+    // What can be drawn: the cards that are played, whether or not the sideboard is counted.
+    const played = deckNumbers(state.deck.entries, state.cardOf);
+    this.report = report;
     this.drawer.hidden = true;
     this.tipBox.hidden = true;
 
@@ -187,11 +182,12 @@ export class AnalyticsView {
       mana: this.mana(report),
       types: this.types(report),
       creatures: this.creatures(report),
-      roles: [...this.roles(report, rows), ...this.themes(rows)],
-      odds: [...this.odds(odds), ...(odds.librarySize >= 7 ? [...this.castOdds(buildCastOdds(main, own)), ...this.played(playOut(main, own))] : [])],
+      roles: [...this.roles(report, numbers.rows), ...this.themes(numbers.rows)],
+      odds: [...this.odds(odds), ...(odds.librarySize >= 7 ? [...this.castOdds(buildCastOdds(played.rows, played.identity)), ...this.played(playOut(played.rows, played.identity))] : [])],
       check: [check, coverage],
     };
     this.sections.clear();
+    this.grids.clear();
     setChildren(
       this.body,
       SECTIONS.map(([id, name]) => {
@@ -202,6 +198,7 @@ export class AnalyticsView {
         grid.hidden = folded;
         const section = h('section.de-an-section', { dataset: { section: id } }, h('h2', null, head), grid);
         this.sections.set(id, section);
+        this.grids.set(id, grid);
         return section;
       }),
     );
@@ -230,6 +227,7 @@ export class AnalyticsView {
       tile('keepable opening hand', odds.librarySize >= 7 ? Math.round(odds.keepable * 100) + '%' : '–', '2 to 4 lands'),
     );
     if (r.cards === 0) return [tiles, h('p.de-dim.wide', null, 'Add cards and the dashboard fills in.')];
+    const unknown = r.unknown.size === 0 ? [] : [h('p.de-unknown.wide', null, unknownNote(sizeOf(r.unknown)) + ' ', h('button.de-link', { type: 'button', onclick: () => this.drill('Not in your card database', r.unknown) }, 'Show them'))];
     const goals = goalsOf(r);
     const words = { low: 'below', good: 'on target', high: 'above' };
     const icon = { low: '▼', good: '✓', high: '▲' };
@@ -253,7 +251,7 @@ export class AnalyticsView {
         }),
       ),
     );
-    return [tiles, meters, this.panel('At a glance', '', h('ul.de-insights', null, ...this.insights(r, odds).map((line) => h('li', null, line))))];
+    return [tiles, ...unknown, meters, this.panel('At a glance', '', h('ul.de-insights', null, ...this.insights(r, odds).map((line) => h('li', null, line))))];
   }
 
   private insights(r: Report, odds: Odds): string[] {
@@ -262,13 +260,10 @@ export class AnalyticsView {
     if (r.nonlands > 0) out.push('Speed: your spells average ' + one(avg) + ' mana, which is ' + (avg < 2.5 ? 'quick and aggressive.' : avg < 3.5 ? 'a middle pace.' : 'slow and heavy.'));
     const peak = r.curve.reduce((best, c, i) => (c.total > (r.curve[best]?.total ?? 0) ? i : best), 0);
     if ((r.curve[peak]?.total ?? 0) > 0) out.push('Your curve peaks at mana value ' + peak + (peak === CURVE_TOP ? ' and up' : '') + '.');
-    const pipTotal = MANA_LETTERS.reduce((sum, c) => sum + r.pips[c], 0);
-    const sourceTotal = MANA_LETTERS.filter((c) => c !== 'C').reduce((sum, c) => sum + sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c]), 0);
-    for (const c of MANA_LETTERS) {
-      if (c === 'C' || r.pips[c] === 0 || pipTotal === 0) continue;
-      const asked = r.pips[c] / pipTotal;
-      const made = sourceTotal > 0 ? (sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c])) / sourceTotal : 0;
-      if (asked - made > 0.1) out.push(MANA_NAME[c] + ' looks short: ' + Math.round(asked * 100) + '% of your mana symbols but ' + Math.round(made * 100) + '% of your colored sources.');
+    // The same shares as the "Asked for against made" panel shows.
+    for (const { letter, asked, made } of manaShares(r)) {
+      if (letter === 'C' || r.pips[letter] === 0) continue;
+      if (asked - made > 0.1) out.push(MANA_NAME[letter] + ' looks short: ' + Math.round(asked * 100) + '% of your mana symbols but ' + Math.round(made * 100) + '% of your sources.');
     }
     if (odds.librarySize >= 7) out.push('About ' + Math.round((1 - odds.keepable) * 100) + '% of opening hands have fewer than 2 or more than 4 lands.');
     const top = [...r.creatureTypes].sort((a, b) => sizeOf(b[1]) - sizeOf(a[1]))[0];
@@ -278,6 +273,14 @@ export class AnalyticsView {
   }
 
   // ---- the curve ----
+
+  /** The curve alone, from the report in hand: its switch changes nothing else on the page. */
+  private drawCurve(): void {
+    const grid = this.grids.get('curve');
+    if (!grid || !this.report) return this.draw();
+    this.tipBox.hidden = true;
+    setChildren(grid, this.curve(this.report));
+  }
 
   private curve(r: Report): HTMLElement[] {
     const labels = r.curve.map((_, i) => (i === CURVE_TOP ? i + '+' : String(i)));
@@ -293,7 +296,7 @@ export class AnalyticsView {
       'div.de-seg',
       { role: 'group', 'aria-label': 'Split the curve by' },
       ...(['color', 'type'] as const).map((by) => {
-        const button = h('button.de-seg-btn', { type: 'button', onclick: () => ((this.curveBy = by), this.draw()) }, title(by));
+        const button = h('button.de-seg-btn', { type: 'button', onclick: () => ((this.curveBy = by), this.drawCurve()) }, title(by));
         button.setAttribute('aria-pressed', String(this.curveBy === by));
         return button;
       }),
@@ -326,19 +329,15 @@ export class AnalyticsView {
   // ---- colors and mana ----
 
   private mana(r: Report): HTMLElement[] {
-    // An "any color" rock alone does not bring a color into the deck.
-    const letters = MANA_LETTERS.filter((c) => r.pips[c] > 0 || sizeOf(r.landSources[c]) > 0);
-    const pipTotal = MANA_LETTERS.reduce((sum, c) => sum + r.pips[c], 0);
-    const sourceTotal = letters.reduce((sum, c) => sum + sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c]), 0);
-    const share = (label: string, n: number, total: number, color: string): HTMLElement =>
-      h('div.de-versus-line', null, h('span.de-versus-label', null, label), h('span.de-hbars-track', null, h('span.de-hbars-fill', { style: { width: percent(n, total), background: color } })), h('span.de-hbars-n', null, percent(n, total)));
+    const shares = manaShares(r);
+    const letters = shares.map((s) => s.letter);
+    const pipTotal = letters.reduce((sum, c) => sum + r.pips[c], 0);
+    const share = (label: string, part: number, color: string): HTMLElement =>
+      h('div.de-versus-line', null, h('span.de-versus-label', null, label), h('span.de-hbars-track', null, h('span.de-hbars-fill', { style: { width: percent(part, 1), background: color } })), h('span.de-hbars-n', null, percent(part, 1)));
     const versus = h(
       'div.de-versus',
       null,
-      ...letters.map((c) => {
-        const made = sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c]);
-        return h('div.de-versus-row', null, pip(c), h('div', null, share('asked', r.pips[c], pipTotal, MANA_COLOR[c]), share('made', made, sourceTotal, 'color-mix(in srgb, ' + MANA_COLOR[c] + ' 55%, transparent)')));
-      }),
+      ...shares.map(({ letter: c, asked, made }) => h('div.de-versus-row', null, pip(c), h('div', null, share('asked', asked, MANA_COLOR[c]), share('made', made, 'color-mix(in srgb, ' + MANA_COLOR[c] + ' 55%, transparent)')))),
     );
     const count = (group: Group, heading: string): { text: string; strength: number; title: string; open?: () => void } => ({
       text: String(sizeOf(group)),

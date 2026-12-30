@@ -178,7 +178,11 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
   const library: { name: string; land: Omit<Land, 'drawn'> | null; spare?: boolean }[] = [];
   const spells = new Map<string, { need: Need; turn: number; copies: number; hits: number }>();
   const commanders: { name: string; need: Need; hits: number[] }[] = [];
-  for (const { card, count, commander } of rows) {
+  for (const { card, name, count, commander } of rows) {
+    if (!card) {
+      if (!commander) for (let i = 0; i < count; i++) library.push({ name: name ?? '', land: null });
+      continue;
+    }
     const land = isLand(card);
     const need = land ? null : needOf(card.manaCost);
     if (commander) {

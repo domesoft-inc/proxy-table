@@ -4,6 +4,8 @@ import { MANA, manaTotal, scoreOf, type Mana, type MatchStats } from './stats.js
 /** What the board needs to know about the equipped deck. */
 export interface DeckProfile {
   name: string;
+  /** The deck's id among the player's own decks, put in by their own app when it knows it. The server never sets it. */
+  id?: string;
   /** Distinct nonland cards. */
   cards: string[];
   colors: Mana[];

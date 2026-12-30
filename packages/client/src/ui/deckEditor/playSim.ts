@@ -51,6 +51,12 @@ export function playOut(rows: readonly ReportRow[], identity?: readonly Color[])
   const commanders: Sim[] = [];
   for (const { card, count, commander } of rows) {
     if (count < 1) continue;
+    if (!card) {
+      // Nothing is known about it: a card that takes a draw and is never played.
+      const blank: Sim = { land: null, cost: Infinity, makes: 0, once: 0, creature: false, waits: false, power: 0, commander: false };
+      if (!commander) for (let i = 0; i < count; i++) library.push(blank);
+      continue;
+    }
     const front = frontType(card.typeLine);
     const land = isLand(card);
     const spell = /\b(?:Instant|Sorcery)\b/.test(front);

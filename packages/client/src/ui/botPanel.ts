@@ -139,7 +139,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
     /** The items the deck sent was dressed in. */
     let sentLooks = '';
     let online = false;
-    /** What it owns, when cosmetics are on: its cards wear some of it. */
+    /** What it owns, when an older server says so: its cards wear some of it. A newer one dresses the deck itself. */
     let items: readonly string[] = [];
     /** Gives him another deck. A deck of his own that is not the one being played after all is not remembered as played. */
     const choose = (next: RowDeck): void => {

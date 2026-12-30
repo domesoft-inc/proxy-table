@@ -68,11 +68,20 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(lit('be the (target|targets) of spells or abilities'), () => ({ what: 'beTargeted' as const, by: 'anyone' as const })),
 );
 /** ... "during their main phases", "unless they're mana abilities" (CR 505.1, 605.1). */
-const cantWhen: P<Cant> = map(seq(cantOne, opt(alt(lit('during their main phases'), lit('during their own main phases'), lit('during their main phase'))), opt(alt(lit("unless they're mana abilities"), lit('unless they are mana abilities')))),
-  ([one, main, mana]): Cant | null => ((main || mana) && one.limitPerTurn !== undefined) || (mana && one.what !== 'activate') ? null
-    : { ...one, ...(main ? { during: 'ownMain' as const } : {}), ...(mana ? { exceptMana: true as const } : {}) });
-// ("Can't cast spells and can't activate abilities" says "can't" of each.)
-const cants: P<Cant[]> = many(cantWhen, seq(word('or', 'and'), opt(CANT)), 1);
+// Both stand once, after everything one "can't" is said of: "can't cast spells or activate abilities
+// during their main phases" limits the casting too. "Unless they're mana abilities" can only be
+// said of abilities: of the last thing listed, when that is the only "activate abilities" of the list.
+const cantList: P<Cant[]> = map(seq(many(cantOne, word('or', 'and'), 1), opt(alt(lit('during their main phases'), lit('during their own main phases'), lit('during their main phase'))), opt(alt(lit("unless they're mana abilities"), lit('unless they are mana abilities')))),
+  ([list, main, mana]): Cant[] | null => {
+    if (!main && !mana) return list;
+    if (main && list.some((one) => one.limitPerTurn !== undefined)) return null;
+    const last = list.length - 1;
+    if (mana && (list[last]?.what !== 'activate' || list.filter((one) => one.what === 'activate').length !== 1)) return null;
+    return list.map((one, i) => ({ ...one, ...(main ? { during: 'ownMain' as const } : {}), ...(mana && i === last ? { exceptMana: true as const } : {}) }));
+  });
+// "Can't cast spells during their main phases and can't activate abilities" says "can't" of each,
+// and what follows one of them is said of that one.
+const cants: P<Cant[]> = map(many(cantList, seq(word('or', 'and'), CANT), 1), (lists) => lists.flat());
 
 /** "<players> can't <this> or <that>", once for a group or (in an effect) any player an instruction can name. */
 const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[] }> => alt<P<{ who: W; cants: Cant[] }>[]>(

@@ -21,6 +21,8 @@ export const SIDE: ZoneRef = { zone: 'side' };
 export const MAYBE: ZoneRef = { zone: 'maybe' };
 export const COMMANDER: ZoneRef = { zone: 'commander', customZone: COMMANDER_ZONE_NAME };
 export const MAX_COMMANDERS = 2;
+/** The most copies a row's count can be typed as. */
+export const MAX_COPIES = 999;
 
 /** The zone's name as Cockatrice shows it. */
 export function zoneLabel(ref: ZoneRef): string {
@@ -116,7 +118,7 @@ export function changeCount(deck: StoredDeck, key: string, delta: number): Chang
 export function setCount(deck: StoredDeck, key: string, count: number): Change | null {
   const entry = deck.entries.find((e) => entryKey(e) === key);
   if (!entry || !Number.isFinite(count)) return null;
-  const wanted = Math.max(0, Math.min(999, Math.floor(count)));
+  const wanted = Math.max(0, Math.min(MAX_COPIES, Math.floor(count)));
   if (entry.zone === 'commander' && wanted > 1) return null;
   return changeCount(deck, key, wanted - entry.count);
 }

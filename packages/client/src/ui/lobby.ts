@@ -5,13 +5,14 @@ import { LIMITS, ROOM_GONE, type RoomSummary } from '@proxytable/shared';
 import { knowsPrinting, withPrinting } from '../data/imageResolver.js';
 import { flipRef } from './viewModel.js';
 import type { CardIndex } from '../data/cardIndex.js';
+import { myDeckId } from '../data/myDecks.js';
 import type { Rescan, RescanResult } from '../data/rescan.js';
 import { connect } from '../net/connection.js';
 import { firstAnswering } from '../net/findHost.js';
 import { isDesktopApp, serverChoice, socketUrl } from '../net/serverAddress.js';
 import { createRoomClient, type RoomClient } from '../net/roomClient.js';
 import type { Connection } from '../net/connection.js';
-import { profileOf } from '@proxytable/shared';
+import { profileOf, type DeckProfile } from '@proxytable/shared';
 import { playMusic } from '../audio/musicPlayer.js';
 import type { GameResultMsg } from '../progress/profile.js';
 import { openRoomFeed, type RoomFeed } from '../net/roomFeed.js';
@@ -92,15 +93,21 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
    * return to the room) changes nothing. Not from every deck tried on in the waiting room: that
    * dealt away part-done challenges.
    */
+  // This player's own reading of the deck, with its name, is better than the server's. One of their
+  // own decks is told by its id too, so that its record survives a rename and a namesake.
+  const playedDeck = (): DeckProfile | null => {
+    if (!deck) return null;
+    const id = myDeckId(deck.file);
+    return { ...profileOf(deck.summary.name, deck.summary.cards, index), ...(id ? { id } : {}) };
+  };
   const progression: LobbyServices['progression'] = rewards && {
     ...rewards,
     paid(result, done, cards) {
-      // This player's own reading of the deck, with its name, is better than the server's.
-      const played = deck ? profileOf(deck.summary.name, deck.summary.cards, index) : result.deck;
+      const played = playedDeck() ?? result.deck;
       rewards.paid(played ? { ...result, deck: played } : result, done, cards);
     },
     noted(result, cards) {
-      const played = deck ? profileOf(deck.summary.name, deck.summary.cards, index) : result.deck;
+      const played = playedDeck() ?? result.deck;
       rewards.noted?.(played ? { ...result, deck: played } : result, cards);
     },
   };
@@ -576,9 +583,19 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     let connection: Connection;
     if (entry.how === 'create' && local) {
       showWaitingRoom(enteringText);
-      const { connectOffline } = await import('../offline/offlineRoom.js');
+      // In a browser this part comes from the game server, which may be the very thing that is down.
+      const part = await import('../offline/offlineRoom.js').catch((error: unknown) => {
+        console.warn('The game against the computer could not be loaded.', error);
+        return null;
+      });
       if (mine !== journey) return;
-      connection = connectOffline(name, entry.roomName);
+      if (!part) return showHome('The game against the computer could not be loaded. Check your connection and try again.');
+      try {
+        connection = part.connectOffline(name, entry.roomName);
+      } catch (error) {
+        // The room would not seat the player (a name it does not take): its own words say why.
+        return showHome(error instanceof Error && error.message ? error.message : 'The game against the computer could not be started.');
+      }
     } else connection = connect(url, entry.how === 'create' ? '' : entry.room, name, { seats, ...how });
     client = createRoomClient(
       connection,

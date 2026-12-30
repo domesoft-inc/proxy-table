@@ -170,7 +170,7 @@ function challengeOf(v: unknown): Challenge[] {
 function deckOf(v: unknown): DeckProfile | null {
   const d = record(v);
   if (typeof d.name !== 'string') return null;
-  return { name: d.name, cards: strings(d.cards), colors: strings(d.colors) as DeckProfile['colors'], types: record(d.types) as DeckProfile['types'] };
+  return { name: d.name, ...(typeof d.id === 'string' && d.id !== '' ? { id: d.id } : {}), cards: strings(d.cards), colors: strings(d.colors) as DeckProfile['colors'], types: record(d.types) as DeckProfile['types'] };
 }
 
 /** A profile from whatever was stored: a field that is missing or wrong (hand-edited) falls back, alone. */

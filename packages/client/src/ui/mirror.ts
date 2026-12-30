@@ -26,6 +26,13 @@ const sideOf = (node: MirrorNode): Side | undefined => SIDE.find((c) => node.c?.
 
 const scrolls = (el: Element): boolean => el.scrollHeight > el.clientHeight + 1 && globalThis.getComputedStyle?.(el).overflowY !== 'visible';
 
+/**
+ * Boxes for what a player says or notes in their own words: chat (where a whisper is typed too, as
+ * "/whisper ..."), the whisper window and the note of a card report. What is typed in them is
+ * never part of the copy, sent or not. Searches and the answers to the game's questions are.
+ */
+const OWN_WORDS = ['chat-input', 'wsp-text', 'r-bug-note'] as const;
+
 /** Scrolled out of sight inside its window: the player cannot see it, so it is not described. */
 function clipped(el: Element, window: Element | null): boolean {
   for (let at = el.parentElement; at && at !== window?.parentElement; at = at.parentElement) {
@@ -42,19 +49,47 @@ function clipped(el: Element, window: Element | null): boolean {
  * list. The same rule as describeElement, which keeps the whole of a tile that shows at all, so
  * that the copy is laid out like the original: its hidden buttons are numbered too.
  */
-function leftOut(el: Element, panel: Element): boolean {
-  for (let at: Element | null = el; at && at !== panel; at = at.parentElement) {
-    if (at.parentElement && clipped(at, at.parentElement)) return true;
+function leftOut(el: Element, panel: Element, seen: Measured = measured()): boolean {
+  if (el === panel) return false;
+  const known = seen.out.get(el);
+  if (known !== undefined) return known;
+  const parent = el.parentElement;
+  let out = false;
+  if (parent) {
+    let box = seen.box.get(parent);
+    if (box === undefined) {
+      box = scrolls(parent) ? parent.getBoundingClientRect() : null;
+      seen.box.set(parent, box);
+    }
+    if (box) {
+      const own = el.getBoundingClientRect();
+      out = own.bottom <= box.top || own.top >= box.bottom;
+    }
+    out ||= leftOut(parent, panel, seen);
   }
-  return false;
+  seen.out.set(el, out);
+  return out;
 }
+
+/**
+ * What one pass over a window has measured: the box of each list that scrolls (null: it does not),
+ * and what is known to be out of sight. A window's choices sit inside one another and in the same
+ * few lists, so without this every line was measured again for each level and each thing in it.
+ */
+interface Measured {
+  box: Map<Element, DOMRect | null>;
+  out: Map<Element, boolean>;
+}
+const measured = (): Measured => ({ box: new Map(), out: new Map() });
 
 /**
  * A window's choices, in order: the same list on the player's window and on its copy. `own`: on the
  * player's, where what is scrolled out of sight does not count, as the copy does not have it.
  */
-export const choicesIn = (panel: Element, own = true): Element[] =>
-  Array.from(panel.querySelectorAll(CHOICES)).filter((el) => !el.closest('[hidden]') && el.closest(MIRRORED) === panel && !el.parentElement?.closest('.card') && !(own && leftOut(el, panel)));
+export const choicesIn = (panel: Element, own = true): Element[] => {
+  const seen = measured();
+  return Array.from(panel.querySelectorAll(CHOICES)).filter((el) => !el.closest('[hidden]') && el.closest(MIRRORED) === panel && !el.parentElement?.closest('.card') && !(own && leftOut(el, panel, seen)));
+};
 
 /** The windows that are open, in the order they are described. */
 function openPanels(doc: Pick<Document, 'querySelectorAll'>): { el: HTMLElement; box: DOMRect }[] {
@@ -135,7 +170,8 @@ function describeElement(el: HTMLElement, depth: number, left: { nodes: number }
     if (input.type === 'checkbox' || input.type === 'radio') {
       if (input.checked) out.on = true;
     } else {
-      out.v = String(input.value ?? '').slice(0, MIRROR_LIMITS.text);
+      // Empty and not left out: a field without a value is drawn as a checkbox.
+      out.v = OWN_WORDS.some((c) => input.classList?.contains(c)) ? '' : String(input.value ?? '').slice(0, MIRROR_LIMITS.text);
       if (input.placeholder) out.x = input.placeholder.slice(0, MIRROR_LIMITS.text);
     }
     return out;

@@ -379,6 +379,19 @@ describe('a finished rules game in its room', () => {
     expect(reg.size).toBe(0);
   });
 
+  it('tells whoever comes back that the ending was taken back while they were gone, and says nothing before there was one', () => {
+    const { room, ann, end } = started();
+    const watcher = peer();
+    room.tellTable(watcher);
+    expect(watcher.got).toEqual([]);
+    end();
+    room.tellTable(watcher);
+    expect(watcher.of('tableReceipts').at(-1)!.rows).toHaveLength(2);
+    act(room, ann, { t: 'undo' });
+    room.tellTable(watcher);
+    expect(watcher.of('tableReceipts').at(-1)).toEqual({ t: 'tableReceipts', gameId: '', rows: [] });
+  });
+
   it('is kept for a player who was away at the end, for as long as any game, and no longer', () => {
     const { reg, clock, room, ann, bob } = started();
     drop(room, bob);

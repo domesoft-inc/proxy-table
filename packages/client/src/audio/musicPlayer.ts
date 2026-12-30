@@ -59,6 +59,8 @@ function heard(layer: Layer | 'menu' | 'lobby', mood: Mood): number {
 export interface MusicDeps {
   context(): AudioContext | null;
   build(track: TrackId): Promise<Loop | null>;
+  /** Gives up whatever `build` was asked for and has not made yet: each comes back as null. */
+  drop?(): void;
   /** From 0 up to 1: which song a game gets. Default: at random. */
   pick?(): number;
 }
@@ -89,7 +91,7 @@ export interface Music {
   song(): SongId | null;
 }
 
-export function createMusic({ context, build, pick = Math.random }: MusicDeps): Music {
+export function createMusic({ context, build, drop, pick = Math.random }: MusicDeps): Music {
   let wanted: Scene | null = null;
   let song: SongId | null = null;
   const trackOf = (layer: Layer | Once | 'menu' | 'lobby'): TrackId =>
@@ -104,19 +106,40 @@ export function createMusic({ context, build, pick = Math.random }: MusicDeps): 
   let mood = CALM;
   const made = new Map<TrackId, Promise<AudioBuffer | null>>();
   const level = (): number => gainFor('music') * LEVEL;
+  /** Muted or at nothing: the scene asked for is remembered, and nothing is made or played for it. */
+  let silent = level() <= 0;
   onPref(VOLUMES_KEY, () => {
     if (volume) volume.gain.value = level();
+    if (level() <= 0 === silent) return;
+    silent = !silent;
+    if (silent) hush();
+    else if (wanted !== null) begin(wanted);
   });
+
+  /** The tracks being made now. */
+  const making = new Set<Promise<AudioBuffer | null>>();
+
+  /**
+   * The scene has changed: what is still being made was for the one before. Tracks are made one
+   * after another, each taking a second or more, so the new scene's would wait behind all of them.
+   */
+  const abandon = (): void => {
+    if (making.size === 0) return;
+    for (const [track, found] of [...made]) if (making.has(found)) made.delete(track);
+    making.clear();
+    drop?.();
+  };
 
   const bufferOf = (ctx: AudioContext, track: TrackId): Promise<AudioBuffer | null> => {
     let found = made.get(track);
     if (!found) {
-      found = build(track)
+      const mine: Promise<AudioBuffer | null> = build(track)
         .catch(() => null)
         .then((loop) => {
+          making.delete(mine);
           if (!loop) {
-            // Not kept, so that it is asked for again next time.
-            made.delete(track);
+            // Not kept, so that it is asked for again next time; unless it has been asked for again already.
+            if (made.get(track) === mine) made.delete(track);
             return null;
           }
           const buffer = ctx.createBuffer(2, loop[0].length, MUSIC_RATE);
@@ -124,6 +147,8 @@ export function createMusic({ context, build, pick = Math.random }: MusicDeps): 
           buffer.getChannelData(1).set(loop[1]);
           return buffer;
         });
+      found = mine;
+      making.add(mine);
       made.set(track, found);
     }
     return found;
@@ -266,32 +291,55 @@ export function createMusic({ context, build, pick = Math.random }: MusicDeps): 
     }
   };
 
+  /** A game's layers are big: not kept once it is left, or while they would not be heard. */
+  const forgetGame = (): void => {
+    for (const track of [...made.keys()]) if (track !== 'menu' && track !== 'lobby') made.delete(track);
+  };
+
+  /** Stops what plays and whatever was on its way. */
+  const hush = (): void => {
+    turn += 1;
+    abandon();
+    forgetGame();
+    quietly(stop);
+  };
+
+  /** Has the scene's music made, and starts it. */
+  const begin = (scene: Scene): void => {
+    const mine = ++turn;
+    abandon();
+    quietly((ctx) => {
+      const tracks: readonly (Layer | 'menu' | 'lobby')[] = scene === 'game' ? GAME_LAYERS : [scene];
+      void Promise.all(tracks.map(async (track) => [track, await bufferOf(ctx, trackOf(track))] as const))
+        .then((all) => {
+          if (mine !== turn) return;
+          // Only now: what was playing carried on while this was made (seconds, for a game), and
+          // the two fade across each other. If it could not be made, the old still goes.
+          stop(ctx);
+          const ready = all.filter((entry): entry is [Layer | 'menu' | 'lobby', AudioBuffer] => entry[1] !== null);
+          // It stays the scene asked for: asked again with every update of the table, it would be
+          // made again every time. The next change of scene tries afresh.
+          if (ready.length < tracks.length) return;
+          start(ctx, ready);
+          if (scene !== 'game') return;
+          bringIn(ctx, TOP_LAYERS);
+          readyHeaven(ctx);
+        })
+        .catch(() => {});
+    });
+  };
+
   return {
     song: () => song,
     play(scene, chosen) {
       if (scene === wanted) return;
       wanted = scene;
-      const mine = ++turn;
       if (scene !== 'game') mood = CALM;
       else song = chosen ?? nextSong();
-      quietly((ctx) => {
-        stop(ctx);
-        // A game's layers are big: not kept once it is left.
-        if (scene !== 'game') for (const track of [...made.keys()]) if (track !== 'menu' && track !== 'lobby') made.delete(track);
-        if (scene === null) return;
-        const tracks: readonly (Layer | 'menu' | 'lobby')[] = scene === 'game' ? GAME_LAYERS : [scene];
-        void Promise.all(tracks.map(async (track) => [track, await bufferOf(ctx, trackOf(track))] as const))
-          .then((all) => {
-            if (mine !== turn) return;
-            const ready = all.filter((entry): entry is [Layer | 'menu' | 'lobby', AudioBuffer] => entry[1] !== null);
-            if (ready.length < tracks.length) return void (wanted = null);
-            start(ctx, ready);
-            if (scene !== 'game') return;
-            bringIn(ctx, TOP_LAYERS);
-            readyHeaven(ctx);
-          })
-          .catch(() => {});
-      });
+      if (scene !== 'game') forgetGame();
+      silent = level() <= 0;
+      if (scene === null || silent) hush();
+      else begin(scene);
     },
     mix(next) {
       mood = next;
@@ -306,7 +354,7 @@ export function createMusic({ context, build, pick = Math.random }: MusicDeps): 
 // A worker of its own: a track takes seconds to make, and the table's sounds must not wait for it.
 // Without one it goes without: a song takes many seconds to make, and the page would stand still.
 const buildInWorker = createBuilder({ onPage: false });
-const music = createMusic({ context: audioContext, build: (track) => buildInWorker({ kind: 'music', track }) });
+const music = createMusic({ context: audioContext, build: (track) => buildInWorker({ kind: 'music', track }), drop: () => buildInWorker.drop() });
 
 export const playMusic = (scene: Scene | null, song?: SongId): void => music.play(scene, song);
 export const currentSong = (): SongId | null => music.song();

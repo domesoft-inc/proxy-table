@@ -96,6 +96,9 @@ export class BotSeat {
   /** How it talks, and what it has to show: set by the room when it sits down. */
   persona: PersonaId = 'butler';
   kit: BotKit | null = null;
+  /** The deck it was last given, as it was sent, and whether the room dressed it: for dressing it again when the room's choices change. */
+  given: Record<string, unknown> | null = null;
+  wears = false;
   /** The room's choices: off, it talks like the butler, says nothing, or wears nothing. */
   options = { personalities: true, chat: true, cosmetics: true };
   private heard: readonly string[] | null = null;
@@ -229,13 +232,13 @@ export class BotSeat {
     }, pace);
   }
 
-  /** The table waits on somebody else: after a good while it rings for them, now and then and never when it is quiet. */
+  /** The table waits on somebody else: after a good while it rings for them, now and then and never when it is quiet or the room has "Bot chat" off. */
   private wait(view: SeatView): void {
     const to = view.waiting.find((w) => w.seat !== view.viewer)?.seat;
-    if (to === undefined || view.result || this.quiet || this.pest || this.rang !== undefined || !this.o.ring) return;
+    if (to === undefined || view.result || this.silent || this.pest || this.rang !== undefined || !this.o.ring) return;
     this.nudge = this.o.timers.setTimeout(() => {
       this.nudge = undefined;
-      if (this.closed || this.quiet || this.rang !== undefined || !this.o.company()) return;
+      if (this.closed || this.silent || this.rang !== undefined || !this.o.company()) return;
       this.hush();
       this.o.ring?.(to, 'slow');
     }, RING_AFTER_MS + Math.floor(this.flavor() * RING_SPREAD_MS));
@@ -325,8 +328,9 @@ export class BotSeat {
       const named = text.toLowerCase().includes(me.toLowerCase().replaceAll('.', '')) || text.toLowerCase().includes(me.toLowerCase());
       if (this.silent || this.chain > 2) continue;
       if (this.flavor() > (named ? 0.5 : bot ? 0.15 : 0.375)) continue;
-      const reply = answer(text, from, this.talk, this.voice(), this.view ? visibleCard(this.view, this.flavor) : undefined);
-      if (hearing(text) === 'insult' && this.flavor() < 0.4) this.pester(from, 'insult');
+      const reply = answer(text, from, this.talk, this.voice(), this.view ? visibleCard(this.view, this.flavor) : undefined, me);
+      // A run of bells answers an insult only when it was said to this player by name: "you suck" may be for anyone at the table.
+      if (named && hearing(text, me) === 'insult' && this.flavor() < 0.4) this.pester(from, 'insult');
       this.replies.push(this.o.timers.setTimeout(() => this.closed || this.silent || this.o.act({ t: 'chat', text: reply }), 1200 + Math.floor(this.flavor() * 2000)));
     }
   }

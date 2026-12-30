@@ -81,6 +81,8 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
     if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) continue;
     if (s.seats) {
       if ('player' in hit.to && s.seats.includes(hit.to.player)) return ALL;
+      // "to you and permanents you control": whoever controls it as the damage would be dealt (CR 615.1; shields.ts covers).
+      if (s.withPermanents && target && s.seats.includes(target.controller)) return ALL;
       continue;
     }
     if (s.objs === null) return ALL;

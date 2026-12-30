@@ -537,7 +537,9 @@ main.table.watching > .resize-opp { display: none; }
 main.table.watching > .opponents { padding-bottom: 8px; }
 /* A free table watched from one side has that player's area, and still nothing to press. */
 main.table.pov .me > .bf.empty > .others::after { content: 'No cards on this battlefield'; }
-.pov-slot:not(:empty) ~ .turn-dock .turn-actions, .pov-slot:not(:empty) ~ .turn-dock .tools, .pov-slot:not(:empty) ~ .rail-body .chat-form:not(.whisper-only) { display: none; }
+/* The chat box is not in this list: a player who is out of a rules game has the "View" bar too, is
+   still seated and may talk. A watcher without a seat has a box for whispers alone (chatTab.ts). */
+.pov-slot:not(:empty) ~ .turn-dock .turn-actions, .pov-slot:not(:empty) ~ .turn-dock .tools { display: none; }
 main.table.watching ~ aside.side .chat-form:not(.whisper-only),
 main.table.watching ~ aside.side .turn-actions,
 main.table.watching ~ aside.side .tools { display: none; }

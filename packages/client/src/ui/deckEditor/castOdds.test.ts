@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { indexCard } from '../../testing/tableKit.js';
 import { buildCastOdds } from './castOdds.js';
+import { playOut } from './playSim.js';
 import type { ReportRow } from './deckReport.js';
 
 const row = (name: string, typeLine: string, cost: string, count: number, commander = false): ReportRow => ({ card: indexCard(name, typeLine, cost, '', {}), set: '', num: '', count, commander });
@@ -127,5 +128,18 @@ describe('an enormous cost in two colors', () => {
     const c = buildCastOdds([either, row('Captain', 'Legendary Creature', '{W}'.repeat(17) + '{U}'.repeat(14), 1, true)]).commanders[0]!.chances;
     expect(c[3]).toBe(0);
     expect(c[4]).toBe(1);
+  });
+});
+
+describe('a card the card database does not have', () => {
+  it('is still drawn from, as a card nothing is known about', () => {
+    const plains = { card: indexCard('Plains', 'Basic Land — Plains', '', '({T}: Add {W}.)', {}), set: '', num: '', count: 10 };
+    const missing = { card: undefined, name: 'Zz Not Synced', set: '', num: '', count: 89 };
+    const captain = row('Captain', 'Legendary Creature', '{W}', 1, true);
+    const known = buildCastOdds([plains, captain]).commanders[0]!.chances[0]!;
+    const among = buildCastOdds([plains, missing, captain]).commanders[0]!.chances[0]!;
+    expect(known).toBe(1);
+    expect(among).toBeLessThan(0.75);
+    expect(() => playOut([plains, missing])).not.toThrow();
   });
 });

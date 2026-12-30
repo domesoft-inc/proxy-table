@@ -1,0 +1,104 @@
+// Work that must not grow with the size of the card library or faster than the table: counted,
+// never timed, so that a busy machine cannot fail these.
+import { allChars } from './characteristics.js';
+import { firstOfEachName } from './effects/choices.js';
+import type { CardLibrary } from './library.js';
+import { manaSources } from './mana.js';
+import type { GameState } from './state.js';
+import { bindingsRead } from './triggers.js';
+import type { EffectIR } from './ir.js';
+import { playTable, written } from './testing/play.js';
+import { describe, expect, it } from 'vitest';
+
+/** The library, counting how often all of its definitions are listed (Object.values and the like). */
+function countingScans(lib: CardLibrary): { lib: CardLibrary; scans: () => number } {
+  let n = 0;
+  const defs = new Proxy(lib.defs, { ownKeys: (t) => { n++; return Reflect.ownKeys(t); } });
+  return { lib: { defs }, scans: () => n };
+}
+
+/** The state, counting how often an object of the game is looked up: what a pass over the battlefield costs. */
+function countingLookups(state: GameState): { state: GameState; lookups: () => number } {
+  let n = 0;
+  const objects = new Proxy(state.objects, { get: (t, k, r) => { n++; return Reflect.get(t, k, r) as unknown; } });
+  return { state: { ...state, objects }, lookups: () => n };
+}
+
+const forest = (n: string) => written(n, 'Basic Land — Forest', '', '({T}: Add {G}.)');
+const forests = (n: number) => Array.from({ length: n }, (_, i) => forest('Test Grove ' + i));
+const wake = () => written('Test Wake', 'Enchantment', '{1}', 'Whenever you tap a land for mana, add one mana of any type that land produced.');
+
+describe('reading the mana abilities of lands', () => {
+  it('does not list the whole card library for each land', () => {
+    const t = playTable({ battlefield: [forests(12), []] });
+    const counted = countingScans(t.sc.lib);
+    expect(manaSources(t.sc.state, counted.lib, 0)).toHaveLength(12);
+    // Whether any card of the game adds mana to a tapped land is a fact about the library: found once.
+    expect(counted.scans()).toBeLessThanOrEqual(1);
+    manaSources(t.sc.state, counted.lib, 0);
+    expect(counted.scans()).toBeLessThanOrEqual(1);
+  });
+  it('a card that adds mana to tapped lands does not cost another reading of the battlefield for each land', () => {
+    const idle = () => written('Test Idle', 'Enchantment', '{1}', '');
+    const lookups = (extra: ReturnType<typeof written>, mana: string[]): number => {
+      const t = playTable({ battlefield: [[...forests(16), extra], []] });
+      const counted = countingLookups(t.sc.state);
+      const found = manaSources(counted.state, t.sc.lib, 0);
+      expect(found.map((s) => s.produces)).toStrictEqual(Array.from({ length: 16 }, () => [mana]));
+      return counted.lookups();
+    };
+    const [plain, added] = [lookups(idle(), ['G']), lookups(wake(), ['G', 'G'])];
+    // Before the battlefield was read once for all lands this was nearly twice the work (1784 lookups against 948).
+    expect(added).toBeLessThan(plain * 1.25);
+  });
+});
+
+// CR 604.3: what a card's own text says of it in every zone is read for each card off the battlefield.
+describe('the characteristics of cards off the battlefield', () => {
+  const permanents = () => Array.from({ length: 40 }, (_, i) => written('Test Guard ' + i, 'Creature — Soldier', '{1}', '', { pt: '2/2' }));
+  const cards = (typeLine: string, text: string, pt?: string) => Array.from({ length: 60 }, (_, i) => written('Test Card ' + i, typeLine, '{2}', text.replaceAll('~', 'Test Card ' + i), pt ? { pt } : {}));
+  const lookups = (graveyard: ReturnType<typeof written>[]): number => {
+    const t = playTable({ battlefield: [permanents(), []], graveyards: [graveyard, []] });
+    const counted = countingLookups(t.sc.state);
+    expect(allChars(counted.state, t.sc.lib, 'graveyard')).toHaveLength(60);
+    return counted.lookups();
+  };
+  it('creature cards cost about what other cards do: the battlefield is not read again for each', () => {
+    const [artifacts, creatures] = [lookups(cards('Artifact', '')), lookups(cards('Creature — Beast', '', '3/3'))];
+    // Before: 2580 lookups against 180 (each creature card read every permanent). Now 220 against 180.
+    expect(creatures).toBeLessThan(artifacts * 1.5);
+  });
+  it('cards whose text defines their size share one reading of the battlefield', () => {
+    const sized = cards('Creature — Beast', "~'s power and toughness are each equal to the number of creatures you control.", '*/*');
+    expect(sized[0]?.extra.map((a) => a.conf)).toStrictEqual(['understood']);
+    const t = playTable({ battlefield: [permanents(), []], graveyards: [sized, []] });
+    expect(allChars(t.sc.state, t.sc.lib, 'graveyard').map((d) => d.power)).toStrictEqual(Array.from({ length: 60 }, () => 40));
+    const [plain, defined] = [lookups(cards('Creature — Beast', '', '3/3')), lookups(sized)];
+    // Before: 7380 lookups against 2580 (two readings of the battlefield for each card). Now 260 against 220.
+    expect(defined).toBeLessThan(plain * 1.5);
+  });
+});
+
+describe('choosing cards with different names', () => {
+  it('asks for each card\'s name once, however many cards there are', () => {
+    const ids = Array.from({ length: 30 }, (_, i) => 'o' + i);
+    let asked = 0;
+    const kept = firstOfEachName(ids, (id) => { asked++; return 'Test Name ' + (Number(id.slice(1)) % 7); });
+    expect([kept, asked]).toStrictEqual([['o0', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6'], 30]);
+  });
+});
+
+describe('the bindings a trigger takes from its event', () => {
+  it('are found by reading the effect once for the card, not once for each binding and each trigger', () => {
+    let read = 0;
+    const effect: EffectIR = Object.freeze({ get steps() { read++; return [{ op: 'gainLife' as const, who: 'you' as const, n: { bound: 'castNth' } }, { op: 'draw' as const, who: 'you' as const, n: { times: 2, of: { bound: 'timesPaid' } } }]; } });
+    for (let i = 0; i < 5; i++) expect([...bindingsRead(effect)].sort()).toStrictEqual(['castNth', 'timesPaid']);
+    expect(read).toBe(1);
+  });
+  it('an effect held in the state of a game is read each time: nothing of a game is remembered', () => {
+    const effect: EffectIR = { steps: [{ op: 'gainLife', who: 'you', n: { bound: 'castNth' } }] };
+    expect([...bindingsRead(effect)]).toStrictEqual(['castNth']);
+    effect.steps = [{ op: 'gainLife', who: 'you', n: { bound: 'castBefore' } }];
+    expect([...bindingsRead(effect)]).toStrictEqual(['castBefore']);
+  });
+});

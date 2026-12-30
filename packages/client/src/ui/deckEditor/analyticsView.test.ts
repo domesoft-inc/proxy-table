@@ -1,0 +1,105 @@
+// The analytics tab on the fake DOM: what its tiles count.
+import { afterEach, describe, expect, it } from 'vitest';
+import { asFake, type FakeElement } from '../../testing/fakeDom.js';
+import { useFakeDom } from '../../testing/tableKit.js';
+import { AnalyticsView } from './analyticsView.js';
+import { DbView } from './dbView.js';
+import { work } from './deckReport.js';
+import { DeckView } from './deckView.js';
+import { MAIN, MAYBE, SIDE, addCard, setName } from './model.js';
+import { cardNamed, makeCtx } from './testKit.js';
+
+useFakeDom();
+
+// A view left showing would redraw after its test is over.
+const open: AnalyticsView[] = [];
+afterEach(() => open.splice(0).forEach((view) => view.setVisible(false)));
+
+const rowsOf = (root: FakeElement, cls: string): FakeElement[] => root.elements().filter((el) => el.classList.contains(cls));
+const shown = (made: ReturnType<typeof makeCtx>) => {
+  const view = new AnalyticsView(made.ctx);
+  view.setVisible(true);
+  open.push(view);
+  const el = asFake(view.element);
+  return { view, el, tiles: () => rowsOf(el, 'de-stat').map((s) => s.textContent) };
+};
+/** A deck row for a name the card database does not have, as an import leaves it. */
+const unknown = (made: ReturnType<typeof makeCtx>, name: string, count: number): void => void made.state.apply(addCard(made.state.deck, { name, set: '', num: '' }, MAIN, count));
+const lands = (made: ReturnType<typeof makeCtx>, count: number): void => void made.state.apply(addCard(made.state.deck, made.state.toAdd(cardNamed('Plains')), MAIN, count));
+
+describe('a deck with cards the card database does not have', () => {
+  it('counts them as cards and says how many there are', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    unknown(made, 'Zz Not Synced', 30);
+    const { el, tiles } = shown(made);
+    expect(tiles().slice(0, 2)).toEqual(['40cards', '10lands25%']);
+    expect(rowsOf(el, 'de-unknown').map((x) => x.textContent).join(' ')).toContain('30 cards are not in your card database');
+  });
+
+  it('says nothing of the kind for a deck that is all known', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    expect(rowsOf(shown(made).el, 'de-unknown')).toEqual([]);
+  });
+});
+
+describe('Include Sideboard', () => {
+  it('adds the sideboard, and never the token list or the maybeboard', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    made.state.add(cardNamed('Spirit'), MAIN);
+    made.state.add(cardNamed('Dawn Recruit'), MAYBE);
+    made.state.add(cardNamed('Stormcrown Titan'), SIDE);
+    expect(made.state.deck.entries.map((e) => e.zone)).toEqual(['main', 'tokens', 'maybe', 'side']);
+    made.state.setPref('includeSideboard', true);
+    const { tiles } = shown(made);
+    expect(tiles().slice(0, 2)).toEqual(['11cards', '10lands91%']);
+    expect(tiles()[7]).toBe('1creatures9%');
+  });
+});
+
+describe('the work an edit costs', () => {
+  it('builds the deck’s numbers once for analytics, the strip over the pictures and the database’s "short of"', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    made.state.addAsCommander(cardNamed('Captain Ilsa Vane'));
+    const { view } = shown(made);
+    // The picture view follows the deck by itself; the database is told, as the editor tells it.
+    const pictures = new DeckView(made.ctx);
+    const db = new DbView(made.ctx, { viewportHeight: () => 280 });
+    const before = work.reports;
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    view.draw();
+    db.deckChanged();
+    // One report of the deck and one of its library (the deck without its commander), whoever asks.
+    expect(work.reports - before).toBe(2);
+    expect(rowsOf(asFake(pictures.element), 'de-dv-stat')[0]!.textContent).toBe('12cards');
+  });
+
+  it('builds nothing again for a change that leaves the cards alone', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    const { view, tiles } = shown(made);
+    const before = work.reports;
+    made.state.apply(setName(made.state.deck, 'Another name'));
+    view.draw();
+    expect(work.reports).toBe(before);
+    expect(tiles()[0]).toBe('10cards');
+  });
+
+  it('redraws only the curve when it is split another way', () => {
+    const made = makeCtx();
+    lands(made, 3);
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    const { el } = shown(made);
+    const section = (id: string): FakeElement => el.find(id, (x) => x.classList.contains('de-an-section') && x.dataset.section === id);
+    const mana = section('mana').find('grid', (x) => x.classList.contains('de-an-grid')).childNodes[0];
+    const before = work.reports;
+    section('curve').button('Type').click();
+    expect(work.reports).toBe(before);
+    expect(section('mana').find('grid', (x) => x.classList.contains('de-an-grid')).childNodes[0]).toBe(mana);
+    expect(section('curve').button('Type').getAttribute('aria-pressed')).toBe('true');
+    expect(section('curve').button('Color').getAttribute('aria-pressed')).toBe('false');
+  });
+});

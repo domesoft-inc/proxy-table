@@ -60,7 +60,11 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const seats = req.onePer === 'opponent' ? opponentsOf(state, obj.controller) : state.players.map((_p, i) => i as Seat);
       // "Counter up to one target spell that player controls": the groups are of the zone the targets come from.
       const board = allChars(state, lib, req.filter?.zone ?? 'battlefield');
-      return { ...req, max: seats.length, groups: seats.map((seat) => board.filter((c) => c.controller === seat).map((c) => c.id)) };
+      const groups = seats.map((seat) => board.filter((c) => c.controller === seat).map((c) => c.id));
+      // "For each opponent, destroy target creature that player controls": one for each such player
+      // who has a legal target (CR 601.2c); at most one each (targetChoice.ts), so that many in all.
+      const needed = req.min === 0 ? 0 : groups.filter((ids) => ids.some((id) => isLegalTarget(state, lib, obj, req, { obj: id }))).length;
+      return { ...req, min: needed, max: seats.length, groups };
     }
     if (req.upTo === undefined || !st) return req;
     const n = totalOf(st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });

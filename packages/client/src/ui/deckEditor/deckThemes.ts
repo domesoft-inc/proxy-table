@@ -45,7 +45,7 @@ export function answersOf(card: Pick<IndexCard, 'text'>): AnswerKind[] {
 export function answerGroups(rows: readonly ReportRow[]): Map<AnswerKind, Group> {
   const out = new Map<AnswerKind, Group>(ANSWER_KINDS.map((k) => [k, new Map()]));
   for (const { card, count } of rows) {
-    if (count < 1) continue;
+    if (!card || count < 1) continue;
     for (const kind of answersOf(card)) add(out.get(kind)!, card.name, count);
   }
   return out;
@@ -55,7 +55,7 @@ export function answerGroups(rows: readonly ReportRow[]): Map<AnswerKind, Group>
 export function instantSpeed(rows: readonly ReportRow[]): Group[] {
   const columns: Group[] = Array.from({ length: CURVE_TOP + 1 }, () => new Map());
   for (const { card, count } of rows) {
-    if (count < 1 || !(/\bInstant\b/.test(frontType(card.typeLine)) || keywordsOf(card).includes('Flash'))) continue;
+    if (!card || count < 1 || !(/\bInstant\b/.test(frontType(card.typeLine)) || keywordsOf(card).includes('Flash'))) continue;
     add(columns[Math.min(CURVE_TOP, manaValueOf(card))]!, card.name, count);
   }
   return columns;
@@ -100,7 +100,7 @@ const OTHER: Test[] = [
 
 /** Every theme something in the deck rewards: the deck's creature types first, then the rest. */
 export function payoffsOf(rows: readonly ReportRow[]): Theme[] {
-  const live = rows.filter((r) => r.count > 0);
+  const live = rows.flatMap((r) => (r.card && r.count > 0 ? [{ card: r.card, count: r.count }] : []));
   const tribes = new Set<string>();
   for (const { card } of live) {
     if (!/\bCreature\b/.test(frontType(card.typeLine))) continue;
