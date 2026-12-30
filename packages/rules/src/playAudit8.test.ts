@@ -268,3 +268,26 @@ describe('counters taken for a cost are asked about only when there is a choice 
     expect([t.asked.map((p) => p.body.k), t.sc.find('Test Ox').counters, t.life(0)]).toStrictEqual([['x'], { '+1/+1': 1, shield: 1 }, 40]);
   });
 });
+
+describe('what a permanent that enters as a copy counts as it enters (CR 614.12, 707.5)', () => {
+  const mimic = readCard('Test Mimic', 'Artifact Creature — Shapeshifter', '{3}', 'You may have ~ enter as a copy of any artifact or creature on the battlefield.', '0/0');
+  const captain = being('Test Captain', 'Angel Soldier', '2/2', 'Each other Angel you control enters with an additional +1/+1 counter on it for each Angel you already control.');
+  const angel = being('Test Seraph', 'Angel', '2/2');
+  const counted = (mine: CardSpec[], theirs: CardSpec[], copied: string): number => {
+    const t = playTable({ hands: [[mimic], []], battlefield: [mine, theirs], libraries: [[basic('Plains')], [basic('Plains')]] });
+    t.cast(0, 'Test Mimic', (p, x) => (p.body.k === 'chooseObjects' ? pick(copied)(p, x) : undefined));
+    const its = t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]).find((o) => o?.copyOf);
+    return its?.counters['+1/+1'] ?? 0;
+  };
+  it('"for each Angel you already control" does not count the one that enters', () => {
+    expect([counted([captain], [angel], 'Test Seraph'), counted([captain, angel], [], 'Test Seraph')]).toStrictEqual([1, 2]);
+  });
+  it('nor does its own "enters with a counter for each creature you control"', () => {
+    const swarm = being('Test Swarm', 'Insect', '1/1', '~ enters with a +1/+1 counter on it for each creature you control.');
+    expect([counted([], [swarm], 'Test Swarm'), counted([angel], [swarm], 'Test Swarm')]).toStrictEqual([0, 1]);
+  });
+  it('what does not count anything is as before', () => {
+    const sealed = being('Test Sealed', 'Golem', '1/1', '~ enters with two +1/+1 counters on it.');
+    expect(counted([], [sealed], 'Test Sealed')).toBe(2);
+  });
+});
