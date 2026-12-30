@@ -687,6 +687,11 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       else if (target) out.push({ ...base, ev: 'dealtDamage', subject: target, player: target.controller, combat: b.combat, bindings: { ...victim, source: { obj: b.src }, amount, ...(sourceSeat !== undefined ? { sourcePlayer: { player: sourceSeat } } : {}) } });
       return out;
     }
+    case 'attackTriggered': {
+      const f = objFact('attackTriggers', b.source);
+      if (f) f.bindings.setOff = { obj: b.obj };
+      return f ? [f] : [];
+    }
     case 'crewed': {
       const f = objFact('crewed', b.obj);
       return f ? [f] : [];
@@ -1193,6 +1198,10 @@ function putOne(state: GameState, lib: CardLibrary, t: PendingTrigger): void {
     sourceLki: t.sourceLki,
   });
   emit(state, 'public', { k: 'trigger', obj: id, controller: t.controller });
+  // "Attacking causes a triggered ability of that creature to trigger": said of the ability once it is on the stack.
+  if (t.source !== null && t.ability?.kind === 'triggered' && t.ability.when.ev?.startsWith('attack') && state.turn.combat?.attackers.some((a) => a.id === t.source)) {
+    emit(state, 'public', { k: 'attackTriggered', obj: id, source: t.source });
+  }
   chooseTargets(state, lib, { k: 'custom', module: 'triggers', name: 'targets', stage: 0, memo: { obj: id, inline: true } });
 }
 

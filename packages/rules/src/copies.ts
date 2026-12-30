@@ -34,6 +34,7 @@ export const MAX_COPIES = 100;
 
 /** Why the engine does not copy this spell by itself, in words for the player; null when it does. */
 export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject | undefined): string | null {
+  if (orig?.zone === 'stack' && orig.kind === 'ability' && orig.stack?.kind === 'triggered' && orig.stack.complete) return null;
   if (!orig || orig.zone !== 'stack' || orig.stack === null || orig.stack.kind !== 'spell' || !orig.stack.complete) return 'that spell is not on the stack any more';
   if (orig.kind !== 'card' && orig.kind !== 'spellCopy') return 'that is not a spell';
   if (orig.status.faceDown) return 'the spell is face down';
@@ -52,6 +53,12 @@ export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject
  */
 export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameObject, controller: Seat): ObjId {
   const st = orig.stack as StackData;
+  // A copy of an ability has its source, its targets and its choices (CR 707.10); it did not trigger.
+  if (orig.kind === 'ability') {
+    const made = zones.createStackAbility(state, lib, { kind: 'triggered', controller, source: st.source, ability: st.ability, abilityIndex: st.abilityIndex, text: st.text, confidence: st.confidence, bindings: st.bindings, sourceLki: st.sourceLki });
+    findObject(state, made)!.stack = clone(st);
+    return made;
+  }
   const values = printedValues(state, lib, orig) as CopiableValues;
   const stack: StackData = {
     ...clone(st),

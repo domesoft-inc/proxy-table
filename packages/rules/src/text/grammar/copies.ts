@@ -36,6 +36,7 @@ type Steps = StepIR[];
 const spellRef: P<Ref> = alt<P<Ref>[]>(
   map(target, (r) => (r.t === 'target' && r.req.what === 'object' && r.req.filter?.zone === 'stack' && r.req.min === 1 && r.req.max === 1 ? r : null)),
   map(alt(lit('that spell'), word('it')), () => ({ t: 'it' as const })),
+  map(lit('that ability'), () => ({ t: 'bound' as const, name: 'setOff' })),
   map(alt(lit('this spell'), lit('~')), () => ({ t: 'self' as const })),
 );
 

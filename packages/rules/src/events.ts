@@ -208,6 +208,8 @@ export type EventBody =
   | { k: 'becameBlocked'; obj: ObjId }
   /** A seat tapped creatures to crew a Vehicle (CR 702.122a). */
   | { k: 'crew'; seat: Seat; obj: ObjId; crew: ObjId[] }
+  /** A triggered ability of an attacking creature that its attacking set off is on the stack. */
+  | { k: 'attackTriggered'; obj: ObjId; source: ObjId }
   /** A crew ability of this permanent resolved. */
   | { k: 'crewed'; obj: ObjId }
   /** A manual correction (docs section 5.4); always public. */

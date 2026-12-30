@@ -216,6 +216,8 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
   switch (e.k) {
     case 'crewed': return null;
     case 'crew': return who(e.seat) + ' crews ' + obj(e.obj, e.seat) + ' with ' + list(e.crew.map((id) => obj(id, e.seat))) + '.';
+    // The trigger's own line says it.
+    case 'attackTriggered': return null;
     case 'zone': {
       // These have their own, better line (cast, play, resolve, countered, the draw count).
       if (e.cause === 'cast' || e.cause === 'play' || e.cause === 'countered' || (e.cause === 'draw' && e.to === 'hand')) return null;

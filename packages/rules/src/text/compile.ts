@@ -1585,6 +1585,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // A Vehicle can't become crewed for a first time twice: the limit of once each turn says the same (CR 702.122).
   [/^(Whenever [^,\n]+? becomes crewed) for the first time each turn, ([^\n]*)$/gm, '$1, $2 This ability triggers only once each turn.'],
   [/(target nonlegendary creature that crewed) it this turn/g, '$1 ~ this turn'],
+  // An attack of yours setting off the attacker's own ability (Ascension).
+  [/Whenever a creature you control attacking causes a triggered ability of that creature to trigger, put a quest counter on [^.\n]+?\. Then if it has four or more quest counters on it, you may copy that ability\./g, 'Whenever an attacking ability of a creature you control triggers, put a quest counter on ~. Then if ~ has four or more quest counters on it, you may copy that ability.'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],
