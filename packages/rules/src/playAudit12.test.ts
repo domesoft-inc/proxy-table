@@ -199,3 +199,32 @@ describe('a cost of {0} is asked for as such (CR 118.5)', () => {
     expect(later(true).sc.find('Test Echo').zone).toBe('battlefield');
   });
 });
+
+describe('counters that can come off in one way only are not asked about (CR 118.3)', () => {
+  const having = (name: string, n: number): ReturnType<typeof placed> => placed(ox(name), { counters: { '+1/+1': n } });
+  const divides = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'divide').length;
+  it('next to another choice of the same cost', () => {
+    const box = thing('Test Box', 'Artifact', 'Sacrifice an artifact, Remove two +1/+1 counters from among creatures you control: Draw a card.');
+    const use = (...own: ReturnType<typeof placed>[]): PlayTable => {
+      const t = playTable({ libraries: lands(2), battlefield: [[box, artifact('Test Rock', '{1}'), ...own], []] });
+      t.activate(0, 'Test Box', 0, pick('Test Rock'));
+      return t;
+    };
+    const one = use(having('Test Elk', 5));
+    expect([divides(one), countersOf(one, 'Test Elk'), yard(one), hand(one).length]).toStrictEqual([0, 3, ['Test Rock'], 1]);
+    const two = use(having('Test Elk', 5), having('Test Ram', 1));
+    expect([divides(two), countersOf(two, 'Test Elk') + countersOf(two, 'Test Ram'), yard(two)]).toStrictEqual([1, 4, ['Test Rock']]);
+  });
+  it('when an effect lets a player pay with them', () => {
+    const patron = being('Test Patron', 'Human', '1/1', 'When Test Patron enters, you may remove two +1/+1 counters from among creatures you control. If you do, draw a card.');
+    const use = (...own: ReturnType<typeof placed>[]): PlayTable => {
+      const t = playTable({ libraries: lands(2), hands: [[patron], []], battlefield: [own, []] });
+      t.cast(0, 'Test Patron', say(true));
+      return t;
+    };
+    const one = use(having('Test Elk', 5));
+    expect([divides(one), countersOf(one, 'Test Elk'), hand(one).length]).toStrictEqual([0, 3, 1]);
+    const two = use(having('Test Elk', 5), having('Test Ram', 1));
+    expect([divides(two), countersOf(two, 'Test Elk') + countersOf(two, 'Test Ram'), hand(two).length]).toStrictEqual([1, 4, 1]);
+  });
+});
