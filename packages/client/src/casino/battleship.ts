@@ -8,7 +8,16 @@ import { openDuel, type DuelGameScreen } from './duel.js';
 import { thunk, tick } from './sound.js';
 
 const THINK_MS = 550;
-const where = (cell: number): string => `${'ABCDEFGHIJ'[Math.floor(cell / SEA)]}${(cell % SEA) + 1}`;
+/** Columns go by letter and rows by number, as printed round each sea. */
+const LETTERS = 'ABCDEFGHIJ';
+const where = (cell: number): string => `${LETTERS[cell % SEA]}${Math.floor(cell / SEA) + 1}`;
+
+function labels(kind: 'letters' | 'numbers'): HTMLElement {
+  const strip = make('div', `cs-sea-${kind}`);
+  strip.setAttribute('aria-hidden', 'true');
+  strip.append(...Array.from({ length: SEA }, (_, i) => make('span', '', kind === 'letters' ? LETTERS[i]! : String(i + 1))));
+  return strip;
+}
 
 const NAMES = ['Carrier', 'Battleship', 'Cruiser', 'Submarine', 'Destroyer'] as const;
 
@@ -40,7 +49,9 @@ function sea(title: string, press: (cell: number) => void, pointing?: Pointing):
   }
   grid.append(...cells);
   const element = make('div', 'cs-sea-box');
-  element.append(make('b', '', title), grid);
+  const chart = make('div', 'cs-chart');
+  chart.append(make('span'), labels('letters'), labels('numbers'), grid);
+  element.append(make('b', '', title), chart);
   return {
     element,
     draw({ ships = [], sunk = [], shots = [], ghost }, open) {

@@ -249,6 +249,11 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-sea-cell.ghost, .cs-sea-cell.ghost:not(:disabled):hover { background: #4fd17a; }
 .cs-sea-cell.ghost.bad, .cs-sea-cell.ghost.bad:not(:disabled):hover { background: #e0485a; }
 .cs-sea { display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr); gap: 2px; width: 100%; aspect-ratio: 1; padding: 4px; box-sizing: border-box; border: 3px solid #e8b64a; border-radius: 10px; background: #07182c; }
+/* The letters and numbers line up with the squares: the same gaps, inset by the sea's edge. */
+.cs-chart { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 2px; width: 100%; font-size: 12px; font-weight: 800; color: #ffe27a; }
+.cs-sea-letters { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; padding: 0 7px; text-align: center; }
+.cs-sea-numbers { display: grid; grid-template-rows: repeat(10, 1fr); gap: 2px; padding: 7px 0; align-items: center; justify-items: end; }
+.cs-sea-numbers span { line-height: 1; padding-right: 2px; }
 .cs-sea-cell { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 3px; background: #1d4f82; cursor: pointer; }
 .cs-sea-cell:disabled { cursor: default; }
 .cs-sea-cell:not(:disabled):hover { background: #2f74b8; }
