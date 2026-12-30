@@ -40,20 +40,20 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
 
   /**
    * What is known of each file. A file that was renamed by hand is followed: one is gone and a new one
-   * says exactly the same. It would be read as a second deck otherwise.
+   * says exactly the same. It would be read as a second deck otherwise. Where more than one is gone or
+   * new with that text, nobody can say which is the player's own: none is followed, and each new one is theirs.
    */
   const known = async (): Promise<Record<string, Known>> => {
     const files = (await store.get<Record<string, Known>>(FILES_KEY)) ?? {};
     const there = await folder.list();
-    const gone = Object.keys(files).filter((file) => files[file]!.id !== '' && !there.includes(file));
-    if (gone.length === 0) return files;
-    for (const file of cods(there)) {
-      if (files[file]) continue;
-      const text = await folder.read(file).catch(() => null);
-      const at = gone.findIndex((old) => files[old]!.disk === text);
-      if (at < 0) continue;
-      const [old] = gone.splice(at, 1) as [string];
-      files[file] = { ...files[old]!, named: true };
+    const gone = Object.entries(files).filter(([file]) => !there.includes(file));
+    if (gone.every(([, about]) => about.id === '')) return files;
+    const fresh: { file: string; text: string | null }[] = [];
+    for (const file of cods(there)) if (!files[file]) fresh.push({ file, text: await folder.read(file).catch(() => null) });
+    for (const [old, about] of gone) {
+      const same = fresh.filter((f) => f.text === about.disk);
+      if (about.id === '' || same.length !== 1 || gone.filter(([, other]) => other.disk === about.disk).length !== 1) continue;
+      files[same[0]!.file] = { ...about, named: true };
       delete files[old];
     }
     return files;
