@@ -89,3 +89,21 @@ describe('a token that is a copy of a target, among several modes (CR 608.2b, 60
     expect(board(t)).toStrictEqual(['Test Ox', 'Test Yak', 'Test Ox']);
   });
 });
+
+describe('"If you cast this spell during your main phase, you may exile up to one other target ..." (CR 601.2c)', () => {
+  const dust = spell('Test Dust', 'Exile target artifact or enchantment. If you cast this spell during your main phase, you may exile up to one other target artifact or enchantment.');
+  const ring = (name: string): CardSpec => readCard(name, 'Artifact', '{1}', '');
+  /** What was asked for, and what is left of the two rings and the one with ward. */
+  const cast = (active: number, ...aimed: string[][]): { reqs: number; yesNo: number; left: string[] } => {
+    const t = playTable({ libraries: lands(2), turn: { active, priority: 0 }, battlefield: [[], [ring('Ring A'), ring('Ring B')]], hands: [[dust], []] });
+    t.cast(0, 'Test Dust', both(aimAt(...aimed), say(true)));
+    return { reqs: t.asked.flatMap((p) => (p.body.k === 'targets' ? p.body.reqs : [])).length, yesNo: t.asked.filter((p) => p.body.k === 'yesNo').length, left: board(t) };
+  };
+  it('has one target when cast at any other time', () => {
+    expect(cast(1, ['Ring A'])).toStrictEqual({ reqs: 1, yesNo: 0, left: ['Ring B'] });
+  });
+  it('has two in the main phase, and asks about the second only when one was chosen', () => {
+    expect(cast(0, ['Ring A'], ['Ring B'])).toStrictEqual({ reqs: 2, yesNo: 1, left: [] });
+    expect(cast(0, ['Ring A'], [])).toStrictEqual({ reqs: 2, yesNo: 0, left: ['Ring B'] });
+  });
+});

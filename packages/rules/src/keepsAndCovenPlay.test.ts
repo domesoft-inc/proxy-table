@@ -75,7 +75,7 @@ it('a second target only for a spell cast in your main phase', () => {
   const left = (seat: number): string[] => {
     const t = playTable({ hands: seat === 0 ? [[dust], []] : [[], [dust]], battlefield: [[plain('Ring A', 'Artifact'), plain('Ring B', 'Artifact')], []], libraries: [deck(), deck()] });
     if (seat === 1) t.d.pass(0);
-    t.cast(seat, 'Test Dust', both(say(true), aimAt(['Ring A'], ['Ring B'])));
+    t.cast(seat, 'Test Dust', both(say(true), seat === 0 ? aimAt(['Ring A'], ['Ring B']) : aimAt(['Ring A'])));
     return there(t);
   };
   expect([left(0), left(1)]).toStrictEqual([[], ['Ring B']]);

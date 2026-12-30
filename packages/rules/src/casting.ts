@@ -53,7 +53,7 @@ import type { WayOption } from './castWays.js';
 import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
 import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
-import { foretellProblem, isForetold, noteAsCast } from './foretell.js';
+import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
@@ -1230,7 +1230,7 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.33g: "if it was kicked" is answered as the spell is cast.
     // CR 702.96a: with its overload cost paid the text says "each" for "target", so it has no targets (CR 702.96b).
     const overloaded = st.way?.tag === OVERLOAD_TAG;
-    return settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' ? ((overloaded && a.ir.overload) || a.ir.effect).steps : [])));
+    return settleCastInMain(obj, settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' ? ((overloaded && a.ir.overload) || a.ir.effect).steps : []))));
   }
   const ability = st.ability;
   return ability && (ability.kind === 'activated' || ability.kind === 'triggered') ? ability.effect.steps : [];
