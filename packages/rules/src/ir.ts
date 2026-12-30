@@ -595,7 +595,7 @@ export type StepIR =
       pick?: { n: Quantity; upTo?: true } }   // any other zone change
   | { op: 'addMana';
       /** chosenColor: "one mana of the chosen color", the colour chosen for the source as it entered (CR 614.12); no mana while none was (CR 106.5). */
-      choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana; n: Quantity; restriction?: SpendRestrictionIR;
+      choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana | EachColorMana; n: Quantity; restriction?: SpendRestrictionIR;
       /** With chosenColor: "{G} or one mana of the chosen color", what may be added instead. */
       or?: ManaChoice[];
       /**
@@ -1032,6 +1032,8 @@ export type ConditionIR =
   | { c: 'controls'; filter: ObjectFilter; n?: [Comparison, number] }     // "if you control ..." (at least one when n is absent)
   | { c: 'compare'; a: Quantity; cmp: Comparison; b: Quantity }
   | { c: 'yourTurn' }
+  /** Of a trigger on an attack: "none of those creatures attacked you" (CR 508.1b). */
+  | { c: 'sparedYou' }
   /** "during your main phase": either main phase of your turn (CR 505.1). */
   | { c: 'mainPhase'; whose?: 'your' }
   /** "if it's a combat phase"; first: "the first combat phase of the turn" (CR 506.1, 500.8). */
@@ -1186,6 +1188,8 @@ export interface TriggerIR {
   nth?: number;
   /** For the cast of the spell itself: only when this mode was chosen, by its place ("• ... When you cast this spell, copy it", CR 601.2b, 700.2). */
   mode?: number;
+  /** For becomesTarget: only of a spell, not of an ability ("becomes the target of a spell"). */
+  bySpell?: true;
   /** For becomesTarget: "you or a creature you control becomes the target" (also), "you become the target" (only), CR 115.1. */
   you?: 'also' | 'only';
   /** For dies: only a creature dealt damage this turn by the source, or by what the source is attached to. */
@@ -1225,9 +1229,11 @@ export interface TriggerIR {
    * opponents or a planeswalker an opponent controls"; enchanted: the player the source is attached
    * to ("attacks enchanted player", CR 303.4m).
    */
-  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted';
+  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted' | 'monarch';
   /** Damage events: only damage that is not combat damage (CR 120.2). */
   noncombat?: true;
+  /** With from, for enters: or it was cast from there ("entered from a graveyard or was cast from a graveyard", CR 400.7; castRecord.ts). */
+  orCast?: true;
   /** "Enters during the declare attackers step": only an event in one of these steps. */
   during?: Step[];
   /** For countersPut and counterRemoved: only counters of this kind. */
@@ -1379,13 +1385,23 @@ export type RuleModIR =
       /** "Once during each of your turns, you may cast ...": only during its controller's own turns, and one spell a turn by this permission (castWays.ts). */
       oncePerTurn?: true; yourTurn?: true;
       /** "By paying life equal to its mana value rather than paying its mana cost" (CR 118.9): said of cards in hand, the only use of zone 'hand'. */
-      payLife?: true }
+      payLife?: true;
+      /** "By sacrificing a land in addition to paying its other costs" (CR 118.8, 601.2f): what every spell cast by this permission costs as well. */
+      extra?: CostPart[];
+      /** "By paying {2}{W} rather than paying its mana cost" (CR 118.9), said by the card of itself: only for that. */
+      instead?: CostIR;
+      /** "If you cast a spell this way, that artifact enters tapped", "... it gains haste until end of turn". */
+      then?: 'tapped' | 'haste' }
   /**
    * "Whenever enchanted land is tapped for mana, its controller adds an additional {G}", "whenever you tap a
    * land for mana, add one mana of any type that land produced": triggered mana abilities (CR 605.1b), added
    * with the land's own mana (mana.ts). on: the enchanted land, or each land of the source's controller.
    */
-  | { k: 'tapBonus'; on: 'enchanted' | 'yours'; add: (Color | 'C')[] | 'produced' }
+  | { k: 'tapBonus'; on: 'enchanted' | 'yours'
+      /** "Whenever you tap a permanent for {C}": any permanent of the source's controller whose mana has {C} in it. */
+      | 'yoursForC'; add: (Color | 'C')[] | 'produced' | 'anyColor' }
+  /** "Nonartifact spells you cast have improvise" (CR 702.126, 702.51, 702.66): what may help to pay for them (convoke.ts). */
+  | { k: 'spellsHelped'; spells: ObjectFilter; by: 'convoke' | 'improvise' | 'delve' }
   /** "You may cast creature spells as though they had flash" (CR 601.3b). */
   | { k: 'flashFor'; spells: ObjectFilter; who: PlayerRef }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
@@ -1444,6 +1460,8 @@ export type CombatRuleIR =
  * every type (colourless too). Worked out as the mana is made (couldProduce.ts).
  */
 export interface LandsMana { lands: 'you' | 'opponent'; of: 'color' | 'type' }
+/** "For each color among permanents you control, add one mana of that color": one mana of each of them at once (CR 105.2, 106.1). */
+export interface EachColorMana { eachColorAmong: ObjectFilter }
 
 /** What mana does when it is spent on a spell (StepIR addMana whenSpent). */
 export interface ManaSpentIR { on?: ObjectFilter; sharesCommanderType?: true; effect: EffectIR; text: string }

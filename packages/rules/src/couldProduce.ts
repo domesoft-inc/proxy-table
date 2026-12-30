@@ -16,7 +16,7 @@ import { allChars } from './characteristics.js';
 import { manaOfChosen } from './chosen.js';
 import { identity } from './commander.js';
 import { countersOf } from './filterMore.js';
-import { matchesObjectFilter } from './layers.js';
+import { matchBody, matchesObjectFilter } from './layers.js';
 import type { AbilityIR, LandsMana, Quantity } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameState, ManaType, Seat } from './state.js';
@@ -110,6 +110,8 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       else if (c === 'chosenColor') for (const g of [...(step.or ?? []), ...manaOfChosen(d)]) for (const m of g) out.add(m as ManaType);
       else if (c === 'commanderIdentity') {
         for (const m of identity(lib, Object.values(state.cards).filter((card) => card.commander && card.owner === d.controller).map((card) => card.def))) out.add(m);
+      } else if (typeof c === 'object' && 'eachColorAmong' in c) {
+        for (const o of board) if (matchBody(state, c.eachColorAmong, o, d.controller, d.id)) for (const m of o.colors) out.add(m);
       } else if (isLandsMana(c)) {
         for (const other of lands) {
           if ((c.lands === 'you') !== (other.controller === d.controller)) continue;

@@ -3,7 +3,7 @@
 // "two mana of any one color", "one mana of any color in your commander's color identity", plus an
 // amount ("{G} for each Elf you control") and a spending restriction.
 import type { ManaChoice } from '@proxytable/shared';
-import type { LandsMana, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from '../../ir.js';
+import type { EachColorMana, LandsMana, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase } from './filter.js';
@@ -29,7 +29,7 @@ const orSep = alt(seq(punct(','), word('or')), seq(punct(','), word('and/or')), 
 /** "{R}{W}, {W}{U}, or {U}{R}": choices of what one activation makes. */
 const choiceList: P<ManaChoice[]> = map(seq(opt(word('one', 'a', 'an')), many(group, orSep, 1), opt(word('mana'))), ([, cs]) => cs);
 
-type AddBody = { choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana; n: Quantity; combination?: true; or?: ManaChoice[] };
+type AddBody = { choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana | EachColorMana; n: Quantity; combination?: true; or?: ManaChoice[] };
 
 const colorWord = alt(word('color'), word('colour'));
 /** "one mana of the chosen color": the colour chosen as the permanent entered (CR 614.12). */
@@ -80,9 +80,13 @@ export const restriction: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(
   map(lit('spend this mana only to activate abilities'), () => ({ k: 'abilities' as const })),
 );
 
+/** "For each color among permanents you control, add one mana of that color" (CR 105.2, 106.1). */
+const eachColor: P<StepIR> = map(seq(lit('for each'), colorWord, word('among'), filterPhrase, punct(','), lit('add one mana of that'), colorWord), ([, , , f]) =>
+  (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { op: 'addMana' as const, choices: { eachColorAmong: f.f }, n: 1 } : null));
+
 /** The whole clause: "add {G} or {U}", with "for each" and a restriction sentence after it. */
-export const addMana: P<StepIR> = map(
+export const addMana: P<StepIR> = alt(eachColor, map(
   seq(word('add'), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, anyColor, amountOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
     map(seq(choiceList, opt(forEach)), ([choices, each]): AddBody => ({ choices, n: each ?? 1, ...(each && choices.length > 1 ? { combination: true as const } : {}) })))),
   ([, body]): StepIR => ({ op: 'addMana', choices: body.choices, n: body.n, ...(body.combination ? { combination: true as const } : {}), ...(body.or ? { or: body.or } : {}) }),
-);
+));

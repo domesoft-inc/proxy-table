@@ -115,6 +115,7 @@ export const attacked: P<NonNullable<TriggerIR['defender']>> = alt<P<NonNullable
   map(alt(lit('one of your opponents'), lit('an opponent'), lit('a player other than you'), lit('another player')), () => 'notYou' as const),
   map(lit('a player'), () => 'player' as const),
   map(lit('enchanted player'), () => 'enchanted' as const),
+  map(lit('the monarch'), () => 'monarch' as const),
   // (Not "attacks you may ...": a comma left out before "you may".)
   map(seq(word('you'), not(word('may'))), () => 'you' as const),
 );
@@ -203,6 +204,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "... of a spell or ability an opponent controls": whose is who controls what targets it.
   map(seq(subject, lit('becomes the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([f, , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, filter: f, ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
+  map(seq(subject, lit('becomes the target of a spell'), opt(controlledBy)), ([f, , by]) => ({ ev: 'becomesTarget' as const, filter: f, bySpell: true as const, ...(by ? { whose: by } : {}) })),
   // "You become the target", "you or a creature you control becomes the target" (CR 115.1).
   map(seq(word('you'), opt(seq(word('or'), subject)), word('become', 'becomes'), lit('the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([, or, , , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, you: or ? 'also' as const : 'only' as const, ...(or ? { filter: or[1] } : {}), ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),

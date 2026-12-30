@@ -46,7 +46,7 @@ import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import type { Prompt } from './prompts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { convokeTask, convokeWays, helped, helpers, runConvoke } from './convoke.js';
+import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke } from './convoke.js';
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
@@ -972,7 +972,7 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
     st.x = x;
     const cost = wholeCost(state, lib, obj, steps);
     // CR 702.51a: untapped creatures may pay part of it, X included.
-    const help = helpers(state, lib, seat, chars(state, lib, obj.id).keywords, obj.id, st.way?.tag);
+    const help = helpers(state, lib, seat, helpWords(state, lib, seat, chars(state, lib, obj.id)), obj.id, st.way?.tag);
     const manas = cost.mana && help.length > 0 ? convokeWays(cost.mana, help).map((w) => w.mana) : [cost.mana];
     return manas.some((mana) => costs.couldPayFor(state, lib, seat, mana ? { ...cost, mana } : cost, obj.id, x));
   };
@@ -1434,7 +1434,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // Life and the like that a rule in force adds to every such spell count too.
     const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
-    const help = helpers(at, lib, seat, asCast.keywords, card.id, way?.tag);
+    const help = helpers(at, lib, seat, helpWords(at, lib, seat, asCast), card.id, way?.tag);
     return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
   });
 }

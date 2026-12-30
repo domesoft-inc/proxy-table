@@ -14,7 +14,7 @@
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers } from './replace.js';
 import { hasBlessing } from './blessing.js';
-import { castBy } from './castRecord.js';
+import { castBy, castFromZone } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
 import { monarchOf, monarchTriggers } from './monarch.js';
@@ -295,6 +295,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return a === null || b === null ? null : compare(a, c.cmp, b);
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
+    case 'sparedYou': return sparedYou(state, ctx.controller);
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'not': {
@@ -793,6 +794,20 @@ function eventsOf(when: TriggerIR): TriggerIR[] {
   return when.or ? [when, ...when.or] : [when];
 }
 
+/** "None of those creatures attacked you" (CR 508.1b, 508.7a): what was declared this combat, wherever the creatures are or whatever they attack since. null: the events are no longer kept. */
+function sparedYou(state: GameState, seat: Seat): boolean | null {
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const b = state.events[i]?.e;
+    if (b?.k === 'attack' && 'player' in b.target && b.target.player === seat) return false;
+    if (b?.k === 'step' && (b.step === 'beginCombat' || b.step === 'main1')) return true;
+  }
+  return null;
+}
+const theirWalker = (state: GameState, lib: CardLibrary, id: ObjId, seat: Seat): boolean => {
+  const d = findObject(state, id) ? characteristics.chars(state, lib, id) : null;
+  return d !== null && hasType(d, 'planeswalker') && d.controller === seat;
+};
+
 /** The creatures a player attacks or blocks with, for "attacks with three or more" (CR 508.1, 509.1). */
 function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact: Fact, ctx: Ctx): number {
   const combat = state.turn.combat;
@@ -805,6 +820,10 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
   };
   if (when.ev === 'blocks') return combat.blockers.filter((b) => fits(b.id)).length;
   // "attacks you with three or more creatures": only those attacking that player count.
+  const you = ctx.controller;
+  if (when.defender === 'youOrYours') {
+    return combat.attackers.filter((a) => fits(a.id) && a.target !== null && ('player' in a.target ? a.target.player === you : theirWalker(state, lib, a.target.obj, you))).length;
+  }
   return combat.attackers.filter((a) => (!when.defender || (a.target !== null && 'player' in a.target && a.target.player === fact.attacked)) && fits(a.id)).length;
 }
 
@@ -883,6 +902,10 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     if (!fact.subject || fact.subject.id !== ctx.source || !(when.chapters ?? []).some((n) => n > from && n <= to)) return false;
   }
   // CR 603.2h: the nth spell; the nth card drawn or loss of life, which one event may pass (three cards drawn at once).
+  if (when.bySpell) {
+    const by = fact.bindings.targeter;
+    if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'spell') return false;
+  }
   if (when.ev === 'becomesTarget' && when.nth !== undefined) {
     const n = (fact.targetedBy ?? []).reduce((sum, k, seat) => sum + (when.whose === undefined || whoseOk(when.whose, seat, ctx) ? k : 0), 0);
     if (n !== when.nth) return false;
@@ -911,7 +934,10 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const dealt = when.damagedInCombat ? log?.combatDamagedBy : log?.damagedBy;
     if (by === null || fact.was === undefined || !(dealt?.[fact.was] ?? []).includes(by)) return false;
   }
-  if (when.from && (fact.from === undefined || !when.from.includes(fact.from))) return false;
+  if (when.from && (fact.from === undefined || !when.from.includes(fact.from))) {
+    const cast = when.orCast && fact.from === 'stack' && fact.subject ? castFromZone(state, fact.subject.id) : null;
+    if (cast === null || !when.from?.includes(cast)) return false;
+  }
   if (when.fromWhose === 'your' && fact.zoneOwner !== ctx.controller) return false;
   // "Whenever you cast a spell this way": only by a permission this ability's source gave.
   if (when.thisWay && (ctx.source === null || fact.via !== ctx.source)) return false;
@@ -932,6 +958,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const fits = when.defender === 'you' ? player === you
       : when.defender === 'notYou' ? player !== null && player !== you
       : when.defender === 'player' ? player !== null
+      : when.defender === 'monarch' ? player !== null && player === monarchOf(state)
       : when.defender === 'enchanted' ? eventPlayerIs(state, 'enchanted', player, ctx.source, ctx.lki)
       : when.defender === 'youOrYours' ? player === you || walker === you
       : (player !== null && player !== you) || (walker !== null && walker !== you);
@@ -1218,6 +1245,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               bindings: {
                 // "Whenever an opponent attacks ..., they ...": that player is the one attacking.
                 ...(when.ev === 'attacks' && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
+                // "Whenever equipped creature attacks a player, ... that player ...": the one it attacks.
+                ...(when.ev === 'attacks' && when.whose === undefined && !when.oneOrMore && when.defender !== undefined && typeof fact.attacked === 'number' ? { player: { player: fact.attacked } } : {}),
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
                 // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
                 ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),

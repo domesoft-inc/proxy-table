@@ -26,6 +26,7 @@ import { emit } from './events.js';
 import { keywordAbility } from './ir.js';
 import { SUSPENDED } from './keywordCrewSuspend.js';
 import type { CardLibrary } from './library.js';
+import type { EffectDuration } from './state.js';
 import { printedName } from './library.js';
 import { castForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -127,12 +128,12 @@ export function gainedSuspend(state: GameState, d: Derived): void {
  * permanent. (The spell on the stack has no use for haste. The effect is kept for as long as the
  * permanent stays; ending it when another player takes control is left to the table.)
  */
-export function hasteFromSuspend(state: GameState, now: GameObject): void {
+export function hasteFromSuspend(state: GameState, now: GameObject, duration: EffectDuration = 'permanent'): void {
   if (now.zone !== 'battlefield') return;
   state.effects.push({
     id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)),
     layer: '6', timestamp: stamp(state), source: now.id, controller: now.controller,
     affected: { locked: [now.id] }, modify: { k: 'addAbilities', abilities: [keywordAbility('haste')] },
-    cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved',
+    cda: false, duration, createdTurn: state.turn.number, origin: 'resolved',
   });
 }

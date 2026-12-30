@@ -396,6 +396,7 @@ function manaGroup(c: ManaChoice): string {
 
 function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   let body: string;
+  if (typeof s.choices === 'object' && 'eachColorAmong' in s.choices) return 'for each color among ' + filterText(s.choices.eachColorAmong, true) + ', add one mana of that color';
   if (s.choices === 'chosenColor') body = (s.or ? list(s.or.map(manaGroup), 'or') + ' or ' : '') + (s.n === 1 ? 'one' : amountText(s.n)) + ' mana of the chosen color';
   else if (s.choices === 'commanderIdentity') body = "one mana of any color in your commander's color identity";
   else if (!Array.isArray(s.choices) && typeof s.choices === 'object') body = 'one mana of any ' + s.choices.of + ' that a land ' + (s.choices.lands === 'you' ? 'you control' : 'an opponent controls') + ' could produce';
@@ -983,7 +984,7 @@ function triggerText(w: TriggerIR): string {
 
 /** Who is attacked (TriggerIR.defender), in words. */
 const ATTACKED: Record<NonNullable<TriggerIR['defender']>, string> = {
-  you: 'you', notYou: 'one of your opponents', player: 'a player', youOrYours: 'you or a planeswalker you control',
+  you: 'you', monarch: 'the monarch', notYou: 'one of your opponents', player: 'a player', youOrYours: 'you or a planeswalker you control',
   notYouOrTheirs: 'one of your opponents or a planeswalker an opponent controls', enchanted: 'enchanted player',
 };
 
@@ -1015,7 +1016,7 @@ function plainTriggerText(w: TriggerIR): string {
       // Once for each spell or ability, told from its side.
       if (w.oneOrMore) return 'Whenever a spell or ability' + by + ' targets ' + (f ? aFilter(f) : 'something');
       const nth = w.nth !== undefined ? ' for the ' + (['first', 'second', 'third', 'fourth', 'fifth'][w.nth - 1] ?? w.nth + 'th') + ' time each turn' : '';
-      return 'Whenever ' + (w.you === 'only' ? 'you become' : (w.you ? 'you or ' : '') + subject + ' becomes') + ' the target of a spell or ability' + by + nth;
+      return 'Whenever ' + (w.you === 'only' ? 'you become' : (w.you ? 'you or ' : '') + subject + ' becomes') + ' the target of a spell' + (w.bySpell ? '' : ' or ability') + by + nth;
     }
     case 'becomesBlocked': return 'Whenever ' + subject + ' becomes blocked' + (w.opposing ? ' by ' + aFilter(w.opposing) : '');
     case 'untapped': return 'Whenever ' + subject + ' becomes untapped';
@@ -1139,6 +1140,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.cond.c === 'compare' && typeof c.cond.a === 'object' && 'countersOn' in c.cond.a && c.cond.cmp === '>=' && c.cond.b === 1) return (c.cond.a.countersOn.t === 'self' ? '~' : 'it') + " doesn't have " + article(c.cond.a.kind + ' counter') + ' on it';
       return 'not ' + conditionText(c.cond);
     case 'yourTurn': return "it's your turn";
+    case 'sparedYou': return 'none of those creatures attacked you';
     case 'combatPhase': return c.first ? "it's the first combat phase of " + (c.whose === 'your' ? 'your' : 'the') + ' turn' : c.whose === 'your' ? "it's your combat phase" : "it's a combat phase";
     case 'mainPhase': return c.whose === 'your' ? "it's your main phase" : "it's a main phase";
     case 'compare':
@@ -1355,10 +1357,14 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
       return r.exceptCombatDamage ? "Your life total can't be reduced by sources other than combat damage" : "Your life total can't change";
     case 'revealTop': return 'Play with the top card of your library revealed';
     case 'tapBonus': return r.add === 'produced' ? 'Whenever you tap a land for mana, add one mana of any type that land produced'
-      : 'Whenever enchanted land is tapped for mana, its controller adds an additional ' + r.add.map((t) => '{' + t + '}').join('');
+      : r.on === 'yoursForC' ? 'Whenever you tap a permanent for {C}, add an additional {C}'
+      : 'Whenever enchanted land is tapped for mana, its controller adds an additional ' + (r.add === 'anyColor' ? 'one mana of any color' : r.add.map((t) => '{' + t + '}').join(''));
+    case 'spellsHelped': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast have ' + r.by;
     case 'castFrom':
       if (r.payLife) return 'Once during each of your turns, you may cast ' + article(filterText({ ...r.cards, zone: 'stack' })) + ' by paying life equal to its mana value rather than paying its mana cost';
-      if (r.cards.nameIsSelf) return 'You may cast ~ from your ' + r.zone;
+      if (r.cards.nameIsSelf) return 'You may cast ~ from your ' + r.zone + (r.instead ? ' by paying ' + costText(r.instead) + ' rather than paying its mana cost' : '');
+      if (r.then) return ruleText({ ...r, then: undefined } as RuleModIR) + '. If you cast a spell this way, ' + (r.then === 'tapped' ? 'it enters tapped' : 'it gains haste until end of turn');
+      if (r.extra) return ruleText({ ...r, extra: undefined } as RuleModIR) + ', and pay this as well: ' + costText({ parts: r.extra });
       if (r.zone === 'library') return 'You may ' + (r.play ? 'play ' + filterText(r.cards, true) : 'cast ' + filterText({ ...r.cards, zone: 'stack' }, true)) + ' from the top of your library';
       // "Once during each of your turns, you may cast a Dragon creature spell from your graveyard" (grammar/casts.ts).
       if (r.oncePerTurn && r.yourTurn) return 'Once during each of your turns, you may cast ' + article(filterText({ ...r.cards, zone: 'stack' })) + ' from your ' + r.zone;

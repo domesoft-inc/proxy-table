@@ -27,7 +27,7 @@ import type { TypoRule } from './typos.js';
 import type { P, ParseCtx } from './grammar/kit.js';
 import { alt, end, lit, many, map, opt, punct, seq, whole, word } from './grammar/kit.js';
 import { cost as wholeCost, costPart, buildCost } from './grammar/cost.js';
-import { eventAnswers, eventIf } from './grammar/eventConditions.js';
+import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditions.js';
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
 import { effectBody } from './grammar/effect.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
@@ -562,6 +562,7 @@ const aboutTheirs = (s: StepIR): boolean => 'what' in s && typeof s.what === 'ob
  * where no event has one.
  */
 function settleTargeter(body: AbilityBody): AbilityBody | null {
+  if (JSON.stringify(body).includes('"c":"sparedYou"') && !(body.kind === 'triggered' && body.when.ev === 'attacks' && body.when.oneOrMore && !body.when.or)) return null;
   if (!('effect' in body) || !JSON.stringify(body.effect).includes('"op":"counter"')) return body;
   const known = body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].every((w) => w.ev === 'becomesTarget');
   // (A quoted ability is settled by itself.)
@@ -935,7 +936,20 @@ const duringTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('during your turn'), () => ({ c: 'yourTurn' as const })),
   map(alt(lit("during an opponent's turn"), lit("during each opponent's turn"), lit("during your opponents' turns")), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),
 );
-const triggerHead = map(seq(alt(thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([when, during, comma, said]) => {
+/** "Whenever an opponent attacks with creatures, if two or more of those creatures are attacking you ...,": the condition says which of them the event is about (eventConditions.ts). What follows may not speak of them again. */
+const groupTrigger: P<Extract<AbilityIR, { kind: 'triggered' }>['when']> = (t, i, c) => {
+  for (let j = i + 1; j < t.length; j++) {
+    const tk = t[j];
+    if (tk?.k !== 'punct' || tk.p !== ',') continue;
+    const by = groupIf(t, j + 1, c);
+    if (!by) continue;
+    const when = trigger(t.slice(0, j), i, c);
+    const v = when && when.i === j ? narrowed(when.v, by.v) : null;
+    return v === null || t.slice(by.i).some((x) => x.k === 'word' && ['it', 'its', 'they', 'them', 'their', 'those'].includes(x.w)) ? null : { v, i: by.i };
+  }
+  return null;
+};
+const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([when, during, comma, said]) => {
   // What only the event can answer is asked only of an event that does (eventConditions.ts).
   if (said?.[2] && !eventAnswers(when, said[0])) return null;
   const cond = said ? [said[0], undefined] as [ConditionIR, undefined] : undefined;
@@ -966,7 +980,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (/^(?:as an additional cost to cast|~ can't be countered|this spell can't be countered)/i.test(text)) return null;
   // "Whenever ~ enters or attacks", "attacks or blocks", "blocks or becomes blocked": two events, so
   // two abilities with the same effect (CR 603.2).
-  const two = /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (attacks|blocks|dies|becomes blocked|leaves the battlefield)\b(.*)$/is.exec(text);
+  const two = /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (attacks|blocks|dies|becomes blocked|leaves the battlefield|becomes the target of a spell(?: or ability)?(?: an opponent controls)?)\b(.*)$/is.exec(text);
   if (two) {
     const a = readAbility(two[1] + ' ' + two[2] + two[4], modes, f, c);
     const b = readAbility(two[1] + ' ' + two[3] + two[4], modes, f, c);
@@ -991,6 +1005,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
     if (r && b && b.kind === 'triggered' && !r.loose && !b.ifCond && b.limit === undefined && !b.when.or && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, limit: 'oncePerTurn' }] };
+  }
+  // "Whenever another player attacks with ..., they draw a card if none of those creatures attacked you": a fact of the declaration, the same as it triggers and as it resolves.
+  const spared = /^(whenever [^,.]+), they ([a-z]+)([^,.]*) if none of those creatures attacked you\.?$/i.exec(text);
+  if (spared) {
+    const r = readAbility(spared[1] + ', that player ' + spared[2] + 's' + spared[3] + '.', modes, f, c);
+    const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
+    if (r && b && b.kind === 'triggered' && !b.ifCond && b.when.ev === 'attacks') return { ...r, bodies: [{ ...b, ifCond: { c: 'sparedYou' } }] };
   }
   // "At the beginning of your second main phase": a postcombat main phase (CR 505.1a), and the first of them only.
   const secondMain = /^(at the beginning of (?:your|each player's) )second main phase(?=,)/i.exec(text);
@@ -1102,6 +1123,8 @@ function temptingOffer(text: string, c: ParseCtx): StepIR[] | null {
 function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
   const aura = /^Whenever enchanted land is tapped for mana, its controller adds an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (aura) return { k: 'tapBonus', on: 'enchanted', add: [...(aura[1] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
+  if (/^Whenever enchanted land is tapped for mana, its controller adds an additional one mana of any color\.?$/i.test(text)) return { k: 'tapBonus', on: 'enchanted', add: 'anyColor' };
+  if (/^Whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(text)) return { k: 'tapBonus', on: 'yoursForC', add: ['C'] };
   return /^Whenever you tap a land for mana, add one mana of any type that land produced\.?$/i.test(text) ? { k: 'tapBonus', on: 'yours', add: 'produced' } : null;
 }
 

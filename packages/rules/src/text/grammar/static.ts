@@ -4,9 +4,10 @@
 // tapped", "~ enters with two +1/+1 counters on it", CR 614.1c-d).
 import { enchantedRef } from './referents.js';
 import type { AbilityIR, ConditionIR, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
+import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
 import { castSpellRules, castStatics } from './casts.js';
-import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
@@ -225,7 +226,14 @@ const everyTypeEverywhere: P<StaticRead> = map(
 /** Who has goaded what is itself asked of the static abilities (rules.ts), so none of them can ask it back. */
 const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.stringify(r).includes('"goaded":true') ? null : r));
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
+/** "You, planeswalkers you control, and other creatures you control have hexproof" (CR 702.11b, 702.11d): the player and each of the groups. */
+const youAndYours: P<StaticRead> = (t, i, c) => {
+  const who = seq(word('you'), many(seq(alt(seq(punct(','), word('and')), punct(','), word('and')), filterPhrase), undefined, 1), lit('have hexproof'))(t, i, c);
+  if (!who || !who.v[1].every(([, f]) => f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield'))) return null;
+  return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
+};
+
+export const staticAbility: P<StaticRead> = noGoaded(longest(youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

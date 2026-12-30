@@ -26,7 +26,7 @@ import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { canPay } from './costs.js';
-import type { AbilityIR, CostIR, ObjectFilter, RuleModIR } from './ir.js';
+import type { AbilityIR, CostIR, CostPart, ObjectFilter, RuleModIR } from './ir.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { newId } from './rng.js';
@@ -159,9 +159,11 @@ function staticsFor(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObj
 }
 
 /** The card's own "You may cast ~ from your graveyard" (a static ability that works there, CR 113.6). */
-function ownZoneRule(state: GameState, lib: CardLibrary, obj: GameObject, abilities: readonly AbilityIR[]): boolean {
-  return abilities.some((a) => a.kind === 'static' && a.zone === obj.zone && (!a.cond || condition(state, lib, a.cond, { controller: obj.owner, source: obj.id }) === true) && a.mods.some((m) => 'rule' in m && m.rule.k === 'castFrom' && m.rule.zone === obj.zone && m.rule.cards.nameIsSelf === true));
+function ownZoneRules(state: GameState, lib: CardLibrary, obj: GameObject, abilities: readonly AbilityIR[]): CastFrom[] {
+  return abilities.flatMap((a) => (a.kind === 'static' && a.zone === obj.zone && (!a.cond || condition(state, lib, a.cond, { controller: obj.owner, source: obj.id }) === true)
+    ? a.mods.flatMap((m) => ('rule' in m && m.rule.k === 'castFrom' && m.rule.zone === obj.zone && m.rule.cards.nameIsSelf === true ? [m.rule] : [])) : []));
 }
+const ownZoneRule = (state: GameState, lib: CardLibrary, obj: GameObject, abilities: readonly AbilityIR[]): boolean => ownZoneRules(state, lib, obj, abilities).length > 0;
 
 /** plain: from the hand or the command zone, where the rules let a card be cast with nothing said (CR 601.2a, 903.8). */
 /**
@@ -195,9 +197,20 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null);
 
-interface Permission { payLife?: true; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
+interface Permission { payLife?: true; instead?: CostIR; extra?: CostPart[]; then?: 'tapped' | 'haste'; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
 
 const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', evoke: 'evoke', impending: 'impending', harmonize: 'harmonize', life: 'life' };
+
+/** What a static ability's permission carries over to the way: whose it is, whether it is good for one spell a turn, what it adds. */
+const said = (s: { rule: CastFrom; src: ObjId; key: string }): Permission => ({
+  via: s.src, ...(s.rule.oncePerTurn ? { once: true as const, key: s.key } : {}), ...(s.rule.extra ? { extra: s.rule.extra } : {}), ...(s.rule.then ? { then: s.rule.then } : {}),
+});
+/** The same, onto the way. */
+function carry(way: CastWay, p: Permission): void {
+  if (p.extra) way.extra = clone(p.extra);
+  if (p.then) way.then = p.then;
+}
+const andPay = (p: Permission): string => (p.extra ? ' and ' + costText({ parts: p.extra }).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
 
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   // ("If you control a commander, you may cast this spell without paying its mana cost": nothing is paid in its place.)
@@ -208,7 +221,8 @@ function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   if (p.anyMana) way.anyMana = true;
   if (p.once) way.once = true;
   if (p.once && p.key !== undefined) way.perm = p.key;
-  return { way, text: free ? 'Cast it without paying its mana cost' : 'Pay its ' + (WORDS[tag] ?? tag) + ' cost ' + costText(cost) + ' rather than its mana cost' };
+  carry(way, p);
+  return { way, text: (free ? 'Cast it without paying its mana cost' : 'Pay its ' + (WORDS[tag] ?? tag) + ' cost ' + costText(cost) + ' rather than its mana cost') + andPay(p) };
 }
 
 /**
@@ -237,8 +251,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         if (cost !== null && a.kind === 'keyword') out.push(altWay(a.kw, cost, {}));
       }
     }
-    if (ownZoneRule(state, lib, obj, abilities)) perms.push({ via: obj.id });
-    for (const s of staticsFor(state, lib, seat, obj, d)) perms.push({ via: s.src, ...(s.rule.oncePerTurn ? { once: true as const, key: s.key } : {}) });
+    for (const r of ownZoneRules(state, lib, obj, abilities)) perms.push({ via: obj.id, ...(r.instead ? { instead: r.instead } : {}) });
+    for (const s of staticsFor(state, lib, seat, obj, d)) perms.push(said(s));
     for (const e of grants(state, seat, obj.id)) {
       if (e.cast?.frontOnly && d.face === 'back') continue;   // CR 716.3d
       const p: Permission = {};
@@ -252,6 +266,10 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
   for (const p of perms) {
     if (p.payLife) {
       out.push(altWay('life', { parts: [{ k: 'life', n: d.manaValue }] }, p));
+      continue;
+    }
+    if (p.instead) {
+      out.push(altWay('alternative', p.instead, p));   // CR 118.9a: no other alternative cost with it
       continue;
     }
     if (p.free) {
@@ -272,7 +290,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         if (p.anyMana) way.anyMana = true;
         if (p.once) way.once = true;
         if (p.once && p.key !== undefined) way.perm = p.key;
-        out.push({ way, text });
+        carry(way, p);
+        out.push({ way, text: text + andPay(p) });
       }
     }
     // The card's own alternative costs, with their conditions (CR 118.9, 702.137a).
@@ -360,6 +379,11 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
 
 /** What a way has its caster pay before additional costs, tax and cost changes: mana and other parts (CR 118.9, 601.2f). */
 export function wayCost(way: CastWay | null | undefined, manaCost: readonly CostSymbol[]): CostIR {
+  if (way?.extra) {
+    const { extra, ...rest } = way;
+    const base = wayCost(rest, manaCost);
+    return { ...base, parts: [...base.parts, ...clone(extra)] };
+  }
   if (way && way.cost === 'alt' && way.alt) return clone(way.alt);
   // CR 118.9: nothing is paid in place of the mana cost; that is a cost of no mana, not an unpayable one.
   if (way && way.cost === 'free') return { mana: [], parts: [] };

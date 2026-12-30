@@ -233,6 +233,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you control Brass Warden", "you control both Brass Warden and Tin Sentry": cards of the pool by name (named.ts).
   namedCondition,
   ownAllCondition,
+  // Of a trigger on an attack only (compile.ts settleTargeter).
+  map(lit('none of those creatures attacked you'), () => ({ c: 'sparedYou' as const })),
   // "you control a commander": any player's (CR 903.3d).
   map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
   // "Lieutenant": a commander that is yours (CR 903.3d).

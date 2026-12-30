@@ -192,6 +192,12 @@ const combatEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     if (!p || p.controller !== undefined || (you !== undefined && w === 'your')) return null;
     return { ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(p, w), attackers: n, ...(you !== undefined ? { defender: 'you' as const } : {}) };
   }),
+  // "Another player attacks with two or more creatures": of the players there are, an opponent (CR 102.2).
+  map(seq(lit('another player attacks with'), atLeast, filterPhrase), ([, n, f]) => {
+    const p = f.plural ? permanent(f.f) : null;
+    return p && p.controller === undefined ? { ev: 'attacks' as const, whose: 'opponent' as const, oneOrMore: true as const, filter: controlledBy(p, 'opponent'), attackers: n } : null;
+  }),
+  map(seq(whoseWord, word('attack', 'attacks'), lit('with creatures')), ([w]) => ({ ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(CREATURE, w) })),
   map(seq(alt(map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'each' as const)), word('attacks'), alt(map(youOrYours, () => 'youOrYours' as const), map(word('you'), () => 'you' as const), map(lit('a player other than you'), () => 'notYou' as const))),
     ([w, , d]) => ({ ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(CREATURE, w), defender: d })),
   // Auras on players (CR 303.4m): "you attack enchanted player [with one or more creatures]", "enchanted player is attacked".
@@ -369,7 +375,9 @@ export const watchedThisTurn: P<{ when: TriggerIR; on: Ref }> = map(
   ([, on, ev]) => ({ when: { ev }, on }),
 );
 
+/** The attacked ones that are one player: "that player" is who is attacked ("whenever equipped creature attacks a player, ... that player ..."). */
+const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', 'notYou', 'monarch'];
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
-  return ['sacrificed', 'discards', 'losesLife', 'activates', 'playsLand'].includes(w.ev) || (w.ev === 'attacks' && w.whose !== undefined);
+  return ['sacrificed', 'discards', 'losesLife', 'activates', 'playsLand'].includes(w.ev) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
 }

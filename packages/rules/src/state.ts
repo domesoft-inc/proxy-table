@@ -461,6 +461,9 @@ export interface CastWay {
   exile?: true;
   /** The object whose ability or effect lets the card be cast from where it was ("a spell cast this way"). */
   via?: ObjId;
+  /** What the permission has its caster pay on top (CR 118.8), and what becomes of the permanent the spell is (RuleModIR castFrom extra, then). */
+  extra?: CostIR['parts'];
+  then?: 'tapped' | 'haste';
   /** The permission is good for one spell a turn ("once during each of your turns"): casting by it uses it up (castWays.usePermission). */
   once?: true;
   /** With once: which permission of that object it is (castWays.permissionKey), when the object has more than one. */

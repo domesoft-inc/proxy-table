@@ -4,7 +4,7 @@
 // battlefield is looked at as it last was there (CR 603.10a, 608.2h; triggers.ts itOf).
 import type { Comparison, ConditionIR, ObjectFilter, Quantity, Ref, TriggerIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { anyCounterOnIt } from './conditionMore.js';
 import { quantityPhrase } from './quantity.js';
@@ -60,6 +60,17 @@ const about: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 /** "if <what the event was about ...>". */
 export const eventIf: P<ConditionIR> = map(seq(word('if'), about), ([, c]) => c);
+
+/** "If one or more of them entered from a graveyard or was cast from a graveyard", "if two or more of those creatures are attacking you ...": which of them count for a "one or more" event, as parts of the event itself. */
+export const groupIf: P<Partial<TriggerIR>> = map(seq(word('if'), alt<P<Partial<TriggerIR>>[]>(
+  map(lit('one or more of them entered from a graveyard or was cast from a graveyard'), () => ({ ev: 'enters', from: ['graveyard'], orCast: true })),
+  map(seq(number, lit('or more of those creatures are attacking you and'), punct('/'), lit('or planeswalkers you control')), ([n]) => ({ ev: 'attacks', defender: 'youOrYours', attackers: ['>=', n] })),
+)), ([, w]) => w);
+/** The event with those parts, or null when it is no such event or says something of the kind already. */
+export function narrowed(when: TriggerIR, by: Partial<TriggerIR>): TriggerIR | null {
+  if (when.ev !== by.ev || !when.oneOrMore || when.or || when.from || when.defender || when.attackers) return null;
+  return { ...when, ...by };
+}
 
 /** Events with one object that "it" is, and those that say which player "that player" is. */
 const HAS_IT: readonly string[] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'becomesBlocked', 'cast', 'copies', 'tapped', 'untapped', 'sacrificed', 'discards', 'exiled', 'createsToken'];

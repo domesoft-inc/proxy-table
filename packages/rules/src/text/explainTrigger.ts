@@ -17,7 +17,7 @@ function fromText(w: TriggerIR): string {
   if (!w.from || w.from.length === 0) return way;
   const z = w.from[0] as string;
   if (z === 'exile' || z === 'battlefield') return ' from ' + (ZONE[z] ?? z) + way;
-  return ' from ' + (w.fromWhose === 'your' ? 'your ' : 'a ') + (ZONE[z] ?? z) + way;
+  return ' from ' + (w.fromWhose === 'your' ? 'your ' : 'a ') + (ZONE[z] ?? z) + (w.orCast ? ', or after being cast from there' : '') + way;
 }
 
 const count = (n: [string, number]): string => n[1] + (n[0] === '<=' ? ' or fewer' : ' or more');
