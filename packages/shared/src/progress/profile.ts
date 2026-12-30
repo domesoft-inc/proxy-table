@@ -16,7 +16,7 @@ import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
 import { isUnknownItem, putBack, setAside, type Kept } from './kept.js';
 import { boardSize } from './challenges.js';
-import { hasCasino, REFRESHES, capBoard, freshProgress, nameDrafts, pickDraft, refreshChallenge, takeChest, type Progress } from './state.js';
+import { UNLOCKS, hasCasino, REFRESHES, capBoard, freshProgress, nameDrafts, pickDraft, refreshChallenge, takeChest, type Progress } from './state.js';
 
 /** The form of the saved profile. Files from before there was one have none, and are read the same way. */
 export const PROFILE_VERSION = 1;
@@ -265,6 +265,8 @@ export function normalizeProfile(raw: unknown): Profile {
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
   if (count(r.wagerNo)) out.wagerNo = count(r.wagerNo);
+  const unlocked = UNLOCKS.flatMap((u) => (Array.isArray(r.unlocked) && r.unlocked.includes(u.id) ? [u.id] : []));
+  if (unlocked.length) out.unlocked = unlocked;
   const marbles = record(r.marbleRace);
   const length = marbleLength(marbles.length);
   if (length && count(marbles.marbles) >= 2) out.marbleRace = { bet: count(marbles.bet), marbles: count(marbles.marbles), length: length.id, over: marbles.over === true };

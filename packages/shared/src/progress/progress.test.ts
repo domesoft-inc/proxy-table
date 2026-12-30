@@ -3,7 +3,7 @@ import { CHESTS } from './catalog.js';
 import { BOARD_SIZE, boardSize, capFor, TEMPLATES, advance, deal, fits, templateOf, textOf, type Challenge, type DeckProfile } from './challenges.js';
 import { costOf, dividerStep, dividers } from './levels.js';
 import { applyAction, freshProfile, normalizeProfile, type Profile, type ProfileAction } from './profile.js';
-import { CASINO_LEVEL, REFRESH_WINDOW_MS, draft, finishGame, freshProgress, grantXp, hasCasino, hasStoreKey, refreshChallenge, refreshesLeft, setDeck, type LevelUp } from './state.js';
+import { CASINO_LEVEL, REFRESH_WINDOW_MS, draft, finishGame, freshProgress, grantXp, hasCasino, hasSportsbook, hasStoreKey, refreshChallenge, refreshesLeft, setDeck, type LevelUp } from './state.js';
 import { baseXpFor, noStats, placementOf, rollsFor, scoreOf, type MatchStats } from './stats.js';
 
 const DECK: DeckProfile = { name: 'Test', cards: ['Llanowar Elves', 'Shock'], colors: ['R', 'G'], types: { creature: 20, instant: 6 } };
@@ -266,9 +266,26 @@ describe('the casino', () => {
     const below: LevelUp[] = [];
     while (p.level < CASINO_LEVEL - 1) below.push(...grantXp(p, costOf(p.level + 1) - p.xp, () => 0.5));
     expect(hasCasino(p)).toBe(false);
-    expect(below.some((up) => up.casinoChip)).toBe(false);
-    expect(grantXp(p, costOf(CASINO_LEVEL), () => 0.5)[0]).toMatchObject({ level: CASINO_LEVEL, casinoChip: true });
+    expect(grantXp(p, costOf(CASINO_LEVEL), () => 0.5)[0]).toMatchObject({ level: CASINO_LEVEL });
     expect(hasCasino(p)).toBe(true);
-    expect(grantXp(p, costOf(p.level + 1), () => 0.5)[0]!.casinoChip).toBeUndefined();
+  });
+});
+
+describe('unlocks', () => {
+  it('come with the next game to someone already past their level, and only once', () => {
+    const p = { ...freshProgress(), rolls: 0, level: 15 };
+    expect([hasSportsbook(p), hasCasino(p)]).toEqual([false, false]);
+    expect(finishGame(p, noStats(), { won: false }).unlocks).toEqual(['sportsbook', 'casino']);
+    expect([hasSportsbook(p), hasCasino(p)]).toEqual([true, true]);
+    expect(finishGame(p, noStats(), { won: false }).unlocks).toBeUndefined();
+  });
+});
+
+describe('a level that adds to the challenge board', () => {
+  it('says so, every ten levels', () => {
+    const p = freshProgress();
+    const ups: LevelUp[] = [];
+    while (p.level < 20) ups.push(...grantXp(p, costOf(p.level + 1) - p.xp, () => 0.5));
+    expect(ups.filter((up) => up.newChallenge).map((up) => up.level)).toEqual([10, 20]);
   });
 });

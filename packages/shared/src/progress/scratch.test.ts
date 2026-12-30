@@ -71,6 +71,7 @@ describe('before the casino opens', () => {
     expect(dropCards(p, 'early', 200, true, () => 0.5)).toBe(0);
     expect(p.scratchCards ?? []).toEqual([]);
     p.level = CASINO_LEVEL;
+    p.unlocked = ['casino'];
     expect(dropCards(p, 'open', SCORE_PER_CARD, true, () => 0.5)).toBe(2);
     expect(p.scratchCards).toHaveLength(2);
   });
