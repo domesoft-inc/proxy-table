@@ -549,7 +549,7 @@ function stepText(s: StepIR, next?: StepIR): { text: string; used: number } {
 }
 
 /** An instruction that starts with what the player does ("draw ..."), not with who else does it ("that player discards ..."). */
-const IMPERATIVE = /^(?:cloak|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
+const IMPERATIVE = /^(?:cloak|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
 
 function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
   const one = (text: string): { text: string; used: number } => ({ text, used: 1 });
@@ -843,7 +843,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'transform': return one('transform ' + refText(s.what));
     case 'designate': return one(refText(s.what) + (s.what.t === 'each' ? ' become ' : ' becomes ') + (s.off ? 'un' : '') + s.as);
     case 'becomeMonarch': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' become' : ' becomes') + ' the monarch');
-    case 'cloak': return one('cloak the top card of ' + (s.who === 'you' ? 'your' : (s.who === 'targetOpponent' ? 'target opponent' : 'target player') + "'s") + ' library');
+    case 'cloak': if (s.manifest) return one(s.who === 'you' ? 'manifest the top card of your library' : (s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests the top card of their library');
+      return one('cloak the top card of ' + (s.who === 'you' ? 'your' : (s.who === 'targetOpponent' ? 'target opponent' : 'target player') + "'s") + ' library');
     case 'meld': return one('exile them, then meld them into ~');
     case 'emblem': return one('you get an emblem with "' + s.abilities.map((a) => a.span.text).join(' ') + '"');
     case 'loseGame': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' lose' : ' loses') + ' the game');

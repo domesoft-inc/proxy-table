@@ -414,6 +414,11 @@ const oneShotRule: P<Steps> = alt(
 const cloak: P<Steps> = map(seq(lit('cloak the top card of'), alt<P<PlayerRef>[]>(
   map(lit('your library'), () => 'you' as const), map(lit("target player's library"), () => 'targetPlayer' as const), map(lit("target opponent's library"), () => 'targetOpponent' as const),
 )), ([, who]) => one({ op: 'cloak', who }));
+/** "its controller manifests the top card of their library", "manifest the top card of your library" (CR 701.40). */
+const manifest: P<Steps> = alt<P<Steps>[]>(
+  map(lit('manifest the top card of your library'), () => one({ op: 'cloak', who: 'you', manifest: true })),
+  map(seq(alt(map(lit('its controller'), () => 'controllerOfIt' as const), map(lit('that player'), () => 'thatPlayer' as const)), lit('manifests the top card of their library')), ([who]) => one({ op: 'cloak', who, manifest: true })),
+);
 /** "exile them, then meld them into ~" (CR 701.42): what "them" are is the "if" of the ability (compile.ts settleOwnWords). */
 const meld: P<Steps> = map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into ~')), () => one({ op: 'meld', names: [] }));
 const transform: P<Steps> = map(seq(word('transform'), objectRef), ([, what]) => one({ op: 'transform', what }));
@@ -664,7 +669,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "becomes a 3/3 Elk creature", "loses all abilities", "switch its power and toughness" (become.ts).
   ...becomeClauses,
   ...turnClauses,
-  cloak, meld,
+  cloak, manifest, meld,
   ...voteClauses,   // "starting with you, each player votes for grace or sorrow" (voting.ts)
   // "you become the monarch", 'you get an emblem with "..."' (designations.ts).
   ...designationClauses,

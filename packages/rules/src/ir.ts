@@ -461,7 +461,9 @@ export type StepIR =
   /** CR 701.27. */
   | { op: 'transform'; what: Ref }
   /** "Cloak the top card of target player's library" (CR 701.58; cloak.ts): who is whose library it is; the controller of the effect puts it onto the battlefield. */
-  | { op: 'cloak'; who: PlayerRef; whoRef?: Ref }
+  | { op: 'cloak'; who: PlayerRef; whoRef?: Ref;
+      /** "Its controller manifests the top card of their library" (CR 701.40): without ward, and under the control of the player who does it. */
+      manifest?: true }
   /** "Exile them, then meld them into ~" (CR 701.42, 712.4; meld.ts): the permanents of these names and the source, which the ability's "if you both own and control" spoke of. */
   | { op: 'meld'; names: string[] }
   /**

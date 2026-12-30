@@ -588,7 +588,7 @@ The keywords the engine knows are the table in `keywords.ts`; what it carries ou
 module list (1.1). Keyword abilities it does not have yet are in `text/gaps.ts`. A keyword the group
 invents and explains in reminder text is read from the explanation (3.2).
 
-**Left to the players for good:** banding, morph, disguise and manifest (cloak is built,
+**Left to the players for good:** banding, morph and disguise (cloak and manifest are built,
 `cloak.ts`), mutate, companion, dungeons, the Ring, attractions, day and night, stickers, subgames.
 
 ### 3.5 Tokens
@@ -1338,7 +1338,7 @@ and "a card at random" from a zone other than a hand are by hand.
 
 - Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
-- Face-down mechanics (708 morph/disguise/manifest; cloaking the top card of a library is built), mutate and merging (731), banding.
+- Face-down mechanics (708 morph and disguise; cloaking and manifesting the top card of a library are built), mutate and merging (731), banding.
 - Subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers, day/night.
 - The full dependency system (613.8) beyond what section 6 describes.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.

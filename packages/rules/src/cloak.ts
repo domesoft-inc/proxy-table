@@ -17,14 +17,18 @@ import type { Derived, GameObject, GameState } from './state.js';
 import { getObject } from './state.js';
 
 const CLOAKED = 'cloaked';
+/** The same without ward (CR 701.40a, 701.40b). */
+const MANIFESTED = 'manifested';
+const MARKS: readonly string[] = [CLOAKED, MANIFESTED];
 
-/** Puts the top card of a library onto the battlefield cloaked, under the control of the effect's controller. */
+/** Puts the top card of a library onto the battlefield cloaked, under the control of the effect's controller, or manifested, under that of the player whose library it is. */
 export function cloak(run: Run, step: StepOf<'cloak'>): Out {
   const { state, memo } = run;
   const seat = players(run, step.who, step.whoRef)[0];
-  const moved = seat === undefined ? [] : moveAll(run, topOf(state, seat, 1), 'battlefield', 'effect', { controller: run.you, faceDown: true });
-  for (const id of moved) getObject(state, id).designations = [CLOAKED];
-  if (moved.length > 0) emit(state, 'public', { k: 'note', text: 'Seat ' + (run.you + 1) + ' cloaks the top card of a library: a face-down 2/2 creature with ward {2}.' });
+  const moved = seat === undefined ? [] : moveAll(run, topOf(state, seat, 1), 'battlefield', 'effect', { controller: step.manifest ? seat : run.you, faceDown: true });
+  for (const id of moved) getObject(state, id).designations = [step.manifest ? MANIFESTED : CLOAKED];
+  if (moved.length > 0 && step.manifest) emit(state, 'public', { k: 'note', text: 'Seat ' + ((seat ?? run.you) + 1) + ' manifests the top card of their library: a face-down 2/2 creature.' });
+  else if (moved.length > 0) emit(state, 'public', { k: 'note', text: 'Seat ' + (run.you + 1) + ' cloaks the top card of a library: a face-down 2/2 creature with ward {2}.' });
   memo.them = moved;
   return 'next';
 }
@@ -39,7 +43,7 @@ function noManaCost(state: GameState, lib: CardLibrary, obj: GameObject): boolea
 export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived): void {
   if (d.zone !== 'battlefield' || !d.faceDown) return;
   const obj = state.objects[d.id];
-  if (!obj || !(obj.designations ?? []).includes(CLOAKED)) return;
+  if (!obj || !(obj.designations ?? []).some((x) => MARKS.includes(x))) return;
   const add = (ir: AbilityIR): void => { d.abilities = [...d.abilities, { ir, origin: { k: 'rule', rule: 'cloak' } }]; };
   const card = printedValues(state, lib, obj);
   // A card without a mana cost has none to pay (CR 118.6).
@@ -54,8 +58,8 @@ export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived): 
 export function turnUp(state: GameState, obj: GameObject): void {
   if (obj.zone !== 'battlefield' || !obj.status.faceDown) return;
   obj.status.faceDown = false;
-  obj.designations = (obj.designations ?? []).filter((x) => x !== CLOAKED);
-  emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' turns a cloaked card face up.' });
+  obj.designations = (obj.designations ?? []).filter((x) => !MARKS.includes(x));
+  emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' turns a face-down creature face up.' });
   // Everyone knows the card now, which also makes the action final (engine.ts isFinal).
   emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
 }
