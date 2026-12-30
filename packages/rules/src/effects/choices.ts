@@ -97,8 +97,11 @@ const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded',
  * What a "you may" offers, in the words the card is explained with. In a few words only when another
  * player is asked: those sentences speak to the controller ("you", "your").
  */
-function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
-  if (step.who !== 'you' || step.whoRef || e.steps.length === 0) return describe(e);
+const offered = (run: Run, step: StepOf<'may'>, e: EffectIR): string => (step.who !== 'you' || step.whoRef ? describe(e) : inWords(run, e));
+
+/** Instructions of an effect in the words of the card, for its controller. */
+export function inWords(run: Run, e: EffectIR): string {
+  if (e.steps.length === 0) return describe(e);
   // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
   let quotes = 0;
   return bareVerb(chainText(e.steps)).replace(/^you /, '').replace(/ ?"|~/g, (m) => {

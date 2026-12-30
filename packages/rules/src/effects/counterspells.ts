@@ -14,6 +14,7 @@ import { removeFromStack } from '../stack.js';
 import { costText as wholeCost, payQuestion, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying, readTurnLog, turnLog } from '../state.js';
+import { inWords } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
 import { MANUAL, askFor, describe, objectsOf, players, quantity, whole } from './context.js';
 import { began, noteCountered } from './results.js';
@@ -134,6 +135,22 @@ function withX(cost: CostIR, x: number, color?: Color): CostIR {
   return { ...cost, ...(cost.mana ? { mana } : {}) };
 }
 
+/** What comes of not paying, said with the question: "sacrifice it (Test Calf)". */
+function orElse(run: Run, step: Extract<StepIR, { op: 'pay' }>, seat: Seat): string {
+  if (!step.otherwise) return '';
+  const id = JSON.stringify(step.otherwise).includes('"t":"it"') ? objectsOf(run, { t: 'it' })[0] : undefined;
+  const o = id === undefined ? undefined : findObject(run.state, id);
+  const name = o && o.zone === 'battlefield' && !o.status.faceDown ? chars(run.state, run.lib, o.id).name : '';
+  return ' If you do not: ' + (seat === run.you ? inWords(run, step.otherwise) : describe(step.otherwise)) + (name === '' ? '' : ' (' + name + ')') + '.';
+}
+
+/** "Sacrifice it unless you pay {2}" of a permanent that has gone, or that somebody else controls now: there is nothing to pay for (CR 118.12a, 701.21a). */
+function nothingAtStake(run: Run, step: Extract<StepIR, { op: 'pay' }>): boolean {
+  const steps = step.otherwise?.steps ?? [];
+  return steps.length > 0 && steps.every((s) => (s.op === 'sacrifice' || s.op === 'destroy') && (s.what.t === 'it' || s.what.t === 'self')
+    && !objectsOf(run, s.what).some((id) => findObject(run.state, id)?.zone === 'battlefield' && (s.op === 'destroy' || s.byController === true || chars(run.state, run.lib, id).controller === run.you)));
+}
+
 const isFree = (cost: CostIR): boolean => (cost.mana ?? []).length === 0 && cost.parts.length === 0 && !cost.tap && !cost.untap;
 
 export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Answer[] | null): Out {
@@ -164,6 +181,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     else if (step.together || step.each || seats.length > 1) return MANUAL('Offer the payment (the engine cannot ask several players for X).');
     else return payChosen(run, step, cost, seats[0], answers);
   }
+  if (!answers && !step.then && nothingAtStake(run, step)) return 'next';
   if (step.together) return payTogether(run, step, cost, seats, answers);
   if (step.each) return payEach(run, step, cost, seats, answers);
   // One player at a time; scr is how many have answered. The first who pays decides it.
@@ -190,7 +208,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       memo.scr = done;
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: 'deciding whether to pay',
-        body: { k: 'yesNo', text: payQuestion(costText(cost)) }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: payQuestion(costText(cost)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
       }));
     }
     done += 1;
@@ -210,7 +228,7 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   if (!a) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to pay',
-      body: { k: 'yesNo', text: payQuestion(payText(step)) }, default: { k: 'yesNo', yes: false },
+      body: { k: 'yesNo', text: payQuestion(payText(step)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
     }));
   }
   if (a.k === 'yesNo') {
