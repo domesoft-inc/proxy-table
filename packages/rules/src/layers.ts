@@ -230,6 +230,7 @@ function writesOf(m: Modification): number {
     case 'control': return CONTROLLER;
     case 'setTypes': return (m.types ? TYPES : 0) | (m.subtypes ? SUBTYPES : 0) | (m.supertypes ? SUPERTYPES : 0);
     case 'everyCreatureType': return SUBTYPES;
+    case 'asLastExiled': return m.what === 'size' ? POWER | TOUGHNESS : SUBTYPES;
     case 'addTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length || m.chosen ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'removeTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'setColors':
@@ -325,6 +326,9 @@ function number_(q: Quantity, d: Derived): number {
   if (typeof q === 'number') return q;
   // "Each equal to its mana value": the affected permanent's own.
   if ('stat' in q && q.stat === 'manaValue' && q.of.t === 'self') return d.manaValue;
+  // "For each time it has attacked this turn": worked out by statics.ts for every permanent.
+  if ('timesAttacked' in q && q.now) return q.now[d.id] ?? 0;
+  if ('times' in q) return q.times * number_(q.of, d);
   d.partial = true;
   return 0;
 }
@@ -632,8 +636,12 @@ function runLayers(
         if (loop) d.partial = true;
       }
     };
+    // CR 113.11: what can't have an ability has it from no effect, whichever came first: said after all the others.
+    const barred = list.filter((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.barred === true);
+    if (barred.length > 0) list = list.filter((p) => !barred.includes(p));
     if (plan?.ordered[index] || (extra.length > 0 && list.some((p) => p.reads !== 0))) orderLayer(pass, list, index, apply);
     else for (const p of list) apply(p, false);
+    for (const p of barred) apply(p, false);
     afterLayer(state, layer, bf, pass.retype);
     if (layer === '6' && plan) granted = applyGranted(state, lib, bf, plan);
   }

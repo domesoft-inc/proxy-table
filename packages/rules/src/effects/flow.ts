@@ -62,6 +62,7 @@ export function flip(run: Run, step: StepOf<'flip'>): Out {
 
 export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
   const { state, lib, memo } = run;
+  if (step.ifThem && memo.them.length === 0) return 'next';
   // CR 603.12: the reflexive triggered ability goes on the stack, with targets chosen then.
   const ability: AbilityOf<'triggered'> = {
     kind: 'triggered', conf: run.st.confidence, span: dataSpan(step.text), when: { ev: 'step' }, optional: false, effect: clone(step.effect),
@@ -127,7 +128,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self,
-    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' ? 'untilEOT' : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
+    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
     text: describe(step.body), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
   return 'next';

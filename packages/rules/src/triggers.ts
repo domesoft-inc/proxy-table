@@ -49,7 +49,7 @@ import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { wasGifted, wasKicked } from './kicker.js';
-import { factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
+import { isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 
 // ---------------------------------------------------------------------------------------------
 // Matching
@@ -279,7 +279,8 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
 /** How many objects of a kind died or entered this turn, as they were then (turnFacts.ts). */
 export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx): number {
   const log = readTurnLog(state);
-  return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib)).length;
+  const all = ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
+  return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : all.length;
 }
 
 /** How many objects match, in the zone the filter names or on the battlefield. */
@@ -307,6 +308,8 @@ function factEnv(state: GameState, lib: CardLibrary, ctx: Ctx): import('./turnFa
     controller: ctx.controller,
     idOf: (ref) => (ref.t === 'self' ? ctx.source : (ref.t === 'enchanted' || ref.t === 'equipped') && ctx.source !== null ? attachedOf(state, ctx) : ref.t === 'it' && ctx.it ? ctx.it.id : undefined),
     fits: (f, id) => matchesFilter(state, f, characteristics.chars(state, lib, id), ctx, lib),
+    fitted: (f, d) => matchesFilter(state, f, d, ctx, lib),
+    ...(ctx.that === undefined ? {} : { that: ctx.that }),
   };
 }
 
@@ -326,6 +329,10 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       const a = quantity(state, lib, c.a, ctx);
       const b = quantity(state, lib, c.b, ctx);
       return a === null || b === null ? null : compare(a, c.cmp, b);
+    }
+    case 'prime': {
+      const n = quantity(state, lib, c.of, ctx);
+      return n === null ? null : isPrime(n);
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
     case 'sparedYou': return sparedYou(state, ctx.controller);
@@ -1302,6 +1309,15 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             const dealt = [...new Set(events.flatMap((x) => (x.e.k === 'damage' && x.e.combat && 'player' in x.e.to && (when.whose === undefined || x.e.to.player === fact.player) ? [x.e.src] : [])))]
               .filter((id) => id !== fact.subject?.id && (() => { const d = find(id); return d !== null && matchesFilter(state, filter, d, ctx); })());
             dealt.forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
+          }
+          // "Whenever you attack with eight or more creatures, those creatures ...": every one of them declared (CR 508.1, 603.2c).
+          if (when.oneOrMore && fact.ev === 'attacks' && fact.subject && /"t":"it"/.test(JSON.stringify(ir.effect))) {
+            const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours';
+            const with_ = new Set<ObjId>();
+            for (const x of events) if (x.e.k === 'attack') for (const f of factsOf(x, find, around)) {
+              if (f.ev === 'attacks' && f.subject && f.subject.id !== fact.subject.id && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) with_.add(f.subject.id);
+            }
+            [...with_].forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
           const times = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined ? 1 : Math.min(fact.times, left);
           if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);

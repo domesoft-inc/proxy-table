@@ -73,7 +73,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 31;
+export const COMPILER_VERSION = 32;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -221,7 +221,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond',
   'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'cleave', 'craft', 'daybound',
-  'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
+  'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning',
 ];
@@ -997,7 +997,9 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
   // A cost that moves a card from a library makes it no mana ability (CR 605.1a).
   const mills = pieces.parts.some((x) => x.k === 'mill');
-  const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect) && !tapsAnyNumber && !mills;
+  // "Add {C}. If you control ..., add {C}{C} instead" could add mana whichever way it goes (CR 605.1a).
+  const adds = (s: StepIR): boolean => s.op === 'addMana' || (s.op === 'if' && (s.cond.c === 'controls' || s.cond.c === 'compare') && s.otherwise !== undefined && [s.then, s.otherwise].every((e) => e.steps.length === 1 && e.steps[0]?.op === 'addMana'));
+  const mana = loyalty === undefined && steps.length > 0 && steps.every(adds) && !hasTarget(effect) && !tapsAnyNumber && !mills;
   const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}) };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).
@@ -1158,13 +1160,24 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   const th = triggerHead(toks, 0, c);
   if (th) {
     const [when, , cond] = th.v;
-    const eff = effectBody(text, toks, c, th.i);
+    // "If three or more cards have been exiled with ~, sacrifice it. If you do, return those cards ...": the cards the condition counted (CR 607.2a).
+    const counted = cond !== undefined && cond !== null && /"linkedTo":"exiled"/.test(JSON.stringify(cond[0])) && !toks.some((k, i) => i >= th.i && k.k === 'word' && k.w === 'exile');
+    const said = counted ? toks.flatMap((k, i): Token[] => (i >= th.i && k.k === 'word' && k.w === 'those' && toks[i + 1]?.k === 'word' && (toks[i + 1] as { w: string }).w === 'cards' ? [{ ...k, w: 'the' }, { ...k, w: 'exiled' }] : [k])) : toks;
+    const eff = effectBody(text, said, c, th.i);
     let steps = eff.steps;
     if (modes.length > 0) steps = underHeader(steps, modes, c);
     // "triggers only twice each turn"; "if ..., A. Otherwise, B." (grammar/triggerLimits.ts).
     const limited = takeTriggerLimit(steps);
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;
     steps = either ?? limited.steps;
+    // "At the beginning of the end step, sacrifice it": a step is about no object, so the "it" said first is the permanent itself.
+    const about = cond ? JSON.stringify(cond[0]) : '';
+    if (when.ev === 'step' && !when.or && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it' && !/"attached|"t":"(?!self|linked)/.test(about)) {
+      steps = [{ ...steps[0], what: { t: 'self' } } as StepIR, ...steps.slice(1)];
+    } else if (when.ev === 'step' && !when.or && cond && cond[0].c === 'is' && (cond[0].what.t === 'enchanted') && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it') {
+      // "..., if enchanted creature is tapped, destroy it": what the condition spoke of.
+      steps = [{ ...steps[0], what: cond[0].what } as StepIR, ...steps.slice(1)];
+    }
     const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;
     const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps } };
     const body: AbilityBody = eff.oncePerTurn ? { ...plain, limit: 'oncePerTurn' } : limited.limit ? { ...plain, limit: limited.limit } : plain;

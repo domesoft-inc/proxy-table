@@ -76,12 +76,12 @@ function ownStat(v: unknown): boolean {
 /**
  * Whether a description under v asks a card outside the battlefield for what only a permanent has
  * (CR 122.1, 120.3): "exile target creature card from a graveyard with a memory counter on it"
- * puts the counter on the card, it does not look for one.
+ * puts the counter on the card, it does not look for one. A card in exile can have them (CR 122.1).
  */
 function offBattlefield(v: unknown): boolean {
   if (Array.isArray(v)) return v.some(offBattlefield);
   if (!isRec(v)) return false;
-  if (typeof v.zone === 'string' && v.zone !== 'battlefield' && (v.counters !== undefined || v.damaged !== undefined || v.attached !== undefined || v.inCombatWith !== undefined)) return true;
+  if (typeof v.zone === 'string' && v.zone !== 'battlefield' && ((v.counters !== undefined && v.zone !== 'exile') || v.damaged !== undefined || v.attached !== undefined || v.inCombatWith !== undefined)) return true;
   return Object.values(v).some(offBattlefield);
 }
 
@@ -293,7 +293,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       // "with mana value X or less": only with an X in the cost, announced before the targets are chosen (CR 107.3a, 601.2b-c).
       if (moreFields(unquoted(b)).has('manaValueX') && !(cost?.mana ?? []).some((s) => s.kind === 'x')) return null;
       // costs.ts judges what may be paid with mana.ts' small matcher.
-      if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf') || !seenFromSource({ cond: b.cond })) return null;
+      if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf', 'attached') || !seenFromSource({ cond: b.cond })) return null;
       const sacs = (cost?.parts ?? []).filter((p) => p.k === 'sacrifice');
       const effect = itIsSelfInTargets(b.effect as EffectIR);
       return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: sacs.length === 1 && (sacs[0]?.n === undefined || sacs[0]?.n === 1) }) } } as unknown as T;

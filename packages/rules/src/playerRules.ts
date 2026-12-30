@@ -32,7 +32,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'costChange', 'extraLandDrops', 'keepsMana'];
+const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -207,6 +207,9 @@ export function keepsMana(force: InForce[], seat: Seat, type: string): boolean {
 }
 
 /** Whether damage to the seat is dealt as though its source had infect (CR 702.90b). */
+export const damagedAsWither = (force: InForce[]): boolean => force.some((f) => f.rule.k === 'damageAsWither');
+/** Whether no damage can be prevented now (CR 615.12). */
+export const damageUnpreventable = (state: GameState, lib: CardLibrary): boolean => rulesInForce(state, lib).some((f) => f.rule.k === 'damageUnpreventable');
 export const damagedAsInfect = (force: InForce[], seat: Seat): boolean => force.some((f) => f.rule.k === 'damageAsInfect' && names(f, f.rule.who, seat));
 
 /**

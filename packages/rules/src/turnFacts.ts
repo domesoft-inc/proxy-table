@@ -64,13 +64,26 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       return;
     }
     case 'counters': {
+      if (b.delta > 0 && 'obj' in b.on) {
+        const got = (turnLog(state).gotCounters ??= []);
+        if (!got.includes(b.on.obj)) got.push(b.on.obj);
+      }
       const on = 'obj' in b.on ? find(b.on.obj) : null;
       if (b.delta <= 0 || b.by === undefined || !inRange(b.by) || !on || !on.types.includes('creature')) return;
       const list = (turnLog(state).countersOnCreatures ??= zeros());
       list[b.by] = (list[b.by] ?? 0) + 1;
       return;
     }
+    case 'cast': {
+      const d = find(b.obj);
+      if (d) (turnLog(state).asCast ??= []).push(plain(d));
+      return;
+    }
     case 'zone': {
+      if ((b.from === 'hand' || b.from === 'library') && b.to === 'graveyard' && inRange(b.seat)) {
+        const list = (turnLog(state).buriedUnplayed ??= zeros());
+        list[b.seat] = (list[b.seat] ?? 0) + 1;
+      }
       // (The seat of the event is the owner, whose graveyard it was: CR 404.2.)
       if (b.from === 'graveyard' && b.to !== 'graveyard' && inRange(b.seat)) {
         const list = (turnLog(state).leftGraveyard ??= zeros());
@@ -124,6 +137,8 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       };
       add((log.dealtToPlayers ??= {}));
       if (b.combat) add((log.combatDealtToPlayers ??= {}));
+      const dealer = find(b.src);
+      if (dealer && !(log.asDealt ?? []).some((x) => x.by.id === b.src && x.to === to && x.combat === (b.combat === true))) (log.asDealt ??= []).push({ by: plain(dealer), to, combat: b.combat === true });
       const by = controllerOfSource(state, b.src, find);
       if (by === null || !inRange(by)) return;
       const table = (log.damageToPlayers ??= Array.from({ length: state.seats }, zeros));
@@ -302,6 +317,9 @@ export function noteModes(state: GameState, st: StackData): void {
 // Conditions
 // ---------------------------------------------------------------------------------------------
 
+/** Whether a number is a prime one. */
+export const isPrime = (n: number): boolean => n >= 2 && Array.from({ length: Math.floor(Math.sqrt(n)) - 1 }, (_, i) => i + 2).every((d) => n % d !== 0);
+
 /** What a caller knows about the game around a condition. */
 export interface FactEnv {
   controller: Seat;
@@ -309,6 +327,10 @@ export interface FactEnv {
   idOf: (ref: Ref) => ObjId | null | undefined;
   /** Whether a permanent on the battlefield fits a filter, for the ability's controller; absent: the caller cannot judge filters. */
   fits?: (f: ObjectFilter, id: ObjId) => boolean;
+  /** The same of an object as it was. */
+  fitted?: (f: ObjectFilter, d: Derived) => boolean;
+  /** "That player", where one of several is asked about. */
+  that?: Seat;
 }
 
 /** The players the object dealt damage to this turn, as the fact asks: combat only, opponents only. */
@@ -368,6 +390,15 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const d = dealers(state, fact, env);
       if (d === null) return null;
       return d.any ? true : d.unknown ? null : false;
+    }
+    case 'wasDealtBy': {
+      const { that, fitted } = env;
+      if (that === undefined || !fitted) return null;
+      return (readTurnLog(state)?.asDealt ?? []).some((x) => x.to === that && (x.combat || !fact.combat) && fact.by.some((f) => fitted(f, x.by)));
+    }
+    case 'gotCounter': {
+      const id = env.idOf(fact.what);
+      return id === undefined ? null : id !== null && (readTurnLog(state)?.gotCounters ?? []).includes(id);
     }
     case 'inCombat': {
       const id = env.idOf(fact.what);

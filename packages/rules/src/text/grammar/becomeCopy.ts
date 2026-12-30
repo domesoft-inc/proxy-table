@@ -43,6 +43,11 @@ const becomes: P<Copy> = map(
     // "Except its name is ~" is the source's own name: read only when the source is what becomes the copy (CR 707.9b).
     if (said.includes('name') && what.t !== 'self') return null;
     if (said.includes('ability') && what.t !== 'self') return null;
+    // "Each other token you control becomes a copy of that token": other than that token, not than the source.
+    if (what.t === 'each' && what.filter.other && of.t === 'it') {
+      const { other: _o, ...rest } = what.filter;
+      what = { ...what, filter: { ...rest, notRef: { t: 'it' } } };
+    }
     const mods = said.filter((x): x is Modification => x !== 'name' && x !== 'ability');
     return {
       op: 'becomeCopy', what, of, dur: lead !== undefined || tail !== undefined ? 'untilEOT' : 'permanent',

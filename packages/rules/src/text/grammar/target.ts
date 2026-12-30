@@ -196,7 +196,14 @@ export const aimedCard: P<Ref> = (t, i, c) => {
   return said && r && said.ref.t === 'target' ? { v: { ...said.ref, i: SAME_AIM }, i: r.i } : null;
 };
 
-export const objectRef: P<Ref> = alt<P<Ref>[]>(
+/** "~ and up to one other target creature you control", "~ and that creature each": both, acted on at once (CR 608.2c). */
+const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(word('each'))), ([, other]): Ref | null =>
+  (other.t === 'target' && other.req.what !== 'object' ? null : { t: 'several', of: [{ t: 'self' }, other] }));
+
+/** What an instruction acts on. */
+export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? oneRef(t, i, c);
+/** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
+export const oneRef: P<Ref> = alt<P<Ref>[]>(
   theChosen,
   map(lit('~'), () => ({ t: 'self' as const })),
   enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),

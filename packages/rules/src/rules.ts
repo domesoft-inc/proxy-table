@@ -307,7 +307,7 @@ export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): 
 
 /** CR 510.1a: whether d assigns combat damage equal to its toughness rather than its power. */
 export function damageByToughness(state: GameState, rb: RuleBoard, d: Derived): boolean {
-  return staticRulesOn(state, rb, 'damageByToughness', d).length > 0;
+  return staticRulesOn(state, rb, 'damageByToughness', d).length > 0 || combatRulesOn(state, 'damageByToughness', d.id).length > 0;
 }
 
 /** Whether the engine pays a combat cost itself: mana only (the rest is left to the players, never charged wrongly). */

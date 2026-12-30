@@ -10,7 +10,7 @@ import type { P, ParseCtx } from './kit.js';
 import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, seq, tok, whole, word } from './kit.js';
 import { landPermission, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
-import { delayedThisTurn, nextCastThisTurn, watchedThisTurn } from './triggerEvents.js';
+import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
 import { condition, effectIf } from './condition.js';
 import { behold } from './behold.js';
 import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
@@ -49,7 +49,7 @@ import { combatClause, combatSentences, noPrevention, unpreventable } from './co
 import { conditionThisWay, forEachThisWay, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
-import { activateOnly, anyoneMay } from './activateOnly.js';
+import { activateOnly, anyoneMay, whoAndWhen } from './activateOnly.js';
 import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever } from './laterTimes.js';
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
@@ -69,7 +69,7 @@ import { linkClauses } from './linked.js';
 import { eachWhoseClauses } from './eachWhose.js';
 import { ownWords } from '../settleCast.js';
 import { voteClauses } from './voting.js';
-import { exiledPlay } from './exiledPlay.js';
+import { exiledPlay, playUntilNext } from './exiledPlay.js';
 
 type Steps = StepIR[];
 const one = (s: StepIR): Steps => [s];
@@ -212,6 +212,7 @@ const create: P<Steps> = alt(
     const n = r.spec.copyOf || r.attachTo || r.attackingPlayer ? null : withForEach(r.n, each);
     return n === null ? null : one({ op: 'token', spec: r.spec, n, ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}) });
   }),
+  lazy(() => aimAtTwo),
   // Any other instruction with its count said first.
   (t, i, c) => forEachFirst(clause)(t, i, c),
   lazy(() => aimAtTarget),
@@ -223,6 +224,9 @@ const create: P<Steps> = alt(
   // "a token that's a copy of target creature" (CR 707.2, 111.10).
   map(seq(word('create', 'creates'), lit("a token that's a copy of"), objectRef), ([, , r]) =>
     one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: r }, n: 1 })),
+  // "Each player other than its controller creates a token that's a copy of it": of what was just exiled, as it last was (CR 608.2h).
+  map(lit("each player other than its controller creates a token that's a copy of it"), () =>
+    one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' } }, n: 1, under: 'eachButControllerOfIt' })),
   map(lit('flip a coin'), () => one({ op: 'flip' })),
   // "Its controller investigates": that player creates the Clue (CR 701.16a).
   map(seq(who, word('investigates')), ([p]) => (p === 'you' ? null : one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1, under: p }))),
@@ -404,7 +408,13 @@ const tokensFight: P<Steps> = map(
     return by === null || by.controller !== 'opponent' || JSON.stringify(by.types) !== '["creature"]' ? null : [...made, { op: 'fight', a: { t: 'it' }, b: { t: 'each', filter: by }, each: true }];
   },
 );
-const fight: P<Steps> = map(seq(objectRef, word('fights', 'fight'), objectRef), ([a, , b]) => one({ op: 'fight', a, b }));
+const fight: P<Steps> = alt<P<Steps>[]>(
+  // "~ and target creature fight each other", "target creature you control and target creature an opponent controls fight each other" (CR 701.14a).
+  map(seq(alt(severalTargets, objectRef), lit('fight each other')), ([both]) => (both.t === 'several' && both.of.length === 2 ? one({ op: 'fight', a: both.of[0] as Ref, b: both.of[1] as Ref }) : null)),
+  // "Choose target creature you control and target creature an opponent controls. ... the chosen creatures fight each other."
+  map(lit('(the|those) chosen creatures fight each other'), () => one({ op: 'fight', a: { t: 'it' }, b: { t: 'it' }, pair: true })),
+  map(seq(objectRef, word('fights', 'fight'), objectRef), ([a, , b]) => one({ op: 'fight', a, b })),
+);
 
 /** "Each player gains control of all creatures they own" (CR 108.3, 613.1b): everything of the kind goes to its owner. */
 const toOwners: P<Steps> = map(seq(lit('each player gains control of all'), filterPhrase, lit('they own')), ([, f]) =>
@@ -452,6 +462,7 @@ const sacrificeOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), w
  */
 const choices: P<Steps> = alt(
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('another player'))), () => one({ op: 'choosePlayer', from: 'opponent' })),
+  map(seq(opt(word('you')), word('choose'), lit('a player with the most life or tied for most life')), () => one({ op: 'choosePlayer', from: 'any', mostLife: true })),
   map(seq(opt(word('you')), word('choose'), lit('a player')), () => one({ op: 'choosePlayer', from: 'any' })),
   // "Each opponent chooses a creature with the greatest mana value among creatures they control": one of those tied for it.
   map(seq(who, word('chooses'), given), ([p, , g]) => (g.greatest === undefined || (p !== 'eachPlayer' && p !== 'eachOpponent') ? null : one({ op: 'chooses', who: p, filter: g.filter, n: g.n, greatest: g.greatest }))),
@@ -634,6 +645,7 @@ function villainous(text: string, t: readonly Token[], s: number, e: number, c: 
 
 /** Instructions that run over a full stop; effectBody tries them at the start of each sentence. */
 /** "Choose target creature." (CR 115.1): what follows speaks of it. */
+const aimAtTwo: P<Steps> = map(seq(opt(word('you')), word('choose'), severalTargets, ahead(alt(punct('.'), end))), ([, , what]) => (what.t === 'several' && what.of.length === 2 ? one({ op: 'aim', what }) : null));
 const aimAtTarget: P<Steps> = map(seq(opt(word('you')), word('choose'), target, ahead(alt(punct('.'), end))), ([, , what]) => one({ op: 'aim', what }));
 
 /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them. You may play the exiled card this turn." */
@@ -648,7 +660,11 @@ const dealsOut: P<Steps> = map(
     return [{ op: 'dealOut', n, to }, ...(play ? [{ op: 'mayCast' as const, what: { t: 'it' as const }, dur: 'untilEOT' as const, play: true as const }] : [])];
   });
 
-const acrossSentences: P<Steps> = alt(gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+/** "If target player has fewer than nine poison counters, they get a number of poison counters equal to the difference" (CR 115.1: the player is the target, whatever they have). */
+const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
+  { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
+]);
+const acrossSentences: P<Steps> = alt(poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -853,6 +869,11 @@ function sayOfTokens(steps: readonly StepIR[], said: NonNullable<ReturnType<type
     const inner = sayOfTokens(last.body.steps, said);
     return inner && [...steps.slice(0, -1), { ...last, body: { steps: inner } }];
   }
+  // "You may cast ... If you don't, create ... It gains haste": of the token that branch creates.
+  if (last.op === 'if' && !last.otherwise && last.cond.c === 'not' && last.cond.cond.c === 'result' && last.cond.cond.of === 'cast') {
+    const inner = sayOfTokens(last.then.steps, said);
+    return inner && [...steps.slice(0, -1), { ...last, then: { steps: inner } }];
+  }
   if (last.op !== 'token') return null;   // (populating is creating a token too: keywordsMore.ts)
   return [...steps, { op: 'grant', what: { t: 'it' }, abilities: said.abilities, dur: said.dur }];
 }
@@ -911,7 +932,10 @@ const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that playe
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));
 /** A reflexive "when you do" after an instruction that was no choice (CR 603.12): done without asking. */
-const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
+const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || (l.op === 'token' && l.under === undefined && !l.eachOpponent) || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
+/** "Target opponent gains control of ~. When they do, ..." (CR 603.12): said of what the other player did. */
+const whenTheyDo = seq(alt(lit('when they do'), lit('when that player does')), opt(punct(',')));
+const reflexiveOfTheirs = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'control' && l.who !== undefined ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
 const otherwise = seq(word('otherwise'), opt(punct(',')));
 
 /** "at the beginning of the next end step", "at the beginning of your next upkeep" (CR 603.7). */
@@ -1015,7 +1039,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     if (undated && (undated.i === to || at(t, undated.i, joiner, c) !== null)) { steps.push(...undated.v); i = undated.i; continue; }
     // "... loses all abilities until end of turn and can't have its power increased this turn", "Until end of turn, creatures
     // you control get +2/+2 and can't be blocked except by ...": the objects go on, and so does a time said at the start.
-    if (before && ['rule', 'pump', 'grant', 'become'].includes(before.op) && verb && verb.k === 'word' && ["can't", 'can'].includes(verb.w)) {
+    if (before && ['rule', 'pump', 'grant', 'become', 'combatRule'].includes(before.op) && verb && verb.k === 'word' && ["can't", 'can', 'assigns', 'assign'].includes(verb.w)) {
       const it: Token = { k: 'word', w: 'it', raw: 'it', from: verb.from, to: verb.from };
       // First with that time put in front, then without it ("... and can't be blocked this turn" says its own). Each
       // try counts places in its own list of words.
@@ -1033,7 +1057,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       }
     }
     // "... can't be blocked this turn and gains flying": the object of the clause before goes on ("it").
-    if (before && ['rule', 'pump', 'grant', 'tap', 'untap', 'counters'].includes(before.op) && verb && verb.k === 'word' && ['gains', 'gets', 'gain', 'get', 'loses', 'becomes', 'attacks'].includes(verb.w)) {
+    if (before && ['rule', 'pump', 'grant', 'tap', 'untap', 'counters'].includes(before.op) && verb && verb.k === 'word' && ['gains', 'gets', 'gain', 'get', 'loses', 'becomes', 'attacks', 'attack'].includes(verb.w)) {
       const it: Token = { k: 'word', w: 'it', raw: 'it', from: verb.from, to: verb.from };
       const t2 = [...t.slice(0, i), it, ...t.slice(i)];
       const r2 = clause(t2, i, c);
@@ -1120,6 +1144,10 @@ function shortFor(y: readonly Token[], prev: readonly StepIR[], c: ParseCtx): St
   const made = whole(seq(word('create'), amount, opt(alt(lit('of them'), lit('of those tokens')))))(y, 0, c);
   const wasToken = only('token');
   if (made && wasToken && typeof wasToken.n === 'number') return [{ ...wasToken, n: made.v[1] }];
+  // "Add three mana of that type instead": the choices of the instruction it replaces (CR 106.1b).
+  const mana = whole(seq(word('add'), number, lit('mana of that (type|color)')))(y, 0, c);
+  const wasMana = only('addMana');
+  if (mana && wasMana && wasMana.n === 1 && !wasMana.combination && (!Array.isArray(wasMana.choices) || wasMana.choices.every((g) => g.length === 1))) return [{ ...wasMana, n: mana.v[1] }];
   const gains = whole(seq(alt(lit('~'), word('it')), word('gains', 'has'), granted))(y, 0, c);
   const wasGrant = only('grant');
   if (gains && wasGrant && wasGrant.dur !== 'permanent') return [{ ...wasGrant, abilities: gains.v[2] }];
@@ -1205,6 +1233,27 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
   let prevFrom = 0;
   let thisFrom = 0;
   const outer = c;
+  /** "Put A if C and B if D", with the verb said once. */
+  const eachWithItsIf = (s: number, e: number, c: ParseCtx): StepIR[] | null => {
+    const says = (k: number, w: string): boolean => { const tk = toks[k]; return tk?.k === 'word' && tk.w === w; };
+    if (!says(s, 'put')) return null;
+    const half = (list: readonly Token[], from: number, to: number): StepIR | null => {
+      for (let u = from + 1; u < to; u++) {
+        const r = effectIf(list.slice(0, to), u, c);
+        if (!r || r.i !== to) continue;
+        const then = chain(text, list, from, u, c);
+        return then.some((x) => x.op === 'manual') || r.v.c !== 'is' ? null : { op: 'if', cond: r.v, then: { steps: then } };
+      }
+      return null;
+    };
+    for (let k = s + 2; k < e - 1; k++) {
+      if (!says(k, 'and') || effectIf(toks.slice(0, e), k + 1, c)) continue;
+      const first = half(toks, s, k);
+      const second = first && half([toks[s] as Token, ...toks.slice(k + 1, e)], 0, e - k);
+      if (first && second) return [first, second];
+    }
+    return null;
+  };
   /** One sentence, toks[s, e); true when it also took the sentences up to skipTo. */
   const sentence = (s: number, e: number): void => {
     // A token the effect has just made and named can be spoken of by that name (CR 111.4, named.ts).
@@ -1237,6 +1286,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (told) { out.steps = told; return; }
     const onlyIf = activateOnlyIf(t, s, c);
     if (onlyIf && onlyIf.i === e && out.cond === undefined) { out.cond = onlyIf.v; return; }
+    const both = whoAndWhen(t, s, c);
+    if (both && both.i === e && out.who === undefined && !(Object.keys(both.v.when) as (keyof ActivationRead)[]).some((k) => out[k] !== undefined)) { Object.assign(out, both.v.when); out.who = both.v.who; return; }
     // The other restrictions, and several joined by "and only" (grammar/activateOnly.ts).
     const only = activateOnly(t, s, c);
     if (only && only.i === e && !(Object.keys(only.v) as (keyof ActivationRead)[]).some((k) => out[k] !== undefined) && !(only.v.perTurn !== undefined && out.oncePerTurn) && !(only.v.oncePerTurn && out.perTurn !== undefined)) { Object.assign(out, only.v); return; }
@@ -1353,6 +1404,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);
     if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: l.who === 'you' ? paidWhen(l, reflexive) : paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
+    const theyDid = at(t, s, whenTheyDo, c);
+    if (theyDid !== null && continues((l) => reflexiveOfTheirs(l, body(theyDid)))) return;
     // "You may cast that card. If you do, ..." (CR 608.2g): whether it was cast.
     const ifCast = at(t, s, seq(lit('if you do'), opt(punct(','))), c);
     const lastCast = out.steps[out.steps.length - 1];
@@ -1361,6 +1414,11 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const then: StepIR = { op: 'if', cond: { c: 'result', of: 'cast' }, then: body(ifCast) };
       if (lastCast.op === 'if') out.steps[out.steps.length - 1] = { ...lastCast, then: { steps: [...(lastCast.then?.steps ?? []), then] } };
       else out.steps.push(then);
+      return;
+    }
+    const noCast = at(t, s, seq(lit("if you don't"), opt(punct(','))), c);
+    if (noCast !== null && lastCast?.op === 'castNow' && lastCast.optional && !lastCast.any && !lastCast.play && !lastCast.by) {
+      out.steps.push({ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'cast' } }, then: body(noCast) });
       return;
     }
     // What follows a coin flip (CR 705).
@@ -1487,6 +1545,16 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "When that creature dies this turn, ...": said of what an instruction before named (CR 603.7c).
     const watched = out.steps.length > 0 ? seq(watchedThisTurn, opt(punct(',')))(t, s, c) : null;
     if (watched && watched.i < e) { out.steps.push({ op: 'delayed', when: watched.v[0].when, on: watched.v[0].on, watch: 'object', body: body(watched.i), dur: watched.v[0].dur ?? 'untilEOT' }); return; }
+    const those = out.steps.length > 0 ? seq(watchedFor, opt(punct(',')))(t, s, c) : null;
+    if (those && those.i < e) {
+      const { when, on, dur, fought } = those.v[0];
+      const step: StepIR = { op: 'delayed', when, on, watch: 'object', body: body(those.i), dur };
+      if (!fought) { out.steps.push(step); return; }
+      // "Whenever a creature that fought this way dies this turn": only where they did fight.
+      const did = last?.op === 'may' ? last.body.steps : out.steps;
+      const f = did[did.length - 1];
+      if (f?.op === 'fight' && f.pair) { did.push(step); return; }
+    }
     // "When you next cast an instant or sorcery spell this turn, ...": once, and only this turn (CR 603.7b).
     const next = seq(nextCastThisTurn, opt(punct(',')))(t, s, c);
     if (next && next.i < e) { out.steps.push({ op: 'delayed', when: next.v[0], body: body(next.i), dur: 'untilEOT', once: true }); return; }
@@ -1586,6 +1654,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "Put a +1/+1 counter on it. If you do, ...": whether any counter was put there (CR 608.2c), by what the instruction changed.
     if (ifYouDo !== null && last && last.op === 'counters') { out.steps.push({ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: body(ifYouDo) }); return; }
     if (ifYouDo !== null && happened) { out.steps.push({ op: 'if', cond: happened, then: body(ifYouDo) }); return; }
+    // "Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker": two instructions, each with its own "if".
+    const twice = eachWithItsIf(s, e, c);
+    if (twice) { out.steps.push(...twice); return; }
     // "..., if <condition>" at the end of the sentence: the whole sentence is conditional.
     for (let u = s + 1; u < e; u++) {
       const r2 = seq(opt(punct(',')), effectIf)(t, u, c);
@@ -1599,7 +1670,17 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps.push(...first, { op: 'if', cond: r2.v[1], then: { steps: then } });
       return;
     }
+    // "You may choose a token you control. If you do, ...": the choice is what may be done, and is "it" in what follows.
+    const choice = seq(opt(word('then')), lit('you may choose'), word('a', 'an'), filterPhrase)(t, s, c);
+    if (choice && choice.i === e && !choice.v[3].plural && choice.v[3].f.controller === 'you' && (choice.v[3].f.zone ?? 'battlefield') === 'battlefield' && lit('if you do')(all, e + 1, c)) {
+      const { controller: _c, ...filter } = choice.v[3].f;
+      out.steps.push({ op: 'may', who: 'you', body: { steps: [{ op: 'chooses', who: 'you', filter, n: 1 }] } });
+      return;
+    }
     const plain = chain(text, toks, s, e, c);
+    // "If you do, each opponent may ... . For each opponent who doesn't, ...": of what was offered there, so only when you did.
+    const who = plain.length === 1 && plain[0]?.op === 'eachDoes' && plain[0].did !== undefined ? plain[0] : null;
+    if (who && continues((l) => { const told = l.op === 'may' ? l.ifYouDo?.steps[l.ifYouDo.steps.length - 1] : undefined; return l.op === 'may' && l.ifYouDo && told?.op === 'eachDoes' && told.did === undefined ? { ...l, ifYouDo: { ...l.ifYouDo, steps: [...l.ifYouDo.steps, who] } } : null; })) return;
     out.steps.push(...(plain.some((x) => x.op === 'manual') ? durationFirst(clause, toks, s, e, c) ?? plain : plain));
   };
   /** Every ", where X is ..." of the text, for the X of its other sentences. */
@@ -1645,7 +1726,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
   }
   out.steps = foldCopies(joinTokenFollowers(drawnForDiscarded(out.steps)), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
   // "Choose target card in an opponent's graveyard. You may cast that card this turn": the leave to cast is only for a card of your own (grammar/casts.ts).
-  if (out.steps[0]?.op === 'aim' && !ownGraveyardCard(out.steps[0].what) && out.steps.some((s) => s.op === 'mayCast')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };
+  if (out.steps[0]?.op === 'aim' && !ownGraveyardCard(out.steps[0].what) && !(out.steps[0].what.t === 'target' && out.steps[0].what.req.filter?.linkedTo === 'exiled') && out.steps.some((s) => s.op === 'mayCast')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };
   return out;
 }
 

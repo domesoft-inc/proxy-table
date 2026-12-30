@@ -12,6 +12,7 @@ import type { Seat } from '../state.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { offerText } from './choices.js';
+import { searchedTogether } from './cards.js';
 import { askFor, objectsOf, players } from './context.js';
 import { resultLog } from './results.js';
 
@@ -55,6 +56,12 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
       }));
     }
     memo.scr = null;
+  }
+  // A search is hidden: all of them make it at once (CR 101.4a).
+  const hunt = first ? (first.ifYouDo || first.whenYouDo || first.ifYouDont ? [] : first.body.steps) : step.body.steps;
+  const alone = first ? step.body.steps.length === 1 : true;
+  if (seats.length > 1 && alone && searchedTogether(hunt[0]) && (hunt.length === 1 || (hunt.length === 2 && hunt[1]?.op === 'shuffle' && hunt[1].who === 'thatPlayer'))) {
+    return [{ op: '_inTurn', at: 'start' }, { op: '_searchTogether', seats: first ? seats.filter((_s, i) => said[i]) : seats, step: hunt[0] }, { op: '_inTurn', at: 'end' }];
   }
   const out: QStep[] = [{ op: '_inTurn', at: 'start' }];
   seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first ? [{ ...first, said: said[i] === true }, ...step.body.steps.slice(1)] : step.body.steps)));

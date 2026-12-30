@@ -296,7 +296,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
       emit(state, 'public', { k: 'resolve', obj: id });
       return;
     }
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, again || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : 'graveyard', 'resolve'));
+    const to = again || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : bottomInstead(obj) ? 'library' : 'graveyard';
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, to, 'resolve', to === 'library' ? { pos: 'bottom' } : {}));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (now && now.zone === 'exile') reboundLater(state, now, caster);
   }
@@ -311,7 +312,8 @@ export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, 
   // with no legal target. An ability just ceases to exist (zones sees to that).
   const cause: MoveCause = how === 'countered' ? 'countered' : how === 'fix' ? 'fix' : 'effect';
   // CR 702.34a: a spell cast with flashback is exiled when it would leave the stack for anywhere.
-  zones.moveObject(state, lib, makeMoveRequest(id, how !== 'fix' && (flashedBack(state, lib, obj) || (to === 'graveyard' && exiledInstead(obj))) ? 'exile' : to, cause));
+  const goes = how !== 'fix' && (flashedBack(state, lib, obj) || (to === 'graveyard' && exiledInstead(obj))) ? 'exile' : how !== 'fix' && to === 'graveyard' && bottomInstead(obj) ? 'library' : to;
+  zones.moveObject(state, lib, makeMoveRequest(id, goes, cause, goes === 'library' && to === 'graveyard' ? { pos: 'bottom' } : {}));
   if (how !== 'fix') emit(state, 'public', { k: how, obj: id });
 };
 
@@ -354,6 +356,9 @@ function reboundLater(state: GameState, card: GameObject, caster: Seat): void {
 
 /** CR 614.1a: the effect that let the card be cast says it is exiled where it would go to a graveyard. */
 const exiledInstead = (obj: GameObject): boolean => obj.kind === 'card' && obj.stack?.kind === 'spell' && obj.stack.way?.exile === true;
+
+/** The same, for "put it on the bottom of its owner's library instead". */
+const bottomInstead = (obj: GameObject): boolean => obj.kind === 'card' && obj.stack?.kind === 'spell' && obj.stack.way?.bottom === true;
 
 /** CR 702.34a: the spell was cast from a graveyard by its flashback ability. */
 function flashedBack(state: GameState, lib: CardLibrary, obj: GameObject): boolean {

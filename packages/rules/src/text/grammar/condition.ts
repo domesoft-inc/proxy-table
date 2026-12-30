@@ -3,7 +3,7 @@
 import { thatRef } from './referents.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { thatRefs } from './referents.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { keywordName } from './vocab.js';
@@ -256,6 +256,13 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit("you don't control another"), filterPhrase), ([, f]) => (f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'not' as const, cond: { c: 'controls' as const, filter: { ...f.f, other: true as const } } })),
   // "a creature is attacking you" (CR 506.2, 508.1b).
   map(seq(word('a', 'an'), filterPhrase, lit('is attacking you')), ([, f]) => (f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'compare' as const, a: { count: { ...f.f, attackingYou: true as const } }, cmp: '>=' as const, b: 1 })),
+  // "three or more cards have been exiled with ~", "there are four or more creature cards exiled with ~" (CR 607.2a): those still in exile.
+  map(alt(map(seq(atLeast, filterPhrase, lit('have been exiled with ~')), ([n, f]) => ({ n, f, said: false })), map(seq(lit('there are'), atLeast, filterPhrase), ([, n, f]) => ({ n, f, said: true }))), ({ n, f, said }) =>
+    (!f.plural || f.f.controller !== undefined || (said ? f.f.linkedTo !== 'exiled' : f.f.zone !== undefined) ? null
+      : { c: 'compare' as const, a: { count: sortFilter({ ...f.f, zone: 'exile' as const, linkedTo: 'exiled' as const }) }, cmp: n[0], b: n[1] })),
+  // "a card exiled with ~ is a creature card" (CR 607.2a).
+  map(seq(lit('a card exiled with ~ is'), word('a', 'an'), filterPhrase), ([, , f]) =>
+    (f.plural || f.f.controller !== undefined || f.f.zone !== undefined ? null : { c: 'compare' as const, a: { count: sortFilter({ ...f.f, zone: 'exile' as const, linkedTo: 'exiled' as const }) }, cmp: '>=' as const, b: 1 })),
   // "you control a commander": any player's (CR 903.3d).
   map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
   // "Lieutenant": a commander that is yours (CR 903.3d).
@@ -269,6 +276,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).
   map(seq(lit('you control'), aOrN, word('or'), aOrN), ([, a, , b]) => ({ c: 'any' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   // Coven (an ability word, CR 207.2c).
+  map(seq(lit('you control a prime number of'), filterPhrase), ([, f]) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'prime' as const, of: { count: sortFilter({ ...f.f, controller: 'you' as const }) } })),
   map(seq(lit('you control'), atLeast, filterPhrase, lit('with different powers')), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n, powers: true as const })),
   map(seq(lit('you control'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n })),
   // "you have five or more creatures": permanents, never cards in a zone.
@@ -346,7 +354,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 export const effectCondition: P<ConditionIR> = alt(condition, aboutIt);
 
 /** "if <condition>" or "as long as <condition>". */
-export const ifCond: P<ConditionIR> = map(seq(word('if'), condition), ([, c]) => c);
+export const ifCond: P<ConditionIR> = map(seq(word('if'), condition, many(map(seq(word('and'), condition), ([, c]) => c))), ([, c, more]) => (more.length === 0 ? c : { c: 'all', conds: [c, ...more] }));
 export const effectIf: P<ConditionIR> = map(seq(word('if'), effectCondition), ([, c]) => c);
 export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), alt(condition, aboutSelfAsIt)), ([, c]) => c);
 /** The same said first, with its comma: "as long as <condition>, ...", and "during your turn, ...", which is "as long as it's your turn, ...". */

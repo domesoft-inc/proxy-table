@@ -50,7 +50,7 @@ describe('facts of this turn', () => {
   });
   it('a kind of card, or a creature of your own, is another fact', () => {
     expect(one('At the beginning of your end step, if a creature card left your graveyard this turn, draw a card.').conf).toBe('none');
-    expect(one('At the beginning of your end step, if a counter was put on ~ this turn, draw a card.').conf).toBe('none');
+    expect(one('At the beginning of your end step, if a counter was removed from ~ this turn, draw a card.').conf).toBe('none');
   });
 });
 

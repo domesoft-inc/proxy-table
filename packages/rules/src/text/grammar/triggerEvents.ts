@@ -12,6 +12,7 @@
 import type { Comparison, ObjectFilter, Ref, TriggerIR } from '../../ir.js';
 import type { Step, ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
+import { lex } from '../lexer.js';
 import type { P, Res } from './kit.js';
 import { alt, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
@@ -250,6 +251,8 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
   if (!r || !r.v.oneOrMore || r.v.ev === 'countersPut' || r.v.ev === 'counterRemoved') return r;
   const refers = t.slice(r.i).some((tk, k, rest) => {
     if (tk.k !== 'word' || !OF_THE_GROUP.has(tk.w)) return false;
+    // Creatures declared together are all known ("those creatures", "each of them"; triggers.ts), but not one of them.
+    if (r.v.ev === 'attacks' && !r.v.or && (tk.w === 'them' || (tk.w === 'those' && rest[k + 1]?.k === 'word' && (rest[k + 1] as { w: string }).w === 'creatures'))) return false;
     const next = rest[k + 1];
     // "That player's library" is the player; "that card" after "exile the top card of" is that card.
     if (tk.w === 'that' && next?.k === 'word' && (next.w === 'player' || next.w === "player's")) return false;
@@ -395,6 +398,35 @@ export const watchedThisTurn: P<{ when: TriggerIR; on: Ref; dur?: 'endOfCombat' 
   map(seq(word('whenever'), alt(thatRef('creature'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))), lit('deals combat damage to a player this'), word('turn', 'combat')),
     ([, on, , span]) => ({ when: { ev: 'dealsDamage' as const, whose: 'each' as const, combat: true as const }, on, ...(span === 'combat' ? { dur: 'endOfCombat' as const } : {}) })),
 );
+
+/** "that creature", "any of those creatures", "a creature that fought this way": what the instructions before spoke of. */
+const watchedOnes: P<{ on: Ref; fought?: true }> = alt<P<{ on: Ref; fought?: true }>[]>(
+  map(lit('(any|one) of those creatures'), () => ({ on: { t: 'it' as const } })),
+  map(lit('a creature that fought this way'), () => ({ on: { t: 'it' as const }, fought: true as const })),
+  map(thatRef('creature'), (on) => ({ on })),
+);
+const A_CREATURE = lex('a creature');
+/**
+ * "Until your next turn, whenever any of those creatures deals combat damage to a player, ...",
+ * "whenever that creature attacks the monarch this turn, ...": any event a creature can be the
+ * subject of, watched on those permanents alone for that long (CR 603.7b-c).
+ */
+export const watchedFor: P<{ when: TriggerIR; on: Ref; dur: 'untilEOT' | 'untilYourNextTurn'; fought?: true }> = (t, i, c) => {
+  const first = seq(alt(map(lit('until your next turn'), () => 'untilYourNextTurn' as const), map(lit('until end of turn'), () => 'untilEOT' as const)), opt(punct(',')))(t, i, c);
+  const head = seq(word('whenever'), watchedOnes)(t, first?.i ?? i, c);
+  if (!head) return null;
+  const said = [...A_CREATURE, ...t.slice(head.i)];
+  const r = oneEvent(said, 0, c);
+  if (!r || r.v.or || r.v.oneOrMore) return null;
+  const { filter: _f, ...when } = r.v;
+  let i2 = head.i + r.i - A_CREATURE.length;
+  if (!first) {
+    const end = lit('this turn')(t, i2, c);
+    if (!end) return null;
+    i2 = end.i;
+  }
+  return { v: { when, on: head.v[1].on, dur: first?.v[0] ?? 'untilEOT', ...(head.v[1].fought ? { fought: true as const } : {}) }, i: i2 };
+};
 
 /** The attacked ones that are one player: "that player" is who is attacked ("whenever equipped creature attacks a player, ... that player ..."). */
 const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', 'notYou'];

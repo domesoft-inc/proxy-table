@@ -13,7 +13,7 @@
 // unsupported and never offered or planned: the players use a fix for it.
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
-import { amountNow, colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from './couldProduce.js';
+import { amountNow, branchNow, colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from './couldProduce.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
@@ -151,7 +151,10 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   // What each instruction's mana carries when it is spent: one ability's mana is kept as one lot here,
   // so an ability of which only part of the mana carries it is left to the players (CR 106.6a).
   const riders = new Set<string>();
-  for (const step of ir.effect.steps) {
+  for (const said of ir.effect.steps) {
+    // "If ..., add {C}{C} instead" (CR 608.2c): asked as the ability is activated, which is when it resolves (CR 605.3b).
+    const step = said.op === 'if' ? branchNow(state, lib, d, said) : said;
+    if (step === null) { bad('what it adds depends on what the engine cannot tell'); continue; }
     if (step.op !== 'addMana') { bad('it does more than add mana'); continue; }
     riders.add(JSON.stringify(step.whenSpent ?? null));
     // "Add {R} for each charge counter on ~": counted as the ability is activated, before its cost is paid (CR 605.3b, 608.2h).
@@ -257,7 +260,7 @@ const compare = (cmp: string, a: number, b: number): boolean =>
  * ability's source or controller (controller, other, nameIsSelf) are checked only when ctx
  * gives them. Unknown fields are ignored, never a reason to refuse.
  */
-export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: Seat; source?: ObjId | null } = {}): boolean {
+export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: Seat; source?: ObjId | null; attached?: (f: ObjectFilter, d: Derived) => boolean } = {}): boolean {
   if (f.types && !f.types.some((t) => d.types.includes(t))) return false;
   if (f.subtypes && !f.subtypes.some((s) => isOfSubtype(d, s, askedTypes(f)))) return false;
   if (f.allTypes && !f.allTypes.every((t) => d.types.includes(t))) return false;
@@ -270,6 +273,8 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
   // "a creature with a +1/+1 counter on it", "a damaged creature" (CR 122.1, 120.3).
   if (f.counters && !((n: number) => (f.counters?.n ? ({ '<': n < f.counters.n[1], '<=': n <= f.counters.n[1], '=': n === f.counters.n[1], '>=': n >= f.counters.n[1], '>': n > f.counters.n[1], '!=': n !== f.counters.n[1] })[f.counters.n[0]] : n >= 1))(countersOf(d.counters, f.counters.kind))) return false;
   if (f.damaged && d.damage <= 0) return false;
+  // "a modified creature" (CR 700.9): what is attached is asked of who has the battlefield at hand (costs.ts).
+  if (f.attached && ctx.attached && !ctx.attached(f, d)) return false;
   if (f.not && matchesFilter(f.not, d, ctx)) return false;
   // "Zombies and/or artifacts": one of the descriptions fits.
   if (f.anyOf && !f.anyOf.some((g) => matchesFilter(g, d, ctx))) return false;

@@ -130,6 +130,7 @@ function outcomeWords(rep: ReplacementIR): string {
       return (times === 2 ? 'twice that' : times !== 1 ? times + ' times that' : 'that') + (rep.event === 'damage' || rep.event === 'life' ? ' much' : ' many') + (by > 0 ? ' plus ' + by : '') + ' instead';
     }
     case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
+    case 'drawInstead': return 'another player draws instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
     case 'instead': return 'something else happens instead';
@@ -226,8 +227,27 @@ export function lifeGainEffects(state: GameState, lib: CardLibrary, seat: Seat):
 /** The effects on one card this player would draw (CR 121.6, 614.11). */
 /** Whether the next card this player draws is the first of their own draw step (CR 504.1). */
 const firstOfStep = (state: GameState, seat: Seat): boolean => state.turn.step === 'draw' && state.turn.active === seat && !state.turn.drewInStep;
-export function drawEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
-  return effectsOn(state, lib, 'draw').filter((c) => c.rep.apply.k === 'change' && seatFits(state, lib, c, seat) && !(c.rep.match.notStepDraw && firstOfStep(state, seat)));
+/** used: the effects that already applied to this draw, also while it was another player's (CR 614.5). */
+export function drawEffects(state: GameState, lib: CardLibrary, seat: Seat, used: readonly string[] = []): Applicable[] {
+  return effectsOn(state, lib, 'draw').filter((c) => (c.rep.apply.k === 'change' || c.rep.apply.k === 'drawInstead') && !used.includes(c.key) && seatFits(state, lib, c, seat) && !(c.rep.match.notStepDraw && firstOfStep(state, seat)));
+}
+
+/** What one draw becomes: n cards, drawn by the controller of by when an effect handed the draw to them; the effects on it that are left are then asked of that player's draws (CR 616.1f). */
+export interface DrawPlan { n: number; applied: Applicable[]; ask: string[] | null; by: Applicable | null }
+export function drawPlan(cands: readonly Applicable[], p: Picker): DrawPlan {
+  let left = [...cands];
+  let n = 1;
+  const applied: Applicable[] = [];
+  while (n > 0 && left.length > 0) {
+    const next = chooseNext(left, p);
+    if (!next) break;
+    if ('ask' in next) return { n, applied, ask: next.ask, by: null };
+    applied.push(next.one);
+    if (next.one.rep.apply.k === 'drawInstead') return { n, applied, ask: null, by: next.one };
+    n = changed(n, next.one.rep);
+    left = left.filter((c) => c !== next.one);
+  }
+  return { n, applied, ask: null, by: null };
 }
 
 /** The tapped permanents this player may untap instead of drawing a card (CR 121.6, 614.1a); only a tapped one can be untapped (CR 701.26b). */
@@ -553,11 +573,17 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
  * new object that never was in a graveyard (CR 400.7, 614.6).
  */
 export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; token?: { spec: TokenSpec; seat: Seat } } | { ask: OrderAsk } {
-  if (obj.zone !== 'battlefield' || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
+  // Away from the battlefield only an effect that says "from anywhere" is about the move.
+  const elsewhere = obj.zone !== 'battlefield';
+  if ((elsewhere && req.to !== 'graveyard') || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
+  const effects = effectsOn(state, lib, 'zoneChange').filter((c) => !elsewhere || c.rep.match.anywhere !== undefined);
+  if (effects.length === 0) return { req, returned: false };
   const me = findObject(state, obj.id) ? chars(state, lib, obj.id) : null;
   if (!me) return { req, returned: false };
-  const all = effectsOn(state, lib, 'zoneChange').filter((c) => {
+  const all = effects.filter((c) => {
     const m = c.rep.match;
+    // A copy of a spell and a token are no cards.
+    if (m.anywhere !== undefined) return obj.kind === 'card' && c.controller !== null && obj.owner !== c.controller;
     if (c.rep.apply.k !== 'moveInstead' && c.rep.apply.k !== 'returnInstead') return false;
     if (m.card !== undefined) return false;   // the commander rule has its own path (zones.ts)
     if (c.objs) return c.objs.includes(me.id);
@@ -575,16 +601,17 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
       const m = c.rep.match;
       if (done.includes(c)) return false;   // CR 614.5
       if (m.to && !m.to.includes(cur.to)) return false;
-      if (m.from && !m.from.includes('battlefield')) return false;
+      if (m.from && !m.from.includes(obj.zone)) return false;
       return !(c.rep.apply.k === 'moveInstead' && c.rep.apply.to === cur.to);
     });
-    const next = chooseNext(cands, p);
+    // Outside the battlefield all of them say the same, so there is no order to choose (CR 616.1).
+    const next = chooseNext(elsewhere ? cands.slice(0, 1) : cands, p);
     if (!next) break;
     if ('ask' in next) return { ask: { seat: me.controller, options: next.ask } };
     const a = next.one.rep.apply;
     done.push(next.one);
     if (a.k === 'moveInstead' && a.token) token = { spec: a.token, seat: next.one.controller };
-    if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
+    if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
       // CR 110.2a: it comes back under its owner's control.
       // It was not destroyed or sacrificed after all: the move is this effect's.

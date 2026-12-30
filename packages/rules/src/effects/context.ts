@@ -38,13 +38,15 @@ export type QStep = StepIR
   | { op: '_chosen'; steps: StepIR[] }
   /** One of the effect's own lists of modes that nobody was asked about yet: its place among them (modes.ts). */
   | { op: '_list'; list: number; modal: Modal }
-  | { op: '_reflexive'; effect: EffectIR; text: string }
+  | { op: '_reflexive'; effect: EffectIR; text: string; /** Only when the instruction before really acted on something: what it left as "it". */ ifThem?: true }
   /** The controller picks one of what of names; it becomes "it" for the instruction that follows (Ref oneOf, effects/pick.ts). */
   | { op: '_pick'; of: Ref }
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
   | { op: '_inTurn'; at: 'start' | 'did' | 'end' }
+  /** "Each player searches their library for ...": all of these players at the same time (effects/cards.ts searchTogether). */
+  | { op: '_searchTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'search' }> }
   /** Inside StepIR eachOne: what "it" is from here on. */
   | { op: '_it'; binding: Run['st']['bindings'][string] | null }
   /** The end of the turn, or of the combat phase, put off until the effect's other instructions are done (effects/turns.ts). */
@@ -270,6 +272,10 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return that.length === 0 ? [] : opponentsOf(state, run.you).filter((s) => !that.includes(s));
     }
     case 'eachPlayer': return apnapOrder(state);
+    case 'eachButControllerOfIt': {
+      const its = players(run, 'controllerOfIt');
+      return its.length === 0 ? [] : apnapOrder(state).filter((s) => !its.includes(s));
+    }
     case 'attackingOpponent': { const seat = state.turn.active; return seat === run.you || !state.turn.combat ? [] : alive([seat]); }
     case 'giftee': { const seat = run.st.giftTo; return seat === undefined || seat === null ? [] : alive([seat]); }
     case 'chosenPlayer': {
@@ -556,6 +562,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     return units === null ? null : units.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   }
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
+  // Said of each permanent a static ability changes (layers.ts), never by an effect.
+  if ('timesAttacked' in q) return null;
   const b = run.st.bindings[q.bound];
   // "The number of times it was kicked" (CR 702.33c): of this spell, or of the one its source was.
   if (!b && q.bound === TIMES_PAID) return run.st.kind === 'spell' ? run.st.times ?? 0 : run.self !== null && findObject(run.state, run.self) ? findObject(run.state, run.self)?.paidTimes ?? 0 : null;

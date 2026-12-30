@@ -14,7 +14,7 @@ import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { countersForbidden, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
+import { countersForbidden, damageUnpreventable, damagedAsWither, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
 import { protectedFrom } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target } from './state.js';
 import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from './state.js';
@@ -140,15 +140,18 @@ function shieldPlan(state: GameState, board: readonly Derived[], byId: ReadonlyM
  * damage"; CR 614.1a), with what the affected players decided about their order (CR 616.1): the
  * hits with their new amounts, and the plan, whose 'after' is applied to what prevention leaves.
  */
-function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan } {
+function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan } {
+  // CR 615.12: "damage can't be prevented".
+  const hits = damageUnpreventable(state, lib) ? given.map((h): Hit => ({ ...h, unpreventable: true })) : given;
   const p = damagePlan(state, lib, board, byId, hits, combat, picks, (i) => {
     const hit = hits[i] as Hit;
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
+    if (hit.unpreventable) return false;
     const some = prevention(state, board, hit, target, combat);
     // Prevention of all of it gives nothing whatever the order: no choice to make.
     return !some.all && (some.stop > 0 || amountShields(state).some((s) => covers(s, hit, target, combat)));
   });
-  return { hits: hits.map((h, i) => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: p };
+  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: p };
 }
 
 /**
@@ -294,7 +297,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null });
     if (hasType(target, 'creature')) {
       // CR 702.80a wither, 702.90c infect, 120.3d: -1/-1 counters instead of marked damage.
-      if (infect || src.keywords.includes('wither')) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) addCounters(state, obj.id, '-1/-1', n, src.id); }
+      if (infect || src.keywords.includes('wither') || damagedAsWither(force)) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) addCounters(state, obj.id, '-1/-1', n, src.id); }
       else obj.damage += n;   // CR 120.3e
       if (hasDeathtouch(src.keywords)) obj.deathtouched = true;   // CR 702.2b, for sba.ts
     }

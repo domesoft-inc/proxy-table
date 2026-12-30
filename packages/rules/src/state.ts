@@ -362,6 +362,8 @@ export type StackKind = 'spell' | 'activated' | 'triggered' | 'manual';
 export interface PaidRecord {
   mana: ManaUnit[];
   life: number;
+  /** How many Phyrexian mana symbols life was paid for, when any was (CR 107.4f, 702.150a). */
+  phyrexian?: number;
   /** Commander tax included in the total cost, in generic mana (CR 903.8). */
   tax: number;
   /** Ids (as they were when paid) of objects tapped, sacrificed, discarded, exiled or returned as a cost. */
@@ -469,6 +471,8 @@ export interface CastWay {
   anyMana?: true;
   /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a). */
   exile?: true;
+  /** "... put it on the bottom of its owner's library instead" (CR 614.1a). */
+  bottom?: true;
   /** The object whose ability or effect lets the card be cast from where it was ("a spell cast this way"). */
   via?: ObjId;
   /** What the permission has its caster pay on top (CR 118.8), and what becomes of the permanent the spell is (RuleModIR castFrom extra, then). */
@@ -780,6 +784,14 @@ export interface TurnLog {
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];
+  /** The same of the spells cast this turn (CR 601.2i). */
+  asCast?: Derived[];
+  /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
+  asDealt?: { by: Derived; to: Seat; combat: boolean }[];
+  /** Permanents counters were put on this turn (CR 122.6). */
+  gotCounters?: ObjId[];
+  /** Cards put into each seat's graveyard from their hand or library (CR 404.1). */
+  buriedUnplayed?: number[];
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
   /** How many cards each seat discarded this turn, and how often each permanent became tapped. */
@@ -843,6 +855,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
   if (what === 'cardDiscarded') return seats.reduce((n, s) => n + (log.discards?.[s] ?? 0), 0);
   if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
+  if (what === 'buriedUnplayed') return seats.reduce((n, s) => n + (log.buriedUnplayed?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);
@@ -903,12 +916,18 @@ export type Modification =
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
   | { k: 'addLinkedActivated' }
+  /**
+   * "Has the power, toughness, and creature types of the last creature card exiled with it" (CR 607.2a,
+   * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.
+   */
+  | { k: 'asLastExiled'; what: 'size' | 'creatureTypes'; keep?: string[] }
   | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts). */ chosen?: true }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
   | { k: 'setColors'; colors: Color[] }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5
   | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
-  | { k: 'removeAbilities'; which: 'all' | KeywordId[] }                             // 6
+  /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
+  | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true }              // 6
   | { k: 'setPT'; power: Quantity | null; toughness: Quantity | null }               // 7a when from a CDA, else 7b
   | { k: 'addPT'; power: Quantity; toughness: Quantity }                             // 7c
   /** "can't have its power or toughness increased": what 7c would add from then on is left out; counters: those it had as the effect began. */
@@ -1017,7 +1036,11 @@ export interface RuleEffect {
    */
   cast?: { free?: true; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). */
-    anyMana?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
+    anyMana?: true;
+    /** Where the spell goes instead of a graveyard (CR 614.1a). */
+    after?: 'exile' | 'bottom';
+    /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
+    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true };
 }
 

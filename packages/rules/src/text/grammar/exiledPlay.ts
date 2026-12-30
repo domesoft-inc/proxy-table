@@ -51,6 +51,10 @@ const head: P<{ n: Quantity; of?: Ref }> = map(seq(word('exile'), top, word('of'
 const paidMore: P<Quantity> = map(seq(punct('.'), alt(lit("if this spell's additional cost was paid"), lit("if ~ 's additional cost was paid")), opt(punct(',')), word('exile'), top, opt(lit('of your library')), word('instead')), ([, , , , n]) => n);
 const stop = alt(punct('.'), seq(punct(','), word('then', 'and')), punct(','), word('and', 'then'));
 
+/** "Exile the top card of your library. You may play that card until you exile another card with ~." */
+export const playUntilNext: P<StepIR[]> = map(seq(lit('exile the top card of your library . you may'), word('play', 'cast'), alt(lit('that card'), word('it')), lit('until you exile another card with ~')), ([, v]): StepIR[] =>
+  [{ op: 'impulse', who: 'you', n: 1, dur: 'permanent', untilNext: true, ...(v === 'cast' ? { castOnly: true as const } : {}) }]);
+
 export const exiledPlay: P<StepIR[]> = map(seq(head, opt(paidMore), stop, opt(word('then')), leave, not(lit('without paying'))), ([h, more, , , said]): StepIR[] => {
   const step = (n: Quantity): StepIR => ({ op: 'impulse', who: 'you', ...h, n, ...said });
   return more === undefined ? [step(h.n)] : [{ op: 'if', cond: { c: 'extraPaid' }, then: { steps: [step(more)] }, otherwise: { steps: [step(h.n)] } }];

@@ -17,10 +17,11 @@ import { manaOfChosen } from './chosen.js';
 import { identity } from './commander.js';
 import { countersOf } from './filterMore.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
-import type { AbilityIR, AmongMana, LandsMana, Quantity } from './ir.js';
+import type { AbilityIR, AmongMana, LandsMana, Quantity, StepIR } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameState, ManaType, Seat } from './state.js';
 import { COLORS, MANA_TYPES } from './state.js';
+import { condition } from './triggers.js';
 
 /** Whether choices of an addMana step is the "that a land ... could produce" form. */
 export const isAmongMana = (choices: unknown): choices is AmongMana => typeof choices === 'object' && choices !== null && 'colorsOf' in choices;
@@ -96,6 +97,12 @@ function byHand(ir: AbilityIR): ManaType[] | null {
   return MANA_TYPES.filter((m) => out.has(m));
 }
 
+/** The instruction a mana ability's "if ... instead" comes to right now; null when the engine cannot tell. */
+export function branchNow(state: GameState, lib: CardLibrary, d: Derived, s: Extract<StepIR, { op: 'if' }>): StepIR | null {
+  const holds = condition(state, lib, s.cond, { controller: d.controller, source: d.id });
+  return holds === null ? null : (holds ? s.then : s.otherwise)?.steps[0] ?? null;
+}
+
 /** What one land's mana abilities would add, given what every land is known to make so far. */
 function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly Derived[], known: Readonly<Record<string, ManaType[]>>, board: readonly Derived[]): ManaType[] {
   const out = new Set<ManaType>();
@@ -106,8 +113,9 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
     if (hand !== null) { for (const m of hand) out.add(m); continue; }
     // Activated mana abilities (CR 605.1a).
     if (ir.kind !== 'activated' || !ir.mana) continue;
-    for (const step of ir.effect.steps) {
-      if (step.op !== 'addMana') continue;
+    for (const said of ir.effect.steps) {
+      const step = said.op === 'if' ? branchNow(state, lib, d, said) : said;
+      if (step === null || step.op !== 'addMana') continue;
       // "Add {G} for each charge counter on ~" with no counter on it, or "for each creature you
       // control" with none, would add nothing now (CR 106.7), as would an amount of none; an amount
       // the engine cannot tell is taken to be some.

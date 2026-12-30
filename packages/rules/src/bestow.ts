@@ -6,7 +6,7 @@
 import type { WayOption } from './castWays.js';
 import { castWays } from './castWays.js';
 import { clone } from './clone.js';
-import type { AbilityIR } from './ir.js';
+import type { AbilityIR, CostIR } from './ir.js';
 import { dataSpan } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { costText } from './text/explain.js';
@@ -52,8 +52,11 @@ export function asBestowed(d: Derived): Derived {
 export function bestowWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, abilities: readonly AbilityIR[], aura: Derived): WayOption[] {
   const costs = abilities.flatMap((a) => (a.kind === 'keyword' && a.kw === 'bestow' && a.cost ? [a.cost] : []));
   if (costs.length === 0) return [];
-  return castWays(state, lib, seat, obj, aura, [], [], false).flatMap((o) => (o.way !== null && o.way.cost !== 'normal' ? [] : costs.map((cost): WayOption => {
-    const way: CastWay = { ...(o.way ?? {}), cost: 'alt', alt: clone(cost), tag: BESTOW_TAG, label: 'bestowed, for ' + costText(cost) };
-    return { way, text: 'Cast it bestowed, as an Aura that enchants a creature, for ' + costText(cost) };
-  })));
+  return castWays(state, lib, seat, obj, aura, [], [], false).flatMap((o) => (o.way !== null && o.way.cost !== 'normal' ? [] : costs.map((cost) => bestowWay(o.way, cost))));
+}
+
+/** Cast bestowed for this cost, in place of a way that pays the mana cost; what else belongs to that way stays. */
+export function bestowWay(instead: CastWay | null, cost: CostIR): WayOption {
+  const way: CastWay = { ...(instead ?? {}), cost: 'alt', alt: clone(cost), tag: BESTOW_TAG, label: 'bestowed, for ' + costText(cost) };
+  return { way, text: 'Cast it bestowed, as an Aura that enchants a creature, for ' + costText(cost) };
 }

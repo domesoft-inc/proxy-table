@@ -80,6 +80,10 @@ export const given: P<Given> = alt<P<Given>[]>(
     (JSON.stringify(f.f) === '{"types":["creature"]}' ? { filter: f.f, n, greatest: 'manaValue' } : null)),
   map(seq(word('all'), filterPhrase, lit('they control that are one or more colors')), ([, f]): Given | null => (f.f.not || f.f.colorless ? null : { filter: { ...f.f, not: { colorless: true } }, n: 0, all: true })),
   map(seq(word('all'), filterPhrase, opt(lit('they control'))), ([, f]): Given => ({ filter: f.f, n: 0, all: true })),
+  // "a permanent of their choice that shares a card type with it": with what you sacrificed just before, as it last was
+  // (quantity.ts SACRIFICED); text/settleMore.ts leaves it by hand where nothing was.
+  map(seq(count, filterPhrase, lit('of their choice that (share|shares) a'), word('card', 'creature'), lit('type with it')), ([n, f, , kind]): Given | null =>
+    (f.f.sharesTypeWith ? null : { filter: { ...f.f, sharesTypeWith: { t: 'bound', name: 'sacrificed' }, ...(kind === 'card' ? { cardTypes: true as const } : {}) }, n })),
   map(seq(count, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given => ({ filter: f.f, n })),
   map(seq(word('another'), filterPhrase), ([, f]): Given | null => (f.plural ? null : { filter: { ...f.f, other: true }, n: 1 })),
 );

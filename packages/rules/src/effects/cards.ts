@@ -10,9 +10,10 @@ import { matchBody } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
+import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
 import { drawCards, searchForbidden } from '../playerRules.js';
-import { findObject, getObject, zoneList } from '../state.js';
+import { findObject, getObject, isPlaying, makeMoveRequest, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
@@ -74,9 +75,14 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.now) return 'next';
+  // "Until you exile another card with ~": what the same permanent let be played before is over now (CR 611.2a), and it remembers the new one (CR 607.2a).
+  if (step.untilNext) {
+    state.ruleEffects = state.ruleEffects.filter((e) => !(e.cast?.untilNext && e.cast.source !== undefined && e.cast.source === run.st.source));
+    if (run.st.source !== null) noteLinks(state, run.st.source, 'exiled', moved);
+  }
   // What the permission says beyond "play them", and whose ability gave it ("a spell cast this way"): castWays.ts.
   // "Until your next end step": this turn's while it is still to come (later.ts, CR 611.2a).
-  grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
+  grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
   memo.them = moved;
   memo.impulsed = true;
   return 'next';
@@ -338,6 +344,56 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   if (step.reveal) showTo(state, moved.filter((id) => { const z = findObject(state, id)?.zone; return z === 'hand' || z === 'library'; }), 'all');
   // CR 701.23: every search of a library ends with its shuffle; a "then shuffle" that follows is this one.
   if (scr.lib) shuffles();
+  memo.them = moved.filter((id) => findObject(state, id) !== undefined);
+  return 'next';
+}
+
+/** A search several players make at the same time as it stands; one with more to decide on the way (where, which goes where) is not. */
+export const searchedTogether = (s: StepIR | undefined): s is Extract<StepIR, { op: 'search' }> =>
+  s?.op === 'search' && s.who === 'thatPlayer' && !s.zones && !s.split && !s.oneOf && !s.shareLandType && !s.differentNames && !s.notSelfName && s.filter.name !== '~'
+    && s.to !== 'library' && !/"thatPlayer"/.test(JSON.stringify([s.n, s.filter]));
+
+/**
+ * "Each player searches their library for a basic land card, puts it onto the battlefield tapped, then
+ * shuffles" (CR 101.4, 101.4a, 701.23a): everybody looks and chooses at the same time and in private, so
+ * that nobody knows what an earlier player found; then all the cards found move at once, and the
+ * libraries are shuffled in turn order.
+ */
+export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const s = step.step;
+  const n = s.anyNumber ? Number.MAX_SAFE_INTEGER : whole(quantity(run, s.n));
+  if (n === null) return MANUAL('Each of those players searches their library (the engine could not work out for how many cards).');
+  const seats = step.seats.filter((seat) => isPlaying(state, seat));
+  const fits = (seat: Seat): ObjId[] => allChars(state, lib, 'library')
+    .filter((d) => d.owner === seat && matchBody(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
+  if (!answers) {
+    memo.doers = [...seats];
+    // CR 701.23, 101.2: who can't search finds nothing; the shuffle still happens.
+    const asked = seats.filter((seat) => !searchForbidden(state, lib, seat) && zoneList(state, 'library', seat).length > 0);
+    for (const seat of seats) if (searchForbidden(state, lib, seat)) emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + " can't search libraries: a rule in force stops it." });
+    memo.scr = asked;
+    if (asked.length > 0) {
+      return askFor(run, asked.map((seat) => {
+        showTo(state, [...zoneList(state, 'library', seat)], [seat]);
+        const from = fits(seat);
+        return makePrompt(state, {
+          seat, for: run.obj.id, title: 'searching their library', private: true,
+          body: { k: 'chooseObjects', from, min: 0, max: Math.min(n, from.length), text: 'Choose ' + (s.anyNumber ? 'any number' : 'up to ' + n) + ' of these from your library.' },
+          default: { k: 'chooseObjects', objs: [] },
+        });
+      }), 'parallel');
+    }
+  }
+  const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
+  const requests = asked.flatMap((seat, k) => {
+    const from = fits(seat);
+    return [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)).slice(0, n)
+      .map((id) => makeMoveRequest(id, s.to, 'effect', s.to === 'battlefield' ? { tapped: s.tapped === true, controller: seat } : {}));
+  });
+  const moved = requests.length === 0 ? [] : zones.moveObjects(state, lib, requests).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
+  if (s.reveal) showTo(state, moved.filter((id) => findObject(state, id)?.zone === 'hand'), 'all');
+  for (const seat of seats) zones.shuffleLibrary(state, lib, seat);
   memo.them = moved.filter((id) => findObject(state, id) !== undefined);
   return 'next';
 }
