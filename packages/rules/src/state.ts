@@ -1215,6 +1215,8 @@ export interface MoveRequest {
   replPicks?: number[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */
   linkTo?: ObjId;
+  /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */
+  x?: number;
 }
 export type MoveCause =
   | 'draw' | 'play' | 'cast' | 'resolve' | 'countered' | 'destroy' | 'sacrifice' | 'discard' | 'mill'

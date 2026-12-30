@@ -67,14 +67,14 @@ export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived): 
 }
 
 /** CR 708.8: turned face up it is the same permanent, now with its own characteristics; it did not enter. */
-export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega = false): void {
+export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega = false, x: number | null = null): void {
   if (obj.zone !== 'battlefield' || !obj.status.faceDown) return;
   obj.status.faceDown = false;
   obj.designations = (obj.designations ?? []).filter((x) => !MARKS.includes(x));
   emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' turns a face-down creature face up.' });
   // Everyone knows the card now, which also makes the action final (engine.ts isFinal).
   emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
-  emit(state, 'public', { k: 'acted', obj: obj.id, act: 'turnedFaceUp' });
+  emit(state, 'public', { k: 'acted', obj: obj.id, act: 'turnedFaceUp', ...(x === null ? {} : { x }) });
   // CR 702.37b: megamorph's counter goes on as it is turned up.
   if (mega) putCounters(state, lib, obj.id, '+1/+1', 1);
 }

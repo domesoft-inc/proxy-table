@@ -45,6 +45,7 @@ import { RULES_WORDS } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
+import { settleLinkedX, strayX } from './linkedX.js';
 import { settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
@@ -748,19 +749,6 @@ const enlistAbilities = (span: Span): AbilityIR[] => [
   { kind: 'static', mods: [clone(ENLIST.may)], conf: 'understood', span },
   { kind: 'triggered', when: clone(ENLIST.when), optional: false, effect: clone(ENLIST.effect), conf: 'understood', span },
 ];
-
-/**
- * An X in a triggered ability that no sentence defines, no {X} is paid for and no spell the event is
- * about was cast with (triggers.ts castBindings): the one announced for a monstrosity, a cycling or a
- * morph cost (CR 107.3), which the engine does not hand on. It would be 0.
- */
-function strayX(body: Extract<AbilityBody, { kind: 'triggered' }>): boolean {
-  const known = (w: TriggerIR): boolean => ((w.ev === 'cast' || w.ev === 'enters') && w.filter?.nameIsSelf === true) || (w.ev === 'cast' && w.filter?.xCost === true);
-  if ([body.when, ...(body.when.or ?? [])].every(known)) return false;
-  const text = JSON.stringify(body.effect, (k, v: unknown) => (k === 'abilities' || k === 'ability' ? undefined
-    : typeof v === 'object' && v !== null && (v as { op?: unknown }).op === 'delayed' && known((v as { when: TriggerIR }).when) ? undefined : v));
-  return /\{"x":true\}|"manaValueX"/.test(text) && !text.includes('"kind":"x"');
-}
 
 function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
   const unsettled = otherThanAttached(asRead, span.text);
@@ -1867,7 +1855,7 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   const settled = settleChoices(abilities);
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
-  const linked = settleBackup(settleEnchantPlayer(linkFace(settled)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
+  const linked = settleBackup(settleEnchantPlayer(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false)))), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
   const guarded = linked.map((a) => (readWholeOrByHand(a) ? a : unread(a.span.text, a.span, 'reader guard: instructions beside words that were not read')))
     // (The noun of "that creature" is a note of the reader's: no finished ability carries it, settleThat.ts.)
