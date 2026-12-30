@@ -103,3 +103,19 @@ describe('a permanent is tapped for mana only when the ability makes some (CR 10
     expect(owner([])).toBe(1);
   });
 });
+
+describe('a spell cast with flashback is exiled however it leaves the stack (CR 702.34a)', () => {
+  const leaves = (says: string, way: 'graveyard' | 'hand'): string => {
+    const psalm = readCard('Test Psalm', 'Sorcery', '{1}', 'You gain 5 life.\nFlashback {0}');
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Detour', 'Instant', '{0}', says), ...(way === 'hand' ? [psalm] : [])], []], graveyards: [way === 'graveyard' ? [psalm] : [], []] });
+    t.put(0, 'Test Psalm');
+    t.cast(0, 'Test Detour', aimAt(['Test Psalm']));
+    expect(t.life(0)).toBe(40);
+    return t.sc.find('Test Psalm').zone;
+  };
+  const detour = 'The owner of target spell, nonland permanent, or card in a graveyard puts it on their choice of the top or bottom of their library.';
+  it('put into a library or returned to a hand by an effect; one cast from the hand goes there', () => {
+    expect([leaves(detour, 'graveyard'), leaves(detour, 'hand')]).toStrictEqual(['exile', 'library']);
+    expect([leaves("Return target spell to its owner's hand.", 'graveyard'), leaves("Return target spell to its owner's hand.", 'hand')]).toStrictEqual(['exile', 'hand']);
+  });
+});

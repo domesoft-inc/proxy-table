@@ -579,3 +579,17 @@ export function grantCast(state: GameState, objs: readonly ObjId[], seat: Seat, 
 
 /** Whether zone is one whose cards only some players may see (CR 400.2). */
 export const hiddenZone = (zone: ZoneName): boolean => zone === 'hand' || zone === 'library';
+
+/** CR 702.34a: the spell was cast from a graveyard by its flashback ability. */
+export function flashedBack(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
+  if (obj.kind !== 'card' || obj.stack?.kind !== 'spell') return false;
+  // The way it was cast says (castWays.ts): a card with flashback cast from a graveyard some other way is not exiled.
+  if (obj.stack.way !== undefined) return obj.stack.way.tag === 'flashback' || obj.stack.way.tag === 'harmonize';
+  return obj.stack.castFrom === 'graveyard' && chars(state, lib, obj.id).keywords.includes('flashback');
+}
+
+/** Where an effect puts this object that says to: a spell cast with flashback is exiled instead of being put anywhere else as it leaves the stack (CR 702.34a). */
+export function goesTo(state: GameState, lib: CardLibrary, id: ObjId, to: ZoneName): ZoneName {
+  const obj = to === 'exile' ? undefined : findObject(state, id);
+  return obj?.zone === 'stack' && flashedBack(state, lib, obj) ? 'exile' : to;
+}
