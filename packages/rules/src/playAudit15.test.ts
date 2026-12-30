@@ -120,3 +120,21 @@ describe('"if two or more of those creatures are attacking you ..." is asked aga
     expect(raid([1, 1, 2], null)).toStrictEqual([37, 1]);
   });
 });
+
+describe('attaching with nothing to attach to cannot be chosen (CR 608.2d, 701.3)', () => {
+  const smith = readCard('Test Smith', 'Sorcery', '{W}', 'Look at the top three cards of your library. You may put an Aura or Equipment card from among them onto the battlefield. If an Equipment is put onto the battlefield this way, you may attach it to a creature you control. Put the rest of those cards on the bottom of your library in a random order.');
+  const sword = readCard('Test Sword', 'Artifact — Equipment', '{1}', 'Equipped creature gets +2/+0.\nEquip {2}');
+  const forge = (mine: CardSpec[]): PlayTable => {
+    const t = playTable({ libraries: [[sword, ...lands()], []], hands: [[smith], []], battlefield: [mine, [ox('Elk')]] });
+    t.cast(0, 'Test Smith', both(pick('Test Sword'), yes));
+    return t;
+  };
+  it('not asked without a creature of one\'s own', () => {
+    const t = forge([]);
+    expect([questions(t), zoneOf(t, 'Test Sword'), t.sc.find('Test Sword').attachedTo]).toStrictEqual([[], 'battlefield', null]);
+  });
+  it('asked with one', () => {
+    const t = forge([ox('Ox')]);
+    expect([questions(t).length, t.sc.find('Test Sword').attachedTo]).toStrictEqual([1, { obj: t.sc.id('Test Ox') }]);
+  });
+});

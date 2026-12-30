@@ -57,6 +57,13 @@ function one(run: Run, s: { who: Parameters<typeof players>[1]; whoRef?: Ref }):
   return seats.length === 1 ? (seats[0] as Seat) : null;
 }
 
+/** The permanents an attaching instruction speaks of; null when that is not known before it runs. */
+function attachable(run: Run, ref: Ref, nothing: boolean): ObjId[] | null {
+  if (nothing && ref.t === 'it') return [];
+  const known = ref.t === 'it' || ref.t === 'self' || (ref.t === 'target' && ref.req.what === 'object') || (ref.t === 'each' && (ref.filter.zone ?? 'battlefield') === 'battlefield');
+  return known ? objectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone === 'battlefield') : null;
+}
+
 function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
   const { state, lib } = run;
   if (s.op === 'discard') {
@@ -80,6 +87,12 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
     const there = (ref: Ref): ObjId[] => (ref.t === 'target' || ref.t === 'self' || ref.t === 'it' ? objectsOf(run, ref).filter((id) => findObject(state, id)?.zone === 'battlefield') : ['?']);
     const from = there(s.from);
     return !from.some((id) => id === '?' || Object.entries(findObject(state, id)?.counters ?? {}).some(([kind, n]) => n > 0 && (s.kind === undefined || s.kind === kind))) || there(s.to).length === 0;
+  }
+  // CR 701.3: nothing to attach, or nothing to attach it to.
+  if (s.op === 'attach') {
+    const what = attachable(run, s.what, nothing);
+    const to = attachable(run, s.to, nothing);
+    return what?.length === 0 || to?.length === 0 || (what?.length === 1 && to?.length === 1 && what[0] === to[0]);
   }
   if (!ACTS.has(s.op)) return false;
   const on = (s.op === 'counters' ? s.on : 'what' in s ? s.what : undefined) as Ref | undefined;
