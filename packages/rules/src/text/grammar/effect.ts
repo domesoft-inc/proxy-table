@@ -514,6 +514,7 @@ const wheelTokens: P<Steps> = map(seq(lit('each player discards'), alt(lit('all'
 // "... then returns up to three cards from their graveyard to their hand".
 const regrow: P<Steps> = map(seq(lit('each player returns up to'), count, lit('cards from their graveyard to their hand')), ([, n]) =>
   [{ op: 'chooses', who: 'eachPlayer', filter: { zone: 'graveyard' }, n, upTo: true }, { op: 'move', what: { t: 'it' }, to: 'hand' }] as Steps);
+const lifeAsCreatures: P<Steps> = map(alt(lit("each player's life total becomes the number of creatures they control"), lit("each player's life total becomes the number of creatures that player controls")), () => [{ op: 'lifeToCreatures' }] as Steps);
 const acrossSentences: P<Steps> = alt(regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
 /** An invented keyword action the cards explain in reminder text: "loot", "recruit twice". */
@@ -624,6 +625,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   ...eachPlayerClauses,
   ...chanceClauses,
   ...keywordActions, alsoDeals,
+  lifeAsCreatures,
   ...libraryClauses,
   // "becomes a 3/3 Elk creature", "loses all abilities", "switch its power and toughness" (become.ts).
   ...becomeClauses,

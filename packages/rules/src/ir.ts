@@ -510,6 +510,8 @@ export type StepIR =
   /** Any number of permanents and players with counters get one more of each kind they have. */
   /** CR 702.88a: a spell with rebound, cast from hand, is exiled as it resolves and may be cast at its controller's next upkeep. */
   | { op: 'rebound' }
+  /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
+  | { op: 'lifeToCreatures' }
   | { op: 'proliferate'; again?: true }                                                   // CR 701.34; again: added by an effect, not doubled again
   | { op: 'goad'; what: Ref }
   | { op: 'unattach'; from: Ref }                                                       // CR 701.3d: all Equipment

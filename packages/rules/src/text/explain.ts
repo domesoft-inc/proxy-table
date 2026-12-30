@@ -537,6 +537,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     case 'regenerate': return one('regenerate ' + refText(s.what));
     case 'loseCounters': return one(PLAYER_WORDS[s.who] + ' loses all counters');
+    case 'lifeToCreatures': return one("each player's life total becomes the number of creatures they control");
     case 'wheel': return one(PLAYER_WORDS[s.who] + ' discards all the cards in their hand, then ' + (s.token ? 'creates that many 2/2 black Zombie creature tokens' : 'draws that many cards' + (s.less === 1 ? ' minus one' : '')));
     case 'ownerMayCast': return one('for as long as that card remains exiled, its owner may cast it');
     case 'unattach': return one('unattach all Equipment from ' + refText(s.from));

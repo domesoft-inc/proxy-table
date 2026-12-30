@@ -9,6 +9,9 @@ import type { Quantity } from '../ir.js';
 import { newId } from '../rng.js';
 import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
+import { allChars } from '../characteristics.js';
+import { isPlaying } from '../state.js';
+import { gainLife } from '../replaceTasks.js';
 import { lifeLocked } from '../playerRules.js';
 import type { Derived, ObjId, Seat } from '../state.js';
 import { hasType } from '../state.js';
@@ -239,5 +242,22 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   }];
   memo.shield = id;
   if (objs.length > 0) memo.them = objs;
+  return 'next';
+}
+
+/** Each life total becomes the number of creatures that player controls: the difference is gained or lost (CR 119.5). */
+export function lifeToCreatures(run: Run): Out {
+  const { state, lib } = run;
+  const creatures = allChars(state, lib, 'battlefield').filter((d) => d.types.includes('creature'));
+  // Counted for everybody first: it is one instruction (CR 608.2f).
+  const wanted = state.players.filter((p) => isPlaying(state, p.seat)).map((p) => ({ seat: p.seat, n: creatures.filter((d) => d.controller === p.seat).length - p.life }));
+  for (const { seat, n } of wanted) {
+    if (n === 0 || lifeLocked(state, lib, seat, n > 0 ? 'gain' : 'lose')) continue;
+    if (n > 0) gainLife(state, lib, seat, n);
+    else {
+      state.players[seat]!.life += n;
+      emit(state, 'public', { k: 'life', seat, delta: n, cause: 'loss' });
+    }
+  }
   return 'next';
 }
