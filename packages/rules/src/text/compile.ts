@@ -1762,7 +1762,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     }
   }
   // What speaks of a choice made as the card enters is kept only where that choice is made and followed (enterChoice.ts).
-  const settled = settleChoices(abilities);
+  const settled = settleChoices(backup(abilities));
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
   const linked = settleEnchantPlayer(linkFace(settled));
@@ -1772,6 +1772,27 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     .map((a) => (JSON.stringify(a).includes('"noun":') ? withoutNouns(a) as AbilityIR : a));
   const summary = guarded.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood');
   return { abilities: guarded, summary, notes: [...new Set(f.notes)] };
+}
+
+/**
+ * Backup N (CR 702.165): as the creature enters, counters on target creature; if that is another one,
+ * it also has the abilities printed below the keyword until end of turn. Left as it was read when one
+ * of those is not understood.
+ */
+function backup(abilities: AbilityIR[]): AbilityIR[] {
+  const at = abilities.findIndex((a) => /^Backup \d+\b/i.test(a.span.text));
+  const first = abilities[at];
+  if (!first) return abilities;
+  const rest = abilities.slice(at + 1);
+  if (rest.some((a) => a.conf !== 'understood')) return abilities;
+  const n = Number(/\d+/.exec(first.span.text)?.[0]);
+  const req: TargetReq = { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, text: 'target creature' };
+  const it: Ref = { t: 'target', i: 0, req };
+  const made: AbilityIR = {
+    kind: 'triggered', conf: 'understood', span: first.span, optional: false, when: { ev: 'enters', filter: { nameIsSelf: true } },
+    effect: { steps: [{ op: 'counters', kind: '+1/+1', n, on: it }, { op: 'if', cond: { c: 'is', what: it, filter: { other: true } }, then: { steps: [{ op: 'grant', what: it, abilities: rest, dur: 'untilEOT' }] } }] },
+  };
+  return [...abilities.slice(0, at), made, ...rest];
 }
 
 function lowerKeys(r: Record<string, string>): KeywordBook {
