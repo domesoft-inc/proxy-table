@@ -79,6 +79,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     return 'If you would gain life, you gain ' + ((a.times ?? 1) === 2 ? 'twice that much life' : 'that much life plus ' + (typeof a.by === 'number' ? a.by : 0)) + ' instead';
   }
   if (r.event === 'draw' && a.k === 'revealKindInstead') return 'If you would draw a card, you may instead choose land or nonland, reveal cards until you reveal one of that kind, and put it into your hand and the rest on the bottom';
+  if (r.event === 'draw' && a.k === 'drawInstead') return 'If an opponent would draw a card' + (m.notStepDraw ? ' except the first one they draw in each of their draw steps' : '') + ', instead that player skips that draw and you draw a card';
   if (r.event === 'draw' && a.k === 'untapInstead') return 'If you would draw a card, you may untap ' + thing(a.filter, w) + ' instead';
   if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card' + (m.notStepDraw ? ' except the first one you draw in each of your draw steps' : '') + ', draw ' + num(a.times ?? 1) + ' cards instead';
   if (r.event === 'scry' && a.k === 'instead') {

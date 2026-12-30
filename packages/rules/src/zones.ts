@@ -15,8 +15,8 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { dredgeable, enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
-import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
+import { drawEffects, dredgeable, enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { askUntapInstead, deferDraw, drawCount, drawsLater, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
 import { preparedAfterEntering } from './prepared.js';
@@ -31,14 +31,14 @@ import type { AbilityIR, ReplacementIR, TokenSpec } from './ir.js';
 import { statedToken } from './tokenDefs.js';
 import {
   ANNOUNCED_X,
-  HIDDEN_ZONES, cardOf, findObject, getObject, makeMoveRequest, makeObject, makeStackData, objectsIn,
+  HIDDEN_ZONES, cardOf, findObject, getObject, isPlaying, makeMoveRequest, makeObject, makeStackData, objectsIn,
   playerOf, stamp, task, zoneList,
 } from './state.js';
 import type { CardLibrary } from './library.js';
 import { printedName, printedValues } from './library.js';
 import { canSee } from './view.js';
 import { afterMove } from './linked.js';
-import { enterForbidden } from './playerRules.js';
+import { drawsAllowed, enterForbidden } from './playerRules.js';
 
 // ---------------------------------------------------------------------------------------------
 // Ids
@@ -108,7 +108,7 @@ function needsCommanderChoice(state: GameState, obj: GameObject, req: MoveReques
  * moved. plain: how many of them come first without the replacement effects on draws being asked
  * again (the rest of a draw that was replaced by several, CR 614.5).
  */
-interface MoveMemo { thenDraw: number; seat: Seat; plain?: number }
+interface MoveMemo { thenDraw: number; seat: Seat; plain?: number; /** The replacement effects the draws have had already (CR 614.5). */ used?: readonly string[] }
 
 /**
  * The question about the order of the replacement effects on a move (CR 616.1), for the
@@ -117,7 +117,7 @@ interface MoveMemo { thenDraw: number; seat: Seat; plain?: number }
  */
 function deferForOrder(state: GameState, obj: GameObject, req: MoveRequest, q: { seat: Seat; options: string[] }, memo: MoveMemo | null, queueAt: { index: number } | null): void {
   const moveTask: TaskOf<'move'> = task({ k: 'move', req: clone(req) });
-  moveTask.memo = { ...(memo ? { thenDraw: memo.thenDraw, seat: memo.seat, ...(memo.plain ? { plain: memo.plain } : {}) } : {}), q: 'order' };
+  moveTask.memo = { ...(memo ? { thenDraw: memo.thenDraw, seat: memo.seat, ...(memo.plain ? { plain: memo.plain } : {}), ...(memo.used?.length ? { used: [...memo.used] } : {}) } : {}), q: 'order' };
   if (state.pending) {
     const index = queueAt ? queueAt.index : state.agenda.length - 1;
     state.agenda.splice(Math.max(0, index), 0, moveTask);
@@ -136,7 +136,7 @@ function deferForOrder(state: GameState, obj: GameObject, req: MoveRequest, q: {
  */
 function deferForCommander(state: GameState, obj: GameObject, req: MoveRequest, memo: MoveMemo | null, queueAt: { index: number } | null): void {
   const moveTask: TaskOf<'move'> = task({ k: 'move', req: clone(req) });
-  if (memo) moveTask.memo = { thenDraw: memo.thenDraw, seat: memo.seat, ...(memo.plain ? { plain: memo.plain } : {}) };
+  if (memo) moveTask.memo = { thenDraw: memo.thenDraw, seat: memo.seat, ...(memo.plain ? { plain: memo.plain } : {}), ...(memo.used?.length ? { used: [...memo.used] } : {}) };
   if (state.pending) {
     // Keep the continuation that waits for the open prompts on top (agenda.ts): run after it.
     const index = queueAt ? queueAt.index : state.agenda.length - 1;
@@ -597,11 +597,14 @@ export function createSpellCopy(state: GameState, init: { values: CopiableValues
  * waits for the answer like a commander's. picks: the answers for the first card; plain: cards to
  * draw first that were already replaced; sure: the player chose to draw the first card rather than
  * untap a permanent instead (asked once for each draw, and for each card one draw became, CR 614.5).
+ * used: the replacement effects these draws have had already, also when they were another player's
+ * (CR 614.5, 616.1f): "instead that player skips that draw and you draw a card" hands a draw on, and
+ * two of those under different controllers must not hand it back and forth.
  */
 /** Whether a draw may be something else instead, so that the player is asked first. */
 const offersInstead = (state: GameState, lib: CardLibrary, seat: Seat): boolean => revealsInstead(state, lib, seat) || untapInstead(state, lib, seat).length > 0 || dredgeable(state, lib, seat).length > 0;
 
-function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: readonly number[] = [], plain = 0, sure = false): ObjId[] {
+function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: readonly number[] = [], plain = 0, sure = false, used: readonly string[] = []): ObjId[] {
   const drawn: ObjId[] = [];
   const player = playerOf(state, seat);
   let owed = Math.max(0, plain);
@@ -611,22 +614,34 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
   for (let i = 0; i < n || owed > 0;) {
     if (owed === 0) {
       if (!settled && offersInstead(state, lib, seat)) {
-        askUntapInstead(state, lib, seat, n - i, 0, resumeDraw);
+        askUntapInstead(state, lib, seat, n - i, 0, resumeDraw, used);
         break;
       }
-      const count = drawCount(state, lib, seat, i === 0 ? picks : []);
+      const count = drawCount(state, lib, seat, i === 0 ? picks : [], used);
       if ('ask' in count) {
-        deferDraw(state, lib, seat, n - i, resumeDraw);
+        deferDraw(state, lib, seat, n - i, resumeDraw, used);
         break;
+      }
+      i += 1;
+      if (count.by !== undefined) {
+        settled = false;
+        if (drawnInstead(state, lib, count.by, count.n, count.used, drawsLater(seat, n - i, 0, used))) break;
+        continue;
       }
       owed = count.n;
-      i += 1;
       several = owed > 1;
       if (several) settled = false;
       if (owed === 0) { settled = false; continue; }
     }
+    // The first draw of the draw step made into two: the second is no longer the first one (CR 504.1).
+    const taker = several ? drawEffects(state, lib, seat, used).find((c) => c.rep.apply.k === 'drawInstead') : undefined;
+    if (taker) {
+      owed -= 1;
+      if (drawnInstead(state, lib, taker.controller, 1, [...used, taker.key], drawsLater(seat, n - i, owed, used))) break;
+      continue;
+    }
     if (several && !settled && offersInstead(state, lib, seat)) {
-      askUntapInstead(state, lib, seat, n - i, owed, resumeDraw);
+      askUntapInstead(state, lib, seat, n - i, owed, resumeDraw, used);
       break;
     }
     settled = false;
@@ -639,16 +654,29 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
     }
     owed -= 1;
     if (state.turn.step === 'draw' && state.turn.active === seat) state.turn.drewInStep = true;
-    const result = moveOne(state, lib, makeMoveRequest(top, 'hand', 'draw'), null, new Set([top]), { thenDraw: n - i, seat, plain: owed }, null);
+    const result = moveOne(state, lib, makeMoveRequest(top, 'hand', 'draw'), null, new Set([top]), { thenDraw: n - i, seat, plain: owed, used }, null);
     if (result.k === 'deferred') break;
     if (result.k === 'moved' && result.obj !== null && result.to === 'hand') drawn.push(result.obj);
   }
   return drawn;
 }
 
+/**
+ * Another player draws in the place of the one who would have (CR 614.11), as far as they can. When
+ * that stops at a question, what the first player still draws (rest) waits beneath it: true then.
+ */
+function drawnInstead(state: GameState, lib: CardLibrary, seat: Seat, n: number, used: readonly string[], rest: Task): boolean {
+  const depth = state.agenda.length;
+  const waiting = state.pending !== null;
+  if (isPlaying(state, seat)) resumeDraw(state, lib, seat, drawsAllowed(state, lib, seat, n), [], false, 0, used);
+  if (state.agenda.length <= depth) return false;
+  if (Number(rest.memo.left) + Number(rest.memo.plain) > 0) state.agenda.splice(waiting ? Math.max(0, depth - 1) : depth, 0, rest);
+  return true;
+}
+
 /** The rest of a draw that waited for the order of the effects on it (replaceTasks.ts), with one public event for what was drawn. */
-function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure = false, plain = 0): void {
-  const more = drawCards(state, lib, seat, n, picks, plain, sure).length;
+function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure = false, plain = 0, used: readonly string[] = []): void {
+  const more = drawCards(state, lib, seat, n, picks, plain, sure, used).length;
   if (more > 0) emit(state, 'public', { k: 'draw', seat, n: more });
 }
 
@@ -693,7 +721,8 @@ function memoOf(t: Task): MoveMemo | null {
   const n: Json | undefined = t.memo.thenDraw;
   const seat: Json | undefined = t.memo.seat;
   const plain: Json | undefined = t.memo.plain;
-  return typeof n === 'number' && typeof seat === 'number' ? { thenDraw: n, seat, ...(typeof plain === 'number' ? { plain } : {}) } : null;
+  const used = Array.isArray(t.memo.used) ? (t.memo.used as Json[]).filter((x): x is string => typeof x === 'string') : [];
+  return typeof n === 'number' && typeof seat === 'number' ? { thenDraw: n, seat, ...(typeof plain === 'number' ? { plain } : {}), ...(used.length > 0 ? { used } : {}) } : null;
 }
 
 /**
@@ -732,6 +761,6 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   // The rest of an interrupted draw (CR 121.2), and one public event for what was drawn.
   const drewThis = result.k === 'moved' && result.to === 'hand' && req.cause === 'draw' ? 1 : 0;
   // A player who left meanwhile draws nothing more (CR 800.4a).
-  const more = playerOf(state, seat).status === 'playing' ? drawCards(state, lib, seat, memo.thenDraw, [], memo.plain ?? 0).length : 0;
+  const more = playerOf(state, seat).status === 'playing' ? drawCards(state, lib, seat, memo.thenDraw, [], memo.plain ?? 0, false, memo.used ?? []).length : 0;
   if (drewThis + more > 0) emit(state, 'public', { k: 'draw', seat, n: drewThis + more });
 };

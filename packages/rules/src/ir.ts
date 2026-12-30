@@ -1823,6 +1823,8 @@ export type ReplacementOutcome =
   | { k: 'returnInstead'; tapped?: true; counters?: { kind: string; n: number } }
   /** "If you would draw a card, you may untap a permanent instead" (CR 121.6, 614.1a): asked for each draw while a tapped permanent fits filter. */
   | { k: 'untapInstead'; filter: ObjectFilter }
+  /** Draws: "instead that player skips that draw and you draw a card": the controller of the effect draws in their place (CR 614.11). */
+  | { k: 'drawInstead' }
   /** "You may instead choose land or nonland and reveal cards until you reveal a card of the chosen kind": asked for each draw. */
   | { k: 'revealKindInstead' }
   /** Tokens: "those tokens plus an additional 1/1 Soldier token" (CR 111.1, 614.1a). */

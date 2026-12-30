@@ -130,6 +130,7 @@ function outcomeWords(rep: ReplacementIR): string {
       return (times === 2 ? 'twice that' : times !== 1 ? times + ' times that' : 'that') + (rep.event === 'damage' || rep.event === 'life' ? ' much' : ' many') + (by > 0 ? ' plus ' + by : '') + ' instead';
     }
     case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
+    case 'drawInstead': return 'another player draws instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
     case 'instead': return 'something else happens instead';
@@ -226,8 +227,27 @@ export function lifeGainEffects(state: GameState, lib: CardLibrary, seat: Seat):
 /** The effects on one card this player would draw (CR 121.6, 614.11). */
 /** Whether the next card this player draws is the first of their own draw step (CR 504.1). */
 const firstOfStep = (state: GameState, seat: Seat): boolean => state.turn.step === 'draw' && state.turn.active === seat && !state.turn.drewInStep;
-export function drawEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
-  return effectsOn(state, lib, 'draw').filter((c) => c.rep.apply.k === 'change' && seatFits(state, lib, c, seat) && !(c.rep.match.notStepDraw && firstOfStep(state, seat)));
+/** used: the effects that already applied to this draw, also while it was another player's (CR 614.5). */
+export function drawEffects(state: GameState, lib: CardLibrary, seat: Seat, used: readonly string[] = []): Applicable[] {
+  return effectsOn(state, lib, 'draw').filter((c) => (c.rep.apply.k === 'change' || c.rep.apply.k === 'drawInstead') && !used.includes(c.key) && seatFits(state, lib, c, seat) && !(c.rep.match.notStepDraw && firstOfStep(state, seat)));
+}
+
+/** What one draw becomes: n cards, drawn by the controller of by when an effect handed the draw to them; the effects on it that are left are then asked of that player's draws (CR 616.1f). */
+export interface DrawPlan { n: number; applied: Applicable[]; ask: string[] | null; by: Applicable | null }
+export function drawPlan(cands: readonly Applicable[], p: Picker): DrawPlan {
+  let left = [...cands];
+  let n = 1;
+  const applied: Applicable[] = [];
+  while (n > 0 && left.length > 0) {
+    const next = chooseNext(left, p);
+    if (!next) break;
+    if ('ask' in next) return { n, applied, ask: next.ask, by: null };
+    applied.push(next.one);
+    if (next.one.rep.apply.k === 'drawInstead') return { n, applied, ask: null, by: next.one };
+    n = changed(n, next.one.rep);
+    left = left.filter((c) => c !== next.one);
+  }
+  return { n, applied, ask: null, by: null };
 }
 
 /** The tapped permanents this player may untap instead of drawing a card (CR 121.6, 614.1a); only a tapped one can be untapped (CR 701.26b). */
