@@ -39,3 +39,22 @@ describe('the mana value of a spell with {X} on the stack counts the X announced
     expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Ration')).manaValue).toBe(1);
   });
 });
+
+describe('a permanent that enters with counters had them put on it (CR 122.6)', () => {
+  const after = (first: string, later: boolean): number => {
+    const captain = being('Test Captain', 'Human', '2/2', first + 'At the beginning of your end step, if a counter was put on this creature this turn, put a +1/+1 counter on each other creature you control.');
+    const t = playTable({ libraries: lands(2), battlefield: [[ox()], []], hands: [[captain], []] });
+    t.cast(0, 'Test Captain');
+    if (later) upkeepOf(t, 0);
+    const before = countersOf(t, 'Test Ox');
+    upkeepOf(t, 1);
+    return countersOf(t, 'Test Ox') - before;
+  };
+  it('in the turn it entered, and not in a later one', () => {
+    expect(after('This creature enters with a +1/+1 counter on it.\n', false)).toBe(1);
+    expect(after('This creature enters with a +1/+1 counter on it.\n', true)).toBe(0);
+  });
+  it('one that entered without counters had none', () => {
+    expect(after('', false)).toBe(0);
+  });
+});
