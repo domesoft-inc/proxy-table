@@ -99,10 +99,10 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
         const names = (await decks.list()).filter((d) => d.id !== same?.id).map((d) => d.name);
         const read = deckListToStored(list, { name: freeName(list.name || same?.name || file.replace(/\.cod$/i, ''), names) });
         const deck = same ? { ...read, id: same.id, createdAt: same.createdAt } : read;
-        files[file] = { id: deck.id, disk: text, made: textOf(deck), theirs: same ? about!.theirs === true : true };
-        // Recorded first: saving the deck asks for its file, which must be found to be this one.
-        await store.set(FILES_KEY, files);
         await decks.save(deck);
+        // Recorded only once the deck is kept. The save's own request for a file is queued behind this look.
+        files[file] = { id: deck.id, disk: text, made: textOf(deck), theirs: same ? about!.theirs === true : true };
+        await store.set(FILES_KEY, files);
         if (same) deckReplaced(deck);
       } catch (error) {
         // Half-copied or not a deck: looked at again next time.

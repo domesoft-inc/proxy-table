@@ -159,6 +159,24 @@ describe('the deck folder in Documents', () => {
     expect([...at.files.keys()]).toEqual(['Harbor.cod']);
   });
 
+  it('reads a file again when keeping its deck failed', async () => {
+    const at = folder({ 'Harbor.cod': cod('Harbor', 'Forest') });
+    const store = memoryStore();
+    const set = store.set.bind(store);
+    let fail = true;
+    store.set = async (key, value) => {
+      if (fail && key.startsWith('mydecks:deck:')) {
+        fail = false;
+        throw new Error('no room');
+      }
+      return set(key, value);
+    };
+    const both = deckFolder(at, store);
+    await both.scan();
+    await both.scan();
+    expect(await createMyDecks(store).list()).toHaveLength(1);
+  });
+
   it('is told of every save of My decks, and a failing copy does not fail the save', async () => {
     const seen: string[] = [];
     const failed: unknown[] = [];
