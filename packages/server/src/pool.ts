@@ -25,8 +25,8 @@ interface Table<T> {
   id: string;
   /** By seat: even seats are one side, odd the other. */
   seats: (Seat | null)[];
-  /** How many shots each side has taken, for whose turn it is between partners. */
-  taken: [number, number];
+  /** The seat that shot last for each side (-1: none yet), for whose turn it is between partners. */
+  last: [number, number];
   state: PoolState;
   /** Who broke last: the other one does next. */
   breaker: 0 | 1;
@@ -60,7 +60,7 @@ export class PoolHall<T> {
       if (m.a === 'open') {
         if (this.tables.size >= MAX_POOL_TABLES) return refuse('Every table is taken. Try again later.');
         const id = `t${++this.made}-${Math.floor(this.random() * 36 ** 4).toString(36)}`;
-        const table: Table<T> = { id, seats: [{ playerId, name, conn: null }, ...Array<null>(POOL_SEATS - 1).fill(null)], taken: [0, 0], state: rack(0), breaker: 0, timer: undefined };
+        const table: Table<T> = { id, seats: [{ playerId, name, conn: null }, ...Array<null>(POOL_SEATS - 1).fill(null)], last: [-1, -1], state: rack(0), breaker: 0, timer: undefined };
         this.tables.set(id, table);
         this.sit(conn, table, 0);
         return true;
@@ -90,7 +90,7 @@ export class PoolHall<T> {
       const from = table.state.balls;
       const next = shoot(table.state, shot);
       if (!next) return refuse('That shot cannot be made.');
-      table.taken[table.state.turn]++;
+      table.last[table.state.turn] = seat;
       table.state = next;
       this.tell(table, { ...shot, from });
       return true;
@@ -99,7 +99,7 @@ export class PoolHall<T> {
       if (!mine || mine.table.state.winner === null) return refuse('The game is not over.');
       mine.table.breaker = mine.table.breaker === 0 ? 1 : 0;
       mine.table.state = rack(mine.table.breaker);
-      mine.table.taken = [0, 0];
+      mine.table.last = [-1, -1];
       this.tell(mine.table);
       return true;
     }
@@ -135,7 +135,8 @@ export class PoolHall<T> {
     const side = table.state.turn;
     const members = table.seats.flatMap((s, i) => (s && i % 2 === side ? [i] : []));
     if (!members.length) return side;
-    const from = table.taken[side] % members.length;
+    const after = members.findIndex((i) => i > table.last[side]!);
+    const from = after < 0 ? 0 : after;
     const order = [...members.slice(from), ...members.slice(0, from)];
     return order.find((i) => table.seats[i]!.conn) ?? order[0]!;
   }
