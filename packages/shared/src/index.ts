@@ -12,8 +12,8 @@ export type { DeckEntry, DeckList, DeckZone } from './deck.js';
 export { buildNameIndex, parseCod, resolveDeck } from './deck.js';
 export { canonicalDeck, codFileName, COMMANDER_ZONE_NAME, writeCod } from './deckWrite.js';
 export type { NameBook, ParsedDeckText, PlainTextOptions, TextEntry } from './deckText.js';
-export type { CurveCell, CurveGroup, DeckAnalysis, DeckStats, ManaLetter } from './deckStats.js';
-export { analyzeDeck, CURVE_GROUPS, deckStats, drawProbability, isLand, MANA_LETTERS, manaProduction, manaSymbols, pipsOf } from './deckStats.js';
+export type { ManaLetter } from './deckStats.js';
+export { drawProbability, isLand, MANA_LETTERS, pipsOf } from './deckStats.js';
 export { deckToPlainText, deckToSectionText, looseName, nameBook, normaliseCardName, parseDeckText } from './deckText.js';
 export type {
   CardRef,
@@ -36,7 +36,7 @@ export type {
   TurnInfo,
   Zone,
 } from './protocol.js';
-export { AIM_ZONES, DEFAULT_SETTINGS, LIMITS, PHASES, PUBLIC_ZONES, ROOM_GONE, ZONES } from './protocol.js';
+export { AIM_ZONES, DEFAULT_SETTINGS, LIMITS, PHASES, PUBLIC_ZONES, ROOM_GONE, undoLine, ZONES } from './protocol.js';
 export type { SharedDeck, ReceiptRow } from './protocol.js';
 export type { BotOptions } from './rulesProtocol.js';
 export type {

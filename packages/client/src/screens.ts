@@ -79,8 +79,7 @@ export function deckEditorOpener(cards: () => CardIndex): (closed?: () => void) 
     const onClose = (): void => {
       layer.remove();
       open = false;
-      // Also used straight as a click handler, which hands over the click.
-      if (typeof closed === 'function') closed();
+      closed?.();
     };
     openLayer(layer, async () => {
       const { openDeckEditor } = await import('./ui/deckEditor/index.js');

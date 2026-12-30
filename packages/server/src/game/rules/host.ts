@@ -5,7 +5,7 @@
 //
 // Card text stays in memory here for the room's lifetime: it is never written anywhere or logged.
 import type { CardRef, RulesCard, RulesCardReport, RulesSeatSummary, RulesServerMsg, Look, Print } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, type DeckProfile, type Mvp } from '@proxytable/shared';
+import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, undoLine, type DeckProfile, type Mvp } from '@proxytable/shared';
 import {
   apply,
   defaultAnswer,
@@ -304,7 +304,7 @@ export class RulesRoom implements RulesHost {
     if (game.state.casting && game.undo.beforeCast) game.beforeCast = game.undo.beforeCast;
     else delete game.beforeCast;
     game.undo = null;
-    log(this.g, name(this.g, seat) + ' undoes their last action');
+    log(this.g, undoLine(name(this.g, seat)));
     const msg: RulesServerMsg = { t: 'rulesUndone', seat, v: game.state.v };
     this.g.seats.forEach((_, i) => send(this.g, i, msg));
     this.spectatorOut.push(msg);

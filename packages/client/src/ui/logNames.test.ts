@@ -5,7 +5,7 @@ import { cardView, indexCard, lookup, makeView, playerSummary, useFakeDom } from
 import { cardInfo } from './cards.js';
 import { ChatPanel } from './chat.js';
 import { canMagnify, hidesOnScroll } from './hoverZoom.js';
-import { findNames } from './logNames.js';
+import { findNames, nameLinker, notePrints, type SeenPrints } from './logNames.js';
 import type { Ui } from './uiTypes.js';
 
 useFakeDom();
@@ -46,6 +46,20 @@ describe('the table log', () => {
     const bear = asElement(links(el)[0]!);
     expect(cardInfo(bear)?.card.ref?.name).toBe('Test Bear');
     expect(canMagnify(bear)).toBe(true);
+  });
+});
+
+describe('the printings a log line may show', () => {
+  it('are those its keeper has noted, or what is on the table when nobody keeps any', () => {
+    const view = makeView({ seat: 0, players: [playerSummary(0, { battlefield: [cardView('Test Token')] }, { name: 'Ann' })] });
+    const ui = { view, index: lookup([]) } as unknown as Ui;
+    const linked = (link: ReturnType<typeof nameLinker>) => link('Ann taps Test Token').filter((p) => typeof p !== 'string').length;
+    expect(linked(nameLinker(ui))).toBe(1);
+    // Gathering them costs a walk over every card in sight, so it is done once, by the keeper.
+    const seen: SeenPrints = new Map();
+    expect(linked(nameLinker(ui, seen))).toBe(0);
+    notePrints(seen, ui);
+    expect(linked(nameLinker(ui, seen))).toBe(1);
   });
 });
 

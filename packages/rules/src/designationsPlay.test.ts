@@ -10,16 +10,10 @@ import type { Prompt } from './prompts.js';
 import type { GameState, Seat, Step } from './state.js';
 import { chars } from './characteristics.js';
 import { viewFor } from './view.js';
-import { aimAt, fight, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, expectInvariants, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, fight, playTable, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
+import { basic, expectInvariants, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const vanilla = (name: string, pt = '2/2') => written(name, 'Creature \u{2014} Bear', '{1}{G}', '', { pt });
 const deck = (tag: string): CardSpec[] => Array.from({ length: 24 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const libs = (players = 3): CardSpec[][] => Array.from({ length: players }, (_x, s) => deck('S' + s));
@@ -60,14 +54,14 @@ const ok = (t: PlayTable): void => expectInvariants(t.sc.state, t.sc.lib);
 // The monarch (CR 726)
 // ---------------------------------------------------------------------------------------------
 
-const herald = read('Test Court Herald', 'Creature \u{2014} Human', '{2}{W}', 'When ~ enters, you become the monarch.', '2/2');
-const crowning = read('Test Crowning', 'Sorcery', '{1}{W}', 'Target player becomes the monarch.');
-const usurp = read('Test Usurpation', 'Sorcery', '{1}{B}', 'Target opponent becomes the monarch. That player draws a card.');
-const republic = read('Test Republic', 'Enchantment', '{1}{W}', "You can't become the monarch.");
-const treasury = read('Test Royal Treasury', 'Artifact', '{2}', 'Whenever you become the monarch, create a Treasure token.');
-const guard = read('Test Royal Guard', 'Creature \u{2014} Soldier', '{1}{W}', "As long as you're the monarch, ~ gets +2/+2.", '1/1');
-const heavyCrown = read('Test Heavy Crown', 'Artifact', '{2}', 'The monarch has "Whenever you draw a card, you lose 2 life."');
-const taxman = read('Test Tax Collector', 'Enchantment', '{2}', "At the beginning of your upkeep, if you're the monarch, you gain 2 life.");
+const herald = readCard('Test Court Herald', 'Creature \u{2014} Human', '{2}{W}', 'When ~ enters, you become the monarch.', '2/2');
+const crowning = readCard('Test Crowning', 'Sorcery', '{1}{W}', 'Target player becomes the monarch.');
+const usurp = readCard('Test Usurpation', 'Sorcery', '{1}{B}', 'Target opponent becomes the monarch. That player draws a card.');
+const republic = readCard('Test Republic', 'Enchantment', '{1}{W}', "You can't become the monarch.");
+const treasury = readCard('Test Royal Treasury', 'Artifact', '{2}', 'Whenever you become the monarch, create a Treasure token.');
+const guard = readCard('Test Royal Guard', 'Creature \u{2014} Soldier', '{1}{W}', "As long as you're the monarch, ~ gets +2/+2.", '1/1');
+const heavyCrown = readCard('Test Heavy Crown', 'Artifact', '{2}', 'The monarch has "Whenever you draw a card, you lose 2 life."');
+const taxman = readCard('Test Tax Collector', 'Enchantment', '{2}', "At the beginning of your upkeep, if you're the monarch, you gain 2 life.");
 
 describe('"you become the monarch" (CR 726)', () => {
   it('there is one monarch, shown to everyone, who draws a card at their own end step and at no other', () => {
@@ -188,9 +182,9 @@ describe('"you become the monarch" (CR 726)', () => {
 // Ascend and the city's blessing (CR 702.131)
 // ---------------------------------------------------------------------------------------------
 
-const climber = read('Test Summit Climber', 'Creature \u{2014} Human Scout', '{1}{G}', "Ascend\nAs long as you have the city's blessing, ~ gets +2/+2 and has flying.", '1/1');
-const insight = read('Test High Insight', 'Sorcery', '{2}{U}', "Ascend\nDraw two cards. If you have the city's blessing, draw three cards instead.");
-const plainInsight = read('Test Low Insight', 'Sorcery', '{2}{U}', "Draw a card. If you have the city's blessing, you gain 3 life.");
+const climber = readCard('Test Summit Climber', 'Creature \u{2014} Human Scout', '{1}{G}', "Ascend\nAs long as you have the city's blessing, ~ gets +2/+2 and has flying.", '1/1');
+const insight = readCard('Test High Insight', 'Sorcery', '{2}{U}', "Ascend\nDraw two cards. If you have the city's blessing, draw three cards instead.");
+const plainInsight = readCard('Test Low Insight', 'Sorcery', '{2}{U}', "Draw a card. If you have the city's blessing, you gain 3 life.");
 
 describe("ascend and the city's blessing (CR 702.131)", () => {
   it('a permanent with ascend gives it with ten permanents and not with nine; it is never lost', () => {
@@ -243,12 +237,12 @@ describe("ascend and the city's blessing (CR 702.131)", () => {
 // Auras on players (CR 303.4, 702.5d, 704.5m)
 // ---------------------------------------------------------------------------------------------
 
-const infestation = read('Test Cellar Infestation', 'Enchantment \u{2014} Aura', '{1}{B}', 'Enchant player\nWhenever enchanted player casts a spell, create a 1/1 black Rat creature token with deathtouch.');
-const grudge = read('Test Old Grudge', 'Enchantment \u{2014} Aura', '{1}{B}', "Enchant opponent\nAt the beginning of enchanted player's upkeep, that player loses 1 life.");
-const famine = read('Test Famine', 'Enchantment \u{2014} Aura', '{1}{B}', "Enchant player\nAt the beginning of enchanted player's upkeep, enchanted player sacrifices a creature.");
+const infestation = readCard('Test Cellar Infestation', 'Enchantment \u{2014} Aura', '{1}{B}', 'Enchant player\nWhenever enchanted player casts a spell, create a 1/1 black Rat creature token with deathtouch.');
+const grudge = readCard('Test Old Grudge', 'Enchantment \u{2014} Aura', '{1}{B}', "Enchant opponent\nAt the beginning of enchanted player's upkeep, that player loses 1 life.");
+const famine = readCard('Test Famine', 'Enchantment \u{2014} Aura', '{1}{B}', "Enchant player\nAt the beginning of enchanted player's upkeep, enchanted player sacrifices a creature.");
 // Written without the Aura subtype and with the event last, as hand-made cards sometimes are.
-const levy = read('Test Road Levy', 'Enchantment', '{1}{W}', 'Enchant player\nYou may create a Treasure token every time enchanted player draws a card from their library.');
-const spark = read('Test Spark', 'Instant', '{R}', 'You gain 1 life.');
+const levy = readCard('Test Road Levy', 'Enchantment', '{1}{W}', 'Enchant player\nYou may create a Treasure token every time enchanted player draws a card from their library.');
+const spark = readCard('Test Spark', 'Instant', '{R}', 'You gain 1 life.');
 
 describe('an Aura with "enchant player" (CR 303.4, 702.5d)', () => {
   it('is attached to the player it targeted, and its trigger is about that player alone', () => {
@@ -330,9 +324,9 @@ describe('an Aura with "enchant player" (CR 303.4, 702.5d)', () => {
 // Emblems (CR 114)
 // ---------------------------------------------------------------------------------------------
 
-const banner = read('Test Lasting Banner', 'Sorcery', '{2}{W}', 'You get an emblem with "Creatures you control get +1/+1."');
-const echo = read('Test Lasting Echo', 'Sorcery', '{2}{U}', 'You get an emblem with "Whenever you cast a spell, you gain 1 life."');
-const sage = read('Test Parting Sage', 'Creature \u{2014} Human Wizard', '{2}{U}', 'When ~ dies, you get an emblem with "At the beginning of your upkeep, draw a card."', '1/1');
+const banner = readCard('Test Lasting Banner', 'Sorcery', '{2}{W}', 'You get an emblem with "Creatures you control get +1/+1."');
+const echo = readCard('Test Lasting Echo', 'Sorcery', '{2}{U}', 'You get an emblem with "Whenever you cast a spell, you gain 1 life."');
+const sage = readCard('Test Parting Sage', 'Creature \u{2014} Human Wizard', '{2}{U}', 'When ~ dies, you get an emblem with "At the beginning of your upkeep, draw a card."', '1/1');
 
 describe('"you get an emblem with ..." (CR 114)', () => {
   it('the emblem is in the command zone, public, and its static ability works from there for its owner alone', () => {
@@ -413,8 +407,8 @@ describe('"you get an emblem with ..." (CR 114)', () => {
 // State triggers (CR 603.8)
 // ---------------------------------------------------------------------------------------------
 
-const lighthouse = read('Test Tide Lighthouse', 'Artifact', '{2}', 'When you control no Islands, sacrifice ~.');
-const thesis = read('Test Long Thesis', 'Enchantment', '{2}{U}', 'When ~ has three or more study counters on it, sacrifice it. When you do, draw two cards.');
+const lighthouse = readCard('Test Tide Lighthouse', 'Artifact', '{2}', 'When you control no Islands, sacrifice ~.');
+const thesis = readCard('Test Long Thesis', 'Enchantment', '{2}{U}', 'When ~ has three or more study counters on it, sacrifice it. When you do, draw two cards.');
 
 describe('state triggers (CR 603.8)', () => {
   it('"When you control no Islands, sacrifice ~": nothing while the state is false; once when it is true, and not again while that trigger is on the stack', () => {

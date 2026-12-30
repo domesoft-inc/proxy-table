@@ -1,7 +1,6 @@
 // The card workshop: a set's cards on the left, the chosen card drawn in the middle, its fields and
 // XML on the right. Every change goes into the workshop's own copy (workshop/store.ts); the synced
 // cards are only read.
-import { customImageCandidates } from '@proxytable/shared';
 import type { Disk } from '../../desktop/disk.js';
 import { READ_WORDS } from '../deckEditor/rulesRead.js';
 import { addFromAnvil, matchHeld, readAnvil, readPasted, type AnvilCard, type AnvilExport } from '../../workshop/anvil.js';
@@ -19,12 +18,13 @@ import { readFields, type CardFields } from '../../workshop/fields.js';
 import { joinHalves, splitHalves, type Half } from '../../workshop/halves.js';
 import { finishRenames, relinkSets, relinkXml } from '../../workshop/links.js';
 import { renameOwnText } from '../../workshop/mentions.js';
-import { cardBlocks, checkBlock, replaceBlock, setCode } from '../../workshop/setFile.js';
-import type { Incoming, Workshop } from '../../workshop/store.js';
+import { cardBlocks, checkBlock, misread, replaceBlock, setCode } from '../../workshop/setFile.js';
+import type { Opened, Workshop } from '../../workshop/store.js';
 import { askConfirm, closeConfirm } from '../confirm.js';
 import { settled as settle } from './settle.js';
 import { h, setText } from '../dom.js';
 import { filterEntries } from './model.js';
+import { pictureFinder } from './pictures.js';
 import { costPips, frameOf, livePreview, manaBox, pip } from './parts.js';
 import './workshop.css';
 
@@ -123,6 +123,8 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   const bulkPick = h('select.ws-input', { 'aria-label': 'Move the selected cards' });
   const bulk = h('div.ws-bulk', { hidden: true }, bulkSaid, bulkPick);
   const conflict = h('div.ws-conflict', { hidden: true }, h('span', null, 'The shared copy of this set changed since you started editing.'), keepMine, takeNew);
+  /** What is wrong with the files of the set on screen. */
+  const trouble = h('div.ws-conflict', { role: 'alert', hidden: true });
   const stage = h('section.ws-stage', { 'aria-label': 'The card' });
   const editor = h('section.ws-editor', { 'aria-label': 'Edit the card' });
   const layer = h(
@@ -130,6 +132,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     null,
     h('header.ws-head', null, h('div.ws-title', null, h('span.ws-logo', { 'aria-hidden': 'true' }), h('h2', null, 'Card workshop')), tabs, h('span.ws-grow'), saved, upload, close),
     conflict,
+    trouble,
     h('div.ws-body', null, h('aside.ws-side', null, search, chips, h('div.ws-chips', null, newGroup, foldAll), newName, bulk, list, count), stage, editor),
     toast,
   );
@@ -476,16 +479,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   };
 
   // --- the chosen card ---
-  const findPicture = async (name: string): Promise<Uint8Array | null> => {
-    for (const candidate of customImageCandidates(name, stem(file))) {
-      const path = `pics/CUSTOM/${candidate}`;
-      const at = path.lastIndexOf('/');
-      if (!(await library.list(path.slice(0, at))).some((e) => e.name === path.slice(at + 1))) continue;
-      const { bytes } = await library.read(path);
-      return bytes;
-    }
-    return null;
-  };
+  const pictures = pictureFinder(library);
 
   const section = (title: string, ...children: (HTMLElement | null)[]): HTMLElement => h('div.ws-panel', null, h('h3', null, title), ...children);
   const labelled = (label: string, control: HTMLElement, className = ''): HTMLElement => h(`label.ws-field${className}`, null, h('span.ws-label', null, label), control);
@@ -507,14 +501,34 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     const face = h('div.ws-face-holder');
     const swap = h('div.ws-swap', { hidden: true });
     const two = TWO_HALVES.includes(fields.layout) || fields.name.includes(' // ');
-    let hasPicture = false;
+    /** Where the card's picture is; null when it has none. Read once it is asked for. */
+    let picture: string | null = null;
+    let pictureRead: 'no' | 'asked' | 'yes' = 'no';
+    const readPicture = (path: string): void => {
+      pictureRead = 'asked';
+      library.read(path).then(
+        ({ bytes }) => {
+          if (!face.isConnected) return;
+          URL.revokeObjectURL(pictureUrl);
+          pictureUrl = URL.createObjectURL(new Blob([bytes as BlobPart]));
+          pictureRead = 'yes';
+          drawFace();
+        },
+        () => {
+          if (!face.isConnected) return;
+          picture = null;
+          drawFace();
+        },
+      );
+    };
     const otherNames = entry.index === null ? [] : otherFaces(doc.xml, entry.index);
     const otherAt = now.findIndex((c, i) => i !== entry.index && otherNames.some((n) => n.trim() === c.name.trim()));
     const drawFace = (): void => {
       const current = entries[chosen]!;
-      swap.hidden = !hasPicture && otherAt < 0;
+      swap.hidden = picture === null && otherAt < 0;
       const back = flipped && otherAt >= 0;
-      if (!back && pictureShown && hasPicture) face.replaceChildren(h('img.ws-photo', { src: pictureUrl, alt: current.name }));
+      if (!back && pictureShown && picture !== null && pictureRead === 'no') readPicture(picture);
+      if (!back && pictureShown && picture !== null && pictureRead === 'yes') face.replaceChildren(h('img.ws-photo', { src: pictureUrl, alt: current.name }));
       else if (back) face.replaceChildren(livePreview(readFields(cardBlocks(doc!.xml)[otherAt]!.xml, code()), now[otherAt]!.colors));
       else face.replaceChildren(livePreview(readFields(blockOf(current), code()), summaryOf(current).colors));
       const turn = h(`button.ws-chip${back ? '.current' : ''}`, { type: 'button', ariaPressed: String(back) }, 'Other face');
@@ -524,7 +538,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       });
       swap.replaceChildren(
         ...(otherAt < 0 ? [] : [turn]),
-        ...(hasPicture ? (['Live card', 'Picture'] as const) : []).map((label) => {
+        ...(picture !== null ? (['Live card', 'Picture'] as const) : []).map((label) => {
           const on = (label === 'Picture') === pictureShown;
           const b = h(`button.ws-chip${on ? '.current' : ''}`, { type: 'button', ariaPressed: String(on) }, label);
           b.addEventListener('click', () => {
@@ -885,14 +899,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     drawFace();
     drawWarning();
     drawReads();
-    void findPicture(entry.name).then(
-      (bytes) => {
+    void pictures.find(entry.name, stem(file)).then(
+      (path) => {
         if (!face.isConnected) return;
-        if (bytes) {
-          URL.revokeObjectURL(pictureUrl);
-          pictureUrl = URL.createObjectURL(new Blob([bytes as BlobPart]));
-        }
-        hasPicture = bytes !== null;
+        picture = path;
         drawFace();
       },
       () => undefined,
@@ -920,12 +930,16 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     });
   };
 
-  const show = (next: SetDoc, incoming: Incoming): void => {
+  const show = ({ doc: next, incoming, damaged }: Opened): void => {
     doc = next;
     measure();
     const first = shownEntries()[0];
     chosen = first ? entries.indexOf(first) : -1;
     conflict.hidden = incoming !== 'conflict';
+    const wrong = [misread(next.xml), damaged ? 'The record the app keeps beside this set was damaged. Your edited cards are all here, but one you renamed may be listed as new, and its old name as deleted. Undo on a card you deleted brings back the shared version.' : null].filter((line) => line !== null);
+    trouble.hidden = wrong.length === 0;
+    setText(trouble, wrong.join(' '));
+    workshop.shown(next.file);
     say(incoming === 'arrived' ? 'Your upload of this set has arrived.' : '');
     saved.className = 'ws-saved';
     setText(saved, '');
@@ -938,6 +952,8 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     doc = null;
     chosen = -1;
     conflict.hidden = true;
+    trouble.hidden = true;
+    pictures.forget();
     measure();
     redrawAll();
     drawDetail();
@@ -947,10 +963,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     groups = noGroups();
     linking = linking.then(() => finishRenames(workshop)).catch(failed('Other sets could not be updated.'));
     linking.then(() => Promise.all([workshop.open(wanted), workshop.groups(wanted).catch(noGroups)])).then(
-      ([{ doc: next, incoming }, kept]) => {
+      ([opened, kept]) => {
         if (file !== wanted) return;
         groups = kept;
-        show(next, incoming);
+        show(opened);
       },
       failed('This set could not be opened.'),
     );
@@ -1105,11 +1121,11 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   bulkPick.addEventListener('change', () => move([...selected].flatMap((i) => (entries[i] ? [entries[i]!.name] : [])), bulkPick.value));
 
   search.addEventListener('input', drawList);
-  keepMine.addEventListener('click', () => leaving(() => void workshop.keep(doc!).then((next) => show(next, 'none'), failed('Not saved.'))));
+  keepMine.addEventListener('click', () => leaving(() => void workshop.keep(doc!).then((next) => show({ doc: next, incoming: 'none' }), failed('Not saved.'))));
   takeNew.addEventListener('click', () => {
     // This question covers typed XML too.
     askConfirm('Your changes to this set that are not uploaded will be lost. Take the new one?', 'Take the new one', () => {
-      workshop.discard(doc!.file).then((next) => show(next, 'none'), failed('The new one could not be taken.'));
+      workshop.discard(doc!.file).then((next) => show({ doc: next, incoming: 'none' }), failed('The new one could not be taken.'));
     });
   });
   upload.addEventListener('click', () => void linking.then(showUploads).then(say, (error: unknown) => say(describe(error))));

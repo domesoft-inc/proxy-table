@@ -1,7 +1,7 @@
 // Has sounds made without holding up the page: in a Web Worker, started when the first sound is
 // needed. Where there is no worker, or it fails to start, the page makes them itself, never at the
 // moment one is asked for and one at a time, so that it can draw and answer clicks in between.
-import { render, type SoundRequest, type Take } from './render.js';
+import type { SoundRequest, Take } from './render.js';
 
 /** What the page sends to the worker. */
 export interface BuildRequest {
@@ -36,18 +36,16 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
 
   const onPage: BuildSound = (request) => {
     if (options.onPage === false) return Promise.resolve(null);
-    const made = last.then(
-      () =>
-        new Promise<Take | null>((done) => {
-          setTimeout(() => {
-            try {
-              done(render(request));
-            } catch {
-              done(null);
-            }
-          }, 0);
-        }),
-    );
+    const made = last.then(async () => {
+      try {
+        // Every way of making a sound: fetched only here, where there is no worker that has it already.
+        const { render } = await import('./render.js');
+        await new Promise((next) => setTimeout(next, 0));
+        return render(request);
+      } catch {
+        return null;
+      }
+    });
     last = made;
     return made;
   };

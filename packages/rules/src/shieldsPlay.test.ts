@@ -5,16 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, both, fight, playTable, readings, written, type Chooser } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, fight, playTable, written, type Chooser, readCard } from './testing/play.js';
+import { basic } from './testing/scenario.js';
 
 const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(readings(card), name + ': ' + text).toStrictEqual(readings(card).map(() => 'understood'));
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  return card;
-};
 const plain = (name: string, pt: string, text = '') => written(name, 'Creature — Soldier', '{1}', text, { pt });
 const payPlan: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 const shieldsLeft = (t: ReturnType<typeof playTable>): number[] => (t.sc.state.shields ?? []).filter((s) => s.left !== undefined).map((s) => s.left as number);
@@ -27,8 +21,8 @@ const choose = (words: RegExp): Chooser => (prompt) => {
   return { k: 'modes', modes: [k] };
 };
 
-const ward = () => read('Test Ward', 'Instant', '{W}', 'Prevent the next 3 damage that would be dealt to target creature this turn.');
-const bolt = (n: number, name = 'Test Bolt') => read(name, 'Instant', '{R}', name + ' deals ' + n + ' damage to any target.');
+const ward = () => readCard('Test Ward', 'Instant', '{W}', 'Prevent the next 3 damage that would be dealt to target creature this turn.');
+const bolt = (n: number, name = 'Test Bolt') => readCard(name, 'Instant', '{R}', name + ' deals ' + n + ' damage to any target.');
 
 describe('a shield is used up (CR 615.7)', () => {
   it('it stops that much and no more, over as many events as it takes', () => {
@@ -47,7 +41,7 @@ describe('a shield is used up (CR 615.7)', () => {
   });
 
   it('"to any target": a player is shielded the same way', () => {
-    const veil = read('Test Veil', 'Instant', '{W}', 'Prevent the next 3 damage that would be dealt to any target this turn.');
+    const veil = readCard('Test Veil', 'Instant', '{W}', 'Prevent the next 3 damage that would be dealt to any target this turn.');
     const t = playTable({ hands: [[veil, bolt(5)], []] });
     t.cast(0, 'Test Veil', both(payPlan, aimAt([0])));
     t.cast(0, 'Test Bolt', both(payPlan, aimAt([0])));
@@ -55,7 +49,7 @@ describe('a shield is used up (CR 615.7)', () => {
   });
 
   it('damage that can\'t be prevented leaves the shield as it is (CR 615.12)', () => {
-    const sure = read('Sure Bolt', 'Instant', '{R}', "Sure Bolt deals 2 damage to any target. This damage can't be prevented.");
+    const sure = readCard('Sure Bolt', 'Instant', '{R}', "Sure Bolt deals 2 damage to any target. This damage can't be prevented.");
     const t = playTable({ hands: [[ward(), sure], []], battlefield: [[plain('Mine One', '5/5')], []] });
     t.cast(0, 'Test Ward', both(payPlan, aimAt(['Mine One'])));
     t.cast(0, 'Sure Bolt', both(payPlan, aimAt(['Mine One'])));
@@ -74,7 +68,7 @@ describe('a shield is used up (CR 615.7)', () => {
 });
 
 describe('"to you and/or permanents you control": one shield for the player and all they control', () => {
-  const guard = () => read('Test Paladin', 'Creature — Knight', '{2}', '{W}{W}: Prevent the next 2 damage that would be dealt to you and/or permanents you control this turn.', '2/2');
+  const guard = () => readCard('Test Paladin', 'Creature — Knight', '{2}', '{W}{W}: Prevent the next 2 damage that would be dealt to you and/or permanents you control this turn.', '2/2');
 
   it('whatever is hit first uses it', () => {
     const t = playTable({ hands: [[bolt(1, 'First Bolt'), bolt(3, 'Second Bolt')], []], battlefield: [[guard(), plain('Mine One', '5/5')], []] });
@@ -115,7 +109,7 @@ describe('"to you and/or permanents you control": one shield for the player and 
 
 describe('a shield beside another prevention effect (CR 616.1)', () => {
   it('the controller of the permanent says which applies first, and the shield is kept when the other stops it all', () => {
-    const stone = read('Test Stoneskin', 'Creature — Golem', '{2}', 'Prevent all damage that would be dealt to Test Stoneskin.', '2/2');
+    const stone = readCard('Test Stoneskin', 'Creature — Golem', '{2}', 'Prevent all damage that would be dealt to Test Stoneskin.', '2/2');
     const keep = playTable({ hands: [[ward(), bolt(2)], []], battlefield: [[stone], []] });
     keep.cast(0, 'Test Ward', both(payPlan, aimAt(['Test Stoneskin'])));
     keep.cast(0, 'Test Bolt', both(payPlan, aimAt(['Test Stoneskin']), choose(/other prevention/)));
@@ -123,7 +117,7 @@ describe('a shield beside another prevention effect (CR 616.1)', () => {
     expect(keep.sc.find('Test Stoneskin').damage).toBe(0);
     expect(shieldsLeft(keep)).toStrictEqual([3]);
 
-    const spend = playTable({ hands: [[ward(), bolt(2)], []], battlefield: [[read('Test Stoneskin', 'Creature — Golem', '{2}', 'Prevent all damage that would be dealt to Test Stoneskin.', '2/2')], []] });
+    const spend = playTable({ hands: [[ward(), bolt(2)], []], battlefield: [[readCard('Test Stoneskin', 'Creature — Golem', '{2}', 'Prevent all damage that would be dealt to Test Stoneskin.', '2/2')], []] });
     spend.cast(0, 'Test Ward', both(payPlan, aimAt(['Test Stoneskin'])));
     spend.cast(0, 'Test Bolt', both(payPlan, aimAt(['Test Stoneskin']), choose(/Use the shield/)));
     expect(spend.sc.find('Test Stoneskin').damage).toBe(0);
@@ -131,7 +125,7 @@ describe('a shield beside another prevention effect (CR 616.1)', () => {
   });
 
   it('two shields on one creature: its controller says which is used', () => {
-    const t = playTable({ hands: [[ward(), read('Test Ward Two', 'Instant', '{W}', 'Prevent the next 1 damage that would be dealt to target creature this turn.'), bolt(1)], []], battlefield: [[plain('Mine One', '5/5')], []] });
+    const t = playTable({ hands: [[ward(), readCard('Test Ward Two', 'Instant', '{W}', 'Prevent the next 1 damage that would be dealt to target creature this turn.'), bolt(1)], []], battlefield: [[plain('Mine One', '5/5')], []] });
     t.cast(0, 'Test Ward', both(payPlan, aimAt(['Mine One'])));
     t.cast(0, 'Test Ward Two', both(payPlan, aimAt(['Mine One'])));
     t.cast(0, 'Test Bolt', both(payPlan, aimAt(['Mine One']), choose(/next 1 damage/)));
@@ -141,7 +135,7 @@ describe('a shield beside another prevention effect (CR 616.1)', () => {
 });
 
 describe('"When damage is prevented this way" (CR 615.13, 603.7)', () => {
-  const warden = () => read('Test Warden', 'Creature — Giant', '{3}',
+  const warden = () => readCard('Test Warden', 'Creature — Giant', '{3}',
     'Whenever one or more creatures an opponent controls attack you, prevent the first 2 combat damage that would be dealt to you this turn. When damage is prevented this way, tap target attacking creature and put a stun counter on it.', '1/1');
 
   it('one ability: the shield is made as you are attacked, and its trigger waits for it to prevent something', () => {
@@ -173,7 +167,7 @@ describe('"When damage is prevented this way" (CR 615.13, 603.7)', () => {
 });
 
 it('a fight asks about shields too (CR 701.14, 615.7)', () => {
-  const brawl = read('Test Brawl', 'Sorcery', '{G}', 'Target creature you control fights target creature you don\'t control.');
+  const brawl = readCard('Test Brawl', 'Sorcery', '{G}', 'Target creature you control fights target creature you don\'t control.');
   const t = playTable({ hands: [[ward(), brawl], []], battlefield: [[plain('Mine One', '4/4')], [plain('Their One', '4/4')]] });
   t.cast(0, 'Test Ward', both(payPlan, aimAt(['Mine One'])));
   t.cast(0, 'Test Brawl', both(payPlan, aimAt(['Mine One'], ['Their One'])));

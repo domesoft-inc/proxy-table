@@ -66,7 +66,7 @@ export function drawsIn(text: string, also: readonly Drawer[] = []): number {
 
 /** The modes of words that ask to choose among some (CR 700.2), how many must be chosen, whether chance picks them, and the words around them; null when they ask for no such choice. */
 export function modesIn(text: string): { least: number; random: boolean; modes: string[]; rest: string } | null {
-  const m = /\bchoose (one or both|one or more|any number|one|two|three)\b([^\n•]*)\n?/.exec(plain(text));
+  const m = /\bchoose (one or both|one or more|any number|up to (?:one|two|three)(?=(?: of them)?\s*[—:.-]?\s*(?:\n|•|$))|one|two|three)\b([^\n•]*)\n?/.exec(plain(text));
   if (!m) return null;
   const lines = plain(text).slice(m.index + m[0].length).split(/\n|(?=•)/).map((l) => l.trim()).filter((l) => l !== '');
   const bulleted = lines.some((l) => l.startsWith('•'));
@@ -74,7 +74,7 @@ export function modesIn(text: string): { least: number; random: boolean; modes: 
   if (!bulleted && !/[—-]\s*$/.test(m[2] ?? '')) return null;
   const modes = bulleted ? lines.filter((l) => l.startsWith('•')) : lines;
   if (modes.length === 0) return null;
-  const least = m[1] === 'any number' ? 0 : m[1] === 'two' ? 2 : m[1] === 'three' ? 3 : 1;
+  const least = m[1] === 'any number' || m[1]?.startsWith('up to') ? 0 : m[1] === 'two' ? 2 : m[1] === 'three' ? 3 : 1;
   return { least, random: /\bat random\b/.test(m[2] ?? ''), modes, rest: [plain(text).slice(0, m.index), ...lines.filter((l) => !modes.includes(l))].join('\n') };
 }
 
@@ -90,6 +90,20 @@ export const isTrick = (text: string): boolean => {
 };
 /** Words that would end the game for whoever says yes to them. */
 export const endsGame = (text: string): boolean => /(?:wins?|loses?) the game/.test(plain(text));
+
+/**
+ * A question without what it quotes: the ability a token or a permanent is given is nothing he pays
+ * now ('create a Goblin creature token with "Sacrifice this creature: Add {R}."'). A quoted ability
+ * that quotes another goes from the inside out.
+ */
+export function askedOf(question: string): string {
+  let s = question;
+  for (let was = ''; was !== s;) {
+    was = s;
+    s = s.replace(/(^|\s)"[^"]*[^"\s]"/, '$1');
+  }
+  return s;
+}
 
 /** What happens, apart from targets, in rough points: a card is worth about three. */
 export function gainIn(text: string): number {

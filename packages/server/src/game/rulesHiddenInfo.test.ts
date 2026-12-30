@@ -5,7 +5,8 @@
 // a random offered action, a few attacks and blocks), plus fixes (some naming objects the seat
 // cannot see), "Do it anyway" fixes, undo, stale versions, reconnects and the odd concession. The
 // oracle reads the engine's internal state with its own statement of the visibility rules, never
-// the view code it checks. In the style of game/hiddenInfo.test.ts.
+// the view code it checks. In the style of game/hiddenInfo.test.ts. Every card's printing is unlike
+// any other's (its number is its name), so a set and number sent for a hidden card is found too.
 import { describe, expect, it } from 'vitest';
 import type { RulesCard } from '@proxytable/shared';
 import type { Action, CardLibrary, FixOp, GameObject, GameState as EngineState, SeatView, ZoneName } from '@proxytable/rules';
@@ -46,7 +47,7 @@ function cardName(e: { state: EngineState; lib: CardLibrary }, obj: GameObject):
 interface Failure { seed: number; step: number; viewer: number | null; what: string; actions: string[] }
 
 /** How often the situations that matter came up, so the property cannot pass by never meeting them. */
-const stats = { actions: 0, refused: 0, fixesSent: 0, doItAnyway: 0, undos: 0, reconnects: 0, stale: 0, hiddenIdProbes: 0, frames: 0, turns: 0 };
+const stats = { actions: 0, refused: 0, fixesSent: 0, doItAnyway: 0, undos: 0, reconnects: 0, stale: 0, hiddenIdProbes: 0, frames: 0, prints: 0, turns: 0 };
 
 /**
  * The looks, reveals and searches the rules engine carries out by itself, three copies of each in
@@ -74,11 +75,13 @@ function lookCards(tag: string): RulesCard[] {
 }
 const lookStats = { reveals: 0, privateReveals: 0, shuffles: 0 };
 
-function runSession(seed: number, looks = false): Failure | null {
+/** `leak`: breaks what the room sends on purpose (the can-fail proof). */
+function runSession(seed: number, looks = false, leak?: (game: Game) => void): Failure | null {
   const cardsOf = (tag: string): RulesCard[] => [...rulesCards(tag), ...(looks ? lookCards(tag) : [])];
   const deckOf = (tag: string): ReturnType<typeof rulesDeck> => {
     const d = rulesDeck(tag);
-    return looks ? { ...d, cards: [...d.cards, ...lookCards(tag).map((c) => ({ name: c.name, set: 'RUL', num: '1' }))] } : d;
+    const own = (c: { name: string }) => ({ name: c.name, set: 'RUL', num: c.name });
+    return { ...d, cards: [...d.cards, ...(looks ? lookCards(tag) : [])].map(own), commanders: d.commanders.map(own) };
   };
   const r = { rng: seedFrom([seed, 4243]) };
   const int = (n: number): number => (n <= 0 ? 0 : nextInt(r, n));
@@ -88,6 +91,7 @@ function runSession(seed: number, looks = false): Failure | null {
   const viewers: (number | null)[] = [...Array.from({ length: seats }, (_, i) => i), null];
   const { reg } = rulesRegistry(seed);
   const room = reg.create('HIDE', 'rules')!;
+  leak?.(room.game);
   const peers = Array.from({ length: seats }, (_, i) => sit(room, NAMES[i]!));
   const keys = peers.map((p) => p.seatKey);
   const watcher = peer();
@@ -150,6 +154,7 @@ function runSession(seed: number, looks = false): Failure | null {
       const frames = p.got.slice(from).map((m) => JSON.stringify(m));
       read.set(p, p.got.length);
       stats.frames += frames.length;
+      stats.prints += frames.filter((f) => f.includes('"num":"S')).length;
       const text = frames.join('\n');
       if (looks && v === null) {
         lookStats.reveals += text.split('"k":"reveal","to":"all"').length - 1;
@@ -292,4 +297,17 @@ describe('no seat or spectator of a rules room is sent a hidden card', () => {
     expect(lookStats.privateReveals).toBeGreaterThan(SESSIONS);
     expect(lookStats.shuffles).toBeGreaterThan(SESSIONS);
   }, 120_000);
+
+  it('notices the printing of a hidden card, though nothing names the card', () => {
+    const f = runSession(1, false, (game) => {
+      const honest = game.standing.bind(game);
+      game.standing = (seat) => {
+        const e = engine(game);
+        const hidden = e && Object.values(e.state.objects).find((o) => o.zone === 'library' && o.owner !== seat && !oracleSees(o, seat));
+        const num = hidden && cardName(e, hidden);
+        return honest(seat).map((m) => (m.t === 'rulesView' && num ? { ...m, prints: { ...m.prints, leaked: { set: 'RUL', num } } } : m));
+      };
+    });
+    expect(f?.what).toMatch(/^S\d[LNU]\d\d\d$/);
+  });
 });

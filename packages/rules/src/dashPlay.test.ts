@@ -68,6 +68,17 @@ describe('dash (CR 702.109)', () => {
     expect(raiders(plain).map((o) => o.kind).sort()).toStrictEqual(['card', 'token']);
   });
 
+  it('gone and back before the end step it is a new object: no haste, and it stays (CR 400.7)', () => {
+    const blink = written('Test Blink', 'Instant', '{W}', "Exile target creature, then return it to the battlefield under its owner's control.");
+    const t = playTable({ hands: [[raider(), blink], []], libraries: [deck(), deck()] });
+    t.cast(0, 'Test Raider', way(/dash/));
+    const first = t.sc.id('Test Raider');
+    t.cast(0, 'Test Blink', aimAt(['Test Raider']));
+    expect([t.sc.find('Test Raider').zone, t.sc.id('Test Raider') === first, keywords(t).includes('haste')]).toStrictEqual(['battlefield', false, false]);
+    advance(t, cleanup(t.sc.state.turn.number));
+    expect(t.sc.find('Test Raider').zone).toBe('battlefield');
+  });
+
   it('if it has left the battlefield before the end step, it stays where it went', () => {
     const kill = written('Test Doom', 'Instant', '{1}{B}', 'Destroy target creature.');
     const t = playTable({ hands: [[raider(), kill], []], libraries: [deck(), deck()] });

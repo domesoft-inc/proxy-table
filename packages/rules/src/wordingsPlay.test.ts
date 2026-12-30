@@ -9,21 +9,15 @@ import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import type { GameState } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const tokens = (t: PlayTable, name: string): number => Object.values(t.sc.state.objects).filter((o) => o.kind === 'token' && o.zone === 'battlefield' && o.tokenDef?.values.name === name).length;
 
 describe('"If ..., counter that spell instead" on the line after the instruction it changes', () => {
-  const denial = (): CardSpec => read('Test Refusal', 'Instant', '{U}', 'Counter target noncreature spell unless its controller pays {1}.\nFerocious — If you control a creature with power 4 or greater, counter that spell instead.');
+  const denial = (): CardSpec => readCard('Test Refusal', 'Instant', '{U}', 'Counter target noncreature spell unless its controller pays {1}.\nFerocious — If you control a creature with power 4 or greater, counter that spell instead.');
   const bolt = written('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to target player.');
   const brute = written('Test Brute', 'Creature — Ogre', '{2}{R}', '', { pt: '3/3' });
   const giant = written('Test Giant', 'Creature — Giant', '{3}{R}', '', { pt: '4/4' });
@@ -73,7 +67,7 @@ describe('"If ..., counter that spell instead" on the line after the instruction
 });
 
 describe('"At the beginning of each of your main phases, add {G}{G}." under an anchor word', () => {
-  const siege = (): CardSpec => read('Test Front', 'Enchantment', '{3}{G}',
+  const siege = (): CardSpec => readCard('Test Front', 'Enchantment', '{3}{G}',
     'As this enchantment enters, choose Khans or Dragons.\n• Khans — At the beginning of each of your main phases, add {G}{G}.\n• Dragons — Whenever a creature you control with flying enters, you may have it fight target creature you don\'t control.');
   const word = (w: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: w } : undefined);
   const pool = (t: PlayTable): string => (t.sc.state.players[0]?.pool ?? []).map((u) => u.type).join('');
@@ -105,7 +99,7 @@ describe('"At the beginning of each of your main phases, add {G}{G}." under an a
 });
 
 describe('"Whenever ~ or another Dragon you control enters, create a Treasure token."', () => {
-  const hunter = (): CardSpec => read('Test Hunter', 'Legendary Creature — Dragon', '{4}{R}',
+  const hunter = (): CardSpec => readCard('Test Hunter', 'Legendary Creature — Dragon', '{4}{R}',
     'Flying\nWhenever Test Hunter or another Dragon you control enters, create a Treasure token. (It\'s an artifact with "{T}, Sacrifice this token: Add one mana of any color.")\nChoose a Background (You can have a Background as a second commander.)', '3/4');
   const whelp = written('Test Whelp', 'Creature — Dragon', '{R}', '', { pt: '1/1' });
   const ogre = written('Test Ogre', 'Creature — Ogre', '{R}', '', { pt: '2/2' });

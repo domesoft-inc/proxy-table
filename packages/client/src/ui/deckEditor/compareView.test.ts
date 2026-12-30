@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryStore, type KeyValueStore } from '../../data/kvStore.js';
 import { createMyDecks, emptyDeck } from '../../data/myDecks.js';
 import { asFake } from '../../testing/fakeDom.js';
-import { useFakeDom } from '../../testing/tableKit.js';
+import { indexCard, useFakeDom } from '../../testing/tableKit.js';
 import { CompareView, compareDecks } from './compareView.js';
-import { MAIN, SIDE, addCard, entryKey, removeEntry } from './model.js';
-import { cardNamed, flush, makeCtx, testIndex } from './testKit.js';
+import { MAIN, SIDE, addCard, commandersOf, entryKey, removeEntry } from './model.js';
+import { CARDS, cardNamed, flush, makeCtx, testIndex } from './testKit.js';
 
 useFakeDom();
 
@@ -20,7 +20,23 @@ describe('comparing two decks', () => {
     ]);
   });
 
-  it('compares with an earlier version of the deck, and undoes the difference with one press', async () => {
+  it('takes the difference from an earlier version out again with one press', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    const view = new CompareView(made.ctx);
+    await view.refresh();
+    const el = asFake(view.element);
+    // The newest version is the deck before the Recruit came in.
+    expect(el.textContent).toContain('Only in this deck (1)');
+    el.button('Take out').click();
+    expect(made.state.deck.entries.map((e) => [e.name, e.count])).toEqual([['Plains', 1]]);
+    // One press is one step to undo.
+    made.state.undo();
+    expect(made.state.deck.entries.map((e) => e.name)).toEqual(['Plains', 'Dawn Recruit']);
+  });
+
+  it('leaves a card added to the sideboard out of the difference from an earlier version', async () => {
     const made = makeCtx();
     made.state.add(cardNamed('Plains'), MAIN);
     made.state.add(cardNamed('Dawn Recruit'), MAIN);
@@ -31,6 +47,9 @@ describe('comparing two decks', () => {
     expect(el.textContent).toContain('This deck before');
     // The newest version is the deck before the sideboard card: the same cards are played.
     expect(el.textContent).toContain('2 cards are the same in both.');
+    // Two cards of mana value 0 and 1 in each: a bar for either deck at every mana value.
+    const bars = (side: string) => el.elements().filter((x) => x.classList.contains('de-cmp-bar') && x.classList.contains(side)).length;
+    expect([bars('here'), bars('there')]).toEqual([8, 8]);
   });
 });
 
@@ -187,5 +206,42 @@ describe('taking a card across', () => {
     await view.refresh();
     asFake(view.element).button('Add here').click();
     expect(made.state.deck.entries.map((e) => e.zone + ':' + e.name)).toEqual(['main:Plains', 'commander:Captain Ilsa Vane']);
+  });
+});
+
+describe('what is compared, and with what', () => {
+  it('keeps comparing with the same version after another change', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    const view = new CompareView(made.ctx);
+    await view.refresh();
+    const picker = asFake(view.element).find('picker', (x) => x.tagName === 'select');
+    const chosen = () => picker.elements().find((o) => o.tagName === 'option' && (o as unknown as { value: string }).value === (picker as unknown as { value: string }).value)?.textContent;
+    const before = chosen();
+    made.state.add(cardNamed('Island'), MAIN);
+    await view.refresh();
+    expect(chosen()).toBe(before);
+  });
+
+  it('counts commander-color mana as ramp when comparing', async () => {
+    const signet = indexCard('Zz Signet', 'Artifact', '{2}', "{T}: Add one mana of any color in your commander's color identity.", {});
+    const made = makeCtx(testIndex([...CARDS, signet]));
+    made.state.addAsCommander(cardNamed('Captain Ilsa Vane'));
+    made.state.add(signet, MAIN);
+    const view = new CompareView(made.ctx);
+    await view.refresh();
+    const ramp = asFake(view.element).elements().find((e) => e.tagName === 'tr' && e.textContent.startsWith('Ramp'));
+    expect(ramp?.textContent).toBe('Ramp10+1');
+  });
+
+  it('takes out a commander the other deck does not have', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    made.state.addAsCommander(cardNamed('Captain Ilsa Vane'));
+    const view = new CompareView(made.ctx);
+    await view.refresh();
+    asFake(view.element).button('Take out').click();
+    expect(commandersOf(made.state.deck)).toEqual([]);
   });
 });

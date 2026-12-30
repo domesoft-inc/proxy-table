@@ -251,8 +251,9 @@ export class SampleHand {
   }
 
   private drawOne(): void {
-    const next = this.library_.shift();
-    if (!next || this.bottoming) return;
+    // While cards are still owed to the bottom nothing is taken from the top.
+    const next = this.bottoming ? undefined : this.library_.shift();
+    if (!next) return;
     this.turn++;
     this.held.push({ ...next, turn: this.turn });
     this.drawAll();

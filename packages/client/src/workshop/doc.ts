@@ -1,6 +1,6 @@
 // One set being edited: the file as it is now, the file it was copied from, and which card of one
 // came from which card of the other. Cards are told apart by position, so two of one name stay two.
-import { cardBlocks, insertBlock, removeBlock, replaceBlock, type Block } from './setFile.js';
+import { cardBlocks, formerPlaces, insertBlock, removeBlock, replaceBlock, type Block } from './setFile.js';
 
 export interface SetDoc {
   file: string;
@@ -71,6 +71,44 @@ export function undoCard(doc: SetDoc, entry: Entry): SetDoc {
   const next: SetDoc = { ...doc, xml: insertBlock(doc.xml, at, edited ?? original.xml), origins: [...doc.origins.slice(0, at), origin, ...doc.origins.slice(at)] };
   if (Object.keys(others).length > 0) next.deleted = others;
   else delete next.deleted;
+  return next;
+}
+
+/**
+ * A doc whose `origins` and `deleted` go by the listing of versions up to 0.1.21, as today's listing
+ * has it; null when they do not fit its files. A card that was not listed then could not be changed
+ * either: it is found in the original by its text, else its name.
+ */
+export function fromFormer(doc: SetDoc): SetDoc | null {
+  const here = formerPlaces(doc.xml);
+  const there = formerPlaces(doc.base);
+  if (!here || !there || here.length !== doc.origins.length) return null;
+  const base = cardBlocks(doc.base);
+  const current = cardBlocks(doc.xml);
+  const origins: (number | null)[] = current.map(() => null);
+  for (const [i, origin] of doc.origins.entries()) {
+    const at = origin === null ? null : there[origin];
+    if (at === undefined) return null;
+    origins[here[i]!] = at;
+  }
+  const unlisted = new Set(base.keys());
+  for (const at of there) unlisted.delete(at);
+  // One it did list and called new is new, whatever its name.
+  const listed = new Set(here);
+  for (const same of ['xml', 'name'] as const) {
+    current.forEach((block, i) => {
+      const found = origins[i] === null && !listed.has(i) ? [...unlisted].find((at) => base[at]![same] === block[same]) : undefined;
+      if (found === undefined) return;
+      origins[i] = found;
+      unlisted.delete(found);
+    });
+  }
+  const next: SetDoc = { file: doc.file, xml: doc.xml, base: doc.base, origins };
+  for (const [origin, block] of Object.entries(doc.deleted ?? {})) {
+    const at = there[Number(origin)];
+    if (at === undefined) return null;
+    next.deleted = { ...next.deleted, [at]: block };
+  }
   return next;
 }
 

@@ -6,7 +6,7 @@ from the repo's Releases page once, and the app updates itself after that.
 ## What it is
 
 The same client as the browser version, in a Tauri window (`packages/desktop`, a small Rust shell;
-the client stays TypeScript in `packages/client`). Nobody serves the app, so three things differ
+the client stays TypeScript in `packages/client`). Nobody serves the app, so these things differ
 from the browser, all under `packages/client/src/desktop/` and switched on by `isDesktopApp()`:
 
 - **Cards.** The app keeps its own card folder, laid out as Cockatrice lays out its data folder
@@ -21,6 +21,9 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
   in list order that answers (`net/findHost.ts`, the server card in `ui/lobby.ts`). A player can
   type an address of their own, which is tried first.
 - **Updates.** On start it looks at the latest GitHub release and offers it (`update.ts`).
+- **Decks.** "My decks" live in the app's own storage, and each is also written as a `.cod` file into
+  **Documents\Proxy Table Decks**. A `.cod` file put there by hand becomes one of My decks; the app never
+  writes over or removes it (`deckFolder.ts`).
 - **Hosting.** "Host a game" on the home screen (`hosting.ts`, `hostCard.ts`) starts the game
   server that ships inside the app, on this computer only (127.0.0.1:8787), and runs
   `tailscale funnel 8787` so Tailscale gives it a public address. Each host uses their own free
@@ -42,7 +45,8 @@ copies of the app keep each other's changes.
 keeps its own folder, `workshop` in the app's local data folder:
 
 - `upload\XML's\<set>.xml`: your edited copy of each set you have changed.
-- `base\` and `state\`: what each copy was made from, so a card's changes can be undone.
+- `base\` and `state\`: what each copy was made from, so a card's changes can be undone. A record that
+  is found damaged is kept beside itself as `.damaged` and worked out again from the files.
 
 Renaming a card also renames it in its own rules text, where other cards say "named" or
 "Partner with" it, and on the cards that link to it (its tokens, its other face), in every
@@ -165,4 +169,3 @@ The installer is not code-signed, so Windows warns when it is run; the group acc
 ## Not built yet
 
 - Stock card pictures still come from Scryfall as they are first seen.
-- "My decks" from the deck editor live in the app's own storage, not in the card folder.

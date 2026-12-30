@@ -6,6 +6,7 @@
 // section 2.6: the controller does what the text says with fixes, then answers Done.
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
 import { ascendAsResolving } from './blessing.js';
+import { modeLists } from './modes.js';
 import { endCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } from './casting.js';
 import { fingerprint, fullyAutomatic, runEffects } from './effects.js';
 import { condition, itOf } from './triggers.js';
@@ -130,14 +131,16 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
 function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): ObjId[] {
   const st = obj.stack;
   if (!st) return [];
-  const reqs = targetReqs(effectSteps(state, lib, obj), st.modes);
+  const steps = effectSteps(state, lib, obj);
+  const reqs = targetReqs(steps, modeLists(steps, st));
   return st.targets.flatMap((list, i) => list.flatMap((t) => ('obj' in t && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.obj] : [])));
 }
 
 function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const st = obj.stack;
   if (!st) return false;
-  const reqs = targetReqs(effectSteps(state, lib, obj), st.modes);
+  const steps = effectSteps(state, lib, obj);
+  const reqs = targetReqs(steps, modeLists(steps, st));
   let any = false;
   for (let i = 0; i < st.targets.length; i++) {
     for (const target of st.targets[i] ?? []) {

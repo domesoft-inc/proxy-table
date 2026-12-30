@@ -350,6 +350,8 @@ function keepOnScreen(item: HTMLElement): void {
 export class MirrorLayer {
   readonly element = h('div.mirror-layer', { ariaHidden: 'true' });
   private shown = '';
+  /** This screen as it was when the copies were last placed. */
+  private placed = '';
 
   private lit: Element[] = [];
 
@@ -383,7 +385,10 @@ export class MirrorLayer {
   show(panels: readonly MirrorPanel[], whose: string, art: MirrorArt): void {
     const key = panels.length === 0 ? '' : JSON.stringify([whose, panels]);
     // The watcher's own window may have changed even when the player's has not.
-    if (key === this.shown) return this.place(panels);
+    if (key === this.shown) {
+      if (this.screen() !== this.placed) this.place(panels);
+      return;
+    }
     this.shown = key;
     setChildren(
       this.element,
@@ -402,8 +407,27 @@ export class MirrorLayer {
     }
   }
 
+  /**
+   * What decides, on this side, where the copies go: the window, the side panel and its parts, and
+   * how tall the copies shown whole have turned out. Read alone it costs the browser nothing while
+   * nothing moved; a pointer message arrives ten times a second for each player.
+   */
+  private screen(): string {
+    const box = (selector: string): number[] | null => {
+      const b = globalThis.document?.querySelector?.(selector)?.getBoundingClientRect();
+      return b ? [b.left, b.top, b.width, b.height] : null;
+    };
+    const whole = (Array.from(this.element.childNodes) as HTMLElement[]).map((item) => (item.dataset.whole ? item.getBoundingClientRect?.().height : null));
+    return JSON.stringify([globalThis.innerWidth, globalThis.innerHeight, box('aside.side'), ...SIDE.map((side) => box(`aside.side .${side}`)), whole]);
+  }
+
   /** Puts the copies of the side panel over the watcher's own; the buttons keep the player's height. */
   private place(panels: readonly MirrorPanel[]): void {
+    this.move(panels);
+    this.placed = this.screen();
+  }
+
+  private move(panels: readonly MirrorPanel[]): void {
     const own = (side: Side): DOMRect | undefined => globalThis.document?.querySelector?.(`aside.side .${side}`)?.getBoundingClientRect();
     const height = globalThis.innerHeight || 0;
     const dock = panels.find((p) => sideOf(p.node) === 'turn-dock');

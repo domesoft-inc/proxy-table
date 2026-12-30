@@ -4,20 +4,13 @@
 // the fix that does it anyway (CR 113.6, 601.3, 602.2, 602.5, 603.7, 611.2).
 import { describe, expect, it } from 'vitest';
 import { chars, controllerOf } from './characteristics.js';
-import { isAutomatic } from './effects.js';
 import { apply, defaultAnswer, legalActions, waitingOn } from './engine.js';
 import type { GameState } from './state.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, fight, say, written, playTable, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, fight, say, written, playTable, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const named = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
 const vanilla = (name: string, pt = '2/2') => written(name, 'Creature — Bear', '{1}{G}', '', { pt });
 const deck = (tag: string): CardSpec[] => Array.from({ length: 14 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
@@ -58,8 +51,8 @@ function refusedButFixable(t: PlayTable, seat: number, action: Parameters<PlayTa
 }
 
 describe('an activated ability that works from the graveyard (CR 113.6, 602.2)', () => {
-  const revenant = read('Test Revenant', 'Creature — Zombie', '{1}{B}', '{1}{B}: Return Test Revenant from your graveyard to the battlefield tapped.', '2/2');
-  const ghoul = read('Test Ghoul', 'Creature — Zombie', '{1}{B}', '{R}: Return Test Ghoul from your graveyard to your hand. Activate only as a sorcery.', '2/2');
+  const revenant = readCard('Test Revenant', 'Creature — Zombie', '{1}{B}', '{1}{B}: Return Test Revenant from your graveyard to the battlefield tapped.', '2/2');
+  const ghoul = readCard('Test Ghoul', 'Creature — Zombie', '{1}{B}', '{R}: Return Test Ghoul from your graveyard to your hand. Activate only as a sorcery.', '2/2');
 
   it('is read as working from the graveyard', () => {
     expect(revenant.extra[0]).toMatchObject({ kind: 'activated', zone: 'graveyard', effect: { steps: [{ op: 'move', to: 'battlefield', from: 'graveyard', tapped: true }] } });
@@ -107,12 +100,12 @@ describe('an activated ability that works from the graveyard (CR 113.6, 602.2)',
 });
 
 describe('a triggered ability that works from the graveyard (CR 113.6, 603.6)', () => {
-  const relic = read('Test Relic', 'Artifact', '{2}', 'Whenever you cast a creature spell, you may return Test Relic from your graveyard to the battlefield.');
+  const relic = readCard('Test Relic', 'Artifact', '{2}', 'Whenever you cast a creature spell, you may return Test Relic from your graveyard to the battlefield.');
   const cub = vanilla('Test Cub');
 
   it('is read as triggering from the graveyard; "When ~ dies" is not', () => {
     expect(relic.extra[0]).toMatchObject({ kind: 'triggered', zone: 'graveyard' });
-    const phoenix = read('Test Phoenix', 'Creature — Phoenix', '{2}{R}', 'When Test Phoenix dies, return Test Phoenix from your graveyard to the battlefield at the beginning of the next end step.', '2/2');
+    const phoenix = readCard('Test Phoenix', 'Creature — Phoenix', '{2}{R}', 'When Test Phoenix dies, return Test Phoenix from your graveyard to the battlefield at the beginning of the next end step.', '2/2');
     expect(phoenix.extra[0]).not.toHaveProperty('zone');
   });
 
@@ -142,9 +135,9 @@ describe('a triggered ability that works from the graveyard (CR 113.6, 603.6)', 
 });
 
 describe('"until the end of your next turn" and "until the beginning of your next end step" (CR 611.2a-b, 514.2)', () => {
-  const sway = read('Test Sway', 'Sorcery', '{2}{U}', 'Gain control of target creature until the end of your next turn.');
-  const brief = read('Test Brief Sway', 'Sorcery', '{2}{U}', 'Gain control of target creature until end of turn.');
-  const swell = read('Test Swell', 'Instant', '{G}', 'Target creature gets +2/+2 until the beginning of your next end step.');
+  const sway = readCard('Test Sway', 'Sorcery', '{2}{U}', 'Gain control of target creature until the end of your next turn.');
+  const brief = readCard('Test Brief Sway', 'Sorcery', '{2}{U}', 'Gain control of target creature until end of turn.');
+  const swell = readCard('Test Swell', 'Instant', '{G}', 'Target creature gets +2/+2 until the beginning of your next end step.');
   const ox = vanilla('Test Ox', '3/3');
 
   it('control lasts through the other turn and the whole of your next one, then ends', () => {
@@ -193,8 +186,8 @@ describe('"until the end of your next turn" and "until the beginning of your nex
 });
 
 describe('"at the beginning of their next end step" (CR 603.7, 610.3)', () => {
-  const blink = read('Test Fade', 'Sorcery', '{2}{W}', 'Exile target creature. Its controller may return it to the battlefield under their control at the beginning of their next end step.');
-  const warden = read('Test Warden', 'Creature — Spirit', '{2}{W}', "When Test Warden enters, exile target creature an opponent controls. Return it to the battlefield under that opponent's control at the beginning of their next end step.", '2/2');
+  const blink = readCard('Test Fade', 'Sorcery', '{2}{W}', 'Exile target creature. Its controller may return it to the battlefield under their control at the beginning of their next end step.');
+  const warden = readCard('Test Warden', 'Creature — Spirit', '{2}{W}', "When Test Warden enters, exile target creature an opponent controls. Return it to the battlefield under that opponent's control at the beginning of their next end step.", '2/2');
   const ox = vanilla('Test Ox', '3/3');
 
   it('nothing happens in the end step of another player; in their own, that player is asked and it returns under their control', () => {
@@ -229,7 +222,7 @@ describe('"at the beginning of their next end step" (CR 603.7, 610.3)', () => {
   });
 
   it('"at the beginning of that player\'s next upkeep" waits for that player\'s turn', () => {
-    const omen = read('Test Omen', 'Sorcery', '{1}{B}', "Target opponent discards a card. Draw a card at the beginning of that player's next upkeep.");
+    const omen = readCard('Test Omen', 'Sorcery', '{1}{B}', "Target opponent discards a card. Draw a card at the beginning of that player's next upkeep.");
     const t = playTable({ hands: [[omen], [vanilla('Test Cub')]], libraries: [deck('My'), deck('Their')] });
     t.cast(0, 'Test Omen', aimAt([1]));
     expect(t.hand(0)).toHaveLength(0);
@@ -241,8 +234,8 @@ describe('"at the beginning of their next end step" (CR 603.7, 610.3)', () => {
 });
 
 describe('"until end of turn, whenever ..." (CR 603.7b)', () => {
-  const chorus = read('Test Chorus', 'Instant', '{1}{W}', 'Until end of turn, whenever a player casts a spell, create a 1/1 white Spirit creature token with flying.');
-  const spark = read('Test Spark', 'Instant', '{R}', 'You gain 1 life.');
+  const chorus = readCard('Test Chorus', 'Instant', '{1}{W}', 'Until end of turn, whenever a player casts a spell, create a 1/1 white Spirit creature token with flying.');
+  const spark = readCard('Test Spark', 'Instant', '{R}', 'You gain 1 life.');
   const spirits = (t: PlayTable, seat: number): number => Object.values(t.sc.state.objects).filter((o) => o.zone === 'battlefield' && o.kind === 'token' && o.controller === seat).length;
 
   it('every spell cast this turn by any player makes a token for the one who set it up, and none next turn', () => {
@@ -269,9 +262,9 @@ describe('"until end of turn, whenever ..." (CR 603.7b)', () => {
 });
 
 describe('"Activate only during ..." and "only ... each turn" (CR 602.5b)', () => {
-  const duelist = read('Test Duelist', 'Creature — Soldier', '{1}{R}', '{R}: Test Duelist gets +1/+0 until end of turn. Activate only during combat and only once each turn.', '2/2');
-  const medic = read('Test Medic', 'Creature — Cleric', '{1}{W}', '{W}: You gain 1 life. Activate only during the declare blockers step.', '1/1');
-  const font = read('Test Font', 'Artifact', '{2}', '{1}: You gain 1 life. Activate only twice each turn.');
+  const duelist = readCard('Test Duelist', 'Creature — Soldier', '{1}{R}', '{R}: Test Duelist gets +1/+0 until end of turn. Activate only during combat and only once each turn.', '2/2');
+  const medic = readCard('Test Medic', 'Creature — Cleric', '{1}{W}', '{W}: You gain 1 life. Activate only during the declare blockers step.', '1/1');
+  const font = readCard('Test Font', 'Artifact', '{2}', '{1}: You gain 1 life. Activate only twice each turn.');
   const act = (t: PlayTable, name: string) => ({ t: 'activate' as const, obj: t.sc.id(name), ability: 0 });
 
   it('"during combat": refused in a main phase with the reason, the fix still offered; accepted in combat, and only once', () => {
@@ -313,7 +306,7 @@ describe('"Activate only during ..." and "only ... each turn" (CR 602.5b)', () =
   });
 
   it('"during your turn and only if you have more life than each opponent": both must hold', () => {
-    const banner = read('Test Banner', 'Artifact', '{2}', '{1}: Creatures you control get +1/+1 until end of turn. Activate only during your turn and only if you have more life than each opponent.');
+    const banner = readCard('Test Banner', 'Artifact', '{2}', '{1}: Creatures you control get +1/+1 until end of turn. Activate only during your turn and only if you have more life than each opponent.');
     const ahead = playTable({ battlefield: [[banner, vanilla('Test Cub')], []], life: [30, 20] });
     expect(offered(ahead, 0, 'activate', 'Test Banner')).toBe(true);
     ahead.activate(0, 'Test Banner', 0);
@@ -328,7 +321,7 @@ describe('"Activate only during ..." and "only ... each turn" (CR 602.5b)', () =
   });
 
   it('a mana ability keeps its restriction (CR 605.1a)', () => {
-    const cache = read('Test Cache', 'Artifact', '{1}', '{T}: Add {G}. Activate only during combat.');
+    const cache = readCard('Test Cache', 'Artifact', '{1}', '{T}: Add {G}. Activate only during combat.');
     const t = playTable({ battlefield: [[cache], []] });
     const tap = { t: 'manaAbility' as const, obj: t.sc.id('Test Cache'), ability: 0, choice: null };
     expect(legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'manaAbility' && h.obj === t.sc.id('Test Cache'))).toBe(false);
@@ -340,9 +333,9 @@ describe('"Activate only during ..." and "only ... each turn" (CR 602.5b)', () =
 });
 
 describe('"any player may activate this ability" (CR 602.2)', () => {
-  const serpent = read('Test Serpent', 'Creature — Serpent', '{3}{U}', "{2}: Test Serpent's controller loses 1 life. Any player may activate this ability.", '4/4');
-  const quiet = read('Test Quiet Serpent', 'Creature — Serpent', '{3}{U}', "{2}: Test Quiet Serpent's controller loses 1 life.", '4/4');
-  const spiteful = read('Test Thorn', 'Artifact', '{2}', "{2}: Test Thorn's controller loses 1 life. Only your opponents may activate this ability.");
+  const serpent = readCard('Test Serpent', 'Creature — Serpent', '{3}{U}', "{2}: Test Serpent's controller loses 1 life. Any player may activate this ability.", '4/4');
+  const quiet = readCard('Test Quiet Serpent', 'Creature — Serpent', '{3}{U}', "{2}: Test Quiet Serpent's controller loses 1 life.", '4/4');
+  const spiteful = readCard('Test Thorn', 'Artifact', '{2}', "{2}: Test Thorn's controller loses 1 life. Only your opponents may activate this ability.");
   const act = (t: PlayTable, name: string) => ({ t: 'activate' as const, obj: t.sc.id(name), ability: 0 });
 
   it('an opponent is offered it, pays for it and controls it; "its controller" is still the permanent\'s', () => {
@@ -378,7 +371,7 @@ describe('"any player may activate this ability" (CR 602.2)', () => {
 });
 
 describe('a restriction of the turn joined to one about what happened in it (CR 602.5b)', () => {
-  const toss = read('Test Gumshield', 'Artifact — Equipment', '{1}', '{1}, Sacrifice ~: Equipped creature deals damage equal to its power to each opponent. Activate only during your turn and only if equipped creature dealt combat damage this turn.');
+  const toss = readCard('Test Gumshield', 'Artifact — Equipment', '{1}', '{1}, Sacrifice ~: Equipped creature deals damage equal to its power to each opponent. Activate only during your turn and only if equipped creature dealt combat damage this turn.');
   const use = (t: PlayTable) => ({ t: 'activate' as const, obj: t.sc.id('Test Gumshield'), ability: 0 });
 
   it('shut before the creature connects, open after; the creature it was on deals the damage (CR 113.7a)', () => {
@@ -397,8 +390,8 @@ describe('a restriction of the turn joined to one about what happened in it (CR 
 });
 
 describe('"Cast this spell only ..." (CR 601.3)', () => {
-  const rally = read('Test Rally', 'Sorcery', '{W}', 'Cast this spell only if you control a creature.\nYou gain 4 life.');
-  const ambush = read('Test Ambush', 'Instant', '{R}', 'Cast this spell only during combat.\nYou gain 2 life.');
+  const rally = readCard('Test Rally', 'Sorcery', '{W}', 'Cast this spell only if you control a creature.\nYou gain 4 life.');
+  const ambush = readCard('Test Ambush', 'Instant', '{R}', 'Cast this spell only during combat.\nYou gain 2 life.');
   const cast = (t: PlayTable, name: string) => ({ t: 'cast' as const, obj: t.sc.id(name), face: 'front' as const });
 
   it('"only if you control a creature": not offered and refused with the card\'s words without one, cast with one', () => {
@@ -423,8 +416,8 @@ describe('"Cast this spell only ..." (CR 601.3)', () => {
   });
 
   it('"only if an opponent was dealt 3 or more damage this turn": the turn\'s log is asked (CR 120.3)', () => {
-    const jab = read('Test Jab', 'Instant', '{R}', '~ deals 3 damage to each opponent.');
-    const reprisal = read('Test Reprisal', 'Instant', '{W}', 'Cast this spell only if an opponent was dealt 3 or more damage this turn.\nYou gain 3 life.');
+    const jab = readCard('Test Jab', 'Instant', '{R}', '~ deals 3 damage to each opponent.');
+    const reprisal = readCard('Test Reprisal', 'Instant', '{W}', 'Cast this spell only if an opponent was dealt 3 or more damage this turn.\nYou gain 3 life.');
     const t = playTable({ hands: [[jab, reprisal], []] });
     expect(offered(t, 0, 'cast', 'Test Reprisal')).toBe(false);
     const before = t.sc.state;

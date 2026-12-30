@@ -12,6 +12,9 @@ import { written } from '../testing/play.js';
 import { viewFor } from '../view.js';
 import { BOT_LEVELS, decide, LINES, newMemory, newTalk, notDoneRemark, refused, remark, type BotLevel } from './index.js';
 
+/** The slow games, a table of four among them, are for the long run (RULES_PROPERTY_RUNS=30, as each night). */
+const LONG = Number(process.env.RULES_PROPERTY_RUNS ?? '') > 0;
+
 /** A small seeded [0, 1) source. */
 function dice(seed: number): () => number {
   let a = seed >>> 0;
@@ -66,7 +69,7 @@ describe('whole games', () => {
   /** The first game's moves, kept for the test that plays it again. */
   let first: string[] | undefined;
 
-  it.each([[2, 1], [2, 2], [3, 3], [4, 4]])('%i copies of it finish a game (seed %i) without a fix or a trap', (n, seed) => {
+  it.each(LONG ? [[2, 1], [2, 2], [3, 3], [4, 4]] : [[2, 1], [3, 3]])('%i copies of it finish a game (seed %i) without a fix or a trap', (n, seed) => {
     const { moves, refusals, winners } = game(n, seed);
     if (n === 2 && seed === 1) first = moves;
     expect(winners).toHaveLength(1);
@@ -87,7 +90,7 @@ describe('mobilize and hideaway (CR 702.181, 702.75)', () => {
     ...deck(tag).slice(0, 28), ...Array.from({ length: 6 }, (_, i) => orc(tag + ' Orc ' + i)), ...Array.from({ length: 6 }, (_, i) => cave(tag + ' Cave ' + i)),
   ];
 
-  it.each([2, 3])('whole games with both are played to the end, and both are used (seed %i)', (seed) => {
+  it.each(LONG ? [2, 3] : [2])('whole games with both are played to the end, and both are used (seed %i)', (seed) => {
     const { moves, refusals, winners, made } = play(newTable([kit('Ash'), kit('Birch')], seed), ['steady', 'steady'], seed);
     expect(winners).toHaveLength(1);
     expect(refusals).toBeLessThan(5);

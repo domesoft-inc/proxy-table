@@ -16,7 +16,7 @@ const LATER: ReadonlySet<string> = new Set(['body', 'ifYouDo', 'whenYouDo', 'ifY
 
 /** The pick and the instruction that follows it, for an instruction that speaks of "one of ..."; null for any other. */
 export function splitOneOf(step: QStep): QStep[] | null {
-  if (step.op === '_pick') return null;
+  if (step.op === '_pick' || step.op === '_chosen') return null;
   let found: Ref | null = null;
   const walk = (v: unknown): unknown => {
     if (typeof v !== 'object' || v === null) return v;

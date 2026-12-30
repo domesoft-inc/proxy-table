@@ -13,13 +13,13 @@ import {
   resolveCockatriceRoot,
 } from './cockatriceFolder.js';
 
-const COCKATRICE: FakeTree = { 'cards.xml': '<x/>', customsets: {}, decks: {}, pics: { CUSTOM: { Tyler: {} } } };
+const COCKATRICE: FakeTree = { 'cards.xml': '<x/>', customsets: {}, decks: {}, pics: { CUSTOM: { Thicket: {} } } };
 
 describe('directory helpers', () => {
   it('lists by exact name and finds entries case-insensitively, preferring an exact-case match', async () => {
-    const listing = await listDirectory(fakeDir({ 'Sol Ring  .jpg': 'x', Tyler: {}, a: 'lower', A: 'upper' }));
-    expect([...listing.keys()].sort()).toEqual(['A', 'Sol Ring  .jpg', 'Tyler', 'a']);
-    expect(findEntry(listing, 'tyler')?.kind).toBe('directory');
+    const listing = await listDirectory(fakeDir({ 'Sol Ring  .jpg': 'x', Thicket: {}, a: 'lower', A: 'upper' }));
+    expect([...listing.keys()].sort()).toEqual(['A', 'Sol Ring  .jpg', 'Thicket', 'a']);
+    expect(findEntry(listing, 'thicket')?.kind).toBe('directory');
     expect(findEntry(listing, 'Sol Ring  .jpg')?.kind).toBe('file');
     expect(findEntry(listing, 'Sol Ring.jpg')).toBeUndefined();
     expect(findEntry(listing, 'A')?.name).toBe('A');
@@ -28,7 +28,7 @@ describe('directory helpers', () => {
 
   it('walks nested directories and returns null for a missing one', async () => {
     const dir = fakeDir(COCKATRICE);
-    expect((await findDirectory(dir, 'pics', 'custom', 'Tyler'))?.name).toBe('Tyler');
+    expect((await findDirectory(dir, 'pics', 'custom', 'Thicket'))?.name).toBe('Thicket');
     expect(await findDirectory(dir, 'pics', 'Nope')).toBeNull();
     expect(await findDirectory(dir, 'cards.xml')).toBeNull();
   });

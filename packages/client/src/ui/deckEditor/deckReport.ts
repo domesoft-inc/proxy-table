@@ -4,7 +4,7 @@ import { MANA_LETTERS, drawProbability, isLand, parseManaSource, pipsOf, type Co
 import type { IndexCard } from '../../data/cardIndex.js';
 import { normalizeCollectorNumber } from '../../data/collectorNumber.js';
 
-/** The types before the dash, of the front face. */
+/** The front face's types, before the dash: "Legendary Creature" of "Legendary Creature — Elf // Land". */
 export const frontType = (typeLine: string): string => (typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
 
 /** Shuffles in place with the random source given. */
@@ -132,9 +132,6 @@ export function keywordGroups(rows: readonly ReportRow[], type: TypeKey | null):
 
 export const colorKeyOf = (card: Pick<IndexCard, 'colors'>): ColorKey => (card.colors.length === 0 ? 'Colorless' : card.colors.length > 1 ? 'Multi' : (card.colors[0] as ColorKey));
 
-/** The front face's types, before the dash: "Legendary Creature" of "Legendary Creature — Elf // Land". */
-const frontTypesOf = (typeLine: string): string => (typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
-
 export function typeKeyOf(card: Pick<IndexCard, 'typeLine'>): TypeKey {
   const front = frontType(card.typeLine);
   // A card of two types counts once, under the one that matters most.
@@ -197,8 +194,8 @@ function put<K>(map: Map<K, Group>, key: K, name: string, count: number): void {
 const perLetter = (): Record<ManaLetter, Group> => ({ W: new Map(), U: new Map(), B: new Map(), R: new Map(), G: new Map(), C: new Map() });
 const addTo = (group: Group, name: string, count: number): void => void group.set(name, (group.get(name) ?? 0) + count);
 
-/** How many reports have been built: for the tests that count what an edit costs. */
-export const work = { reports: 0 };
+/** How many reports have been built and how often sample games were dealt: for the tests that count what an edit costs. */
+export const work = { reports: 0, games: 0 };
 
 export function buildReport(rows: readonly ReportRow[], identity?: readonly Color[]): Report {
   work.reports += 1;

@@ -18,6 +18,7 @@ import { summarizeDeck, deckChoice } from '../ui/lobbyModel.js';
 import { Overrides } from '../ui/overrides.js';
 import { adaptView, deckRefs } from '../ui/rules/adapter.js';
 import { RulesController } from '../ui/rules/controller.js';
+import { loadTokenReader } from '../ui/rules/tokenText.js';
 import { disposeTable, renderTable } from '../ui/table.js';
 import { asElement, FakeElement } from './fakeDom.js';
 import { makeView, playerSummary } from './tableKit.js';
@@ -51,6 +52,8 @@ export interface Seat {
 
 /** n seated players in a rules room, each with a fixture deck sent (card data first). */
 export async function rulesWorld(n = 2, seed = 7) {
+  // As in the app by the time anyone makes a token.
+  await loadTokenReader();
   const index = demoIndex();
   const room = new LocalRulesRoom({ rng: seededRng(seed) });
   const seats: Seat[] = [];

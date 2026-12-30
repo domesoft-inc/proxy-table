@@ -13,7 +13,7 @@ import { isDesktopApp, serverChoice, socketUrl } from '../net/serverAddress.js';
 import { createRoomClient, type RoomClient } from '../net/roomClient.js';
 import type { Connection } from '../net/connection.js';
 import { profileOf, type DeckProfile } from '@proxytable/shared';
-import { songFor } from '../audio/music.js';
+import { songFor } from '../audio/songList.js';
 import { playMusic } from '../audio/musicPlayer.js';
 import { myPlayerId, profileState, type GameResultMsg } from '../progress/profile.js';
 import { openRoomFeed, type RoomFeed } from '../net/roomFeed.js';

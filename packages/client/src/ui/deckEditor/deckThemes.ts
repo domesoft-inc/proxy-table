@@ -2,7 +2,7 @@
 // rules text with simple patterns, so these are estimates. Pure.
 import type { IndexCard } from '../../data/cardIndex.js';
 import { manaValueOf } from './castOdds.js';
-import { CURVE_TOP, keywordsOf, rolesOf, type Group, type ReportRow } from './deckReport.js';
+import { CURVE_TOP, keywordsOf, rolesOf, subtypesOf, type Group, type ReportRow } from './deckReport.js';
 import { frontType } from './deckReport.js';
 
 export const ANSWER_KINDS = ['Creatures', 'Artifacts', 'Enchantments', 'Planeswalkers'] as const;
@@ -86,7 +86,7 @@ function tribe(name: string): Test {
   return {
     name,
     pays: (text) => pays.test(text.replace(/\bcreates?\b[^.]*/g, '')),
-    supplies: (card, text) => (/\bCreature\b/.test(frontType(card.typeLine)) && (card.typeLine.split(' // ')[0] ?? '').split(' ').includes(name)) || makes.test(text),
+    supplies: (card, text) => (/\bCreature\b/.test(frontType(card.typeLine)) && subtypesOf(card.typeLine).includes(name)) || makes.test(text),
   };
 }
 
@@ -109,8 +109,7 @@ export function payoffsOf(rows: readonly ReportRow[]): Theme[] {
       for (const t of named.split(' ').filter((w) => w !== '' && !/^(?:Creates?|Legendary)$/.test(w))) tribes.add(t);
     }
     if (!/\bCreature\b/.test(frontType(card.typeLine))) continue;
-    const types = (card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[1] ?? '';
-    for (const t of types.split(' ').filter(Boolean)) tribes.add(t);
+    for (const t of subtypesOf(card.typeLine)) tribes.add(t);
   }
   return [...[...tribes].sort().map(tribe), ...OTHER].flatMap((test) => {
     const theme: Theme = { name: test.name, payoffs: new Map(), support: new Map() };

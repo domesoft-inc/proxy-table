@@ -1,10 +1,11 @@
 // The numbers behind the analytics tab.
 import { describe, expect, it } from 'vitest';
+import type { IndexCard } from '../../data/cardIndex.js';
 import { indexCard } from '../../testing/tableKit.js';
 import { buildOdds, buildReport, goalsOf, identityOf, keywordGroups, keywordTypes, keywordsOf, manaShares, reportRows, rolesOf, sizeOf, type ReportRow } from './deckReport.js';
 import { cardNamed } from './testKit.js';
 
-const row = (name: string, count: number, extra: Partial<ReportRow> = {}): ReportRow => ({ card: cardNamed(name), set: '', num: '', count, ...extra });
+const row = (card: string | IndexCard, count: number, extra: Partial<ReportRow> = {}): ReportRow => ({ card: typeof card === 'string' ? cardNamed(card) : card, set: '', num: '', count, ...extra });
 const card = (typeLine: string, text: string, cost = '{2}') => indexCard('Test', typeLine, cost, text, {});
 
 describe('what every view counts', () => {
@@ -40,9 +41,10 @@ describe('the deck report', () => {
     expect(r.avgManaValueNonland).toBe(2);
     expect(sizeOf(r.types.get('Land'))).toBe(3);
     expect(sizeOf(r.types.get('Creature'))).toBe(4);
-    expect(sizeOf(r.creatureTypes.get('Human'))).toBeGreaterThan(0);
+    expect(sizeOf(r.creatureTypes.get('Human'))).toBe(3);
     expect(sizeOf(r.landSources.W)).toBe(3);
-    expect(r.pips.W).toBeGreaterThan(0);
+    // {W} twice, {1}{U}{U}, and the commander's {1}{W}{U}.
+    expect([r.pips.W, r.pips.U]).toEqual([3, 3]);
   });
 
   it('works out the odds over the cards that can be drawn', () => {
@@ -52,6 +54,28 @@ describe('the deck report', () => {
     expect(odds.landDrops[0]!).toBeGreaterThan(odds.landDrops[5]!);
     const white = odds.colorByTurn.find((c) => c.letter === 'W')!;
     expect(white.chances[7]!).toBeGreaterThan(white.chances[0]!);
+  });
+
+  it('gives the odds worked out by hand for a library of ten cards', () => {
+    // Three lands, six Recruits and one removal spell: 120 hands of seven, C(10, 7).
+    const removal: ReportRow = { card: card('Instant', 'Destroy target creature.'), set: '', num: '', count: 1 };
+    const odds = buildOdds([row('Plains', 3), row('Dawn Recruit', 6), removal, row('Captain Ilsa Vane', 1, { commander: true })]);
+    const near = (chances: number[], expected: number[]) => {
+      expect(chances.length).toBe(expected.length);
+      chances.forEach((chance, i) => expect(chance, 'at ' + i).toBeCloseTo(expected[i]!, 9));
+    };
+    expect(odds.librarySize).toBe(10);
+    // C(3, k) × C(7, 7 - k) hands hold k lands.
+    near(odds.openingLands, [1 / 120, 21 / 120, 63 / 120, 35 / 120, 0, 0, 0, 0]);
+    near([odds.keepable], [98 / 120]);
+    // Turn 1: any land. Turn 2, eight cards seen: two lands or more. Turn 3, nine seen: all three. There is no fourth.
+    near(odds.landDrops, [119 / 120, 42 / 45, 7 / 10, 0, 0, 0, 0, 0]);
+    // White comes from the lands; the blue the commander asks for from nothing.
+    expect(odds.colorByTurn.map((c) => c.letter)).toEqual(['W', 'U']);
+    near(odds.colorByTurn[0]!.chances, [119 / 120, 1, 1, 1, 1, 1, 1, 1]);
+    near(odds.colorByTurn[1]!.chances, [0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(odds.roleByTurn.map((r) => [r.role, r.copies])).toEqual([['Removal', 1]]);
+    near(odds.roleByTurn[0]!.chances, [7 / 10, 8 / 10, 9 / 10, 1, 1, 1, 1, 1]);
   });
 
   it('reads roles and keywords from the rules text', () => {
@@ -139,5 +163,34 @@ describe('keywords', () => {
     expect(keywordsOf({ text: 'Equip Knight {1}' })).toEqual(['Equip']);
     expect(keywordsOf({ text: 'Equip Shaman, Warlock, or Wizard {1} ({1}: Attach to target creature you control of those types.)' })).toEqual(['Equip']);
     expect(keywordsOf({ text: 'Ward—Pay 2 life.\nHexproof from black\nKicker {1}{G}\nReach.' })).toEqual(['Reach', 'Hexproof', 'Ward', 'Kicker']);
+  });
+});
+
+describe('one card, counted right', () => {
+  it('finds a printing whatever the case and leading zeros', () => {
+    const two = indexCard('Zz Twice', 'Instant', '', '', { printings: [{ set: 'A', num: '1', rarity: 'common' }, { set: 'B', num: '2', rarity: 'rare' }] });
+    expect([...buildReport([row(two, 1, { set: 'b', num: '0002' })]).rarities.keys()]).toEqual(['rare']);
+    expect([...buildReport([row(two, 1, { set: 'B' })]).rarities.keys()]).toEqual(['rare']);
+  });
+
+  it('lists a spell held in two rows once', () => {
+    const card = cardNamed('Stormcrown Titan');
+    expect(buildReport([row(card, 1), row(card, 2)]).costliest).toEqual([{ name: card.name, cmc: 7, count: 3 }]);
+  });
+
+  it('counts a land creature among the creatures', () => {
+    const arbor = indexCard('Zz Arbor', 'Land Creature — Forest Dryad', '', '', { pt: '1/1' });
+    expect(buildReport([row(arbor, 1)]).creatures.count).toBe(1);
+  });
+
+  it('leaves a variable power and toughness out of the averages', () => {
+    const goyf = indexCard('Zz Goyf', 'Creature — Lhurgoyf', '', '', { pt: '1+*/1+*' });
+    expect(buildReport([row(goyf, 1)]).creatures).toMatchObject({ totalPower: 0, grid: new Map() });
+  });
+
+  it('finds the median of a very large deck', () => {
+    const [one, seven] = [cardNamed('Dawn Recruit'), cardNamed('Stormcrown Titan')];
+    expect(buildReport([row(one, 2), row(seven, 2)]).medianManaValue).toBe(4);
+    expect(buildReport([row(one, 1_000_000_000), row(seven, 1)]).medianManaValue).toBe(1);
   });
 });

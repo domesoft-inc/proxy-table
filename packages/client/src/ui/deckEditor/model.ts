@@ -172,6 +172,8 @@ export function moveEntry(deck: StoredDeck, key: string, target: ZoneRef): Chang
 
 // ---- commanders (ours) ----------------------------------------------------------------------
 
+/** Whether a row is of the deck that is played: the main deck and its commanders. */
+export const isPlayed = (e: Pick<DeckEntry, 'zone'>): boolean => e.zone === 'main' || e.zone === 'commander';
 export const commandersOf = (deck: StoredDeck): DeckEntry[] => deck.entries.filter((e) => e.zone === 'commander');
 
 /**

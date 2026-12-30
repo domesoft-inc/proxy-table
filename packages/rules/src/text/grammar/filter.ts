@@ -10,7 +10,7 @@ import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
-import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, keywordName, singular, subtypeWord, titleCase } from './vocab.js';
+import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtypeWord } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { linkedSuffix } from './linked.js';
 import { moreAdjective, moreSuffix, thatIsMore } from './filterMore.js';
@@ -179,7 +179,6 @@ const statSuffix = (name: 'power' | 'toughness' | 'manaValue', words: string): P
 
 /** "or" between the alternatives of a "that's a ..." clause; "and" there would mean both at once, which is not read. */
 const eitherJoin = alt(seq(punct(','), word('or')), word('or'), punct(','));
-const colorWord: P<Color> = tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk.w] ?? null : null));
 
 /**
  * What follows "that's" / "that is" / "that are": creature types ("a Fungus or Saproling",
@@ -259,10 +258,17 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   adjectiveWord,
 );
 
+/** The comma of "non-Saga, nonland permanent": only between two exclusions. */
+export const betweenNon: P<unknown> = (t, i) => {
+  const non = (k: number): boolean => { const tk = t[k]; return tk?.k === 'word' && /^non-?[a-z]/.test(tk.w); };
+  const tk = t[i];
+  return tk?.k === 'punct' && tk.p === ',' && non(i - 1) && non(i + 1) ? { v: null, i: i + 1 } : null;
+};
+
 /** The whole phrase. The value also says whether its noun was plural. */
 export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
   const lead = opt(alt(map(word('another'), () => 'another'), map(word('other'), () => 'other')))(t, i, c) as { v: string | undefined; i: number };
-  const adjs = many(adjective)(t, lead.i, c) as { v: Adj[]; i: number };
+  const adjs = many(adjective, opt(betweenNon))(t, lead.i, c) as { v: Adj[]; i: number };
   const nouns = nounGroup(t, adjs.i, c);
   if (!nouns) return null;
   const sufs = many(suffix)(t, nouns.i, c) as { v: Suffix[]; i: number };

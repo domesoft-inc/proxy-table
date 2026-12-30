@@ -84,12 +84,13 @@ export function createWatchShare(now: () => number = Date.now, show: (seen: bool
         sentOn = null;
         check();
       } else if (message.t === 'room') {
+        const watching = message.watching ?? message.spectators;
         // A new watcher has not been told where the pointer is.
-        if (message.spectators > watchers) {
+        if (watching > watchers) {
           told = 'null';
           mirrored = '[]';
         }
-        watchers = message.spectators;
+        watchers = watching;
         flush();
         check();
       }

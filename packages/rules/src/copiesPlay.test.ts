@@ -3,27 +3,20 @@
 // each wording is written as rules text, compiled, and played through engine.apply.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { isAutomatic } from './effects.js';
 import { defaultAnswer, waitingOn } from './engine.js';
 import type { GameEvent } from './events.js';
 import { describe as logLine } from './log.js';
 import type { Prompt } from './prompts.js';
 import type { GameObject, GameState, Seat } from './state.js';
-import { aimAt, both, playTable, say, spellOf, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, say, spellOf, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { basic, expectInvariants, sorcery, type CardSpec } from './testing/scenario.js';
 import type { TargetReq } from './ir.js';
 import { viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const vanilla = (name: string, type = 'Creature — Beast', cost = '{1}{G}', pt = '2/2'): CardSpec => written(name, type, cost, '', { pt });
-const jab = (name = 'Test Jab'): CardSpec => read(name, 'Instant', '{R}', name + ' deals 1 damage to any target.');
-const sip = (name = 'Test Sip'): CardSpec => read(name, 'Instant', '{U}', 'Draw a card.');
+const jab = (name = 'Test Jab'): CardSpec => readCard(name, 'Instant', '{R}', name + ' deals 1 damage to any target.');
+const sip = (name = 'Test Sip'): CardSpec => readCard(name, 'Instant', '{U}', 'Draw a card.');
 const deck = (n = 12, tag = ''): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + tag + i));
 const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const NEW_TARGETS = 'choosing new targets for a copy';
@@ -56,7 +49,7 @@ const lines = (t: PlayTable, events: readonly GameEvent[]): string[] =>
   events.map((ev) => logLine(t.sc.state, t.sc.lib, ev, ['P0', 'P1', 'P2']) ?? '').filter((l) => l !== '');
 
 describe('"Copy target instant or sorcery spell. You may choose new targets for the copy." (CR 707.10, 707.10c)', () => {
-  const echo = read('Test Echo', 'Instant', '{R}{R}', 'Copy target instant or sorcery spell. You may choose new targets for the copy.');
+  const echo = readCard('Test Echo', 'Instant', '{R}{R}', 'Copy target instant or sorcery spell. You may choose new targets for the copy.');
 
   it('the copy is put on the stack above the spell, is shown as a copy, and is not cast', () => {
     const t = playTable({ hands: [[jab(), echo], []], libraries: [deck(), deck(12, 'b')] });
@@ -106,7 +99,7 @@ describe('"Copy target instant or sorcery spell. You may choose new targets for 
   });
 
   it('a copy that is countered ceases to exist (CR 707.10a)', () => {
-    const no = read('Test No', 'Instant', '{U}{U}', 'Counter target spell.');
+    const no = readCard('Test No', 'Instant', '{U}{U}', 'Counter target spell.');
     const t = playTable({ hands: [[jab(), echo], [no]], libraries: [deck(), deck(12, 'b')] });
     t.put(0, 'Test Jab', aimAt([1]));
     t.put(0, 'Test Echo', aimAt(['Test Jab']));
@@ -119,7 +112,7 @@ describe('"Copy target instant or sorcery spell. You may choose new targets for 
   });
 
   it('the copy has the X of the spell it copies (CR 707.10)', () => {
-    const blast = read('Test Blast', 'Sorcery', '{X}{R}', 'Test Blast deals X damage to any target.');
+    const blast = readCard('Test Blast', 'Sorcery', '{X}{R}', 'Test Blast deals X damage to any target.');
     const t = playTable({ hands: [[blast, echo], []], libraries: [deck(), deck(12, 'b')] });
     t.put(0, 'Test Blast', both(aimAt([1]), (p) => (p.body.k === 'x' ? { k: 'x', x: 3 } : undefined)));
     t.cast(0, 'Test Echo', aim(['Test Blast']));
@@ -127,7 +120,7 @@ describe('"Copy target instant or sorcery spell. You may choose new targets for 
   });
 
   it('the copy has the mode chosen for the spell (CR 707.10)', () => {
-    const fork = read('Test Fork', 'Instant', '{1}{R}', 'Choose one —\n• Test Fork deals 2 damage to any target.\n• You gain 5 life.');
+    const fork = readCard('Test Fork', 'Instant', '{1}{R}', 'Choose one —\n• Test Fork deals 2 damage to any target.\n• You gain 5 life.');
     const t = playTable({ hands: [[fork, echo], []], libraries: [deck(), deck(12, 'b')] });
     t.put(0, 'Test Fork', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [1] } : undefined));
     t.cast(0, 'Test Echo', aim(['Test Fork']));
@@ -137,8 +130,8 @@ describe('"Copy target instant or sorcery spell. You may choose new targets for 
 });
 
 describe('"Whenever you cast an instant or sorcery spell, copy that spell." (CR 707.10)', () => {
-  const twin = read('Test Twincaster', 'Creature — Wizard', '{2}{U}', 'Whenever you cast an instant or sorcery spell, copy that spell. You may choose new targets for the copy.', '1/3');
-  const watcher = read('Test Watcher', 'Creature — Bird', '{1}{W}', 'Whenever a player casts a spell, you gain 1 life.', '1/1');
+  const twin = readCard('Test Twincaster', 'Creature — Wizard', '{2}{U}', 'Whenever you cast an instant or sorcery spell, copy that spell. You may choose new targets for the copy.', '1/3');
+  const watcher = readCard('Test Watcher', 'Creature — Bird', '{1}{W}', 'Whenever a player casts a spell, you gain 1 life.', '1/1');
 
   it('the copy resolves first; a "whenever a player casts" trigger sees one spell, not two (CR 707.10)', () => {
     const t = playTable({ hands: [[jab()], []], battlefield: [[twin], [watcher]], libraries: [deck(), deck(12, 'b')] });
@@ -148,7 +141,7 @@ describe('"Whenever you cast an instant or sorcery spell, copy that spell." (CR 
   });
 
   it('a copy of a permanent spell becomes a token as it resolves (CR 707.10f, 111.12)', () => {
-    const mirror = read('Test Mirrorer', 'Enchantment', '{2}{G}', 'Whenever you cast a creature spell, copy that spell.');
+    const mirror = readCard('Test Mirrorer', 'Enchantment', '{2}{G}', 'Whenever you cast a creature spell, copy that spell.');
     const elk = written('Test Elk', 'Creature — Elk', '{2}{G}', 'Vigilance', { pt: '3/3' });
     const t = playTable({ hands: [[elk], []], battlefield: [[mirror], []], libraries: [deck(), deck(12, 'b')] });
     t.cast(0, 'Test Elk');
@@ -165,7 +158,7 @@ describe('"Whenever you cast an instant or sorcery spell, copy that spell." (CR 
 });
 
 describe('Storm (CR 702.40)', () => {
-  const gale = read('Test Gale', 'Sorcery', '{1}{R}', 'Test Gale deals 1 damage to any target.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)');
+  const gale = readCard('Test Gale', 'Sorcery', '{1}{R}', 'Test Gale deals 1 damage to any target.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)');
 
   it('copies the spell once for each spell cast before it this turn, by any player', () => {
     const t = playTable({ hands: [[sip('Test Sip A'), gale], [sip('Test Sip B')]], libraries: [deck(), deck(12, 'b')] });
@@ -187,7 +180,7 @@ describe('Storm (CR 702.40)', () => {
   });
 
   it('copies are not cast: a second storm spell counts the spells, not the copies (CR 707.10, 702.40a)', () => {
-    const t = playTable({ hands: [[sip(), gale, read('Test Squall', 'Sorcery', '{U}', 'Storm\nYou gain 1 life.')], []], libraries: [deck(), deck(12, 'b')] });
+    const t = playTable({ hands: [[sip(), gale, readCard('Test Squall', 'Sorcery', '{U}', 'Storm\nYou gain 1 life.')], []], libraries: [deck(), deck(12, 'b')] });
     t.cast(0, 'Test Sip');
     t.cast(0, 'Test Gale', both(retarget([1]), aim([1])));
     expect(t.life(1)).toBe(38);
@@ -210,7 +203,7 @@ describe('Storm (CR 702.40)', () => {
 
 describe('"When you cast this spell, copy it twice."', () => {
   it('two copies, with no question about targets when the text gives none', () => {
-    const t = playTable({ hands: [[read('Test Tripler', 'Sorcery', '{2}{R}', 'When you cast this spell, copy it twice.\nTest Tripler deals 1 damage to any target.')], []], libraries: [deck(), deck(12, 'b')] });
+    const t = playTable({ hands: [[readCard('Test Tripler', 'Sorcery', '{2}{R}', 'When you cast this spell, copy it twice.\nTest Tripler deals 1 damage to any target.')], []], libraries: [deck(), deck(12, 'b')] });
     t.cast(0, 'Test Tripler', aim([1]));
     expect(t.life(1)).toBe(37);
     expect(t.asked.some((p) => p.title === NEW_TARGETS)).toBe(false);
@@ -218,7 +211,7 @@ describe('"When you cast this spell, copy it twice."', () => {
 });
 
 describe('new targets for a copy whose target is gone (CR 707.10c)', () => {
-  const echo = read('Test Echo', 'Instant', '{U}{U}', 'Copy target instant or sorcery spell. You may choose new targets for the copy.');
+  const echo = readCard('Test Echo', 'Instant', '{U}{U}', 'Copy target instant or sorcery spell. You may choose new targets for the copy.');
   const mite = vanilla('Test Mite', 'Creature — Insect', '{G}', '1/1');
   const table = (): PlayTable => {
     const t = playTable({ hands: [[jab('Test Jab A'), jab('Test Jab B'), echo], []], battlefield: [[], [mite]], libraries: [deck(), deck(12, 'b')] });
@@ -248,7 +241,7 @@ describe('new targets for a copy whose target is gone (CR 707.10c)', () => {
 });
 
 describe('new targets for a copy when "another target" leaves no full choice (CR 707.10c, 115.3)', () => {
-  const echo = read('Test Echo', 'Instant', '{U}{U}', 'Copy target instant or sorcery spell. You may choose new targets for the copy.');
+  const echo = readCard('Test Echo', 'Instant', '{U}{U}', 'Copy target instant or sorcery spell. You may choose new targets for the copy.');
   const mineReq: TargetReq = { what: 'object', filter: { types: ['creature'], controller: 'you' }, min: 1, max: 1, text: 'target creature you control' };
   const anotherReq: TargetReq = { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, apart: true, text: 'another target creature' };
   const brawl = sorcery('Test Brawl', '{1}', { abilities: [spellOf('Target creature you control fights another target creature.', [{ op: 'fight', a: { t: 'target', i: 0, req: mineReq }, b: { t: 'target', i: 1, req: anotherReq } }])] });
@@ -269,7 +262,7 @@ describe('new targets for a copy when "another target" leaves no full choice (CR
 });
 
 describe('"that player may pay {2}. If the player does, they may copy this spell and may choose a new target for that copy. Otherwise, ..." (CR 707.10, 118.12)', () => {
-  const dare = read('Test Dare', 'Sorcery', '{1}{R}', 'Test Dare deals 2 damage to target player. Then that player may pay {2}. If the player does, they may copy this spell and may choose a new target for that copy. Otherwise, Test Dare deals 2 damage to that player.');
+  const dare = readCard('Test Dare', 'Sorcery', '{1}{R}', 'Test Dare deals 2 damage to target player. Then that player may pay {2}. If the player does, they may copy this spell and may choose a new target for that copy. Otherwise, Test Dare deals 2 damage to that player.');
   const pays = (seat: Seat): Chooser => (p) => (p.body.k === 'pay' && p.seat === seat ? { k: 'pay', plan: p.body.plan } : undefined);
   const yes = (seat: Seat): Chooser => (p) => (p.body.k === 'yesNo' && p.seat === seat ? { k: 'yesNo', yes: true } : undefined);
 
@@ -309,7 +302,7 @@ describe('a token that is a copy, with exceptions (CR 707.9, 707.2)', () => {
   };
 
   it('"except it isn\'t legendary": both stay (CR 704.5j does not apply)', () => {
-    const t = playTable({ hands: [[read('Test Understudy', 'Sorcery', '{2}{U}', "Create a token that's a copy of target creature, except it isn't legendary.")], []], battlefield: [[queen], []], libraries: [deck(), deck(12, 'b')] });
+    const t = playTable({ hands: [[readCard('Test Understudy', 'Sorcery', '{2}{U}', "Create a token that's a copy of target creature, except it isn't legendary.")], []], battlefield: [[queen], []], libraries: [deck(), deck(12, 'b')] });
     t.cast(0, 'Test Understudy', aimAt(['Test Queen']));
     const [token] = tokens(t) as [GameObject];
     const d = of(t, token);
@@ -320,7 +313,7 @@ describe('a token that is a copy, with exceptions (CR 707.9, 707.2)', () => {
   });
 
   it('a plain copy of a legendary creature is legendary, and one of the two goes (CR 704.5j)', () => {
-    const t = playTable({ hands: [[read('Test Double', 'Sorcery', '{2}{U}', "Create a token that's a copy of target creature.")], []], battlefield: [[queen], []], libraries: [deck(), deck(12, 'b')] });
+    const t = playTable({ hands: [[readCard('Test Double', 'Sorcery', '{2}{U}', "Create a token that's a copy of target creature.")], []], battlefield: [[queen], []], libraries: [deck(), deck(12, 'b')] });
     t.cast(0, 'Test Double', aimAt(['Test Queen']));
     const named = Object.values(t.sc.state.objects).filter((o) => o.zone === 'battlefield' && of(t, o).name === 'Test Queen');
     expect(named).toHaveLength(1);
@@ -328,7 +321,7 @@ describe('a token that is a copy, with exceptions (CR 707.9, 707.2)', () => {
 
   it('"except it\'s a 1/1": the exception is part of what a copy of the token copies (CR 707.9b)', () => {
     const t = playTable({
-      hands: [[read('Test Miniature', 'Sorcery', '{1}{U}', "Create a token that's a copy of target creature you control, except it's a 1/1."), read('Test Double', 'Sorcery', '{2}{U}', "Create a token that's a copy of target creature.")], []],
+      hands: [[readCard('Test Miniature', 'Sorcery', '{1}{U}', "Create a token that's a copy of target creature you control, except it's a 1/1."), readCard('Test Double', 'Sorcery', '{2}{U}', "Create a token that's a copy of target creature.")], []],
       battlefield: [[vanilla('Test Ox', 'Creature — Ox', '{3}{G}', '4/4')], []], libraries: [deck(), deck(12, 'b')],
     });
     t.cast(0, 'Test Miniature', aimAt(['Test Ox']));
@@ -340,7 +333,7 @@ describe('a token that is a copy, with exceptions (CR 707.9, 707.2)', () => {
   });
 
   it('"except it has haste and it\'s an artifact in addition to its other types"', () => {
-    const t = playTable({ hands: [[read('Test Automaton', 'Sorcery', '{3}{R}', "Create a token that's a copy of target creature, except it has haste and it's an artifact in addition to its other types.")], []], battlefield: [[vanilla('Test Ox', 'Creature — Ox', '{3}{G}', '4/4')], []], libraries: [deck(), deck(12, 'b')] });
+    const t = playTable({ hands: [[readCard('Test Automaton', 'Sorcery', '{3}{R}', "Create a token that's a copy of target creature, except it has haste and it's an artifact in addition to its other types.")], []], battlefield: [[vanilla('Test Ox', 'Creature — Ox', '{3}{G}', '4/4')], []], libraries: [deck(), deck(12, 'b')] });
     t.cast(0, 'Test Automaton', aimAt(['Test Ox']));
     const [token] = tokens(t) as [GameObject];
     expect([[...of(t, token).types].sort(), of(t, token).keywords.includes('haste'), of(t, token).subtypes]).toStrictEqual([['artifact', 'creature'], true, ['Ox']]);
@@ -348,7 +341,7 @@ describe('a token that is a copy, with exceptions (CR 707.9, 707.2)', () => {
   });
 
   it('"create a token copy of that creature, except it\'s a Spirit in addition to its other types": of the creature as it last was', () => {
-    const shrine = read('Test Shrine', 'Enchantment', '{2}{W}', "Whenever a nontoken creature you control dies, create a token copy of that creature, except it's a spirit in addition to its other types.");
+    const shrine = readCard('Test Shrine', 'Enchantment', '{2}{W}', "Whenever a nontoken creature you control dies, create a token copy of that creature, except it's a spirit in addition to its other types.");
     const t = playTable({ hands: [[jab()], []], battlefield: [[shrine, vanilla('Test Mite', 'Creature — Insect', '{G}', '1/1')], []], libraries: [deck(), deck(12, 'b')] });
     t.cast(0, 'Test Jab', aimAt(['Test Mite']));
     const [token] = tokens(t) as [GameObject];
@@ -357,7 +350,7 @@ describe('a token that is a copy, with exceptions (CR 707.9, 707.2)', () => {
   });
 
   it('"When you cast this spell, create three tokens that are copies of this creature except they are not legendary": copies of the spell on the stack (CR 707.2)', () => {
-    const coven = read('Test Coven', 'Legendary Creature — Human Warlock', '{3}{B}{B}', 'When you cast this spell, create three tokens that are copies of this creature except they are not legendary.\nMenace', '3/2');
+    const coven = readCard('Test Coven', 'Legendary Creature — Human Warlock', '{3}{B}{B}', 'When you cast this spell, create three tokens that are copies of this creature except they are not legendary.\nMenace', '3/2');
     const t = playTable({ hands: [[coven], []], libraries: [deck(), deck(12, 'b')] });
     t.put(0, 'Test Coven');
     playUntil(t, (s) => s.zones.stack.length === 1 && !s.pending && tokens(t).length > 0);

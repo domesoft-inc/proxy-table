@@ -1,6 +1,6 @@
 // Played: wordings a review found read wrongly, each seen to do what its words say.
 import { describe, expect, it } from 'vitest';
-import { aimAt, playTable, readings, written } from './testing/play.js';
+import { aimAt, both, playTable, readings, written, type Chooser } from './testing/play.js';
 
 describe('"is put into exile from the battlefield" (CR 603.6c, 603.10a)', () => {
   const bounce = () => written('Test Recall', 'Instant', '{U}', "Return target creature to its owner's hand.");
@@ -98,5 +98,61 @@ describe('one X for one player, and creatures brought back to be spoken of', () 
     const t = playTable({ hands: [[card], []], graveyards: [[man('A'), man('B')], []] });
     t.cast(0, 'Test Rising', aimAt(['A', 'B']));
     expect(['A', 'B'].map((n) => [t.sc.find(n).zone, t.sc.find(n).counters['+1/+1']])).toStrictEqual([['battlefield', 1], ['battlefield', 1]]);
+  });
+});
+
+describe('more than one mode under a triggered or activated ability (CR 700.2, 603.3c, 602.2b)', () => {
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  const list = '\n• You gain 2 life.\n• Each opponent loses 3 life.\n• Destroy target creature.';
+  const take = (...modes: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes } : undefined);
+  const trigger = (header: string) => written('Test Envoy', 'Creature — Soldier', '{1}', 'When Test Envoy enters, ' + header + ' —' + list, { pt: '1/1' });
+  const lever = (header: string) => written('Test Lever', 'Artifact', '{1}', '{T}: ' + header + ' —' + list);
+  const play = (kind: 'trigger' | 'lever', header: string, choose: Chooser) => {
+    const card = kind === 'trigger' ? trigger(header) : lever(header);
+    expect(readings(card)).toStrictEqual(['understood']);
+    const t = playTable({ life: [40, 40], hands: [kind === 'trigger' ? [card] : [], []], battlefield: [kind === 'lever' ? [card] : [], [man('Theirs')]] });
+    if (kind === 'trigger') t.cast(0, 'Test Envoy', choose);
+    else t.activate(0, 'Test Lever', 0, choose);
+    const asked = t.asked.flatMap((p) => (p.body.k === 'modes' ? [[p.body.min, p.body.max]] : []));
+    return { asked, did: [t.life(0), t.life(1), t.sc.find('Theirs').zone] };
+  };
+  it.each(['trigger', 'lever'] as const)('%s: "choose two" does both, targets and all, and is asked once', (kind) => {
+    const header = kind === 'trigger' ? 'choose two' : 'Choose two';
+    expect(play(kind, header, take(0, 1))).toStrictEqual({ asked: [[2, 2]], did: [42, 37, 'battlefield'] });
+    expect(play(kind, header, both(take(1, 2), aimAt(['Theirs'])))).toStrictEqual({ asked: [[2, 2]], did: [40, 37, 'graveyard'] });
+    expect(() => play(kind, header, take(0))).toThrow();
+  });
+  it.each(['trigger', 'lever'] as const)('%s: "choose one" still does one', (kind) => {
+    const header = kind === 'trigger' ? 'choose one' : 'Choose one';
+    expect(play(kind, header, take(1))).toStrictEqual({ asked: [[1, 1]], did: [40, 37, 'battlefield'] });
+    expect(() => play(kind, header, take(0, 1))).toThrow();
+  });
+  it.each(['trigger', 'lever'] as const)('%s: "choose up to two" may be two, one or none, and none is not asked about again', (kind) => {
+    const header = kind === 'trigger' ? 'choose up to two' : 'Choose up to two';
+    expect(play(kind, header, take(0, 1))).toStrictEqual({ asked: [[0, 2]], did: [42, 37, 'battlefield'] });
+    expect(play(kind, header, take(0))).toStrictEqual({ asked: [[0, 2]], did: [42, 40, 'battlefield'] });
+    expect(play(kind, header, take())).toStrictEqual({ asked: [[0, 2]], did: [40, 40, 'battlefield'] });
+  });
+  it('none for the first of two lists leaves the second to be chosen from', () => {
+    const second = '\nChoose one —\n• You gain 5 life.\n• Each opponent loses 7 life.';
+    const card = written('Test Menu', 'Sorcery', '{1}', 'Choose up to two —' + list + second);
+    expect(readings(card)).toStrictEqual(['understood', 'understood']);
+    for (const [k, did] of [[0, [45, 40]], [1, [40, 33]]] as const) {
+      const t = playTable({ life: [40, 40], hands: [[card], []] });
+      t.cast(0, 'Test Menu', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: p.body.min === 0 ? [] : [k] } : undefined));
+      expect([t.asked.flatMap((p) => (p.body.k === 'modes' ? [[p.body.min, p.body.max]] : [])), t.life(0), t.life(1)]).toStrictEqual([[[0, 2], [1, 1]], ...did]);
+    }
+  });
+  it('none for each of two lists is asked once for each', () => {
+    const card = written('Test Menu', 'Sorcery', '{1}', 'Choose up to two —' + list + '\nChoose up to one —\n• You gain 5 life.\n• Each opponent loses 7 life.');
+    const t = playTable({ life: [40, 40], hands: [[card], []] });
+    t.cast(0, 'Test Menu', take());
+    expect([t.asked.flatMap((p) => (p.body.k === 'modes' ? [p.body.max] : [])), t.life(0), t.life(1)]).toStrictEqual([[2, 1], 40, 40]);
+  });
+  it('a spell of "any number" of modes answered with none is not asked again either', () => {
+    const card = written('Test Menu', 'Sorcery', '{1}', 'Choose any number —' + list);
+    const t = playTable({ life: [40, 40], hands: [[card], []] });
+    t.cast(0, 'Test Menu', take());
+    expect([t.asked.filter((p) => p.body.k === 'modes').length, t.life(0), t.life(1)]).toStrictEqual([1, 40, 40]);
   });
 });

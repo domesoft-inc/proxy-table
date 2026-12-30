@@ -4,7 +4,7 @@ import type { CardRef, DeckEntry, DeckList } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
 import type { KeyValueStore } from '../../data/kvStore.js';
 import { onDeckReplaced, onDeckFlush, createMyDecks, deckListToStored, emptyDeck, freeName, newDeckId, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
-import { RANDOM_ART, setTokenArt, type TokenArt } from '../../data/tokenArt.js';
+import { EDITOR_PREFS_KEY as PREFS_KEY, RANDOM_ART, setTokenArt, type TokenArt, type TokenArtPrefs } from '../../data/tokenArt.js';
 import { CardDb, preferredRef } from './cardDb.js';
 import type { GroupBy, SortKey } from './deckGroups.js';
 import { DeckHistory, addCard, addCommander, decrementCard, type CardToAdd, type Change, type ZoneRef, setAllPrintings } from './model.js';
@@ -12,7 +12,7 @@ import { DeckHistory, addCard, addCommander, decrementCard, type CardToAdd, type
 export type SavedState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'empty';
 
 /** What is remembered between visits. */
-export interface EditorPrefs {
+export interface EditorPrefs extends TokenArtPrefs {
   dbView: 'Visual' | 'Table';
   dbCardSize: number;
   deckCardSize: number;
@@ -23,18 +23,13 @@ export interface EditorPrefs {
   /** Widths of the middle and right columns, in pixels. */
   infoWidth: number;
   deckWidth: number;
-  panels: { type: string; option: string; hideMain?: boolean; hideRows?: boolean }[];
   includeSideboard: boolean;
   /** The analytics sections folded away. */
   foldedSections: string[];
-  /** The zones and groups folded away in the picture view. */
-  foldedStacks: string[];
   /** Whether the database tab shows its quick filters. */
   dbRefine: boolean;
   /** The printing chosen for a card name, used whenever that card is added. */
   chosenPrintings: Record<string, { set: string; num: string }>;
-  /** The same for tokens alone: games use it when the token is made. */
-  tokenArt: Record<string, TokenArt>;
   /** The card combos named for each deck, by the deck's id. */
   combos: Record<string, string[][]>;
   lastDeck: string | null;
@@ -55,14 +50,8 @@ export const DEFAULT_PREFS: EditorPrefs = {
   infoView: 'Both',
   infoWidth: 300,
   deckWidth: 340,
-  panels: [
-    { type: 'Mana Curve', option: 'type' },
-    { type: 'Mana Base', option: 'combinedBar' },
-    { type: 'Mana Devotion', option: 'combinedBar' },
-  ],
   includeSideboard: false,
   foldedSections: [],
-  foldedStacks: [],
   dbRefine: true,
   chosenPrintings: {},
   tokenArt: {},
@@ -73,7 +62,6 @@ export const DEFAULT_PREFS: EditorPrefs = {
   detailsOpen: null,
 };
 
-const PREFS_KEY = 'deckeditor:prefs';
 export const AUTOSAVE_MS = 400;
 
 export interface Timers {
@@ -90,7 +78,7 @@ export class EditorState {
   readonly decks: MyDecks;
   readonly history = new DeckHistory();
   deck: StoredDeck;
-  prefs: EditorPrefs = { ...DEFAULT_PREFS, panels: DEFAULT_PREFS.panels.map((p) => ({ ...p })) };
+  prefs: EditorPrefs = { ...DEFAULT_PREFS };
   saved: SavedState = 'empty';
   /** The card the info panel shows. */
   shown: CardRef | null = null;

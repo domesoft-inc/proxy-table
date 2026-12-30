@@ -10,11 +10,10 @@ import { moveAll } from './effects/context.js';
 import { isCopying } from './copyValues.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
-import { getDef, printedName } from './library.js';
+import { getDef, printedName, sideless } from './library.js';
 import { allChars } from './characteristics.js';
 import type { GameState, ObjId, Seat } from './state.js';
 import { findObject, getObject, makeMoveRequest } from './state.js';
-import { sideless } from './text/grammar/sideless.js';
 import * as zones from './zones.js';
 
 const key = (name: string): string => sideless(name).toLowerCase();

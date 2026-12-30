@@ -1,6 +1,6 @@
 // The sample hand: what the drawn hand holds, taking a mulligan, and drawing turn by turn.
-import { describe, expect, it } from 'vitest';
-import { asFake, type FakeElement } from '../../testing/fakeDom.js';
+import { describe, expect, it, vi } from 'vitest';
+import { FakeElement, asFake } from '../../testing/fakeDom.js';
 import { indexCard, useFakeDom } from '../../testing/tableKit.js';
 import { work } from './deckReport.js';
 import { MAIN, addCard, entryKey, removeEntry, setCount } from './model.js';
@@ -62,6 +62,18 @@ describe('the sample hand tab', () => {
     expect(tiles().length).toBe(6);
     expect(text(el, 'de-hand-library')).toContain('14');
     expect(el.button('Draw a card').disabled).toBe(false);
+  });
+
+  it('takes no card off the library while a mulligan is still being put on the bottom', () => {
+    const { view, el, tiles } = opened();
+    el.button('Mulligan').click();
+    // The button is off now; the drawing itself must refuse too.
+    view['drawOne']();
+    tiles()[0]!.click();
+    el.button('Keep hand').click();
+    expect(text(el, 'de-hand-library')).toContain('14');
+    view['drawOne']();
+    expect(text(el, 'de-hand-library')).toContain('13');
   });
 
   it('gives a commander deck its first mulligan free', () => {
@@ -175,5 +187,61 @@ describe('the work an edit costs the sample hand', () => {
     expect(work.reports - before).toBe(2);
     // Two rows in the deck: each is looked up once for the library and once for the numbers.
     expect(lookups).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('the sample hand’s smaller rules', () => {
+  it('does not ask for the other color of a hybrid cost', () => {
+    const ref = { name: '', set: '', num: '' };
+    const hand = [
+      { ref, card: cardNamed('Island') },
+      { ref, card: indexCard('Zz Hybrid', 'Instant', '{W/U}', '', {}) },
+      { ref, card: indexCard('Zz Phyrexian', 'Instant', '{B/P}', '', {}) },
+    ];
+    expect(handSummary(hand).missing).toEqual([]);
+  });
+
+  it('draws from the deck that is open', async () => {
+    const made = makeCtx();
+    for (let i = 0; i < 12; i++) made.state.add(cardNamed('Plains'), MAIN);
+    const view = new SampleHand(made.ctx, () => 0.5);
+    view.setVisible(true);
+    view.setVisible(false);
+    await made.state.newDeck();
+    for (let i = 0; i < 12; i++) made.state.add(cardNamed('Island'), MAIN);
+    view.setVisible(true);
+    asFake(view.element).button('Draw a card').click();
+    const names = rows(asFake(view.element), 'de-hand-card').map((t) => t.textContent);
+    expect(names.join(' ')).not.toContain('Plains');
+  });
+
+  it('keeps the keyboard on the card it marked', () => {
+    const made = makeCtx();
+    for (let i = 0; i < 20; i++) made.state.add(cardNamed('Plains'), MAIN);
+    made.state.deck = { ...made.state.deck, format: 'modern' };
+    const view = new SampleHand(made.ctx, () => 0.5);
+    view.setVisible(true);
+    const el = asFake(view.element);
+    el.button('Mulligan').click();
+    const focused: unknown[] = [];
+    const spy = vi.spyOn(FakeElement.prototype, 'focus').mockImplementation(function (this: FakeElement) {
+      focused.push(this);
+    });
+    rows(el, 'de-hand-card')[0]!.dispatch('keydown', { key: 'Enter', preventDefault: () => {} });
+    expect(focused).toEqual([rows(el, 'de-hand-card')[0]]);
+    spy.mockRestore();
+  });
+
+  it('lights no land bar for a hand of one', () => {
+    const made = makeCtx();
+    for (let i = 0; i < 20; i++) made.state.add(cardNamed('Plains'), MAIN);
+    const view = new SampleHand(made.ctx, () => 0.5);
+    view.setVisible(true);
+    const el = asFake(view.element);
+    const size = el.find('size', (x) => x.getAttribute('aria-label') === 'Sample hand size');
+    (size as unknown as { value: string }).value = '1';
+    size.dispatch('input');
+    el.button('Draw a new sample hand').click();
+    expect(el.textContent).not.toContain('This one’s count is lit');
   });
 });

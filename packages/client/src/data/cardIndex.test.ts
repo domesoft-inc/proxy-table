@@ -1,18 +1,18 @@
-import { parseCod } from '@proxytable/shared';
+import { parseCod, type Card } from '@proxytable/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cardsXml, codXml, fakeDir, FakeFile, recordingParser, type FakeTree } from '../testing/fakeFs.js';
-import { cacheKey, cardRefForEntry, DeckLoadError, loadIndex, setNumKey, type LoadIndexDeps } from './cardIndex.js';
+import { CACHE_VERSION, cacheKey, cardRefForEntry, DeckLoadError, loadIndex, setNumKey, type LoadIndexDeps } from './cardIndex.js';
 import { imageUrl } from './imageResolver.js';
 import { createMemoryStore } from './kvStore.js';
 
 const SOL_RING = { name: 'Sol Ring', type: 'Artifact', text: '{T}: Add {C}{C}.' };
-const TYLER_XML = cardsXml([
-  { ...SOL_RING, sets: [['Tyler', '232']] },
-  { name: 'Spacey Card  ', sets: [['Tyler', '60']] },
+const THICKET_XML = cardsXml([
+  { ...SOL_RING, sets: [['Thicket', '232']] },
+  { name: 'Spacey Card  ', sets: [['Thicket', '60']] },
 ]);
-const LUKE_XML = cardsXml([
-  { name: 'General Tullius', sets: [['Luke', '100']] },
-  { name: 'Soldier', token: true, sets: [['Luke', '8']] },
+const LOOM_XML = cardsXml([
+  { name: 'General Tullius', sets: [['Loom', '100']] },
+  { name: 'Soldier', token: true, sets: [['Loom', '8']] },
 ]);
 const REAL_XML = cardsXml([
   { ...SOL_RING, sets: [['TRC', '232'], ['C21', '263']] },
@@ -31,8 +31,8 @@ function cockatriceTree(): FakeTree {
     'cards.xml': new FakeFile(REAL_XML, 5_000),
     'tokens.xml': new FakeFile(TOKENS_XML, 5_001),
     customsets: {
-      'Tyler.xml': new FakeFile(TYLER_XML, 6_000),
-      'Luke.xml': new FakeFile(LUKE_XML, 6_001),
+      'Thicket.xml': new FakeFile(THICKET_XML, 6_000),
+      'Loom.xml': new FakeFile(LOOM_XML, 6_001),
       'notes.txt': 'not a card file',
     },
     decks: {
@@ -81,7 +81,7 @@ describe('loadIndex', () => {
     expect(index.byName.get('Soldier')?.isCustom).toBe(true);
     expect(index.byName.get('Plains')?.isCustom).toBe(false);
     expect(index.byName.get('Treasure')).toMatchObject({ isCustom: false, isToken: true });
-    expect([...index.customSets].sort()).toEqual(['luke', 'tyler']);
+    expect([...index.customSets].sort()).toEqual(['loom', 'thicket']);
   });
 
   it('resolves a deck entry by set and number, to the real printing even when a custom card has the same name', async () => {
@@ -90,7 +90,7 @@ describe('loadIndex', () => {
     expect(real?.isCustom).toBe(false);
     expect(real?.printings.map((p) => p.set)).toContain('TRC');
     expect(index.findCard({ name: 'Sol Ring', set: 'trc', num: '0232' })).toBe(real);
-    expect(index.findCard({ name: 'Sol Ring', set: 'Tyler', num: '232' })?.isCustom).toBe(true);
+    expect(index.findCard({ name: 'Sol Ring', set: 'Thicket', num: '232' })?.isCustom).toBe(true);
     expect(index.bySetNum.get(setNumKey('C21', '263'))).toBe(real);
   });
 
@@ -103,7 +103,7 @@ describe('loadIndex', () => {
   it.each([
     ['exactly', { name: 'Plains', set: '', num: '' }, 'Plains'],
     ['with the deck line trimmed', { name: '  Plains ', set: '', num: '' }, 'Plains'],
-    ['by set and number for a name with trailing spaces', { name: 'Spacey Card  ', set: 'Tyler', num: '60' }, 'Spacey Card  '],
+    ['by set and number for a name with trailing spaces', { name: 'Spacey Card  ', set: 'Thicket', num: '60' }, 'Spacey Card  '],
     ['by a trimmed name for a name with trailing spaces', { name: 'Spacey Card', set: '', num: '' }, 'Spacey Card  '],
     ['as nothing for an unknown card', { name: 'Nonexistent', set: 'XXX', num: '1' }, undefined],
   ])('findCard falls back to the name: %s', async (_name, ref, expected) => {
@@ -116,17 +116,33 @@ describe('loadIndex', () => {
     const tree = cockatriceTree();
     const customsets = tree.customsets as FakeTree;
     const first = await load(tree, { store });
-    expect(first.parsed.sort()).toEqual(['cards.xml', 'customsets/Luke.xml', 'customsets/Tyler.xml', 'tokens.xml']);
+    expect(first.parsed.sort()).toEqual(['cards.xml', 'customsets/Loom.xml', 'customsets/Thicket.xml', 'tokens.xml']);
 
     const second = await load(tree, { store });
     expect(second.parsed).toEqual([]);
     expect(second.index.byName.size).toBe(first.index.byName.size);
     expect(second.index.byName.get('Sol Ring')?.isCustom).toBe(true);
 
-    (customsets['Tyler.xml'] as FakeFile).lastModified = 7_000;
-    expect((await load(tree, { store })).parsed).toEqual(['customsets/Tyler.xml']);
-    (customsets['Luke.xml'] as FakeFile).content = LUKE_XML + '\n'; // same time, new size
-    expect((await load(tree, { store })).parsed).toEqual(['customsets/Luke.xml']);
+    (customsets['Thicket.xml'] as FakeFile).lastModified = 7_000;
+    expect((await load(tree, { store })).parsed).toEqual(['customsets/Thicket.xml']);
+    (customsets['Loom.xml'] as FakeFile).content = LOOM_XML + '\n'; // same time, new size
+    expect((await load(tree, { store })).parsed).toEqual(['customsets/Loom.xml']);
+  });
+
+  it('parses a file again when it was saved by a version that read cards otherwise', async () => {
+    const store = createMemoryStore();
+    const tree = cockatriceTree();
+    await load(tree, { store });
+    const path = 'tokens.xml';
+    const saved = (await store.get<{ key: string; cards: Card[] }>('parsed:' + path))!;
+    // The same file, untouched, but as version 1 left it: its tokens did not know what makes them.
+    expect(saved.key.startsWith(`v${CACHE_VERSION}|`)).toBe(true);
+    await store.set('parsed:' + path, { key: saved.key.replace(/^v\d+/, 'v1'), cards: [{ ...saved.cards[0]!, name: 'Out of date' }] });
+    const again = await load(tree, { store });
+    expect(again.parsed).toEqual([path]);
+    expect([again.index.byName.has('Out of date'), again.index.byName.has('Treasure')]).toEqual([false, true]);
+    // What was read is saved under this version.
+    expect((await load(tree, { store })).parsed).toEqual([]);
   });
 
   it('survives a store that fails, with a warning', async () => {

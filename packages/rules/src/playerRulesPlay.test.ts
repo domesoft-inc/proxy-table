@@ -3,19 +3,12 @@
 // offered (legalActions) nor done (apply, effects), without it the same play works, and a fix is
 // never stopped (CR 101.2, 119.7, 119.8, 121.3, 601.3, 602.5, 614.17, 701.21, 701.23, 702.11).
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
-import { aimAt, both, fight, pick, playTable, say, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, say, written, type PlayTable, readCard } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const named = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
 const colored = (card: CardSpec, colors: string[]): CardSpec => ({ ...card, card: { ...card.card, colors } } as CardSpec);
 const vanilla = (name: string, pt: string, type = 'Creature — Bear') => written(name, type, '{1}{G}', '', { pt });
@@ -26,13 +19,13 @@ const deck = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => 
 const notes = (events: readonly GameEvent[]): string[] => events.flatMap((e) => (e.e.k === 'note' ? [e.e.text] : []));
 const fix = (t: PlayTable, seat: number, op: Parameters<PlayTable['d']['act']>[1] extends infer A ? (A extends { t: 'fix'; op: infer O } ? O : never) : never) => t.d.act(seat, { t: 'fix', op });
 
-const balm = read('Test Balm', 'Instant', '{W}', 'You gain 3 life.');
-const zap = read('Test Zap', 'Instant', '{R}', 'Test Zap deals 2 damage to any target.');
-const insight = read('Test Insight', 'Instant', '{U}', 'Draw two cards.');
+const balm = readCard('Test Balm', 'Instant', '{W}', 'You gain 3 life.');
+const zap = readCard('Test Zap', 'Instant', '{R}', 'Test Zap deals 2 damage to any target.');
+const insight = readCard('Test Insight', 'Instant', '{U}', 'Draw two cards.');
 
 describe('"players can\'t gain life" (CR 119.7)', () => {
-  const blight = read('Test Blight', 'Enchantment', '{2}{B}', "Players can't gain life.");
-  const priest = read('Test Priest', 'Creature — Cleric', '{1}{W}', 'Lifelink', '2/2');
+  const blight = readCard('Test Blight', 'Enchantment', '{2}{B}', "Players can't gain life.");
+  const priest = readCard('Test Priest', 'Creature — Cleric', '{1}{W}', 'Lifelink', '2/2');
 
   it('a spell that says to gain life gains nothing, nor does lifelink; without the rule both do', () => {
     const t = playTable({ hands: [[balm], []], battlefield: [[priest], [blight]] });
@@ -53,7 +46,7 @@ describe('"players can\'t gain life" (CR 119.7)', () => {
   });
 
   it('for a turn only: "your opponents can\'t gain life this turn" ends with the turn', () => {
-    const curse = read('Test Curse', 'Instant', '{B}', "Your opponents can't gain life this turn.");
+    const curse = readCard('Test Curse', 'Instant', '{B}', "Your opponents can't gain life this turn.");
     const t = playTable({ hands: [[curse], [balm, named(balm, 'Later Balm')]], libraries: [deck('My'), deck('Their')] });
     t.cast(0, 'Test Curse');
     t.d.pass(0);
@@ -68,8 +61,8 @@ describe('"players can\'t gain life" (CR 119.7)', () => {
 });
 
 describe('"players can\'t draw cards", "can\'t draw more than one card each turn" (CR 121.3)', () => {
-  const drought = read('Test Drought', 'Enchantment', '{2}{U}', "Players can't draw cards.");
-  const miser = read('Test Miser', 'Creature — Advisor', '{1}{U}', "Each opponent can't draw more than one card each turn.", '1/3');
+  const drought = readCard('Test Drought', 'Enchantment', '{2}{U}', "Players can't draw cards.");
+  const miser = readCard('Test Miser', 'Creature — Advisor', '{1}{U}', "Each opponent can't draw more than one card each turn.", '1/3');
   const library = [basic('Forest'), basic('Island'), basic('Swamp'), basic('Plains')];
 
   it('an effect draws nothing and says why; without the rule it draws', () => {
@@ -111,8 +104,8 @@ describe('"players can\'t draw cards", "can\'t draw more than one card each turn
 });
 
 describe('"players can\'t search libraries" (CR 701.23)', () => {
-  const fog = read('Test Fog Bank', 'Enchantment', '{1}{U}', "Players can't search libraries.");
-  const seek = read('Test Seek', 'Sorcery', '{G}', 'Search your library for a basic land card, put it into your hand, then shuffle.');
+  const fog = readCard('Test Fog Bank', 'Enchantment', '{1}{U}', "Players can't search libraries.");
+  const seek = readCard('Test Seek', 'Sorcery', '{G}', 'Search your library for a basic land card, put it into your hand, then shuffle.');
   const library = [basic('Forest'), vanilla('Test Bear', '2/2')];
 
   it('the search finds nothing, the library is still shuffled; without the rule the card is found', () => {
@@ -128,9 +121,9 @@ describe('"players can\'t search libraries" (CR 701.23)', () => {
 });
 
 describe('"you can\'t get poison counters", "creatures you control can\'t get -1/-1 counters" (CR 614.17, 120.3)', () => {
-  const ward = read('Test Amulet', 'Artifact', '{2}', "You can't get poison counters.\nCreatures you control can't get -1/-1 counters.");
-  const viper = read('Their Viper', 'Creature — Snake', '{1}{B}', 'Infect', '2/2');
-  const wilt = read('Test Wilt', 'Instant', '{B}', 'Put a -1/-1 counter on target creature.');
+  const ward = readCard('Test Amulet', 'Artifact', '{2}', "You can't get poison counters.\nCreatures you control can't get -1/-1 counters.");
+  const viper = readCard('Their Viper', 'Creature — Snake', '{1}{B}', 'Infect', '2/2');
+  const wilt = readCard('Test Wilt', 'Instant', '{B}', 'Put a -1/-1 counter on target creature.');
   const table = (withWard: boolean) => playTable({
     turn: { active: 1, priority: 1 }, hands: [[], [wilt]],
     battlefield: [[...(withWard ? [ward] : []), vanilla('Test Bear', '2/4')], [viper, named(viper, 'Second Viper')]],
@@ -161,8 +154,8 @@ describe('"you can\'t get poison counters", "creatures you control can\'t get -1
 });
 
 describe('"can\'t cast": a number of spells each turn, a kind of spell, for a while (CR 601.3)', () => {
-  const edict = read('Test Edict', 'Enchantment', '{1}{W}', "Your opponents can't cast more than one spell each turn.");
-  const hush = read('Test Stillness', 'Enchantment', '{2}{W}', "Players can't cast noncreature spells.");
+  const edict = readCard('Test Edict', 'Enchantment', '{1}{W}', "Your opponents can't cast more than one spell each turn.");
+  const hush = readCard('Test Stillness', 'Enchantment', '{2}{W}', "Players can't cast noncreature spells.");
 
   it('the second spell of the turn is neither offered nor accepted; the controller casts on; a fix puts it on the stack anyway', () => {
     const mine = playTable({ hands: [[zap, named(zap, 'My Second Zap')], []], battlefield: [[edict], []] });
@@ -196,7 +189,7 @@ describe('"can\'t cast": a number of spells each turn, a kind of spell, for a wh
   });
 
   it('"target opponent can\'t cast spells with mana value 4 or greater until your next turn": only those, only until then', () => {
-    const gag = read('Test Gag Order', 'Sorcery', '{1}{W}', "Target opponent can't cast spells with mana value 4 or greater until your next turn.");
+    const gag = readCard('Test Gag Order', 'Sorcery', '{1}{W}', "Target opponent can't cast spells with mana value 4 or greater until your next turn.");
     const giant = written('Their Giant', 'Creature — Giant', '{3}{R}', 'Flash', { pt: '4/4' });
     const imp = written('Their Imp', 'Creature — Imp', '{R}', 'Flash', { pt: '1/1' });
     const t = playTable({ hands: [[gag], [giant, imp]], libraries: [deck('My'), deck('Their')] });
@@ -215,8 +208,8 @@ describe('"can\'t cast": a number of spells each turn, a kind of spell, for a wh
 });
 
 describe('"activated abilities can\'t be activated" (CR 602.5, 605.1a)', () => {
-  const lock = read('Test Lockdown', 'Enchantment', '{2}{W}', "Activated abilities can't be activated.");
-  const healer = read('Test Healer', 'Artifact', '{1}', '{1}: You gain 1 life.');
+  const lock = readCard('Test Lockdown', 'Enchantment', '{2}{W}', "Activated abilities can't be activated.");
+  const healer = readCard('Test Healer', 'Artifact', '{1}', '{1}: You gain 1 life.');
 
   it('no ability is offered or accepted, mana abilities included; without the rule they are', () => {
     const t = playTable({ battlefield: [[healer, basic('Forest')], [lock]] });
@@ -237,9 +230,9 @@ describe('"activated abilities can\'t be activated" (CR 602.5, 605.1a)', () => {
 });
 
 describe('land plays: "can\'t play lands", "you may play an additional land this turn" (CR 305.2)', () => {
-  const drought = read('Test Dust Storm', 'Instant', '{R}', "Target player can't play lands this turn.");
-  const map = read('Test Map', 'Artifact', '{1}', '{T}: You may play an additional land this turn.');
-  const graves = read('Test Grave Seal', 'Enchantment', '{1}{B}', "Players can't play lands from graveyards.");
+  const drought = readCard('Test Dust Storm', 'Instant', '{R}', "Target player can't play lands this turn.");
+  const map = readCard('Test Map', 'Artifact', '{1}', '{T}: You may play an additional land this turn.');
+  const graves = readCard('Test Grave Seal', 'Enchantment', '{1}{B}', "Players can't play lands from graveyards.");
 
   it('"can\'t play lands this turn": not this turn, again the next; a fix still puts the land down', () => {
     const t = playTable({ hands: [[basic('Forest'), basic('Island')], [drought]], libraries: [deck('My'), deck('Their')] });
@@ -275,8 +268,8 @@ describe('land plays: "can\'t play lands", "you may play an additional land this
 });
 
 describe('"as long as ~ is on the stack, your opponents can\'t cast spells or activate abilities" (CR 113.6)', () => {
-  const decree = read('Test Decree', 'Instant', '{1}{U}', "As long as Test Decree is on the stack, your opponents can't cast spells or activate abilities.\nDraw a card.");
-  const healer = read('Test Healer', 'Artifact', '{1}', '{1}: You gain 1 life.');
+  const decree = readCard('Test Decree', 'Instant', '{1}{U}', "As long as Test Decree is on the stack, your opponents can't cast spells or activate abilities.\nDraw a card.");
+  const healer = readCard('Test Healer', 'Artifact', '{1}', '{1}: You gain 1 life.');
 
   it('while it waits on the stack the opponent has nothing but passing; once it has resolved they have', () => {
     const before = playTable({ hands: [[decree], [zap]], battlefield: [[], [healer]] });
@@ -297,9 +290,9 @@ describe('"as long as ~ is on the stack, your opponents can\'t cast spells or ac
 });
 
 describe('"can\'t be sacrificed" (CR 701.21, 614.17b)', () => {
-  const idol = read('Test Idol', 'Creature — Golem', '{3}', "Test Idol can't be sacrificed.\nSacrifice Test Idol: Draw a card.", '2/2');
-  const plain = read('Test Martyr', 'Creature — Golem', '{3}', 'Sacrifice Test Martyr: Draw a card.', '2/2');
-  const purge = read('Test Purge', 'Sorcery', '{B}', 'Each player sacrifices a creature.');
+  const idol = readCard('Test Idol', 'Creature — Golem', '{3}', "Test Idol can't be sacrificed.\nSacrifice Test Idol: Draw a card.", '2/2');
+  const plain = readCard('Test Martyr', 'Creature — Golem', '{3}', 'Sacrifice Test Martyr: Draw a card.', '2/2');
+  const purge = readCard('Test Purge', 'Sorcery', '{B}', 'Each player sacrifices a creature.');
 
   it('not as a cost and not by an effect; a creature without the rule goes both ways; a fix still moves it', () => {
     const t = playTable({ hands: [[purge], []], libraries: [[basic('Forest'), basic('Island')], []], battlefield: [[idol], [plain]] });
@@ -317,10 +310,10 @@ describe('"can\'t be sacrificed" (CR 701.21, 614.17b)', () => {
 });
 
 describe('who may be targeted (CR 115, 702.11, 702.18)', () => {
-  const ghost = read('Test Ghost', 'Creature — Spirit', '{1}{W}', "Test Ghost can't be the target of black or red spells your opponents control.", '1/3');
-  const veil = read('Test Veil', 'Enchantment', '{1}{W}', 'You have hexproof.');
+  const ghost = readCard('Test Ghost', 'Creature — Spirit', '{1}{W}', "Test Ghost can't be the target of black or red spells your opponents control.", '1/3');
+  const veil = readCard('Test Veil', 'Enchantment', '{1}{W}', 'You have hexproof.');
   const red = colored(zap, ['R']);
-  const blue = colored(read('Test Frost', 'Instant', '{U}', 'Tap target creature.'), ['U']);
+  const blue = colored(readCard('Test Frost', 'Instant', '{U}', 'Tap target creature.'), ['U']);
   const targetsOffered = (t: PlayTable, seat: number, name: string): string[] => {
     t.d.act(seat, { t: 'cast', obj: t.sc.id(name), face: 'front' });
     const p = t.sc.state.pending?.prompts.find((x) => x.body.k === 'targets');
@@ -349,8 +342,8 @@ describe('who may be targeted (CR 115, 702.11, 702.18)', () => {
 });
 
 describe('"spells can\'t be countered" (CR 101.2, 701.6)', () => {
-  const law = read('Test Law', 'Enchantment', '{1}{G}', "Spells can't be countered.");
-  const deny = read('Test Deny', 'Instant', '{U}{U}', 'Counter target spell.');
+  const law = readCard('Test Law', 'Enchantment', '{1}{G}', "Spells can't be countered.");
+  const deny = readCard('Test Deny', 'Instant', '{U}{U}', 'Counter target spell.');
   const play = (withLaw: boolean) => {
     const t = playTable({ hands: [[vanilla('Test Bear', '2/2')], [deny]], battlefield: [withLaw ? [law] : [], []] });
     t.put(0, 'Test Bear');
@@ -366,9 +359,9 @@ describe('"spells can\'t be countered" (CR 101.2, 701.6)', () => {
 });
 
 describe('life totals that cannot change (CR 119.7, 119.8)', () => {
-  const stasis = read('Test Stasis Orb', 'Artifact', '{4}', "Players' life totals can't change.");
-  const hide = read('Test Thick Hide', 'Enchantment', '{2}{G}', "Your life total can't be reduced by sources other than combat damage.");
-  const blood = read('Test Blood Font', 'Artifact', '{1}', 'Pay 2 life: Draw a card.');
+  const stasis = readCard('Test Stasis Orb', 'Artifact', '{4}', "Players' life totals can't change.");
+  const hide = readCard('Test Thick Hide', 'Enchantment', '{2}{G}', "Your life total can't be reduced by sources other than combat damage.");
+  const blood = readCard('Test Blood Font', 'Artifact', '{1}', 'Pay 2 life: Draw a card.');
 
   it('no damage, no gain, no life paid; commander damage aside, the totals stay; without it they move', () => {
     const t = playTable({ hands: [[zap, balm], []], libraries: [[basic('Forest')], []], battlefield: [[blood, vanilla('Test Bear', '2/2')], [stasis]] });
@@ -403,8 +396,8 @@ describe('life totals that cannot change (CR 119.7, 119.8)', () => {
 });
 
 describe('"opponents can\'t gain control of permanents you own" (CR 101.2)', () => {
-  const fan = read('Test Loyal Fan', 'Creature — Citizen', '{W}', "Opponents can't gain control of permanents you own.", '1/1');
-  const sway = read('Test Sway', 'Sorcery', '{2}{U}', 'Gain control of target creature.');
+  const fan = readCard('Test Loyal Fan', 'Creature — Citizen', '{W}', "Opponents can't gain control of permanents you own.", '1/1');
+  const sway = readCard('Test Sway', 'Sorcery', '{2}{U}', 'Gain control of target creature.');
   const play = (withFan: boolean) => {
     const t = playTable({ turn: { active: 1, priority: 1 }, hands: [[], [sway]], battlefield: [[vanilla('Test Bear', '2/2'), ...(withFan ? [fan] : [])], []] });
     t.cast(1, 'Test Sway', aimAt(['Test Bear']));
