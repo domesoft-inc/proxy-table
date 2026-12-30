@@ -32,3 +32,7 @@ describe('marble race money', () => {
     expect(p.rolls).toBe(3);
   });
 });
+
+it('pays a percentage in whole numbers', () => {
+  expect(marblePays(430, 5, 'medium')).toBe(2021);
+});

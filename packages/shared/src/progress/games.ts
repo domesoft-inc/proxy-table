@@ -33,7 +33,9 @@ export function guessHiLo(run: HiLo, guess: Guess, random: () => number): HiLo {
   const next = anyCard(random);
   const right = guess === 'higher' ? next % 13 > run.card % 13 : next % 13 < run.card % 13;
   if (!right) return { ...run, card: next, pot: 0, outcome: 'lost' };
-  return { ...run, card: next, pot: Math.floor(run.pot * hiloPays(run.card, guess)), step: run.step + 1 };
+  // In whole numbers: the multiplier as a fraction would pay a roll short now and then.
+  const pot = Number((BigInt(run.pot) * 95n * 13n) / (BigInt(winningRanks(run.card, guess)) * 100n));
+  return { ...run, card: next, pot, step: run.step + 1 };
 }
 
 /** A run as stored, or null for anything else. */

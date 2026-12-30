@@ -68,3 +68,7 @@ describe('the casino games in a profile', () => {
     expect(p.casinoStats?.wheel).toEqual({ plays: 2, spent: 150, gained: 250 });
   });
 });
+
+it('pays higher or lower in whole numbers', () => {
+  expect(guessHiLo({ bet: 100, card: 5, pot: 100, step: 0 }, 'lower', () => 0).pot).toBe(247);
+});

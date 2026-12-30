@@ -16,7 +16,7 @@ import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
 import { isUnknownItem, putBack, setAside, type Kept } from './kept.js';
 import { boardSize } from './challenges.js';
-import { REFRESHES, capBoard, freshProgress, nameDrafts, pickDraft, refreshChallenge, takeChest, type Progress } from './state.js';
+import { hasCasino, REFRESHES, capBoard, freshProgress, nameDrafts, pickDraft, refreshChallenge, takeChest, type Progress } from './state.js';
 
 /** The form of the saved profile. Files from before there was one have none, and are read the same way. */
 export const PROFILE_VERSION = 1;
@@ -57,6 +57,8 @@ export interface Profile extends Progress {
   hilo?: HiLo;
   /** Bets on a game of Magic not yet settled; absent when there are none. */
   wagers?: Wager[];
+  /** The number of the last wager placed, so that none is ever used twice. */
+  wagerNo?: number;
   /** The marble race being run, or the last one. */
   marbleRace?: MarbleRace;
   /** What was saved that this version does not know; absent when there is nothing. */
@@ -262,6 +264,7 @@ export function normalizeProfile(raw: unknown): Profile {
     return [{ id: count(w.id), room: w.room, kind, seat: count(w.seat), name: typeof w.name === 'string' ? w.name : '', pick: count(w.pick), amount: count(w.amount), times: w.times, startingLife: count(w.startingLife), ...(count(w.locked) ? { locked: count(w.locked) } : {}) }];
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
+  if (count(r.wagerNo)) out.wagerNo = count(r.wagerNo);
   const marbles = record(r.marbleRace);
   const length = marbleLength(marbles.length);
   if (length && count(marbles.marbles) >= 2) out.marbleRace = { bet: count(marbles.bet), marbles: count(marbles.marbles), length: length.id, over: marbles.over === true };
@@ -484,7 +487,8 @@ function plinko(p: Profile, bet: number, random: () => number): ActionResult {
 
 /** The cards a finished game drops, by how it was played. `id` names the game, so none is told twice. */
 export function dropCards(p: Profile, id: string, score: number, won: boolean, random: () => number): number {
-  const count = cardsFor(score, won);
+  // None before the casino opens. `p` is already paid, so the game that reaches that level drops its cards.
+  const count = hasCasino(p) ? cardsFor(score, won) : 0;
   const cards = Array.from({ length: count }, (_, i) => dropCard(`${id}-${i}`, random));
   p.scratchCards = [...(p.scratchCards ?? []), ...cards].slice(-CARDS_KEPT);
   return count;
@@ -501,7 +505,8 @@ function wagerPlace(p: Profile, action: Extract<ProfileAction, { k: 'wagerPlace'
   if (!Number.isInteger(amount) || amount < 1) return no('That is not a bet.');
   if (p.rolls < amount) return no('Not enough Pizza Rolls for that bet.');
   p.rolls -= amount;
-  const id = Math.max(0, ...open.map((w) => w.id)) + 1;
+  const id = Math.max(p.wagerNo ?? 0, ...open.map((w) => w.id)) + 1;
+  p.wagerNo = id;
   p.wagers = [...open, { id, room, kind, seat, name: names[seat] ?? '', pick, amount, times: timesFor(odd), startingLife }];
   return { ok: true };
 }

@@ -70,3 +70,24 @@ describe('the air hockey table', () => {
     expect(rink.rink.mallets[0]).toMatchObject({ x: 40, y: 380 });
   });
 });
+
+it('keeps a rematch fleet from the other player until the game begins', () => {
+  const { ann, bo } = table('battleship');
+  ann.say({ a: 'ready', ready: true, wager: 0, fleet: ann.fleet });
+  bo.say({ a: 'ready', ready: true, wager: 0, fleet: bo.fleet });
+  bo.say({ a: 'leave' });
+  bo.say({ a: 'sit', table: ann.at().id, name: 'bo', playerId: 'bo-00000000' });
+  const again = table('battleship');
+  again.ann.say({ a: 'ready', ready: true, wager: 0, fleet: again.ann.fleet });
+  again.bo.say({ a: 'ready', ready: true, wager: 0, fleet: again.bo.fleet });
+  const cells = again.bo.fleet.flatMap(shipCells);
+  const misses = Array.from({ length: 100 }, (_, i) => i).filter((c) => !again.ann.fleet.flatMap(shipCells).includes(c));
+  for (const [i, cell] of cells.entries()) {
+    again.ann.say({ a: 'shot', cell });
+    if (i < cells.length - 1) again.bo.say({ a: 'shot', cell: misses[i] });
+  }
+  const shown = again.bo.at().sea!.theirs;
+  again.ann.say({ a: 'ready', ready: true, wager: 0, fleet: again.bo.fleet });
+  expect(again.bo.at().phase).toBe('over');
+  expect(again.bo.at().sea!.theirs).toEqual(shown);
+});

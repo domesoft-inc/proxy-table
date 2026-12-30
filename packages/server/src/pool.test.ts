@@ -73,3 +73,21 @@ describe('the pool hall', () => {
     expect(a.say({ a: 'open', name: '', playerId: 'x' })).toBe(false);
   });
 });
+
+it('passes the turn to the partner who did not shoot last, after one was away', () => {
+  const { hall, player } = setup();
+  const [a, b, c, d] = ['a1', 'b1', 'c1', 'd1'].map(player);
+  a!.say({ a: 'open', name: 'A', playerId: a!.playerId });
+  const table = (a!.last() as { id: string }).id;
+  for (const p of [b!, c!, d!]) p.say({ a: 'sit', table, name: p.name, playerId: p.playerId });
+  const shooter = () => (d!.last() as { shooter: number }).shooter;
+  const miss = (by: NonNullable<typeof a>, i: number) => by.say({ a: 'shot', vx: 0, vy: 30, ...(i ? { x: 40, y: 20 + i * 10 } : {}) });
+  miss(a!, 0);
+  miss(b!, 1);
+  hall.close(c!.conn);
+  expect(shooter()).toBe(0);
+  miss(a!, 2);
+  c!.say({ a: 'sit', table, name: 'c1', playerId: c!.playerId });
+  miss(d!, 3);
+  expect(shooter()).toBe(2);
+});

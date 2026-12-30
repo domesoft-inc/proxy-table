@@ -355,30 +355,35 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     const type = (msg as { t?: unknown }).t;
     // Billiards has its own connection, apart from the card rooms.
     if (type === 'pool' && !oversize && !conn.room && !conn.listening) {
+      leaveHalls(conn, 'pool');
       timers.clearTimeout(conn.joinTimer);
       conn.joinTimer = undefined;
       if (!pool.handle(poolSocket(conn), msg)) abuse(conn, 'Malformed message.');
       return;
     }
     if (type === 'ttt' && !oversize && !conn.room && !conn.listening) {
+      leaveHalls(conn, 'ttt');
       timers.clearTimeout(conn.joinTimer);
       conn.joinTimer = undefined;
       if (!noughts.handle(noughtsSocket(conn), msg)) abuse(conn, 'Malformed message.');
       return;
     }
     if (type === 'marbles' && !oversize && !conn.room && !conn.listening) {
+      leaveHalls(conn, 'marbles');
       timers.clearTimeout(conn.joinTimer);
       conn.joinTimer = undefined;
       if (!marbles.handle(marbleSocket(conn), msg)) abuse(conn, 'Malformed message.');
       return;
     }
     if (type === 'blackjack' && !oversize && !conn.room && !conn.listening) {
+      leaveHalls(conn, 'blackjack');
       timers.clearTimeout(conn.joinTimer);
       conn.joinTimer = undefined;
       if (!blackjack.handle(blackjackSocket(conn), msg)) abuse(conn, 'Malformed message.');
       return;
     }
     if (type === 'duel' && !oversize && !conn.room && !conn.listening) {
+      leaveHalls(conn, 'duel');
       timers.clearTimeout(conn.joinTimer);
       conn.joinTimer = undefined;
       if (!duels.handle(duelSocket(conn), msg)) abuse(conn, 'Malformed message.');
@@ -389,6 +394,8 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
 
     const room = conn.room;
     if (!room) {
+      // Off to the card rooms: whatever game table it sat at is left first.
+      if (type === 'rooms' || type === 'join' || type === 'create') leaveHalls(conn);
       if (type === 'rooms') return listen(conn);
       if (type !== 'join' && type !== 'create') return abuse(conn, 'Join a room first.');
       if (type === 'join') join(conn, msg as Record<string, unknown>);
@@ -579,18 +586,19 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     }, joinTimeoutMs);
   }
 
+  /** Gets a connection up from every game hall's table but `keep`'s, as a lost line would: the seat waits. */
+  function leaveHalls(conn: Conn, keep?: string): void {
+    const halls = [['pool', pool, poolSockets], ['ttt', noughts, noughtsSockets], ['marbles', marbles, marbleSockets], ['blackjack', blackjack, blackjackSockets], ['duel', duels, duelSockets]] as const;
+    for (const [type, hall, sockets] of halls) {
+      const socket = sockets.get(conn);
+      // Each hall knows its own sockets only.
+      if (type !== keep && socket) (hall.close as (conn: object) => void).call(hall, socket);
+    }
+  }
+
   function onClose(conn: Conn): void {
     conns.delete(conn);
-    const sat = poolSockets.get(conn);
-    if (sat) pool.close(sat);
-    const played = noughtsSockets.get(conn);
-    if (played) noughts.close(played);
-    const raced = marbleSockets.get(conn);
-    if (raced) marbles.close(raced);
-    const dealt = blackjackSockets.get(conn);
-    if (dealt) blackjack.close(dealt);
-    const duelling = duelSockets.get(conn);
-    if (duelling) duels.close(duelling);
+    leaveHalls(conn);
     timers.clearTimeout(conn.joinTimer);
     const open = (socketsByAddress.get(conn.address) ?? 1) - 1;
     if (open > 0) socketsByAddress.set(conn.address, open);

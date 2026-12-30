@@ -18,6 +18,8 @@ interface Seat {
   name: string;
   ready: boolean;
   fleet: Ship[];
+  /** Placed for the next game: the finished one is still on show with its own. */
+  next?: Ship[];
   /** Where this player has shot. */
   shots: number[];
   target: Point;
@@ -146,7 +148,7 @@ export class DuelHall<T> {
         if (table.game === 'battleship') {
           const fleet = fleetOf(m.fleet);
           if (!fleet) return refuse('Place your whole fleet first.');
-          me.fleet = fleet;
+          me.next = fleet;
         }
       }
       me.ready = m.ready === true;
@@ -185,6 +187,7 @@ export class DuelHall<T> {
     table.rink = newRink();
     table.seats.forEach((s, seat) => {
       if (!s) return;
+      s.fleet = s.next ?? s.fleet;
       s.shots = [];
       s.ready = false;
       s.target = home(seat);

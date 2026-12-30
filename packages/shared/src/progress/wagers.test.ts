@@ -86,3 +86,15 @@ describe('wagers', () => {
     }
   });
 });
+
+it('never gives a new wager the number of an old one', () => {
+  const p = { ...freshProfile(), rolls: 1000 };
+  const act = (action: ProfileAction) => applyAction(p, action, 0, random);
+  act(place);
+  const first = p.wagers![0]!.id;
+  act({ k: 'wagerCancel', id: first });
+  act({ ...place, room: 'r2' });
+  act({ k: 'wagerCancel', id: first });
+  expect(p.wagers).toHaveLength(1);
+  expect(normalizeProfile(p).wagerNo).toBe(p.wagerNo);
+});

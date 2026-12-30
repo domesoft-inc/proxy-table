@@ -133,6 +133,11 @@ export class BlackjackHall<T> {
     // Whoever goes in the middle of a hand stands on what they have.
     me.stood = true;
     if (left) table.seats[seat] = null;
+    // The last bet went with its player: the next one starts its own countdown.
+    if (table.phase === 'betting' && !table.seats.some((s) => s?.bet)) {
+      this.timers.clearTimeout(table.clock);
+      table.clock = undefined;
+    }
     if (table.seats.every((s) => !s)) this.drop(table);
     else {
       if (table.seats.every((s) => !s?.conn)) table.idle = this.timers.setTimeout(() => this.drop(table), POOL_TABLE_TTL_MS);

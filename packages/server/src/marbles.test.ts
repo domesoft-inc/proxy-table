@@ -50,4 +50,32 @@ describe('the marble race tables', () => {
     ann.say({ a: 'ready', ready: true });
     expect(ann.of('marbleGo')).toBeUndefined();
   });
+  it('takes back the ready when a newcomer adds a marble', () => {
+    const { hall, players } = hallWith('ann', 'bo', 'cy');
+    const [ann, bo, cy] = players as [(typeof players)[number], (typeof players)[number], (typeof players)[number]];
+    ann.say({ a: 'open', name: 'Ann', playerId: ann.playerId });
+    bo.say({ a: 'sit', table: ann.of('marbleTable').id, name: 'Bo', playerId: bo.playerId });
+    ann.say({ a: 'set', marbles: 2, length: 'short' });
+    ann.say({ a: 'ready', ready: true });
+    cy.say({ a: 'sit', table: ann.of('marbleTable').id, name: 'Cy', playerId: cy.playerId });
+    expect(ann.of('marbleTable')).toMatchObject({ marbles: 3 });
+    expect(ann.of('marbleTable').players[0]!.ready).toBe(false);
+    expect(hall).toBeDefined();
+  });
+  it('never races a bet the new number of marbles does not allow', () => {
+    const { ann, bo } = table();
+    ann.say({ a: 'pick', marble: 1, bet: 10_000_000 });
+    bo.say({ a: 'set', marbles: 1_000_000_000, length: 'short' });
+    expect(ann.of('marbleTable').players[0]!.bet).toBeLessThan(10_000_000);
+  });
+  it('starts when the only one not ready gets up', () => {
+    const { hall, players } = hallWith('ann', 'bo', 'cy');
+    const [ann, bo, cy] = players as [(typeof players)[number], (typeof players)[number], (typeof players)[number]];
+    ann.say({ a: 'open', name: 'Ann', playerId: ann.playerId });
+    for (const p of [bo, cy]) p.say({ a: 'sit', table: ann.of('marbleTable').id, name: p.name, playerId: p.playerId });
+    ann.say({ a: 'ready', ready: true });
+    bo.say({ a: 'ready', ready: true });
+    hall.close(cy.conn, true);
+    expect(ann.of('marbleGo').players).toHaveLength(2);
+  });
 });
