@@ -288,6 +288,8 @@ export function challengeBoard(hideLocked = false): HTMLElement {
     const head = make('div', 'pg-head');
     head.append(make('h2', '', 'Challenge board'));
     if (p.level < BOARD_LEVEL) {
+      // Another open copy can put an earlier profile back.
+      if (all) close();
       root.replaceChildren(head, make('p', 'pg-dim', `🔒 Unlocks at level ${BOARD_LEVEL}.`));
       return;
     }

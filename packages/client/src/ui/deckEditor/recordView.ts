@@ -185,17 +185,25 @@ export class RecordView {
   /** Say that a row is somebody else in the list, or take such a merge apart. */
   private sameControls(o: Opponent, all: readonly Opponent[]): HTMLElement {
     const others = all.filter((x) => x.key !== o.key);
-    const pick = h(
+    // Filled when first reached for: every row listing every other opponent at once is far too many.
+    let filled = false;
+    const fill = (): void => {
+      if (filled) return;
+      filled = true;
+      pick.append(...others.map((x, i) => h('option', { value: String(i) }, x.name)));
+    };
+    const pick: HTMLElement = h(
       'select.de-rec-same',
       {
         'aria-label': 'Same person as ' + o.name,
+        onfocus: fill,
+        onpointerdown: fill,
         onchange: () => {
           const into = others[Number((pick as HTMLSelectElement).value)];
           if (into) void act({ k: 'merge', from: o.key, into: into.key });
         },
       },
       h('option', { value: '' }, 'Same person as…'),
-      ...others.map((x, i) => h('option', { value: String(i) }, x.name)),
     );
     return h(
       'span.de-rec-merge',

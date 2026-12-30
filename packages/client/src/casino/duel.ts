@@ -181,6 +181,15 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
     const roundOf = (t: DuelTable): string => `${t.id}:${t.match}`;
     /** The wager is staked when the game starts and paid when it ends, each once. */
     function settle(t: DuelTable): void {
+      // A game that ended while this player was away, at a table since set up again.
+      const last = t.last;
+      if (last) {
+        paying = paying.then(async () => {
+          const down = profile().duelStake;
+          const round = `${t.id}:${last.match}`;
+          if (down && !down.over && down.round === round) await act({ k: 'duelEnd', round, outcome: last.won ? 'win' : 'lose' });
+        });
+      }
       if (t.phase === 'setup' || !t.match) return;
       const round = roundOf(t);
       paying = paying.then(async () => {

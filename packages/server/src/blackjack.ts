@@ -23,7 +23,7 @@ interface Seat {
   stood: boolean;
   outcome: Outcome | undefined;
   /** The hand before this one, once the table has moved on. */
-  last?: { round: number; outcome: Outcome };
+  last?: { round: number; outcome: Outcome; bet: number };
   conn: BlackjackSocket | null;
 }
 
@@ -155,7 +155,7 @@ export class BlackjackHall<T> {
   }
 
   private clearRound(table: Table<T>): void {
-    for (const s of table.seats) if (s?.bet && s.outcome) s.last = { round: table.round, outcome: s.outcome };
+    for (const s of table.seats) if (s?.bet && s.outcome) s.last = { round: table.round, outcome: s.outcome, bet: s.bet };
     table.round += 1;
     table.phase = 'betting';
     table.dealer = [];

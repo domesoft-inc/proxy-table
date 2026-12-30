@@ -359,6 +359,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
         room.said.textContent = takes ? `${takes.name}’s marble wins!` : first ? 'A backed pack got there first, but another marble in it took the photo finish.' : packed ? 'Nobody’s pack got there first.' : `Marble ${n(winner + 1)} wins. Nobody backed it.`;
       }
       if (seats) players(seats);
+      else room.draw();
     });
   }
 

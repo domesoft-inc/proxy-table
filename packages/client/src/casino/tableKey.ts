@@ -6,8 +6,8 @@ const KEY = 'proxytable:tableKeys';
 /** How many tables are remembered; a table is forgotten by its server long before. */
 const KEPT = 30;
 let kept: [table: string, key: string][] | null = null;
-/** The key sent with the last request for a seat, until the server says which table it got. */
-let asked: { table: string | undefined; key: string } | null = null;
+/** Keys sent for seats not yet given, by table; '' is a table about to be opened. */
+const asked = new Map<string, string>();
 
 function keys(): [string, string][] {
   if (kept) return kept;
@@ -23,17 +23,20 @@ function keys(): [string, string][] {
 
 /** The key to send for a seat at `table`, or at one about to be opened. */
 export function seatKey(table?: string): string {
-  const key = keys().find(([id]) => id === table)?.[1]
-    ?? (asked && asked.table === table ? asked.key : crypto.getRandomValues(new Uint32Array(4)).join('-'));
-  asked = { table, key };
+  const known = keys().find(([id]) => id === table)?.[1];
+  if (known) return known;
+  const key = asked.get(table ?? '') ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
+  asked.set(table ?? '', key);
   return key;
 }
 
 /** The server gave a seat at `table`: remember the key that got it. */
 export function keepKey(table: string): void {
-  if (!asked || (asked.table !== undefined && asked.table !== table)) return;
-  kept = [...keys().filter(([id]) => id !== table), [table, asked.key] as [string, string]].slice(-KEPT);
-  asked = null;
+  const from = asked.has(table) ? table : '';
+  const key = asked.get(from);
+  if (key === undefined) return;
+  asked.delete(from);
+  kept = [...keys().filter(([id]) => id !== table), [table, key] as [string, string]].slice(-KEPT);
   try {
     localStorage.setItem(KEY, JSON.stringify(kept));
   } catch {

@@ -141,11 +141,15 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
   /** The hand this visit has a stake on; leaving the table forgets it, and the stake with it. */
   let held: string | null = null;
   /** Settles a stake on a hand whose end was not seen; 'push' gives it back. Nothing when it was paid. */
-  function close(round: string | null, outcome: Outcome): void {
+  function close(round: string | null, outcome: Outcome, bet?: number): void {
     if (round === null) return;
     paying = paying.then(async () => {
       const down = profile().tableStake;
-      if (down?.round === round && !down.over) await act({ k: 'bjTableEnd', round, outcome });
+      if (down?.round !== round || down.over) return;
+      // A double whose update was missed: its extra is staked first. If it cannot be afforded, the
+      // hand is paid on what was staked.
+      if (bet !== undefined && bet > down.bet) await act({ k: 'bjTable', round, bet });
+      await act({ k: 'bjTableEnd', round, outcome });
     });
   }
 
@@ -157,8 +161,8 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     // ended, and nobody can say how it went, so the stake comes back.
     if (held !== null && held !== round) {
       // The server says how the hand before went; one it cannot speak for gives the stake back.
-      const known = t.last && held === `${t.id}:${t.last.round}` ? t.last.outcome : 'push';
-      close(held, known);
+      const known = t.last && held === `${t.id}:${t.last.round}` ? t.last : undefined;
+      close(held, known?.outcome ?? 'push', known?.bet);
       held = null;
     }
     if (!me?.bet || t.phase === 'betting') return;

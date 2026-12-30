@@ -48,6 +48,8 @@ export type DuelServerMsg =
     wager: number;
     players: (DuelPlayer | null)[];
     winner: number | null;
+    /** The last game you finished at this table, for a player who was away when it ended. */
+    last?: { match: number; won: boolean };
     sea?: SeaView;
     rink?: Rink;
   }
