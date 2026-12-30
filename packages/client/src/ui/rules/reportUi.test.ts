@@ -238,6 +238,23 @@ describe('stored reports without an id', () => {
   });
 });
 
+describe('a stored report without an id beside one that has the id it would be given', () => {
+  it('is deleted alone, whichever comes first', async () => {
+    const without = { card: { name: 'Zz Bear' } };
+    for (const [stored, taken] of [
+      [[without, { id: 'no-id-0', card: { name: 'Zz Wolf' } }], 'after'],
+      [[{ id: 'no-id-1', card: { name: 'Zz Wolf' } }, without], 'before'],
+    ] as const) {
+      const kept = createMemoryStore();
+      await kept.update<unknown>('cardReports', () => stored);
+      const store = createCardReports(kept);
+      const bear = (await store.list()).find((r) => r.card.name === 'Zz Bear')!;
+      await store.remove(bear.id);
+      expect((await store.list()).map((r) => r.card.name), taken).toEqual(['Zz Wolf']);
+    }
+  });
+});
+
 describe('clearing while another report arrives', () => {
   it('keeps the report saved while the question was open', async () => {
     const store = reports();
