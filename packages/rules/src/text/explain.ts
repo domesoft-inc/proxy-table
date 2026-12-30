@@ -782,6 +782,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         if (s.of.t === 'player' && s.of.p === 'eachOpponent') return one("exile the top card of each opponent's library. You may play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it");
         const top = 'exile the top ' + (s.n === 1 ? 'card' : 'X cards') + ' of ' + whose + ' library';
         if (s.now) return one(top);
+        if (s.dur === 'untilEndOfYourNextTurn') return one('exile the top ' + (typeof s.n === 'number' ? s.n : 'X') + ' cards of ' + whose + ' library. Until the end of your next turn, you may play those cards. If you cast a spell this way, mana of any type can be spent to cast it');
         return one(s.dur === 'permanent' ? top + '. You may ' + (s.castOnly ? 'cast' : 'play') + ' that card for as long as it remains exiled, and you may spend mana as though it were mana of any color to cast it'
           : top + '. Until end of turn, you may cast that card and you may spend mana as though it were mana of any color to cast that spell');
       }

@@ -200,6 +200,9 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
     [{ op: 'delayed', when: { ev: 'dies' }, on, watch: 'object', body: { steps: [{ op: 'move', what: IT, to: 'hand' }] }, dur: 'untilEOT' }]),
   map(seq(lit("exile the top card of each opponent's library"), breakWord, lit('you may play those cards for as long as they remain exiled'), breakWord, lit('if you cast a spell this way'), opt(punct(',')), lit('you may spend mana as though it were mana of any color to cast it')), (): Steps =>
     [{ op: 'impulse', who: 'you', n: 1, of: { t: 'player', p: 'eachOpponent' }, dur: 'permanent', anyMana: true }]),
+  // "Target opponent exiles the top three cards of their library. Until the end of your next turn, you may play those cards. If you cast a spell this way, ...".
+  map(seq(alt(map(seq(lit('target opponent exiles the top'), amount, lit('cards of their library')), ([, n]) => ({ of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: 'opponent' as const, min: 1, max: 1, text: 'target opponent' } } as Ref, n })), map(seq(lit('exile the top'), amount, lit('cards of'), othersLibrary, word('library')), ([, n, , of]) => ({ of, n }))), breakWord, lit('until the end of your next turn'), opt(punct(',')), lit('you may play those cards'), punct('.'), lit('if you cast a spell this way'), opt(punct(',')), lit('mana of any type can be spent to cast it')), ([{ of, n }]): Steps =>
+    [{ op: 'impulse', who: 'you', n, of, dur: 'untilEndOfYourNextTurn', anyMana: true }]),
   // "Exile the top card of that player's library. Until end of turn, you may cast that card and you may spend mana as though ..."
   map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('until end of turn'), opt(punct(',')), lit('you may cast that card'), spendAny), ([, of]): Steps =>
     [{ op: 'impulse', who: 'you', n: 1, of, dur: 'untilEOT', castOnly: true, anyMana: true }]),
