@@ -1634,7 +1634,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
   }
   // "Draw X cards, where X is ... . You gain twice X life": one X in the whole text (CR 107.3c, 107.3i).
   const [theX] = definitions;
-  if (theX !== undefined && definitions.length === 1) {
+  // ("If X is 5 or more" asks about an X that was announced; of a defined one the line is refused: compile.ts.)
+  if (theX !== undefined && definitions.length === 1 && !JSON.stringify(out.steps).includes('"a":{"x":true}')) {
     const whole = defineX(out.steps, theX);
     if (JSON.stringify(whole) !== JSON.stringify(out.steps)) {
       // "Where X is its power": in another sentence "it" may be something else by then.
