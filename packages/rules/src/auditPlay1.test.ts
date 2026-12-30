@@ -42,3 +42,25 @@ describe('a name between a station symbol and its ability (CR 722.2a)', () => {
     expect([has(3), has(4), has(7), has(8)]).toStrictEqual([[false, false], [true, false], [true, false], [true, true]]);
   });
 });
+
+describe('"it" after a condition about counters on this permanent (CR 603.4, 608.2c)', () => {
+  it('is this permanent, not the spell or the creature the event was about', () => {
+    const post = readCard('Test Post', 'Artifact', '{1}', 'Whenever you cast an instant or sorcery spell, if this artifact has fewer than two charge counters on it, put a charge counter on it.');
+    const note = (n: string): CardSpec => readCard(n, 'Sorcery', '{1}', 'You gain 1 life.');
+    const t = playTable({ battlefield: [[post], []], hands: [[note('Note A'), note('Note B'), note('Note C')], []] });
+    const seen = ['Note A', 'Note B', 'Note C'].map((n) => { t.cast(0, n); return countersOf(t, 'Test Post', 'charge'); });
+    expect(seen).toStrictEqual([1, 2, 2]);
+  });
+  it('also where the counters are what is compared with', () => {
+    const bot = being('Test Robot', 'Robot', '1/1', 'Whenever you attack, if the number of attacking creatures is greater than the number of quest counters on Test Robot, put a quest counter on it.');
+    const t = playTable({ battlefield: [[bot, creature('Test Ox', '{1}', 2, 2)], []] });
+    fight(t, [['Test Ox', 1]]);
+    expect([countersOf(t, 'Test Robot', 'quest'), countersOf(t, 'Test Ox', 'quest')]).toStrictEqual([1, 0]);
+  });
+  it('"that creature" is still the one the event was about', () => {
+    const altar = readCard('Test Altar', 'Artifact', '{1}', 'Whenever a creature you control enters, if this artifact has two or more charge counters on it, put a charge counter on that creature.');
+    const t = playTable({ battlefield: [[placed(altar, { counters: { charge: 2 } })], []], hands: [[creature('Test Ox', '{1}', 2, 2)], []] });
+    t.cast(0, 'Test Ox');
+    expect([countersOf(t, 'Test Altar', 'charge'), countersOf(t, 'Test Ox', 'charge')]).toStrictEqual([2, 1]);
+  });
+});
