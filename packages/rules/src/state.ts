@@ -680,6 +680,8 @@ export interface TurnLog {
   attacked: ObjId[];
   /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
   commanderAttacked?: Seat[];
+  /** The creatures that crewed each Vehicle this turn, by the Vehicle's id (CR 702.122c). */
+  crewedBy?: Record<ObjId, ObjId[]>;
   /** For each object dealt damage this turn, the objects that dealt it (CR 120). */
   damagedBy: Record<ObjId, ObjId[]>;
   /** The same for combat damage only (CR 510.2); absent until combat damage is dealt to an object. */

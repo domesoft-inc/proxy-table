@@ -1582,6 +1582,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^8\+ \| Flying, deathtouch\nWhenever (?:~|this Spacecraft) attacks, ([^\n]*)$/gm, 'As long as ~ has eight or more charge counters on it, ~ is an artifact creature with flying and deathtouch.\nAs long as ~ has eight or more charge counters on it, ~ has "Whenever ~ attacks, $1"'],
   // Prevention that deals what it stopped back to where it came from (CR 615.5).
   [/Prevent all damage that would be dealt to you and planeswalkers you control this turn by sources you don't control\. If damage from a creature source is prevented this way, [^.\n]+? deals that much damage to that creature\. If damage from a noncreature source is prevented this way, [^.\n]+? deals that much damage to the source's controller\./g, "Prevent all damage sources you don't control would deal to you and your planeswalkers this turn and send it back."],
+  // A Vehicle can't become crewed for a first time twice: the limit of once each turn says the same (CR 702.122).
+  [/^(Whenever [^,\n]+? becomes crewed) for the first time each turn, ([^\n]*)$/gm, '$1, $2 This ability triggers only once each turn.'],
+  [/(target nonlegendary creature that crewed) it this turn/g, '$1 ~ this turn'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

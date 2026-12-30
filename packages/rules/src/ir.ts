@@ -926,6 +926,8 @@ export interface ObjectFilter {
   notPutByMe?: true;
   /** The source and what it is paired with, while it is paired (CR 702.95). */
   pairedWithSource?: true;
+  /** "that crewed ~ this turn" (CR 702.122c). */
+  crewedSource?: true;
   /** Not paired with another creature (CR 702.95b). */
   unpaired?: true;
   /** "with a different name than each Aura you control". */

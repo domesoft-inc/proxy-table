@@ -124,6 +124,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.onCreature) out.push("that's attached to a creature");
   if (f.targetsYou) out.push('that targets you');
   if (f.pairedWithSource) out.push('paired by ~');
+  if (f.crewedSource) out.push('that crewed ~ this turn');
   if (f.unpaired) out.push("that isn't paired");
   if (f.noManaSpent) out.push('that no mana was spent to cast');
   if (f.notFromHand) out.push("that wasn't cast from its owner's hand");
