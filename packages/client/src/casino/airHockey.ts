@@ -3,7 +3,7 @@
 import { BOTS, HAND_SPEED, RINK, botAim, newRink, reach, rinkWinner, runRink, type Point, type Rink } from '@proxytable/shared';
 import { button, make } from '../progress/ui.js';
 import { openDuel, type DuelGameScreen } from './duel.js';
-import { thunk } from './sound.js';
+import { horn, puck, rail } from './sound.js';
 
 const SEND_MS = 45;
 
@@ -23,13 +23,26 @@ function rinkView(seat: () => 0 | 1, moved: (to: Point) => void): { element: HTM
     canvas.setPointerCapture?.(e.pointerId);
     point(e);
   });
-  let goals = 0;
+  let score = [0, 0];
+  /** Where the puck was and which way it went, to hear what it hit. */
+  let was: { x: number; y: number; dx: number; dy: number } | null = null;
   return {
     element: canvas,
     paint(rink) {
-      const total = rink.score[0] + rink.score[1];
-      if (total > goals) thunk(2);
-      goals = total;
+      const mine = seat();
+      if (rink.score[0] > score[0]!) horn(mine === 0);
+      else if (rink.score[1] > score[1]!) horn(mine === 1);
+      score = [...rink.score];
+      const { x, y } = rink.puck;
+      const dx = was ? x - was.x : 0;
+      const dy = was ? y - was.y : 0;
+      // A turn in its path is a knock: off a mallet if one is beside it, off the rail if not.
+      if (was && (dx * was.dx < 0 || dy * was.dy < 0 || (dx * dx + dy * dy > 4 * (was.dx * was.dx + was.dy * was.dy) + 1))) {
+        const hard = Math.min(1, Math.hypot(dx, dy) / 20);
+        const struck = rink.mallets.some((p) => Math.hypot(p.x - x, p.y - y) < RINK.puck + RINK.mallet + 14);
+        struck ? puck(hard) : rail(hard);
+      }
+      was = { x, y, dx, dy };
       const c = canvas.getContext('2d');
       if (!c) return;
       const { width: w, height: h } = RINK;

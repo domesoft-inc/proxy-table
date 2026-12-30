@@ -4,7 +4,7 @@ import { NOUGHTS_PAYS, type NoughtsFoe, blankNoughts, botMove, outcome, play, to
 import { findServer } from '../net/serverAddress.js';
 import { act, myPlayerId } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
-import { jingle, thunk, tick } from './sound.js';
+import { chalk, draws, jingle, slash, womp } from './sound.js';
 
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
@@ -90,7 +90,12 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
           cell.setAttribute('aria-label', `Row ${Math.floor(at / 3) + 1}, column ${(at % 3) + 1}: ${board[at] || 'empty'}`);
         });
         const now = board.filter(Boolean).length;
-        if (now > marks) tick();
+        if (now > marks) {
+          // The mark just made: X goes first, so an odd number ends on X.
+          chalk(now % 2 ? 'X' : 'O');
+          if (line) setTimeout(slash, 250);
+          else if (outcome(board) === 'draw') setTimeout(draws, 300);
+        }
         marks = now;
         said.textContent = words;
         rematch.hidden = !outcome(board);
@@ -132,7 +137,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
       if (done && done !== 'draw') {
         if (careless === null) jingle(false);
         else if (done === mine) pay(careless > 0 ? 'easy' : 'hard', table.said);
-        else thunk(0);
+        else setTimeout(womp, 500);
       }
     }
 

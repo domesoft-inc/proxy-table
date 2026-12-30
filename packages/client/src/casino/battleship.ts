@@ -5,7 +5,7 @@ import {
 } from '@proxytable/shared';
 import { button, make } from '../progress/ui.js';
 import { openDuel, type DuelGameScreen } from './duel.js';
-import { thunk, tick } from './sound.js';
+import { bell, berth, deny, salvo, swivel, tick } from './sound.js';
 
 const THINK_MS = 550;
 /** Columns go by letter and rows by number, as printed round each sea. */
@@ -104,10 +104,10 @@ function placing(changed: () => void) {
       return;
     }
     const ship = { at: cell, length: FLEET[held]!, down };
-    if (!fits(placed(), ship)) return thunk(0);
+    if (!fits(placed(), ship)) return deny();
     slots[held] = ship;
     held = next();
-    tick();
+    berth();
     draw();
     changed();
   }, {
@@ -117,11 +117,13 @@ function placing(changed: () => void) {
     },
     turn() {
       down = !down;
+      swivel();
       draw();
     },
   });
 
   function pick(i: number): void {
+    tick();
     const ship = slots[i];
     if (ship) down = ship.down;
     slots[i] = null;
@@ -140,6 +142,7 @@ function placing(changed: () => void) {
   });
   const turn = button('cs-bet cs-all cs-rotate', '', () => {
     down = !down;
+    swivel();
     draw();
   });
   const tray = make('div', 'cs-fleet-tray');
@@ -155,6 +158,7 @@ function placing(changed: () => void) {
         }
       });
       held = null;
+      berth();
       draw();
       changed();
     }),
@@ -230,7 +234,7 @@ const screen: DuelGameScreen = {
       function fire(cell: number): void {
         if (!turn || over) return;
         mine.push(cell);
-        holds(theirs, cell) ? thunk(1) : tick();
+        salvo(holds(theirs, cell), sunkShips(theirs, mine).some((s) => shipCells(s).includes(cell)));
         said.textContent = words('You', cell, theirs, mine);
         if (allSunk(theirs, mine)) {
           over = true;
@@ -244,13 +248,14 @@ const screen: DuelGameScreen = {
           const view = { shots: marked(place.ships, incoming), sunk: sunkShips(place.ships, incoming) };
           const shot = botShot(level, view, Math.random);
           incoming.push(shot);
-          holds(place.ships, shot) ? thunk(2) : tick();
+          salvo(holds(place.ships, shot), sunkShips(place.ships, incoming).some((s) => shipCells(s).includes(shot)));
           said.textContent = words('The computer', shot, place.ships, incoming);
           if (allSunk(place.ships, incoming)) {
             over = true;
             said.textContent = 'Your fleet is at the bottom. The computer wins.';
           }
           turn = true;
+          if (!over) setTimeout(bell, 900);
           draw();
         }, THINK_MS);
       }
@@ -293,7 +298,15 @@ const screen: DuelGameScreen = {
         if (seen !== last && table.phase === 'playing') {
           last = seen;
           said.textContent = myTurn ? 'Your shot.' : 'Their shot…';
-          tick();
+          // The last shot fired: theirs if it is now your turn, yours if not.
+          if (myTurn) {
+            const shot = seaNow.incoming.at(-1);
+            if (shot !== undefined) salvo(holds(seaNow.mine, shot), false);
+          } else {
+            const shot = seaNow.outgoing.at(-1);
+            if (shot) salvo(shot.hit, false);
+          }
+          if (myTurn) setTimeout(bell, 900);
         }
         if (table.phase === 'over' && !stage.querySelector('.cs-replace')) {
           // A new fleet for the next game.

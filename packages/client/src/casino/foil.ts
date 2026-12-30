@@ -1,5 +1,6 @@
 // The silver over a scratch card: drawn on a canvas, rubbed away along the pointer. Which places are
 // uncovered is worked out from the strokes themselves, so it needs no reading back of pixels.
+import { rasp } from './sound.js';
 import { make } from '../progress/ui.js';
 
 /** The canvas's own size; the page scales it. */
@@ -76,11 +77,15 @@ export function foil(begun: () => void, opened: (place: number) => void): Foil {
     canvas.setPointerCapture?.(p.pointerId);
     last = null;
     begun();
+    rasp();
     rub(at(p));
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = e as PointerEvent;
-    if (p.buttons & 1) rub(at(p));
+    if (p.buttons & 1) {
+      rasp();
+      rub(at(p));
+    }
     else last = null;
   });
   canvas.addEventListener('pointerup', () => (last = null));

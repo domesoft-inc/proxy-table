@@ -5,7 +5,7 @@ import { act } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
 import { betRow, n, openRoom, type Room } from './room.js';
-import { blip, jingle, thunk, tick } from './sound.js';
+import { blip, chips, jingle, ping, plop, womp } from './sound.js';
 
 /** A place on the table, in per cent of the board. */
 const left = (x: number): number => (x / PLINKO.width) * 100;
@@ -49,13 +49,14 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
   const place = (x: number, y: number): void => ball.setAttribute('style', `left: ${left(x)}%; top: ${top(y)}%; width: ${left(PLINKO.ballR * 2)}%`);
 
   function land(result: Drop, bet: number): void {
+    plop();
     falling = false;
     room.hidden = 0;
     slots[result.slot]!.classList.add('hit');
     room.said.textContent = result.win > bet ? `You won ${n(result.win)} Pizza Rolls!` : `${n(result.win)} of your ${n(bet)} back.`;
     if (result.win >= bet * 3) jingle(result.slot === 0 || result.slot === PLINKO_SLOTS - 1);
     else if (result.win > bet) blip();
-    else thunk(0);
+    else womp();
     room.draw();
   }
 
@@ -80,6 +81,8 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
       place(end.x, end.y);
       return land(result, bet);
     }
+    chips(2);
+    plop();
     let i = 0;
     place(result.path[0]!.x, result.path[0]!.y);
     fall = setInterval(() => {
@@ -92,7 +95,7 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
       }
       place(at.x, at.y);
       if (at.peg >= 0) {
-        tick();
+        ping(at.y / end.y);
         const peg = pegs[at.peg]!;
         peg.classList.add('lit');
         room.after(160, () => peg.classList.remove('lit'));

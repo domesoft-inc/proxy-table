@@ -6,7 +6,7 @@ import { findServer } from '../net/serverAddress.js';
 import { myPlayerId } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
-import { blip, jingle, thunk, tick } from './sound.js';
+import { clack, jingle, pocket, strike, womp } from './sound.js';
 
 /** Canvas pixels for one table unit, and the rail round the cloth. */
 const S = 5;
@@ -329,7 +329,7 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
       const balls = shot.from.map((b) => ({ ...b }));
       if (shot.x !== undefined) balls[0] = { x: shot.x, y: shot.y!, down: false };
       const frames = roll(balls, shot.vx, shot.vy, true).frames;
-      thunk(0);
+      strike(Math.min(1, Math.hypot(shot.vx, shot.vy) / MAX_SPEED));
       if (motionLevel() !== 'full') return settle(next);
       let i = 0;
       rolling = frames[0]!;
@@ -337,8 +337,8 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
       frameTimer = setInterval(() => {
         rolling = frames[++i] ?? null;
         if (rolling) {
-          if (rolling.drop) blip();
-          else if (rolling.clack) tick();
+          if (rolling.drop) pocket();
+          else if (rolling.clack) clack();
           return paint();
         }
         clearInterval(frameTimer);

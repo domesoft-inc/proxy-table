@@ -4,7 +4,7 @@ import { MINE_SIZES, around, layField, sweep, type MineField, type MineSize } fr
 import { act } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { n, openRoom, type Room } from './room.js';
-import { blip, jingle, thunk, tick } from './sound.js';
+import { blip, dig, explosion, flag as plant, jingle, womp } from './sound.js';
 
 export function openMinesweeper(root: HTMLElement, onClose: () => void): void {
   let size: (typeof MINE_SIZES)[number] = MINE_SIZES[0];
@@ -70,7 +70,7 @@ export function openMinesweeper(root: HTMLElement, onClose: () => void): void {
     if (over || open[at]) return;
     if (!flags.delete(at)) flags.add(at);
     cells[at]!.classList.toggle('flag', flags.has(at));
-    tick();
+    plant(flags.has(at));
     room.draw();
   }
 
@@ -92,6 +92,7 @@ export function openMinesweeper(root: HTMLElement, onClose: () => void): void {
   function show(places: number[]): void {
     if (!field || !places.length) return;
     let hit = false;
+    const before = opened;
     for (const at of places) {
       const cell = cells[at]!;
       cell.classList.add('open');
@@ -109,7 +110,7 @@ export function openMinesweeper(root: HTMLElement, onClose: () => void): void {
     }
     if (hit) return end(false);
     room.said.textContent = '';
-    tick();
+    if (opened > before) dig(opened - before);
     if (opened === size.side * size.side - size.mines) end(true);
   }
 
@@ -120,7 +121,10 @@ export function openMinesweeper(root: HTMLElement, onClose: () => void): void {
     });
     room.said.textContent = won ? `Cleared! You won ${size.pays} Pizza Rolls.` : 'Boom! That was a mine.';
     if (won) jingle(size.id !== 'beginner');
-    else thunk(2);
+    else {
+      explosion();
+      setTimeout(womp, 700);
+    }
     void act({ k: 'mines', size: size.id, won }).then((answer) => {
       if (!answer.ok) room.said.textContent = answer.reason ?? 'That did not go through.';
       else if (won) blip();

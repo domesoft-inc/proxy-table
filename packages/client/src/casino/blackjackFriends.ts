@@ -7,7 +7,7 @@ import { findServer } from '../net/serverAddress.js';
 import { act, myPlayerId, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { cardBack, cardFace } from './blackjackCards.js';
-import { blip, jingle, tick } from './sound.js';
+import { bell, chips, deal, jingle, register, womp } from './sound.js';
 
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
@@ -102,11 +102,21 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     return 'Put your bet down to be dealt in.';
   }
 
+  /** How many cards and bets were down, and whose turn it was, to hear what is new. */
+  let cardsDown = 0;
+  let betsDown = 0;
+  let turnOf: number | null = null;
   function draw(): void {
     const t = table;
     if (!t) return;
     const me = mine();
     if (!me) return;
+    const cards = t.dealer.length + t.players.reduce((sum, who) => sum + (who?.cards.length ?? 0), 0);
+    const bets = t.players.filter((who) => who?.bet).length;
+    if (cards > cardsDown) deal(Math.min(8, cards - cardsDown));
+    if (bets > betsDown) chips(3);
+    if (t.turn === t.seat && turnOf !== t.seat) bell();
+    [cardsDown, betsDown, turnOf] = [cards, bets, t.turn];
     const hidden = t.phase === 'playing';
     dealer.replaceChildren(...(t.dealer.length ? [...t.dealer.map(cardFace), ...(hidden ? [cardBack()] : [])] : [cardBack(), cardBack()]));
     dealerTotal.textContent = t.dealer.length ? String(handValue(t.dealer).total) : '';
@@ -139,8 +149,9 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
       if (!me.outcome || now?.round !== round || now.over) return;
       await act({ k: 'bjTableEnd', round, outcome: me.outcome });
       if (me.outcome === 'blackjack') jingle(false);
-      else if (me.outcome === 'win') blip();
-      else tick();
+      else if (me.outcome === 'win') register();
+      else if (me.outcome === 'push') chips(2);
+      else womp();
     });
   }
 

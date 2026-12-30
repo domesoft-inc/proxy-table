@@ -7,7 +7,7 @@ import { button, make } from '../progress/ui.js';
 import { cardBack, cardFace } from './blackjackCards.js';
 import { joinBlackjack, type Friends } from './blackjackFriends.js';
 import { testRefill } from './refill.js';
-import { blip, jingle, tick } from './sound.js';
+import { chips, deal, jingle, register, womp } from './sound.js';
 import { statsPanel } from './stats.js';
 
 const n = (x: number): string => x.toLocaleString('en-US');
@@ -127,6 +127,8 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
   async function move(action: ProfileAction): Promise<void> {
     if (busy) return;
     busy = true;
+    const before = profile().blackjack;
+    const [had, house] = [before?.player.length ?? 0, before?.dealer.length ?? 0];
     const came = await act(action);
     busy = false;
     draw();
@@ -134,10 +136,17 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
       said.textContent = came.reason ?? 'That did not go through.';
       return;
     }
-    const outcome = profile().blackjack?.outcome;
-    if (outcome === 'blackjack') jingle(false);
-    else if (outcome === 'win') blip();
-    else tick();
+    const after = profile().blackjack;
+    const outcome = after?.outcome;
+    // A new hand is four cards and the chips; after that, what was drawn.
+    const drawn = action.k === 'deal' ? 4 : (after?.player.length ?? 0) - had + (after?.dealer.length ?? 0) - house;
+    if (action.k === 'deal' || (action.k === 'bj' && action.move === 'double')) chips(4);
+    if (drawn > 0) deal(Math.min(6, drawn));
+    const then = Math.min(6, Math.max(0, drawn)) * 160 + 150;
+    if (outcome === 'blackjack') setTimeout(() => jingle(false), then);
+    else if (outcome === 'win') setTimeout(register, then);
+    else if (outcome === 'lose' || outcome === 'bust') setTimeout(womp, then);
+    else if (outcome === 'push') setTimeout(() => chips(2), then);
   }
 
   const off = onProfile(() => draw());

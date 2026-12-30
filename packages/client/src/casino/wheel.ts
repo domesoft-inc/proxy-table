@@ -5,7 +5,7 @@ import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
 import { picture } from './pictures.js';
 import { betRow, n, openRoom, type Room } from './room.js';
-import { blip, jingle, tick } from './sound.js';
+import { blip, chips, flick, jingle, whirl, womp } from './sound.js';
 
 const SPIN_MS = 4500;
 const EACH = 360 / WHEEL_PRIZES.length;
@@ -63,6 +63,7 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
       room.said.textContent = prize === 'chest' ? 'You won a chest! It is in your Inventory.' : won > bet ? `You won ${n(won)} Pizza Rolls!` : won ? `${n(won)} of your ${n(bet)} back.` : 'Nothing this time.';
       if (prize === 5 || prize === 'chest') jingle(true);
       else if (won > bet) blip();
+      else if (won < bet) womp();
       room.draw();
     };
     // Five turns and then on to where the place won comes under the pointer.
@@ -71,7 +72,9 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
     wheel.setAttribute('style', `transform: rotate(${turned}deg); transition: ${still ? 'none' : `transform ${SPIN_MS}ms cubic-bezier(0.15, 0.8, 0.2, 1)`}`);
     if (still) return land();
     // Clicks that come further apart as it slows.
-    for (let t = 0, gap = 80; t < SPIN_MS - 300; t += gap, gap *= 1.09) room.after(t, tick);
+    chips(2);
+    whirl(SPIN_MS / 1000);
+    for (let t = 0, gap = 70; t < SPIN_MS - 300; t += gap, gap *= 1.09) room.after(t, flick);
     room.after(SPIN_MS, land);
   }
 }

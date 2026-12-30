@@ -7,7 +7,7 @@ import { itemById } from '../store/catalog.js';
 import { foil } from './foil.js';
 import { picture, pictureName } from './pictures.js';
 import { n, openRoom, type Room } from './room.js';
-import { blip, jingle, thunk, tick } from './sound.js';
+import { blip, deal, jingle, rasp, uncover, womp } from './sound.js';
 
 const nameOf = (card: ScratchCard): string => `${SCRATCH_TIERS[card.tier]!.name}${card.theme ? ` · ${SCRATCH_THEMES[card.theme].label}` : ''}`;
 const inHundred = (chance: number): string => `${+(chance * 100).toFixed(1)} in 100`;
@@ -119,6 +119,7 @@ export function openScratch(root: HTMLElement, onClose: () => void): void {
       cell.setAttribute('aria-label', `Scratch place ${i + 1}`);
     });
     if (!chosen) return;
+    deal();
     const tier = SCRATCH_TIERS[chosen.tier]!;
     ticket.setAttribute('style', `--tier: ${tier.color}`);
     title.replaceChildren(make('span', '', nameOf(chosen)), picture('💰', 'small', ''), make('span', '', n(tier.rolls)));
@@ -137,7 +138,7 @@ export function openScratch(root: HTMLElement, onClose: () => void): void {
     if (!came || cell.classList.contains('open')) return;
     cell.classList.add('open');
     cell.setAttribute('aria-label', pictureName(came.cells[i]!));
-    tick();
+    uncover(9 - covered);
     if (--covered > 0) return;
     silver.element.hidden = true;
     const { prize, win, item, cells: icons } = came;
@@ -150,7 +151,7 @@ export function openScratch(root: HTMLElement, onClose: () => void): void {
     room.said.textContent = prize === 'money' ? `You won ${n(win)} Pizza Rolls!` : prize === 'item' ? `You won ${itemById(item!)?.name ?? 'a chest item'}! It is in your Inventory.` : 'No three alike.';
     if (prize === 'item') jingle(true);
     else if (win) blip();
-    else thunk(0);
+    else womp();
     room.draw();
   }
 

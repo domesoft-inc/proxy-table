@@ -4,7 +4,7 @@ import { act, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { cardFace } from './blackjackCards.js';
 import { betRow, n, openRoom, type Room } from './room.js';
-import { blip, jingle, thunk, tick } from './sound.js';
+import { chips, deal, flip, jingle, register, rise, womp } from './sound.js';
 
 export function openHiLo(root: HTMLElement, onClose: () => void): void {
   let busy = false;
@@ -53,7 +53,10 @@ export function openHiLo(root: HTMLElement, onClose: () => void): void {
     const came = await act({ k: 'hilodeal', bet: bets.bet });
     busy = false;
     room.said.textContent = came.ok ? 'Higher or lower?' : (came.reason ?? 'That did not go through.');
-    if (came.ok) tick();
+    if (came.ok) {
+      chips(3);
+      deal();
+    }
     room.draw();
   }
 
@@ -67,13 +70,16 @@ export function openHiLo(root: HTMLElement, onClose: () => void): void {
     if (!came.ok || !now) room.said.textContent = came.reason ?? 'That did not go through.';
     else if (now.outcome === 'cashed') {
       room.said.textContent = `You cashed out ${n(now.pot)} Pizza Rolls.`;
+      register();
       jingle(false);
     } else if (now.outcome === 'lost') {
       room.said.textContent = `Wrong. You lose your ${n(now.bet)}.`;
-      thunk(0);
+      flip();
+      setTimeout(womp, 200);
     } else {
       room.said.textContent = 'Right! Again, or cash out?';
-      blip();
+      flip();
+      setTimeout(() => rise(now.step), 150);
     }
     room.draw();
   }

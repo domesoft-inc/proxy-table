@@ -9,7 +9,7 @@ import { motionLevel } from '../ui/motion.js';
 import { HIGH, WIDE, createPainter, type Backer } from './marbleDraw.js';
 import { MOST_SHOWN, STEP, makeRace, step, type Race } from './marbleSim.js';
 import { n, openRoom, type Room } from './room.js';
-import { jingle, thunk, tick } from './sound.js';
+import { chips, clink, count as beep, crowd as cheer, jingle, obstacle, womp } from './sound.js';
 
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
@@ -143,7 +143,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     }
     let was = Date.now();
     const from = was;
-    let clicks = 0;
+    /** The last count of the start that was sounded. */
+    let said = '';
     /** When the line was crossed, on the screen's clock. */
     let over = 0;
     let words = '';
@@ -166,7 +167,9 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
         if (waited < COUNTDOWN_MS + 700) banner = 'GO!';
         // At most four steps a frame: a machine that cannot keep up runs in slow motion, smoothly.
         advance(Math.max(1, Math.min(4, Math.round((now - was) / 1000 / STEP))));
-        if (++clicks % 40 === 0) tick();
+        if (Math.random() < 0.25) clink();
+        // Before the painter takes them.
+        for (const hit of race.hits) obstacle[hit.kind]();
         stand();
         if (race.winner !== null || race.time > race.seconds * 4) {
           over = now;
@@ -176,10 +179,14 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
           words = crowd ? (backer ? `${backer.label === 'YOU' ? 'YOUR' : backer.label} PACK IS FIRST!` : 'PHOTO FINISH!')
             : backer ? (backer.label === 'YOU' ? 'YOU WIN!' : `${backer.label} WINS!`) : `NO. ${winner + 1} WINS!`;
           painter.celebrate(race);
+          cheer();
           banner = words;
         }
       }
       was = now;
+      const call = banner === 'GO!' || /^\d$/.test(banner) ? banner : '';
+      if (call && call !== said) beep(call === 'GO!');
+      said = call;
       painter.paint(race, backers, banner);
     }, 16);
   }
@@ -207,6 +214,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       room.said.textContent = taken.reason;
       return room.draw();
     }
+    chips(5);
     const race = makeRace(count, seconds(), Math.random);
     // In a crowd too big to race, each marble on the course is a pack, and yours is in one of them.
     const packed = count > race.count;
@@ -223,8 +231,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
         room.said.textContent = `Your marble wins! You won ${n(marblePays(bet, count, length))} Pizza Rolls.`;
         jingle(count >= 10);
       } else {
+        womp();
         room.said.textContent = winner === yours ? 'Your pack got there first, but another marble in it took the photo finish.' : packed ? 'Another pack got there first.' : `Marble ${n(winner + 1)} wins. Better luck next race.`;
-        thunk(0);
       }
       room.draw();
     });
@@ -326,8 +334,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
         room.said.textContent = `Your marble wins! You won ${n(marblePays(me.bet, count, length))} Pizza Rolls.`;
         jingle(true);
       } else {
+        womp();
         room.said.textContent = takes ? `${takes.name}’s marble wins!` : first ? 'A backed pack got there first, but another marble in it took the photo finish.' : packed ? 'Nobody’s pack got there first.' : `Marble ${n(winner + 1)} wins. Nobody backed it.`;
-        thunk(0);
       }
       if (seats) players(seats);
     });

@@ -6,7 +6,7 @@ import { findServer } from '../net/serverAddress.js';
 import { act, myPlayerId, onProfile, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { testRefill } from './refill.js';
-import { blip, jingle, thunk } from './sound.js';
+import { blip, chips, jingle, womp } from './sound.js';
 
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
@@ -196,6 +196,8 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
       const me = t.players[t.seat]!;
       const them = t.players[1 - t.seat];
       sitting = { id: t.id, name: me.name };
+      // The stakes go down as the game starts.
+      if (before?.phase === 'setup' && t.phase === 'playing' && t.wager) chips(6);
       if (before?.id !== t.id) {
         front.remove();
         view?.stop();
@@ -213,7 +215,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
       if (t.phase === 'over') {
         const won = t.winner === t.seat;
         said.textContent = `${won ? 'You win' : `${them?.name ?? 'They'} wins`}${t.wager ? (won ? ` ${n(t.wager)} Pizza Rolls!` : `. You lose ${n(t.wager)} Pizza Rolls.`) : '!'}`;
-        if (before?.phase === 'playing') won ? jingle(t.wager > 0) : thunk(1);
+        if (before?.phase === 'playing') won ? jingle(t.wager > 0) : womp();
       } else if (t.phase === 'setup') {
         said.textContent = !them ? '' : profile().rolls < t.wager ? 'You do not have that many Pizza Rolls.'
           : me.ready ? 'Waiting for your friend to be ready.' : t.seat === 0 ? 'Name a wager (0 is just for fun), then press Ready.' : `The wager is ${t.wager ? `${n(t.wager)} Pizza Rolls` : 'nothing: just for fun'}. Press Ready to take it.`;
