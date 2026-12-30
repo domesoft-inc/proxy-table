@@ -27,6 +27,7 @@ import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { chosenOf } from './chosen.js';
+import { givenPartWorks } from './effects/automatic.js';
 import { keywordCounterAbilities } from './keywordCounters.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -274,9 +275,8 @@ const removesAll = (m: Modification): boolean => m.k === 'removeAbilities' && m.
 /** A static ability that changes characteristics (CR 613.1), as opposed to one that changes rules (CR 613.11). */
 const changesCharacteristics = (a: AbilityIR): boolean =>
   a.kind === 'static' && (a.zone === undefined || a.zone === 'battlefield') && a.mods.some((m) => !('rule' in m));
-/** Whether the engine applies such an ability when a permanent is given it: every part of it works in layer 7 (applyGranted). */
-export const grantedStaticApplies = (a: AbilityIR): boolean =>
-  a.kind !== 'static' || a.mods.every((m) => 'rule' in m || LAYERS.indexOf(m.layer) > LAYER_6);
+/** Whether the engine applies such an ability when a permanent is given it (applyGranted): each part of it is one it can. */
+const grantedStaticApplies = (a: AbilityIR): boolean => a.kind !== 'static' || a.mods.every(givenPartWorks);
 
 /**
  * The active effects by layer (index in LAYERS): those from characteristic-defining abilities
@@ -666,13 +666,16 @@ function runLayers(
 /**
  * The static abilities permanents were given by other effects, now that layer 6 has said which
  * abilities each has ('Creatures you control have "Other creatures get +1/+1"'): one whose
- * every part works in layer 7 becomes effects there, with the timestamp of CR 613.7a. One that
- * would change types, colours or abilities is not applied (its layer is past, and the order
- * among such abilities is a dependency of its own): the permanent says "check this".
+ * every part works in layer 7 becomes effects there, with the timestamp of CR 613.7a. Keywords
+ * the permanent so gives itself ("During your turn, this creature has first strike") are given
+ * here, at the end of layer 6: that effect depends on the one that gave the ability (CR 613.8a).
+ * One that would change types, colours or other permanents' abilities is not applied (its layer is
+ * past, and the order among such abilities is a dependency of its own): the permanent says "check this".
  */
 function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: Plan): Prepared[] {
   const out: Prepared[] = [];
   for (const d of bf) {
+    const own: ContinuousEffect[] = [];
     for (let i = 0; i < d.abilities.length; i++) {
       const a = d.abilities[i] as DerivedAbility;
       const origin = a.origin;
@@ -681,8 +684,16 @@ function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: P
       let at = 0;
       for (const p of plan.lists[LAYER_6] ?? []) if (p.e.id === origin.effect) at = p.e.timestamp;
       for (const e of grantedStaticEffects(state, lib, d.id, d.controller, a.ir, origin.effect + ':' + i, at)) {
-        out.push({ e, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from: null });
+        if (e.layer === '6') own.push(e);
+        else out.push({ e, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from: null });
       }
+    }
+    for (const e of own) {
+      if (e.modify.k !== 'addAbilities') continue;
+      // An effect that takes such a keyword away: which of the two came last is not worked out here.
+      const kws = keywordsOf(e.modify.abilities.map((ir) => ({ ir, origin: { k: 'effect', effect: e.id } })));
+      if ((plan.lists[LAYER_6] ?? []).some((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.which !== 'all' && p.e.modify.which.some((k) => kws.includes(k)) && 'locked' in p.e.affected && p.e.affected.locked.includes(d.id))) { d.partial = true; continue; }
+      applyMod(e, d, new Set());
     }
   }
   return out;

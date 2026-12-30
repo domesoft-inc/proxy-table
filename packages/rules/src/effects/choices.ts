@@ -18,7 +18,7 @@ import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, sourceDerived, spokenOf, whole } from './context.js';
+import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, sourceDerived, spokenOf, whole } from './context.js';
 import { chainText } from '../text/explain.js';
 import { bareVerb } from '../text/explainBecome.js';
 
@@ -144,6 +144,8 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // "Put counters on it, or create tokens": with the permanent gone there is nothing to choose (CR 608.2d, 702.123a).
   const lone = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
   if (step.ifYouDont && lone?.op === 'counters' && lone.on.t === 'self' && !objectsOf(run, lone.on).some((id: ObjId) => state.objects[id]?.zone === 'battlefield')) return [...step.ifYouDont.steps];
+  // "You may exile up to one other target artifact" with none chosen: there is nothing to say yes to (CR 601.2c, 608.2d).
+  if (!step.must && lone && 'what' in lone && typeof lone.what === 'object' && lone.what.t === 'target' && lone.what.req.min === 0 && announcedTargets(run, lone.what.i).length === 0) return [...(step.ifYouDont?.steps ?? [])];
   // "When you do" follows what was done (CR 603.12): not where no counter can be put.
   const none = lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
@@ -303,10 +305,10 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const limit = step.atMost && most !== null ? { stat: step.atMost.stat, n: most, values: statsOf(run, from, step.atMost.stat) } : null;
   if (limit) from = from.filter((id) => (limit.values[id] ?? 0) <= limit.n);
   const unseen = step.aside === true && from.some((id) => { const o = getObject(state, id); return o.zone !== 'exile' && o.zone !== 'graveyard' && o.revealedTo !== 'all'; });
-  if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max)) {
+  if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || inOrder(run, max) !== '')) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
+      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + inOrder(run, max) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
@@ -316,6 +318,16 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = [];
   memo.them = chosen.slice(0, answers || !step.upTo ? max : 0);
   return 'next';
+}
+
+/**
+ * "... from your hand on top of your library in any order" (CR 401.4): what is chosen goes there one card after
+ * the other, so the question says which will be where. Nothing for one card, or for anything else that follows.
+ */
+function inOrder(run: Run, n: number): string {
+  const next = run.memo.q[1];
+  if (n < 2 || next?.op !== 'move' || next.what.t !== 'it' || next.to !== 'library' || (next.pos !== 'top' && next.pos !== 'bottom')) return '';
+  return ' to put on ' + (next.pos === 'top' ? 'top' : 'the bottom') + ' of your library, one after the other: the last one you choose will be the ' + next.pos + ' card';
 }
 
 /**
@@ -340,7 +352,7 @@ function chooseFromHands(run: Run, step: Extract<StepIR, { op: 'chooses' }>, sea
         const max = Math.min(n, from.length);
         return makePrompt(state, {
           seat, for: run.obj.id, title: 'choosing from their hand', private: true,
-          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + '.' },
+          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + inOrder(run, max) + '.' },
           default: { k: 'chooseObjects', objs: step.upTo ? [] : from.slice(0, max) },
         });
       }), 'parallel');

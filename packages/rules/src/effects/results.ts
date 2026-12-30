@@ -103,7 +103,9 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
   const there = ids.filter((id) => findObject(state, id) !== undefined);
   if (there.length === 0) return [];
   const before = there.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
-  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, goes === to ? over : {}); }));
+  // "Put your commander into your hand from the command zone": to have it stay there is no choice worth asking about, and its owner's standing "yes" must not undo the effect (CR 903.9b).
+  const home = (id: ObjId): Partial<MoveRequest> => (findObject(state, id)?.zone === 'command' ? { commanderChoiceMade: true } : {});
+  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? over : {}) }); }));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
   results.forEach((r, i) => {

@@ -319,6 +319,8 @@ export type StepIR =
       andSameName?: true;
       /** On exile only: "and all tokens that player controls with the same name as that permanent": of the one who controlled it. */
       tokensToo?: true;
+      /** On exile only, "from your graveyard": what is somewhere else as this runs stays there (CR 400.7, 608.2c). */
+      from?: 'graveyard';
       /** On tap only, "tap or untap target permanent": the controller chooses which as the effect resolves (CR 608.2d, 701.26). */
       orUntap?: true;
       /**
@@ -424,6 +426,8 @@ export type StepIR =
       must?: true;
       /** With rest 'bottom', "in a random order": nobody knows the order of the cards put there. */
       random?: true;
+      /** With rest 'bottom', "in any order": the player is asked for it (CR 401.4). */
+      order?: true;
       /** Only the cards taken are revealed ("Look at ... You may reveal a creature card from among them"); reveal shows them all. */
       revealTaken?: true }
   /**

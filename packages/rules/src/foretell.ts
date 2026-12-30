@@ -9,7 +9,7 @@
 // designation of its own: a new object after any zone change has none (CR 400.7). "Was foretold" is
 // kept with the spell, whatever cost it was cast for (CR 702.143c).
 import { emit } from './events.js';
-import type { AbilityIR, AbilityOf, ConditionIR, Quantity } from './ir.js';
+import type { AbilityIR, AbilityOf, ConditionIR, Quantity, StepIR } from './ir.js';
 import { dataSpan } from './ir.js';
 import { chars } from './characteristics.js';
 import type { CardLibrary } from './library.js';
@@ -58,6 +58,13 @@ export function castHow(obj: GameObject | undefined, c: Extract<ConditionIR, { c
   // A copy of a spell was not cast (CR 707.10).
   return obj.stack ? obj.kind === 'card' && obj.stack.castFrom === c.from : marks.includes(CAST_FROM + c.from);
 }
+
+/**
+ * A spell's instructions with "if you cast this spell during your main phase" already answered: that is
+ * settled as it is cast, so at any other time it has no target for that part (CR 601.2c).
+ */
+export const settleCastInMain = (obj: GameObject, steps: StepIR[]): StepIR[] =>
+  steps.flatMap((s): StepIR[] => (s.op === 'if' && s.cond.c === 'castHow' && 'yourMain' in s.cond ? (castHow(obj, s.cond) ? s.then : s.otherwise)?.steps ?? [] : [s]));
 
 const CAST_FROM = 'castFrom:';
 

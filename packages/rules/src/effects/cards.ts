@@ -479,7 +479,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const max = Math.min(take, from.length);
     // Without a quality to check, the cards must be taken (CR 608.2d); with one, taking is up to the player.
     const min = step.filter && !step.must ? 0 : max;
-    if (step.all) return finishDig(run, step, seat, top, from);
+    if (step.all) return digRest(run, step, seat, top, from);
     // Asked even when nothing can be taken: the player is looking at the cards (CR 701.16a).
     const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of your library' : 'onto the battlefield';
     return askFor(run, makePrompt(state, {
@@ -488,10 +488,30 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
+  // The answer about the order of the rest: what was taken was settled by the one before it.
+  const taken = memo.scr as { taken?: ObjId[] } | null | undefined;
+  if (taken && typeof taken === 'object' && Array.isArray(taken.taken)) {
+    memo.scr = null;
+    const rest = top.filter((id) => !taken.taken?.includes(id));
+    const said = [...new Set(chosenOf(answers, 0))].filter((id) => rest.includes(id));
+    return finishDig(run, step, seat, [...taken.taken, ...said, ...rest.filter((id) => !said.includes(id))], taken.taken);
+  }
   const from = fits();
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, take);
   if ((!step.filter || step.must) && chosen.length < Math.min(take, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(take, from.length));
-  return finishDig(run, step, seat, top, chosen);
+  return digRest(run, step, seat, top, chosen);
+}
+
+/** Asks in which order the cards not taken go on the bottom, where the card leaves it to the player (CR 401.4). */
+function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top: readonly ObjId[], chosen: ObjId[]): Out {
+  const rest = top.filter((id) => !chosen.includes(id));
+  if (!step.order || rest.length < 2) return finishDig(run, step, seat, top, chosen);
+  run.memo.scr = { taken: chosen };
+  return askFor(run, makePrompt(run.state, {
+    seat, title: 'putting cards on the bottom of their library', private: !step.reveal,
+    body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: 'These cards go on the bottom of your library. Choose them in the order they go there: the first is the highest, and those you do not choose go under the others as they lie.' },
+    default: { k: 'chooseObjects', objs: [] },
+  }));
 }
 
 /** The cards taken go where they go, and the rest after them. */

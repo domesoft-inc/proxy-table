@@ -1399,8 +1399,6 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           }
         });
       }
-      // The monarch's own two abilities (CR 726.2).
-      for (const t of monarchTriggers(state, e, find)) add(t);
       // Delayed triggered abilities (CR 603.7); one without a duration triggers once (603.7b).
       for (const dt of [...state.delayed]) {
         const ctx: Ctx = { controller: dt.controller, source: dt.source, lib };
@@ -1419,6 +1417,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         if (dt.once) state.delayed = state.delayed.filter((x) => x.id !== dt.id);
       }
     }
+    // The monarch's own two abilities (CR 726.2): once for the event, whatever it says of the permanents and players in it.
+    for (const t of monarchTriggers(state, e, find)) add(t);
   }
   return added;
 };

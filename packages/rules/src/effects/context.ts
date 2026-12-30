@@ -167,6 +167,11 @@ export function legalTargets(run: Run, i: number): Target[] {
   return chosenAt(run, slotsOf(run).findIndex((slot) => slot.i === i));
 }
 
+/** The targets chosen for requirement i as the spell or ability was put on the stack, legal still or not. */
+export function announcedTargets(run: Run, i: number): readonly Target[] {
+  return run.st.targets[slotsOf(run).findIndex((slot) => slot.i === i)] ?? [];
+}
+
 /** The same by place in the list of chosen targets, for code that looks through all of them. */
 export function chosenAt(run: Run, at: number): Target[] {
   const req = slotsOf(run)[at]?.req ?? null;

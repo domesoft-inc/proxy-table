@@ -246,7 +246,7 @@ describe('looking at and playing cards from a library (CR 701.20, 116.2)', () =>
   it('"Look at the top three cards ... put one into your hand and the rest on the bottom": only the player sees them', () => {
     const sift = card('Test Sift', 'Sorcery', '{U}', 'Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.');
     const t = playTable({ hands: [[sift], []], libraries: [[bear, cub, ogre, relic], []] });
-    const events = t.cast(0, 'Test Sift', pick('Test Cub'));
+    const events = t.cast(0, 'Test Sift', (p, tt) => (p.body.k === 'chooseObjects' && p.body.min === 0 ? undefined : pick('Test Cub')(p, tt)));
     expect(t.names(t.hand(0))).toStrictEqual(['Test Cub']);
     const lib = t.sc.state.zones.library[0] ?? [];
     // The untouched card is on top again (the end of the list); the other two went under it.
