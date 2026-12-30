@@ -61,3 +61,10 @@ describe('keywords by card type', () => {
     expect(keywordGroups(rows, null)).toEqual(buildReport(rows).keywords);
   });
 });
+
+describe('the types of a two-faced card', () => {
+  it('are the front face alone', () => {
+    const card = indexCard('Nest', 'Artifact // Creature — Bird', '{1}', '', {});
+    expect(keywordTypes([{ card, set: '', num: '', count: 1 }])).toEqual(['Artifact']);
+  });
+});

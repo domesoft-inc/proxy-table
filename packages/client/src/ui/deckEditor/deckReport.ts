@@ -69,7 +69,7 @@ export function keywordsOf(card: Pick<IndexCard, 'text'>): string[] {
   return KEYWORDS.filter((k) => starts.some((part) => part === k.toLowerCase() || part.startsWith(k.toLowerCase() + ' ') || part.startsWith(k.toLowerCase() + ' {') || part.startsWith(k.toLowerCase() + '(')));
 }
 
-const hasType = (card: Pick<IndexCard, 'typeLine'>, type: TypeKey): boolean => new RegExp('\\b' + type + '\\b', 'i').test(card.typeLine.split(/[—]| - /)[0] ?? '');
+const hasType = (card: Pick<IndexCard, 'typeLine'>, type: TypeKey): boolean => new RegExp('\\b' + type + '\\b', 'i').test(frontType(card.typeLine));
 
 /** The card types found among these cards. An artifact creature is both. */
 export function keywordTypes(rows: readonly ReportRow[]): TypeKey[] {
