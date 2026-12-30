@@ -12,7 +12,7 @@ import { CASCADE, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, suspendAbilities } from './keywordCrewSuspend.js';
 
 type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
-const made = (text: string, body: Triggered): AbilityIR => freeze({ ...body, conf: 'understood' as const, span: dataSpan(text) });
+const made = (text: string, body: Triggered | Omit<AbilityOf<'activated'>, 'conf' | 'span'>): AbilityIR => freeze({ ...body, conf: 'understood' as const, span: dataSpan(text) });
 
 function freeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
@@ -128,6 +128,9 @@ const MENTOR: AbilityIR[] = [made('Mentor (when it attacks, a +1/+1 counter on t
 
 const IT = { t: 'it' as const };
 
+/** CR 702.184a: "Tap another untapped creature you control: put charge counters equal to its power on this. Activate only as a sorcery." */
+const STATION: AbilityIR[] = [made('Station (tap another creature you control: charge counters equal to its power)', { kind: 'activated', cost: { parts: [{ k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], other: true, tapped: false } }, n: 1 }] }, mana: false, timing: 'sorcery', effect: { steps: [{ op: 'stationCharge' }] } })];
+
 /** CR 702.95a: when it, or another creature of yours, enters, the two may be paired. */
 const SOULBOND: AbilityIR[] = [
   made('Soulbond (you may pair it with another unpaired creature as it enters)', { kind: 'triggered', when: { ev: 'enters', filter: SELF }, ifCond: { c: 'is', what: ME, filter: { unpaired: true } }, optional: false, effect: { steps: [{ op: 'pair' }] } }),
@@ -158,7 +161,7 @@ const BY_N = new Map<string, AbilityIR[]>();
 const NONE: AbilityIR[] = [];
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond'];
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond', 'station'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -166,6 +169,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'melee': return MELEE;
     case 'mentor': return MENTOR;
     case 'soulbond': return SOULBOND;
+    case 'station': return STATION;
     case 'evolve': return EVOLVE;
     case 'myriad': return MYRIAD;
     case 'syphon': return SYPHON;

@@ -79,7 +79,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'first', 'double', 'strike', 'undying', 'persist', 'cascade', 'there', 'where', 'equal', 'number', 'turn', 'end',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'toxic', 'cycling', 'flashback', 'overload', 'cleave', 'multikicker', 'buyback', 'changeling',
   'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'firebending', 'mobilize', 'hideaway',
-  'mentor', 'soulbond', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
+  'mentor', 'soulbond', 'station', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
 ]);
 
 /**
@@ -121,5 +121,5 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'flying', 'reach', 'haste', 'vigilance', 'firstStrike', 'doubleStrike', 'deathtouch', 'lifelink', 'trample', 'menace',
   'defender', 'indestructible', 'hexproof', 'shroud', 'flash', 'prowess', 'undying', 'persist', 'cascade',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
-  'compleated', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'soulbond', 'evolve', 'convoke', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
+  'compleated', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'soulbond', 'station', 'evolve', 'convoke', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
 ]);

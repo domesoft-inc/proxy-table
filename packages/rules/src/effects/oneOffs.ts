@@ -165,6 +165,13 @@ export function pair(run: Run, step: StepOf<'pair'>, answers: Answer[] | null): 
   return 'next';
 }
 
+export function stationCharge(run: Run, _step: StepOf<'stationCharge'>): Out {
+  const { state, lib } = run;
+  // The creature as it is, or as it last was if it has left (CR 608.2h).
+  const power = run.st.paid.tapped.filter((id) => id !== run.st.source).reduce((sum, id) => sum + Number((findObject(state, id) ? chars(state, lib, id).power : state.leftValues?.[id]?.values.power) ?? 0), 0);
+  return power > 0 ? [{ op: 'counters', kind: 'charge', n: power, on: { t: 'self' } }] : 'next';
+}
+
 /** The X of the cost was fixed as the ability was activated (casting.ts): nothing left to do. */
 export function xOfExiled(_run: Run, _step: StepOf<'xOfExiled'>): Out {
   return 'next';
