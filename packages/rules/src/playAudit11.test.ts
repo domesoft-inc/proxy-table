@@ -138,3 +138,20 @@ describe('questions that say what is chosen', () => {
     expect([dig('Discover 3.'), dig('Cascade')]).toStrictEqual([['Discover: cast Test Ox without paying its mana cost? If you do not, it is put into your hand.'], ['Cascade: cast Test Ox without paying its mana cost?']]);
   });
 });
+
+describe('costs that are paid with cards (CR 118.3, 601.2h, 702.74a)', () => {
+  const imp = being('Test Imp', 'Elemental', '3/3', 'When this creature enters, you gain 2 life.\nEvoke—Exile a red card from your hand.', '{3}{R}');
+  const red = (name: string): CardSpec => readCard(name, 'Instant', '{R}', 'You gain 1 life.');
+  /** The imp cast for its evoke cost with these red cards in hand: what was asked, and what is left in the hand. */
+  const evoke = (...reds: string[]): { asked: string[]; hand: string[] } => {
+    const t = playTable({ libraries: lands(2), hands: [[imp, ...reds.map(red)], []] });
+    t.cast(0, 'Test Imp', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => /evoke/.test(x))] } : undefined));
+    return { asked: t.asked.flatMap((p) => (p.body.k === 'modes' ? p.body.texts.filter((x) => /evoke/.test(x)) : p.body.k === 'chooseObjects' ? [p.body.text] : [])), hand: t.names(t.hand(0)) };
+  };
+  it('the way to cast it is said as a sentence, and a cost of mana as before', () => {
+    expect(evoke('Test Spark').asked[0]).toBe('Pay its evoke cost (exile a red card in your hand) rather than its mana cost');
+    const t = playTable({ libraries: lands(2), hands: [[being('Test Elk', 'Elemental', '3/3', 'Evoke {R}', '{3}{R}')], []] });
+    t.cast(0, 'Test Elk');
+    expect(t.asked.flatMap((p) => (p.body.k === 'modes' ? p.body.texts : []))).toContain('Pay its evoke cost {R} rather than its mana cost');
+  });
+});
