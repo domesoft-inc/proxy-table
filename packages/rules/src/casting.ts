@@ -1739,7 +1739,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPay(state, lib, seat, reducedActivation(state, lib, seat, perm.id, a.ir), perm.id)) return;
+        if (!costs.canPayAbility(state, lib, seat, reducedActivation(state, lib, seat, perm.id, a.ir), d)) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,

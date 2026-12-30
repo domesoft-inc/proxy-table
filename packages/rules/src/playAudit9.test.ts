@@ -39,3 +39,25 @@ describe('a mode with nothing to target cannot be chosen (CR 700.2a, 700.2b, 603
     expect([texts(t), lives(t)]).toStrictEqual([['Destroy target artifact. (nothing to target)', 'You gain 3 life.'], [43, 40]]);
   });
 });
+
+describe('an ability that mana with a restriction could pay for is offered (CR 106.6, 602.2b)', () => {
+  const den = readCard('Test Hideout', 'Land', '', '{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Villain spell or to activate an ability of a Villain source.');
+  const offered = (type: string, text: string, where: 'battlefield' | 'graveyards' | 'hands'): number => {
+    const card = being('Test Crook', type, '1/1', text);
+    const t = playTable({ pools: ['', ''], libraries: lands(2), battlefield: [[den, ...(where === 'battlefield' ? [card] : [])], []], ...(where === 'battlefield' ? {} : { [where]: [[card], []] }) });
+    return legalActions(t.sc.state, t.sc.lib, 0).filter((h) => h.action.t === 'activate').length;
+  };
+  const pump = '{B}: This creature gets +1/+0 until end of turn.';
+  it('of a Villain, on the battlefield, in the graveyard and in the hand', () => {
+    expect([offered('Villain', pump, 'battlefield'), offered('Villain', 'Unearth {B}', 'graveyards'), offered('Villain', 'Cycling {B}', 'hands')]).toStrictEqual([1, 1, 1]);
+  });
+  it('and not of anything else', () => {
+    expect([offered('Hero', pump, 'battlefield'), offered('Hero', 'Unearth {B}', 'graveyards'), offered('Hero', 'Cycling {B}', 'hands')]).toStrictEqual([0, 0, 0]);
+  });
+  it('it is paid with that mana, which is spent on nothing else', () => {
+    const t = playTable({ pools: ['', ''], libraries: lands(2), battlefield: [[den, being('Test Crook', 'Villain', '1/1', pump)], []], hands: [[being('Test Hero', 'Hero', '1/1', '', '{B}')], []] });
+    expect(legalActions(t.sc.state, t.sc.lib, 0).filter((h) => h.action.t === 'cast')).toStrictEqual([]);
+    t.activate(0, 'Test Crook', 0);
+    expect([t.sc.find('Test Hideout').status.tapped, t.sc.state.zones.stack.length]).toStrictEqual([true, 0]);
+  });
+});
