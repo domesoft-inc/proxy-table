@@ -135,6 +135,10 @@ export class FakeElement extends FakeNode {
     return this.children.at(-1) ?? null;
   }
 
+  get firstElementChild(): FakeElement | null {
+    return this.children[0] ?? null;
+  }
+
   get childElementCount(): number {
     return this.children.length;
   }

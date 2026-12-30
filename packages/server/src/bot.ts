@@ -106,7 +106,8 @@ export class BotSeat {
   private heard: readonly string[] | null = null;
   /** Answers to other computer players since a person last spoke, so that two of them cannot go on for ever. */
   private chain = 0;
-  private replies: TimerId[] = [];
+  /** Lines on their way to the chat; each leaves the list as it is said. */
+  private readonly replies = new Set<TimerId>();
   private nag: TimerId | undefined;
   private rings: TimerId[] = [];
   private resting = false;
@@ -176,7 +177,7 @@ export class BotSeat {
     const from = this.names[by];
     if (to !== this.seat || from === undefined || this.silent || this.answered !== undefined || this.o.isBot?.(from) === true) return;
     const reply = dinged(from, this.talk, this.voice());
-    this.replies.push(this.o.timers.setTimeout(() => this.closed || this.silent || this.o.act({ t: 'chat', text: reply }), 700 + Math.floor(this.flavor() * 1500)));
+    this.sayIn(700 + Math.floor(this.flavor() * 1500), reply, () => !this.silent);
     this.answered = this.o.timers.setTimeout(() => (this.answered = undefined), 8000);
   }
 
@@ -188,6 +189,7 @@ export class BotSeat {
   close(): void {
     this.closed = true;
     for (const timer of [...this.replies, ...this.rings, this.nag, this.answered]) this.o.timers.clearTimeout(timer);
+    this.replies.clear();
     this.stop();
     this.o.timers.clearTimeout(this.rang);
     this.point(null);
@@ -270,7 +272,16 @@ export class BotSeat {
 
   private say(line: string | null): void {
     // Out of the way of the broadcast this came from.
-    if (line !== null) this.o.timers.setTimeout(() => this.closed || this.o.act({ t: 'chat', text: line }), 400);
+    if (line !== null) this.sayIn(400, line);
+  }
+
+  /** Says it after a while, if `still` holds then; never once it has left. */
+  private sayIn(ms: number, text: string, still: () => boolean = () => true): void {
+    const timer = this.o.timers.setTimeout(() => {
+      this.replies.delete(timer);
+      if (still()) this.o.act({ t: 'chat', text });
+    }, ms);
+    this.replies.add(timer);
   }
 
   private speak(before: SeatView | null, now: SeatView): void {
@@ -341,7 +352,7 @@ export class BotSeat {
       const reply = answer(text, from, this.talk, this.voice(), this.view ? visibleCard(this.view, this.flavor) : undefined, me);
       // A run of bells answers an insult only when it was said to this player by name: "you suck" may be for anyone at the table.
       if (named && hearing(text, me) === 'insult' && this.flavor() < 0.4) this.pester(from, 'insult');
-      this.replies.push(this.o.timers.setTimeout(() => this.closed || this.silent || this.o.act({ t: 'chat', text: reply }), 1200 + Math.floor(this.flavor() * 2000)));
+      this.sayIn(1200 + Math.floor(this.flavor() * 2000), reply, () => !this.silent);
     }
   }
 

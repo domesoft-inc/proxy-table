@@ -31,6 +31,30 @@ describe('the bell', () => {
     expect(rung(ann)).toHaveLength(3);
   });
 
+  it('keeps each player their own wait when the seats move up', () => {
+    const { reg } = registry();
+    const room = reg.create('ABCD')!;
+    const [ann, bob, cat] = [sit(room, 'Ann'), sit(room, 'Bob'), sit(room, 'Cat')];
+    const rings = () => ann.of('cue').map((m) => (m.cue === 'ding' ? m.from : -1));
+    room.ding(1, 0);
+    room.vacate(bob);
+    // Cat, now in Bob's seat, has rung nobody yet.
+    room.ding(room.seatOf(cat), 0);
+    expect(rings()).toEqual([1, 1]);
+    room.ding(room.seatOf(cat), 0);
+    expect(rings()).toHaveLength(2);
+  });
+
+  it('nor does moving up a seat end the wait of whoever rang', () => {
+    const { reg } = registry();
+    const room = reg.create('ABCD')!;
+    const [ann, bob, cat] = [sit(room, 'Ann'), sit(room, 'Bob'), sit(room, 'Cat')];
+    room.ding(room.seatOf(cat), 0);
+    room.vacate(bob);
+    room.ding(room.seatOf(cat), 0);
+    expect(ann.of('cue')).toHaveLength(1);
+  });
+
   it('rings nobody for yourself or an empty seat', () => {
     const { room, ann, rung } = table();
     room.ding(0, 0);

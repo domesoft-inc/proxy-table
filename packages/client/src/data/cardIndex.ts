@@ -158,7 +158,7 @@ async function findSources(dataRoot: DirHandleLike, warnings: string[]): Promise
 /**
  * Reads the Cockatrice folder into a `CardIndex`. `root` is the folder the player picked (the data
  * folder itself, or the `Cockatrice` folder above it). `onProgress` gets short status lines, for
- * example `Parsing cards.xml 40%` or `Using saved customsets/Tyler.xml (287 cards)`.
+ * example `Parsing cards.xml 40%` or `Using saved customsets/Thicket.xml (120 cards)`.
  * Rejects with `NotCockatriceFolderError` for the wrong folder, or an Error when no cards were found.
  */
 export async function loadIndex(

@@ -363,6 +363,47 @@ describe('the question panel', () => {
     expect(p.answer()).toEqual({ k: 'assignDamage', amounts: [2, 1] });
   });
 
+  it('greys out for "another target" what is chosen before it, and only that', () => {
+    const req = (text: string, more: object = {}) => ({ what: 'object' as const, min: 1, max: 1, text, ...more });
+    const legal = [{ obj: 'a1' }, { obj: 'b1' }];
+    const ask = (more: object) => panel(prompt({ k: 'targets', reqs: [req('target creature'), req('a second target', more)], legal: [legal, legal] }, { k: 'targets', chosen: [[{ obj: 'a1' }], [{ obj: 'b1' }]] }));
+    const p = ask({ apart: true });
+    const off = () => [...chips(p.root, 'Dawn Recruit'), ...chips(p.root, 'Grave Whisperer')].map((el) => el.disabled);
+    // Each name once for the first target, once for the other.
+    expect(off()).toEqual([false, true, false, false]);
+    expect(chips(p.root, 'Dawn Recruit')[1]!.title).toBe('Chosen already, and this one must be another target');
+    // Chosen first after all, it is taken from the second.
+    chips(p.root, 'Grave Whisperer')[0]!.click();
+    expect(off()).toEqual([false, false, false, true]);
+    expect(p.controller.draft!.problem()).toContain('a second target');
+    p.controller.draft!.activeReq = 1;
+    expect([...p.controller.draft!.candidates().objs]).toEqual(['a1']);
+    chips(p.root, 'Dawn Recruit')[1]!.click();
+    p.primary();
+    expect(p.answer()).toEqual({ k: 'targets', chosen: [[{ obj: 'b1' }], [{ obj: 'a1' }]] });
+
+    // Without "another", one creature may be both (CR 115.3).
+    const both = ask({});
+    const second = chips(both.root, 'Dawn Recruit')[1]!;
+    expect(second.disabled).toBe(false);
+    second.click();
+    both.primary();
+    expect(both.answer()).toEqual({ k: 'targets', chosen: [[{ obj: 'a1' }], [{ obj: 'a1' }]] });
+  });
+
+  it('gives a target back, or changes it, by a click on the table', () => {
+    const legal = [{ obj: 'a1' }, { obj: 'a2' }, { obj: 'b1' }];
+    const p = panel(prompt({ k: 'targets', reqs: [{ what: 'object', min: 1, max: 1, text: 'target creature' }, { what: 'object', min: 0, max: 1, text: 'another target creature', apart: true }], legal: [legal, legal] }, { k: 'targets', chosen: [[{ obj: 'a1' }], []] }));
+    const draft = p.controller.draft!;
+    draft.clickObj('a2');
+    expect(draft.chosen).toEqual([[{ obj: 'a1' }], [{ obj: 'a2' }]]);
+    draft.clickObj('a1');
+    expect(draft.chosen).toEqual([[], [{ obj: 'a2' }]]);
+    draft.clickObj('b1');
+    expect([draft.chosen, draft.activeReq]).toEqual([[[{ obj: 'b1' }], [{ obj: 'a2' }]], 0]);
+    expect(draft.clickObj('zz')).toBe(false);
+  });
+
   it('attacks with everything from one button, aimed where the player aimed', () => {
     const body = { k: 'attackers' as const, options: [{ id: 'a1', targets: [{ player: 1 }, { player: 2 }] }, { id: 'a2', targets: [{ player: 1 }, { player: 2 }] }], must: [] };
     const f = fakeRules(seatView({ battlefield, hand, myPrompt: prompt(body, { k: 'attackers', attacks: [] }) }), { room: roomOf('Ann', 'Bob', 'Cat') });

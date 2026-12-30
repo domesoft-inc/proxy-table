@@ -220,8 +220,11 @@ export class RulesController {
   /** The last refusal, also once it is gone: what a card report looks back on. */
   lastRefusal: { reason: string; turn: number } | null = null;
   private fixes: MadeFix[] = [];
-  /** The fix sent and not answered yet: a refused one is forgotten. */
-  private sentFix: MadeFix | null = null;
+  /**
+   * The fixes sent and not answered yet, oldest first, as the server answers them in that order: a
+   * refused one is forgotten, and one was made once its own event says so.
+   */
+  private sentFixes: MadeFix[] = [];
   /**
    * Whether the server will take an undo now. A server that says so with each view (rulesView.undo)
    * is believed; an older one is guessed at: the viewer acted last and nothing final happened.
@@ -364,9 +367,12 @@ export class RulesController {
     this.notice = null;
     // Noted before the send: the answer may come back at once, with the card already moved.
     const fix = action.t === 'fix' ? this.noteFix(action.op) : null;
-    this.sentFix = fix;
+    if (fix) this.sentFixes.push(fix);
     const sent = this.link.send({ t: 'rules', action, v: view.v });
-    if (!sent && fix) this.fixes = this.fixes.filter((f) => f !== fix);
+    if (!sent && fix) {
+      this.fixes = this.fixes.filter((f) => f !== fix);
+      this.sentFixes = this.sentFixes.filter((f) => f !== fix);
+    }
     if (sent) {
       this.lastManaTap = action.t === 'manaAbility' ? action.obj : null;
       this.waitSince = null;
@@ -646,8 +652,8 @@ export class RulesController {
         const anchor = this.pending?.anchor ?? null;
         this.pending = null;
         this.follow = null;
-        if (this.sentFix) this.fixes = this.fixes.filter((f) => f !== this.sentFix);
-        this.sentFix = null;
+        const refused = this.sentFixes.shift();
+        this.fixes = this.fixes.filter((f) => f !== refused);
         if (!m.stale) this.lastRefusal = { reason: m.reason, turn: this.view?.turn.number ?? 0 };
         if (m.stale) {
           // The view in it already replaced ours: the click was for a table that is gone.
@@ -664,6 +670,12 @@ export class RulesController {
         this.changed();
         break;
       }
+      case 'rulesSummary':
+        // This comes with a new connection, whose old answers will never arrive, and also when another
+        // player's name changes. The list is cleared for both: a fix still unanswered at that moment and
+        // then refused stays in the card report, which the player can see and take out by hand.
+        this.sentFixes = [];
+        break;
       case 'rulesUndone':
         this.undoable = false;
         this.pending = null;
@@ -707,6 +719,7 @@ export class RulesController {
       if (b.k === 'zone' && typeof b.new === 'string') {
         for (const f of this.fixes) if (f.ids.includes(String(b.old))) f.ids.push(b.new);
       }
+      if (b.k === 'fix' && b.seat === this.seat) this.sentFixes.shift();
       if (b.k === 'cancelled') {
         // CR 734.1: the cast was taken back; what was shown for it no longer holds.
         const obj = String(b.obj);

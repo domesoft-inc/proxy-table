@@ -2,13 +2,14 @@
 // Game, rules engine and computer player, reached through the same Connection a socket gives. One
 // person sits at it. Loaded only when such a game is started. Keep the imported server files free of
 // Node APIs. Nothing is saved: a reload ends the game.
-import type { AnyClientMsg, AnyServerMsg, ServerMsg } from '@proxytable/shared';
+import type { AnyServerMsg, ServerMsg } from '@proxytable/shared';
 import { Game } from '../../../server/src/game.js';
 import type { Timers } from '../../../server/src/clock.js';
 import { RulesRoom } from '../../../server/src/game/rules/host.js';
 import { randomInt, randomUUID } from '../../../server/src/ids.js';
 import { PlaymatSocket, type PlaymatPeer } from '../../../server/src/playmats.js';
 import { Room, type Peer } from '../../../server/src/rooms.js';
+import { handleSeated } from '../../../server/src/seated.js';
 import type { Connection, ConnectionStatus } from '../net/connection.js';
 import { isRulesMessage, type ClientOut, type ServerIn } from '../net/rulesTypes.js';
 
@@ -41,42 +42,22 @@ export function connectOffline(name: string, roomName: string, options: OfflineO
 
   const peer: Peer & PlaymatPeer = {
     playmat: new PlaymatSocket(Date.now),
-    send(msg: AnyServerMsg) {
+    send(msg: AnyServerMsg, text?: string) {
       if (!open) return false;
       // Through JSON, as over a socket: the page never holds the room's own objects.
-      const copy = JSON.parse(JSON.stringify(msg)) as ServerIn;
+      const copy = JSON.parse(text ?? JSON.stringify(msg)) as ServerIn;
       for (const cb of [...listeners]) cb(copy);
       return true;
     },
     evict() {},
   };
   const error = (text: string): void => void peer.send({ t: 'error', text });
+  /** Nobody can watch here, so watchers are told nothing, and the log says nothing of them. Leaving is `close`. */
+  const UNHEARD: readonly string[] = ['leave', 'share', 'point', 'mirror'];
 
-  /** What server.ts does with a seated player's message, less what only other people need. */
   function apply(m: ClientOut): void {
     const msg = m as unknown as Record<string, unknown> & { t: string };
-    const seat = room.seatOf(peer);
-    if (msg.t === 'leave' || msg.t === 'share' || msg.t === 'point' || msg.t === 'mirror' || msg.t === 'shareDeck' || msg.t === 'whisper') return;
-    if (msg.t === 'pov') return void room.pov.follow(peer, msg.seat as number | null);
-    if (msg.t === 'ding') return void room.ding(seat, msg.seat as number);
-    if (msg.t === 'back') return void room.backs.receive(seat, peer, msg);
-    if (msg.t === 'playmat') {
-      const refused = msg.seat === undefined ? room.playmats.receive(seat, peer, msg) : room.layBotMat(peer, seat, msg);
-      if (refused) error(refused.error);
-      return;
-    }
-    if (msg.t === 'ready' || msg.t === 'start') room.voteReady(seat, msg.t === 'start' || msg.on !== false);
-    else if (msg.t === 'myLevel') room.setLevel(seat, msg.level);
-    else if (msg.t === 'matchReceipt') room.takeReceipt(seat, msg);
-    else if (msg.t === 'bot') {
-      const refused = room.commandBot(seat, msg);
-      if (refused !== null) error(refused);
-    } else {
-      if (msg.t === 'deck') room.unready(seat);
-      if (msg.t === 'settings' || msg.t === 'rulesOverrides') room.unready(null);
-      room.game.applyMessage(seat, m as unknown as AnyClientMsg);
-    }
-    room.broadcast();
+    if (!UNHEARD.includes(msg.t)) handleSeated(room, peer, msg, { reply: error, abuse: error });
   }
 
   const joined = room.game.join(name);

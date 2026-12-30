@@ -4,6 +4,7 @@ import type { DeckList } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { createMemoryStore } from '../../data/kvStore.js';
 import { createMyDecks } from '../../data/myDecks.js';
+import { tokenArt } from '../../data/tokenArt.js';
 import { MAIN, SIDE, entryKey, setName, swapEntry } from './model.js';
 import { AUTOSAVE_MS, EditorState } from './state.js';
 import { cardNamed, flush, manualTimers, testIndex } from './testKit.js';
@@ -174,5 +175,32 @@ describe('EditorState', () => {
     state.show({ name: 'Plains', set: '', num: '' });
     state.show(null);
     expect(shows).toBe(2);
+  });
+});
+
+describe('what else the state keeps', () => {
+  it('restores the chosen token art with the settings', async () => {
+    const { store, state } = setup();
+    await store.set('deckeditor:prefs', { tokenArt: { Spirit: { set: 'ZZB', num: '2' } } });
+    await state.loadPrefs();
+    expect(tokenArt('Spirit')).toEqual({ set: 'ZZB', num: '2' });
+  });
+
+  it('tells the views of a printing chosen for a card not in the deck', () => {
+    const { state } = setup();
+    let told = 0;
+    state.onDeck(() => told++);
+    state.choosePrinting(cardNamed('Tidecaller Adept'), { name: 'Tidecaller Adept', set: 'DM2', num: '4' });
+    expect(told).toBe(1);
+    expect(state.history.canUndo).toBe(false);
+  });
+
+  it('takes a sideboard copy out though the maindeck has another printing', () => {
+    const { state } = setup();
+    const card = cardNamed('Tidecaller Adept');
+    state.add(card, MAIN, { name: card.name, set: 'DM2', num: '4' });
+    state.add(card, SIDE, { name: card.name, set: 'DMO', num: '16' });
+    expect(state.decrement(card, SIDE)).toBe(true);
+    expect(state.deck.entries.map((e) => e.zone)).toEqual(['main']);
   });
 });

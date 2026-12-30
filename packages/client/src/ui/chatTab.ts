@@ -8,9 +8,7 @@ import { watchingRoom } from './deckShare.js';
 import { h } from './dom.js';
 import { isChatLine } from './viewModel.js';
 import { openWhisper } from './whisperDialog.js';
-import { followWhispers, type Whisper } from './whispers.js';
-
-const KEPT = 200;
+import { CHAT_KEPT, followWhispers, type Whisper } from './whispers.js';
 
 export class ChatTab {
   readonly element: HTMLElement;
@@ -84,10 +82,10 @@ export class ChatTab {
     }
   }
 
-  private add(line: HTMLElement): void {
+  private add(...lines: HTMLElement[]): void {
     const atBottom = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 24;
-    this.list.append(line);
-    while (this.list.childElementCount > KEPT) this.list.firstElementChild?.remove();
+    this.list.append(...lines);
+    while (this.list.childElementCount > CHAT_KEPT) this.list.firstElementChild?.remove();
     this.empty.hidden = true;
     if (atBottom) this.list.scrollTop = this.list.scrollHeight;
   }
@@ -112,20 +110,18 @@ export class ChatTab {
     const news = this.heard;
     this.heard = true;
     if (fresh.length === 0) return;
-    const atBottom = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 24;
+    const lines: HTMLElement[] = [];
     for (const line of fresh) {
       if (!isChatLine(line, names)) {
-        this.list.append(h('div.ct-line.ct-event', null, line));
+        lines.push(h('div.ct-line.ct-event', null, line));
         continue;
       }
       const code = matchLine(line);
       const who = names.find((n) => line.startsWith(`${n}: `)) ?? '';
-      this.list.append(h('div.ct-line', null, ...(code ? [logContent(code)] : [h('b.ct-who', null, who), h('span', null, line.slice(who.length + 2))])));
+      lines.push(h('div.ct-line', null, ...(code ? [logContent(code)] : [h('b.ct-who', null, who), h('span', null, line.slice(who.length + 2))])));
       // "Ann: Bob: hi" may be Ann's, or one called "Ann: Bob": it is news unless it can only be the player's own.
       if (news && names.some((n) => n !== me && line.startsWith(`${n}: `))) this.count += 1;
     }
-    while (this.list.childElementCount > KEPT) this.list.firstElementChild?.remove();
-    this.empty.hidden = true;
-    if (atBottom) this.list.scrollTop = this.list.scrollHeight;
+    this.add(...lines);
   }
 }

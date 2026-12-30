@@ -7,13 +7,13 @@ import { createMemoryStore } from './kvStore.js';
 import type { RemoteImageCache } from './scryfallCache.js';
 import { createInlineParser } from './workerParser.js';
 
-const TYLER = cardsXml([
-  { name: 'Sol Ring', type: 'Artifact', sets: [['Tyler', '232']] },
-  { name: 'Buzzer Beater_ Final Possession', sets: [['Tyler', '51']] },
-  { name: 'Spacey Card  ', sets: [['Tyler', '60']] },
-  { name: 'Tidy Card', sets: [['Tyler', '61']] },
-  { name: 'Tagged As Luke', sets: [['Luke', '7']] },
-  { name: 'No Art Card', sets: [['Tyler', '99']] },
+const THICKET = cardsXml([
+  { name: 'Sol Ring', type: 'Artifact', sets: [['Thicket', '232']] },
+  { name: 'Buzzer Beater_ Final Possession', sets: [['Thicket', '51']] },
+  { name: 'Spacey Card  ', sets: [['Thicket', '60']] },
+  { name: 'Tidy Card', sets: [['Thicket', '61']] },
+  { name: 'Tagged As Loom', sets: [['Loom', '7']] },
+  { name: 'No Art Card', sets: [['Thicket', '99']] },
 ]);
 const REAL = cardsXml([
   { name: 'Sol Ring', type: 'Artifact', sets: [['TRC', '232']] },
@@ -25,31 +25,31 @@ const REAL = cardsXml([
 
 const JPG = 'jpeg bytes';
 const scry = (path: string, query = '') => `https://api.scryfall.com/cards/${path}?format=image&version=normal${query}`;
-const SOL_RING = { name: 'Sol Ring', set: 'Tyler', num: '232' };
-const NESTED = { name: 'Nested Art Card', set: 'Caelan', num: '3' };
+const SOL_RING = { name: 'Sol Ring', set: 'Thicket', num: '232' };
+const NESTED = { name: 'Nested Art Card', set: 'Cinder', num: '3' };
 
 /** A Cockatrice folder; `pics` null means no pics folder at all. */
 function tree(pics: FakeTree | null = {}): FakeTree {
   const folder: FakeTree = {
     'cards.xml': REAL,
     'tokens.xml': cardsXml([{ name: 'Treasure', token: true, sets: [['ACR', '19']] }]),
-    customsets: { 'Tyler.xml': TYLER, 'Caelan.xml': cardsXml([{ name: 'Nested Art Card', sets: [['Caelan', '3']] }]) },
+    customsets: { 'Thicket.xml': THICKET, 'Cinder.xml': cardsXml([{ name: 'Nested Art Card', sets: [['Cinder', '3']] }]) },
   };
   if (pics) folder.pics = { CUSTOM: pics };
   return folder;
 }
 
 const STANDARD_PICS: FakeTree = {
-  Tyler: {
+  Thicket: {
     'Sol Ring.jpg': JPG,
     'Buzzer Beater_ Final Possession.jpg': JPG,
     'Tidy Card  .jpg': JPG, // the card is "Tidy Card"; the file name has trailing spaces
     'Spacey Card.png': JPG, // the card is "Spacey Card  "; the file has none
-    'Tagged As Luke.jpg': JPG, // set tag says Luke, art sits in Tyler's folder
+    'Tagged As Loom.jpg': JPG, // set tag says Loom, art sits in Thicket's folder
   },
-  Caelan: { Caelan: { 'Nested Art Card.png': JPG } },
+  Cinder: { Cinder: { 'Nested Art Card.png': JPG } },
 };
-const tylerPlus = (extra: FakeTree): FakeTree => ({ Tyler: { ...(STANDARD_PICS.Tyler as FakeTree), ...extra } });
+const thicketPlus = (extra: FakeTree): FakeTree => ({ Thicket: { ...(STANDARD_PICS.Thicket as FakeTree), ...extra } });
 
 /** Hooks a test sets after the index loads to make reads fail by throwing. */
 interface Faults {
@@ -163,8 +163,8 @@ describe('imageUrl: real cards', () => {
 
   it.each([
     ['a card this index does not know', { name: 'Brand New Card', set: 'ZZZ', num: '12' }],
-    ['a card from a custom set this index lacks', { name: 'Newer Tyler Card', set: 'Tyler', num: '300' }],
-    ['a custom card with no art', { name: 'No Art Card', set: 'Tyler', num: '99' }],
+    ['a card from a custom set this index lacks', { name: 'Newer Thicket Card', set: 'Thicket', num: '300' }],
+    ['a custom card with no art', { name: 'No Art Card', set: 'Thicket', num: '99' }],
   ])('never asks Scryfall for %s', async (_name, ref) => {
     const remote = remoteOf(async (url) => url);
     const { index } = await harness(STANDARD_PICS, remote);
@@ -182,7 +182,7 @@ describe('imageUrl: real cards', () => {
   it('uses another player\'s printing only when this database has it', async () => {
     const { index } = await harness({});
     expect(knowsPrinting(index, 'Plains', { set: 'm21', num: '260' })).toBe(true);
-    expect(knowsPrinting(index, 'Tidy Card', { set: 'Tyler', num: '61' })).toBe(true);
+    expect(knowsPrinting(index, 'Tidy Card', { set: 'Thicket', num: '61' })).toBe(true);
     expect(knowsPrinting(index, 'Plains', { set: 'HOMEMADE', num: '1' })).toBe(false);
     expect(knowsPrinting(index, 'Brand New Card', { set: 'M21', num: '1' })).toBe(false);
   });
@@ -206,40 +206,40 @@ describe('imageUrl: custom cards', () => {
 
   // Each lookup is [ref, expected object URL index]; indexes count the files opened so far.
   it.each<[string, FakeTree, [{ name: string; set: string; num: string }, number][]]>([
-    ['another folder than the card set (Luke tag, Tyler folder)', STANDARD_PICS, [[{ name: 'Tagged As Luke', set: 'Luke', num: '7' }, 0]]],
-    ["one folder deeper, as .png (Caelan's layout)", STANDARD_PICS, [[NESTED, 0]]],
+    ['another folder than the card set (Loom tag, Thicket folder)', STANDARD_PICS, [[{ name: 'Tagged As Loom', set: 'Loom', num: '7' }, 0]]],
+    ["one folder deeper, as .png (Cinder's layout)", STANDARD_PICS, [[NESTED, 0]]],
     [
       'a file name that writes the apostrophe as _, or keeps it',
-      tylerPlus({ 'Giant_s Camp.png': JPG, "Shaq's Ring.jpg": JPG }),
-      [[{ name: "Giant's Camp", set: 'Tyler', num: '1' }, 0], [{ name: "Shaq's Ring", set: 'Tyler', num: '2' }, 1]],
+      thicketPlus({ 'Giant_s Camp.png': JPG, "Shaq's Ring.jpg": JPG }),
+      [[{ name: "Giant's Camp", set: 'Thicket', num: '1' }, 0], [{ name: "Shaq's Ring", set: 'Thicket', num: '2' }, 1]],
     ],
     [
       'a name with an illegal character stored with an underscore',
-      tylerPlus({ 'Colon Card_ Part Two.jpg': JPG }),
+      thicketPlus({ 'Colon Card_ Part Two.jpg': JPG }),
       [
-        [{ name: 'Colon Card: Part Two', set: 'Tyler', num: '1' }, 0],
-        [{ name: 'Buzzer Beater_ Final Possession', set: 'Tyler', num: '51' }, 1],
-        [{ name: 'Buzzer Beater: Final Possession', set: 'Tyler', num: '51' }, 1],
+        [{ name: 'Colon Card: Part Two', set: 'Thicket', num: '1' }, 0],
+        [{ name: 'Buzzer Beater_ Final Possession', set: 'Thicket', num: '51' }, 1],
+        [{ name: 'Buzzer Beater: Final Possession', set: 'Thicket', num: '51' }, 1],
       ],
     ],
     [
       'a trimmed name for a file with trailing spaces, and the reverse',
       STANDARD_PICS,
       [
-        [{ name: 'Spacey Card  ', set: 'Tyler', num: '60' }, 0],
-        [{ name: 'Spacey Card', set: 'Tyler', num: '60' }, 0],
-        [{ name: 'Tidy Card  ', set: 'Tyler', num: '61' }, 1],
+        [{ name: 'Spacey Card  ', set: 'Thicket', num: '60' }, 0],
+        [{ name: 'Spacey Card', set: 'Thicket', num: '60' }, 0],
+        [{ name: 'Tidy Card  ', set: 'Thicket', num: '61' }, 1],
       ],
     ],
-    ['letter case in file and folder names', { TYLER: { 'sol ring.JPG': JPG } }, [[SOL_RING, 0]]],
+    ['letter case in file and folder names', { THICKET: { 'sol ring.JPG': JPG } }, [[SOL_RING, 0]]],
   ])('finds art in %s', async (_name, pics, lookups) => {
     const { index } = await harness(pics);
     for (const [ref, n] of lookups) expect(await imageUrl(index, ref)).toBe(`blob:test/${n}`);
   });
 
   it("tries the card's own folder before the others", async () => {
-    const { index, created } = await harness({ Caelan: { 'Tidy Card.jpg': 'other' }, Tyler: { 'Tidy Card.jpg': JPG } });
-    await imageUrl(index, { name: 'Tidy Card', set: 'Tyler', num: '61' });
+    const { index, created } = await harness({ Cinder: { 'Tidy Card.jpg': 'other' }, Thicket: { 'Tidy Card.jpg': JPG } });
+    await imageUrl(index, { name: 'Tidy Card', set: 'Thicket', num: '61' });
     expect(created[0]?.size).toBe(JPG.length);
   });
 
@@ -250,11 +250,11 @@ describe('imageUrl: custom cards', () => {
   });
 
   it('notices art that appears after a refresh, but remembers a miss until then', async () => {
-    const pics: FakeTree = { Tyler: {} };
+    const pics: FakeTree = { Thicket: {} };
     const { index } = await harness(pics);
-    const ref = { name: 'Tidy Card', set: 'Tyler', num: '61' };
+    const ref = { name: 'Tidy Card', set: 'Thicket', num: '61' };
     expect(await imageUrl(index, ref)).toBeNull();
-    (pics.Tyler as FakeTree)['Tidy Card.jpg'] = JPG;
+    (pics.Thicket as FakeTree)['Tidy Card.jpg'] = JPG;
     expect(await imageUrl(index, ref)).toBeNull();
     index.images.refresh();
     expect(await imageUrl(index, ref)).toBe('blob:test/0');
@@ -274,8 +274,8 @@ describe('imageUrl: custom cards', () => {
 describe('imageUrl: read failures fall back to the text face', () => {
   it.each<[string, () => Faults, typeof SOL_RING]>([
     ['listing the art folders fails', () => ({ listing: failOnce() }), SOL_RING],
-    ['listing one art folder fails', () => ({ listing: failOnce('Tyler') }), SOL_RING],
-    ['listing a folder fails that may have held the art (no false miss)', () => ({ listing: failOnce('Tyler') }), { ...SOL_RING, set: 'Caelan' }],
+    ['listing one art folder fails', () => ({ listing: failOnce('Thicket') }), SOL_RING],
+    ['listing a folder fails that may have held the art (no false miss)', () => ({ listing: failOnce('Thicket') }), { ...SOL_RING, set: 'Cinder' }],
     ['opening the art file fails', () => ({ open: failOnce() }), SOL_RING],
     ['making the object URL fails', () => ({ makeUrl: failOnce() }), SOL_RING],
   ])('returns null when %s, and tries again on the next call', async (_name, faults, ref) => {
@@ -290,10 +290,10 @@ describe('imageUrl: read failures fall back to the text face', () => {
     const faults: Faults = {};
     const { index } = await harness(STANDARD_PICS, null, faults);
     faults.listing = (directory) => {
-      if (directory === 'Tyler') notReadable();
+      if (directory === 'Thicket') notReadable();
     };
-    // Tyler is searched first for this card and cannot be read; the art is in Caelan's folder.
-    expect(await imageUrl(index, { ...NESTED, set: 'Tyler' })).toBe('blob:test/0');
+    // Thicket is searched first for this card and cannot be read; the art is in Cinder's folder.
+    expect(await imageUrl(index, { ...NESTED, set: 'Thicket' })).toBe('blob:test/0');
   });
 
   it('returns null every time, without throwing, when the failure is permanent', async () => {
@@ -321,7 +321,7 @@ describe('imageUrl: read failures fall back to the text face', () => {
   it('still remembers a true miss: a card with no art is not looked for again', async () => {
     let listings = 0;
     const { index } = await harness(STANDARD_PICS, null, { listing: () => void listings++ });
-    const noArt = { name: 'No Art Card', set: 'Tyler', num: '99' };
+    const noArt = { name: 'No Art Card', set: 'Thicket', num: '99' };
     expect(await imageUrl(index, noArt)).toBeNull();
     const afterFirst = listings;
     expect(await imageUrl(index, noArt)).toBeNull();
