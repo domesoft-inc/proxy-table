@@ -243,7 +243,7 @@ export type StepIR =
        * each source, never the source itself; the damage is dealt all at once (CR 120.1).
        */
       random?: true }
-  | { op: 'destroy' | 'exile' | 'tap' | 'untap' | 'sacrifice' | 'returnToHand' | 'regenerate'; what: Ref;
+  | { op: 'destroy' | 'exile' | 'tap' | 'untap' | 'sacrifice' | 'returnToHand' | 'regenerate'; /** sacrifice: by whoever controls it (CR 701.21a). */ byController?: true; what: Ref;
       /** On destroy only: "it can't be regenerated" (CR 701.19c). */
       noRegenerate?: true;
       /** On destroy only: the "other" of "destroy all other creatures" is what an earlier instruction did not make. */

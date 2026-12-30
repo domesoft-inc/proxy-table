@@ -296,6 +296,7 @@ const verbRef = (verb: string, op: 'destroy' | 'exile' | 'tap' | 'untap' | 'coun
   map(seq(word(verb), objectRef), ([, what]) => one({ op, what }));
 
 /** "sacrifice ~", "sacrifice it", "sacrifice equipped creature": only what you control leaves (CR 701.21a). */
+const sacrificedByIts: P<Steps> = map(seq(word('sacrifice'), objectRef, lit('by its controller')), ([, what]) => one({ op: 'sacrifice', what, byController: true }));
 const sacrifice: P<Steps> = map(seq(word('sacrifice'), alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })), itRef,
   map(lit('enchanted (creature|permanent|land|artifact)'), () => ({ t: 'enchanted' as const })), map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
@@ -622,7 +623,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  becomesTreasure, zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, putSelfIn, handLines, poisonLines, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
+  becomesTreasure, zoneMoves, sacrificedByIts, sacrifice, fight, control, search, shuffle, attach, goad, putSelfIn, handLines, poisonLines, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,

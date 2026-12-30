@@ -557,7 +557,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       + (s.op === 'counter' && s.unless ? ' unless its controller pays ' + costText(s.unless) : ''));
     // What was just chosen is "the chosen creature" for the card's other abilities (CR 607.2d).
     case 'link': return one('it is the chosen creature from now on');
-    case 'sacrifice': return one('sacrifice ' + refText(s.what));
+    case 'sacrifice': return one('sacrifice ' + refText(s.what) + (s.byController ? ' by its controller' : ''));
     case 'returnToHand': return one('return ' + refText(s.what) + " to its owner's hand");
     case 'draw': {
       const eq = equalTo(s.n);

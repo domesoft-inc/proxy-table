@@ -73,7 +73,7 @@ export function sacrifice(run: Run, step: StepOf<'sacrifice'>): Out {
   // CR 701.21a: only its controller can sacrifice a permanent.
   const ids = objectsOf(run, step.what).filter((id) => {
     const o = getObject(state, id);
-    return o.zone === 'battlefield' && controllerOf(state, lib, o) === run.you && !cantBeSacrificed(state, lib, id);   // CR 101.2
+    return o.zone === 'battlefield' && (step.byController === true || controllerOf(state, lib, o) === run.you) && !cantBeSacrificed(state, lib, id);   // CR 101.2
   });
   memo.them = moveNoted(run, 'sacrificed', ids, 'graveyard', 'sacrifice');
   return 'next';

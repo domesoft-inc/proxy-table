@@ -132,7 +132,7 @@ export function isNameCutAtTitleBreak(name: string, short: string): boolean {
 }
 
 const OBJECT_WORDS = ['creature', 'artifact', 'enchantment', 'land', 'permanent', 'card', 'spell', 'equipment', 'aura',
-  'vehicle', 'token', 'planeswalker', 'saga', 'battle', 'siege', 'instant', 'sorcery', 'artifact creature', 'legendary creature']
+  'vehicle', 'token', 'planeswalker', 'class', 'saga', 'battle', 'siege', 'instant', 'sorcery', 'artifact creature', 'legendary creature']
   .sort((a, b) => b.length - a.length);
 const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLowerCase()), 'the', 'of', 'card', 'lord', 'king', 'queen', 'sir', 'lady']);
 

@@ -1529,6 +1529,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/For each 1 damage prevented this way, create an? ([^.]*?creature) token( with [^.]+)?\./g, 'When damage is prevented this way, create that many $1 tokens$2.'],
   // The discarded card is in that graveyard: saying so again adds nothing.
   [/(\bdiscards? a card, (?:you may )?)exile (?:it|that card) from (?:your|their) graveyard/g, '$1exile it'],
+  [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\. That player may\b/g, 'sacrifice $1 by its controller. Its controller may'],
+  [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\b/g, 'sacrifice $1 by its controller'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],
