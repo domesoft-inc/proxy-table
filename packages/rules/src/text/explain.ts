@@ -152,7 +152,7 @@ function refText(r: Ref): string {
     case 'it': return r.noun ? 'that ' + r.noun : r.itself ? 'itself' : 'it';
     case 'target': return r.req.text;
     // A whole graveyard (grammar/zoneMove.ts).
-    case 'each': return r.of?.t === 'target' ? r.of.req.text + "'s graveyard" : 'each ' + filterText(r.filter);
+    case 'each': return r.of?.t === 'target' ? r.of.req.text + "'s graveyard" : 'each ' + filterText(r.filter).replace(/^another /, 'other ');
     case 'enchanted': return 'enchanted ' + (r.noun ?? 'creature');
     case 'equipped': return 'equipped creature';
     case 'player': return PLAYER_WORDS[r.p];
@@ -907,7 +907,7 @@ function triggerText(w: TriggerIR): string {
 /** Who is attacked (TriggerIR.defender), in words. */
 const ATTACKED: Record<NonNullable<TriggerIR['defender']>, string> = {
   you: 'you', notYou: 'one of your opponents', player: 'a player', youOrYours: 'you or a planeswalker you control',
-  notYouOrTheirs: 'one of your opponents or a planeswalker an opponent controls',
+  notYouOrTheirs: 'one of your opponents or a planeswalker an opponent controls', enchanted: 'enchanted player',
 };
 
 function plainTriggerText(w: TriggerIR): string {
@@ -915,7 +915,7 @@ function plainTriggerText(w: TriggerIR): string {
   const subject = w.subject === 'attached' ? 'the permanent this is attached to' : w.oneOrMore && f ? 'one or more ' + filterText(f, true) : f ? aFilter(f) : '~';
   const whoseP = w.whose === 'opponent' ? 'an opponent' : w.whose === 'each' ? 'a player' : 'you';
   switch (w.ev) {
-    case 'enters': return (f?.nameIsSelf ? 'When ' : 'Whenever ') + subject + ' enters' + (w.untapped ? ' untapped' : '');
+    case 'enters': return (f?.nameIsSelf ? 'When ' : 'Whenever ') + subject + ' enters' + (w.untapped ? ' untapped' : w.tapped ? ' tapped' : '');
     case 'chapter': return (w.chapters ?? []).map((n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI'][n] ?? String(n)).join(', ');
     case 'dies':
       if (w.damagedBy) return 'Whenever ' + subject + (w.damagedInCombat ? ' dealt combat damage by ' : ' dealt damage by ') + (w.damagedBy === 'self' ? '~' : 'equipped creature') + ' this turn dies';

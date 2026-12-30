@@ -688,7 +688,8 @@ export type Ref =
   | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
   | { t: 'oneOf'; of: Ref }
-  | { t: 'player'; p: PlayerRef }
+  /** noun: of "that creature's controller", only while the text is read (text/settleThat.ts). */
+  | { t: 'player'; p: PlayerRef; noun?: 'creature' | 'permanent' }
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
   | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true }
   /**
@@ -991,7 +992,7 @@ export interface TriggerIR {
     | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'chapterResolved'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
-    /* untapped (below) is said only of 'enters'. */
+    /* untapped and tapped (below) are said only of 'enters'. */
     /**
      * More events. sacrificed: a player sacrificed a permanent (CR 701.21). discards: a card was
      * discarded (CR 701.9). countersPut and counterRemoved: counters went on or came off a permanent
@@ -1043,8 +1044,9 @@ export interface TriggerIR {
   eachVictim?: { counter: string };
   /** For a chapter: the chapter numbers that have this ability ("II, III"). */
   chapters?: number[];
-  /** "Enters untapped": it did not enter tapped. */
+  /** "Enters untapped": it did not enter tapped. tapped is the other way round. */
   untapped?: true;
+  tapped?: true;
   /**
    * Only the nth such event of the turn for that player (CR 603.2h): for a cast, their nth spell
    * ("your second spell each turn"); for draws, their nth card ("you draw your first card each
@@ -1091,9 +1093,10 @@ export interface TriggerIR {
    * For attacks: who is attacked (CR 506.2, 508.1b). you: the ability's controller; notYou: another
    * player ("a player other than you", "one of your opponents"); player: any player, not a
    * planeswalker; youOrYours: "you or a planeswalker you control"; notYouOrTheirs: "one of your
-   * opponents or a planeswalker an opponent controls".
+   * opponents or a planeswalker an opponent controls"; enchanted: the player the source is attached
+   * to ("attacks enchanted player", CR 303.4m).
    */
-  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs';
+  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted';
   /** Damage events: only damage that is not combat damage (CR 120.2). */
   noncombat?: true;
   /** For countersPut and counterRemoved: only counters of this kind. */

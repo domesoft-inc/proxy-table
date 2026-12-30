@@ -740,6 +740,7 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
   if (when.untapped && (!fact.subject || findObject(state, fact.subject.id)?.status.tapped !== false)) return false;
+  if (when.tapped && (!fact.subject || findObject(state, fact.subject.id)?.status.tapped !== true)) return false;
   if (when.combat && !fact.combat) return false;
   if (when.cycled && !fact.cycled) return false;
   // "Is put into exile from the battlefield": only when it left for one of those zones (CR 603.6c).
@@ -824,6 +825,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const fits = when.defender === 'you' ? player === you
       : when.defender === 'notYou' ? player !== null && player !== you
       : when.defender === 'player' ? player !== null
+      : when.defender === 'enchanted' ? eventPlayerIs(state, 'enchanted', player, ctx.source, ctx.lki)
       : when.defender === 'youOrYours' ? player === you || walker === you
       : (player !== null && player !== you) || (walker !== null && walker !== you);
     if (!fits) return false;

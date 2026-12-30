@@ -126,6 +126,8 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('each player'), () => ({ t: 'player' as const, p: 'eachPlayer' as const })),
   map(lit('defending player'), () => ({ t: 'player' as const, p: 'defendingPlayer' as const })),
   map(lit('its controller'), () => ({ t: 'player' as const, p: 'controllerOfIt' as const })),
+  // The noun is kept until settleThat.ts has seen that "it" is such a thing.
+  map(seq(word('that'), word("creature's", "permanent's"), word('controller')), ([, w]) => ({ t: 'player' as const, p: 'controllerOfIt' as const, noun: w === "creature's" ? 'creature' as const : 'permanent' as const })),
   map(lit('you'), () => ({ t: 'player' as const, p: 'you' as const })),
   map(lit('that player'), () => ({ t: 'bound' as const, name: 'player' })),
   map(lit('~'), () => ({ t: 'self' as const })),
