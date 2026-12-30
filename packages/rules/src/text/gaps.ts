@@ -185,6 +185,10 @@
 // all at once; bestow on a card an effect lets be cast for its mana cost; "can't have hexproof"; a modified creature as a
 // cost; "shares a card type with" the sacrificed permanent; who may activate an ability together with when. Still by
 // hand: mana that can't pay generic costs, companion.
+// Also closed: clash and "repeat this process", odd or even, several dice at once, damage dealt to one creature instead, the
+// next spell of a kind at a lower cost, an owner who chooses the top or bottom of their library, cards exiled face down that one
+// player may look at and play, a copy of an exiled card that is cast, a target chosen at random, and what was attached to
+// a creature that died.
 
 export interface IrGap {
   id: string;
