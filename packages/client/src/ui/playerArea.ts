@@ -17,7 +17,7 @@ import {
 } from './viewModel.js';
 
 /** What a rules game knows about battlefield cards: their real types, what is attached to what, their state. */
-function factsOf(ui: Ui): BattlefieldFacts {
+export function factsOf(ui: Ui): BattlefieldFacts {
   const rules = ui.rules;
   // A card with something on it never hides in a pile of its kind: the chain has to reach it.
   const hosts = new Set<string>();
@@ -40,8 +40,12 @@ function factsOf(ui: Ui): BattlefieldFacts {
       return to && 'obj' in to ? to.obj : null;
     },
     // Two cards share a pile only when the game says the same about both.
-    signature: (card) =>
-      JSON.stringify([apart(card), rulesClasses(rules, card), rulesBadges(rules, card, 'battlefield').map((b) => `${b.className}:${b.textContent ?? ''}`)]),
+    signature: (card) => {
+      // The badges name their targets; two permanents can share a name, so the ids are compared too.
+      const r = rules.object(card.iid)?.rules;
+      const targets = [r?.attacking ?? null, r?.blocking ?? [], r?.attachedTo ?? null];
+      return JSON.stringify([apart(card), targets, rulesClasses(rules, card), rulesBadges(rules, card, 'battlefield').map((b) => `${b.className}:${b.textContent ?? ''}`)]);
+    },
   };
 }
 
