@@ -226,3 +226,18 @@ it('fails the save that undoes an edit when the second copy cannot be reset', as
   await expect(workshop.save(first)).rejects.toThrow('Documents');
   expect((await workshop.open('T.xml')).doc.xml).toContain('<name>C</name>');
 });
+
+it('keeps deleted edits through two failed saves after a new base', async () => {
+  const library = shared();
+  const work = memoryDisk();
+  let broken = false;
+  const workshop = createWorkshop(library, { ...work, write: (path, bytes) => (broken && path.startsWith('upload') ? Promise.reject(new Error('full')) : work.write(path, bytes)) });
+  const doc = deleteCard(editCard((await workshop.open('T.xml')).doc, 0, card('A', { text: 'Edited' })), 0);
+  await workshop.save(doc);
+  await library.write('customsets/T.xml', enc(setFile(card('A'), card('B'), card('D'))));
+  broken = true;
+  await expect(workshop.keep(doc)).rejects.toThrow('full');
+  await expect(workshop.keep(doc)).rejects.toThrow('full');
+  const again = (await createWorkshop(library, work).open('T.xml')).doc;
+  expect(undoCard(again, cardList(again).find((e) => e.state === 'deleted')!).xml).toContain('Edited');
+});

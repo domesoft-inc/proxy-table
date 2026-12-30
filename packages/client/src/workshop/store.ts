@@ -102,7 +102,9 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     const before = await readState(doc.file);
     // What is on disk now, in case the copy below is never written.
     const last = held === null ? undefined : before.copy === md5(encode(held)) ? before : before.previous;
-    if (last) state.previous = { origins: last.origins, deleted: last.deleted, copy: last.copy, from: last.from, ...(heldBase !== null && heldBase !== doc.base ? { base: heldBase } : {}) };
+    // A save kept from before has its own base, which the file may no longer hold.
+    const lastBase = last === before ? heldBase : before.previous?.base ?? heldBase;
+    if (last) state.previous = { origins: last.origins, deleted: last.deleted, copy: last.copy, from: last.from, ...(lastBase !== null && (lastBase !== doc.base || lastBase !== heldBase) ? { base: lastBase } : {}) };
     await work.write(`state/${doc.file}.json`, encode(JSON.stringify(state)));
     await work.write(`base/${doc.file}`, encode(doc.base));
     await work.write(`${UPLOAD}/${doc.file}`, encode(doc.xml));
