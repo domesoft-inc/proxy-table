@@ -120,3 +120,19 @@ describe('a deck that cannot be saved when its file is compared', () => {
     made.state.dispose();
   });
 });
+
+describe('a deck deleted while a save is under way', () => {
+  it('stays deleted when the folder looks at the same time', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    const id = made.state.deck.id;
+    const first = made.state.saveNow();
+    made.state.add(cardNamed('Plains'), MAIN);
+    const gone = made.state.remove(id);
+    made.state.add(cardNamed('Plains'), MAIN);
+    await Promise.allSettled([first, gone, flushDecks()]);
+    await made.state.saveNow();
+    expect(await made.state.decks.load(id)).toBeUndefined();
+    made.state.dispose();
+  });
+});
