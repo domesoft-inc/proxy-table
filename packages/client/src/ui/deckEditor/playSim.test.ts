@@ -63,8 +63,17 @@ describe('a rock that enters tapped', () => {
 });
 
 describe('a source that sacrifices itself', () => {
-  it('adds nothing to the mana of each turn', () => {
-    const p = playOut([plains(60), row('Petal', 'Artifact', 0, 39, '{T}, Sacrifice this artifact: Add {C}{C}{C}.')]);
-    expect(p.mana).toEqual(p.landMana);
+  const extra = (text: string, turn: number) => {
+    const p = playOut([plains(60), row('Petal', 'Artifact', 0, 39, text)]);
+    return p.mana[turn]! - p.landMana[turn]!;
+  };
+
+  it('adds its mana once, not every turn', () => {
+    expect(extra('{T}, Sacrifice this artifact: Add {C}.', 0)).toBeGreaterThan(1);
+    expect(extra('{T}, Sacrifice this artifact: Add {C}.', 7)).toBeLessThan(1);
+  });
+
+  it('keeps the ordinary tap ability of a card that has both', () => {
+    expect(extra('{T}: Add {C}.\n{T}, Sacrifice this artifact: Add {C}. Draw a card.', 7)).toBe(extra('{T}: Add {C}.', 7));
   });
 });

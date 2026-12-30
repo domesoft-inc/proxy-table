@@ -36,6 +36,8 @@ interface Sim {
   cost: number;
   /** Mana it makes once on the battlefield; 0 for a card that makes none. */
   makes: number;
+  /** Mana it makes once, by being sacrificed, if it makes none otherwise. */
+  once: number;
   creature: boolean;
   /** Entered tapped, or a creature: its mana starts next turn. */
   waits: boolean;
@@ -52,10 +54,13 @@ export function playOut(rows: readonly ReportRow[], identity?: readonly Color[])
     const front = frontType(card.typeLine);
     const land = isLand(card);
     const spell = /\b(?:Instant|Sorcery)\b/.test(front);
-    const source = spell ? null : parseManaSource(card, identity);
-    // Sacrificed for its mana: that is mana once, not every turn. Left out unless it is a land.
-    const once = !land && /sacrifice [^:\n]*:[^\n]*\badd\b/i.test(card.text);
-    const made = source?.kind === 'known' && !once ? Math.max(0, ...source.choices.map((c) => c.length)) : 0;
+    const most = (text: string): number => {
+      const source = spell ? null : parseManaSource({ ...card, text }, identity);
+      return source?.kind === 'known' ? Math.max(0, ...source.choices.map((c) => c.length)) : 0;
+    };
+    // An ability that sacrifices for its mana works once. A land is played for its mana either way.
+    const made = most(land ? card.text : card.text.split('\n').filter((line) => !/^[^:]*\bsacrifice\b[^:]*:/i.test(line)).join('\n'));
+    const once = !land && made === 0 && !/\bCreature\b/.test(front) ? most(card.text) : 0;
     const kind = land ? tappedKind(card) : null;
     if (kind) tapped[kind].set(card.name, (tapped[kind].get(card.name) ?? 0) + count);
     const power = Number((card.pt ?? '').split('/')[0]);
@@ -64,6 +69,7 @@ export function playOut(rows: readonly ReportRow[], identity?: readonly Color[])
       land: land ? { tapped: kind === 'always', mana: made || 1 } : null,
       cost: manaValueOf(card),
       makes: land ? 0 : made,
+      once,
       creature: !land && /\bCreature\b/.test(front),
       waits: !land && (/\bCreature\b/.test(front) || tappedKind(card) === 'always'),
       power: Number.isFinite(power) ? Math.max(0, power) : 0,
@@ -105,14 +111,20 @@ export function playOut(rows: readonly ReportRow[], identity?: readonly Color[])
       let free = fromLands + fromOthers;
       // Mana first, cheapest first. A rock works at once; a creature from the next turn.
       let waking = 0;
+      let burst = 0;
       for (;;) {
         let pick = -1;
         hand.forEach((c, i) => {
-          if (c.makes > 0 && !c.land && c.cost <= free && (pick < 0 || c.cost < hand[pick]!.cost)) pick = i;
+          if (c.makes + c.once > 0 && !c.land && c.cost <= free && (pick < 0 || c.cost < hand[pick]!.cost)) pick = i;
         });
         if (pick < 0) break;
         const c = hand.splice(pick, 1)[0]!;
         free -= c.cost;
+        if (c.once > 0) {
+          free += c.once;
+          burst += c.once;
+          continue;
+        }
         if (c.creature) board += c.power;
         if (c.waits) waking += c.makes;
         else {
@@ -120,7 +132,7 @@ export function playOut(rows: readonly ReportRow[], identity?: readonly Color[])
           fromOthers += c.makes;
         }
       }
-      mana[turn]! += fromLands + fromOthers;
+      mana[turn]! += fromLands + fromOthers + burst;
       // Then the biggest creatures that fit, the commander among them.
       for (;;) {
         let pick = -1;
