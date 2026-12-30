@@ -1082,6 +1082,14 @@ export interface PreventionShield {
   combat: boolean;
   /** null: everything. */
   objs: ObjId[] | null;
+  /**
+   * Instead of objs: whatever fits as the damage would be dealt, for this player, of matchSeat's only, but for except
+   * (CR 611.2c, an effect that changes no characteristic).
+   */
+  match?: import('./ir.js').ObjectFilter;
+  you?: Seat;
+  matchSeat?: Seat;
+  except?: ObjId[];
   /** Damage dealt to the objects, by them, or either. */
   side: 'to' | 'by' | 'both';
   /** A shield that is used up (CR 615.7): how much damage it still prevents. Absent: all of it. */

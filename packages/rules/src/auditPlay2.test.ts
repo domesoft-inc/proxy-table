@@ -112,3 +112,35 @@ describe('"it" after an offer that was declined (CR 608.2c, 608.2d)', () => {
     expect([t.life(0), keywords(t, 'Test Ox')]).toStrictEqual([40, ['haste']]);
   });
 });
+
+describe('"prevent all damage ... by" a described group for the turn (CR 611.2c, 615.1)', () => {
+  const shield = (words: string): CardSpec => readCard('Test Web', 'Instant', '{1}', words);
+  const late = (name: string, type = 'Ox'): CardSpec => being(name, type, '3/3', 'Haste');
+  it('a creature that arrives later is one of them', () => {
+    const t = playTable({ battlefield: [[], []], hands: [[shield('Prevent all combat damage that would be dealt this turn by non-Spider creatures.'), late('Late Ox'), late('Late Spider', 'Spider')], []] });
+    for (const n of ['Test Web', 'Late Ox', 'Late Spider']) t.cast(0, n);
+    fight(t, [['Late Ox', 1], ['Late Spider', 1]]);
+    expect(t.life(1)).toBe(37);
+  });
+  it('damage to creatures you control: to a later one of yours, not to theirs', () => {
+    const t = playTable({ battlefield: [[], [ox('Their Ox', 2, 4)]], hands: [[shield('Prevent all damage that would be dealt this turn to creatures you control.'), late('Late Ox')], []] });
+    t.cast(0, 'Test Web');
+    t.cast(0, 'Late Ox');
+    fight(t, [['Late Ox', 1]], [['Their Ox', 'Late Ox']]);
+    expect([t.sc.find('Late Ox').damage, t.sc.find('Their Ox').damage]).toStrictEqual([0, 3]);
+  });
+  it('"other than target creature" is by all but that one, later ones too', () => {
+    const t = playTable({ battlefield: [[ox('Chosen Ox')], []], hands: [[shield('Prevent all combat damage that would be dealt this turn by creatures other than target creature.'), late('Late Ox')], []] });
+    t.cast(0, 'Test Web', aimAt(['Chosen Ox']));
+    t.cast(0, 'Late Ox');
+    fight(t, [['Late Ox', 1], ['Chosen Ox', 1]]);
+    expect(t.life(1)).toBe(38);
+  });
+  it('by one target creature is that one only', () => {
+    const t = playTable({ battlefield: [[ox('Chosen Ox')], []], hands: [[shield('Prevent all combat damage that would be dealt this turn by target creature.'), late('Late Ox')], []] });
+    t.cast(0, 'Test Web', aimAt(['Chosen Ox']));
+    t.cast(0, 'Late Ox');
+    fight(t, [['Late Ox', 1], ['Chosen Ox', 1]]);
+    expect(t.life(1)).toBe(37);
+  });
+});

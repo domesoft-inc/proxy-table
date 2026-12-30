@@ -6,7 +6,7 @@ import { chars, controllerOf } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { removeFromCombat } from '../combat.js';
 import { emit } from '../events.js';
-import type { Duration, ObjectFilter } from '../ir.js';
+import type { Ref, Duration, ObjectFilter } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
@@ -130,22 +130,24 @@ const ONLY_NOW: readonly string[] = ['other', 'notRef', 'namedAsSelf', 'nameIsSe
  * this turn as though they didn't have defender": it changes no characteristic, so it is not fixed on
  * the creatures there are now (CR 611.2c). Detained permanents are named one by one (CR 701.35a) and
  * "during its controller's next untap step" speaks of those there are: neither is for the turn only.
+ * except: whether the caller can leave out single ones ("creatures other than target creature").
  */
-function openGroup(run: Run, step: StepOf<'rule'>): { match: ObjectFilter; matchSeat?: Seat } | null {
-  const what = step.what;
-  if (what.t !== 'each' || step.dur !== 'untilEOT' || step.rule === 'cantActivate' || Object.keys(what.filter).some((k) => ONLY_NOW.includes(k))) return null;
+export function openGroup(run: Run, what: Extract<Ref, { t: 'each' }>, except = false): { match: ObjectFilter; matchSeat?: Seat; except?: ObjId[] } | null {
+  const { notRef, ...plain } = what.filter;
+  const left = except && notRef ? objectsOf(run, notRef) : undefined;
+  if (Object.keys(left ? plain : what.filter).some((k) => ONLY_NOW.includes(k))) return null;
   const of = what.of === undefined ? undefined : playersOfRef(run, what.of);
   if (of !== undefined && of.length !== 1) return null;
-  const seen = spokenOf(run, what.filter);
+  const seen = spokenOf(run, left ? plain : what.filter);
   if (seen === null) return null;
   const seat = of?.[0] ?? seen.seat;
-  return { match: JSON.parse(JSON.stringify(seen.filter)) as ObjectFilter, ...(seat === undefined ? {} : { matchSeat: seat }) };
+  return { match: JSON.parse(JSON.stringify(seen.filter)) as ObjectFilter, ...(seat === undefined ? {} : { matchSeat: seat }), ...(left ? { except: left } : {}) };
 }
 
 export function rule(run: Run, step: StepOf<'rule'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
-  const open = openGroup(run, step);
+  const open = step.what.t === 'each' && step.dur === 'untilEOT' && step.rule !== 'cantActivate' ? openGroup(run, step.what) : null;
   if (open) {
     state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], ...open, controller: run.you, duration: durationOf(run, step.dur as Duration), createdTurn: state.turn.number });
     memo.them = ids;

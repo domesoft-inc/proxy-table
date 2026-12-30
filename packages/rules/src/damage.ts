@@ -98,9 +98,11 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
       if (s.withPermanents && target && s.seats.includes(target.controller)) return ALL;
       continue;
     }
+    const of = (d: Derived): boolean => s.objs === null || s.objs.includes(d.id) || (s.match !== undefined && s.you !== undefined && !s.except?.includes(d.id)
+      && (s.matchSeat === undefined || s.matchSeat === d.controller) && matchBody(state, s.match, d, s.you, null, { all: board }));
     if (s.objs === null) return ALL;
-    if (s.side !== 'by' && target && s.objs.includes(target.id)) return ALL;
-    if (s.side !== 'to' && s.objs.includes(hit.src.id)) return ALL;
+    if (s.side !== 'by' && target && of(target)) return ALL;
+    if (s.side !== 'to' && of(hit.src)) return ALL;
   }
   return { all: false, stop };
 }
