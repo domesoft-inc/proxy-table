@@ -250,7 +250,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
           p.poison += given;
           emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'poison', delta: given }).source = src.id;
         }
-      } else if (!lifeLocked(state, lib, seat, 'lose', combat ? 'combatDamage' : 'other', force)) {
+      } else if (!lifeLocked(state, lib, seat, 'lose', combat ? 'combatDamage' : 'damage', force)) {
         p.life -= n;   // CR 120.3a
         emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'damage' });
       }

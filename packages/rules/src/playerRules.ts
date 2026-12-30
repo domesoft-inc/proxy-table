@@ -179,7 +179,7 @@ export function landDropsFromEffects(state: GameState, seat: Seat): number {
  * Whether the seat's life total can't go that way now: "can't gain life", "life total can't
  * change" (CR 119.7, 119.8). cause: what would change it; force: the rules, when the caller has gathered them.
  */
-export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 'gain' | 'lose', cause: 'combatDamage' | 'payment' | 'other' = 'other', force: InForce[] = rulesInForce(state, lib)): boolean {
+export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 'gain' | 'lose', cause: 'combatDamage' | 'damage' | 'payment' | 'other' = 'other', force: InForce[] = rulesInForce(state, lib)): boolean {
   for (const f of force) {
     const r = f.rule;
     if (r.k === 'playerCant' && r.what === 'gainLife' && dir === 'gain' && names(f, r.who, seat)) return true;
@@ -187,7 +187,8 @@ export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 
     if (r.only !== undefined && r.only !== dir) continue;
     // "Can't be reduced by sources other than combat damage": combat damage gets through, and a
     // cost paid in life is its player's own doing, not a source's.
-    if (r.exceptCombatDamage && dir === 'lose' && cause !== 'other') continue;
+    if (r.exceptCombatDamage && dir === 'lose' && (cause === 'combatDamage' || cause === 'payment')) continue;
+    if (r.damageOnly && cause !== 'damage' && cause !== 'combatDamage') continue;
     return true;
   }
   return false;
