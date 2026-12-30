@@ -259,7 +259,7 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
 );
 
 /** The comma of "non-Saga, nonland permanent": only between two exclusions. */
-const betweenNon: P<unknown> = (t, i) => {
+export const betweenNon: P<unknown> = (t, i) => {
   const non = (k: number): boolean => { const tk = t[k]; return tk?.k === 'word' && /^non-?[a-z]/.test(tk.w); };
   const tk = t[i];
   return tk?.k === 'punct' && tk.p === ',' && non(i - 1) && non(i + 1) ? { v: null, i: i + 1 } : null;

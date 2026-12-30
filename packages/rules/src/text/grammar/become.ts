@@ -19,6 +19,7 @@ import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { alt, lit, longest, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
+import { betweenNon } from './filter.js';
 import { keywordList } from './keyword.js';
 import { itRef, objectRef } from './target.js';
 import { CARD_TYPES, KNOWN_SUBTYPES, besidesTypes, colorWord, singular, subtypeWord } from './vocab.js';
@@ -233,7 +234,7 @@ const possessive: P<Ref> = (t, i, c) => {
   if (its) return { v: { t: 'it' }, i: its.i };
   for (let k = i; k < Math.min(t.length, i + 10); k++) {
     const tk = t[k] as Token;
-    if (tk.k !== 'word') { if (tk.k === 'self') continue; return null; }
+    if (tk.k !== 'word') { if (tk.k === 'self' || betweenNon(t, k, c)) continue; return null; }
     if (tk.w === "'s") {
       // "~'s": the lexer gives the possessive of the card's own name as a word of its own.
       const r = objectRef(t.slice(0, k), i, c);

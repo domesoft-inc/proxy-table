@@ -56,6 +56,7 @@ import { KEYWORD_IDS } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { AbilityBody } from './templates/table.js';
 import { COMPILED_TEMPLATES } from './templates/table.js';
+import { betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 
@@ -862,7 +863,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     let start = 0;
     for (let i = 0; i <= before.length; i++) {
       const tk = before[i];
-      if (i === before.length || (tk && tk.k === 'punct' && tk.p === ',')) {
+      if (i === before.length || (tk && tk.k === 'punct' && tk.p === ',' && !betweenNon(before, i, c))) {
         if (i > start) parts.push([start, i]);
         start = i + 1;
       }
