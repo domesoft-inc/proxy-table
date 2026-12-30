@@ -58,6 +58,8 @@ const owner: P<Ref> = alt<P<Ref>[]>(
   map(lit("~ 's"), (): Ref => ({ t: 'self' })),
   map(alt(lit('its own'), word('its')), (): Ref => ({ t: 'it' })),
   map(lit("that creature's"), (): Ref => ({ t: 'it' })),
+  // (compile.ts keeps it to what follows "amass ... . When you do, ...".)
+  map(lit("the amassed army's"), (): Ref => ({ t: 'it' })),
   map(lit("equipped creature's"), (): Ref => ({ t: 'equipped' })),
   map(lit("enchanted creature's"), (): Ref => ({ t: 'enchanted' })),
 );

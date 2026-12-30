@@ -61,6 +61,8 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     const cast = spell && spell.zone === 'stack' && spell.stack?.complete ? [spell.id] : [];
     for (const id of cast) noteHere(run, 'cast', id);
     if (!step.any || cast.length === 0) { if (!step.any) memo.them = cast; return 'next'; }
+    // "Up to two": that many fewer of the same cards.
+    if (step.max !== undefined) return step.max > 1 ? [{ ...step, max: step.max - 1 }] : 'next';
     // "Any number": on to the next one.
     memo.sub = 0;
     memo.scr = null;

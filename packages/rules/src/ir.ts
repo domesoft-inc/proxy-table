@@ -456,6 +456,8 @@ export type StepIR =
       exile?: true;
       /** Any number of them, one after another; another player's cards that lie face up in exile too. */
       any?: true;
+      /** "Up to two spells": with any, no more than this many. */
+      max?: number;
       /** "You may play ...": a land among them may be played instead, where a land could be (CR 305.2, 305.3). */
       play?: true;
       /** "..., and mana of any type can be spent to cast that spell" (CR 609.4b). */
@@ -587,6 +589,12 @@ export type StepIR =
       /** "gains your choice of flying, vigilance, or lifelink": one of abilities, chosen by the controller as the instruction runs (CR 608.2d). */
       oneOf?: true }
   /** "Creatures you control gain flying until end of turn if a creature you control has flying. The same is true for ...": each ability of these kinds that one of among has. */
+  /** "You and target opponent each reveal the top card of your library": each loses life equal to the mana value of the other's card, then each puts their own into their hand (CR 701.20a, 202.3). */
+  | { op: 'revealSwap'; who: PlayerRef; whoRef?: Ref }
+  /** "Each player exiles cards from the top of their library until they exile ...": all set aside for what follows, the ones looked for as its hits (Ref aside). */
+  | { op: 'exileEach'; until: ObjectFilter }
+  /** "An opponent chooses a nonland card exiled this way. ... the other cards": that one is set aside no more. */
+  | { op: 'keepOut'; by: PlayerRef }
   | { op: 'shareKeywords'; what: Ref; among: ObjectFilter; kinds: SharedKind[]; dur: Duration }
   /** "That creature enters with two additional +1/+1 counters on it", said of a spell on the stack: the permanent it becomes enters with them (CR 614.12, 400.7a). */
   | { op: 'enterWith'; what: Ref; kind: string; n: Quantity }
@@ -746,6 +754,8 @@ export type StepIR =
        * cannot be activated. Remembered in the turn's log (TurnLog.counts).
        */
       unchosenThisTurn?: true;
+      /** With random, of a triggered ability: while this holds as it goes on the stack its controller chooses ("If you discarded a card this turn, you choose one instead", CR 603.3c). */
+      choosesIf?: ConditionIR;
       /** "Choose one that hasn't been chosen —": the same, never again for as long as the permanent stays (kept on it, GameObject.modesChosen). */
       unchosenEver?: true;
       /** "Choose one at random —": min of the modes are picked by the game's generator when the modes would be chosen (CR 700.2), among those that can be chosen. */
@@ -1175,6 +1185,8 @@ export type Quantity =
   /** "for each of that spell's colors": how many colours what of names has, none for a colourless one (CR 105.2, 202.2). */
   | { colorsOf: Ref }
   /** "The number of colors among permanents you control": each colour once (CR 105.2). */
+  /** "The damage dealt to target opponent this turn": all of it, whatever dealt it (CR 120.3). */
+  | { damageTaken: Ref }
   | { colorsAmong: ObjectFilter; /** "... and spells you've cast this turn": theirs as well, as they were cast. */ cast?: true }
   /**
    * "for each of those cards that are still exiled": of the cards the instruction before the
@@ -1356,6 +1368,8 @@ export type ConditionIR =
   | { c: 'stillThere' }
   /** "If you can't choose an opponent this way": the last choice of a player found nobody to choose (CR 609.3). */
   | { c: 'nobodyChosen' }
+  /** The object a trigger event was about has the name of another object of one of these descriptions (CR 201.2a); as the "if" of a trigger only (CR 603.4). */
+  | { c: 'sameNamed'; among: ObjectFilter[] }
   /**
    * "Counter target spell unless its controller pays {2}. If they don't, ...": the payment the
    * instruction just before offered was not made (CR 118.12). Only straight after such an instruction.

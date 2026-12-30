@@ -236,6 +236,7 @@ export function quantityText(q: Quantity): string {
   if ('lifeOf' in q) return q.lifeOf === 'you' ? 'your life total' : "that player's life total";
   if ('colorsAmong' in q) return 'the number of colors among ' + filterText(q.colorsAmong, true) + (q.cast ? " and spells you've cast this turn" : '');
   if ('colorsOf' in q) return 'the number of ' + (q.colorsOf.t === 'self' ? "~'s" : 'its') + ' colors';
+  if ('damageTaken' in q) return 'the damage dealt to ' + refText(q.damageTaken) + ' this turn';
   if ('stillExiled' in q) return 'the number of those cards that are still exiled';
   if ('countersOn' in q) return 'the number of ' + (q.kind === '**' ? 'kinds of ' : q.kind === '*' ? '' : q.kind + ' ') + 'counters on ' + (q.countersOn.t === 'self' ? '~' : 'it');
   if ('devotion' in q) return 'your devotion to ' + COLOR_NAMES[q.devotion];
@@ -732,6 +733,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       return one(refText(s.what) + ' ' + verb + ' ' + ptText(s.p) + '/' + ptText(s.t) + durText(s.dur));
     }
+    case 'revealSwap': return one('you and ' + PLAYER_WORDS[s.who] + " each reveal the top card of your library, each lose life equal to the mana value of the other player's card, and each put the card you revealed into your hand");
+    case 'exileEach': return one('each player exiles cards from the top of their library until they exile ' + aFilter({ ...s.until }));
+    case 'keepOut': return one('that player chooses one of the cards they were looking for');
     case 'shareKeywords': {
       const words = s.kinds.map((k) => (k === 'landwalk' ? 'landwalk' : KEYWORDS[k].name.toLowerCase()));
       return one(refText(s.what) + ' gains ' + words[0] + durText(s.dur) + ' if ' + aFilter(s.among) + ' has ' + words[0] + '. The same is true for ' + words.slice(1).join(', '));
@@ -752,6 +756,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (next?.op === 'link' && next.as === 'chosen' && s.mods.length === 2 && JSON.stringify(s.mods[0]?.modify).includes('"subtypes":["Borg"],"creatureTypes":true')) return { text: refText(s.what) + ' becomes a Borg artifact creature and loses all other creature types', used: 2 }; {
       const only = s.mods.length === 1 ? s.mods[0]?.modify : undefined;
       if (only && only.k === 'switchPT') return one('switch ' + (s.what.t === 'it' ? 'its' : refText(s.what) + "'s") + ' power and toughness' + (s.dur === 'permanent' ? '' : durText(s.dur)));
+      // Worked out as the instruction runs: the source's own numbers, not each permanent's (CR 608.2h).
+      if (only && only.k === 'setPT' && only.power !== null && typeof only.power === 'object' && 'stat' in only.power && only.power.of.t === 'self') {
+        const both = only.toughness !== null && typeof only.toughness === 'object' && 'stat' in only.toughness && only.toughness.stat !== only.power.stat;
+        return one(refText(s.what) + ' has base power and toughness ' + (both ? "equal to ~'s power and toughness" : 'each equal to ' + quantityText(only.power)) + (s.dur === 'permanent' ? '' : durText(s.dur)));
+      }
       return one(refText(s.what) + ' ' + becomeText(s.mods, quantityText) + (s.dur === 'permanent' ? '' : durText(s.dur)));
     }
     case 'fight': return one(s.pair ? 'the chosen creatures fight each other' : s.each ? 'each of those tokens fights a different one of those creatures' : refText(s.a) + ' fights ' + refText(s.b));
@@ -1042,7 +1051,7 @@ function modalHead(s: Extract<StepIR, { op: 'modal' }>): string {
     : s.min === 1 && s.max === 2 && n === 2 ? 'one or both' : s.min === 1 && s.max === n ? 'one or more'
       : s.min === 0 && s.max < n ? 'up to ' + (['one', 'two', 'three'][s.max - 1] ?? s.max) : 'any number';
   if (s.costs) return 'choose ' + how + ' and pay the additional cost.' + (s.freeIf ? ' If ' + conditionText(s.freeIf) + ', cast it without paying the additional cost.' : '');
-  return (s.orNone ? 'you may ' : '') + 'choose ' + how + (s.random ? ' at random' : '') + (s.unchosenEver ? " that hasn't been chosen" : s.unchosenThisTurn ? " that hasn't been chosen this turn" : '') + ' —';
+  return (s.orNone ? 'you may ' : '') + 'choose ' + how + (s.random ? ' at random' : '') + (s.choosesIf ? ' (if ' + conditionText(s.choosesIf) + ', you choose instead)' : '') + (s.unchosenEver ? " that hasn't been chosen" : s.unchosenThisTurn ? " that hasn't been chosen this turn" : '') + ' —';
 }
 
 /** The rules whose reader (grammar/playerRules.ts) takes "during your turn" after them. */
@@ -1260,6 +1269,7 @@ export function conditionText(c: ConditionIR): string {
         case 'spell': case 'noncreatureSpell': case 'instantSorcerySpell':
           return (c.who === 'opponent' ? 'an opponent cast ' : "you've cast ") + (more !== null ? more + spell + 's' : article(spell)) + ' this turn';
         case 'lifeLost': return (c.who === 'opponent' ? 'an opponent' : c.who === 'thatPlayer' ? 'that player' : 'you') + ' lost ' + (more ?? '') + 'life this turn';
+        case 'cardDiscarded': return (c.who === 'thatPlayer' ? 'that player' : 'you') + ' discarded a card this turn';
         case 'lifeGained': return 'you gained ' + (more !== null ? more : '') + 'life this turn';
         case 'creatureDied': return c.who === 'you' ? 'a creature you controlled died this turn' : 'a creature died this turn';
         case 'attack': return c.who === 'anyone' ? 'a creature attacked this turn' : more !== null ? 'you attacked with ' + more + 'creatures this turn' : 'you attacked this turn';
@@ -1338,6 +1348,7 @@ export function conditionText(c: ConditionIR): string {
       return subject + (has !== null ? ' has ' + has : ' is ' + is);
     }
     case 'not':
+      if (c.cond.c === 'sameNamed') return conditionText(c.cond).replace('it has the same', "it doesn't have the same");
       if (c.cond.c === 'happened' && c.cond.what === 'attack' && c.cond.who === 'anyone') return 'no creatures attacked this turn';
       if (c.cond.c === 'happened' && (c.cond.what === 'spell' || c.cond.what === 'noncreatureSpell') && c.cond.who === 'you' && !c.cond.n) return "you haven't cast " + article(c.cond.what === 'spell' ? 'spell' : 'noncreature spell') + ' this turn';
       if (c.cond.c === 'attacked') return (c.cond.what.t === 'self' ? '~' : refText(c.cond.what)) + " didn't attack this turn";
@@ -1349,6 +1360,7 @@ export function conditionText(c: ConditionIR): string {
       return 'not ' + conditionText(c.cond);
     case 'yourTurn': return "it's your turn";
     case 'sparedYou': return 'none of those creatures attacked you';
+    case 'sameNamed': return 'it has the same name as ' + c.among.map((f) => (f.zone === undefined || f.zone === 'battlefield' ? 'another ' + filterText(f) : article(filterText(f)) + (f.zone === 'graveyard' && !/graveyard/.test(filterText(f)) ? ' card in your graveyard' : ''))).join(' or ');
     case 'combatPhase': return c.first ? "it's the first combat phase of " + (c.whose === 'your' ? 'your' : 'the') + ' turn' : c.whose === 'your' ? "it's your combat phase" : "it's a combat phase";
     case 'mainPhase': return c.whose === 'your' ? "it's your main phase" : "it's a main phase";
     case 'compare':

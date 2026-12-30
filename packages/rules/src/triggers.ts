@@ -338,6 +338,11 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
     case 'sparedYou': return sparedYou(state, ctx.controller);
+    case 'sameNamed': {
+      const it = ctx.it;
+      // An object without a name shares it with nothing (CR 201.2a).
+      return !it ? null : it.name !== '' && c.among.some((f) => characteristics.allChars(state, lib, f.zone ?? 'battlefield').some((d) => d.id !== it.id && d.name === it.name && matchesFilter(state, f, d, ctx, lib)));
+    }
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'not': {
@@ -1456,7 +1461,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
     for (let list = nextList(steps, st); list >= 0; list = nextList(steps, st)) {
       const modal = modalsOf(steps)[list] as Modal;
       // "Choose one at random": the game's generator picks as the ability is put on the stack (random.ts).
-      if (modal.random && modal.modes.length > 0) {
+      if (modal.random && modal.modes.length > 0 && !(modal.choosesIf && condition(state, lib, modal.choosesIf, { controller: obj.controller, source: st.source, lib }) === true)) {
         settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
         continue;
       }

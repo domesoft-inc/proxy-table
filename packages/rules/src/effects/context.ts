@@ -508,6 +508,11 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (!d) return null;
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
   }
+  if ('damageTaken' in q) {
+    syncTurnLog(run.state, run.lib);
+    const seat = playersOfRef(run, q.damageTaken)[0];
+    return seat === undefined ? 0 : (readTurnLog(run.state)?.damageToPlayers ?? []).reduce((sum, row) => sum + (row[seat] ?? 0), 0);
+  }
   if ('stillExiled' in q) {
     // The cards the delayed trigger was told of (effects/flow.ts), by the ids they have had in exile all along (CR 400.7).
     return Object.entries(run.st.bindings).filter(([name, b]) => THOSE.test(name) && 'obj' in b && findObject(run.state, b.obj)?.zone === 'exile').length;

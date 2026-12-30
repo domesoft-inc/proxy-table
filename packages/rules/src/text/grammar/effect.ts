@@ -70,6 +70,7 @@ import { eachWhoseClauses } from './eachWhose.js';
 import { ownWords } from '../settleCast.js';
 import { voteClauses } from './voting.js';
 import { exiledPlay, playUntilNext } from './exiledPlay.js';
+import { auraToToken, raceExile } from './raceExile.js';
 import { sharedKeywords } from './sharedKeywords.js';
 
 type Steps = StepIR[];
@@ -677,7 +678,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(sharedKeywords, poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(sharedKeywords, raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -795,6 +796,9 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   map(seq(opt(word('you')), lit('gain half x life'), punct(','), word('rounded'), word('down', 'up')), ([, , , , way]) => one({ op: 'gainLife', who: 'you', n: { half: { x: true }, ...(way === 'up' ? { up: true as const } : {}) } })),
   map(seq(lit('that player loses half their life'), punct(','), word('rounded'), word('down', 'up')), ([, , , way]) => one({ op: 'loseLife', who: 'thatPlayer', n: { half: { lifeOf: 'thatPlayer' }, ...(way === 'up' ? { up: true as const } : {}) } })),
   map(lit('each opponent loses life equal to the number of creatures attacking them'), () => one({ op: 'loseLife', who: 'eachOpponent', n: 1, perAttacker: true })),
+  // "You may have the base power and toughness of other creatures you control become equal to ~'s power and toughness until end of turn" (CR 613.4b): its own as this is carried out (CR 608.2h).
+  map(seq(opt(lit('the')), lit('base power and toughness of'), objectRef, lit("become equal to ~ 's power and toughness"), duration), ([, , what, , dur]) =>
+    one({ op: 'become', what, mods: [{ layer: '7b', modify: { k: 'setPT', power: { stat: 'power', of: { t: 'self' } }, toughness: { stat: 'toughness', of: { t: 'self' } } } }], dur })),
   // "Double the power and toughness of each creature you control until end of turn", "double target creature's power ..." (CR 701.10b).
   map(seq(word('double'), lit('the'), alt(map(lit('power and toughness'), () => 'both' as const), map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const)), word('of'), objectRef, duration), ([, , double, , what, dur]) =>
     one({ op: 'pump', what, p: 0, t: 0, dur, double })),
@@ -1244,6 +1248,20 @@ function drawnForDiscarded(steps: StepIR[]): StepIR[] {
   });
 }
 
+/**
+ * "When you do, gain control of target creature until end of turn. Untap that creature. It gains haste":
+ * the sentences after it that speak of "it" are said of its target, and so are part of the ability that
+ * triggers then (CR 603.12a); the ability before it has no such object.
+ */
+function saidOfReflexive(steps: StepIR[]): StepIR[] {
+  const at = steps.findIndex((s) => s.op === 'may' && s.whenYouDo !== undefined && /"t":"target"/.test(JSON.stringify(s.whenYouDo)));
+  const own = steps[at];
+  if (own?.op !== 'may' || !own.whenYouDo) return steps;
+  const after = steps.slice(at + 1);
+  const until = after.map((s) => JSON.stringify(s).includes('"t":"it"')).lastIndexOf(true) + 1;
+  return until === 0 ? steps : [...steps.slice(0, at), { ...own, whenYouDo: { ...own.whenYouDo, steps: [...own.whenYouDo.steps, ...after.slice(0, until)] } }, ...after.slice(until)];
+}
+
 export function effectBody(text: string, toks: readonly Token[], given: ParseCtx, from = 0, to = toks.length): EffectRead {
   // A roll with its results table (CR 706.3): each row is read as an effect of its own (chance.ts).
   const table = rollTable(toks, given, from, to, (s, e) => effectBody(text, toks, given, s, e).steps);
@@ -1440,6 +1458,14 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const didNot = at(t, s, ifTheyDont, c);
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);
+    // "Amass Orcs 2. When you do, ..." (CR 603.12, 701.47): "the amassed Army" is the one chosen for it.
+    const army = out.steps.slice(-3);
+    if (reflexive !== null && army[0]?.op === 'chooses' && army[0].filter.subtypes?.join() === 'Army' && army[1]?.op === 'counters' && army[2]?.op === 'become') {
+      const then = body(reflexive).steps;
+      const steps = then.some((x) => x.op === 'manual') ? durationFirst(clause, toks, reflexive, e, c) ?? then : then;
+      out.steps.push({ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: { steps } });
+      return;
+    }
     if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? tallied({ ...l, whenYouDo: body(reflexive) }) : l.op === 'pay' && !l.then ? { ...l, then: l.who === 'you' ? paidWhen(l, reflexive) : paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
     const theyDid = at(t, s, whenTheyDo, c);
     if (theyDid !== null && continues((l) => reflexiveOfTheirs(l, body(theyDid)))) return;
@@ -1761,7 +1787,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps = whole;
     }
   }
-  out.steps = foldCopies(joinTokenFollowers(drawnForDiscarded(out.steps)), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
+  out.steps = foldCopies(saidOfReflexive(joinTokenFollowers(drawnForDiscarded(out.steps))), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
   // "Choose target card in an opponent's graveyard. You may cast that card this turn": the leave to cast is only for a card of your own (grammar/casts.ts).
   if (out.steps[0]?.op === 'aim' && !ownGraveyardCard(out.steps[0].what) && !(out.steps[0].what.t === 'target' && out.steps[0].what.req.filter?.linkedTo === 'exiled') && out.steps.some((s) => s.op === 'mayCast')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };
   return out;
