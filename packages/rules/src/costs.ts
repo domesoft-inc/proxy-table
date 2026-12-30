@@ -162,8 +162,14 @@ function reduceColored(cost: { generic: number; rest: CostSymbol[] }, deltas: re
 function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChanges {
   // Conditions, amounts that count, "the first spell each turn", the spell's own and those made for a turn: playerRules.ts.
   const obj = getObject(state, spell);
-  return spellCostChanges(state, lib, chars(state, lib, spell), obj.controller, (obj.stack?.targets ?? []).reduce((n, ts) => n + ts.length, 0));
+  const d = chars(state, lib, spell);
+  const changes = spellCostChanges(state, lib, d, obj.controller, (obj.stack?.targets ?? []).reduce((n, ts) => n + ts.length, 0));
+  // CR 601.2f: {1} less for each permanent the caster said they will sacrifice.
+  const times = sacrificesForLess(d) ? obj.stack?.times ?? 0 : 0;
+  return times > 0 ? { ...changes, reduce: [...changes.reduce, { kind: 'generic', n: times }] } : changes;
 }
+
+const sacrificesForLess = (d: Derived): boolean => d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'sacrificeForLess'));
 
 /** Applies cost changes to mana symbols: increases, then reductions (CR 601.2f). One result for each way a colored-only reduction may come off (reduceColored). */
 function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[][] {
@@ -189,6 +195,11 @@ export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: D
   // less: what the way it is cast takes off ("spells you cast this way cost {2} less", castWays.ts).
   const changes = d === null ? { add: [], reduce: [], notes: [] } : spellCostChanges(state, lib, d, seat, 0);
   const reduce = [...changes.reduce, ...less];
+  // What could be sacrificed to make it cheaper counts toward whether it can be paid.
+  if (d && sacrificesForLess(d)) {
+    const spare = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land')).length;
+    if (spare > 0) reduce.push({ kind: 'generic', n: spare });
+  }
   return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 ? [mana] : applyChanges(mana, 0, { ...changes, reduce });
 }
 

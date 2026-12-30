@@ -9,10 +9,11 @@ import { changeCounters } from './counters.js';
 import type { ObjId, Seat } from '../state.js';
 import { COLORS, hasType, zoneList } from '../state.js';
 import * as zones from '../zones.js';
-import type { Out, Run, StepOf } from './context.js';
+import type { Out, QStep, Run, StepOf } from './context.js';
 import { askFor, chosenOf, derivedOf, moveAll, objectsOf, players, showTo, topOf } from './context.js';
 import { pay } from '../costs.js';
-import { getObject, playerOf } from '../state.js';
+import { getObject, opponentsOf, playerOf } from '../state.js';
+import { cantBeSacrificed } from '../playerRules.js';
 
 const memoOf = <T extends object>(run: Run, start: T): T => {
   const kept = run.memo.scr;
@@ -90,6 +91,23 @@ export function splitCopy(run: Run, _step: StepOf<'splitCopy'>): Out {
     { op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' } }, n: 1 },
     { op: 'counters', on: { t: 'it' }, kind: '+1/+1', n: Math.floor(had / 2) },
   ] } }];
+}
+
+export function blightToll(run: Run, step: StepOf<'blightToll'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const foes = opponentsOf(state, run.you);
+  const at = step.at ?? 0;
+  const counters = derivedOf(run, { t: 'self' })?.counters.blight ?? 0;
+  const seat = foes[at % Math.max(1, foes.length)];
+  if (seat === undefined || at >= counters * foes.length) return 'next';
+  const permanents = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land') && !cantBeSacrificed(state, lib, id));
+  const from = [...permanents, ...zoneList(state, 'hand', seat)];
+  const on: QStep = { op: 'blightToll', at: at + 1 };
+  if (from.length > 0 && !answers) return pick(run, seat, from, 0, 1, 'Choose a permanent to sacrifice or a card to discard, or choose nothing to lose 4 life.', []);
+  const chosen = answers ? chosenOf(answers, 0).find((id) => from.includes(id)) : undefined;
+  if (chosen === undefined) return [{ op: '_setPlayer', seat }, { op: 'loseLife', who: 'thatPlayer', n: 4 }, on];
+  moveAll(run, [chosen], 'graveyard', permanents.includes(chosen) ? 'sacrifice' : 'discard');
+  return [on];
 }
 
 /** The X of the cost was fixed as the ability was activated (casting.ts): nothing left to do. */

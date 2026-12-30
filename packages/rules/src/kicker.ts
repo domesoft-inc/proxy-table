@@ -73,6 +73,9 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
 
 /** The cost of squad or replicate, which may be paid any number of times (CR 702.157a, 702.56a); the first, where a card has two. */
 function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; name: string } | null {
+  if (chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'sacrificeForLess'))) {
+    return { name: 'Sacrifice', cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { not: { types: ['land'] } } }, n: 1 }] } };
+  }
   for (const a of chars(state, lib, id).abilities) {
     if (a.ir.kind === 'keyword' && (a.ir.kw === 'squad' || a.ir.kw === 'replicate' || a.ir.kw === 'multikicker') && a.ir.cost && readable(a.ir.cost)) return { cost: a.ir.cost, name: a.ir.kw === 'squad' ? 'Squad' : a.ir.kw === 'replicate' ? 'Replicate' : 'Multikicker' };
   }

@@ -388,6 +388,8 @@ export type StepIR =
   | { op: 'hideaway'; n: Quantity }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
+  /** For each blight counter on the source, each opponent sacrifices a nonland permanent, discards a card or loses 4 life (CR 608.2e). */
+  | { op: 'blightToll'; at?: number }
   /** Had two or more +1/+1 counters as it died: a copy at the next end step with half as many (CR 603.4, 608.2h). */
   | { op: 'splitCopy' }
   /** The spell gains rebound (CR 702.88a). */
@@ -1513,6 +1515,8 @@ export type RuleModIR =
   | { k: 'companion'; text: string }
   /** "Mana abilities of this land cost an additional 1 life to activate" (CR 601.2f, 118.8). */
   | { k: 'manaLifeCost'; n: number }
+  /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). */
+  | { k: 'sacrificeForLess' }
   /** A planeswalker that can't be attacked (CR 508.1a, 101.2). */
   | { k: 'cantBeAttacked'; affected: Ref }
   /**
