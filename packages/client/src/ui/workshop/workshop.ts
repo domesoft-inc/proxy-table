@@ -173,7 +173,9 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
       return;
     }
     const kept = entries[chosen];
-    const picked = [...selected].flatMap((i) => entries[i] ?? []);
+    // Adding or removing a card moves the new ones after it, so their picks cannot be followed.
+    const moved = now.length !== cardBlocks(doc.xml).length;
+    const picked = [...selected].flatMap((i) => entries[i] ?? []).filter((e) => e.origin !== null || !moved);
     entries = listed(kept);
     if (kept) {
       const at = entries.findIndex((e) => sameCard(e, kept));

@@ -6,7 +6,7 @@ import { unescapeXml as unescape } from './xmlText.js';
 
 const LINK = /<related\s[^>]*attach="transform"[^>]*>([^<]*)<\/related>/g;
 const escape = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const linksOf = (block: string): string[] => [...block.matchAll(LINK)].map((m) => unescape(m[1]!));
+const linksOf = (block: string): string[] => [...block.replace(/<!--[\s\S]*?-->/g, '').matchAll(LINK)].map((m) => unescape(m[1]!));
 const same = (a: string, b: string): boolean => a.trim() === b.trim();
 
 /** The names of the other faces of the card at `index`, whichever of the two holds the link. */

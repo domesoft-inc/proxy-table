@@ -44,9 +44,14 @@ const wait = async (): Promise<void> => {
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-async function open(file: string, anvil: string[]) {
+/** `edited`: the workshop's own copy, whose cards after those of `file` count as new. */
+async function open(file: string, anvil: string[], edited?: string) {
   const library = memoryDisk({ 'customsets/Test.xml': encode(file) });
   const work = memoryDisk({ 'groups/Test.xml.json': encode(JSON.stringify({ names: [], of: {}, anvil })) });
+  if (edited !== undefined) {
+    work.files.set("upload/XML's/Test.xml", encode(edited));
+    work.files.set('base/Test.xml', encode(file));
+  }
   close = openWorkshop({ workshop: createWorkshop(library, work), library, showUploads: async () => '', copyCurrent: async () => 'Copied.' });
   await wait();
   const root = asFake(document.body);
@@ -111,4 +116,19 @@ it('keeps a deleted back face listed, so that it can be brought back', async () 
   screen.row('Night').click();
   screen.root.button('Delete card').click();
   expect(screen.listed()).toEqual(['Day', 'Night']);
+});
+
+it('does not take a commented-out link for a face', async () => {
+  const day = card('Day', { extra: '<!-- <related attach="transform">Heron</related> -->' });
+  const screen = await open(setFile(day, card('Heron')), ['day']);
+  expect(screen.listed()).toEqual(['Day']);
+});
+
+it('does not move a picked new card\'s selection onto another when one is deleted', async () => {
+  const screen = await open(setFile(card('Day')), ['day', 'ox', 'elk', 'imp'], setFile(card('Day'), card('Ox'), card('Elk'), card('Imp')));
+  screen.row('Ox').click();
+  screen.row('Elk').click({ ctrlKey: true });
+  screen.root.button('Delete card').click();
+  expect(screen.listed()).toEqual(['Day', 'Elk', 'Imp']);
+  expect(screen.row('Imp').classList.contains('picked')).toBe(false);
 });
