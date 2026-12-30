@@ -949,6 +949,13 @@ export function namedReqs(state: GameState, lib: CardLibrary, obj: GameObject, r
 /** What a mode says that needs a target there is not: it cannot be chosen (CR 700.2a, 700.2b). */
 export const NO_TARGET_NOTE = ' (nothing to target)';
 
+/** Whether enough of these modes could be chosen now: not one that needs a target there is not, nor one already used up (CR 700.2b, 603.3c). */
+export function enoughModes(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>): boolean {
+  const spent = modal.unchosenThisTurn ? chosenModes(state, obj.stack?.source ?? null, obj.stack?.abilityIndex ?? null, obj.stack?.ability) : [];
+  const live = modal.modes.filter((_m, i) => !spent.includes(i) && targetReqs(steps, onlyModes(steps, modal, [i])).every((req) => targetsFor(state, lib, obj, req)));
+  return live.length >= Math.max(1, Math.min(modal.min, modal.modes.length));
+}
+
 /** The words of the modes for the question which, those that need a target there is not marked as such, as long as enough others are left to choose. */
 export function markDeadModes(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, min: number, texts: string[]): string[] {
   const dead = modal.modes.map((_m, i) => !targetReqs(steps, onlyModes(steps, modal, [i])).every((req) => targetsFor(state, lib, obj, req)));

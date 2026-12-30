@@ -84,3 +84,25 @@ describe('a question about targets names the card itself (CR 201.5, 601.2c)', ()
     expect(asked(t)).toStrictEqual(["target creature with power less than or equal to Test Cage's power"]);
   });
 });
+
+describe('a triggered ability none of whose modes has a legal target is removed and nobody is asked (CR 603.3c, 700.2b)', () => {
+  const smith = (choose: string, more = ''): CardSpec => readCard('Test Smith', 'Creature — Human', '{2}', 'When Test Smith enters, ' + choose + ' —\n• Destroy target artifact an opponent controls.\n• Tap target creature an opponent controls.' + more, '3/3');
+  const rock = readCard('Test Rock', 'Artifact', '{1}', '');
+  /** The modes offered, with what is left of the board of seat 1. */
+  const enter = (card: CardSpec, theirs: CardSpec[], modes = [0]): unknown[] => {
+    const t = playTable({ libraries: lands(2), hands: [[card], []], battlefield: [[], theirs] });
+    t.cast(0, 'Test Smith', (p) => (p.body.k === 'modes' ? { k: 'modes', modes } : undefined));
+    return [t.asked.flatMap((p) => (p.body.k === 'modes' ? [p.body.texts.map((x) => x.endsWith('(nothing to target)'))] : [])), t.names(t.sc.state.zones.graveyard[1] ?? []), t.sc.state.zones.stack.length];
+  };
+  it('"choose one" with nothing to target, and with something for one of them', () => {
+    expect(enter(smith('choose one'), [])).toStrictEqual([[], [], 0]);
+    expect(enter(smith('choose one'), [rock])).toStrictEqual([[[false, true]], ['Test Rock'], 0]);
+  });
+  it('a mode without a target can always be chosen', () => {
+    expect(enter(smith('choose one', '\n• You gain 2 life.'), [], [2])).toStrictEqual([[[true, true, false]], [], 0]);
+  });
+  it('"choose two" needs two that can be chosen', () => {
+    expect(enter(smith('choose two'), [rock])).toStrictEqual([[], [], 0]);
+    expect(enter(smith('choose two'), [rock, creature('Test Ox', '{1}', 1, 1)], [0, 1])).toStrictEqual([[[false, false]], ['Test Rock'], 0]);
+  });
+});

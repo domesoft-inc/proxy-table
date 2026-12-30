@@ -23,7 +23,7 @@ import { castHow } from './foretell.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
 import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
-import { announceTargets, effectSteps, markDeadModes, modalMax, modeTexts, namedReqs, suggestedModes, targetCandidates, targetReqs } from './casting.js';
+import { announceTargets, effectSteps, enoughModes, markDeadModes, modalMax, modeTexts, namedReqs, suggestedModes, targetCandidates, targetReqs } from './casting.js';
 import * as characteristics from './characteristics.js';
 import { ENLISTED } from './enlist.js';
 import { clone } from './clone.js';
@@ -1518,6 +1518,11 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
     // Each list of modes is asked about in turn (CR 700.2, modes.ts).
     for (let list = nextList(steps, st); list >= 0; list = nextList(steps, st)) {
       const modal = modalsOf(steps)[list] as Modal;
+      // CR 603.3c: a mode with a target there is not cannot be chosen, and an ability for which no mode is chosen is removed. Nobody is asked.
+      if (modal.modes.length > 0 && modalsOf(steps).length === 1 && !enoughModes(state, lib, obj, steps, modal)) {
+        zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
+        return;
+      }
       // "Choose one at random": the game's generator picks as the ability is put on the stack (random.ts).
       if (modal.random && modal.modes.length > 0 && !(modal.choosesIf && condition(state, lib, modal.choosesIf, { controller: obj.controller, source: st.source, lib }) === true)) {
         settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
