@@ -2,7 +2,7 @@
 // invented cards: the tenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, pick, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
@@ -206,5 +206,39 @@ describe('squad, replicate and kicker with a cost that is not mana (CR 601.2b, 1
       return questions(t).length;
     };
     expect([asks('—Sacrifice a creature.', []), asks('—Sacrifice a creature.', [ox()]), asks(' {3}', [])]).toStrictEqual([0, 1, 1]);
+  });
+});
+
+describe('a spell that returns itself to a hand or puts itself into a library as it resolves (CR 608.2c, 608.2n)', () => {
+  const HAND = "You gain 1 life. Return ~ to its owner's hand.";
+  const TOP = "You gain 1 life. Put ~ on top of its owner's library.";
+  const echo = (text: string): CardSpec => spell('Test Echo', text.replaceAll('~', 'Test Echo'));
+  const top = (t: PlayTable): string | undefined => t.names(t.sc.state.zones.library[0]?.slice(-1) ?? [])[0];
+  const hand = (t: PlayTable): string[] => t.names(t.sc.state.zones.hand[0] ?? []);
+  it('goes there, and not to the graveyard', () => {
+    const cast = (text: string): PlayTable => { const t = playTable({ libraries: lands(2), hands: [[echo(text)], []] }); t.cast(0, 'Test Echo'); return t; };
+    const back = cast(HAND);
+    expect([back.life(0), hand(back), yard(back, 0)]).toStrictEqual([41, ['Test Echo'], []]);
+    const on = cast(TOP);
+    expect([on.life(0), top(on), yard(on, 0)]).toStrictEqual([41, 'Test Echo', []]);
+    expect(yard(cast('You gain 1 life.'), 0)).toStrictEqual(['Test Echo']);
+  });
+  it('also when it would be exiled instead of being put into a graveyard: it is not put there (CR 614.6)', () => {
+    const dweller = being('Test Dweller', 'Goblin', '4/4', 'When Test Dweller enters, you may cast target instant or sorcery card with mana value 3 or less from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead.');
+    const cast = (text: string): PlayTable => {
+      const t = playTable({ libraries: lands(2), hands: [[dweller], []], graveyards: [[echo(text)], []] });
+      t.cast(0, 'Test Dweller', both(aimAt(['Test Echo']), say(true)));
+      return t;
+    };
+    expect([hand(cast(HAND)), exiled(cast(HAND)), top(cast(TOP))]).toStrictEqual([['Test Echo'], [], 'Test Echo']);
+    expect(exiled(cast('You gain 1 life.'))).toStrictEqual(['Test Echo']);
+  });
+  it('one cast with flashback is exiled all the same (CR 702.34a), and a copy is just gone (CR 707.10a)', () => {
+    const t = playTable({ libraries: lands(2), hands: [[], []], graveyards: [[spell('Test Echo', "You gain 1 life. Return Test Echo to its owner's hand.\nFlashback {0}")], []] });
+    t.cast(0, 'Test Echo');
+    expect([t.life(0), hand(t), exiled(t)]).toStrictEqual([41, [], ['Test Echo']]);
+    const twice = playTable({ libraries: lands(2), hands: [[spell('Test Echo', "You gain 1 life. Return Test Echo to its owner's hand.\nReplicate {0}")], []] });
+    twice.cast(0, 'Test Echo', (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: 1 } : undefined));
+    expect([twice.life(0), hand(twice)]).toStrictEqual([42, ['Test Echo']]);
   });
 });

@@ -5,7 +5,7 @@ import { randomizeBottom } from './looks.js';
 import { makePrompt } from '../agenda.js';
 import type { Derived } from '../state.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
-import type { StepIR } from '../ir.js';
+import type { Ref, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import { clone } from '../clone.js';
@@ -169,16 +169,19 @@ function enterAttacking(run: Run, ids: readonly ObjId[], asked?: Target): void {
   }
 }
 
+/** What an instruction about where things go moves. The spell or ability that is resolving goes where it does in the end (CR 608.2n), unless it is told to go by itself: "return ~ to its owner's hand". */
+const movable = (run: Run, id: ObjId, what: Ref): boolean => id !== run.obj.id || (what.t === 'self' && run.st.kind === 'spell');
+
 export function returnToHand(run: Run, step: StepOf<'returnToHand'>): Out {
   const { state, memo } = run;
-  memo.them = moveNoted(run, 'returned', objectsOf(run, step.what).filter((id) => getObject(state, id).zone !== 'stack' || id !== run.obj.id), 'hand', 'effect');
+  memo.them = moveNoted(run, 'returned', objectsOf(run, step.what).filter((id) => movable(run, id, step.what)), 'hand', 'effect');
   memo.them.push(...vanished(run));
   return 'next';
 }
 
 export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  let ids = objectsOf(run, step.what).filter((id) => id !== run.obj.id);
+  let ids = objectsOf(run, step.what).filter((id) => movable(run, id, step.what));
   // "Return ~ from your graveyard": a card that is no longer there stays where it is (CR 400.7).
   if (step.from !== undefined) ids = ids.filter((id) => getObject(state, id).zone === step.from);
   if (step.pick) {
