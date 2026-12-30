@@ -31,6 +31,7 @@ import { keywordAbility } from './ir.js';
 import { foretoldBefore } from './foretell.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
+import { linkedIds } from './linked.js';
 import { newId } from './rng.js';
 import { ruleBoard } from './rules.js';
 import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, RuleEffect, Seat, Task, ZoneName } from './state.js';
@@ -92,7 +93,7 @@ function seesHidden(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObj
 
 /** The effects in force that let seat play this very object (RuleEffect 'mayPlay'). */
 function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
-  return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && e.objs.includes(id)
+  return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && (e.objs.includes(id) || (e.cast?.linked === true && linkedIds(state, e.cast.source ?? null, 'exiled').includes(id)))
     && (!e.cast?.commanderTurns || (readTurnLog(state)?.commanderAttacked?.includes(seat) ?? false)));
 }
 
@@ -570,7 +571,7 @@ export function wayNotes(state: GameState, lib: CardLibrary, obj: GameObject | u
  * objects': a card that changes zones is a new object without it (CR 400.7).
  */
 export function grantCast(state: GameState, objs: readonly ObjId[], seat: Seat, duration: RuleEffect['duration'], cast: NonNullable<RuleEffect['cast']> = {}): void {
-  if (objs.length === 0) return;
+  if (objs.length === 0 && !cast.linked) return;
   const e: RuleEffect = { id: newId(state, 'r', (id) => state.ruleEffects.some((x) => x.id === id)), rule: 'mayPlay', objs: [...objs], controller: seat, duration, createdTurn: state.turn.number };
   if (Object.keys(cast).length > 0) e.cast = clone(cast);
   state.ruleEffects.push(e);

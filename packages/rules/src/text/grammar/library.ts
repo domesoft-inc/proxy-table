@@ -13,7 +13,7 @@
 import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
 import { ifCond } from './condition.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
@@ -60,6 +60,8 @@ const looks: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('reveal'), topN, lit('your library'), opt(backInAnyOrder)), ([, n, , back]): Steps => [fields('you', 'library', n, { reveal: true, ...(back ? { reorder: true as const } : {}) })]),
   // Somebody else's, looked at by you (CR 401.2: only an effect lets anyone look).
   map(seq(lit('look at'), topN, theirs('library'), opt(backInAnyOrder)), ([, n, who, back]): Steps => [fields(who, 'library', n, { by: 'you', ...(back ? { reorder: true as const } : {}) })]),
+  // Several players' at once, only to exile them face down: who may look at each is then settled (effects/linked.ts).
+  map(seq(lit('look at'), topN, alt(map(lit("each player's library"), () => 'eachPlayer' as const), map(lit("each opponent's library"), () => 'eachOpponent' as const)), ahead(seq(punct(','), lit('then exile (those|them)'), opt(word('cards')), lit('face down')))), ([, n, who]): Steps => [fields(who, 'library', n, { by: 'you' })]),
   // "Target player reveals the top card of their library": everyone sees it.
   map(seq(player, word('reveals'), topN, lit('their library')), ([who, , n]): Steps | null => (ONE.includes(who) ? [fields(who, 'library', n, { reveal: true })] : null)),
   // Hands (CR 402.3).

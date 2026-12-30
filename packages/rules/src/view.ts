@@ -54,6 +54,8 @@ export function canSee(state: GameState, obj: GameObject, seat: Seat | null): bo
   // At the end of the game every face-down permanent and spell is shown to all (CR 708.9).
   if (obj.status.faceDown && state.result !== null && (obj.zone === 'battlefield' || obj.zone === 'stack')) return true;
   if (stillHidden(state, obj)) return seat !== null && seat === state.casting?.seat;
+  // A card a player looked at and exiled face down is that player's to look at, not its owner's (CR 406.3).
+  if (obj.status.faceDown && obj.zone === 'exile' && obj.onlyFor) return seat !== null && (obj.onlyFor.includes(seat) || hiddenFor(state, obj.id, seat));
   if (obj.status.faceDown) return seat !== null && (seat === obj.controller || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
   return true;
 }

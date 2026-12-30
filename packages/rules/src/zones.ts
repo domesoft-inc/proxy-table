@@ -248,6 +248,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     if (to === 'exile') created.counters = cleanCounters(req.counters);
     // Face down is a status of permanents and spells, and the way of exiling face down (CR 406.3, 708).
     if (req.faceDown && (to === 'battlefield' || to === 'stack' || to === 'exile')) created.status.faceDown = true;
+    if (req.faceDown && req.onlyFor && to === 'exile') created.onlyFor = [...req.onlyFor];
     // Casting fills the stack data (casting.ts); until then the object is a spell nobody has read.
     if (to === 'stack') created.stack = makeStackData({ kind: 'spell', text: '', confidence: 'none', castFrom: from });
     state.objects[created.id] = created;

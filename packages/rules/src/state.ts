@@ -304,6 +304,8 @@ export interface GameObject {
   attachedTo: Target | null;
   /** Seats that may see the object where it would be hidden (CR 701.20 reveal, look). */
   revealedTo: Seat[] | 'all';
+  /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
+  onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */
   stack: StackData | null;
   /**
@@ -1053,7 +1055,9 @@ export interface RuleEffect {
     after?: 'exile' | 'bottom';
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
     untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
-    /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true };
+    /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
+    /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
+    linked?: true };
 }
 
 /**
@@ -1221,6 +1225,8 @@ export interface MoveRequest {
   controller: Seat | null;
   tapped: boolean;
   faceDown: boolean;
+  /** With faceDown, to exile: who may look at it there (GameObject.onlyFor). */
+  onlyFor?: Seat[];
   /** On the battlefield: the spell it was had been cast bestowed (CR 702.103b, bestow.ts). */
   bestowed?: true;
   /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
