@@ -214,3 +214,15 @@ it('keeps CDATA and comments in rules text', () => {
 it('reads a set code with a comment in it', () => {
   expect(setCode(setFile(card('A')).replace('<name>Test</name>', '<name>T<!-- x -->est</name>'))).toBe('Test');
 });
+
+it('fails the save that undoes an edit when the second copy cannot be reset', async () => {
+  const work = memoryDisk();
+  const copies = memoryDisk();
+  let broken = false;
+  const workshop = createWorkshop(shared(), work, { ...copies, write: (path, bytes) => (broken ? Promise.reject(new Error('open elsewhere')) : copies.write(path, bytes)) });
+  const first = (await workshop.open('T.xml')).doc;
+  await workshop.save(editCard(first, 0, card('C')));
+  broken = true;
+  await expect(workshop.save(first)).rejects.toThrow('Documents');
+  expect((await workshop.open('T.xml')).doc.xml).toContain('<name>C</name>');
+});

@@ -88,9 +88,14 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
 
   const write = async (doc: SetDoc): Promise<void> => {
     const { offered } = await readState(doc.file);
-    if (changed(doc) || offered.length > 0 || (await copies?.list(''))?.some((e) => e.name === doc.file)) await copyOut(doc.file, doc.xml);
+    /** Whether Documents holds this set; null when that cannot be told. */
+    const second = copies ? await copies.list('').then((l) => l.some((e) => e.name === doc.file), () => null) : false;
+    const copied = changed(doc) || offered.length > 0 || second !== false ? await copyOut(doc.file, doc.xml) : true;
     // Something already offered for upload may still arrive, so undoing it has to be remembered.
-    if (!changed(doc) && offered.length === 0) return drop(doc.file);
+    if (!changed(doc) && offered.length === 0) {
+      if (!copied) throw new Error('The copy in Documents could not be reset. Close the file and try again.');
+      return drop(doc.file);
+    }
     const state: State = { origins: doc.origins, deleted: doc.deleted, offered, copy: md5(encode(doc.xml)), from: md5(encode(doc.base)) };
     const held = await read(work, `${UPLOAD}/${doc.file}`);
     const heldBase = await read(work, `base/${doc.file}`);
