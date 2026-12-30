@@ -51,6 +51,24 @@ describe('"a copy of equipped creature" with nothing equipped (CR 609.3)', () =>
   });
 });
 
+describe('"mill three cards, then you may put a land card from among the milled cards into your hand" (CR 608.2d)', () => {
+  const king = being('Test King', 'Human', '2/2', 'When this creature enters, mill three cards, then you may put an artifact or land card from among the milled cards into your hand.');
+  const run = (top: CardSpec[], yes = true): PlayTable => {
+    const t = playTable({ libraries: [[...top, basic('Swamp')], []], hands: [[king], []] });
+    t.cast(0, 'Test King', both(say(yes), take('Island')));
+    return t;
+  };
+  it('is not asked when none of them is one: everybody sees that', () => {
+    const t = run([ox('A'), ox('B'), ox('C')]);
+    expect([questions(t), hand(t), yard(t).sort()]).toStrictEqual([[], [], ['A', 'B', 'C']]);
+  });
+  it('is asked when one is, and may be declined', () => {
+    const t = run([ox('A'), basic('Island'), ox('C')]);
+    expect([questions(t).length, hand(t), yard(t).sort()]).toStrictEqual([1, ['Island'], ['A', 'C']]);
+    expect(hand(run([ox('A'), basic('Island'), ox('C')], false))).toStrictEqual([]);
+  });
+});
+
 describe('the words of an ability a token or another permanent was given name it (CR 201.5)', () => {
   /** Every text any seat or a spectator is sent now, and the log. */
   const raw = (t: PlayTable): string[] => JSON.stringify([

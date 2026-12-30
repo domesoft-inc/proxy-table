@@ -98,7 +98,7 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
   if (s.op === 'becomeCopy') return s.what.t === 'self' && !objectsOf(run, s.what).some((id) => findObject(state, id)?.zone === 'battlefield');
   if (!ACTS.has(s.op)) return false;
   const on = (s.op === 'counters' ? s.on : 'what' in s ? s.what : undefined) as Ref | undefined;
-  if (on === undefined || typeof on !== 'object' || !(on.t === 'it' || on.t === 'self' || (on.t === 'target' && on.req.what === 'object'))) return false;
+  if (on === undefined || typeof on !== 'object' || !(on.t === 'it' || on.t === 'self' || (on.t === 'target' && on.req.what === 'object') || (on.t === 'result' && on.of === 'milled'))) return false;   // What was milled everybody has seen (CR 701.17a).
   const from = 'from' in s ? s.from : undefined;
   const acts = (id: ObjId): boolean => {
     const zone = findObject(state, id)?.zone;
