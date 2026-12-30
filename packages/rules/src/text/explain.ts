@@ -768,7 +768,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       + (s.free ? ' without paying ' + (s.n === 1 ? 'its mana cost' : 'their mana costs') : '') + (s.less ? ', and spells you cast this way cost ' + s.less.map(symbolText).join('') + ' less to cast' : ''));
     case 'mayCast': return one('you may ' + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : ' for as long as it remains exiled') + (s.free ? ' without paying its mana cost' : '') + (s.anyMana ? ', and mana of any type can be spent to cast it' : ''));
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
-    case 'castNow': return one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : ''));
+    case 'castNow': return one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));
     case 'cascade': return one(s.of ? 'cascade for ' + refText(s.of) + ' (exile cards from the top of your library until you exile a nonland card with lesser mana value, you may cast it without paying its mana cost, and put the rest on the bottom in a random order)' : 'cascade');
     case 'rule': {
@@ -1027,14 +1027,16 @@ export function conditionText(c: ConditionIR): string {
     case 'gifted': return 'the gift was promised';
     case 'halfLife': return "a player's life total is less than or equal to half their starting life total";
     case 'ownAll': return 'you both own and control ' + c.names.join(', ') + ', and ~';
-    case 'designated': return c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
+    case 'theirTurn': return "it's that player's turn";
+    case 'designated': return c.as === 'noMonarch' ? 'there is no monarch' : c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
     case 'escaped': return '~ escaped';
     case 'youCast': return 'you cast it';
     case 'couldNot': return "you can't";
     case 'unpaid': return "they don't";
     case 'forPlayer': {
-      const who = { anOpponent: 'an opponent', eachOpponent: 'each opponent', aPlayer: 'a player', eachPlayer: 'each player', defendingPlayer: 'defending player' }[c.who];
+      const who = { anOpponent: 'an opponent', eachOpponent: 'each opponent', aPlayer: 'a player', eachPlayer: 'each player', defendingPlayer: 'defending player', thatPlayer: 'that player' }[c.who];
       const k = c.cond;
+      if (k.c === 'theirTurn') return "it's " + who + "'s turn";
       if (k.c === 'compare' && typeof k.a === 'object' && typeof k.b === 'number' && (k.cmp === '<=' || k.cmp === '>=')) {
         if ('lifeOf' in k.a && k.a.lifeOf === 'thatPlayer') return who + ' has ' + k.b + (k.cmp === '<=' ? ' or less life' : ' or more life');
         if ('cards' in k.a && k.a.of === 'thatPlayer' && k.a.cards === 'library') return 'a library has ' + k.b + (k.cmp === '<=' ? ' or fewer' : ' or more') + ' cards in it';

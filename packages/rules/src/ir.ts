@@ -339,6 +339,8 @@ export type StepIR =
    */
   /** transformed: cast with its back face up (CR 310.12b, 712.8a), whatever its layout allows from hand. */
   | { op: 'castNow'; what: Ref; free?: true; optional?: true; transformed?: true;
+      /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), as it resolves or is countered. */
+      exile?: true;
       /** Any number of them, one after another; another player's cards that lie face up in exile too. */
       any?: true;
       /** "You may play ...": a land among them may be played instead, where a land could be (CR 305.2, 305.3). */
@@ -925,6 +927,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'lifeLost' | 'lifeGained'
 export type TurnFactIR =
   | { k: 'dealtDamage'; by: Ref | { filter: ObjectFilter }; combat?: true; to?: 'player' | 'opponent' }
   | { k: 'inCombat'; what: Ref; as?: 'blocker' | 'blocked' }
+  /** "~ dealt damage to it this turn", said of what an event was about, as it last was (CR 608.2h). */
+  | { k: 'damagedIt'; by: Ref; what: Ref }
   | { k: 'resolved'; nth: number }
   /**
    * "a creature or planeswalker an opponent controlled was dealt excess damage this turn" (CR 120.10):
@@ -957,8 +961,11 @@ export type ConditionIR =
    * player controls more creatures than you". Inside cond "you" is still the controller and the
    * player looked at is 'thatPlayer' (a PlayerRef in a Quantity, a controller in a filter). anOpponent
    * and aPlayer hold when cond holds for one of them, eachOpponent and eachPlayer when for all.
+   * thatPlayer: the one player the triggering event was about ("if that player controls more lands than you").
    */
-  | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer'; cond: ConditionIR }
+  | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer' | 'thatPlayer'; cond: ConditionIR }
+  /** "if it isn't that player's turn" (with not), inside a 'forPlayer' condition: the player looked at is the active one. */
+  | { c: 'theirTurn' }
   /**
    * "If you can't, ...": the instruction just before, in the same effect, changed nothing in the
    * game (CR 608.2c, 609.3). Only inside an effect, straight after a plain instruction.
@@ -990,7 +997,7 @@ export type ConditionIR =
   /** "A player's life total is less than or equal to half their starting life total". */
   | { c: 'halfLife' }
   /** "If you're the monarch" (CR 726.1), "if you have the city's blessing" (CR 702.131c): said of the controller. */
-  | { c: 'designated'; as: 'monarch' | 'cityBlessing' }
+  | { c: 'designated'; as: 'monarch' | 'cityBlessing' | 'noMonarch' }
   /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */
   | { c: 'ownAll'; names: string[] }
   | { c: 'manual'; text: string };

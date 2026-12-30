@@ -9,7 +9,7 @@ import { ascendAsResolving } from './blessing.js';
 import { modeLists } from './modes.js';
 import { endCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } from './casting.js';
 import { fingerprint, fullyAutomatic, runEffects } from './effects.js';
-import { condition, itOf } from './triggers.js';
+import { condition, itOf, playerOfEvent } from './triggers.js';
 import { noteResolving } from './turnFacts.js';
 import { dataSpan, worksIn } from './ir.js';
 import { chars } from './characteristics.js';
@@ -70,8 +70,10 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
         return;
       }
       // CR 603.4: an intervening "if" is checked again; when it is false the ability does nothing.
+      const it = st.ability?.kind === 'triggered' && st.ability.ifCond ? itOf(state, lib, st.bindings) : undefined;
+      const about = playerOfEvent(st.bindings, it);
       if (st.ability?.kind === 'triggered' && st.ability.ifCond
-        && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it: itOf(state, lib, st.bindings), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}) }) === false) return go('finish');
+        && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it, ...(about === undefined ? {} : { player: about }), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}) }) === false) return go('finish');
       // "..., if ~ is in the command zone or on the battlefield, ..." is read as where the ability
       // works (alsoIn, set by nothing else on a trigger), and it is an intervening "if" too: looked
       // at again here. Its source moved is a new object (CR 400.7), so the source must still be there.
@@ -259,7 +261,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // with flashback is exiled instead; CR 702.88a: so is one with rebound cast from the hand.
     const again = rebounds(state, lib, obj);
     const caster = obj.controller;
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, again || flashedBack(state, lib, obj) ? 'exile' : 'graveyard', 'resolve'));
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, again || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : 'graveyard', 'resolve'));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (now && now.zone === 'exile') reboundLater(state, now, caster);
   }
@@ -274,7 +276,7 @@ export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, 
   // with no legal target. An ability just ceases to exist (zones sees to that).
   const cause: MoveCause = how === 'countered' ? 'countered' : how === 'fix' ? 'fix' : 'effect';
   // CR 702.34a: a spell cast with flashback is exiled when it would leave the stack for anywhere.
-  zones.moveObject(state, lib, makeMoveRequest(id, how !== 'fix' && flashedBack(state, lib, obj) ? 'exile' : to, cause));
+  zones.moveObject(state, lib, makeMoveRequest(id, how !== 'fix' && (flashedBack(state, lib, obj) || (to === 'graveyard' && exiledInstead(obj))) ? 'exile' : to, cause));
   if (how !== 'fix') emit(state, 'public', { k: how, obj: id });
 };
 
@@ -293,6 +295,9 @@ function reboundLater(state: GameState, card: GameObject, caster: Seat): void {
     text: 'you may cast it from exile without paying its mana cost (rebound)',
   });
 }
+
+/** CR 614.1a: the effect that let the card be cast says it is exiled where it would go to a graveyard. */
+const exiledInstead = (obj: GameObject): boolean => obj.kind === 'card' && obj.stack?.kind === 'spell' && obj.stack.way?.exile === true;
 
 /** CR 702.34a: the spell was cast from a graveyard by its flashback ability. */
 function flashedBack(state: GameState, lib: CardLibrary, obj: GameObject): boolean {

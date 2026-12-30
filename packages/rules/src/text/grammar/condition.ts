@@ -19,8 +19,7 @@ import { designationCondition } from './designations.js';
 const atLeast: P<[Comparison, number]> = alt(
   map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
   map(seq(lit('at least'), number), ([, n]) => ['>=', n] as [Comparison, number]),
-  map(seq(number, lit('or fewer')), ([n]) => ['<=', n] as [Comparison, number]),
-);
+  map(seq(number, lit('or fewer')), ([n]) => ['<=', n] as [Comparison, number]),);
 
 const cmpWords: P<Comparison> = alt(
   map(alt(lit('or greater'), lit('or more')), () => '>=' as const),
@@ -94,6 +93,7 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~ has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
   map(seq(lit('~'), word('is'), isA), ([, , filter]) => ({ c: 'is' as const, what: SELF, filter })),
   map(seq(lit('~ has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
+  map(seq(lit('~ has fewer than'), number, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '<' as const, b: n })),
   map(seq(lit('~ has'), word('a', 'an'), counterKind, onIt), ([, , kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('~ has'), hasA), ([, filter]) => ({ c: 'is' as const, what: SELF, filter })),
 );

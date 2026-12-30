@@ -10,7 +10,7 @@ import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { newId, nextInt } from '../rng.js';
 import { manaSpent, spentFrom } from '../spent.js';
-import { condition, syncTurnLog } from '../triggers.js';
+import { condition, playerOfEvent, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
@@ -188,7 +188,9 @@ function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     }
     default: {
       const def = run.st.bindings.defender;
-      return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(def && 'player' in def ? { defender: def.player } : {}) });
+      const it = cond.c === 'forPlayer' && cond.who === 'thatPlayer' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
+      const about = playerOfEvent(run.st.bindings, it);
+      return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about }), ...(def && 'player' in def ? { defender: def.player } : {}) });
     }
   }
 }

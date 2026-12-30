@@ -328,6 +328,11 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const blocker = Object.values(blocks).some((by) => by.includes(id));
       return fact.as === 'blocked' ? blocked : fact.as === 'blocker' ? blocker : blocked || blocker;
     }
+    case 'damagedIt': {
+      const [by, what] = [env.idOf(fact.by), env.idOf(fact.what)];
+      if (by === undefined || what === undefined) return null;
+      return by !== null && what !== null && (readTurnLog(state)?.damagedBy[what] ?? []).includes(by);
+    }
     case 'resolved': return null;
     // CR 120.10: noted by damage.ts as the damage was dealt, with who controlled the permanent then.
     case 'excessDamage':

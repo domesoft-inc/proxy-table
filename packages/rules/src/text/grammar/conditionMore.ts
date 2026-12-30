@@ -8,11 +8,15 @@ import { alt, lit, map, opt, seq, word } from './kit.js';
  * "you have more life than each opponent", "you have less life than an opponent" (CR 119.1): your
  * life total against theirs, for every one of them or for one (ConditionIR forPlayer).
  */
-export const lifeVersus: P<ConditionIR> = map(
+export const lifeVersus: P<ConditionIR> = alt(map(
+  // "an opponent has more life than you": the same said from the other side.
+  seq(alt(map(lit('an opponent'), () => 'anOpponent' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), word('has'), alt(map(word('more'), () => '<' as const), map(word('less'), () => '>' as const)), lit('life than you'), opt(word('do'))),
+  ([who, , cmp]): ConditionIR => ({ c: 'forPlayer', who, cond: { c: 'compare', a: { lifeOf: 'you' }, cmp, b: { lifeOf: 'thatPlayer' } } }),
+), map(
   seq(lit('you have'), alt(map(word('more'), () => '>' as const), map(word('less'), () => '<' as const)), lit('life than'),
     alt(map(alt(lit('each opponent'), lit('each other player')), () => 'eachOpponent' as const), map(alt(lit('an opponent'), lit('any opponent')), () => 'anOpponent' as const))),
   ([, cmp, , who]): ConditionIR => ({ c: 'forPlayer', who, cond: { c: 'compare', a: { lifeOf: 'you' }, cmp, b: { lifeOf: 'thatPlayer' } } }),
-);
+));
 
 /** "it has a counter on it", "that creature had counters on it": one or more counters, whatever their kind. */
 export const anyCounterOnIt: P<ConditionIR> = map(

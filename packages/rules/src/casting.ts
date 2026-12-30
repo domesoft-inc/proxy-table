@@ -408,7 +408,7 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
  * the caller has asked.
  */
 export function castDuringResolution(
-  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean },
+  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean },
   resume: (spell: ObjId) => Task, declined: Task,
 ): Refusal | { ok: true; spell: ObjId } {
   const problem = castNowProblem(state, lib, seat, id, opts);
@@ -432,7 +432,8 @@ export function castDuringResolution(
   spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
   const via = opts.via ?? undefined;
   if (opts.free) spell.stack.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
-  else if (via !== undefined) spell.stack.way = { cost: 'normal', label: '', via };
+  else if (via !== undefined || opts.exile) spell.stack.way = { cost: 'normal', label: '', ...(via !== undefined ? { via } : {}) };
+  if (opts.exile && spell.stack.way) spell.stack.way.exile = true;
   state.casting = { obj: spell.id, seat, checkpoint, nested: true };
   pushTask(state, resume(spell.id));
   queueCast(state, lib, spell.id, []);

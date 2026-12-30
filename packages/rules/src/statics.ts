@@ -247,6 +247,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     }
     case 'forPlayer': {
       let seats: Seat[];
+      if (c.who === 'thatPlayer') return null;   // Only an event has one.
       if (c.who === 'defendingPlayer') {
         const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
         if (seat === undefined) return null;
@@ -266,7 +267,8 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
     case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
-    case 'designated': return c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
+    case 'theirTurn': return that === undefined ? null : state.turn.active === that;
+    case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     // CR 712.4a is asked by triggers only (compile.ts settleOwnWords).
     case 'ownAll': case 'manual': return null;
   }

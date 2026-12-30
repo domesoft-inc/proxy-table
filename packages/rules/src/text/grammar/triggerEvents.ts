@@ -138,7 +138,10 @@ const graveyardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 );
 
 /** CR 119.3. */
-const lifeEvent: P<TriggerIR> = map(seq(whoseWord, word('lose', 'loses'), word('life')), ([w]) => ({ ev: 'losesLife' as const, whose: w }));
+const lifeEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(lit('one or more opponents lose life'), () => ({ ev: 'losesLife' as const, whose: 'opponent' as const, oneOrMore: true as const })),
+  map(seq(whoseWord, word('lose', 'loses'), word('life')), ([w]) => ({ ev: 'losesLife' as const, whose: w })),
+);
 
 /** CR 602.2: "you activate an ability of an artifact"; mana abilities are abilities too (CR 605.1a). */
 const activateEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(

@@ -148,6 +148,7 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('you may cast'), thoseCards, lit('for as long as it remains exiled'), opt(anyMana)), ([, , , any]) => mayCast(IT, 'permanent', { anyMana: any !== undefined })),
   // "You may cast target Zombie creature card from your graveyard this turn" (CR 601.2a, 611.2).
   map(seq(lit('you may'), word('cast', 'play'), target, dur), ([, verb, what, d]) => (ownGraveyardCard(what) ? mayCast(what, d, { play: verb === 'play' }) : null)),
+  lazy(() => castFromZone),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
   // Hideaway's other ability (CR 702.75, 607.2a): a land may be played only where one could be.
   map(seq(lit('you may'), word('cast', 'play'), lit('the exiled card'), unpaid), ([, verb]): Steps =>
@@ -166,8 +167,31 @@ const othersLibrary: P<Ref> = alt<P<Ref>[]>(
 );
 const spendAny = seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), word('it')));
 
+/** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), after the leave to cast it. */
+const exiledAfter = seq(punct('.'), lit('if that (spell|card) would be put into'), alt(word('a', 'your'), lit("its owner's")), word('graveyard'), opt(lit('this turn')), opt(punct(',')), lit('exile it instead'));
+/** What may be cast while the effect resolves, of a kind: "a spell with mana value 4 or less from your hand", "an instant or sorcery spell from your graveyard". */
+const kindToCast: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, opt(alt(map(lit('from your hand'), () => 'hand' as const), map(lit('from your graveyard'), () => 'graveyard' as const))), opt(map(seq(lit('with mana value'), amount, lit('or less')), ([, n]) => n))), ([, f, from, most]) => {
+  const zone = from ?? (f.f.zone === 'stack' ? undefined : f.f.zone);
+  if (f.plural || (from !== undefined && f.f.zone !== 'stack') || (zone !== 'hand' && zone !== 'graveyard')) return null;
+  if (from === undefined && f.f.controller !== 'you') return null;
+  if (most !== undefined && (typeof most !== 'number' || f.f.manaValue !== undefined)) return null;
+  return sortFilter({ ...f.f, zone, controller: 'you', ...(typeof most === 'number' ? { manaValue: ['<=', most] as ObjectFilter['manaValue'] } : {}) });
+});
+/**
+ * "You may cast target instant or sorcery card from a graveyard without paying its mana cost",
+ * "you may cast a spell with mana value 4 or less from your hand without paying its mana cost":
+ * cast while this resolves (CR 608.2g), with where the spell goes afterwards when that is said.
+ */
+const castFromZone: P<Steps> = map(seq(lit('you may'), word('cast', 'play'), alt(target, map(kindToCast, (filter): Ref => ({ t: 'each', filter }))), opt(unpaid), opt(exiledAfter)), ([, verb, what, free, exile]): Steps | null => {
+  // A land is played only where one could be (CR 305.2), from among a kind said by its card types it is not offered.
+  if (verb === 'play' && what.t !== 'target') return null;
+  if (what.t === 'target' && !(what.req.what === 'object' && what.req.max === 1 && what.req.filter?.zone === 'graveyard')) return null;
+  return [{ op: 'castNow', what, optional: true, ...(verb === 'play' ? { play: true as const } : {}), ...(free ? { free: true as const } : {}), ...(exile ? { exile: true as const } : {}) }];
+});
+
 /** Instructions of several sentences (effect.ts acrossSentences tries them before its own). */
 export const castsAcross: P<Steps> = alt<P<Steps>[]>(
+  castFromZone,
   // "You may tap X untapped Myr you control. If you do, ~ gets +X/+0 ... and deals X damage to the player or planeswalker it's attacking."
   map(seq(lit('you may tap x untapped'), filterPhrase, punct('.'), lit('if you do'), punct(','), lit("~ gets +x/+0 until end of turn and deals x damage to the player or planeswalker it's attacking")), ([, f]): Steps => {
     const filter: ObjectFilter = { ...f.f, controller: 'you', tapped: false };
