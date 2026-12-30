@@ -4,6 +4,7 @@
 // the ability around them. Anything else goes back to the players: the ability unread, or the one
 // instruction by hand. compile.ts calls settleMore as an ability is finished.
 import type { ConditionIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../ir.js';
+import { SAID_BEFORE } from '../ir.js';
 import { effectText } from './explain.js';
 import { counterMovesFit } from './settleCounterMoves.js';
 import { DIFFERENCE, SACRIFICED, TAPPED } from './grammar/quantity.js';
@@ -243,7 +244,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
     const named = eff.filter((s) => JSON.stringify(s).includes('"t":"target"'));
     const w = named.length === 1 && 'what' in (named[0] as StepIR) ? (named[0] as unknown as { what: Ref }).what : undefined;
     if (w?.t === 'target' && w.req.max === 1 && w.req.filter?.controller === 'you' && eff[0] === named[0]) {
-      return settleMore(JSON.parse(JSON.stringify(body).split('{"t":"bound","name":"it"}').join(JSON.stringify(w))) as T, text);
+      return settleMore(JSON.parse(JSON.stringify(body).split('{"t":"bound","name":"it"}').join(JSON.stringify({ ...w, i: SAID_BEFORE }))) as T, text);
     }
   }
   if (connivesIt(body) && !(body.kind === 'triggered' && [b.when as TriggerIR, ...((b.when as TriggerIR).or ?? [])].every((w) => !w.oneOrMore && (w.filter?.controller === 'you' || w.filter?.nameIsSelf === true)))) return null;

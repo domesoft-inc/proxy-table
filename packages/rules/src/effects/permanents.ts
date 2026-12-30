@@ -6,18 +6,20 @@ import { chars, controllerOf } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { removeFromCombat } from '../combat.js';
 import { emit } from '../events.js';
+import type { Duration, ObjectFilter } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
 import { phaseOut } from '../phasing.js';
 import { controlForbidden, heldOn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
+import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
-import type { GameState, ObjId } from '../state.js';
+import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, objectsOf, quantity } from './context.js';
+import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, objectsOf, playersOfRef, quantity, spokenOf } from './context.js';
 import { began, noteHere } from './results.js';
 
 export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Answer[] | null): Out {
@@ -120,9 +122,35 @@ export function goad(run: Run, step: StepOf<'goad'>): Out {
   return 'next';
 }
 
+/** What a description may say that only the resolving effect knows: such a group is fixed as it resolves. */
+const ONLY_NOW: readonly string[] = ['other', 'notRef', 'namedAsSelf', 'nameIsSelf', 'manaValueX', 'manaValueVs', 'powerVs', 'powerIs', 'attached', 'attachedTo', 'inCombatWith', 'linkedTo', 'chosenColor', 'chosenType'];
+
+/**
+ * "Creatures without flying can't block this turn", "creatures you control with defender can attack
+ * this turn as though they didn't have defender": it changes no characteristic, so it is not fixed on
+ * the creatures there are now (CR 611.2c). Detained permanents are named one by one (CR 701.35a) and
+ * "during its controller's next untap step" speaks of those there are: neither is for the turn only.
+ */
+function openGroup(run: Run, step: StepOf<'rule'>): { match: ObjectFilter; matchSeat?: Seat } | null {
+  const what = step.what;
+  if (what.t !== 'each' || step.dur !== 'untilEOT' || step.rule === 'cantActivate' || Object.keys(what.filter).some((k) => ONLY_NOW.includes(k))) return null;
+  const of = what.of === undefined ? undefined : playersOfRef(run, what.of);
+  if (of !== undefined && of.length !== 1) return null;
+  const seen = spokenOf(run, what.filter);
+  if (seen === null) return null;
+  const seat = of?.[0] ?? seen.seat;
+  return { match: JSON.parse(JSON.stringify(seen.filter)) as ObjectFilter, ...(seat === undefined ? {} : { matchSeat: seat }) };
+}
+
 export function rule(run: Run, step: StepOf<'rule'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  const open = openGroup(run, step);
+  if (open) {
+    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], ...open, controller: run.you, duration: durationOf(run, step.dur as Duration), createdTurn: state.turn.number });
+    memo.them = ids;
+    return 'next';
+  }
   addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur));
   memo.them = ids;
   return 'next';

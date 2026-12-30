@@ -31,7 +31,8 @@ export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boo
       return (many ? 'have' : 'has') + (m.power !== null ? ' base power ' + num(m.power) : ' base toughness ' + num(m.toughness));
     case 'setColors': return be + ' ' + (m.colors.length === 0 ? 'colorless' : and(m.colors.map((c) => COLOR_NAMES[c])));
     case 'setTypes': return be + ' ' + article(typeWords(m));
-    case 'addTypes': return be + ' ' + article(typeWords(m)) + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
+    case 'addTypes': if (m.chosen) return be + ' the chosen type in addition to ' + (many ? 'their' : 'its') + ' other types';
+      return be + ' ' + article(typeWords(m)) + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
     case 'addColors': return be + ' ' + and(m.colors.map((c) => COLOR_NAMES[c])) + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
     case 'noIncrease': return "can't have " + (many ? 'their' : 'its') + ' power or toughness increased';
     case 'switchPT': return 'has its power and toughness switched';

@@ -33,6 +33,7 @@ export function exceptText(mods: readonly Modification[] | undefined, many: bool
         return words.length === 1 ? (many ? "they aren't " : "it isn't ") + words[0] : it + ' ' + (many ? 'lose' : 'loses') + ' ' + words.join(', ');
       }
       case 'addTypes': {
+        if (m.chosen) return is + ' the chosen type in addition to ' + (many ? 'their' : 'its') + ' other types';
         const words = [...m.supertypes, ...m.subtypes, ...m.types].join(' ');
         // "it's legendary in addition to its other types": a supertype alone takes no article.
         return is + ' ' + (m.subtypes.length + m.types.length === 0 ? '' : article(words)) + words + ' in addition to ' + (many ? 'their' : 'its') + ' other types';

@@ -28,7 +28,22 @@ export function settleOtherThanTokens(body: AbilityBody): AbilityBody {
   return { ...body, effect: { steps } };
 }
 
-export function settleThatMany(body: AbilityBody): AbilityBody {
+/**
+ * "Whenever you cast a spell, if this artifact has fewer than three charge counters on it, put a charge
+ * counter on it": the last thing spoken of is this permanent, not what the event was about, where the
+ * condition counts the same counters on it (CR 608.2c). "That creature" is still the event's.
+ */
+function countersOnSelf(body: AbilityBody): AbilityBody {
+  if (body.kind !== 'triggered' || body.ifCond === undefined) return body;
+  const asked = JSON.stringify(body.ifCond);
+  const own = (s: StepIR): StepIR => (s.op === 'may' ? { ...s, body: { ...s.body, steps: s.body.steps.map(own) } }
+    : s.op === 'counters' && ((s.on.t === 'it' && s.on.noun === undefined) || (s.on.t === 'bound' && s.on.name === 'it')) && asked.includes('"countersOn":' + JSON.stringify({ t: 'self' }) + ',"kind":' + JSON.stringify(s.kind)) ? { ...s, on: { t: 'self' } } : s);
+  const [first, ...rest] = body.effect.steps;
+  return first === undefined ? body : { ...body, effect: { ...body.effect, steps: [own(first), ...rest] } };
+}
+
+export function settleThatMany(read: AbilityBody): AbilityBody {
+  const body = countersOnSelf(read);
   if (!('effect' in body) || !JSON.stringify(body.effect).includes(MANY)) return body;
   // "... is put into a graveyard, if it had one or more counters on it, you may put that number of ...": the counters it had (CR 603.10a).
   if (body.kind === 'triggered' && body.ifCond?.c === 'compare' && typeof body.ifCond.a === 'object' && 'countersOn' in body.ifCond.a && body.ifCond.a.countersOn.t === 'it' && body.when.ev !== 'countersPut') {

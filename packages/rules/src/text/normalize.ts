@@ -350,6 +350,9 @@ const KEYWORD_ALONE = /^(?:squad|replicate|unearth|mayhem|spectacle|dash|evoke|b
  * (CR 207.2c). Not "Choose one —" and not a keyword with its cost after a dash ("Ward—Pay 3 life").
  */
 export function stripLabel(s: string): { text: string; label?: string } {
+  // A station symbol before the name is no part of it: "8+ | Big Mode — When ~ attacks, ..." (CR 722.2a).
+  const symbol = /^(\d+\+\s*\|\s*)(\S.*)$/s.exec(s);
+  if (symbol) { const rest = stripLabel(symbol[2] as string); return { ...rest, text: (symbol[1] as string) + rest.text }; }
   const m = /^([^.:"{}—•]{1,60}?)\s*—\s*(\S.*)$/.exec(s) ?? /^([^.:"{}—•]{1,60}?)\s+-\s+(\S.*)$/.exec(s) ?? oddLabel(s);
   if (!m) {
     // A label with no dash, before a trigger word: "Big Moment Whenever ~ attacks, ...".

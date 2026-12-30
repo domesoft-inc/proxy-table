@@ -68,6 +68,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
     }
     case 'counters':
       if (s.divide) return 'distribute ' + w.amount(s.n) + ' ' + s.kind + ' counters among ' + w.ref(s.on);
+      if (s.kinds && s.amounts) return 'put your choice of ' + orList(s.kinds.map((k, i) => (s.amounts?.[i] === 1 ? (/^[aeiou]/.test(k) ? 'an ' : 'a ') + k + ' counter' : w.amount(s.amounts?.[i] ?? 1) + ' ' + k + ' counters'))) + ' on ' + w.ref(s.on);
       if (s.kinds) return 'put your choice of ' + (/^[aeiou]/.test(s.kinds[0] ?? '') ? 'an ' : 'a ') + orList(s.kinds) + ' counter on ' + w.ref(s.on);
       return null;
     case 'damage': return s.divide ? (s.from ? w.ref(s.from) : '~') + ' deals ' + w.amount(s.n) + ' damage divided as you choose among ' + w.ref(s.to) : null;

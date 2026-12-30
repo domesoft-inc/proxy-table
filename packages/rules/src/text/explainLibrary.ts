@@ -31,15 +31,16 @@ export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Wo
   const what = w.filterText(s.until).replace(/ ?card$/, '');
   const rest = s.rest === 'bottomRandom' ? 'the rest on the bottom of your library in a random order' : s.rest === 'bottom' ? 'the rest on the bottom of your library'
     : s.rest === 'graveyard' ? 'the rest into your graveyard' : 'shuffle the rest into your library';
-  const noun = (what === '' ? '' : what + ' ') + 'card';
+  const noun = / of the chosen type$/.test(what) ? what.replace(/ of the chosen type$/, ' card of the chosen type') : (what === '' ? '' : what + ' ') + 'card';
+  const nouns = noun.replace(/\bcard\b/, 'cards');
   if (s.rest === 'aside') {
     const verb = s.exiles ? 'exile' : 'reveal';
     const top = ' cards from the top of ' + (s.who === 'you' ? 'your' : 'their') + ' library until ' + (s.who === 'you' ? 'you ' : 'they ') + verb + ' ';
-    return (s.who === 'you' ? verb : PLAYER_WORDS[s.who] + ' ' + verb + 's') + top + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + noun + 's');
+    return (s.who === 'you' ? verb : PLAYER_WORDS[s.who] + ' ' + verb + 's') + top + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + nouns);
   }
   const [their, they] = s.who === 'you' ? ['your', 'you reveal'] : ['their', 'they reveal'];
   const head = s.who === 'you' ? 'reveal' : PLAYER_WORDS[s.who] + ' reveals';
-  return (head + ' cards from the top of your library until you reveal ' + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + noun + 's')).replace('your', their as string).replace('you reveal', they as string)
+  return (head + ' cards from the top of your library until you reveal ' + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + nouns)).replace('your', their as string).replace('you reveal', they as string)
     + (s.to === 'exile' ? '. Exile ' : '. Put ') + (s.n === undefined ? 'that card' : 'those cards') + (s.to === 'exile' ? '' : ' ')
     + (s.to === 'exile' ? '' : s.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (s.tapped ? ' tapped' : '')) + ' and ' + (s.who === 'you' ? rest : rest.replace('your', 'their'));
 }

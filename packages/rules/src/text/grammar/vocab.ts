@@ -39,7 +39,7 @@ const IRREGULAR_PLURALS: Readonly<Record<string, string>> = {
   sphinxes: 'sphinx', foxes: 'fox', fishes: 'fish', zombies: 'zombie', faeries: 'faerie', djinn: 'djinn',
   merfolk: 'merfolk', pegasi: 'pegasus', thieves: 'thief', leeches: 'leech', witches: 'witch', plains: 'plains',
   treefolk: 'treefolk', octopi: 'octopus', cyclopes: 'cyclops', homunculi: 'homunculus', mercenaries: 'mercenary',
-  sorceries: 'sorcery', abilities: 'ability', gates: 'gate',
+  sorceries: 'sorcery', abilities: 'ability', gates: 'gate', cartouches: 'cartouche',
   // Singulars that end in s: without these "Cyclops" would lose its s.
   cyclops: 'cyclops', aurochs: 'aurochs', rhinoceros: 'rhinoceros', thalakos: 'thalakos',
 };
@@ -50,7 +50,11 @@ export function singular(w: string): { w: string; plural: boolean } {
   const irr = IRREGULAR_PLURALS[lower];
   if (irr !== undefined) return { w: irr, plural: irr !== lower };
   // A word in -us is a singular (Fungus, Pegasus, Octopus, Homunculus, Locus), never the plural of one in -u.
-  if (/us$/.test(lower)) return { w: lower, plural: false };
+  // (Nor "Urza's", CR 205.3i.)
+  if (/(?:us|'s)$/.test(lower)) return { w: lower, plural: false };
+  // Heroes, Phoenixes, Walruses; Armies. (Those that keep an e, as Oozes and Zombies, are below or in the list.)
+  if (/(?:[a-z]o|x|ch|sh|ss|[a-z]us)es$/.test(lower) && lower.length > 5) return { w: lower.slice(0, -2), plural: true };
+  if (/[a-z][^aeiou]ies$/.test(lower)) return { w: lower.slice(0, -3) + 'y', plural: true };
   if (/[^s]s$/.test(lower) && lower.length > 3) return { w: lower.slice(0, -1), plural: true };
   return { w: lower, plural: false };
 }
@@ -97,6 +101,8 @@ export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string
     // Equipment, Aura and Vehicle are rules words and subtypes both (CR 205.3g, 205.3h).
     if (w === 'equipment' || w === 'aura' || w === 'vehicle') return { subtype: titleCase(w), plural };
     if (RULES_WORDS.has(tk.w) || RULES_WORDS.has(w)) return null;
+    // A mark and a state, no subtypes (CR 701.54b, 708.2): read as one, nothing would ever have it.
+    if (w === 'ring-bearer' || w === 'face-down') return null;
     // "Non-Human" says what a thing is not (filter.ts): never a subtype of that name.
     if (/^non-/.test(w)) return null;
     if (CARD_TYPES.includes(w as CardType) || (SUPERTYPES as readonly string[]).includes(w)) return null;
