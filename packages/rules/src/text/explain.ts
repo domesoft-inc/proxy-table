@@ -207,7 +207,7 @@ function quantityText(q: Quantity): string {
   if (isNum(q)) return String(q);
   if ('x' in q) return 'X';
   if ('bound' in q) return chanceQuantity(q) ?? 'that many';
-  if ('count' in q) return 'the number of ' + (q.distinct ? 'differently named ' : '') + filterText(q.count, true) + (q.of ? ' target player controls' : '');
+  if ('count' in q) return 'the number of ' + (q.distinct ? 'differently named ' : '') + filterText(q.count, true) + (q.of ? (q.of.t === 'target' && q.of.req.max > 1 ? ' controlled by any number of target opponents' : ' target player controls') : '');
   if ('stat' in q) {
     if (q.of.t === 'result' && q.of.of === 'exiled') return 'the ' + (q.stat === 'manaValue' ? 'mana value' : q.stat) + ' of the exiled card';
     const owner = q.of.t === 'self' ? "~'s" : q.of.t === 'enchanted' ? 'enchanted ' + (q.of.noun ?? 'creature') + "'s" : q.of.t === 'equipped' ? "equipped creature's" : q.of.t === 'bound' && q.of.name === 'sacrificed' ? "the sacrificed permanent's"
@@ -286,7 +286,7 @@ function amountTail(q: Quantity): string {
   if (flips) return flips.tail;
   if (perCastWord(q)) return ' for each word of power used to cast it';
   if (isNum(q) || 'x' in q || 'bound' in q) return '';
-  if ('count' in q) return ' for each ' + filterText(q.count) + (q.of ? ' target player controls' : '');
+  if ('count' in q) return ' for each ' + filterText(q.count) + (q.of ? (q.of.t === 'target' && q.of.req.max > 1 ? ' controlled by any number of target opponents' : ' target player controls') : '');
   if ('poisonOnOpponents' in q) return ' for each poison counter your opponents have';
   if ('poisonOf' in q) return ' for each poison counter that player has';
   if ('opponentsWhoCouldNot' in q) return " for each opponent who can't";

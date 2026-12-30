@@ -78,6 +78,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
   // What happened this turn (state.ts TurnLog).
+  map(alt(lit('the number of creatures controlled by any number of target opponents'), lit('for each creature controlled by any number of target opponents')), () => ({ count: { types: ['creature' as const] }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: 'opponent' as const, min: 0, max: 20, text: 'any number of target opponents' } } })),
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
   map(seq(lit('your devotion to'), word('white', 'blue', 'black', 'red', 'green')), ([, c]) => ({ devotion: COLOR_WORDS[c as keyof typeof COLOR_WORDS] as Color })),
   map(lit('the number of tokens you created this turn'), () => ({ happened: 'tokenCreated' as const, who: 'you' as const })),
