@@ -126,6 +126,12 @@ export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEve
   return out;
 }
 
+/** The zone-change effects of permanents that are about to leave together, for the moves of the others (MoveRequest wereThere). */
+export function leavingEffects(state: GameState, lib: CardLibrary, ids: ReadonlySet<ObjId>): NonNullable<MoveRequest['wereThere']> {
+  return effectsOn(state, lib, 'zoneChange').flatMap((c) => (c.src !== null && c.source !== null && ids.has(c.source) && c.src.zone === 'battlefield'
+    ? [{ key: c.key, source: c.source, controller: c.controller, name: c.name, rep: c.rep }] : []));
+}
+
 /** What a replacement effect does, in a few words, for the question about the order. */
 function outcomeWords(rep: ReplacementIR): string {
   const a = rep.apply;
@@ -640,7 +646,10 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   // Away from the battlefield only an effect that says "from anywhere" is about the move.
   const elsewhere = obj.zone !== 'battlefield';
   if ((elsewhere && req.to !== 'graveyard') || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
-  const effects = effectsOn(state, lib, 'zoneChange').filter((c) => !elsewhere || c.rep.match.anywhere !== undefined);
+  const inForce = effectsOn(state, lib, 'zoneChange');
+  // Of what leaves in the same event and was moved before this one: as it was before the event, it was there (CR 614.4).
+  for (const w of req.wereThere ?? []) if (!inForce.some((c) => c.key === w.key)) inForce.push({ ...w, src: null, self: false });
+  const effects = inForce.filter((c) => !elsewhere || c.rep.match.anywhere !== undefined);
   const doomed = !elsewhere && (obj.counters.finality ?? 0) > 0;
   if (effects.length === 0 && !doomed) return { req, returned: false };
   const me = findObject(state, obj.id) ? chars(state, lib, obj.id) : null;

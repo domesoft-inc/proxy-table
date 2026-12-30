@@ -96,3 +96,25 @@ describe('a number asked of a card that was not found is 0 (CR 107.2)', () => {
     expect([lives(t), byHand(t)]).toStrictEqual([[40, 40], false]);
   });
 });
+
+describe('"exile it instead" of a permanent that leaves in the same event (CR 614.4)', () => {
+  const shade = being('Test Shade', 'Rogue', '3/2', "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.");
+  const wipe = spell('Test Wipe', 'Destroy all creatures.');
+  const marked = (t: PlayTable): (number | undefined)[] => t.sc.state.zones.exile.map((id) => t.sc.state.objects[id]?.counters.void);
+  it('applies to what is destroyed together with it, whichever is moved first', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[shade, ox()], [ox('Test Yak')]], hands: [[wipe], []] });
+    t.cast(0, 'Test Wipe');
+    expect([exiled(t), marked(t), yard(t, 0), yard(t, 1)]).toStrictEqual([['Test Yak'], [1], ['Test Shade', 'Test Ox', 'Test Wipe'], []]);
+  });
+  it('also when both are dealt lethal damage in combat (CR 704.3)', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[shade], [ox('Test Yak', 3, 3)]] });
+    fight(t, [['Test Shade', 1]], [['Test Yak', 'Test Shade']]);
+    expect([board(t), exiled(t), yard(t, 0), yard(t, 1)]).toStrictEqual([[], ['Test Yak'], ['Test Shade'], []]);
+  });
+  it('but not to what dies after it has left', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[shade], [ox('Test Yak')]], hands: [[spell('Test Kill', 'Destroy target creature.'), wipe], []] });
+    t.cast(0, 'Test Kill', aimAt(['Test Shade']));
+    t.cast(0, 'Test Wipe');
+    expect([exiled(t), yard(t, 1)]).toStrictEqual([[], ['Test Yak']]);
+  });
+});
