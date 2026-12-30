@@ -274,7 +274,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     }
     // CR 702.143a: a foretold card, for its foretell cost.
     if (foretoldBefore(state, obj, seat)) for (const a of abilities) if (a.kind === 'keyword' && a.kw === 'foretell' && a.cost) out.push(altWay('foretell', a.cost, {}));
-    for (const r of ownZoneRules(state, lib, obj, abilities)) perms.push({ via: obj.id, ...(r.instead ? { instead: r.instead } : {}), ...(r.using ? { using: r.using } : {}) });
+    for (const r of ownZoneRules(state, lib, obj, abilities)) perms.push({ via: obj.id, ...(r.instead ? { instead: r.instead } : {}), ...(r.extra ? { extra: r.extra } : {}), ...(r.using ? { using: r.using } : {}) });
     for (const s of staticsFor(state, lib, seat, obj, d)) perms.push(said(s));
     for (const e of grants(state, seat, obj.id)) {
       if (e.cast?.frontOnly && d.face === 'back') continue;   // CR 716.3d

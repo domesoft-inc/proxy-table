@@ -20,14 +20,15 @@ const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), 
 const thisTurn = lit('this turn');
 
 type Happened = Extract<ConditionIR, { c: 'happened' }>;
-const did = (what: Happening, who: Happened['who'], n?: [Comparison, number], of?: CardType): Happened =>
+const did = (what: Happening, who: Happened['who'], n?: [Comparison, number], of?: CardType | 'nontoken'): Happened =>
   ({ c: 'happened', what, who, ...(n ? { n } : {}), ...(of ? { of } : {}) });
 
 /** The one card type a sacrifice is counted by ("artifacts"); undefined for "permanents"; null for anything the log does not count by. */
-function sacrificedKind(f: ObjectFilter): CardType | undefined | null {
+function sacrificedKind(f: ObjectFilter): CardType | 'nontoken' | undefined | null {
   const { zone: _z, ...rest } = f;
   const keys = Object.keys(rest);
   if (keys.length === 0) return undefined;
+  if (keys.length === 1 && rest.token === false) return 'nontoken';
   return keys.length === 1 && rest.types?.length === 1 ? rest.types[0] as CardType : null;
 }
 

@@ -1,25 +1,33 @@
-// "Creatures you control gain flying until end of turn if a creature you control has flying. The same
-// is true for first strike, protection and trample": every one of those that some of them has, for all.
-import type { KeywordId, StepIR } from '../../ir.js';
+// "Creatures you control gain flying until end of turn if a creature you control has flying. The same is
+// true for first strike, landwalk, and protection": abilities handed on by kind. Of landwalk and
+// protection each one there is is handed on with its own quality (CR 702.14a, 702.16a); two of the same
+// kind with different qualities are two abilities.
+import type { KeywordId, ObjectFilter, Ref, SharedKind, StepIR } from '../../ir.js';
+import { filterPhrase } from './filter.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, punct, seq, word } from './kit.js';
-import { filterPhrase } from './filter.js';
+import { objectRef } from './target.js';
+import { keywordName, PLAIN_KEYWORDS } from './vocab.js';
 
-const one = (...kws: KeywordId[]) => (): KeywordId[] => kws;
-const NAMES: P<KeywordId[]> = alt<P<KeywordId[]>[]>(
-  map(lit('first strike'), one('firstStrike')), map(lit('double strike'), one('doubleStrike')),
-  map(word('flying'), one('flying')), map(word('fear'), one('fear')), map(word('trample'), one('trample')), map(word('vigilance'), one('vigilance')),
-  map(word('deathtouch'), one('deathtouch')), map(word('haste'), one('haste')), map(word('hexproof'), one('hexproof')), map(word('indestructible'), one('indestructible')),
-  map(word('lifelink'), one('lifelink')), map(word('menace'), one('menace')), map(word('reach'), one('reach')), map(word('shroud'), one('shroud')),
-  // Of whatever land types, and from whatever it is, that one of them has (CR 702.14, 702.16).
-  map(word('landwalk'), one('forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk')),
-  map(word('protection'), one('protection')),
+const kind: P<SharedKind> = alt<P<SharedKind>[]>(
+  map(word('landwalk'), () => 'landwalk' as const),
+  map(word('protection'), () => 'protection' as const),
+  map(keywordName, (k: KeywordId) => (PLAIN_KEYWORDS.has(k) ? k : null)),
 );
-const list: P<KeywordId[]> = map(seq(NAMES, many(map(seq(alt(seq(punct(','), opt(word('and'))), word('and')), NAMES), ([, k]) => k))), ([k, more]) => [...k, ...more.flat()]);
+/** "flying", "flying and trample", "flying, first strike, and trample". */
+const kinds: P<SharedKind[]> = map(seq(kind, many(map(seq(alt(seq(punct(','), word('and')), punct(','), word('and')), kind), ([, k]) => k))), ([k, rest]) => [k, ...rest]);
 
+const has: P<{ among: ObjectFilter; kind: SharedKind }> = alt<P<{ among: ObjectFilter; kind: SharedKind }>[]>(
+  map(seq(lit('if a'), filterPhrase, word('has'), kind), ([, f, , k]) => (f.plural || f.f.controller !== 'you' ? null : { among: f.f, kind: k })),
+  map(seq(lit('if you control a creature with'), kind), ([, k]) => ({ among: { types: ['creature'], controller: 'you' }, kind: k })),
+);
+
+/** The two sentences, read together. Whom it is given to are permanents already spoken of or described, never a target. */
 export const sharedKeywords: P<StepIR[]> = map(
-  seq(filterPhrase, word('gain'), NAMES, lit('until end of turn'), word('if'), word('a', 'an'), filterPhrase, word('has'), NAMES, opt(map(seq(punct('.'), lit('the same is true for'), list), ([, , l]) => l))),
-  ([all, , k, , , , some, , has, rest]): StepIR[] | null =>
-    (!all.plural || some.plural || JSON.stringify(all.f) !== JSON.stringify(some.f) || all.f.controller !== 'you' || k.join() !== has.join() ? null
-      : [{ op: 'shareKeywords', filter: all.f, kws: [...k, ...(rest ?? [])], dur: 'untilEOT' }]),
+  seq(objectRef, word('gain', 'gains'), kind, lit('until end of turn'), opt(punct(',')), has, opt(map(seq(punct('.'), lit('the same is true for'), kinds), ([, , k]) => k))),
+  ([what, , first, , , cond, rest]): StepIR[] | null => {
+    const all = [first, ...(rest ?? [])];
+    if (cond.kind !== first || new Set(all).size !== all.length || (what as Ref).t === 'target') return null;
+    return [{ op: 'shareKeywords', what, among: cond.among, kinds: all, dur: 'untilEOT' }];
+  },
 );

@@ -53,7 +53,9 @@ interface Noun { commander?: true; types: CardType[]; subtypes: string[]; allTyp
   /** "Dragon creature card or Ugin planeswalker card": whole alternatives, each a subtype with its card type. */
   anyOf?: ObjectFilter[];
   /** "permanent card": a card that is no instant and no sorcery (CR 110.4a), wherever it is. */
-  permanentCard?: true }
+  permanentCard?: true;
+  /** "Non-Aura enchantment" in a list: said of this alternative only. */
+  without?: string }
 
 const typeWord: P<{ type: CardType; plural: boolean }> = tok((tk) => {
   if (tk.k !== 'word') return null;
@@ -106,6 +108,13 @@ const noun: P<Noun> = (t, i, c) => {
   return { v: out, i: at };
 };
 
+/** "Artifact, creature, or non-Aura enchantment": a card type without a subtype, one of a list (CR 205.3). */
+const nonNoun: P<Noun> = (t, i, c) => {
+  const a = adjectiveWord(t, i, c);
+  const n = a && 'nonSub' in a.v ? noun(t, a.i, c) : null;
+  return a && 'nonSub' in a.v && n && n.v.types.length === 1 && n.v.subtypes.length === 0 ? { v: { ...n.v, without: a.v.nonSub }, i: n.i } : null;
+};
+
 /** "or", commas, and "and" between plurals ("artifacts and enchantments you control" is their union). */
 const andOr = seq(word('and'), punct('/'), word('or'));   // the lexer gives "and/or" as three tokens
 const orJoin = alt(seq(punct(','), word('or')), seq(punct(','), andOr), andOr, seq(punct(','), word('and')), word('or'), word('and'), punct(','));
@@ -135,7 +144,7 @@ const nounList: P<Noun[]> = (t, i, c) => {
   let end = first.i;
   for (;;) {
     const join = nounJoin(t, at, c);
-    const next = join ? noun(t, join.i, c) : null;
+    const next = join ? noun(t, join.i, c) ?? nonNoun(t, join.i, c) : null;
     if (!join || !next || next.i === at) break;
     const bare = join.i === at + 1 && t[at]?.k === 'punct';
     all.push(next.v);
@@ -158,6 +167,10 @@ const nounGroup: P<Noun> = map(nounList, (input) => {
   // "Goblin permanent spell or Arcane spell": "permanent" is said of one alternative only (CR 110.4b), which one filter cannot keep.
   if (ns.some((n) => n.permanentCard !== first.permanentCard)) return null;
   if (ns.some((n) => n.allTypes !== undefined || n.allSubtypes !== undefined)) return null;
+  if (ns.some((n) => n.without !== undefined)) {
+    if (ns.some((n) => n.types.length !== 1 || n.subtypes.length > 0 || n.zone !== first.zone || n.token !== first.token)) return null;
+    return { ...first, types: [], plural: ns.some((n) => n.plural), anyOf: ns.map((n) => ({ types: n.types, ...(n.without === undefined ? {} : { not: { subtypes: [n.without] } }) })) };
+  }
   // "Fungus and Saproling creatures", "Elf, Druid, and Shaman creatures": the card type after the
   // last subtype is everyone's, and the subtypes are alternatives (CR 205.3).
   if (lastNoun.types.length === 1 && lastNoun.subtypes.length === 1 && ns.slice(0, -1).every((n) => n.types.length === 0 && n.subtypes.length === 1)) {
@@ -390,7 +403,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'name',
-    'attached', 'attachedBy', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.
   if (f.sharesTypeWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesTypeWith }); }

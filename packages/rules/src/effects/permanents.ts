@@ -2,7 +2,8 @@
 // transform, attach (CR 613, 701.3, 701.15, 701.27).
 import { makePrompt } from '../agenda.js';
 import { isSpellOnStack } from '../spellEffects.js';
-import { chars, controllerOf } from '../characteristics.js';
+import { allChars, chars, controllerOf } from '../characteristics.js';
+import { chosenFor } from '../chosen.js';
 import { clone } from '../clone.js';
 import { removeFromCombat } from '../combat.js';
 import { emit } from '../events.js';
@@ -10,6 +11,7 @@ import type { AbilityIR, Ref, Duration, ObjectFilter } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
+import { matchesObjectFilter } from '../layers.js';
 import { phaseOut } from '../phasing.js';
 import { controlForbidden, heldOn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
@@ -19,7 +21,7 @@ import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, objectsOf, playersOfRef, quantity, spokenOf } from './context.js';
+import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, objectsOf, playersOfRef, quantity, spokenOf } from './context.js';
 import { began, noteHere } from './results.js';
 
 export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Answer[] | null): Out {
@@ -98,18 +100,32 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   return 'next';
 }
 
-/** "Creatures you control gain flying until end of turn if a creature you control has flying", and the same for more keywords: looked at once, for what they have as this resolves (CR 608.2h, 611.2c). */
+const WALKS: readonly string[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk'];
+
+/** "Creatures you control gain flying if a creature you control has flying. The same is true for ...": looked at once, as the instruction begins (CR 608.2c), and each quality of a protection by itself. */
 export function shareKeywords(run: Run, step: StepOf<'shareKeywords'>): Out {
-  const ids = objectsOf(run, { t: 'each', filter: step.filter });
-  const had = new Map<string, AbilityIR>();
-  for (const id of ids) for (const { ir } of chars(run.state, run.lib, id).abilities) {
-    if (ir.kind !== 'keyword' || !step.kws.includes(ir.kw)) continue;
-    const { span: _span, ...what } = ir;
-    const key = JSON.stringify(what);
-    if (!had.has(key)) had.set(key, clone(ir));
+  const { state, lib, memo } = run;
+  const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  const kinds = new Set<string>(step.kinds.flatMap((k) => (k === 'landwalk' ? WALKS : [k])));
+  const found = new Map<string, AbilityIR>();
+  for (const d of allChars(state, lib, 'battlefield')) {
+    if (!matchesObjectFilter(state, step.among, d, run.you, run.self, filterEnv(run))) continue;
+    for (const { ir } of d.abilities) {
+      if (ir.kind !== 'keyword' || !kinds.has(ir.kw)) continue;
+      let filter = ir.filter;
+      if (filter?.chosenColor) {
+        // "Protection from the chosen color": the colour chosen for the creature that has it, not for the one that gets it.
+        const color = chosenFor(state, d.id, null).color;
+        const { chosenColor: _c, ...rest } = filter;
+        if (color === undefined) continue;
+        filter = { ...rest, colors: [color] };
+      }
+      const given = { ...clone(ir), ...(filter ? { filter } : {}) };
+      found.set(JSON.stringify([ir.kw, filter ?? null]), given);
+    }
   }
-  if (had.size > 0) addEffect(run, '6', ids, { k: 'addAbilities', abilities: [...had.values()] }, step.dur);
-  run.memo.them = ids;
+  if (found.size > 0) addEffect(run, '6', ids, { k: 'addAbilities', abilities: [...found.values()] }, step.dur);
+  memo.them = ids;
   return 'next';
 }
 

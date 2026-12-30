@@ -249,6 +249,7 @@ const counterStays = (state: GameState, e: CombatRuleEffect, id: ObjId): boolean
 /** The same, with those that hold for whatever fits when it is asked (CR 611.2c). */
 export function combatRulesFor<K extends CombatRuleEffect['rule']['k']>(state: GameState, rb: RuleBoard, k: K, d: Derived): CombatRuleOf<K>[] {
   return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && hasSource(state, e)
+    && (e.inTurnOf === undefined || (state.turn.active === e.inTurnOf && state.turn.number > e.createdTurn))
     && ((e.objs.includes(d.id) && counterStays(state, e, d.id)) || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
 }
 
@@ -298,10 +299,13 @@ export function fewestBlockers(state: GameState, rb: RuleBoard, d: Derived): num
   return Math.max(minBlockers(d.keywords), ...staticRulesOn(state, rb, 'minBlockers', d).map((m) => m.rule.n), ...combatRulesFor(state, rb, 'minBlockers', d).map((e) => e.rule.n));
 }
 
-/** The players d must attack if able, by "attack you this turn if able", and how many effects ask it for each: every one is a requirement of its own (CR 508.1d). */
+/** The players d must attack if able, by "attack you this turn if able" (or "that player"), and how many effects ask it for each: every one is a requirement of its own (CR 508.1d). */
 export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): Map<Seat, number> {
   const out = new Map<Seat, number>();
-  for (const { controller } of combatRulesFor(state, rb, 'mustAttackYou', d)) if (controller !== d.controller) out.set(controller, (out.get(controller) ?? 0) + 1);
+  for (const e of combatRulesFor(state, rb, 'mustAttackYou', d)) {
+    const seat = e.whom ?? e.controller;
+    if (seat !== d.controller) out.set(seat, (out.get(seat) ?? 0) + 1);
+  }
   return out;
 }
 

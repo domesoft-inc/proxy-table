@@ -107,6 +107,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   (t, i, c) => map(seq(lit('the number of'), filterPhrase, lit('target player controls')), ([, f]) => ({ count: f.f, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'any' as const, min: 1, max: 1, text: 'target player' } } }))(t, i, c),
   // "the number of counters among creatures target player controls" (CR 122.1).
   (t, i, c) => map(seq(lit('the number of counters among'), filterPhrase, lit('target player controls')), ([, f]) => (f.plural ? { count: f.f, counters: true as const, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'any' as const, min: 1, max: 1, text: 'target player' } } } : null))(t, i, c),
+  // "cards equal to the damage dealt to target opponent this turn" (CR 120.3).
+  (t, i, c) => map(lit('the damage dealt to target opponent this turn'), () => ({ damageTaken: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'opponent' as const, min: 1, max: 1, text: 'target opponent' } } }))(t, i, c),
   // "the number of cards in target opponent's hand": how many, which everybody may know (CR 402.3).
   (t, i, c) => map(alt(map(lit("the number of cards in target opponent's hand"), () => 'opponent' as const), map(lit("the number of cards in target player's hand"), () => 'any' as const)),
     (players) => ({ count: { zone: 'hand' as const }, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players, min: 1, max: 1, text: 'target ' + (players === 'any' ? 'player' : 'opponent') } } }))(t, i, c),
@@ -115,6 +117,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined || !f.plural ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),
   map(seq(lit('the number of'), filterPhrase), ([, f]) => ({ count: f.f })),
   map(seq(lit('the number of differently named'), filterPhrase), ([, f]) => (f.plural ? { count: f.f, distinct: true as const } : null)),
+  map(seq(lit('the number of colors among'), filterPhrase, lit("and spells you've cast this turn")), ([, f]) => (f.plural ? { colorsAmong: f.f, cast: true as const } : null)),
   map(seq(lit('the number of colors among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
   map(seq(lit('the number of colors'), thatRef('spell', 'card', 'creature', 'permanent'), word('is')), ([, of]) => ({ colorsOf: of })),
   // "the amount of mana spent to cast that spell" of a cast trigger (triggers.ts CAST_MANA; compile.ts keeps it to those).

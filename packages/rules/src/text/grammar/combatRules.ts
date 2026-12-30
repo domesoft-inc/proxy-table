@@ -157,9 +157,11 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
     // CR 508.1d: "attack you this turn if able", or with the duration said first "attack you each combat if able".
     map(seq(word('attacks', 'attack'), word('you'), turnOrCombat, lit('if able')), ([, , combat]) =>
       (lead === undefined ? [step(what, { k: 'mustAttackYou' }, 'untilEOT', combat)] : null)),
-    map(seq(word('attacks', 'attack'), lit('that player'), turnOrCombat, lit('if able')), ([, , combat]) =>
-      (lead === undefined && what.t !== 'each' ? [step(what, { k: 'mustAttackYou', who: 'thatPlayer' }, 'untilEOT', combat)] : null)),
     map(seq(word('attacks', 'attack'), lit('you each combat if able')), () => (lead === undefined ? null : [step(what, { k: 'mustAttackYou' }, lead)])),
+    // The same of another player: "~ attacks that player this combat if able".
+    map(seq(word('attacks', 'attack'), lit('that player'), turnOrCombat, lit('if able')), ([, , combat]) =>
+      (lead === undefined ? [step(what, { k: 'mustAttackYou', who: 'thatPlayer' }, 'untilEOT', combat)] : null)),
+    map(seq(word('attacks', 'attack'), lit('that player each combat if able')), () => (lead === undefined ? null : [step(what, { k: 'mustAttackYou', who: 'thatPlayer' }, lead)])),
     // CR 509.1c: requirements to block.
     map(seq(alt(word('blocks', 'block'), lit('must block')), turnOrCombat, lit('if able')), ([, combat]) =>
       (lead === undefined ? [step(what, { k: 'mustBlock' }, 'untilEOT', combat)] : null)),
@@ -208,6 +210,9 @@ export const combatClause: P<Steps> = alt<P<Steps>[]>(
     const who = subject(t, lead.i, c);
     return who ? predicate(who.v, lead.v)(t, who.i, c) : null;
   },
+  // "That player can't attack you or permanents you control during their next turn" (CR 508.1c): no creature of theirs can.
+  map(seq(lit("that player can't attack you"), opt(alt(lit('or permanents you control'), lit('or planeswalkers you control'))), lit('during their next turn')), ([, walkers]) =>
+    [step({ t: 'each', filter: { types: ['creature'], controller: 'thatPlayer' } }, { k: 'cantAttackYou', ...(walkers !== undefined ? { walkers: true as const } : {}), inNextTurnOf: 'thatPlayer' }, 'untilEOT')]),
   // "All creatures able to block target creature this turn do so" (CR 509.1c). The time must be said.
   map(seq(lit('all creatures able to block'), alt(map(lit('~'), () => ({ t: 'self' as const })), target, itRef), alt(map(seq(turnOrCombat, lit('do so')), ([cb]) => cb), map(seq(lit('do so'), turnOrCombat), ([, cb]) => cb))),
     ([, what, combat]) => [step(what, { k: 'lure' }, 'untilEOT', combat)]),

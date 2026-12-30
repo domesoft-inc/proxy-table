@@ -117,6 +117,29 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
   return arrived;
 }
 
+/**
+ * "Discard a card or sacrifice a permanent", done by several players at once: one instruction, and what
+ * "put into a graveyard this way" says of cards is said of all of it but the tokens (CR 111.8, 608.2c).
+ */
+export function moveGivenUp(run: Run, discarded: readonly ObjId[], sacrificed: readonly ObjId[]): ObjId[] {
+  const { state, lib } = run;
+  began(run, 'discarded', 'sacrificed');
+  const all = [...discarded, ...sacrificed];
+  const before = all.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
+  const log = resultLog(run);
+  const arrived: ObjId[] = [];
+  zones.moveObjects(state, lib, all.map((id, i) => makeMoveRequest(id, 'graveyard', i < discarded.length ? 'discard' : 'sacrifice'))).forEach((r, i) => {
+    const b = before[i];
+    if (!b) return;
+    const item = { of: i < discarded.length ? 'discarded' as const : 'sacrificed' as const, was: all[i] as ObjId, lki: b.lki, at: log.seq };
+    if (r.k === 'moved') {
+      log.objs.push({ ...item, now: r.obj, to: b.lki.kind === 'token' ? null : r.to });
+      if (r.obj !== null) arrived.push(r.obj);
+    } else if (r.k === 'deferred') log.objs.push({ ...item, now: null, to: null, card: b.card });
+  });
+  return arrived;
+}
+
 /** Where an instruction of each kind must have put the object for the word to be true; null: anywhere (a replaced move still was one, CR 614.6). */
 const MUST_ARRIVE: Readonly<Record<Recorded, ZoneName | null>> = {
   destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null, beheld: null, revealed: null,
@@ -151,7 +174,7 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
     const latest = run.memo.res?.ran[of] ?? -1;
     const all = (run.memo.res?.objs ?? []).filter((x) => x.at === latest).map((x) => settled(run, x));
     // CR 700.4: died is "was put into a graveyard from the battlefield".
-    items = of === 'died' ? all.filter((x) => (x.of === 'destroyed' || x.of === 'sacrificed') && x.to === 'graveyard')
+    items = of === 'died' ? all.filter((x) => (x.of === 'destroyed' || x.of === 'sacrificed' || x.of === 'discarded') && x.to === 'graveyard')
       : all.filter((x) => x.of === of && (MUST_ARRIVE[x.of] === null || x.to === MUST_ARRIVE[x.of]));
     // A commander whose owner has not answered yet: nobody knows where it went.
     if (all.some((x) => x.to === null && x.card !== undefined && x.card !== null && (of === 'died' || x.of === of) && (of === 'died' || MUST_ARRIVE[x.of] !== null))) return null;

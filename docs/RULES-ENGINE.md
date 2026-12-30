@@ -122,7 +122,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 |---|---|
 | `cards.ts` | draw, discard, mill, scry, surveil, search (also by several players at once), shuffle, dig, impulse |
 | `zones.ts` | destroy, exile, sacrifice, playerSacrifices, returnToHand, move |
-| `permanents.ts` | tap, untap, pump, grant, goad, rule, transform, attach |
+| `permanents.ts` | tap, untap, pump, grant, shareKeywords, goad, rule, transform, attach |
 | `control.ts` | control, exchangeControl |
 | `become.ts` | become: "becomes a 3/3 Elk creature", "loses all abilities", base power and toughness, switching them: one continuous effect per layer it changes (CR 613.1d-f, 613.4b, 613.4d) |
 | `counters.ts` | counters, proliferate |
@@ -136,6 +136,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `inTurn.ts` | eachDoes: the same instructions for each of several players in turn order, a "may" at their start decided by all first (CR 101.4); eachOne: the same for each of several objects |
 | `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil; and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
 | `aside.ts` | putRest ("the rest on the bottom in a random order"), aim ("choose target ..." and nothing more; what follows speaks of it), and what an Aura put onto the battlefield by an effect enchants (CR 303.4f) |
+| `raceExile.ts` | revealSwap (each of two players reveals a card and loses life by the other's), exileEach and keepOut (each player exiles until a card of a kind; one of the cards is taken out of what may be cast) |
 | `piles.ts` | piles (one player separates cards into two piles, another chooses one of them, CR 701.33) |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
@@ -171,7 +172,7 @@ The real types are in `packages/rules/src/state.ts`, `events.ts`, `prompts.ts` a
 - **`StackData`** has no `controller` (it is `GameObject.controller`), and carries a copy of the ability's IR (`ability`, with `abilityIndex` and `text`) instead of `abilityRef`: granted, intrinsic and token abilities have no def index, and CR 113.7a wants the ability independent of its source. `complete` is false until 601.2i.
 - **`Target`** (`{ obj } | { player }`) replaces the mixed `Seat | ObjId` and `TargetChoice`/`Candidate` spellings everywhere.
 - **`GameState`** adds `settings` (`RulesSettings`), `stage` (`'mulligan' | 'playing' | 'over'`) and `casting` (the cancel checkpoint of CR 734.1, a whole earlier state, never nested).
-- **`PlayerState`** adds `maxHandSize`, `lastTurn` (for summoning sickness, CR 302.6), `prevTurn`, `turnsTaken` and what it attacked with and whom (`attackedPower`, `attackedPlayers`; asked by `Quantity` `yours`); `StopPrefs` holds the per-step stops, "pass until" and the commander auto-answer.
+- **`PlayerState`** adds `maxHandSize`, `lastTurn` (for summoning sickness, CR 302.6), `prevTurn`, `turnsTaken` and what it attacked with and whom (`attackedPower`, `attackedPlayers`, and by creature `lastCombat`; asked by `Quantity` `yours`); `StopPrefs` holds the per-step stops, "pass until" and the commander auto-answer.
 - **`TurnState`** adds `tbaDone`, `extraTurns` and `startingPlayer` (and, all optional, `extraTurnRiders`, `extra`, `extraPhases`, `extraPhase` and `skips`: `turnOrder.ts`); `CombatState` adds `attackersDeclared` and `blockersDeclared`.
 - **Designations** (all optional, absent until used): `GameState.monarch` is the seat of the monarch (CR 726); `PlayerState.designations` holds `'cityBlessing'` (CR 702.131c). An emblem (CR 114) is an object of kind `emblem` in `zones.command` with its abilities in `copyOf`.
 - **`ReplacementEffect`** is `event`, `match` (`EventFilter`) and `apply` (`ReplacementOutcome`); `ReplacementIR` in `ir.ts` has the same three. Effects, replacements and delayed triggers carry a duration and the turn they began.
@@ -1253,6 +1254,14 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   mana cost", "if you don't, put that card into your hand", "you may cast any number of spells from among
   them", "put a land card from among them onto the battlefield", "put the rest on the bottom". A list whose
   rest is not said is read only when the cards were exiled (they stay there) or it is one card on top.
+- Which X a triggered ability means (CR 107.3; `text/linkedX.ts`): an X no sentence of it defines is that of the
+  spell the event is about, or the one paid for the card's own cycling cost, morph or disguise cost or
+  monstrosity (CR 701.37c, 702.37f, 702.168e). Any other X nobody chooses, so the ability stays by hand.
+- "The same is true for ..." (`text/grammar/sharedKeywords.ts`): each keyword one of the described creatures
+  has is handed on, landwalk and protection each with its own quality (CR 702.14a, 702.16a).
+- What follows "when you do" and speaks of its target as "it" is part of that ability (CR 603.12a). "That many"
+  in it is how many cards were discarded only when their number was open; after "discard a card" it stays the
+  amount of the event before.
 - A limit on a total (`text/grammar/together.ts`, CR 601.2c, 608.2d): "any number of ... with total power
   N or less", "with equal toughness", "controlled by different players". The prompt or the requirement
   carries the limit and each object's value (`atMost`, `equal`); the engine refuses an answer above it,

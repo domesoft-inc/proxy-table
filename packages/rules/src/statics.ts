@@ -98,7 +98,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     const host = p.obj.attachedTo !== null && 'obj' in p.obj.attachedTo ? p.obj.attachedTo.obj : null;
     if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
   }
-  if (f.inCombatWith || f.powerVs || f.notRef || f.goaded || f.attackingYou || f.attackingFoe) return false;
+  if (f.inCombatWith || f.powerVs || f.notRef || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat) return false;
   if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
   return true;
@@ -174,7 +174,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('yours' in q) return yourNumber(state, you, q.yours);
   if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you) : null;
   if ('commanderColors' in q) return lib ? commanderColors(state, lib, you) : null;
-  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? null : commanderCasts(state, you);
+  if ('commanderCasts' in q) return q.commanderCasts !== 'you' ? null : commanderCasts(state, you);
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
@@ -263,7 +263,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return n === null ? null : isPrime(n);
     }
     case 'yourTurn': return state.turn.active === you;
-    case 'sparedYou': return null;
+    case 'sparedYou': case 'sameNamed': return null;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
     case 'not': {
@@ -324,7 +324,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Said of a resolving effect only (effects/flow.ts).
-    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     case 'castHow': return castHow(state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);

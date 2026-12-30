@@ -155,8 +155,10 @@ export const CAST_MANA = 'castMana';
 
 function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
-  if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
   const reads = bindingsRead(ir.effect);
+  // CR 701.37c, 702.37f, 702.168e: X of another ability of the card is the one chosen as its cost was paid; so of cycling (text/linkedX.ts).
+  if ((fact.ev === 'discards' || fact.ev === 'becomesMonstrous' || fact.ev === 'turnedFaceUp') && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x ?? 0 };
+  if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
   // "with one or more targets, draw that many cards": how many it was cast with.
   if (ir.when.aimed) out.amount = { n: fact.aimedAt ?? 0 };
   // Storm (CR 702.40a): the spells cast before it this turn, fixed as it triggers; copies are not cast and never counted.
@@ -257,7 +259,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion);
   if ('commanderColors' in q) return commanderColors(state, lib, ctx.controller);
-  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(state, ctx.it?.id) : commanderCasts(state, ctx.controller);
+  if ('commanderCasts' in q) return q.commanderCasts === 'targetPlayer' ? null : q.commanderCasts === 'it' ? castsOfThis(state, ctx.it?.id) : commanderCasts(state, ctx.controller);
   if ('countersOn' in q) {
     if (q.countersOn.t === 'it') return ctx.it ? countersOf(ctx.it.counters, q.kind) : null;
     if (q.countersOn.t !== 'self' || ctx.source === null) return null;
@@ -336,6 +338,11 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
     case 'sparedYou': return sparedYou(state, ctx.controller);
+    case 'sameNamed': {
+      const it = ctx.it;
+      // An object without a name shares it with nothing (CR 201.2a).
+      return !it ? null : it.name !== '' && c.among.some((f) => characteristics.allChars(state, lib, f.zone ?? 'battlefield').some((d) => d.id !== it.id && d.name === it.name && matchesFilter(state, f, d, ctx, lib)));
+    }
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'not': {
@@ -399,7 +406,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Only the resolving effect knows what its last instruction did (effects/flow.ts).
-    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
@@ -477,7 +484,7 @@ interface Fact {
   aimedAt?: number;
   /** For a cast or an entering: how often squad or replicate was paid. */
   paid?: number;
-  /** For a cast or an entering: the X announced for the spell (CR 107.3). */
+  /** For a cast or an entering: the X announced for the spell (CR 107.3); for a cycling, a monstrosity or a turning up: that of its cost. */
   x?: number;
   /** cast: how much mana the spell was cast with. */
   mana?: number;
@@ -663,7 +670,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         const moved: Record<string, Binding> = { itLki: { lki: clone(b.lki) }, ...(b.new === null ? {} : { it: { obj: b.new } }) };
         const whose = b.from === 'battlefield' ? b.lki.controller : b.seat;
         const zoned = { ...base, subject: b.lki, from: b.from, zoneOwner: b.seat, looksBack: b.from === 'battlefield', ...(b.held ? { held: b.held } : {}) };
-        if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle')) out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } }, ...(b.cause === 'cycle' ? { cycled: true as const } : {}) });
+        if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle')) out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } }, ...(b.cause === 'cycle' ? { cycled: true as const } : {}), ...(b.x === undefined ? {} : { x: b.x }) });
         if (b.to === 'exile' && b.from !== 'exile') out.push({ ...zoned, ev: 'exiled', player: whose, bindings: moved });
         if (b.from === 'graveyard' && b.to !== 'graveyard') out.push({ ...zoned, ev: 'leavesGraveyard', player: b.seat, bindings: moved });
         if (b.to === 'graveyard' && b.from !== 'graveyard') out.push({ ...zoned, ev: 'putIntoGraveyard', player: b.seat, bindings: moved });
@@ -731,11 +738,11 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'ringTempts': return [{ ...base, ev: 'ringTempts', subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.bearer === null ? {} : { it: { obj: b.bearer } }) } }];
     case 'acted': {
       const f = objFact(b.act, b.obj);
-      return f ? [b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : f] : [];
+      return f ? [b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
       const f = objFact(b.k === 'monstrous' ? 'becomesMonstrous' : b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
-      return f ? [f] : [];
+      return f ? [b.k === 'monstrous' && b.x !== undefined ? { ...f, x: b.x } : f] : [];
     }
     case 'target': {
       // CR 603.2, 702.21a: each permanent that becomes a target, with what targets it.
@@ -1024,7 +1031,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
       : when.defender === 'youOrYours' ? player === you || walker === you
       : (player !== null && player !== you) || (walker !== null && walker !== you);
     if (!fits) return false;
-    if (when.defenderIs && (player === null || !playerIs(state, player, when.defenderIs))) return false;
+    if (when.defenderIs && (player === null || !(when.defenderIs === 'moreLife' ? (state.players[player]?.life ?? 0) > (state.players[you]?.life ?? 0) : playerIs(state, player, when.defenderIs)))) return false;
   }
   if (when.attackers && (!lib || !compare(declaredWith(state, lib, when, fact, ctx), when.attackers[0], when.attackers[1]))) return false;
   if (when.alongside) {
@@ -1461,7 +1468,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
     for (let list = nextList(steps, st); list >= 0; list = nextList(steps, st)) {
       const modal = modalsOf(steps)[list] as Modal;
       // "Choose one at random": the game's generator picks as the ability is put on the stack (random.ts).
-      if (modal.random && modal.modes.length > 0) {
+      if (modal.random && modal.modes.length > 0 && !(modal.choosesIf && condition(state, lib, modal.choosesIf, { controller: obj.controller, source: st.source, lib }) === true)) {
         settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
         continue;
       }

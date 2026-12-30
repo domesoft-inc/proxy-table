@@ -154,7 +154,13 @@ export const exileSacrificeReturn: P<Steps> = map(
   },
 );
 
-export const eachPlayerClauses: P<Steps>[] = [fromHands, fromYards, keepsSome, keepsUnder, groupReturns, groupCounters, groupSacrificesMixed];
+/** "You and defending player each discard a card or sacrifice a permanent", "each player discards a card or sacrifices a permanent" (CR 101.4). */
+const givesUp: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('you and'), player, lit('each discard a card or sacrifice a permanent')), ([, who]): Steps | null => (who === 'you' || GROUPS.includes(who) ? null : [{ op: 'discardOrSacrifice', who, andYou: true }])),
+  map(seq(player, lit('discards a card or sacrifices a permanent')), ([who]): Steps | null => (GROUPS.includes(who) ? [{ op: 'discardOrSacrifice', who }] : null)),
+);
+
+export const eachPlayerClauses: P<Steps>[] = [givesUp, fromHands, fromYards, keepsSome, keepsUnder, groupReturns, groupCounters, groupSacrificesMixed];
 
 /**
  * The step whose player a verb without a subject goes on with ("..., then draws a card"): the

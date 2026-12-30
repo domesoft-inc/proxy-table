@@ -652,9 +652,9 @@ export interface CombatBlocker { id: ObjId; blocking: ObjId[] }
 export interface CombatState {
   attackers: CombatAttacker[];
   blockers: CombatBlocker[];
-  /** CR 508.1 and 509.1 have been completed this combat. */
   /** Which player each creature declared attacking a player attacks (CR 508.1); absent when none does. */
   declared?: { obj: ObjId; seat: Seat }[];
+  /** CR 508.1 and 509.1 have been completed this combat. */
   attackersDeclared: boolean;
   blockersDeclared: boolean;
   /** This combat has a first-strike damage step (CR 510.4). */
@@ -854,7 +854,7 @@ export function mostOfAName(names: readonly string[]): number {
 }
 
 /** How much of something happened this turn, for a seat or for everyone. */
-function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: CardType): number {
+function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: CardType | 'nontoken'): number {
   const log = readTurnLog(state);
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
@@ -878,7 +878,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
 }
 
 /** What happened this turn, as a number: for one player, or the most among the opponents, or for all. */
-export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'anyone', you: Seat, of?: CardType): number {
+export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'anyone', you: Seat, of?: CardType | 'nontoken'): number {
   const all = Array.from({ length: state.seats }, (_, s) => s);
   if (who === 'you') return happenedCount(state, what, [you], of);
   if (who === 'anyone') return happenedCount(state, what, all, of);
@@ -1106,6 +1106,10 @@ export interface CombatRuleEffect {
   duration: EffectDuration;
   createdTurn: number;
   combat?: true;
+  /** With rule mustAttackYou: the player to attack, when it is not controller. */
+  whom?: Seat;
+  /** Only in the next turn of this player, after the one it was made in ("during their next turn"). */
+  inTurnOf?: Seat;
 }
 
 /**
@@ -1226,6 +1230,8 @@ export interface MoveRequest {
   replPicks?: number[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */
   linkTo?: ObjId;
+  /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */
+  x?: number;
 }
 export type MoveCause =
   | 'draw' | 'play' | 'cast' | 'resolve' | 'countered' | 'destroy' | 'sacrifice' | 'discard' | 'mill'

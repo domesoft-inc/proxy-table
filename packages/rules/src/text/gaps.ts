@@ -393,7 +393,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cast-permissions',
-    what: 'Permissions to cast that castWays.ts does not keep (CR 601.3): cards exiled with a permanent ("you may play cards exiled with ~"), and a card another player owns outside the wordings of linked.ts. "For as long as it remains exiled" and mana of any type for the cards the same effect exiled, flash for others, the top of the library, a graveyard and effects that name their cards are read and enforced.',
+    what: 'Permissions to cast that castWays.ts does not keep (CR 601.3): cards exiled with a permanent when nothing read on the card exiles them, and a card another player owns outside the wordings of linked.ts. "You may play cards exiled with ~" is read when another ability of the card exiles them. "For as long as it remains exiled" and mana of any type for the cards the same effect exiled, flash for others, the top of the library, a graveyard and effects that name their cards are read and enforced.',
     example: 'You may play cards exiled with ~.',
     survey: 5,
     compiledAs: 'unread',

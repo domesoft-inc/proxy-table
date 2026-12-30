@@ -115,7 +115,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         // CR 701.21a: the player who controlled it sacrificed it.
         const all = (turnLog(state).sacrificed ??= Array.from({ length: state.seats }, () => ({} as Record<string, number>)));
         const mine = (all[b.lki.controller] ??= {});
-        for (const key of ['*', ...b.lki.types]) mine[key] = (mine[key] ?? 0) + 1;
+        for (const key of ['*', ...(b.lki.kind === 'token' ? [] : ['nontoken']), ...b.lki.types]) mine[key] = (mine[key] ?? 0) + 1;
       }
       if (b.from === 'battlefield' && b.to === 'graveyard' && inRange(b.lki.controller)) {
         const gone = (turnLog(state).permanentsDied ??= zeros());

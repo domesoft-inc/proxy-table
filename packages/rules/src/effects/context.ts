@@ -12,7 +12,7 @@ import { TIMES_PAID } from '../copyKeywords.js';
 import { emit } from '../events.js';
 import { enchantedPlayer } from '../enchantPlayer.js';
 import { monarchOf } from '../monarch.js';
-import type { Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../ir.js';
+import type { Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultOf, StepIR } from '../ir.js';
 import { isLaterWords, laterDuration } from '../later.js';
 import { matchesObjectFilter } from '../layers.js';
 import type { FilterEnv } from '../filterMore.js';
@@ -21,7 +21,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
@@ -38,9 +38,9 @@ export type QStep = StepIR
   | { op: '_chosen'; steps: StepIR[] }
   /** One of the effect's own lists of modes that nobody was asked about yet: its place among them (modes.ts). */
   | { op: '_list'; list: number; modal: Modal }
-  | { op: '_reflexive'; effect: EffectIR; text: string; /** Only when the instruction before really acted on something: what it left as "it". */ ifThem?: true }
+  | { op: '_reflexive'; effect: EffectIR; text: string; /** Only when the instruction before really acted on something: what it left as "it". */ ifThem?: true; /** "That many" in it: how many of these were done (StepIR may). */ tally?: ResultOf }
   /** The controller picks one of what of names; it becomes "it" for the instruction that follows (Ref oneOf, effects/pick.ts). */
-  | { op: '_pick'; of: Ref }
+  | { op: '_pick'; of: Ref; only?: ObjectFilter }
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
@@ -89,6 +89,8 @@ export interface Memo {
   aside?: ObjId[];
   /** "Choose target ...": "it" is that one from here on, no longer what the event was about (effects/aside.ts aim). */
   aimed?: true;
+  /** The last "choose an opponent" found nobody to choose: "that player" is nobody (CR 609.3). */
+  nobody?: true;
   hits?: ObjId[];
   /** What got the most votes (effects/vote.ts). */
   voted?: ObjId[];
@@ -213,6 +215,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
+    case 'top': { const n = whole(quantity(run, ref.n)); if (n === null) { run.blind = 'how many cards'; return []; } return players(run, ref.who).flatMap((seat) => topOf(state, seat, n)); }
     case 'aside': return (run.memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
   }
 }
@@ -458,7 +461,7 @@ function lastSacrificed(state: GameState, seat: Seat): Derived | null {
 
 /** What a filter may ask about the game around an object while an instruction runs (filterMore.ts). */
 export function filterEnv(run: Run): FilterEnv {
-  return { lib: run.lib, look: (ref) => derivedOf(run, ref), named: (ref) => (ref.t === 'it' ? run.memo.them ?? [] : []), amount: (q) => quantity(run, q), ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
+  return { lib: run.lib, look: (ref) => derivedOf(run, ref), named: (ref) => (ref.t === 'it' ? run.memo.them ?? [] : []), amount: (q) => quantity(run, q), that: () => players(run, 'thatPlayer')[0], ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
 }
 
 /** A number, worked out now (CR 608.2h); null when the engine cannot tell. */
@@ -512,6 +515,11 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (!d) return null;
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
   }
+  if ('damageTaken' in q) {
+    syncTurnLog(run.state, run.lib);
+    const seat = playersOfRef(run, q.damageTaken)[0];
+    return seat === undefined ? 0 : (readTurnLog(run.state)?.damageToPlayers ?? []).reduce((sum, row) => sum + (row[seat] ?? 0), 0);
+  }
   if ('stillExiled' in q) {
     // The cards the delayed trigger was told of (effects/flow.ts), by the ids they have had in exile all along (CR 400.7).
     return Object.entries(run.st.bindings).filter(([name, b]) => THOSE.test(name) && 'obj' in b && findObject(run.state, b.obj)?.zone === 'exile').length;
@@ -519,8 +527,10 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('colorsAmong' in q) {
     const seen = spokenOf(run, q.colorsAmong);
     if (seen === null) return null;
-    return new Set(allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
-      .filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run))).flatMap((d) => d.colors)).size;
+    if (q.cast) syncTurnLog(run.state, run.lib);
+    const cast = q.cast ? (readTurnLog(run.state)?.asCast ?? []).filter((d) => d.controller === run.you) : [];
+    return new Set([...cast, ...allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
+      .filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)))].flatMap((d) => d.colors)).size;
   }
   if ('colorsOf' in q) {
     // CR 105.2; a spell that has left the stack is counted as it last was there (CR 608.2h).
@@ -551,7 +561,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderColors' in q) return commanderColors(run.state, run.lib, run.you);
-  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(run.state, objectsOf(run, { t: 'it' })[0]) : commanderCasts(run.state, run.you);
+  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(run.state, objectsOf(run, { t: 'it' })[0]) : q.commanderCasts === 'targetPlayer' ? players(run, 'targetPlayer').map((seat) => commanderCasts(run.state, seat))[0] ?? null : commanderCasts(run.state, run.you);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.

@@ -184,7 +184,7 @@ function countable(q: Quantity): boolean {
   if (typeof q === 'number') return true;
   if ('count' in q) return q.count.controller !== 'defendingPlayer' && q.count.controller !== 'thatPlayer';
   if ('total' in q) return q.of.controller !== 'defendingPlayer' && q.of.controller !== 'thatPlayer';
-  if ('mostOfOpponent' in q || 'colorsAmong' in q) return true;
+  if ('mostOfOpponent' in q || 'colorsAmong' in q) return !('cast' in q);
   if ('countersOn' in q) return q.countersOn.t === 'self';
   if ('happened' in q) return true;
   if ('cards' in q) return q.of === 'you';

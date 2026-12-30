@@ -162,7 +162,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
-  if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: describe(step.whenYouDo) });
+  if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: describe(step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}) });
   return [...step.body.steps, ...gate(step.again === undefined ? then : [...then, step])];
 }
 
@@ -188,8 +188,8 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   }
   const a = answers?.[0];
   const chosen = a && a.k === 'choosePlayer' && options.includes(a.seat) ? a.seat : options[0];
-  if (chosen === undefined) delete run.st.bindings.player;
-  else {
+  delete run.memo.nobody;
+  if (chosen === undefined) { delete run.st.bindings.player; run.memo.nobody = true; } else {
     run.st.bindings.player = { player: chosen };
     emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen });
   }

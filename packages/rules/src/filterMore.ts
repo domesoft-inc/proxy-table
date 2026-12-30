@@ -32,6 +32,8 @@ export interface FilterEnv {
   x?: number;
   /** An amount as the spell or ability that asks can work it out (manaValueVs); absent where none is asking. */
   amount?: (q: Quantity) => number | null;
+  /** "That player", for the effect that asks. */
+  that?: () => Seat | undefined;
 }
 
 const compare = (a: number, cmp: Comparison, b: number): boolean =>
@@ -42,7 +44,7 @@ export function hasMore(f: ObjectFilter): boolean {
   return f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.powerIs !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined
-    || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.xCost !== undefined || f.namedAsSelf !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+    || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.namedAsSelf !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
 /** A spell, or the ability a filter asks for (CR 112.1, 113.7). An item put there by hand may be either kind of ability: the players know. */
@@ -126,6 +128,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   // "that attacked this turn": the log has the ids of the creatures declared as attackers (CR 508.1).
   if (f.attackingFoe && !(you !== undefined && (state.turn.combat?.attackers ?? []).some((a) => a.id === d.id && a.target !== null && 'player' in a.target && a.target.player !== you))) return false;
   if (f.attackingYou && !(you !== undefined && (state.turn.combat?.attackers ?? []).some((a) => a.id === d.id && a.target !== null && 'player' in a.target && a.target.player === you))) return false;
+  if (f.attackingThat) {
+    const seat = env?.that?.();
+    if (seat === undefined || !(state.turn.combat?.attackers ?? []).some((a) => a.id === d.id && a.target !== null && 'player' in a.target && a.target.player === seat)) return false;
+  }
   if (f.attackedThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.attacked.includes(d.id) ?? false))) return false;
   // "with mana value X": only where X is known (an effect that resolves).
   if (f.manaValueX && !(env?.x !== undefined && compare(d.manaValue, f.manaValueX, env.x))) return false;

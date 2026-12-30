@@ -100,7 +100,9 @@ export type EventBody =
    * held: what was attached to a permanent that left the battlefield and stays behind (CR 603.10a:
    * "when equipped creature dies" looks back at what it was attached to).
    */
-  | { k: 'zone'; from: ZoneName; to: ZoneName; old: ObjId; new: ObjId | null; card: CardKey | null; seat: Seat; cause: MoveCause; lki: Derived; batch: number; held?: ObjId[] }
+  | { k: 'zone'; from: ZoneName; to: ZoneName; old: ObjId; new: ObjId | null; card: CardKey | null; seat: Seat; cause: MoveCause; lki: Derived; batch: number; held?: ObjId[];
+      /** A discard for the card's own cycling: the X announced for it. */
+      x?: number }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
   | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
@@ -174,7 +176,9 @@ export type EventBody =
   /** A permanent turned to its other face (CR 701.27). */
   | { k: 'transform'; obj: ObjId }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
-  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' }
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp';
+      /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */
+      x?: number }
   /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */
   | { k: 'acted'; obj: ObjId; act: 'enlists'; tapped: ObjId }
   /** What an attacking creature attacks was chosen again (CR 508.7); it did not attack a second time. */
@@ -182,7 +186,7 @@ export type EventBody =
   /** The Ring tempted a player, whose Ring-bearer is now that creature; null: they had none to choose (CR 701.54). */
   | { k: 'ringTempts'; seat: Seat; bearer: ObjId | null }
   /** A permanent became monstrous (CR 701.37b). */
-  | { k: 'monstrous'; obj: ObjId }
+  | { k: 'monstrous'; obj: ObjId; /** The X of the ability that made it so (CR 701.37c). */ x?: number }
   /** The loop guard stopped automation (docs/RULES-ENGINE.md section 2.1). */
   | { k: 'loop' }
   /**

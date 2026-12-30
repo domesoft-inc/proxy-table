@@ -34,13 +34,14 @@ import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { describe, handedOn } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
-import { draw, mill, shuffle, impulse, discard, scry, search, searchTogether, dig } from './effects/cards.js';
+import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, scry, search, searchTogether, dig } from './effects/cards.js';
 import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
 import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
 import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
-import { tapOrUntap, pump, grant, goad, phaseOutStep, shareKeywords, rule, transform, attachStep } from './effects/permanents.js';
+import { exileEach, keepOut, revealSwap } from './effects/raceExile.js';
+import { tapOrUntap, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { behold } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
@@ -251,6 +252,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   link,
   draw,
   discard,
+  discardOrSacrifice,
   mill,
   scry,
   surveil: scry,
@@ -286,7 +288,11 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   become,
   fight,
   goad,
-  phaseOut: phaseOutStep, shareKeywords,
+  shareKeywords,
+  revealSwap,
+  exileEach,
+  keepOut,
+  phaseOut: phaseOutStep,
   search, _searchTogether: searchTogether,
   shuffle,
   shuffleInto,

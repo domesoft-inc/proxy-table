@@ -13,7 +13,7 @@ import type { Answer } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
 import { costText as wholeCost, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
-import { findObject, getObject, isPlaying } from '../state.js';
+import { findObject, getObject, isPlaying, readTurnLog, turnLog } from '../state.js';
 import type { Out, QStep, Run } from './context.js';
 import { MANUAL, askFor, describe, objectsOf, players, quantity, whole } from './context.js';
 import { began, noteCountered } from './results.js';
@@ -125,6 +125,12 @@ const isFree = (cost: CostIR): boolean => (cost.mana ?? []).length === 0 && cost
 export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   const seats = players(run, step.who, step.whoRef);
+  const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
+  if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
+  const paid = (): Out => {
+    if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
+    return step.then?.steps ?? 'next';
+  };
   let cost = step.cost;
   if (step.x !== undefined) {
     // "pay {X}, where X is ...": worked out as the payment is offered (CR 107.3c, 608.2h).
@@ -132,9 +138,9 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     if (x === null) return MANUAL('Offer the payment (the engine could not work out X).');
     cost = withX(cost, x);
   }
-  // "you may pay that much life": the amount the event carried, worked out before anybody is asked (CR 118.12).
-  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && 'bound' in p.n)) {
-    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && 'bound' in p.n ? { ...p, n: whole(quantity(run, p.n)) } : p));
+  // "you may pay that much life", "pay X life, where X is that spell's mana value": the amount the event carried, worked out before anybody is asked (CR 118.12).
+  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n))) {
+    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
     if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
@@ -165,7 +171,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       // "You may remove three quest counters from among permanents you control": from which, once that is agreed.
       const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, run.lib, seat, cost, run.self, run.obj.id) : null;
       if (spread) { memo.scr = done; return askFor(run, spread); }
-      if (a && (a.k === 'divide' ? payNow(run, seat, cost, run.self, undefined, a.amounts) : a.k === 'chooseObjects' ? payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return step.then?.steps ?? 'next';
+      if (a && (a.k === 'divide' ? payNow(run, seat, cost, run.self, undefined, a.amounts) : a.k === 'chooseObjects' ? payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return paid();
     } else if (canPayNow(run, seat, cost, run.self)) {
       memo.scr = done;
       return askFor(run, makePrompt(state, {
@@ -204,6 +210,7 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   }
   const x = a.k === 'chooseNumber' ? Math.max(0, Math.min(max, Math.floor(a.n))) : 0;
   if (!payNow(run, seat, withX(cost, x, step.xIn), run.self)) return refused;
+  if (step.once) (turnLog(state).counts ??= {})[(run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done'] = 1;
   run.st.x = x;
   return step.then?.steps ?? 'next';
 }

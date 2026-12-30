@@ -151,6 +151,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // What the instruction just before did (CR 608.2c): "If you can't, ...", and after "counter ...
   // unless its controller pays", "If they don't, ...". compile.ts checks what they follow.
   // (The comma must follow: "If they don't have flying, ..." is another sentence.)
+  map(lit("you can't choose an opponent this way"), () => ({ c: 'nobodyChosen' as const })),
   map(seq(alt(lit("you can't"), lit('you cannot')), ahead(punct(','))), () => ({ c: 'couldNot' as const })),
   map(seq(alt(lit("they don't"), lit('they do not'), lit("that player doesn't"), lit("its controller doesn't")), ahead(punct(','))), () => ({ c: 'unpaid' as const })),
   // "it's a commander or legendary creature": a commander (CR 903.3), or else what the rest says.
@@ -186,6 +187,7 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(youHave, lit('lost life this turn')), () => once('lifeLost', 'you')),
   map(seq(youHave, lit('gained life this turn')), () => once('lifeGained', 'you')),
   map(seq(youHave, word('gained'), atLeast, lit('life this turn')), ([, , n]) => ({ ...once('lifeGained', 'you'), n })),
+  map(seq(alt(youHave, word('you')), lit('discarded a card this turn')), () => once('cardDiscarded', 'you')),
   map(lit('a creature died this turn'), () => once('creatureDied', 'anyone')),
   map(lit('a creature you (control|controlled) died this turn'), () => once('creatureDied', 'you')),
   map(seq(youHave, word('attacked'), opt(lit('with a creature')), lit('this turn')), () => once('attack', 'you')),
@@ -354,7 +356,14 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 export const effectCondition: P<ConditionIR> = alt(condition, aboutIt);
 
 /** "if <condition>" or "as long as <condition>". */
-export const ifCond: P<ConditionIR> = map(seq(word('if'), condition, many(map(seq(word('and'), condition), ([, c]) => c))), ([, c, more]) => (more.length === 0 ? c : { c: 'all', conds: [c, ...more] }));
+/** "Another creature you control", "a creature card in your graveyard": other than the object itself, which the engine leaves out. */
+const described: P<ObjectFilter> = map(alt(map(seq(ahead(word('another')), filterPhrase), ([, f]) => f), map(seq(word('a', 'an'), filterPhrase), ([, f]) => f)), ({ f, plural }) => {
+  const { other: _other, ...rest } = f;
+  return plural || rest.controller !== 'you' ? null : rest;
+});
+/** "If it doesn't have the same name as another creature you control or a creature card in your graveyard": of the one object the event was about (CR 201.2a). */
+const sameNamed: P<ConditionIR> = map(seq(lit("if it doesn't have the same name as"), described, many(map(seq(word('or'), described), ([, f]) => f))), ([, first, more]) => ({ c: 'not', cond: { c: 'sameNamed', among: [first, ...more] } }));
+export const ifCond: P<ConditionIR> = alt(sameNamed, map(seq(word('if'), condition, many(map(seq(word('and'), condition), ([, c]) => c))), ([, c, more]): ConditionIR => (more.length === 0 ? c : { c: 'all', conds: [c, ...more] })));
 export const effectIf: P<ConditionIR> = map(seq(word('if'), effectCondition), ([, c]) => c);
 export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), alt(condition, aboutSelfAsIt)), ([, c]) => c);
 /** The same said first, with its comma: "as long as <condition>, ...", and "during your turn, ...", which is "as long as it's your turn, ...". */
