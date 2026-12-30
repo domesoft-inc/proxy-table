@@ -646,6 +646,16 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     const subject = find(id);
     return subject ? { ...base, ev, subject, player: subject.controller, bindings: { it: { obj: id } } } : null;
   };
+  /** The same of what has left the battlefield before this event, as it last was there: it can still explore or connive (CR 608.2h, 701.44c, 701.50b). */
+  const leftFact = (ev: TriggerIR['ev'], id: ObjId): Fact | null => {
+    for (let i = around.state.events.length - 1; i >= 0; i--) {
+      const x = around.state.events[i];
+      if (x && x.seq < e.seq && x.e.k === 'zone' && x.e.from === 'battlefield' && x.e.old === id) {
+        return { ...base, ev, subject: x.e.lki, player: x.e.lki.controller, bindings: { itLki: { lki: clone(x.e.lki) }, it: { obj: id } } };
+      }
+    }
+    return null;
+  };
   const b = e.e;
   switch (b.k) {
     case 'chapterResolved': {
@@ -746,7 +756,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     }
     case 'ringTempts': return [{ ...base, ev: 'ringTempts', subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.bearer === null ? {} : { it: { obj: b.bearer } }) } }];
     case 'acted': {
-      const f = objFact(b.act, b.obj);
+      const f = objFact(b.act, b.obj) ?? leftFact(b.act, b.obj);
       return f ? [b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {

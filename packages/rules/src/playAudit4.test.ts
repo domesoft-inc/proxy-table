@@ -72,3 +72,39 @@ describe('a cost paid with a card "exiled with" the source (CR 607.2a, 118.3)', 
     expect(exiled(t)).toStrictEqual(['Test Stray']);
   });
 });
+
+describe('a creature that has left before it connives or explores still does (CR 701.50b, 701.44c)', () => {
+  const den = (act: string): CardSpec => readCard('Test Plot', 'Enchantment', '{1}', 'Whenever a creature you control ' + act + ', you gain 1 life.');
+  const table = (act: string, own: string, kill: boolean, seat = 0): PlayTable => {
+    const t = playTable({ libraries: [[ox('Test Top'), ox('Test Next')], lands(1)[0] ?? []], hands: [[being('Test Spy', 'Rogue', '2/2', own), spell('Test Fall', 'Destroy target creature.'), basic('Swamp')], []], battlefield: seat === 0 ? [[den(act)], []] : [[], [den(act)]] });
+    t.put(0, 'Test Spy');
+    t.d.pass(0);
+    t.d.pass(1);
+    if (kill) t.put(0, 'Test Fall', aimAt(['Test Spy']));
+    t.settle();
+    expect(board(t).includes('Test Spy')).toBe(!kill);
+    return t;
+  };
+  for (const [act, own] of [['connives', 'When ~ enters, it connives.'], ['explores', 'When ~ enters, it explores.']] as const) {
+    it('"whenever a creature you control ' + act + '" sees it, once, dead or alive', () => {
+      expect([lives(table(act, own, false)), lives(table(act, own, true))]).toStrictEqual([[41, 40], [41, 40]]);
+    });
+    it('and not when an opponent controlled it (' + act + ')', () => {
+      expect(lives(table(act, own, true, 1))).toStrictEqual([40, 40]);
+    });
+    it('its own ability is gone with it (' + act + ', CR 603.6)', () => {
+      const says = own + '\nWhenever ~ ' + act + ', you gain 5 life.';
+      expect([lives(table(act, says, false)), lives(table(act, says, true))]).toStrictEqual([[46, 40], [41, 40]]);
+    });
+  }
+  it('"put a +1/+1 counter on it" finds nothing to put it on', () => {
+    const t = playTable({ libraries: lands(2), hands: [[being('Test Spy', 'Rogue', '2/2', 'When ~ enters, it connives.'), spell('Test Fall', 'Destroy target creature.')], []], battlefield: [[readCard('Test Plot', 'Enchantment', '{1}', 'Whenever a creature you control connives, put a +1/+1 counter on it.')], []] });
+    t.put(0, 'Test Spy');
+    t.d.pass(0);
+    t.d.pass(1);
+    t.put(0, 'Test Fall', aimAt(['Test Spy']));
+    t.settle();
+    const dead = t.sc.state.objects[t.sc.id('Test Spy')];
+    expect([dead?.zone, dead?.counters]).toStrictEqual(['graveyard', {}]);
+  });
+});
