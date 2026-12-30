@@ -156,15 +156,17 @@ export function createMyDecks(store: KeyValueStore, now: () => number = () => Da
     return Array.isArray(saved) ? saved.filter((d) => d && typeof d.id === 'string') : [];
   };
   // One change to the list at a time, so two saves in a row cannot overwrite each other's entry.
-  const changeIndex = (change: (list: MyDeckInfo[]) => MyDeckInfo[]): Promise<void> => {
+  const changeIndex = (change: (list: MyDeckInfo[]) => MyDeckInfo[], again = false): Promise<void> => {
     const job = (queues.get(store) ?? Promise.resolve()).then(async () => {
-      await store.set(INDEX_KEY, change(await readIndex()));
+      const write = async (): Promise<void> => store.set(INDEX_KEY, change(await readIndex()));
+      // Tried again here, in its own turn: queued afresh it would follow, and undo, a newer save.
+      await (again ? write().catch(write) : write());
     });
     queues.set(store, job.catch(() => undefined));
     return job;
   };
   /** Lists a deck just stored and tells those who keep copies. */
-  const entered = (deck: StoredDeck): Promise<void> => changeIndex((list) => [...list.filter((d) => d.id !== deck.id), infoOf(deck)]);
+  const entered = (deck: StoredDeck, again = false): Promise<void> => changeIndex((list) => [...list.filter((d) => d.id !== deck.id), infoOf(deck)], again);
   const tell = (deck: StoredDeck): void => {
     for (const l of listeners) void l.copy(deck).catch(l.failed);
   };
@@ -189,9 +191,7 @@ export function createMyDecks(store: KeyValueStore, now: () => number = () => Da
       });
       if (!done) return false;
       // The deck is stored: a list that cannot be written only shows its old name and date for now.
-      await entered(deck)
-        .catch(() => entered(deck))
-        .catch((error: unknown) => console.warn('List of decks not updated', error));
+      await entered(deck, true).catch((error: unknown) => console.warn('List of decks not updated', error));
       tell(deck);
       return done;
     },

@@ -275,10 +275,35 @@ describe('the deck folder in Documents', () => {
       if (key === 'mydecks:index') throw new Error('no room');
       return set(key, value);
     };
+    let told = 0;
+    const off = onDeckReplaced(() => told++);
     await both.scan();
+    expect((await decks.load(deck.id))!.entries.map((e) => e.name)).toEqual(['Forest']);
     store.set = set;
     await both.scan();
+    off();
+    expect(told).toBe(1);
     expect(await decks.list()).toHaveLength(1);
+  });
+
+  it('keeps the newer save in the list when the write before it has to be tried again', async () => {
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const deck = named('Harbor');
+    await decks.save(deck);
+    const set = store.set.bind(store);
+    let newer: Promise<void> | undefined;
+    store.set = async (key, value) => {
+      if (key === 'mydecks:index' && !newer) {
+        newer = decks.save({ ...deck, name: 'New Harbor' });
+        await Promise.resolve();
+        throw new Error('no room');
+      }
+      return set(key, value);
+    };
+    await decks.replace({ ...deck, comments: 'from the file' }, () => true);
+    await newer;
+    expect((await decks.list()).map((d) => d.name)).toEqual(['New Harbor']);
   });
 
   it('is told of every save of My decks, and a failing copy does not fail the save', async () => {
