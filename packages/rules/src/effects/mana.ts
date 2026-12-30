@@ -37,10 +37,18 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   else options = step.choices.map((c) => [...c] as ManaType[]);
   // No colour to choose from (CR 106.5) or an amount of nothing: no mana, and that is what the text says.
   if (options.length === 0 || n === 0) return 'next';
+  let to = run.you;
+  // While paying, only the payer's own pool is any use, so there is nothing to ask.
+  if (step.toChosen && state.casting === null) {
+    const seats = state.players.filter((p) => p.status === 'playing').map((p) => p.seat);
+    const a = answers?.[0];
+    if (!a) return askFor(run, makePrompt(state, { seat: run.you, for: run.obj.id, title: 'choosing who gets the mana', body: { k: 'choosePlayer', options: seats, text: 'Which player adds the mana?' }, default: { k: 'choosePlayer', seat: run.you } }));
+    if (a.k === 'choosePlayer' && seats.includes(a.seat)) to = a.seat;
+  }
   const add = (made: ManaType[]): Out => {
     // CR 106.4.
-    addMana(state, run.you, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: step.keep === 'untilEndOfCombat' ? 'combat' as const : true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));
-    emit(state, 'public', { k: 'mana', seat: run.you, source: run.self, added: made });
+    addMana(state, to, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: step.keep === 'untilEndOfCombat' ? 'combat' as const : true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));
+    emit(state, 'public', { k: 'mana', seat: to, source: run.self, added: made });
     return 'next';
   };
   if (step.combination && options.length > 1) {

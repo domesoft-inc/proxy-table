@@ -23,7 +23,10 @@ import type { ManaSource, Outcome, Refusal } from './contracts.js';
 import { emit } from './events.js';
 import type { AbilityOf, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR } from './ir.js';
 import type { CardDef, CardLibrary, DefKey } from './library.js';
-import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task } from './state.js';
+import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task, TaskOf } from './state.js';
+import type { Json } from './state.js';
+
+type TaskOfCustom = TaskOf<'custom'>;
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
 import { activateForbidden, cantBeSacrificed, lifeLocked } from './playerRules.js';
@@ -452,8 +455,29 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   }
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
   if (info.mill > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(0, info.mill).map((obj) => makeMoveRequest(obj, 'graveyard', 'mill')));
+  // "A player of your choice adds {C}": asked at once, except while paying, where only the payer's pool is any use.
+  if (ir?.kind === 'activated' && ir.effect.steps.some((s) => s.op === 'addMana' && s.toChosen) && !payingNow(state, seat)) {
+    pushTask(state, { k: 'custom', module: 'mana', name: TO_TASK, stage: 0, memo: { seat, obj: id, units: units as unknown as Json } });
+    return;
+  }
   addMana(state, seat, units);
   emit(state, 'public', { k: 'mana', seat, source: id, added: units.map((u) => u.type), activated: true });
+}
+
+const TO_TASK = 'manaTo';
+
+/** Asks which player gets the mana an activation made, then gives it to them. */
+function runTo(state: GameState, t: TaskOfCustom): void {
+  const memo = t.memo as unknown as { seat: Seat; obj: ObjId; units: ManaUnit[] };
+  const seats = state.players.filter((p) => p.status === 'playing').map((p) => p.seat);
+  if (t.stage === 0) {
+    ask(state, makePrompt(state, { seat: memo.seat, for: memo.obj, title: 'choosing who gets the mana', body: { k: 'choosePlayer', options: seats, text: 'Which player adds the mana?' }, default: { k: 'choosePlayer', seat: memo.seat } }), { ...t, stage: 1 });
+    return;
+  }
+  const a = takeAnswers(state).answers[0];
+  const to = a?.k === 'choosePlayer' && seats.includes(a.seat) ? a.seat : memo.seat;
+  addMana(state, to, memo.units);
+  emit(state, 'public', { k: 'mana', seat: to, source: memo.obj, added: memo.units.map((u) => u.type), activated: true });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -471,6 +495,7 @@ const sym = (o: readonly ManaType[]): string => o.map((t) => '{' + t + '}').join
  * to take; run one stage back it asks the same question again (the stage rule, agenda.ts).
  */
 export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
+  if (t.k === 'custom' && t.name === TO_TASK) { runTo(state, t); return; }
   if (t.k !== 'custom' || t.name !== X_TASK) throw new Error('mana: no such task');
   const memo = { ...t.memo } as { seat: Seat; obj: ObjId; ability: number; x: number | null; picked: number[] };
   const answer = t.stage % 2 === 1 ? takeAnswers(state).answers[0] : undefined;

@@ -379,6 +379,7 @@ function manaGroup(c: ManaChoice): string {
 }
 
 function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
+  if (s.toChosen) return 'a player of your choice adds {C}';
   let body: string;
   if (s.choices === 'chosenColor') body = (s.or ? list(s.or.map(manaGroup), 'or') + ' or ' : '') + (s.n === 1 ? 'one' : amountText(s.n)) + ' mana of the chosen color';
   else if (s.choices === 'devotionColor') return 'add an amount of mana of a chosen color equal to your devotion to that color';
