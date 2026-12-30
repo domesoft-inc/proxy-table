@@ -17,7 +17,7 @@ import { findObject, getObject, hasKeyword, hasType, isToken, opponentsOf } from
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
-import { useRegeneration } from '../replace.js';
+import { useRegeneration, useShieldCounter } from '../replace.js';
 import { moveNoted } from './results.js';
 import { auraHosts, auraMayGoOn } from './aside.js';
 import { attach, turnOver } from './permanents.js';
@@ -34,7 +34,7 @@ export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   }
   const ids = all.filter((id) => {
     const o = getObject(state, id);
-    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id));
+    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id)) && !useShieldCounter(state, id);
   });
   const destroyed = moveNoted(run, 'destroyed', ids, 'graveyard', 'destroy');
   // What was not destroyed (indestructible, regenerated, replaced) is still what the text

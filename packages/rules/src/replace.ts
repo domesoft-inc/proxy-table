@@ -645,6 +645,17 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
 // Regeneration (CR 701.19): a shield against the next destruction of a permanent this turn.
 // ---------------------------------------------------------------------------------------------
 
+/** Takes a shield counter off the permanent, if it has one: instead of being destroyed by an effect, or with damage it would be dealt (CR 122.1c). */
+export function useShieldCounter(state: GameState, id: ObjId): boolean {
+  const obj = findObject(state, id);
+  const n = obj?.counters.shield ?? 0;
+  if (!obj || n < 1) return false;
+  if (n === 1) delete obj.counters.shield;
+  else obj.counters.shield = n - 1;
+  emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'shield', delta: -1 });
+  return true;
+}
+
 /** Uses up one shield of the permanent, if it has one this turn: tapped, out of combat and healed instead of destroyed (CR 701.19a). */
 export function useRegeneration(state: GameState, id: ObjId): boolean {
   const obj = findObject(state, id);

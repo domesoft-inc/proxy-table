@@ -56,3 +56,36 @@ describe('a finality counter (CR 122.1h)', () => {
     expect([exiled(t), yard(t, 0)]).toStrictEqual([['Test Rock'], ['Test Doom']]);
   });
 });
+
+describe('a shield counter (CR 122.1c)', () => {
+  const doom = spell('Test Doom', 'Destroy target creature.');
+  const table = (counters: Record<string, number>, hand: CardSpec[], more: CardSpec[] = []): PlayTable =>
+    playTable({ libraries: lands(2), battlefield: [[placed(ox(), { counters }), ...more], []], hands: [hand, []] });
+  const at = aimAt(['Test Ox']);
+  it('goes instead of the permanent when an effect would destroy it, one at a time', () => {
+    const t = table({ shield: 2 }, [doom]);
+    t.cast(0, 'Test Doom', at);
+    expect([board(t), countersOf(t, 'Test Ox', 'shield')]).toStrictEqual([['Test Ox'], 1]);
+  });
+  it('prevents the damage and is removed; damage dealt at the same time takes one', () => {
+    const t = table({ shield: 2 }, [spell('Test Bolt', 'Test Bolt deals 5 damage to target creature.')]);
+    t.cast(0, 'Test Bolt', at);
+    expect([board(t), countersOf(t, 'Test Ox', 'shield'), t.sc.find('Test Ox').damage]).toStrictEqual([['Test Ox'], 1, 0]);
+    const u = playTable({ players: 2, libraries: lands(2), battlefield: [[ox('Test Elk', 4, 4)], [placed(ox(), { counters: { shield: 1 } })]] });
+    fight(u, [['Test Elk', 1]], [['Test Ox', 'Test Elk']]);
+    expect([countersOf(u, 'Test Ox', 'shield'), u.sc.find('Test Ox').damage, u.sc.find('Test Elk').damage]).toStrictEqual([0, 0, 2]);
+  });
+  it('is removed also where the damage can not be prevented (CR 615.12)', () => {
+    const t = table({ shield: 1 }, [spell('Test Bolt', 'Test Bolt deals 1 damage to target creature.')], [ench('Test Law', "Damage can't be prevented.")]);
+    t.cast(0, 'Test Bolt', at);
+    expect([countersOf(t, 'Test Ox', 'shield'), t.sc.find('Test Ox').damage]).toStrictEqual([0, 1]);
+  });
+  it('does nothing against a sacrifice, and is not used up by what does not harm it', () => {
+    const t = table({ shield: 1 }, [spell('Test End', 'Sacrifice a creature.')]);
+    t.cast(0, 'Test End', pick('Test Ox'));
+    expect(board(t)).toStrictEqual([]);
+    const u = playTable({ libraries: lands(2), battlefield: [[placed(being('Test Rook', 'Bird', '2/2', 'Indestructible'), { counters: { shield: 1 } })], []], hands: [[doom], []] });
+    u.cast(0, 'Test Doom', aimAt(['Test Rook']));
+    expect(countersOf(u, 'Test Rook', 'shield')).toBe(1);
+  });
+});

@@ -9,7 +9,7 @@ import type { Answer, Prompt } from './prompts.js';
 import type { ShieldPlan } from './shields.js';
 import { amountShields, covers, plan } from './shields.js';
 import type { DamagePlan } from './replace.js';
-import { damagePlan, orderPrompt } from './replace.js';
+import { damagePlan, orderPrompt, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
@@ -79,7 +79,7 @@ function staticPreventions(state: GameState, board: readonly Derived[], hit: Hit
 }
 
 /** The same, as what prevents: all of the damage whatever its amount, or up to stop of it. */
-function prevention(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { all: boolean; stop: number } {
+function prevention(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { all: boolean; stop: number; counter?: true } {
   const ALL = { all: true, stop: 0 };
   if (target && protectedFrom(state, target, hit.src)) return ALL;
   let stop = 0;
@@ -104,6 +104,8 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
     if (s.side !== 'by' && target && of(target)) return ALL;
     if (s.side !== 'to' && of(hit.src)) return ALL;
   }
+  // CR 122.1c: a shield counter, for what nothing else prevents all of.
+  if (target && (findObject(state, target.id)?.counters.shield ?? 0) > 0) return { all: true, stop: 0, counter: true };
   return { all: false, stop };
 }
 
@@ -243,6 +245,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   const bySource = new Map<ObjId, { src: Derived; n: number }>();
   // CR 101.2, 119.7, 119.8: the rules about players and counters in force as the damage is dealt.
   const force = rulesInForce(state, lib);
+  /** What a shield counter protected in this damage (CR 122.1c). */
+  const guarded = new Set<ObjId>();
   for (const hit of hits) {
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
     let n = hit.n;
@@ -252,6 +256,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (!hit.unpreventable) n -= shielded ? shielded.stop[dealt.length] ?? 0 : prevented(state, board, hit, target, combat);
     // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
     const byShields = (shielded?.used ?? []).reduce((sum, u) => (u.hit === dealt.length ? sum + u.n : sum), 0);
+    // CR 122.1c, 615.12: the counter goes also where the damage can't be prevented; hits dealt at once take one between them.
+    if (target && byShields < whole && (findObject(state, target.id)?.counters.shield ?? 0) > 0 && (hit.unpreventable || prevention(state, board, hit, target, combat).counter)) guarded.add(target.id);
     for (const rider of target && n < whole ? preventionCounters(state, board, hit, target, combat, whole - Math.max(0, n) - byShields) : []) {
       if (target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, rider.n, undefined, 0, rider.src);
     }
@@ -323,6 +329,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     }
   }
   if (shielded) useShields(state, hits, shielded);
+  for (const id of guarded) useShieldCounter(state, id);
   // CR 702.15b, 702.15e: each lifelink source is its own life gain.
   for (const { src, n } of bySource.values()) {
     if (n <= 0 || !hasLifelink(src.keywords)) continue;
