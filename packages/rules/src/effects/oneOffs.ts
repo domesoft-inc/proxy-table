@@ -183,6 +183,7 @@ export function animate(run: Run, _step: StepOf<'animate'>): Out {
   const put = moveAll(run, [card.id], 'battlefield', 'effect', { controller: run.you })[0];
   if (put === undefined) return 'next';
   self.enchantsPut = put;
+  delete self.onGraveyard;
   self.attachedTo = { obj: put };
   self.timestamp = stamp(state);
   emit(state, 'public', { k: 'attach', obj: self.id, to: { obj: put } });

@@ -239,6 +239,7 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
           ? ['battlefield', 'graveyard'].includes(findObject(state, target.obj)?.zone ?? '')
           : Number.isInteger(target.player) && target.player >= 0 && target.player < state.seats;
         if (ok) created.attachedTo = clone(target);
+        if (ok && 'obj' in target && findObject(state, target.obj)?.zone === 'graveyard') created.onGraveyard = true;
       }
     }
     // Face down is a status of permanents and spells, and the way of exiling face down (CR 406.3, 708).
