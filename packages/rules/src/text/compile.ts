@@ -1565,7 +1565,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
   // Where the spell goes as it resolves is all the first sentence says; said last, the rest still happens.
   // Names are not "~" yet here: one thing that is not a target, spoken of before the players do anything.
-  [/^Exile ((?!target\b)[^.]+)\. (Each player discards their hand), then returns (up to \w+ cards from their graveyard to their hand)\.$/gm, '$2. Each player returns $3. Exile $1.'],
+  [/^Exile ((?:this (?:spell|card|sorcery|instant)|[A-Z](?:(?! all | each )[^.])*))\. (Each player discards their hand), then returns (up to \w+ cards from their graveyard to their hand)\.$/gm, '$2. Each player returns $3. Exile $1.'],
   [/^Create a (.+) creature token for each creature put into your graveyard from the battlefield this turn\./gm, 'Create X $1 creature tokens, where X is the number of creatures put into your graveyard from the battlefield this turn.'],
   [/to the battlefield under its owner's control( at the beginning of the next end step)\. If it enters as a creature, it enters with an additional \+1\/\+1 counter on it\./g, "to the battlefield under its owner's control with a +1/+1 counter on it if it's a creature$1."],
   [/has protection from the chosen color\. This effect doesn't remove this Aura\./g, 'has protection from the chosen color but not from this Aura.'],
@@ -1602,16 +1602,18 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\bcreate a token that's a copy of [^.\n]*?), except it enters with an additional \+1\/\+1 counter on it/gi, '$1. Put a +1/+1 counter on it'],
   // A die says how far down (CR 706.2).
   [/(into its owner's library) just beneath the top X cards of that library, where X is the result/gi, '$1 beneath the rolled number of cards'],
-  // Bargain (CR 702.166) is a kicker paid by sacrificing.
-  [/^Bargain(?: \([^)\n]*\))?$/gm, 'Kicker\u2014Sacrifice an artifact, enchantment, or token.'],
-  [/\bwas bargained\b/g, 'was kicked'],
+  // Bargain (CR 702.166) is an optional additional cost. Not a kicker: nothing that asks for a kicked spell sees it.
+  [/^Bargain(?: \([^)\n]*\))?$/gm, 'As an additional cost to cast this spell, you may sacrifice an artifact, enchantment, or token.'],
+  [/\b(~|this spell) was bargained\b/gi, "$1's additional cost was paid"],
+  [/\bit was bargained\b/g, "its additional cost was paid"],
+  [/\bwas bargained\b/g, "'s additional cost was paid"],
   // The counter goes on as the card is exiled.
   [/\bexile it with a stash counter on it\b/gi, 'exile it and put a stash counter on it'],
   // Companion (CR 702.139a) only says which decks may offer the card from outside the game.
   [/^Companion \u2014 [^\n]*$/gm, 'This card has a companion condition.'],
   // Said of one condition, so read as two abilities.
   [/^(As long as [^,\n]+? is attached to a creature, )([^,\n]+?) can't be attacked and has ("[^\n]*")$/gm, "$1$2 can't be attacked.\n$1$2 has $3"],
-  [/(Attach [^.\n]+? to up to one target creature you control\. Put a \+1\/\+1 counter on )that creature\b/g, '$1equipped creature'],
+  [/(Attach (?!target\b|up to\b|an? |all |each |any )[^.\n]+? to up to one target creature you control\. Put a \+1\/\+1 counter on )that creature\b/g, '$1equipped creature'],
   // One cost, whose commas do not part it from anything.
   [/counters from among other artifacts, creatures, and planeswalkers you control/g, 'counters from among other artifacts creatures and planeswalkers you control'],
   // A card type chosen as it enters is one word of eight, with a line under each.
@@ -1678,7 +1680,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b(dies or )is put into exile\b(?! from)/g, '$1is exiled'],
   [/^Equip legendary creature ((?:\{[^}\n]*\})+)$/gm, '$1: Attach this Equipment to target legendary creature you control. Activate only as a sorcery.'],
   // Each creature once, and then each Vehicle that is not one: the same total (CR 208).
-  [/\b(it gets \+1\/\+1) for each creature and\/or Vehicle you control\.$/gm, '$1 for each creature you control.\nEnchanted permanent gets +1/+1 for each noncreature Vehicle you control as long as enchanted permanent is a creature.'],
+  [/^(As long as enchanted permanent is a creature, it gets \+1\/\+1) for each creature and\/or Vehicle you control\.$/gm, '$1 for each creature you control.\nEnchanted permanent gets +1/+1 for each noncreature Vehicle you control as long as enchanted permanent is a creature.'],
   [/^You may cast artifact spells and colorless spells from the top of your library\.$/gm, 'You may cast artifact spells from the top of your library.\nYou may cast colorless spells from the top of your library.'],
   [/^During your turn, your opponents can't cast spells or activate abilities of artifacts, creatures, or enchantments\.$/gm, "Your opponents can't cast spells during your turn.\nYour opponents can't activate abilities of artifacts, creatures, or enchantments during your turn."],
   // What was spent on a spell never changes, so this "if" says which spells trigger it (CR 603.4).
@@ -1702,13 +1704,13 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bThe "legend rule"/g, 'The legend rule'],
   [/\bat the beginning of the next turn's upkeep\b/gi, 'at the beginning of the next upkeep'],
   [/^You, planeswalkers you control, and other creatures you control have hexproof\./gim, 'You have hexproof.\nPlaneswalkers you control and other creatures you control have hexproof.'],
-  [/\bhas hexproof unless it's attacking\./g, 'has hexproof as long as ~ isn\'t attacking.'],
+  [/(?<!(?:Enchanted|Equipped) [^.\n]*)\bhas hexproof unless it's attacking\./g, 'has hexproof as long as ~ isn\'t attacking.'],
   [/^Choose target artifact or enchantment\. Its owner shuffles it into their library\./gm, 'The owner of target artifact or enchantment shuffles it into their library.'],
   [/\bProliferate twice\./g, 'Proliferate, then proliferate.'],
   [/^You may cast ([A-Za-z]+) spells and ([A-Za-z]+) spells as though they had flash\./gm, 'You may cast $1 spells as though they had flash.\nYou may cast $2 spells as though they had flash.'],
   [/\bCommanders you control (have|get)\b/g, 'Commander permanents you control $1'],
   [/then shuffle and put the card on top/gi, 'then shuffle and put that card on top'],
-  [/\bEach other player discards a card\./g, 'Each opponent discards a card.'],
+  [/^Each other player discards a card\./gm, 'Each opponent discards a card.'],
   [/destroy all creatures you don't control and all planeswalkers you don't control/gi, "destroy all creatures and planeswalkers you don't control"],
   [/^If you control two or more other lands, (this land|~) enters tapped\./gim, '$1 enters tapped unless you control one or fewer other lands.'],
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
@@ -1724,8 +1726,8 @@ function reboundLast(text: string): string {
 }
 
 /**
- * Awaken N (CR 702.113a) is read as a kicker of what the awaken cost has over the mana cost, and
- * the counters as what a kicked spell does too.
+ * Awaken N (CR 702.113a) is read as an optional additional cost of what the awaken cost has over the mana cost, and
+ * the counters as what a spell that paid it does too. Not a kicker: nothing that asks for a kicked spell sees it.
  */
 function awakened(text: string, manaCost: string): string {
   return text.replace(/^Awaken (\d+) *[—-] *((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/m, (line, n: string, cost: string) => {
@@ -1745,7 +1747,7 @@ function awakened(text: string, manaCost: string): string {
     }).join('');
     const count = ['', 'a', 'two', 'three', 'four', 'five', 'six'][Number(n)];
     if (!count || extra === '') return line;
-    return 'Kicker ' + extra + '\nIf this spell was kicked, put ' + count + ' +1/+1 counter' + (Number(n) > 1 ? 's' : '') + ' on target land you control and it becomes a 0/0 Elemental creature with haste in addition to its other types.';
+    return 'As an additional cost to cast this spell, you may pay ' + extra + '.\nIf this spell\'s additional cost was paid, put ' + count + ' +1/+1 counter' + (Number(n) > 1 ? 's' : '') + ' on target land you control and it becomes a 0/0 Elemental creature with haste in addition to its other types.';
   });
 }
 

@@ -584,6 +584,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(refText(s.what) + (s.what.t === 'target' && s.what.req.max === 1 || s.what.t === 'self' ? ' phases out' : ' phase out'));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': if (s.op === 'counter' && s.ifTopMatches) return one('reveal the top card of your library to counter ' + refText(s.what) + ' if their mana values match'); if (s.op === 'exile' && s.castFor) return one('airbend ' + refText(s.what) + ' (exile it; while it stays exiled, its owner may cast it for ' + costText({ mana: s.castFor, parts: [] }) + ' rather than its mana cost)');
       if (s.op === 'exile' && s.thenDraw) return one(PLAYER_WORDS[s.thenDraw].toLowerCase() + ' exiles that card, then draws a card');
+      if (s.op === 'destroy' && s.spareThem) return one('destroy all other creatures');
       return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)
       + (s.op === 'destroy' && s.andSameName ? ' and all other permanents with the same name' : '') + (s.op === 'destroy' && s.noRegenerate ? ". It can't be regenerated" : '')
       + (s.op === 'counter' && s.to ? (s.to === 'exile' ? ' and exile it instead' : " and put it on top of its owner's library instead") : '')
@@ -645,7 +646,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (next && next.op === 'grant' && next.what.t === 'it' && next.dur === s.dur) {
         return { text: refText(s.what) + ' ' + verb + ' ' + ptText(s.p) + '/' + ptText(s.t) + ' and ' + (false ? 'gain' : 'gains') + ' ' + grantedText(next.abilities) + durText(s.dur), used: 2 };
       }
-      return one(refText(s.what) + ' ' + verb + ' ' + ptText(s.p) + '/' + ptText(s.t) + durText(s.dur));
+      return one(refText(s.what) + ' ' + verb + ' ' + ptText(s.p) + '/' + ptText(s.t) + durText(s.dur) + (s.perPoison ? ' for each poison counter its controller has' : ''));
     }
     case 'grant':
       return one(refText(s.what) + ' gains ' + grantedText(s.abilities) + durText(s.dur));
@@ -1214,6 +1215,7 @@ export function conditionText(c: ConditionIR): string {
     case 'newSinceUpkeep': return '~ came under your control since the beginning of your last upkeep';
     case 'mainPhase': return c.whose === 'your' ? "it's your main phase" : "it's a main phase";
     case 'compare':
+      if (typeof c.a === 'object' && 'x' in c.a && c.cmp === '>=' && typeof c.b === 'number') return 'X is ' + c.b + ' or more';
       if (typeof c.a === 'object' && 'sameName' in c.a && typeof c.b === 'number') return 'you control ' + c.b + (c.cmp === '>=' ? ' or more ' : ' or fewer ') + filterText({ ...c.a.sameName, controller: undefined, zone: undefined } as ObjectFilter, true) + ' with the same name as one another';
       if (typeof c.a === 'object' && 'distinctNames' in c.a && typeof c.b === 'number') return 'you control ' + c.b + (c.cmp === '>=' ? ' or more ' : ' or fewer ') + filterText({ ...c.a.distinctNames, controller: undefined, zone: undefined } as ObjectFilter, true) + ' with different names';
       if (typeof c.a === 'object' && 'count' in c.a && c.a.count.controller === 'opponent' && c.a.count.types?.[0] === 'land' && typeof c.b === 'number') return 'your opponents control ' + c.b + ' or more lands';

@@ -108,6 +108,7 @@ const itsCost = seq(alt(lit('~'), lit('this spell')), word("'s"), lit('mana cost
 /** What a card says of its own casting (static.ts spellRule lists them). */
 export const castSpellRules: P<StaticRead>[] = [
   // CR 118.8: an additional cost its caster may leave unpaid. The cost is read whole or not at all.
+  map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may pay'), manaRun), ([, , , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, optional: true })] })),
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) => ({ mods: [rule({ k: 'additionalCost', cost: c, optional: true })] })),
   // CR 118.9: another cost of mana for the card, on a condition; the condition is read or the line is not.
   map(seq(lit('you may cast'), thisSpell, lit('from your hand for'), manaRun, word('if'), altCondition), ([, , , mana, , cond]) =>

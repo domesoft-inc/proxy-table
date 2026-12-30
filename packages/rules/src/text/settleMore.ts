@@ -194,6 +194,9 @@ const WORDS = /"k":"inCombat"|"(?:manaValueX|manaValueAmong|enteredThisTurn|died
  * The ability with those fields settled; null when it has one the engine could not judge where it
  * stands, and the whole ability is then left unread.
  */
+/** "Each opponent sacrifices a creature. ... the sacrificed creature": theirs, which no field names yet, so it is not the one paid. */
+const otherSacrifices = /\b(?:each|target|that) (?:other )?(?:opponent|player)s? sacrifices?\b/i;
+
 export function settleMore<T extends { kind: string }>(body: T, text = ''): T | null {
   if (!WORDS.test(JSON.stringify(body))) return body;
   const b = body as unknown as Rec;
@@ -250,7 +253,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       const effect = b.effect as EffectIR;
       // A spell that speaks of "the sacrificed creature" with no instruction to sacrifice one means
       // the one given up as an additional cost to cast it (CR 601.2b, 608.2h).
-      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: true }) } } as unknown as T;
+      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: !otherSacrifices.test(text) }) } } as unknown as T;
     }
     case 'replacement': {
       // The source of damage is matched against the permanent as it is (replace.ts, matchBody), counters included.
