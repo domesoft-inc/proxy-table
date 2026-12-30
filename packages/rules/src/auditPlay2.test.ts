@@ -228,3 +228,29 @@ describe('an ability that mills as its cost is no mana ability (CR 605.1a)', () 
     expect([t.sc.state.zones.stack.length, t.life(0)]).toStrictEqual([0, 39]);
   });
 });
+
+describe('"one or more creatures deal combat damage to a player" (CR 603.2c)', () => {
+  const attack = (words: string, pairs: [string, number][], hand: CardSpec[] = [], choose?: Chooser): PlayTable => {
+    const t = playTable({ players: 3, libraries: lands(3), battlefield: [[readCard('Test Banner', 'Enchantment', '{1}', 'Whenever one or more Elves you control deal combat damage to a player, ' + words), being('Elf A', 'Elf', '2/2'), being('Elf B', 'Elf', '3/3'), ox('Test Ox', 4, 4)], [], []], hands: [hand, [], []] });
+    fight(t, pairs, [], choose);
+    return t;
+  };
+  const both1: [string, number][] = [['Elf A', 1], ['Elf B', 1], ['Test Ox', 1]];
+  it('"that much" is what all of them dealt that player together, and nothing another creature dealt', () => {
+    expect(attack('you gain that much life.', both1).life(0)).toBe(45);
+    const t = attack('create a 0/0 green Fractal creature token. Put a number of +1/+1 counters on it equal to the damage dealt.', both1);
+    expect(t.sc.all('Fractal').map((o) => o.counters)).toStrictEqual([{ '+1/+1': 5 }]);
+  });
+  it('"that damage" in a description of a card', () => {
+    const t = attack('you may put a permanent card with mana value less than or equal to that damage from your hand onto the battlefield.', both1, [creature('Test Giant', '{5}', 5, 5)], both(say(true), pick('Test Giant')));
+    expect(board(t)).toContain('Test Giant');
+  });
+  it('one trigger for each player who was dealt damage, each with its own amount and its own creatures', () => {
+    const split: [string, number][] = [['Elf A', 1], ['Elf B', 2]];
+    expect([attack('you gain 10 life.', both1).life(0), attack('you gain 10 life.', split).life(0), attack('you gain that much life.', split).life(0)]).toStrictEqual([50, 60, 45]);
+    const t = attack('put a +1/+1 counter on each of them.', split);
+    expect([countersOf(t, 'Elf A'), countersOf(t, 'Elf B')]).toStrictEqual([1, 1]);
+    const lost = attack('that player loses 1 life.', split);
+    expect([lost.life(1), lost.life(2)]).toStrictEqual([37, 36]);
+  });
+});
