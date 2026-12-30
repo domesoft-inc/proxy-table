@@ -17,7 +17,7 @@ import { cantBeSacrificed } from '../playerRules.js';
 import { findObject, getObject, hasKeyword, hasType, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
-import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
 import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
 import { moveNoted, vanished } from './results.js';
 import { auraHosts, auraMayGoOn } from './aside.js';
@@ -174,8 +174,10 @@ const movable = (run: Run, id: ObjId, what: Ref): boolean => id !== run.obj.id |
 
 export function returnToHand(run: Run, step: StepOf<'returnToHand'>): Out {
   const { state, memo } = run;
-  memo.them = moveNoted(run, 'returned', objectsOf(run, step.what).filter((id) => movable(run, id, step.what)), 'hand', 'effect');
-  memo.them.push(...vanished(run));
+  const ids = objectsOf(run, step.what).filter((id) => movable(run, id, step.what));
+  const there = onBattlefield(state, ids);
+  memo.them = moveNoted(run, 'returned', ids, 'hand', 'effect');
+  memo.them.push(...withoutObject(state, there));
   return 'next';
 }
 
@@ -246,6 +248,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   }
   const onto = new Map([...hosts ?? []].flatMap(([id, to]): [string, Target][] => (to === null ? [] : [[getObject(state, id).card ?? id, to]])));
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
+  const there = onBattlefield(state, ids);
   const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : moveAll(run, ids, step.to, 'effect', over);
   for (const id of onto.size === 0 ? [] : moved) {
     const to = onto.get(getObject(state, id).card ?? id);
@@ -256,6 +259,6 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : undefined);
   if (step.to === 'battlefield' && step.attacking && !step.asReturned) chooseAttacked(run, moved);
   if (step.transformed) for (const id of moved) turnOver(run, id);
-  memo.them = moved;
+  memo.them = [...moved, ...withoutObject(state, there)];
   return 'next';
 }

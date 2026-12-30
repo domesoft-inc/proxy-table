@@ -240,7 +240,15 @@ function whichIt(run: Run, e: EffectIR): string {
 }
 
 /** What the player is asked. */
-export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' + offered(run, step, numbered(run, step.body)) + whichIt(run, numbered(run, step.body)) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '');
+export function offerText(run: Run, step: StepOf<'may'>): string {
+  const body = numbered(run, step.body);
+  // What comes of a yes belongs to the decision (CR 608.2d): "You may: discard a card. If you do: draw a card."
+  const seat = players(run, step.who, step.whoRef)[0];
+  const gains = step.ifYouDo ?? step.whenYouDo;
+  const yes = gains && gains.steps.length > 0 && seat !== undefined ? '. If you do: ' + comesOfIt(run, gains, seat, step.who).replace(/\.*\n•/g, ' •').replace(/\.+$/, '') : '';
+  const no = step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) : '';
+  return 'You may: ' + offered(run, step, body) + whichIt(run, body) + yes + no + (yes + no === '' ? '' : '.');
+}
 
 /**
  * What becomes of what is chosen, for the question: " to destroy", " to play" (CR 608.2d). Read off the next
@@ -256,6 +264,8 @@ export function purpose(run: Run, many: boolean): string {
     run.blind = blind;
     return ' to put ' + (n === 1 ? (/^[aeiou]/.test(next.kind) ? 'an ' : 'a ') + next.kind + ' counter' : (n === null ? '' : n + ' ') + next.kind + ' counters') + ' on';
   }
+  // "Create a token that's a copy of it" (populate), "each other token you control becomes a copy of that token".
+  if ((next?.op === 'token' && next.spec.copyOf?.t === 'it') || (next?.op === 'becomeCopy' && next.of.t === 'it')) return ' to copy';
   if (!next || !('what' in next) || typeof next.what !== 'object' || next.what.t !== 'it') return '';
   switch (next.op) {
     case 'destroy': return ' to destroy';
@@ -371,6 +381,11 @@ export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, 
   const { state, lib } = run;
   const from = fittingChoice(run, step, seat);
   // "Sacrifice one of them": only a permanent that player still controls and may sacrifice (CR 701.21a), not one that died meanwhile.
+  // "Put a -1/-1 counter on a creature you control": not one it can't be put on (CR 608.2d, 614.17).
+  if (next?.op === 'counters' && !next.remove && next.on.t === 'it') {
+    const force = rulesInForce(state, lib);
+    return from.filter((id) => !countersForbidden(state, lib, { obj: id }, next.kind, force));
+  }
   if (!forSacrifice(next)) return from;
   return from.filter((id) => findObject(state, id)?.zone === 'battlefield' && chars(state, lib, id).controller === seat && !cantBeSacrificed(state, lib, id));
 }

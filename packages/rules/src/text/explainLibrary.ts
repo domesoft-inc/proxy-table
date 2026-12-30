@@ -30,7 +30,7 @@ export function lookText(s: Extract<StepIR, { op: 'look' }>, w: Words): string {
 
 export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Words): string {
   const what = w.filterText(s.until).replace(/ ?card$/, '');
-  const rest = s.rest === 'bottomRandom' ? 'the rest on the bottom of your library in a random order' : s.rest === 'bottom' ? 'the rest on the bottom of your library'
+  const rest = s.rest === 'bottomRandom' ? 'the rest on the bottom of your library in a random order' : s.rest === 'bottom' ? 'the rest on the bottom of your library in any order'
     : s.rest === 'graveyard' ? 'the rest into your graveyard' : 'shuffle the rest into your library';
   const noun = / of the chosen type$/.test(what) ? what.replace(/ of the chosen type$/, ' card of the chosen type') : (what === '' ? '' : what + ' ') + 'card';
   const nouns = noun.replace(/\bcard\b/, 'cards');

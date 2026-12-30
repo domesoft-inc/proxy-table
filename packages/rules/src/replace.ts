@@ -28,6 +28,7 @@ import { emit } from './events.js';
 import { seatWord } from './turnOrder.js';
 import { condition } from './triggers.js';
 import { colorsAmong, impendingCounters, sunburstCounters, vanishingCounters } from './keywordEnters.js';
+import { enteringCountersForbidden } from './playerRules.js';
 import { quantityAsEntering } from './statics.js';
 import { TIMES_PAID } from './copyKeywords.js';
 import type { EnterAsk } from './enterReveal.js';
@@ -611,10 +612,20 @@ export function enteringChanges(
     if (plan.ask) out.later.push({ kind, n });
     else out.counters[kind] = plan.n;
   }
+  // What a rule says can't be put on it, it enters without (CR 614.17, 122.6).
+  if (Object.keys(out.counters).length > 0) {
+    const never = neverWith(state, lib, as, own, entering, controller);
+    for (const kind of Object.keys(out.counters)) if (never(kind)) delete out.counters[kind];
+    out.later = out.later.filter((l) => out.counters[l.kind] !== undefined);
+  }
   // "Lands you control enter untapped": applied last, as the player who picks the order would have it (CR 616.1), so nothing is revealed for it either.
   if (untapped) { out.tapped = false; out.untapped = true; out.reveal = []; }
   return out;
 }
+
+/** Which counters a permanent can't enter with. */
+const neverWith = (state: GameState, lib: CardLibrary, d: Derived, own: readonly AbilityIR[], entering: GameObject | undefined, controller: Seat): ((kind: string) => boolean) =>
+  enteringCountersForbidden(state, lib, () => (entering ? asEntering(state, lib, entering, controller) : d), own);
 
 /**
  * What another permanent's "enters tapped" and "enters with counters" make of a permanent once it has
@@ -651,6 +662,12 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   const controller = req.controller ?? obj.owner;
   const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj, req.faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj, beside);
   if (changes.untapped && req.tapped) req = { ...req, tapped: false };
+  // "Return it to the battlefield with a -1/-1 counter on it" is entering with it too (CR 122.6).
+  if (Object.keys(req.counters).length > 0) {
+    const now = req.faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj;
+    const never = neverWith(without(state, [d.id, ...beside]), lib, d, d.abilities.map((a) => a.ir), now, controller);
+    req = { ...req, counters: Object.fromEntries(Object.entries(req.counters).filter(([kind]) => !never(kind))) };
+  }
   if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal };
   const counters = { ...req.counters };
   for (const [kind, n] of Object.entries(changes.counters)) counters[kind] = (counters[kind] ?? 0) + n;

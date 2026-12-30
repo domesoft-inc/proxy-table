@@ -2,7 +2,7 @@
 import { allChars, chars } from '../characteristics.js';
 import type { EffectIR, Ref, StepIR } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
-import { cantBeSacrificed } from '../playerRules.js';
+import { cantBeSacrificed, countersForbidden } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
 import { findObject, hasType, zoneList } from '../state.js';
 import { choiceAmong, forSacrifice, openAmount, openStat } from './choices.js';
@@ -91,7 +91,7 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
     const zone = findObject(state, id)?.zone;
     if (PERMANENTS.has(s.op)) return zone === 'battlefield';
     // Counters also go on cards in exile (CR 122.1), never on those that have left for a hidden zone or a graveyard.
-    if (s.op === 'counters') return zone === 'battlefield' || zone === 'exile' || zone === 'stack' || zone === 'command';
+    if (s.op === 'counters') return (zone === 'battlefield' || zone === 'exile' || zone === 'stack' || zone === 'command') && (s.remove === true || !countersForbidden(state, lib, { obj: id }, s.kind));
     return zone !== undefined && (typeof from !== 'string' || zone === from);
   };
   return nothing && on.t === 'it' ? true : !objectsOf(run, on).some(acts);

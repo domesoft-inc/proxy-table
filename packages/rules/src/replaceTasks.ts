@@ -12,7 +12,7 @@ import { changeCounters } from './effects/counters.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { randomizeBottom } from './bottom.js';
-import { lifeLocked } from './playerRules.js';
+import { countersForbidden, lifeLocked } from './playerRules.js';
 import type { OrderAsk, Picker } from './replace.js';
 import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainEffects, markUsed, orderPrompt, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
@@ -39,7 +39,8 @@ export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number,
  * permanent that entered with them): only the difference is added.
  */
 export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId): void {
-  if (n <= 0 || !findObject(state, on)) return;
+  // CR 614.17, 101.2: a counter that can't be put there is not (riot's, one that comes as it enters).
+  if (n <= 0 || !findObject(state, on) || countersForbidden(state, lib, { obj: on }, kind)) return;
   const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind), n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);

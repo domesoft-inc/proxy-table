@@ -28,7 +28,7 @@ describe('"you may" of something that cannot be done is not asked, and "if you d
     const none = { life: 40, asked: [], hand: 0 };
     expect(after('exile it. If you do, you gain 5 life.', calf)).toStrictEqual(none);
     expect(after("return it to its owner's hand. If you do, you gain 5 life.", calf)).toStrictEqual(none);
-    expect(after('exile it. If you do, you gain 5 life.', ox())).toStrictEqual({ life: 45, asked: ['You may: exile it (Test Ox)'], hand: 0 });
+    expect(after('exile it. If you do, you gain 5 life.', ox())).toStrictEqual({ life: 45, asked: ['You may: exile it (Test Ox). If you do: gain 5 life.'], hand: 0 });
     expect(after("return it to its owner's hand. If you do, you gain 5 life.", ox())).toMatchObject({ life: 45, hand: 1 });
   });
   it('no artifact to return or to sacrifice; with one there, it is asked', () => {
