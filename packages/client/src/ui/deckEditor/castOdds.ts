@@ -21,6 +21,8 @@ export interface CastOdds {
 interface Need {
   lands: number;
   pips: number[];
+  /** Symbols such as {2/W}: one land of the colour, or `generic` of any. Counted in `lands` the generic way. */
+  either: { mask: number; generic: number }[];
 }
 
 export function needOf(raw: string): Need | null {
@@ -28,14 +30,17 @@ export function needOf(raw: string): Need | null {
   const cost = (raw.split(' // ')[0] ?? '').trim();
   const symbols: CostSymbol[] | null = cost === '' ? null : parseManaCost(cost);
   if (!symbols) return null;
-  const need: Need = { lands: 0, pips: [] };
+  const need: Need = { lands: 0, pips: [], either: [] };
   for (const s of symbols) {
     if (s.kind === 'generic') need.lands += s.n;
     else if (s.kind === 'snow') need.lands += 1;
     else if (s.kind === 'color' || s.kind === 'colorless') need.pips.push(bit(s.kind === 'color' ? s.c : 'C'));
     else if (s.kind === 'hybrid') {
       const generic = s.options.find((o): o is number => typeof o === 'number');
-      if (generic !== undefined) need.lands += generic;
+      if (generic !== undefined) {
+        need.lands += generic;
+        need.either.push({ mask: bit(String(s.options.find((o) => typeof o !== 'number'))), generic });
+      }
       else need.pips.push(s.options.reduce<number>((mask, o) => mask | bit(String(o)), 0));
     }
     // X is taken as 0, and a Phyrexian symbol as paid with life.
@@ -105,7 +110,24 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
     }
     return lands;
   };
-  const castable = (need: Need, turn: number, lands: readonly number[]): boolean => need.lands <= turn && need.lands <= lands.length && colorsPaid(need.pips, lands);
+  const castable = (need: Need, turn: number, lands: readonly (readonly number[])[]): boolean => {
+    const units = lands.flat();
+    // A land a turn: the most mana that many of these lands can make.
+    const most = lands.map((l) => l.length).sort((a, b) => b - a).slice(0, turn).reduce((n, x) => n + x, 0);
+    // Each way of paying the either-or symbols: with the colour, or with generic mana.
+    for (let way = 0; way < 1 << need.either.length; way++) {
+      let count = need.lands;
+      const pips = [...need.pips];
+      need.either.forEach((e, i) => {
+        if (way & (1 << i)) {
+          count -= e.generic - 1;
+          pips.push(e.mask);
+        }
+      });
+      if (count <= most && colorsPaid(pips, units)) return true;
+    }
+    return false;
+  };
 
   for (let deal = 0; deal < DEALS; deal++) {
     shuffle(library, random);

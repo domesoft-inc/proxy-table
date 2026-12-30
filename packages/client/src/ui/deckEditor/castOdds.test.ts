@@ -41,3 +41,9 @@ describe('buildCastOdds', () => {
     expect(odds.hardest[0]!.chance).toBeLessThan(odds.hardest[1]!.chance);
   });
 });
+
+describe('either-or symbols', () => {
+  it('pays {2/W} with one Plains', () => {
+    expect(buildCastOdds([plains(99), row('Captain', 'Legendary Creature', '{2/W}', 1, true)]).commanders[0]!.chances[0]).toBe(1);
+  });
+});
