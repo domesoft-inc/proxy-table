@@ -109,7 +109,7 @@ export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.ste
 const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
 
 /** What a player does alone, said in full by a verb and a number. */
-const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil', 'playerSacrifices']);
+const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil', 'playerSacrifices', 'search']);
 
 /**
  * What a "you may" offers, in the words the card is explained with. In a few words only when another

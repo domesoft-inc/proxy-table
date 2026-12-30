@@ -45,3 +45,15 @@ describe('"each opponent may ... Each opponent who doesn\'t ...": what is offere
     expect(questions(t)).toStrictEqual([1, 2].map((seat) => [seat, 'You may: discard a card. If you do: draw two cards.']));
   });
 });
+
+describe('another player who may search is told for what (CR 608.2d, 702.124j)', () => {
+  it('partner with', () => {
+    const twin = readCard('Test Twin', 'Legendary Creature — Elf', '{2}{W}', 'Partner with Test Brother', '3/2');
+    const t = playTable({ players: 3, libraries: [lands(), [ox('Brother'), ...lands()], lands()], hands: [[twin], [], []] });
+    t.cast(0, 'Test Twin', both(aimAt([1]), both(yes, pick('Test Brother'))));
+    const [asked, ...more] = questions(t);
+    expect([asked?.[0], more]).toStrictEqual([1, []]);
+    expect(asked?.[1]).toMatch(/^You may: search your library for a card named Test Brother.* hand/);
+    expect(zoneOf(t, 'Test Brother')).toBe('hand');
+  });
+});
