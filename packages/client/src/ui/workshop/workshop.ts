@@ -1006,7 +1006,9 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       say('');
       leaving(() => {
         const into = file;
-        const behind = [...layer.children] as HTMLElement[];
+        // The lobby is outside the workshop and must not be reached either.
+        const outside = [...document.body.children].filter((el) => el !== layer && !(el as HTMLElement).inert);
+        const behind = [...layer.children, ...outside] as HTMLElement[];
         const dialog = anvilDialog({
           found,
           set: stem(into),
