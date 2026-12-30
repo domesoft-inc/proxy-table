@@ -261,6 +261,26 @@ describe('the deck folder in Documents', () => {
     expect(told).toEqual([deck.id]);
   });
 
+  it('takes a change once when the list of decks cannot be written', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const both = deckFolder(at, store);
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await both.save(deck);
+    at.files.set('Harbor.cod', cod('Harbor', 'Forest'));
+    const set = store.set.bind(store);
+    store.set = async (key, value) => {
+      if (key === 'mydecks:index') throw new Error('no room');
+      return set(key, value);
+    };
+    await both.scan();
+    store.set = set;
+    await both.scan();
+    expect(await decks.list()).toHaveLength(1);
+  });
+
   it('is told of every save of My decks, and a failing copy does not fail the save', async () => {
     const seen: string[] = [];
     const failed: unknown[] = [];

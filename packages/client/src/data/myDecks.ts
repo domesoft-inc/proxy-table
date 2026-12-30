@@ -164,8 +164,8 @@ export function createMyDecks(store: KeyValueStore, now: () => number = () => Da
     return job;
   };
   /** Lists a deck just stored and tells those who keep copies. */
-  const kept = async (deck: StoredDeck): Promise<void> => {
-    await changeIndex((list) => [...list.filter((d) => d.id !== deck.id), infoOf(deck)]);
+  const entered = (deck: StoredDeck): Promise<void> => changeIndex((list) => [...list.filter((d) => d.id !== deck.id), infoOf(deck)]);
+  const tell = (deck: StoredDeck): void => {
     for (const l of listeners) void l.copy(deck).catch(l.failed);
   };
   const decks: MyDecks = {
@@ -178,7 +178,8 @@ export function createMyDecks(store: KeyValueStore, now: () => number = () => Da
     },
     async save(deck) {
       await store.set(deckKey(deck.id), deck);
-      await kept(deck);
+      await entered(deck);
+      tell(deck);
     },
     async replace(deck, unchanged) {
       let done = false;
@@ -186,7 +187,12 @@ export function createMyDecks(store: KeyValueStore, now: () => number = () => Da
         done = stored !== undefined && unchanged(stored);
         return done ? deck : stored;
       });
-      if (done) await kept(deck);
+      if (!done) return false;
+      // The deck is stored: a list that cannot be written only shows its old name and date for now.
+      await entered(deck)
+        .catch(() => entered(deck))
+        .catch((error: unknown) => console.warn('List of decks not updated', error));
+      tell(deck);
       return done;
     },
     async remove(id) {
