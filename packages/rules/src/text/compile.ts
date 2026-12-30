@@ -435,7 +435,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
       case 'regenerate': return { ...s, what: ref(s.what) };
-      case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': return { ...s, what: ref(s.what) };
+      case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
       case 'combatRule': { const what = ref(s.what); return s.rule.k === 'mustBlock' && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
       case 'becomeBlocked': return { ...s, what: ref(s.what) };
       case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;

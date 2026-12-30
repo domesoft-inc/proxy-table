@@ -1,0 +1,33 @@
+// Readings that played as if right and were not, found by comparing what real cards print with what the
+// engine did; each with invented cards. What "it" is after two sentences or a condition, a name beside
+// a station symbol, plurals, and rules that a creature arriving later falls under too.
+import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
+import { singular } from './text/grammar/vocab.js';
+import { aimAt, blockChoices, both, countersOf, fight, pick, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
+
+const being = (name: string, type: string, pt: string, text = ''): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
+const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 5 }, () => basic('Plains')));
+const keywords = (t: PlayTable, name: string): readonly string[] => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
+
+describe('"it" after "target ... gains ..." (CR 115.1, 701.50a)', () => {
+  const regent = (words: string): CardSpec => readCard('Test Regent', 'Enchantment', '{1}', 'At the beginning of combat on your turn, ' + words);
+  const begin = (card: CardSpec): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[card, being('First Elf', 'Elf', '1/1'), being('Second Elf', 'Elf', '1/1')], []], hands: [[creature('Test Ox', '{1}', 2, 2)], []] });
+    t.d.run((s) => s.pending?.prompts[0]?.body.k === 'targets' || s.zones.stack.length > 0);
+    return t;
+  };
+  it('one target is asked for, and that one connives', () => {
+    const t = begin(regent('target Elf you control gains menace until end of turn. It connives.'));
+    const body = t.sc.state.pending?.prompts[0]?.body;
+    expect(body?.k === 'targets' ? body.reqs.length : null).toBe(1);
+    t.settle(both(aimAt(['Second Elf']), pick('Test Ox')));
+    expect([countersOf(t, 'First Elf'), countersOf(t, 'Second Elf'), keywords(t, 'Second Elf').includes('menace'), t.sc.find('Test Ox').zone]).toStrictEqual([0, 1, true, 'graveyard']);
+  });
+  it('two that are named are two', () => {
+    const t = begin(regent('target Elf you control gains menace until end of turn. Another target Elf you control gains flying until end of turn.'));
+    t.settle(aimAt(['First Elf'], ['Second Elf']));
+    expect([keywords(t, 'First Elf').includes('menace'), keywords(t, 'First Elf').includes('flying'), keywords(t, 'Second Elf').includes('flying')]).toStrictEqual([true, false, true]);
+  });
+});
