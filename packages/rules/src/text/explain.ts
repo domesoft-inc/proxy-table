@@ -1120,6 +1120,7 @@ export function conditionText(c: ConditionIR): string {
       return 'for ' + who + ', ' + conditionText(k);
     }
     case 'is': {
+      if (c.filter.notPutByMe) return 'this did not put it there';
       const f = c.filter;
       const keys = Object.keys(f);
       if (keys.join() === 'enteredThisTurn') return (c.what.t === 'self' ? '~' : c.what.t === 'it' ? 'it' : refText(c.what)) + ' entered the battlefield this turn';

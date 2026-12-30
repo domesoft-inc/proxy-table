@@ -261,6 +261,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return vs.includes(true) ? true : vs.includes(null) ? null : false;
     }
     case 'is': {
+      if (c.what.t === 'it' && c.filter.notPutByMe) return ctx.it == null || ctx.source === null ? null : findObject(state, ctx.it.id)?.putBy !== ctx.source;
       // "if ~ is equipped to a creature", "as long as enchanted creature is a Warrior": what the source is attached to (CR 301.5, 303.4).
       if ((c.what.t === 'enchanted' || c.what.t === 'equipped') && ctx.source !== null) {
         const to = attachedOf(state, ctx);

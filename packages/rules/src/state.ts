@@ -259,6 +259,8 @@ export interface GameObject {
   heldBy?: Seat;
   /** A card exiled face down that its owner may not look at: only those it was shown to (CR 406.3). */
   unseen?: true;
+  /** The permanent whose ability put this one onto the battlefield, where that ability asks (Kodama's). */
+  putBy?: ObjId;
   /** For a battle on the battlefield: who protects it (CR 310.9). Absent on anything else. */
   protector?: Seat;
   /** The zone the object is in; always consistent with GameState.zones (checked by invariants). */
@@ -1079,6 +1081,8 @@ export interface MoveRequest {
   attachTo: Target | null;
   /** An Aura entering may only be put on a creature ("Only creatures can be enchanted this way"). */
   creatureHostsOnly?: true;
+  /** The source of the ability putting it onto the battlefield (GameObject.putBy). */
+  putBy?: ObjId;
   /** Exiled face down by someone else: the owner does not get to look. */
   unseen?: true;
   /** The commander zone-change choice was already made (CR 903.9b): do not ask again. */

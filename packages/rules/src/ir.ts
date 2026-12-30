@@ -588,6 +588,8 @@ export type StepIR =
       from?: ZoneName;
       /** "onto the battlefield tapped and attacking": during its controller's combat it enters attacking (CR 508.4). */
       attacking?: true;
+      /** What is moved is marked as put there by this ability's source. */
+      markSource?: true;
       /** "Only creatures can be enchanted this way." */
       creatureHostsOnly?: true;
       /** An Aura returned "attached to that creature" (CR 303.4f); with that creature gone it stays where it is (CR 303.4g). */
@@ -876,6 +878,8 @@ export interface ObjectFilter {
   manaValue?: [Comparison, number];
   /** "with mana value less than or equal to that Aura's": no more than that of what the event was about. */
   mvWithinIt?: true;
+  /** "it wasn't put onto the battlefield with this ability". */
+  notPutByMe?: true;
   /** "with a different name than each Aura you control". */
   unlikeYourAuras?: true;
   /** "with mana value X or less, where X is ~'s power": no more than the source's power. */

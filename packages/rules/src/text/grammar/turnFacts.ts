@@ -153,7 +153,8 @@ const cheaperThanSacrificed: P<ConditionIR> = map(
   () => ({ c: 'compare' as const, a: { stat: 'manaValue' as const, of: { t: 'it' as const } }, cmp: '<' as const, b: { stat: 'manaValue' as const, of: { t: 'bound' as const, name: 'sacrificed' } } }));
 
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, dealtDamage, inCombat, resolved, entered, itsStat, excess, cheaperThanSacrificed);
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, dealtDamage, inCombat, resolved, entered, itsStat, excess, cheaperThanSacrificed,
+  map(lit('this did not put it there'), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { notPutByMe: true as const } })));
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */
 export const turnFactAmount: P<Quantity> = map(seq(lit('the number of cards'), youHave, word('drew', 'drawn'), thisTurn), () => ({ happened: 'cardDrawn' as const, who: 'you' as const }));

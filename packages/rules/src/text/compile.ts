@@ -1550,6 +1550,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // The graveyard of the player just dealt damage.
   [/(combat damage to a player, exile up to that many target cards from) their graveyard/g, "$1 that player's graveyard"],
   [/\b(search your library for an Aura card with) mana value less than or equal to that Aura and with a different name than (each Aura you control, put that card onto the battlefield attached to)/g, '$1 mana value no more than the entering permanent with a name unlike $2'],
+  // What an ability put there does not set it off again.
+  [/\bif it wasn't put onto the battlefield with this ability, (you may put a permanent card with )equal or lesser mana value( from your hand)/g, 'if this did not put it there, $1mana value no more than the entering permanent$2'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],
@@ -1766,7 +1768,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     }
   }
   // What speaks of a choice made as the card enters is kept only where that choice is made and followed (enterChoice.ts).
-  const settled = settleChoices(backup(abilities));
+  const settled = settleChoices(markPuts(backup(abilities)));
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
   const linked = settleEnchantPlayer(linkFace(settled));
@@ -1776,6 +1778,12 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     .map((a) => (JSON.stringify(a).includes('"noun":') ? withoutNouns(a) as AbilityIR : a));
   const summary = guarded.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood');
   return { abilities: guarded, summary, notes: [...new Set(f.notes)] };
+}
+
+/** "If this did not put it there": what the ability's moves put onto the battlefield is marked. */
+function markPuts(abilities: AbilityIR[]): AbilityIR[] {
+  return abilities.map((a) => (a.kind === 'triggered' && JSON.stringify(a.ifCond ?? null).includes('"notPutByMe"')
+    ? JSON.parse(JSON.stringify(a).split('"op":"move",').join('"op":"move","markSource":true,')) as AbilityIR : a));
 }
 
 /**
