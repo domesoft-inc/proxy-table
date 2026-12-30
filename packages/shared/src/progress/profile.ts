@@ -1,7 +1,7 @@
 // The whole of what is saved for one player, and everything a player may ask to have done to it.
 // Pure: the player's own app keeps the profile and applies these to it.
 import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, isCardKind, isWheelKind, itemEntry, rollChest, type LookKind, type Category, type Look, type WheelKind } from './catalog.js';
-import { deal, handOf, hit, stand, type Hand } from './blackjack.js';
+import { deal, handOf, handPays, hit, stand, type Hand, type Outcome } from './blackjack.js';
 import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Spin } from './casino.js';
 import { dropBall, type Drop } from './plinko.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
@@ -46,6 +46,8 @@ export interface Profile extends Progress {
   casinoStats?: CasinoStats;
   /** The blackjack hand being played, or the last one. */
   blackjack?: Hand;
+  /** The stake down at a table with friends. */
+  tableStake?: { round: string; bet: number; over: boolean };
   /** Scratch cards dropped by games and not yet scratched, oldest first; absent when none ever were. */
   scratchCards?: ScratchCard[];
   /** The run of higher or lower being played, or the last one. */
@@ -262,6 +264,10 @@ export function normalizeProfile(raw: unknown): Profile {
   if (length && count(marbles.marbles) >= 2) out.marbleRace = { bet: count(marbles.bet), marbles: count(marbles.marbles), length: length.id, over: marbles.over === true };
   const hand = handOf(r.blackjack);
   if (hand) out.blackjack = hand;
+  const stake = record(r.tableStake);
+  if (typeof stake.round === 'string' && Number.isSafeInteger(stake.bet) && (stake.bet as number) > 0) {
+    out.tableStake = { round: stake.round, bet: stake.bet as number, over: stake.over === true };
+  }
   const same = Object.entries(record(r.same)).filter((e): e is [string, string] => typeof e[1] === 'string');
   if (same.length) out.same = Object.fromEntries(same);
   for (const [id, extra] of Object.entries(record(r.copies))) {
@@ -312,6 +318,9 @@ export type ProfileAction =
   | { k: 'deal'; bet: number }
   /** `hand` and `cards`: which hand and how far into it, so that a move is never made twice. */
   | { k: 'bj'; move: 'hit' | 'stand' | 'double'; hand: number; cards: number }
+  /** The stake for a hand with friends: `bet` is the whole of it, so doubling takes only the rest. */
+  | { k: 'bjTable'; round: string; bet: number }
+  | { k: 'bjTableEnd'; round: string; outcome: Outcome }
   | { k: 'plinko'; bet: number }
   | { k: 'scratch'; card: string }
   | { k: 'mines'; size: string; won: boolean }
@@ -366,12 +375,36 @@ function spin(p: Profile, bet: number, random: () => number): ActionResult {
 
 function dealHand(p: Profile, bet: number, random: () => number): ActionResult {
   if (p.blackjack && !p.blackjack.outcome) return no('Finish the hand first.');
-  if (!(BETS as readonly number[]).includes(bet)) return no('That is not a bet.');
+  // Any whole number of Pizza Rolls, up to all of them.
+  if (!Number.isSafeInteger(bet) || bet < 1) return no('That is not a bet.');
   if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
   p.rolls -= bet;
   p.blackjack = deal(bet, random);
   p.rolls += p.blackjack.paid ?? 0;
   tally(p, 'blackjack', 1, bet, p.blackjack.paid ?? 0);
+  return { ok: true };
+}
+
+function tableStake(p: Profile, { round, bet }: Extract<ProfileAction, { k: 'bjTable' }>): ActionResult {
+  const had = p.tableStake?.round === round ? p.tableStake : undefined;
+  if (had?.over) return no('That hand is over.');
+  if (!Number.isSafeInteger(bet) || bet <= (had?.bet ?? 0)) return no('That is not a bet.');
+  const more = bet - (had?.bet ?? 0);
+  if (p.rolls < more) return no('Not enough Pizza Rolls for that bet.');
+  p.rolls -= more;
+  p.tableStake = { round, bet, over: false };
+  tally(p, 'blackjack', had ? 0 : 1, more, 0);
+  return { ok: true };
+}
+
+function tableEnd(p: Profile, { round, outcome }: Extract<ProfileAction, { k: 'bjTableEnd' }>): ActionResult {
+  const had = p.tableStake;
+  if (!had || had.over || had.round !== round) return no('That hand is over.');
+  const paid = handPays(outcome, had.bet);
+  if (!Number.isSafeInteger(paid)) return no('That is not an outcome.');
+  p.tableStake = { ...had, over: true };
+  p.rolls += paid;
+  tally(p, 'blackjack', 0, 0, paid);
   return { ok: true };
 }
 
@@ -581,6 +614,10 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return dealHand(p, action.bet, random);
     case 'bj':
       return playHand(p, action);
+    case 'bjTable':
+      return tableStake(p, action);
+    case 'bjTableEnd':
+      return tableEnd(p, action);
     case 'plinko':
       return plinko(p, action.bet, random);
     case 'marbleStart':

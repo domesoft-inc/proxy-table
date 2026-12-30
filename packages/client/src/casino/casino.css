@@ -183,15 +183,16 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-mines-room .cs-board { max-width: 720px; }
 .cs-mines-left { min-width: 120px; }
 .cs-flagging { padding: 0 14px; }
-.cs-mines-box { max-width: 100%; max-height: min(520px, 50vh); overflow: auto; border-radius: 10px; border: 3px solid #e8b64a; background: #3b4554; }
-.cs-mines { display: grid; grid-template-columns: repeat(var(--side), 26px); grid-auto-rows: 26px; gap: 1px; width: max-content; padding: 4px; }
-.cs-mine { position: relative; padding: 0; border: 2px solid; border-color: #f4f7fb #7d8a9c #7d8a9c #f4f7fb; background: #c3ccd8; font: inherit; font-size: 15px; font-weight: 900; line-height: 1; cursor: pointer; }
-.cs-mine.open { border: 1px solid #b9b09c; background: #f4ecd8; cursor: default; }
+.cs-mines-box { width: 100%; display: flex; justify-content: center; }
+/* The whole field always fits: the squares shrink as the board grows, and everything in them with them. */
+.cs-mines { container-type: inline-size; display: grid; grid-template-columns: repeat(var(--side), minmax(0, 1fr)); grid-template-rows: repeat(var(--side), minmax(0, 1fr)); box-sizing: border-box; width: min(100%, calc(var(--side) * 34px), max(320px, 68vh)); aspect-ratio: 1; border-radius: 10px; border: 3px solid #e8b64a; background: #3b4554; overflow: hidden; }
+.cs-mine { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; overflow: hidden; padding: 0; border-style: solid; border-width: clamp(0.5px, calc(7cqw / var(--side)), 2px); border-color: #f4f7fb #7d8a9c #7d8a9c #f4f7fb; background: #c3ccd8; font: inherit; font-size: calc(64cqw / var(--side)); font-weight: 900; line-height: 1; cursor: pointer; }
+.cs-mine.open { border-width: clamp(0.5px, calc(3cqw / var(--side)), 1px); border-color: #b9b09c; background: #f4ecd8; cursor: default; }
 .cs-mine.n1 { color: #1d4ed8; } .cs-mine.n2 { color: #15803d; } .cs-mine.n3 { color: #dc2626; } .cs-mine.n4 { color: #6d28d9; }
 .cs-mine.n5 { color: #92400e; } .cs-mine.n6 { color: #0e7490; } .cs-mine.n7 { color: #111; } .cs-mine.n8 { color: #555; }
-.cs-mine.flag::after { content: ''; position: absolute; left: 7px; top: 4px; width: 11px; height: 9px; background: #e11d48; clip-path: polygon(0 0, 100% 50%, 0 100%); box-shadow: 0 0 0 1px #000; }
-.cs-mine.flag::before { content: ''; position: absolute; left: 6px; top: 4px; width: 2px; height: 15px; background: #16181d; }
-.cs-mine.mine::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9aa4b5, #16181d 60%); box-shadow: 0 0 0 2px #16181d; }
+.cs-mine.flag::after { content: ''; position: absolute; left: 30%; top: 16%; width: 48%; height: 38%; background: #e11d48; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.cs-mine.flag::before { content: ''; position: absolute; left: 26%; top: 16%; width: 9%; height: 66%; background: #16181d; }
+.cs-mine.mine::after { content: ''; position: absolute; inset: 18%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9aa4b5, #16181d 60%); }
 .cs-mine.boom { background: #ff5a3c; }
 /* Marble Race */
 .cs-marbles-room .cs-stage { flex-basis: 860px; }
@@ -216,3 +217,12 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-marble-lobby { width: min(100%, 560px); }
 .cs-marble-lobby > * { margin: 4px 0; }
 .cs-ready { color: #7dff8a; }
+
+/* Blackjack with friends: the hands side by side, the one to move lit. */
+.cs-blackjack-room .cs-felt:has(.cs-bj-friends) { max-width: 760px; border-radius: 28px; }
+.cs-bj-friends { text-align: center; }
+.cs-bj-seats { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 8px; }
+.cs-bj-seats .cs-seat { min-width: 128px; max-width: 250px; padding: 8px 4px; border: 2px solid transparent; border-radius: 12px; background: rgba(0, 0, 0, 0.22); }
+.cs-bj-seats .cs-seat.turn { border-color: #ffd23f; box-shadow: 0 0 14px #ffd23f; }
+.cs-bj-seats .cs-card { width: 48px; height: 70px; font-size: 18px; }
+.cs-bj-seats .cs-hand { gap: 4px; min-height: 72px; }

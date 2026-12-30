@@ -3,7 +3,7 @@ export * from './catalog.js';
 export * from './challenges.js';
 export * from './levels.js';
 export { BETS, CASINO_GAMES, SYMBOLS, payout, type CasinoGame, type CasinoStats, type GameStats, type Spin } from './casino.js';
-export { handValue, type Hand, type Outcome } from './blackjack.js';
+export { handPays, handValue, isNatural, shuffled, type Hand, type Outcome } from './blackjack.js';
 export { PEGS, PLINKO, PLINKO_FRAME_S, PLINKO_PAYS, PLINKO_SLOTS, type BallAt, type Drop } from './plinko.js';
 export { MARKETS, WAGERS_OPEN, WAGER_KINDS, WAGER_STATS, chance, describeWager, lifeRanges, rangesFor, seenFor, timesFor, won as wagerWon, type GameFacts, type Market, type OddsAsk, type Range, type Wager, type WagerKind, type WagerStat } from './wagers.js';
 export { MARBLE_LENGTHS, MOST_MARBLES, marbleLength, marbleBet, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';

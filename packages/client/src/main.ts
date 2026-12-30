@@ -22,6 +22,7 @@ import { onSpectatorResult, shareReceipt } from './progress/social.js';
 import './progress/profileSettings.js';
 // Listens for decks other players send.
 import './ui/deckShare.js';
+import { casinoEntrance } from './casino/entrance.js';
 import { deckEditorOpener, openCasinoLayer, openHistoryLayer, openInventoryLayer, showScoreboardLater, showTableResultsLater, storeOpener } from './screens.js';
 import { loadFromFolder } from './ui/folderScreen.js';
 import { enterLobby } from './ui/lobby.js';
@@ -84,7 +85,7 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
         purse,
         button('ptl-btn', 'Inventory', () => openInventoryLayer(openShop, openDeckEditor)),
         button('ptl-btn', 'Match History', openHistoryLayer),
-        button('ptl-btn', 'Casino', openCasinoLayer),
+        casinoEntrance(openCasinoLayer),
         note,
       );
       return card;

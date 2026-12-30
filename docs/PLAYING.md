@@ -463,8 +463,9 @@ answering during it. A free table has no end and no rules to count with, so it h
 
 ## The casino
 
-**Casino** on the main screen opens the casino floor: click a game to play it. There is no real money
-in it. Everything except billiards against friends works with nobody hosting. Beside each game played
+**Casino**, the button with the poker chip on the main screen, opens the casino floor: click a game to play it. There is no real money
+in it. Playing alone works with nobody hosting;
+playing with friends needs your game server. Beside each game played
 with Pizza Rolls are your own stats: how often you have played, and the rolls spent and gained.
 
 - **Plinko:** pick a bet and drop a ball down the pegs. It falls and bounces like a real one, and the
@@ -477,7 +478,8 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   That happens to about one card in a hundred.
 - **Minesweeper:** free to play. Clear every square that has no mine. The fields are 9×9 (pays 15),
   16×16 (30), 30×30 (50), 50×50 (70) and 100×100 (100). Right-click, or press **Flag**, to mark a mine.
-  On the biggest fields you will sometimes have to guess.
+  The whole field always fits on screen, so
+  the squares get small on the biggest ones. On those you will sometimes have to guess.
 - **Marble Race:** type how many marbles race (from 2 to as many as you like), the number of the
   marble you think will win, how much to bet (any amount you have, or **All in**)
   and how long the course is (about 15, 30 or 60 seconds). Only one marble wins, so the more there are
@@ -513,12 +515,16 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 
 ### Blackjack
 
-- Pick a bet of 10, 25, 50 or 100 and press **Deal**. Get closer to 21 than the dealer without going
+- Type any bet you like, up to all your Pizza Rolls (or press **All in**), and press **Deal**. Get closer to 21 than the dealer without going
   over. Aces count 1 or 11; jacks, queens and kings count 10.
 - **Hit** takes a card, **Stand** ends your turn, **Double** doubles the bet for exactly one more card.
 - A win pays your bet, an ace with a ten dealt pays one and a half times, a tie gives the bet back.
 - The dealer stands on 17. There is no splitting or insurance yet.
 - A hand you leave half played is still there when you come back.
+- **With friends:** up to four sit at one table against the same dealer. One of you presses **With
+  friends** and opens a table, the others sit down at it, and everyone presses **Bet**. You play your
+  hands in turn. Whoever has not bet after 30 seconds sits that hand out, and whoever takes more than
+  45 seconds to move stands. Getting up in the middle of a hand loses the bet.
 
 ## Your inventory and card cosmetics
 

@@ -2,7 +2,7 @@
 import { hiloPays, type Guess } from '@proxytable/shared';
 import { act, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
-import { cardFace } from './blackjack.js';
+import { cardFace } from './blackjackCards.js';
 import { betRow, n, openRoom, type Room } from './room.js';
 import { blip, jingle, thunk, tick } from './sound.js';
 

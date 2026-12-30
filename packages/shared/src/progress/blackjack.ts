@@ -37,19 +37,24 @@ export function shuffled(random: () => number): number[] {
   return deck;
 }
 
-const natural = (cards: readonly number[]): boolean => cards.length === 2 && handValue(cards).total === 21;
+/** Twenty-one with the first two cards. */
+export const isNatural = (cards: readonly number[]): boolean => cards.length === 2 && handValue(cards).total === 21;
+
+/** What an outcome pays, the bet included. */
+export const handPays = (outcome: Outcome, bet: number): number =>
+  ({ blackjack: bet + Math.floor(bet * 1.5), win: bet * 2, push: bet, lose: 0, bust: 0 })[outcome];
 
 function settle(hand: Hand, outcome: Outcome): void {
   hand.outcome = outcome;
-  hand.paid = { blackjack: hand.bet + Math.floor(hand.bet * 1.5), win: hand.bet * 2, push: hand.bet, lose: 0, bust: 0 }[outcome];
+  hand.paid = handPays(outcome, hand.bet);
 }
 
 /** Two cards each; a blackjack on either side ends it at once. */
 export function deal(bet: number, random: () => number): Hand {
   const deck = shuffled(random);
   const hand: Hand = { player: [deck[0]!, deck[2]!], dealer: [deck[1]!, deck[3]!], deck: deck.slice(4), bet };
-  const yours = natural(hand.player);
-  const theirs = natural(hand.dealer);
+  const yours = isNatural(hand.player);
+  const theirs = isNatural(hand.dealer);
   if (yours || theirs) settle(hand, yours && theirs ? 'push' : yours ? 'blackjack' : 'lose');
   return hand;
 }

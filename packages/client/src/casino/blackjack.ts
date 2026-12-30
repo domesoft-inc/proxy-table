@@ -1,34 +1,16 @@
-// The blackjack table. The profile deals and plays the hand, and saves it, so closing the app leaves
-// it where it was; this shows it.
+// The blackjack table. Alone, the profile deals and plays the hand, and saves it, so closing the app
+// leaves it where it was; this shows it. With friends the server deals (blackjackFriends.ts).
 import './casino.css';
 import { BETS, handValue, type Hand, type ProfileAction } from '@proxytable/shared';
 import { act, onProfile, profile, profileState } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
+import { cardBack, cardFace } from './blackjackCards.js';
+import { joinBlackjack, type Friends } from './blackjackFriends.js';
 import { testRefill } from './refill.js';
 import { blip, jingle, tick } from './sound.js';
 import { statsPanel } from './stats.js';
 
 const n = (x: number): string => x.toLocaleString('en-US');
-const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-const SUITS = [['♠', 'spades'], ['♥', 'hearts'], ['♦', 'diamonds'], ['♣', 'clubs']] as const;
-
-export function cardFace(card: number): HTMLElement {
-  const rank = RANKS[card % 13]!;
-  const [mark, suit] = SUITS[Math.floor(card / 13)]!;
-  const el = make('div', `cs-card ${suit === 'hearts' || suit === 'diamonds' ? 'red' : ''}`);
-  el.setAttribute('role', 'img');
-  el.setAttribute('aria-label', `${rank} of ${suit}`);
-  el.append(make('b', '', rank), make('span', '', mark));
-  return el;
-}
-
-function cardBack(): HTMLElement {
-  const el = make('div', 'cs-card back');
-  el.setAttribute('role', 'img');
-  el.setAttribute('aria-label', 'Face-down card');
-  return el;
-}
-
 function wonWords({ outcome, paid = 0, bet }: Hand): string {
   if (outcome === 'blackjack') return `Blackjack! You won ${n(paid - bet)} Pizza Rolls.`;
   if (outcome === 'win') return `You win ${n(paid - bet)} Pizza Rolls.`;
@@ -39,7 +21,7 @@ function wonWords({ outcome, paid = 0, bet }: Hand): string {
 export function openBlackjack(root: HTMLElement, onClose: () => void): void {
   const page = make('div', 'pg-page cs-scene cs-blackjack-room');
   const head = make('div', 'pg-head');
-  let bet: number = BETS[1];
+  let friends: Friends | null = null;
   /** A move is on its way. */
   let busy = false;
 
@@ -52,13 +34,25 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
   const said = make('p', 'cs-said');
   said.setAttribute('aria-live', 'polite');
   const note = make('p', 'pg-dim');
+  const mySeats = make('div');
   const stats = statsPanel('blackjack');
 
-  const bets = BETS.map((amount) => button('st-btn cs-bet', String(amount), () => {
-    bet = amount;
+  const stakeBox = make('input');
+  stakeBox.type = 'number';
+  stakeBox.min = stakeBox.step = '1';
+  stakeBox.value = String(BETS[1]);
+  stakeBox.addEventListener('input', () => draw());
+  const stakeField = make('label', 'cs-field');
+  stakeField.append(make('span', 'cs-label', 'BET'), stakeBox);
+  const stakeNow = (): number => Math.max(0, Math.floor(Number(stakeBox.value) || 0));
+  const allIn = button('st-btn cs-bet cs-all', 'All in', () => {
+    stakeBox.value = String(profile().rolls);
     draw();
-  }));
-  const dealButton = button('cs-spin cs-deal', 'Deal', () => void move({ k: 'deal', bet }));
+  });
+  const dealButton = button('cs-spin cs-deal', 'Deal', () => {
+    if (friends) friends.bet(stakeNow());
+    else void move({ k: 'deal', bet: stakeNow() });
+  });
   const make2 = (name: 'hit' | 'stand' | 'double', label: string): HTMLButtonElement =>
     button(`cs-bet cs-move cs-${name}`, label, () => {
       const hand = profile().blackjack;
@@ -69,15 +63,55 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
   const doubleButton = make2('double', 'Double');
 
   const betting = make('div', 'cs-controls');
-  betting.append(make('span', 'cs-label', 'BET'), ...bets, dealButton);
+  betting.append(stakeField, allIn, dealButton);
+  const alone = button('st-btn cs-bet cs-all cs-alone', 'Alone', () => {
+    friends?.leave();
+    friends?.element.remove();
+    friends = null;
+    draw();
+  });
+  const together = button('st-btn cs-bet cs-all cs-friends', 'With friends', () => {
+    if (friends) return;
+    friends = joinBlackjack(() => drawControls(), (words) => void (said.textContent = words));
+    mySeats.before(friends.element);
+    draw();
+  });
+  const modes = make('div', 'cs-controls');
+  modes.append(alone, together);
   const playing = make('div', 'cs-controls');
   playing.append(hitButton, standButton, doubleButton);
 
+  /** The bet row and the money, alone or at a table. */
+  function drawControls(): void {
+    const p = profile();
+    purse.textContent = `${n(p.rolls)} Pizza Rolls`;
+    const stake = stakeNow();
+    dealButton.textContent = friends ? 'Bet' : 'Deal';
+    dealButton.disabled = stake < 1 || stake > p.rolls;
+    if (friends) {
+      betting.hidden = !friends.canBet();
+      const down = p.tableStake;
+      staked.textContent = down && !down.over ? `Bet on the table: ${n(down.bet)}` : '';
+    }
+  }
+
   function draw(): void {
     const p = profile();
+    alone.setAttribute('aria-pressed', String(!friends));
+    together.setAttribute('aria-pressed', String(!!friends));
+    mySeats.hidden = !!friends;
+    const { problem } = profileState();
+    note.textContent = problem ?? '';
+    note.hidden = !problem;
+    stats.draw();
+    drawControls();
+    if (friends) {
+      playing.hidden = true;
+      said.textContent = '';
+      return friends.draw();
+    }
     const hand = p.blackjack;
     const live = hand !== undefined && !hand.outcome;
-    purse.textContent = `${n(p.rolls)} Pizza Rolls`;
     staked.textContent = live ? `Bet on the table: ${n(hand.bet)}` : '';
     // The dealer's second card stays face down until the hand is over.
     dealer.replaceChildren(...(hand ? (live ? [cardFace(hand.dealer[0]!), cardBack()] : hand.dealer.map(cardFace)) : [cardBack(), cardBack()]));
@@ -88,11 +122,6 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
     betting.hidden = live;
     playing.hidden = !live;
     doubleButton.hidden = !live || hand.player.length !== 2 || p.rolls < hand.bet;
-    bets.forEach((b, i) => b.setAttribute('aria-pressed', String(BETS[i] === bet)));
-    const { problem } = profileState();
-    note.textContent = problem ?? '';
-    note.hidden = !problem;
-    stats.draw();
   }
 
   async function move(action: ProfileAction): Promise<void> {
@@ -115,6 +144,7 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
   head.append(
     button('st-btn', '← Back', () => {
       off();
+      friends?.leave();
       page.remove();
       onClose();
     }),
@@ -132,7 +162,8 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
     el.append(name, cards);
     return el;
   };
-  felt.append(meters, seat('Dealer', dealerTotal, dealer), seat('You', playerTotal, player), said, betting, playing);
+  mySeats.append(seat('Dealer', dealerTotal, dealer), seat('You', playerTotal, player));
+  felt.append(meters, modes, mySeats, said, betting, playing);
 
   const rules = make('section', 'pg-card cs-pays');
   for (const [what, pays] of [['Win', '1× your bet'], ['Blackjack (ace and a ten dealt)', '1.5× your bet'], ['Tie', 'bet back']] as const) {
@@ -140,7 +171,7 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
     line.append(make('span', '', what), make('b', '', pays));
     rules.append(line);
   }
-  rules.append(make('p', 'pg-dim', 'The dealer draws to 16 and stands on any 17. Each hand is dealt from a fresh deck. No splitting or insurance yet.'));
+  rules.append(make('p', 'pg-dim', 'The dealer draws to 16 and stands on any 17. Each hand is dealt from a fresh deck. No splitting or insurance yet. With friends, getting up in the middle of a hand loses the bet.'));
 
   draw();
   const stage = make('div', 'cs-stage');

@@ -32,12 +32,26 @@ describe('a blackjack hand', () => {
     expect(applyAction(p, { k: 'deal', bet: 50 }, NOW, inOrder).ok).toBe(false);
   });
 
-  it('refuses a bet there is not or one not offered', () => {
+  it('takes any whole bet there is the money for, and no other', () => {
     const p = { ...freshProfile(), rolls: 20 };
-    expect(applyAction(p, { k: 'deal', bet: 25 }, NOW, inOrder).ok).toBe(false);
-    expect(applyAction(p, { k: 'deal', bet: 7 }, NOW, inOrder).ok).toBe(false);
+    for (const bet of [21, 0, -5, 2.5]) expect(applyAction(p, { k: 'deal', bet }, NOW, inOrder).ok).toBe(false);
     expect(p.blackjack).toBeUndefined();
-    expect(p.rolls).toBe(20);
+    expect(applyAction(p, { k: 'deal', bet: 7 }, NOW, inOrder).ok).toBe(true);
+    expect(p.rolls).toBe(13);
+  });
+
+  it('stakes a hand with friends, takes only the rest on a double, and pays it once', () => {
+    const p = rich();
+    const act = (action: Parameters<typeof applyAction>[1]) => applyAction(p, action, NOW, inOrder).ok;
+    expect(act({ k: 'bjTable', round: 't:1', bet: 100 })).toBe(true);
+    expect(act({ k: 'bjTable', round: 't:1', bet: 100 })).toBe(false);
+    expect(act({ k: 'bjTable', round: 't:1', bet: 200 })).toBe(true);
+    expect(p.rolls).toBe(800);
+    expect(normalizeProfile(JSON.parse(JSON.stringify(p))).tableStake).toEqual({ round: 't:1', bet: 200, over: false });
+    expect(act({ k: 'bjTableEnd', round: 't:1', outcome: 'win' })).toBe(true);
+    expect(act({ k: 'bjTableEnd', round: 't:1', outcome: 'win' })).toBe(false);
+    expect(p.rolls).toBe(1200);
+    expect(p.casinoStats?.blackjack).toEqual({ plays: 1, spent: 200, gained: 400 });
   });
 
   it('pays a win double, after the dealer has drawn to seventeen', () => {
