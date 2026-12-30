@@ -270,7 +270,8 @@ export type StepIR =
   | { op: 'link'; what: Ref; as: 'chosen' }
   /** CR 701.6. unless: "unless its controller pays ..." (CR 118.12): that player may pay to stop it. */
   /** to: "if that spell is countered this way, exile it instead" or put it on top of its owner's library (CR 701.6a). */
-  | { op: 'counter'; what: Ref; unless?: CostIR; to?: 'exile' | 'library' }
+  /** ifTopMatches: only if the card then revealed from the top of your library has its mana value. */
+  | { op: 'counter'; what: Ref; unless?: CostIR; to?: 'exile' | 'library'; ifTopMatches?: true }
   /**
    * whoRef, on every instruction with a who: the player as a reference when a word of PlayerRef
    * is not enough ("target opponent" is a target with its requirement; who then says 'targetPlayer'

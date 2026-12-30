@@ -550,7 +550,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'unattach': return one('unattach all Equipment from ' + refText(s.from));
     case 'phaseOut': if (s.until) return one(refText(s.what) + ' phases out until ~ leaves the battlefield, tapped as it phases in');
       return one(refText(s.what) + (s.what.t === 'target' && s.what.req.max === 1 || s.what.t === 'self' ? ' phases out' : ' phase out'));
-    case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': if (s.op === 'exile' && s.castFor) return one('airbend ' + refText(s.what) + ' (exile it; while it stays exiled, its owner may cast it for ' + costText({ mana: s.castFor, parts: [] }) + ' rather than its mana cost)');
+    case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': if (s.op === 'counter' && s.ifTopMatches) return one('reveal the top card of your library to counter ' + refText(s.what) + ' if their mana values match'); if (s.op === 'exile' && s.castFor) return one('airbend ' + refText(s.what) + ' (exile it; while it stays exiled, its owner may cast it for ' + costText({ mana: s.castFor, parts: [] }) + ' rather than its mana cost)');
       if (s.op === 'exile' && s.thenDraw) return one(PLAYER_WORDS[s.thenDraw].toLowerCase() + ' exiles that card, then draws a card');
       return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)
       + (s.op === 'destroy' && s.andSameName ? ' and all other permanents with the same name' : '') + (s.op === 'destroy' && s.noRegenerate ? ". It can't be regenerated" : '')

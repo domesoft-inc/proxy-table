@@ -14,7 +14,7 @@ import { removeFromStack } from '../stack.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying } from '../state.js';
 import type { Out, QStep, Run } from './context.js';
-import { MANUAL, askFor, describe, objectsOf, players, quantity, whole } from './context.js';
+import { MANUAL, askFor, describe, objectsOf, players, quantity, showTo, topOf, whole } from './context.js';
 import { began, noteCountered } from './results.js';
 
 // --- counterspells and payments --------------------------------------------------------------
@@ -87,6 +87,16 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   if (!answers) began(run, 'countered');
   if (id === undefined) return 'next';
   const target = getObject(state, id);
+  if (step.ifTopMatches) {
+    // CR 701.20a: the card is shown to everyone; with an empty library nothing is revealed and nothing matches.
+    const top = topOf(state, run.you, 1)[0];
+    if (top === undefined) return 'next';
+    showTo(state, [top], 'all');
+    const shown = chars(state, lib, top);
+    const match = shown.manaValue === chars(state, lib, id).manaValue;
+    emit(state, 'public', { k: 'note', text: shown.name + ' is revealed, mana value ' + shown.manaValue + (match ? ': the same, so the spell is countered.' : ': not the same.') });
+    if (!match) return 'next';
+  }
   if (step.unless) {
     // CR 118.12: its controller may pay to stop it.
     const payer = target.controller;
