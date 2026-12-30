@@ -31,7 +31,8 @@ export function answersOf(card: Pick<IndexCard, 'text'>): AnswerKind[] {
       const not = [...words.matchAll(/\bnon-?(\w+)/g)].map((x) => x[1] as string);
       const rest = words.replace(/\bnon-?\w+,?/g, '').trim();
       // Only exclusions ("nonland"): everything else. A named type as well: just that.
-      if (not.length > 0 && rest === '') note(ANSWER_KINDS.filter((k) => !not.includes(k.toLowerCase().slice(0, -1))));
+      if (not.includes('permanent')) note([]);
+      else if (not.length > 0 && rest === '') note(ANSWER_KINDS.filter((k) => !not.includes(k.toLowerCase().slice(0, -1))));
       else note(kindsNamed(words));
     }
   }

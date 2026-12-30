@@ -59,3 +59,9 @@ describe('counterspells with a type ruled out', () => {
     expect(hits('Counter target nonartifact spell.')).toEqual(['Creatures', 'Enchantments', 'Planeswalkers']);
   });
 });
+
+describe('a counterspell for nonpermanent spells', () => {
+  it('answers no permanent', () => {
+    expect(hits('Counter target nonpermanent spell.')).toEqual([]);
+  });
+});
