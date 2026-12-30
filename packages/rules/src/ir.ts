@@ -1657,6 +1657,11 @@ export interface TargetReq {
   max: number;
   /** "Up to X target creatures": the most is this amount as the targets are chosen (CR 601.2c, 603.3d; division.ts announcedReqs), and max only bounds it. */
   upTo?: Quantity;
+  /** "that share a creature type" among these targets; with shareWithPrevious, "that shares a card type with it", the one before (CR 601.2c). */
+  share?: 'creatureType' | 'cardType';
+  shareWithPrevious?: true;
+  /** With share, filled in as the targets are asked for: the types each permanent has. */
+  kinds?: Record<string, string[]>;
   /** With upTo, "X target creatures": exactly that many, not fewer (CR 601.2c). */
   exactly?: true;
   /** "target spell with a single target" (CR 115.7). */

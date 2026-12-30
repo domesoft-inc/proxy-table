@@ -62,6 +62,11 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const board = allChars(state, lib, req.filter?.zone ?? 'battlefield');
       return { ...req, max: seats.length, groups: seats.map((seat) => board.filter((c) => c.controller === seat).map((c) => c.id)) };
     }
+    if (req.share) {
+      const board = allChars(state, lib, 'battlefield');
+      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share === 'creatureType' ? (c.types.includes('creature') ? c.subtypes : []) : [...c.types]]));
+      return { ...req, kinds };
+    }
     if (req.upTo === undefined || !st) return req;
     const n = totalOf(st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
     const { upTo: _u, exactly, ...rest } = req;

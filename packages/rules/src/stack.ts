@@ -4,6 +4,8 @@
 // resolve by themselves are objects with nothing to carry out: permanent spells, and spells and
 // abilities whose effect is empty. Everything else becomes the 'resolveByHand' prompt of docs
 // section 2.6: the controller does what the text says with fixes, then answers Done.
+import { apartProblem } from './targetChoice.js';
+import { announcedReqs } from './division.js';
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
 import { ascendAsResolving } from './blessing.js';
 import { endCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } from './casting.js';
@@ -131,6 +133,8 @@ function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): O
   const st = obj.stack;
   if (!st) return [];
   const reqs = targetReqs(effectSteps(state, lib, obj), st.modes);
+  // Targets that had to share a type and no longer do are all illegal (CR 608.2b).
+  if (reqs.some((r) => r.share) && apartProblem(announcedReqs(state, lib, obj), st.targets) !== null) return st.targets.flat().flatMap((t) => ('obj' in t ? [t.obj] : []));
   return st.targets.flatMap((list, i) => list.flatMap((t) => ('obj' in t && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.obj] : [])));
 }
 
