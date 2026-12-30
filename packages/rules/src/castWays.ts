@@ -25,11 +25,12 @@ import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
-import { canPay } from './costs.js';
+import { canPay, secretlyShort } from './costs.js';
 import type { AbilityIR, CostIR, CostPart, ObjectFilter, RuleModIR } from './ir.js';
 import { keywordAbility } from './ir.js';
 import { foretoldBefore } from './foretell.js';
 import { matchBody } from './layers.js';
+import type { Prompt } from './prompts.js';
 import type { CardLibrary } from './library.js';
 import { linkedIds } from './linked.js';
 import { newId } from './rng.js';
@@ -528,13 +529,26 @@ export function optionalCosts(state: GameState, lib: CardLibrary, id: ObjId): Co
   return out;
 }
 
+/**
+ * What is asked instead of "do you pay it?" when no card of the caster's hand fits an additional cost, which only they know
+ * (costs.secretlyShort): to the others the same question; null when it is not so.
+ */
+export function cannotPayPrompt(state: GameState, lib: CardLibrary, obj: GameObject, cost: CostIR, title: string): Prompt | null {
+  if (!secretlyShort(state, lib, obj.controller, cost, obj.id)) return null;
+  return makePrompt(state, {
+    seat: obj.controller, for: obj.id, title, private: true,
+    body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: 'You cannot pay the additional cost (' + costText(cost) + '): no card in your hand fits.' },
+    default: { k: 'chooseObjects', objs: [] },
+  });
+}
+
 /** The task that asks whether the optional additional costs are paid, or null for a spell with none the engine can pay. */
 export function extraTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
   const all = optionalCosts(state, lib, spell);
   if (all.length === 0 || !all.every((c) => c.parts.every((p) => p.k !== 'unread'))) return null;
   // Asked only when one of them could be paid at all: a cost that cannot be paid cannot be chosen (CR 601.2b, 118.3).
   const caster = findObject(state, spell)?.controller;
-  if (caster === undefined || !all.some((c) => canPay(state, lib, caster, c, spell))) return null;
+  if (caster === undefined || !all.some((c) => canPay(state, lib, caster, c, spell) || secretlyShort(state, lib, caster, c, spell))) return null;
   return { k: 'custom', module: 'casting', name: 'extra', stage: 0, memo: { obj: spell } };
 }
 
@@ -559,7 +573,7 @@ export function runExtra(state: GameState, lib: CardLibrary, t: Task): void {
   const name = chars(state, lib, id).name;
   const first = all[0] as CostIR;
   const prompt = all.length === 1
-    ? makePrompt(state, {
+    ? cannotPayPrompt(state, lib, obj, first, 'deciding whether to pay an additional cost') ?? makePrompt(state, {
       seat: obj.controller, for: obj.id, title: 'deciding whether to pay an additional cost',
       body: { k: 'yesNo', text: 'Additional cost: ' + costText(first) + ' as you cast ' + name + '? It is added to what the spell costs.' },
       default: { k: 'yesNo', yes: false },

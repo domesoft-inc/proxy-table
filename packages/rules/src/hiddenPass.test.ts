@@ -152,3 +152,23 @@ describe('"unless you discard a land card": whether it could be paid is the paye
     expect(alone('When Test Bear enters, sacrifice it unless you sacrifice an artifact.')).toStrictEqual([]);
   });
 });
+
+describe('an optional additional cost of discarding a card of a kind: asked whatever fits (CR 601.2b, 400.2)', () => {
+  const cards: [string, () => CardSpec][] = [
+    ['"you may discard"', () => order('As an additional cost to cast this spell, you may discard a creature card.\nDraw a card.')],
+    ['kicker', () => bear('Kicker—Discard a creature card.\nWhen this creature enters, if it was kicked, draw a card.')],
+    ['replicate', () => order('Replicate—Discard a creature card.\nDraw a card.')],
+  ];
+  it.each(cards)('%s: not paid looks the same', (_what, card) => {
+    const [none, one] = sameFor([0, 1, 2], (k) => told(inHand(card(), beast, k), (t) => { t.cast(0, card().card.name, decline); }));
+    expect(none?.asked[0]).toMatchObject({ seat: 0, private: true, title: one?.asked[0]?.title, body: { k: 'chooseObjects', from: [], max: 0 } });
+    expect(none?.sc.state.casting).toBeNull();
+  });
+  it('and it can still be paid with the only one there is', () => {
+    const { t } = told(inHand(bear('Kicker—Discard a creature card.\nWhen this creature enters, if it was kicked, draw a card.'), beast, 1), (x) => { x.cast(0, 'Test Bear', say(true)); });
+    expect([t.sc.find('Hid Beast0').zone, t.hand(0).length]).toStrictEqual(['graveyard', 3]);
+  });
+  it('an empty hand hides nothing', () => {
+    expect(told({ hands: [[cards[0]?.[1]() as CardSpec], [], []] }, (t) => { t.cast(0, 'Test Order'); }).t.asked).toStrictEqual([]);
+  });
+});

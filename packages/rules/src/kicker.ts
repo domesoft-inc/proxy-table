@@ -16,6 +16,7 @@ import type { CardLibrary } from './library.js';
 import type { GameObject, GameState, ObjId, Seat, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
 import { canPay, partsProblem } from './costs.js';
+import { cannotPayPrompt } from './castWays.js';
 import { costText } from './text/explain.js';
 
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
@@ -59,9 +60,10 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
   const name = chars(state, lib, id).name;
   const first = all[0] as CostIR;
   // "Kicker—Sacrifice a creature" with none: there is nothing to say yes to (CR 118.3).
-  if (all.length === 1 && partsProblem(state, lib, obj.controller, first, id) !== null) return;
+  const short = all.length === 1 ? cannotPayPrompt(state, lib, obj, first, 'deciding whether to pay the kicker') : null;
+  if (all.length === 1 && short === null && partsProblem(state, lib, obj.controller, first, id) !== null) return;
   const prompt = all.length === 1
-    ? makePrompt(state, {
+    ? short ?? makePrompt(state, {
       seat: obj.controller, for: obj.id, title: 'deciding whether to pay the kicker',
       body: { k: 'yesNo', text: 'Kicker: pay an additional ' + costText(first) + ' to kick ' + name + '? It is added to what the spell costs.' },
       default: { k: 'yesNo', yes: false },
@@ -124,7 +126,11 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
   }
   if (!way) return;
   const max = timesPayable(state, lib, obj.controller, way.cost, id);
-  if (max === 0) return;
+  if (max === 0) {
+    const short = cannotPayPrompt(state, lib, obj, way.cost, 'choosing how often to pay a cost');
+    if (short) ask(state, short, { ...t, stage: 1 });
+    return;
+  }
   ask(state, makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'choosing how often to pay a cost',
     body: { k: 'chooseNumber', min: 0, max, text: way.name + ': how many times do you pay an additional ' + costText(way.cost) + ' for ' + chars(state, lib, id).name + '?' },
