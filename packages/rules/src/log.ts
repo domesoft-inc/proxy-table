@@ -214,6 +214,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
   };
   const list = (items: readonly string[]): string => (items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1]);
   switch (e.k) {
+    case 'crewed': return null;
     case 'crew': return who(e.seat) + ' crews ' + obj(e.obj, e.seat) + ' with ' + list(e.crew.map((id) => obj(id, e.seat))) + '.';
     case 'zone': {
       // These have their own, better line (cast, play, resolve, countered, the draw count).

@@ -1,6 +1,7 @@
 // "Becomes", "loses all abilities", base power and toughness, switching them (CR 613.1d-f, 613.4):
 // one instruction makes one continuous effect for each characteristic it changes, each in its own
 // layer, all with the same objects and the same duration (CR 611.2a, 611.2c). layers.ts applies them.
+import { emit } from '../events.js';
 import { chars } from '../characteristics.js';
 import { removeFromCombat } from '../combat.js';
 import type { Modification } from '../state.js';
@@ -12,6 +13,7 @@ export function become(run: Run, step: StepOf<'become'>): Out {
   const { state, lib, memo } = run;
   const all = objectsOf(run, step.what);
   const ids = all.filter((id) => getObject(state, id).zone === 'battlefield');
+  if (step.crew) for (const id of ids) emit(state, 'public', { k: 'crewed', obj: id });
   // A spell that "becomes" something (CR 611.2c: the permanent it becomes too) is not followed.
   if (ids.length < all.length && all.some((id) => getObject(state, id).zone === 'stack')) return MANUAL('Change the spell as the text says: the engine only changes permanents.');
   // CR 608.2h: a number the text counts is worked out once, as the instruction runs.

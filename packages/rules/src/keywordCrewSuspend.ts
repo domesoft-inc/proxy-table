@@ -43,7 +43,7 @@ export function crewAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
     const text = 'Crew ' + n;
     made = freeze<AbilityIR[]>([{
       kind: 'activated', conf: 'understood', span: dataSpan(text), cost: { parts: [crewCost(n)] }, mana: false, timing: 'instant',
-      effect: { steps: [{ op: 'become', what: ME, mods: [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['artifact', 'creature'], subtypes: [] } }], dur: 'untilEOT' }] },
+      effect: { steps: [{ op: 'become', what: ME, mods: [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['artifact', 'creature'], subtypes: [] } }], dur: 'untilEOT', crew: true }] },
     }]);
     known.set(key, made);
   }

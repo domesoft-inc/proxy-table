@@ -460,7 +460,8 @@ export type StepIR =
    * 1/1", "switch its power and toughness". Each part is one Modification in its layer; all of
    * them last for dur and are about the same objects, fixed as the instruction runs (CR 611.2c).
    */
-  | { op: 'become'; what: Ref; mods: BecomeMod[]; dur: Duration }
+  /** crew: a crew ability's own step, after which its source "becomes crewed" (CR 702.122). */
+  | { op: 'become'; what: Ref; mods: BecomeMod[]; dur: Duration; crew?: true }
   | { op: 'fight'; a: Ref; b: Ref }                                                       // CR 701.14
   /**
    * A replacement effect a resolving spell or ability makes for a while (CR 614.1, 611.2): "If that
@@ -1091,7 +1092,7 @@ export type ConditionIR =
  */
 export interface TriggerIR {
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'chapterResolved'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'chapterResolved' | 'crewed'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
     /* untapped (below) is said only of 'enters'. */
