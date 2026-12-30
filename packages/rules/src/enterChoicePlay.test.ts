@@ -12,19 +12,13 @@ import { describe as logLine } from './log.js';
 import { spellCostChanges } from './playerRules.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const creature = (name: string, type: string, pt: string, cost = '{1}{G}'): CardSpec => written(name, 'Creature — ' + type, cost, '', { pt });
 const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const pt = (t: PlayTable, name: string): string => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return d.power + '/' + d.toughness; };
@@ -118,9 +112,9 @@ describe('the reader (text/enterChoice.ts)', () => {
 });
 
 describe('a colour (CR 614.12)', () => {
-  const vein = read('Tinted Vein', 'Artifact', '{2}', 'As Tinted Vein enters, choose a color.\n{T}: Add one mana of the chosen color.');
-  const lens = read('Hue Lens', 'Artifact', '{2}', 'As Hue Lens enters, choose a color.\nCreatures of the chosen color get +1/+1.');
-  const hollow = read('Tinted Hollow', 'Land', '', 'This land enters tapped.\nAs this land enters, choose a color.\n{T}: Add one mana of the chosen color.');
+  const vein = readCard('Tinted Vein', 'Artifact', '{2}', 'As Tinted Vein enters, choose a color.\n{T}: Add one mana of the chosen color.');
+  const lens = readCard('Hue Lens', 'Artifact', '{2}', 'As Hue Lens enters, choose a color.\nCreatures of the chosen color get +1/+1.');
+  const hollow = readCard('Tinted Hollow', 'Land', '', 'This land enters tapped.\nAs this land enters, choose a color.\n{T}: Add one mana of the chosen color.');
 
   it('its controller chooses as it enters; the mana is of that colour and no other', () => {
     const t = playTable({ hands: [[vein], []] });
@@ -171,8 +165,8 @@ describe('a colour (CR 614.12)', () => {
 });
 
 describe('a creature type, and two (CR 614.12, 205.3m)', () => {
-  const stone = read('Kin Stone', 'Artifact', '{2}', 'As Kin Stone enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.');
-  const banner = read('Brass Banner', 'Legendary Artifact', '{3}',
+  const stone = readCard('Kin Stone', 'Artifact', '{2}', 'As Kin Stone enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.');
+  const banner = readCard('Brass Banner', 'Legendary Artifact', '{3}',
     'As Brass Banner enters, choose two creatures types:\nCreatures you control of the chosen types get +1/+1 and trample. Creatures your opponents control of the chosen types get -1/-1.\n'
     + 'Whenever you cast a spell of the chosen types, draw a card.\nWhenever an opponent cast a spell of the chosen types, that player discards a card.');
 
@@ -228,7 +222,7 @@ describe('a creature type, and two (CR 614.12, 205.3m)', () => {
 });
 
 describe('a card name (CR 614.12, 201.3)', () => {
-  const ward = read('Name Ward', 'Artifact', '{2}', 'As Name Ward enters, choose a card name.\nSpells with the chosen name cost {2} more to cast.');
+  const ward = readCard('Name Ward', 'Artifact', '{2}', 'As Name Ward enters, choose a card name.\nSpells with the chosen name cost {2} more to cast.');
   const changes = (t: PlayTable, seat: Seat, name: string): string[] => spellCostChanges(t.sc.state, t.sc.lib, chars(t.sc.state, t.sc.lib, t.sc.id(name)), seat, 0).notes;
 
   it('the names everyone can see are offered, never a card in a hand; spells of that name cost more, others do not', () => {
@@ -251,8 +245,8 @@ describe('a card name (CR 614.12, 201.3)', () => {
 });
 
 describe('a player, an opponent (CR 614.12)', () => {
-  const rival = read('Marked Rival', 'Artifact', '{2}', 'As Marked Rival enters the battlefield, choose a player.\nSpells you cast that target the chosen player cost {1} less to cast.');
-  const idol = read('Grudge Idol', 'Artifact', '{2}', 'As Grudge Idol enters, choose an opponent.\nAt the beginning of your upkeep, the chosen player loses 1 life.');
+  const rival = readCard('Marked Rival', 'Artifact', '{2}', 'As Marked Rival enters the battlefield, choose a player.\nSpells you cast that target the chosen player cost {1} less to cast.');
+  const idol = readCard('Grudge Idol', 'Artifact', '{2}', 'As Grudge Idol enters, choose an opponent.\nAt the beginning of your upkeep, the chosen player loses 1 life.');
   const jab = written('Test Jab', 'Instant', '{1}{R}', 'Test Jab deals 2 damage to target player.');
   /** Casts Test Jab at a player and returns what the payment said changed its cost. */
   const jabAt = (t: PlayTable, seat: Seat): string[] => {
@@ -306,9 +300,9 @@ describe('a player, an opponent (CR 614.12)', () => {
 });
 
 describe('anchor words (CR 614.12b)', () => {
-  const road = read('Split Road', 'Enchantment', '{2}',
+  const road = readCard('Split Road', 'Enchantment', '{2}',
     'As Split Road enters, choose Dawn or Dusk:\n• Dawn — At the beginning of your upkeep, create a 1/1 white Human Soldier creature token.\n• Dusk — Creatures you control get +1/+0 and gain trample.');
-  const path = read('Pick a Path', 'Legendary Enchantment', '{2}',
+  const path = readCard('Pick a Path', 'Legendary Enchantment', '{2}',
     'When Pick a Path enters, choose Dusk or Dawn.\nDusk — Creatures you control get +1/+1.\nDawn — If one or more creature tokens would be created under your control, twice that many of those tokens are created instead.');
   const muster = written('Test Muster', 'Sorcery', '{W}', 'Create a 1/1 white Soldier creature token.');
   const tokens = (t: PlayTable): number => Object.values(t.sc.state.objects).filter((o) => o.kind === 'token' && o.zone === 'battlefield').length;
@@ -386,7 +380,7 @@ describe('anchor words (CR 614.12b)', () => {
 });
 
 describe('the choice belongs to the permanent (CR 607.2d, 400.7, 707.2)', () => {
-  const lens = read('Hue Lens', 'Artifact', '{2}', 'As Hue Lens enters, choose a color.\nCreatures of the chosen color get +1/+1.');
+  const lens = readCard('Hue Lens', 'Artifact', '{2}', 'As Hue Lens enters, choose a color.\nCreatures of the chosen color get +1/+1.');
 
   it('it is public: every seat and a spectator see it on the card; it is gone when the permanent leaves', () => {
     const t = playTable({ hands: [[lens], []], battlefield: [[], [redOgre]] });

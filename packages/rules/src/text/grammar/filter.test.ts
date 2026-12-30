@@ -17,9 +17,16 @@ describe('filterPhrase (CR 109, 205)', () => {
     ['instants and sorcery spells', { types: ['instant', 'sorcery'], zone: 'stack' }, true],
     ['artifact, enchantment, or land', { types: ['artifact', 'enchantment', 'land'] }],
     ['nonland permanent', { not: { types: ['land'] }, zone: 'battlefield' }],
-    ['noncreature, nonland permanent', null],
+    // The comma between two exclusions, and between nothing else.
+    ['noncreature, nonland permanent', { not: { types: ['creature', 'land'] }, zone: 'battlefield' }],
+    ['non-Saga, nonland permanent', { not: { anyOf: [{ subtypes: ['Saga'] }, { types: ['land'] }] }, zone: 'battlefield' }],
+    ['tapped, nonland permanent', null],
+    ['nonland, legendary permanent', null],
     ['legendary creature', { types: ['creature'], supertypes: ['legendary'] }],
     ['red creature', { types: ['creature'], colors: ['R'] }],
+    // A word of the language the reader is written in is no color.
+    ['constructor creature', null],
+    ['nonconstructor creature', null],
     ['nonblack creature', { types: ['creature'], not: { colors: ['B'] } }],
     ['creature with power 3 or greater', { types: ['creature'], power: ['>=', 3] }],
     ['creature with mana value 2 or less', { types: ['creature'], manaValue: ['<=', 2] }],

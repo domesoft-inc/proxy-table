@@ -5,8 +5,7 @@ import type { Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase } from './filter.js';
-import { COLOR_WORDS } from './vocab.js';
-import type { Color } from '@proxytable/shared';
+import { colorWord } from './vocab.js';
 import { forEachCounter } from './counterWords.js';
 import { amountThisWay, forEachThisWay } from './thisWay.js';
 import { amountSpent, forEachSpent } from './spent.js';
@@ -76,7 +75,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
   // What happened this turn (state.ts TurnLog).
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
-  map(seq(lit('your devotion to'), word('white', 'blue', 'black', 'red', 'green')), ([, c]) => ({ devotion: COLOR_WORDS[c as keyof typeof COLOR_WORDS] as Color })),
+  map(seq(lit('your devotion to'), colorWord), ([, c]) => ({ devotion: c })),
   map(lit('the number of tokens you created this turn'), () => ({ happened: 'tokenCreated' as const, who: 'you' as const })),
   map(lit('the number of creatures that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'anyone' as const })),
   map(lit('the number of creatures you controlled that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'you' as const })),

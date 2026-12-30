@@ -20,7 +20,7 @@ import { thatRef } from './referents.js';
 import { nthEvent } from './triggerLimits.js';
 import { becomesMonarchEvent, namedPlayerEvent, namedPlayerStep } from './designations.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord } from './trigger.js';
+import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
 
 const SELF: ObjectFilter = { nameIsSelf: true };
 type Whose = 'your' | 'opponent' | 'each';
@@ -185,7 +185,7 @@ const combatEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     if (!p || p.controller !== undefined || (you !== undefined && w === 'your')) return null;
     return { ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(p, w), attackers: n, ...(you !== undefined ? { defender: 'you' as const } : {}) };
   }),
-  map(seq(alt(map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'each' as const)), word('attacks'), alt(map(lit('you or a planeswalker you control'), () => 'youOrYours' as const), map(word('you'), () => 'you' as const), map(lit('a player other than you'), () => 'notYou' as const))),
+  map(seq(alt(map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'each' as const)), word('attacks'), alt(map(youOrYours, () => 'youOrYours' as const), map(word('you'), () => 'you' as const), map(lit('a player other than you'), () => 'notYou' as const))),
     ([w, , d]) => ({ ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(CREATURE, w), defender: d })),
   // Auras on players (CR 303.4m): "you attack enchanted player [with one or more creatures]", "enchanted player is attacked".
   map(seq(whoseWord, word('attack', 'attacks'), lit('enchanted player'), opt(seq(word('with'), atLeast, filterPhrase))), ([w, , , n]) => {

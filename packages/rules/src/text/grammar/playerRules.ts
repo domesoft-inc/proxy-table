@@ -6,13 +6,13 @@
 // game" / "loses the game" (CR 104.2b, 104.3e).
 //
 // Every reading here is whole or not at all: a sentence with words left over stays unread.
-import type { Color, CostSymbol } from '@proxytable/shared';
+import type { CostSymbol } from '@proxytable/shared';
 import { namedSuffix } from './named.js';
 import type { ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
-import { COLOR_WORDS } from './vocab.js';
+import { colorWord } from './vocab.js';
 import { asLongAs, condition } from './condition.js';
 import { manaRun } from './cost.js';
 import { counterKind, forEachCounter } from './counterWords.js';
@@ -98,7 +98,6 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(alt(lit("players' life totals can't change"), lit("each player's life total can't change"), lit("life totals can't change")), () => ({ k: 'lifeCantChange' as const, who: 'eachPlayer' as const })),
 );
 
-const colorWord: P<Color> = tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk.w] ?? null : null));
 
 /** What "can't be the target of" is followed by: spells of a kind, or spells and abilities, of opponents or of anyone. */
 const targetedBy: P<NonNullable<Rule<'objectCant'>['by']>> = alt<P<NonNullable<Rule<'objectCant'>['by']>>[]>(

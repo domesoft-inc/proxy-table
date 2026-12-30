@@ -11,16 +11,10 @@ import { visibleTo } from './events.js';
 import { describe as line } from './log.js';
 import type { Answer, Prompt } from './prompts.js';
 import { setKeywords } from './testing/harness.js';
-import { aimAt, both, fight, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, playTable, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const deck = (tag: string, n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const rolls = (events: readonly GameEvent[]): number[] => events.flatMap((e) => (e.e.k === 'roll' ? [e.e.result] : []));
 const lines = (t: PlayTable, events: readonly GameEvent[]): string[] =>
@@ -34,7 +28,7 @@ const SEEDS = Array.from({ length: 24 }, (_x, i) => i + 1);
 const bear = (name: string, toughness = 2): CardSpec => creature(name, '{1}{G}', 2, toughness);
 
 suite('rolling a die (CR 706)', () => {
-  const judge = read('Test Dice Judge', 'Creature \u{2014} Human', '{2}{W}', '{1}, {T}: Roll a d6: Destroy target nonland permanent with mana value less than or equal to the result.', '2/2');
+  const judge = readCard('Test Dice Judge', 'Creature \u{2014} Human', '{2}{W}', '{1}, {T}: Roll a d6: Destroy target nonland permanent with mana value less than or equal to the result.', '2/2');
   const relic = creature('Test Relic Beast', '{3}', 3, 3);
 
   it('the target is chosen first; the roll is logged for everyone and decides whether it is destroyed', () => {
@@ -64,7 +58,7 @@ suite('rolling a die (CR 706)', () => {
     expect(once()).toStrictEqual(once());
   });
 
-  const blade = read('Test Gambler Blade', 'Artifact \u{2014} Equipment', '{2}',
+  const blade = readCard('Test Gambler Blade', 'Artifact \u{2014} Equipment', '{2}',
     'Equipped creature gets +1/+1.\nWhenever equipped creature attacks, roll a d20:\n1-9 | Equipped creature gets +1/+0 until end of turn.\n10-19 | Equipped creature gets +2/+0 and gains trample until end of turn.\n20 | You draw three cards.\nEquip {1}');
 
   it('a results table is part of the ability that rolls: one row applies (CR 706.3)', () => {
@@ -101,7 +95,7 @@ suite('rolling a die (CR 706)', () => {
 });
 
 suite('a number chosen on resolution, then a roll (CR 608.2d, 706)', () => {
-  const wheel = read('Test Wheel Master', 'Legendary Planeswalker \u{2014} Wheel', '{3}{R}', '+1: You gain 1 life.\n\u{2212}2: Choose a number from 1 to 6, then roll a d6. If the result equals the chosen number, you draw three cards. Otherwise, you lose life equal to the result.');
+  const wheel = readCard('Test Wheel Master', 'Legendary Planeswalker \u{2014} Wheel', '{3}{R}', '+1: You gain 1 life.\n\u{2212}2: Choose a number from 1 to 6, then roll a d6. If the result equals the chosen number, you draw three cards. Otherwise, you lose life equal to the result.');
 
   it('the number is asked for in its range and announced; the roll decides', () => {
     const seen = new Set<boolean>();
@@ -134,13 +128,13 @@ suite('a number chosen on resolution, then a roll (CR 608.2d, 706)', () => {
 
 suite('"that much" after a roll or a chosen number is that number', () => {
   it('the number said last', () => {
-    const cannon = read('Test Loose Cannon', 'Sorcery', '{R}', 'Roll a d6. If the result is 4 or less, Test Loose Cannon deals that much damage to you.');
+    const cannon = readCard('Test Loose Cannon', 'Sorcery', '{R}', 'Roll a d6. If the result is 4 or less, Test Loose Cannon deals that much damage to you.');
     for (const seed of SEEDS.slice(0, 8)) {
       const t = playTable({ seed, hands: [[cannon], []] });
       const [result] = rolls(t.cast(0, 'Test Loose Cannon')) as [number];
       expect(t.life(0)).toBe(result <= 4 ? 40 - result : 40);
     }
-    const seven = read('Test About Seven', 'Sorcery', '{R}', 'Choose a number between 6 and 8. Test About Seven deals that much damage to target player.');
+    const seven = readCard('Test About Seven', 'Sorcery', '{R}', 'Choose a number between 6 and 8. Test About Seven deals that much damage to target player.');
     const t = playTable({ hands: [[seven], []] });
     t.cast(0, 'Test About Seven', both(aimAt([1]), number(7)));
     expect(t.life(1)).toBe(33);
@@ -148,7 +142,7 @@ suite('"that much" after a roll or a chosen number is that number', () => {
 });
 
 suite('flipping a coin several times (CR 705)', () => {
-  const bounce = read('Test Double Toss', 'Instant', '{R}', 'Flip a coin 2 times. Test Double Toss deals 2 damage to any target for each flip you won.');
+  const bounce = readCard('Test Double Toss', 'Instant', '{R}', 'Flip a coin 2 times. Test Double Toss deals 2 damage to any target for each flip you won.');
 
   it('each flip is its own event, and the damage counts the flips won', () => {
     const seen = new Set<number>();
@@ -166,9 +160,9 @@ suite('flipping a coin several times (CR 705)', () => {
 });
 
 suite('a mode chosen at random (CR 700.2)', () => {
-  const table = read('Test Mixing Table', 'Artifact', '{2}',
+  const table = readCard('Test Mixing Table', 'Artifact', '{2}',
     'Whenever you cast an instant or sorcery spell, choose one at random \u{2014}\n\u{2022} You gain 2 life.\n\u{2022} Test Mixing Table deals 2 damage to each opponent.\n\u{2022} Target creature gets -1/-1 until end of turn.');
-  const spark = read('Test Spark', 'Instant', '{R}', 'You draw a card.');
+  const spark = readCard('Test Spark', 'Instant', '{R}', 'You draw a card.');
 
   it('nobody is asked which; the pick is logged with its words before the trigger resolves', () => {
     const seen = new Set<string>();
@@ -200,7 +194,7 @@ suite('a mode chosen at random (CR 700.2)', () => {
 });
 
 suite('discarding at random (CR 701.9b)', () => {
-  const imp = read('Test Pickpocket Imp', 'Creature \u{2014} Imp', '{1}{B}', '{T}: Target player discards a card at random.', '1/1');
+  const imp = readCard('Test Pickpocket Imp', 'Creature \u{2014} Imp', '{1}{B}', '{T}: Target player discards a card at random.', '1/1');
   const cards = ['Test Card One', 'Test Card Two', 'Test Card Three', 'Test Card Four'].map((n) => creature(n, '{1}', 1, 1));
 
   it('the player is not asked; the generator picks, and the pick differs with the seed', () => {
@@ -235,8 +229,8 @@ suite('discarding at random (CR 701.9b)', () => {
 });
 
 suite('a word chosen on resolution (CR 608.2d, 111.10)', () => {
-  const forge = read('Test Trinket Forge', 'Artifact', '{2}', '{T}, Sacrifice a Blood, Food, or Treasure token: Choose Blood, Food, or Treasure. Create a token of the chosen type.');
-  const maker = read('Test Snack Maker', 'Sorcery', '{G}', 'Create a Food token.');
+  const forge = readCard('Test Trinket Forge', 'Artifact', '{2}', '{T}, Sacrifice a Blood, Food, or Treasure token: Choose Blood, Food, or Treasure. Create a token of the chosen type.');
+  const maker = readCard('Test Snack Maker', 'Sorcery', '{G}', 'Create a Food token.');
 
   it('any of the listed tokens pays the cost, and the token made is the one chosen', () => {
     const t = playTable({ battlefield: [[forge], []], hands: [[maker], []] });
@@ -268,7 +262,7 @@ suite('a word chosen on resolution (CR 608.2d, 111.10)', () => {
 });
 
 suite('"your choice of" a keyword (CR 608.2d)', () => {
-  const coach = read('Test Coach', 'Artifact', '{2}', '{2}, {T}: Target creature you control gains your choice of flying, vigilance, or lifelink until end of turn.');
+  const coach = readCard('Test Coach', 'Artifact', '{2}', '{2}, {T}: Target creature you control gains your choice of flying, vigilance, or lifelink until end of turn.');
 
   it('one of the three, chosen as the ability resolves and announced', () => {
     const t = playTable({ battlefield: [[coach, bear('Test Rookie')], []] });
@@ -295,8 +289,8 @@ suite('"your choice of" a keyword (CR 608.2d)', () => {
 });
 
 suite('keyword counters (CR 122.1b, 613.1f)', () => {
-  const giant = read('Test Tall Prospect', 'Creature \u{2014} Giant', '{2}{W}', '{2}: Put a +1/+1 counter and your choice of a flying, lifelink, or indestructible counter on Test Tall Prospect.', '2/2');
-  const mark = read('Test Swift Mark', 'Sorcery', '{W}', 'Put a first strike counter on target creature.');
+  const giant = readCard('Test Tall Prospect', 'Creature \u{2014} Giant', '{2}{W}', '{2}: Put a +1/+1 counter and your choice of a flying, lifelink, or indestructible counter on Test Tall Prospect.', '2/2');
+  const mark = readCard('Test Swift Mark', 'Sorcery', '{W}', 'Put a first strike counter on target creature.');
 
   it('the counter chosen is put on it with the +1/+1 counter, and gives its keyword', () => {
     const t = playTable({ battlefield: [[giant], []] });
@@ -330,8 +324,8 @@ suite('keyword counters (CR 122.1b, 613.1f)', () => {
 });
 
 suite('divided damage (CR 601.2d)', () => {
-  const volley = read('Test Split Volley', 'Sorcery', '{X}{R}', 'Test Split Volley deals X damage divided as you choose among up to two targets.');
-  const rain = read('Test Ember Rain', 'Instant', '{2}{R}', 'Test Ember Rain deals 5 damage divided as you choose among any number of targets.');
+  const volley = readCard('Test Split Volley', 'Sorcery', '{X}{R}', 'Test Split Volley deals X damage divided as you choose among up to two targets.');
+  const rain = readCard('Test Ember Rain', 'Instant', '{2}{R}', 'Test Ember Rain deals 5 damage divided as you choose among any number of targets.');
   const three = () => [bear('Test Bear One', 3), bear('Test Bear Two', 3), bear('Test Bear Three', 3)];
 
   it('the division is asked for as the spell is cast, each target at least 1, and is announced', () => {
@@ -384,7 +378,7 @@ suite('divided damage (CR 601.2d)', () => {
   });
 
   it('a target that became illegal gets nothing, and its share is not given to the others (CR 608.2b)', () => {
-    const away = read('Test Step Away', 'Instant', '{U}', "Return target creature to its owner's hand.");
+    const away = readCard('Test Step Away', 'Instant', '{U}', "Return target creature to its owner's hand.");
     const t = playTable({ hands: [[rain], [away]], battlefield: [[], three()] });
     t.put(0, 'Test Ember Rain', both(aimAt(['Test Bear One', 'Test Bear Two']), shares(3, 2)));
     t.d.pass(0);
@@ -399,7 +393,7 @@ suite('divided damage (CR 601.2d)', () => {
     expect(t.life(1)).toBe(40);
   });
 
-  const archer = read('Test Twin Archer', 'Creature \u{2014} Elf Archer', '{2}{G}', 'When Test Twin Archer enters, it deals 3 damage divided as you choose among one or two targets.', '2/2');
+  const archer = readCard('Test Twin Archer', 'Creature \u{2014} Elf Archer', '{2}{G}', 'When Test Twin Archer enters, it deals 3 damage divided as you choose among one or two targets.', '2/2');
   it('a triggered ability is divided as it is put on the stack', () => {
     const t = playTable({ hands: [[archer], []], battlefield: [[], three()] });
     const events = t.cast(0, 'Test Twin Archer', both(aimAt(['Test Bear One', 1]), shares(1, 2)));
@@ -411,7 +405,7 @@ suite('divided damage (CR 601.2d)', () => {
     expect(t.life(1)).toBe(38);
   });
 
-  const pair = read('Test Even Archer', 'Creature \u{2014} Elf Archer', '{2}{G}', 'When Test Even Archer enters, it deals 2 damage divided as you choose among one or two targets.', '2/2');
+  const pair = readCard('Test Even Archer', 'Creature \u{2014} Elf Archer', '{2}{G}', 'When Test Even Archer enters, it deals 2 damage divided as you choose among one or two targets.', '2/2');
   it('as many targets as damage: 1 each, with nothing to ask', () => {
     const t = playTable({ hands: [[pair], []], battlefield: [[], three()] });
     const events = t.cast(0, 'Test Even Archer', aimAt(['Test Bear One', 1]));
@@ -421,7 +415,7 @@ suite('divided damage (CR 601.2d)', () => {
     expect(t.life(1)).toBe(39);
   });
 
-  const gift = read('Test Shared Growth', 'Sorcery', '{1}{G}', 'Distribute three +1/+1 counters among one, two, or three target creatures.');
+  const gift = readCard('Test Shared Growth', 'Sorcery', '{1}{G}', 'Distribute three +1/+1 counters among one, two, or three target creatures.');
   it('counters are distributed the same way', () => {
     const t = playTable({ hands: [[gift], []], battlefield: [three(), []] });
     t.cast(0, 'Test Shared Growth', both(aimAt(['Test Bear One', 'Test Bear Three']), shares(1, 2)));
@@ -431,18 +425,18 @@ suite('divided damage (CR 601.2d)', () => {
   });
 
   it('beside another target, in either order, each instruction keeps its own (CR 601.2c-d)', () => {
-    const justice = read('Test Stern Verdict', 'Instant', '{2}{R}{W}', 'Test Stern Verdict deals 4 damage divided as you choose among any number of target creatures. Target opponent gains 4 life.');
+    const justice = readCard('Test Stern Verdict', 'Instant', '{2}{R}{W}', 'Test Stern Verdict deals 4 damage divided as you choose among any number of target creatures. Target opponent gains 4 life.');
     const a = playTable({ hands: [[justice], []], battlefield: [[], three()] });
     a.cast(0, 'Test Stern Verdict', both(aimAt(['Test Bear Two', 'Test Bear Three'], [1]), shares(1, 3)));
     expect([a.sc.find('Test Bear Two').damage, a.sc.find('Test Bear Three').zone, a.life(1)]).toStrictEqual([1, 'graveyard', 44]);
-    const mercy = read('Test Stern Mercy', 'Instant', '{2}{R}{W}', 'Target opponent gains 4 life. Test Stern Mercy deals 4 damage divided as you choose among any number of target creatures.');
+    const mercy = readCard('Test Stern Mercy', 'Instant', '{2}{R}{W}', 'Target opponent gains 4 life. Test Stern Mercy deals 4 damage divided as you choose among any number of target creatures.');
     const b = playTable({ hands: [[mercy], []], battlefield: [[], three()] });
     b.cast(0, 'Test Stern Mercy', both(aimAt([1], ['Test Bear Two', 'Test Bear Three']), shares(1, 3)));
     expect([b.sc.find('Test Bear Two').damage, b.sc.find('Test Bear Three').zone, b.life(1)]).toStrictEqual([1, 'graveyard', 44]);
   });
 
   it('as one mode of several: asked only when that mode is chosen', () => {
-    const charm = read('Test Split Charm', 'Instant', '{1}{G}', 'Choose one \u{2014}\n\u{2022} You gain 3 life.\n\u{2022} Distribute two +1/+1 counters among one or two target creatures.');
+    const charm = readCard('Test Split Charm', 'Instant', '{1}{G}', 'Choose one \u{2014}\n\u{2022} You gain 3 life.\n\u{2022} Distribute two +1/+1 counters among one or two target creatures.');
     const modes = (...chosen: number[]): Chooser => (prompt) => (prompt.body.k === 'modes' ? { k: 'modes', modes: chosen } : undefined);
     const a = playTable({ hands: [[charm], []], battlefield: [three(), []] });
     a.cast(0, 'Test Split Charm', both(modes(1), aimAt(['Test Bear One', 'Test Bear Two'])));

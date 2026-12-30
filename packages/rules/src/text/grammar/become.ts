@@ -21,7 +21,7 @@ import { alt, lit, longest, map, not, number, opt, punct, seq, tok, word } from 
 import { duration } from './duration.js';
 import { keywordList } from './keyword.js';
 import { itRef, objectRef } from './target.js';
-import { CARD_TYPES, COLOR_WORDS, KNOWN_SUBTYPES, singular, subtypeWord } from './vocab.js';
+import { CARD_TYPES, KNOWN_SUBTYPES, besidesTypes, colorWord, singular, subtypeWord } from './vocab.js';
 
 type Steps = StepIR[];
 type Affected = Extract<StaticIR, { layer: unknown }>['affected'];
@@ -35,7 +35,6 @@ const basePT: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(t
 /** The same, or "X/X" with a "where X is ..." to say what X is (CR 107.3). */
 const sizePT: P<[Quantity, Quantity]> = alt<P<[Quantity, Quantity]>[]>(basePT, tok((tk) => (tk.k === 'pt' && tk.p.toLowerCase() === 'x' && tk.t.toLowerCase() === 'x' ? [{ x: true }, { x: true }] : null)));
 
-const colorWord: P<Color> = tok((tk) => (tk.k === 'word' && Object.hasOwn(COLOR_WORDS, tk.w) ? (COLOR_WORDS as Record<string, Color>)[tk.w] ?? null : null));
 /** "red", "red and white", "white, blue, and black". */
 const colorList: P<Color[]> = (t, i, c) => {
   const first = colorWord(t, i, c);
@@ -75,7 +74,7 @@ interface Spec {
 
 const inAddition: P<'types' | 'colorsAndTypes'> = alt(
   map(lit('in addition to (its|their) other colors and types'), () => 'colorsAndTypes' as const),
-  map(alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types')), () => 'types' as const),
+  map(besidesTypes, () => 'types' as const),
 );
 const withBase: P<[number, number]> = map(seq(lit('with base power and toughness'), basePT), ([, pt]) => pt);
 const withKeywords: P<KeywordId[]> = map(seq(word('with'), keywordList), ([, ks]) => ks);

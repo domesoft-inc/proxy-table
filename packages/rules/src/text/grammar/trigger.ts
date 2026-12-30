@@ -95,12 +95,18 @@ const targetingEvent: P<TriggerIR> = map(
   ([, , , by, , filter]) => ({ ev: 'becomesTarget' as const, filter, ...(by ? { whose: by } : {}), oneOrMore: true as const }),
 );
 
+/** "You or a planeswalker you control"; "you and/or one or more planeswalkers you control" is one attack on either too (CR 508.1b). */
+export const youOrYours: P<unknown> = alt<P<unknown>[]>(
+  lit('you or a planeswalker you control'),
+  seq(lit('you and'), punct('/'), lit('or one or more planeswalkers you control')),
+);
+
 /**
  * Who is attacked, after "attacks" (CR 506.2, 508.1b): the longest wording first, so that "attacks
  * you or a planeswalker you control" is never read as "attacks you".
  */
 export const attacked: P<NonNullable<TriggerIR['defender']>> = alt<P<NonNullable<TriggerIR['defender']>>[]>(
-  map(lit('you or a planeswalker you control'), () => 'youOrYours' as const),
+  map(youOrYours, () => 'youOrYours' as const),
   map(seq(alt(lit('one of your opponents'), lit('an opponent')), lit('or a planeswalker'), alt(lit('an opponent controls'), lit('they control'), lit('that player controls'))), () => 'notYouOrTheirs' as const),
   map(alt(lit('one of your opponents'), lit('an opponent'), lit('a player other than you'), lit('another player')), () => 'notYou' as const),
   map(lit('a player'), () => 'player' as const),

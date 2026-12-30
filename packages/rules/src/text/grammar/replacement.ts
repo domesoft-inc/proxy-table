@@ -26,7 +26,7 @@ import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
 import { predefinedList, tokenPhrase } from './token.js';
-import { COLOR_WORDS } from './vocab.js';
+import { colorWord } from './vocab.js';
 
 type Rep = ReplacementIR;
 const comma = opt(punct(','));
@@ -105,7 +105,6 @@ const countersPut: P<Rep> = map(
 
 // --- damage ----------------------------------------------------------------------------------
 
-const colorWord: P<NonNullable<ObjectFilter['colors']>[number]> = tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk.w] ?? null : null));
 /** "a source", "a red source you control", "another red source you control". */
 const aSource: P<ObjectFilter> = map(
   seq(alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), opt(colorWord), word('source'), opt(alt(map(lit('you control'), () => 'you' as const), map(lit('an opponent controls'), () => 'opponent' as const)))),

@@ -206,6 +206,17 @@ describe('"create a Food token or a Treasure token"', () => {
     expect(asked).toStrictEqual(['You may: create a Food token. If you do not: create a Treasure token.']);
     expect(t.sc.state.zones.battlefield.map((id) => nameOf(t, id))).toContain('Treasure');
   });
+  it('a "you may" says what it offers: how much, to whom, and the card by its name', () => {
+    const asked = (text: string): string[] => {
+      const t = playTable({ hands: [[written('Test Offer', 'Sorcery', '{1}', text)], []] });
+      t.cast(0, 'Test Offer', say(false));
+      return t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+    };
+    expect(asked('You may draw two cards.')).toStrictEqual(['You may: draw two cards']);
+    expect(asked('You may have ~ deal 3 damage to each opponent.')).toStrictEqual(['You may: Test Offer deals 3 damage to each opponent']);
+    // Another player is asked in a few words: the full ones would call the controller "you".
+    expect(asked('Each opponent may draw two cards.').every((q) => !q.includes('two'))).toBe(true);
+  });
   it('is not said that short when a token is tapped or the choice has a limit', () => {
     const said = (text: string) => { const [a] = written('Test Card', 'Sorcery', '{1}', text).extra; expect(a?.conf, text).toBe('understood'); return explainAbility(a!); };
     expect(said("You may create a Food token. If you don't, create a Treasure token.")).toBe('Create a Food token or a Treasure token.');
@@ -218,7 +229,7 @@ describe('"create a Food token or a Treasure token"', () => {
     const nap = written('Test Nap', 'Sorcery', '{1}', 'You may gain 1 life.');
     const t = playTable({ hands: [[nap], []] });
     t.cast(0, 'Test Nap', say(true));
-    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []))[0]).not.toContain('If you do not');
+    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []))[0]).toBe('You may: gain 1 life');
     expect(explainAbility(written('Test Card', 'Sorcery', '{1}', "You may create a Food token. If you don't, you gain 1 life.").extra[0]!)).toBe("You may create a Food token. If you don't, you gain 1 life.");
   });
 });

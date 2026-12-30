@@ -5,25 +5,19 @@
 // cast cost {W}{U}{B}{R}{G} less to cast. This effect reduces only the amount of colored mana you pay."
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import { advance, mainOf } from './testing/advance.js';
-import { playTable, written, type Chooser, type PlayTable } from './testing/play.js';
+import { playTable, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 import { viewFor } from './view.js';
 
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const HORN = 'As Type Horn enters, choose a creature type.\nCreature spells you cast of the chosen type cost {1} less to cast.\nAt the beginning of your upkeep, look at the top card of your library. If it\'s a creature card of the chosen type, you may reveal it and put it into your hand.';
-const horn = (): CardSpec => read('Type Horn', 'Artifact', '{3}', HORN);
+const horn = (): CardSpec => readCard('Type Horn', 'Artifact', '{3}', HORN);
 const SHIFTER = 'Changeling (This card is every creature type.)\nAs Vast Shifter enters, choose a creature type.\nSpells of the chosen type you cast cost {W}{U}{B}{R}{G} less to cast. This effect reduces only the amount of colored mana you pay.\nOther creatures you control of the chosen type get +1/+1.';
-const shifter = (): CardSpec => read('Vast Shifter', 'Legendary Creature — Shapeshifter', '{7}', SHIFTER, '6/6');
+const shifter = (): CardSpec => readCard('Vast Shifter', 'Legendary Creature — Shapeshifter', '{7}', SHIFTER, '6/6');
 const elf = written('Test Elf', 'Creature — Elf', '{1}{G}', '', { pt: '1/1' });
 const elf2 = written('Top Elf', 'Creature — Elf', '{1}{G}', '', { pt: '1/1' });
 const ogre = written('Test Ogre', 'Creature — Ogre', '{1}{R}', '', { pt: '2/2' });
@@ -183,7 +177,7 @@ describe('changeling (CR 702.73)', () => {
   });
 
   it('is no planeswalker type: a changeling that is a planeswalker too is not "an Ugin planeswalker" (CR 205.3j, 702.73a)', () => {
-    const purge = read('Test Purge', 'Instant', '{B}', 'Destroy target Ugin planeswalker.');
+    const purge = readCard('Test Purge', 'Instant', '{B}', 'Destroy target Ugin planeswalker.');
     const mimic = written('Test Mimic', 'Legendary Planeswalker Creature — Jace Shapeshifter', '{3}', 'Changeling', { pt: '2/2', loyalty: '3' });
     const spirit = written('Test Spirit', 'Legendary Planeswalker — Ugin', '{3}', '', { loyalty: '3' });
     const t = playTable({ hands: [[purge], []], battlefield: [[], [placed(mimic, { counters: { loyalty: 3 } }), placed(spirit, { counters: { loyalty: 3 } })]] });
@@ -203,12 +197,12 @@ describe('changeling (CR 702.73)', () => {
     t.d.act(0, { t: 'cancel' });
     return legal;
   };
-  const bane = (): CardSpec => read('Wyrm Bane', 'Instant', '{B}', 'Destroy target Dragon creature.');
-  const blank = (): CardSpec => read('Test Blank', 'Instant', '{U}', 'Target creature loses all abilities until end of turn.');
+  const bane = (): CardSpec => readCard('Wyrm Bane', 'Instant', '{B}', 'Destroy target Dragon creature.');
+  const blank = (): CardSpec => readCard('Test Blank', 'Instant', '{U}', 'Target creature loses all abilities until end of turn.');
   const aim = (name: string): Chooser => (p, tt) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: tt.sc.id(name) }]] } : undefined);
 
   it('a planeswalker type no list knows: a changeling is not "a Zorbo planeswalker" either (issue 65)', () => {
-    const purge = read('Test Purge', 'Instant', '{B}', 'Destroy target Zorbo planeswalker.');
+    const purge = readCard('Test Purge', 'Instant', '{B}', 'Destroy target Zorbo planeswalker.');
     const mimic = written('Test Mimic', 'Legendary Planeswalker Creature — Jace Shapeshifter', '{3}', 'Changeling', { pt: '2/2', loyalty: '3' });
     const zorbo = written('Test Zorbo', 'Legendary Planeswalker — Zorbo', '{3}', '', { loyalty: '3' });
     const t = playTable({ hands: [[purge], []], battlefield: [[], [placed(mimic, { counters: { loyalty: 3 } }), placed(zorbo, { counters: { loyalty: 3 } })]] });
@@ -219,7 +213,7 @@ describe('changeling (CR 702.73)', () => {
 
   it('"loses all abilities" does not take its creature types: they were set first (CR 613.1d, 613.1f; issue 65)', () => {
     const mimic = written('Test Mimic', 'Creature — Shapeshifter', '{1}{G}', 'Changeling', { pt: '1/1' });
-    const lord = read('Wyrm Lord', 'Enchantment', '{R}', 'Dragon creatures you control get +1/+1.');
+    const lord = readCard('Wyrm Lord', 'Enchantment', '{R}', 'Dragon creatures you control get +1/+1.');
     const t = playTable({ hands: [[blank(), bane()], []], battlefield: [[mimic, ogre, lord], []], libraries: [deck(), deck()] });
     expect(dragons(t)).toStrictEqual(['Test Mimic']);
     t.cast(0, 'Test Blank', aim('Test Mimic'));
@@ -232,7 +226,7 @@ describe('changeling (CR 702.73)', () => {
 
   it('"becomes a Frog" comes after it and replaces the creature types (CR 613.3, 205.1a)', () => {
     const mimic = written('Test Mimic', 'Creature — Shapeshifter', '{1}{G}', 'Changeling', { pt: '1/1' });
-    const hex = read('Test Hex', 'Instant', '{U}', 'Target creature becomes a Frog until end of turn.');
+    const hex = readCard('Test Hex', 'Instant', '{U}', 'Target creature becomes a Frog until end of turn.');
     const t = playTable({ hands: [[hex, bane()], []], battlefield: [[mimic], []], libraries: [deck(), deck()] });
     t.cast(0, 'Test Hex', aim('Test Mimic'));
     const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Mimic'));
@@ -241,8 +235,8 @@ describe('changeling (CR 702.73)', () => {
   });
 
   it('"gains changeling" and "has changeling" from another card make a creature every creature type, while it has it', () => {
-    const gift = read('Test Gift', 'Instant', '{U}', 'Target creature gains changeling until end of turn.');
-    const mask = read('Test Mask', 'Enchantment', '{1}', 'Creatures you control have changeling.');
+    const gift = readCard('Test Gift', 'Instant', '{U}', 'Target creature gains changeling until end of turn.');
+    const mask = readCard('Test Mask', 'Enchantment', '{1}', 'Creatures you control have changeling.');
     const t = playTable({ hands: [[gift, blank(), bane()], []], battlefield: [[ogre], []], libraries: [deck(), deck()] });
     expect(offered(t, 'Wyrm Bane')).toBe(false);
     t.cast(0, 'Test Gift', aim('Test Ogre'));
@@ -256,8 +250,8 @@ describe('changeling (CR 702.73)', () => {
   });
 
   it('changeling a creature was given counts for the next thing that gives abilities by creature type (CR 613.1f, 613.7)', () => {
-    const gift = read('Test Gift', 'Instant', '{U}', 'Target creature gains changeling until end of turn.');
-    const captain = read('Test Captain', 'Creature — Human Soldier', '{2}{W}', 'Other Soldier creatures you control get +1/+1 and have flying.', '2/2');
+    const gift = readCard('Test Gift', 'Instant', '{U}', 'Target creature gains changeling until end of turn.');
+    const captain = readCard('Test Captain', 'Creature — Human Soldier', '{2}{W}', 'Other Soldier creatures you control get +1/+1 and have flying.', '2/2');
     const t = playTable({ hands: [[gift, captain, blank()], []], battlefield: [[ogre], []], libraries: [deck(), deck()] });
     t.cast(0, 'Test Gift', aim('Test Ogre'));
     t.cast(0, 'Test Captain');

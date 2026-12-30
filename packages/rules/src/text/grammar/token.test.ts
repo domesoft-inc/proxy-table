@@ -21,6 +21,12 @@ describe('token specs (CR 111.4, 111.10)', () => {
     ['a legendary 5/5 red Dragon creature token named Emberjaw with flying', { spec: { name: 'Emberjaw', colors: ['R'], supertypes: ['legendary'], types: ['creature'], subtypes: ['Dragon'], power: 5, toughness: 5, abilities: [kw('flying')] }, n: 1 }],
     ["a 1/1 colorless Thopter artifact creature token with flying that's tapped and attacking", { spec: { colors: [], supertypes: [], types: ['artifact', 'creature'], subtypes: ['Thopter'], power: 1, toughness: 1, abilities: [kw('flying')] }, n: 1, tapped: true, attacking: true }],
     ["a 3/3 green Elk creature token with trample named Buck that's tapped and attacking", { spec: { name: 'Buck', colors: ['G'], supertypes: [], types: ['creature'], subtypes: ['Elk'], power: 3, toughness: 3, abilities: [kw('trample')] }, n: 1, tapped: true, attacking: true }],
+    // The name first, for one legendary token that has no name yet (CR 111.4).
+    ['Emberjaw, a legendary 5/5 red Dragon creature token with flying', { spec: { name: 'Emberjaw', colors: ['R'], supertypes: ['legendary'], types: ['creature'], subtypes: ['Dragon'], power: 5, toughness: 5, abilities: [kw('flying')] }, n: 1 }],
+    ['Old Emberjaw, a legendary 5/5 red Dragon creature token', { spec: { name: 'Old Emberjaw', colors: ['R'], supertypes: ['legendary'], types: ['creature'], subtypes: ['Dragon'], power: 5, toughness: 5, abilities: [] }, n: 1 }],
+    ['Emberjaw, a 5/5 red Dragon creature token', null],
+    ['Emberjaw, two legendary 5/5 red Dragon creature tokens', null],
+    ['Emberjaw, a legendary 5/5 red Dragon creature token named Buck', null],
     // A token that is no creature has no power or toughness, and a predefined one is never spelled out this way (CR 111.10).
     ['a colorless Treasure artifact token', null],
     ['a nice token', null],

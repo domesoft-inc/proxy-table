@@ -8,8 +8,7 @@ import type { P } from './kit.js';
 import { castSpellRules, castStatics } from './casts.js';
 import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
-import { COLOR_WORDS, subtypeWord } from './vocab.js';
-import type { Color } from '@proxytable/shared';
+import { besidesTypes, colorWord, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
 import { asLongAs, condition, unless } from './condition.js';
 import { cost } from './cost.js';
@@ -68,7 +67,6 @@ const subtypes1: P<string[]> = (t, i, c) => {
   }
   return out.length > 0 ? { v: out, i: at } : null;
 };
-const colorWord: P<Color> = tok((tk) => (tk.k === 'word' && Object.hasOwn(COLOR_WORDS, tk.w) ? (COLOR_WORDS as Record<string, Color>)[tk.w] ?? null : null));
 
 const pumpMod = (who: Affected, [p, t]: [Quantity, Quantity]): StaticIR => ({ layer: '7c', affected: who, modify: { k: 'addPT', power: p, toughness: t } });
 const grantMod = (who: Affected, abilities: AbilityIR[]): StaticIR => ({ layer: '6', affected: who, modify: { k: 'addAbilities', abilities } });
@@ -100,7 +98,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(lit('(has|have) all activated abilities of all creature cards exiled with ~'), () => [{ layer: '6' as const, affected: who, modify: { k: 'addLinkedActivated' as const } }]),
   map(lit('(is|are) every creature type'), () => [{ layer: '4' as const, affected: who, modify: { k: 'everyCreatureType' as const } }]),
   // "is a Wizard in addition to its other types" (CR 205.1b), "is green in addition to its other colors" (CR 105.3).
-  map(seq(word('is', 'are'), opt(word('a', 'an')), subtypes1, alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types'))), ([, , subs]) =>
+  map(seq(word('is', 'are'), opt(word('a', 'an')), subtypes1, besidesTypes), ([, , subs]) =>
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: subs } }]),
   map(seq(word('is', 'are'), colorWord, lit('in addition to (its|their) other colors')), ([, color]) =>
     [{ layer: '5' as const, affected: who, modify: { k: 'addColors' as const, colors: [color] } }]),
@@ -149,7 +147,8 @@ const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
     return { v: cond.v ? { mods: ch.v, cond: cond.v } : { mods: ch.v }, i: cond.i };
   },
   (t, i, c) => {
-    const cond = seq(asLongAs, punct(','))(t, i, c);
+    // "During your turn, ..." is what "as long as it's your turn, ..." says.
+    const cond = seq(alt(asLongAs, map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' }))), punct(','))(t, i, c);
     if (!cond) return null;
     const rest = affectedChanges(t, cond.i, c);
     if (rest) return !rest.v.cond ? { v: { mods: rest.v.mods, cond: cond.v[0] }, i: rest.i } : null;
@@ -197,10 +196,10 @@ const definedSize: P<StaticRead> = map(
 
 /** "As long as your devotion to white is less than five, ~ isn't a creature" (CR 700.5, 205.1b). */
 const littleDevotion: P<StaticRead> = map(
-  seq(lit('as long as your devotion to'), word('white', 'blue', 'black', 'red', 'green'), lit('is less than'), number, punct(','), lit("~ isn't a creature")),
+  seq(lit('as long as your devotion to'), colorWord, lit('is less than'), number, punct(','), lit("~ isn't a creature")),
   ([, c, , n]) => ({
     mods: [{ layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'removeTypes' as const, supertypes: [], types: ['creature' as const], subtypes: [] } }],
-    cond: { c: 'compare' as const, a: { devotion: (COLOR_WORDS as Record<string, Color>)[c] as Color }, cmp: '<' as const, b: n },
+    cond: { c: 'compare' as const, a: { devotion: c }, cmp: '<' as const, b: n },
   }));
 
 /** "Creatures you control are every creature type. The same is true for creature spells you control and creature cards you own that aren't on the battlefield." */

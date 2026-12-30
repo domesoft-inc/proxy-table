@@ -11,24 +11,18 @@ import type { Prompt } from './prompts.js';
 import type { GameState, ObjId, Seat } from './state.js';
 import { stackTop } from './state.js';
 import { defaultAnswer } from './engine.js';
-import { aimAt, both, pick, say, written, playTable, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, pick, say, written, playTable, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { basic, expectInvariants, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { eventsFor, viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const vanilla = (name: string, pt = '2/2', cost = '{1}{G}') => written(name, 'Creature — Bear', cost, '', { pt });
-const doom = read('Test Doom', 'Instant', '{1}{B}', 'Destroy target creature.');
-const doom2 = read('Test Ruin', 'Instant', '{1}{B}', 'Destroy target creature.');
-const smash = read('Test Smash', 'Instant', '{1}{R}', 'Destroy target artifact.');
-const gust = read('Test Gust', 'Instant', '{U}', "Return target creature to its owner's hand.");
-const banish = read('Test Banish', 'Instant', '{W}', 'Exile target creature.');
+const doom = readCard('Test Doom', 'Instant', '{1}{B}', 'Destroy target creature.');
+const doom2 = readCard('Test Ruin', 'Instant', '{1}{B}', 'Destroy target creature.');
+const smash = readCard('Test Smash', 'Instant', '{1}{R}', 'Destroy target artifact.');
+const gust = readCard('Test Gust', 'Instant', '{U}', "Return target creature to its owner's hand.");
+const banish = readCard('Test Banish', 'Instant', '{W}', 'Exile target creature.');
 const deck = (tag: string): CardSpec[] => Array.from({ length: 6 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 
 const where = (t: PlayTable, name: string): string => t.sc.find(name).zone;
@@ -77,7 +71,7 @@ function respond(t: PlayTable, spell: string, target: string, choose: Chooser = 
 }
 
 describe('exile until ~ leaves the battlefield (CR 610.3)', () => {
-  const jailer = read('Test Jailer', 'Creature — Human', '{2}{W}', 'When Test Jailer enters, exile target creature an opponent controls until Test Jailer leaves the battlefield.', '2/2');
+  const jailer = readCard('Test Jailer', 'Creature — Human', '{2}{W}', 'When Test Jailer enters, exile target creature an opponent controls until Test Jailer leaves the battlefield.', '2/2');
 
   it('is read as an exile with a duration, and "for as long as ~ remains on the battlefield" as the same', () => {
     expect(jailer.extra[0]).toMatchObject({ kind: 'triggered', effect: { steps: [{ op: 'exile', until: 'sourceLeaves' }] } });
@@ -143,7 +137,7 @@ describe('exile until ~ leaves the battlefield (CR 610.3)', () => {
   });
 
   it('several cards come back together, and "exiled this way" counts them', () => {
-    const warden = read('Test Warden', 'Creature — Giant', '{4}{W}', 'When Test Warden enters, exile all other creatures until Test Warden leaves the battlefield. Put a +1/+1 counter on Test Warden for each creature exiled this way.', '3/3');
+    const warden = readCard('Test Warden', 'Creature — Giant', '{4}{W}', 'When Test Warden enters, exile all other creatures until Test Warden leaves the battlefield. Put a +1/+1 counter on Test Warden for each creature exiled this way.', '3/3');
     const t = playTable({ hands: [[warden], [doom]], battlefield: [[vanilla('Test Cub')], [vanilla('Test Bear'), vanilla('Test Wolf')]], libraries: [deck('A'), deck('B')] });
     t.cast(0, 'Test Warden');
     expect(['Test Cub', 'Test Bear', 'Test Wolf'].map((n) => where(t, n))).toStrictEqual(['exile', 'exile', 'exile']);
@@ -158,7 +152,7 @@ describe('exile until ~ leaves the battlefield (CR 610.3)', () => {
   });
 
   it('a source that exiles itself ends the duration as it begins: it comes straight back, a new object (CR 610.3, 400.7)', () => {
-    const keeper = read('Test Keeper', 'Creature — Human', '{2}{W}', 'When Test Keeper enters, exile target creature until Test Keeper leaves the battlefield.', '2/2');
+    const keeper = readCard('Test Keeper', 'Creature — Human', '{2}{W}', 'When Test Keeper enters, exile target creature until Test Keeper leaves the battlefield.', '2/2');
     const t = playTable({ hands: [[keeper], []], battlefield: [[], [vanilla('Test Bear')]], libraries: [deck('A'), deck('B')] });
     let aimed = 0;
     const first = t.cast(0, 'Test Keeper', (p, tt) => (p.body.k === 'targets' ? aimAt([aimed++ === 0 ? 'Test Keeper' : 'Test Bear'])(p, tt) : undefined));
@@ -176,7 +170,7 @@ describe('exile until ~ leaves the battlefield (CR 610.3)', () => {
 });
 
 describe('"the exiled card" of another ability of the same permanent (CR 607.2a)', () => {
-  const bailiff = read('Test Bailiff', 'Creature — Human', '{2}{W}',
+  const bailiff = readCard('Test Bailiff', 'Creature — Human', '{2}{W}',
     "When Test Bailiff enters, exile target creature.\nWhen Test Bailiff leaves the battlefield, return the exiled creature to the battlefield under its owner's control.", '2/2');
 
   it('the leaves ability returns what the enters ability exiled', () => {
@@ -223,7 +217,7 @@ describe('"the exiled card" of another ability of the same permanent (CR 607.2a)
 });
 
 describe('"for each creature card exiled with it" (CR 607.2a)', () => {
-  const hoarder = read('Test Hoarder', 'Creature — Zombie', '{2}{B}', 'When Test Hoarder enters, exile target card from a graveyard.\nTest Hoarder gets +1/+1 for each creature card exiled with it.', '3/2');
+  const hoarder = readCard('Test Hoarder', 'Creature — Zombie', '{2}{B}', 'When Test Hoarder enters, exile target card from a graveyard.\nTest Hoarder gets +1/+1 for each creature card exiled with it.', '3/2');
 
   it('counts the creature cards it exiled, and no others', () => {
     const t = playTable({ hands: [[hoarder, banish], [gust]], battlefield: [[], [vanilla('Test Wolf')]], graveyards: [[vanilla('Test Bear')], [basic('Forest', 'Test Grove')]], libraries: [deck('A'), deck('B')] });
@@ -244,7 +238,7 @@ describe('"for each creature card exiled with it" (CR 607.2a)', () => {
 });
 
 describe('a replacement effect that exiles, and a card put back from among the cards exiled with ~ (CR 607.2a)', () => {
-  const crypt = read('Test Crypt', 'Land', '',
+  const crypt = readCard('Test Crypt', 'Land', '',
     '{T}: Add {C}.\nIf a creature you control would die, exile it instead.\n{X}, {T}, Sacrifice Test Crypt: Put a creature card with mana value X or less exiled with Test Crypt onto the battlefield.');
   const setUp = (): PlayTable => {
     const t = playTable({ hands: [[banish], [doom, doom2]], battlefield: [[crypt, vanilla('Test Bear'), vanilla('Test Ox', '4/4', '{3}{G}{G}'), vanilla('Test Cub')], [vanilla('Test Wolf')]], libraries: [deck('A'), deck('B')] });
@@ -288,7 +282,7 @@ describe('a replacement effect that exiles, and a card put back from among the c
 });
 
 describe('"the chosen creature" (CR 607.2d)', () => {
-  const contract = read('Test Contract', 'Artifact', '{2}',
+  const contract = readCard('Test Contract', 'Artifact', '{2}',
     'When Test Contract enters, draw a card, then choose a creature an opponent controls.\nWhen the chosen creature dies, you may sacrifice Test Contract. If you do, draw a card.');
   const start = (): PlayTable => {
     const t = playTable({ hands: [[contract, doom, doom2], [gust, smash]], battlefield: [[], [vanilla('Test Bear'), vanilla('Test Wolf')]], libraries: [deck('A'), deck('B')] });
@@ -342,7 +336,7 @@ describe('"the chosen creature" (CR 607.2d)', () => {
 });
 
 describe('a linked card exiled face down (CR 406.3, 607.2a)', () => {
-  const vault = read('Test Vault', 'Artifact', '{2}', "When Test Vault enters, exile a card from your hand face down.\nWhen Test Vault leaves the battlefield, return the exiled card to its owner's hand.");
+  const vault = readCard('Test Vault', 'Artifact', '{2}', "When Test Vault enters, exile a card from your hand face down.\nWhen Test Vault leaves the battlefield, return the exiled card to its owner's hand.");
   type Viewer = Seat | null;
   const VIEWERS: Viewer[] = [0, 1, 2, null];
   interface Frame { state: GameState; events: GameEvent[] }
@@ -401,7 +395,7 @@ describe('a linked card exiled face down (CR 406.3, 607.2a)', () => {
   });
 
   it('the same card exiled face up would be read by everyone: the scan fails without "face down"', () => {
-    const open = read('Test Vault', 'Artifact', '{2}', "When Test Vault enters, exile a card from your hand.\nWhen Test Vault leaves the battlefield, return the exiled card to its owner's hand.");
+    const open = readCard('Test Vault', 'Artifact', '{2}', "When Test Vault enters, exile a card from your hand.\nWhen Test Vault leaves the battlefield, return the exiled card to its owner's hand.");
     const t = playTable({ players: 3, hands: [[open, vanilla('Hid Gem')], [], []], libraries: [deck('A'), deck('B'), deck('C')] });
     const frames: Frame[] = [];
     const act = t.d.act;

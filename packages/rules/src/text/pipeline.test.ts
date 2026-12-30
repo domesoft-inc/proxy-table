@@ -7,7 +7,7 @@ import { isAutomatic } from '../effects.js';
 import type { GameEvent } from '../events.js';
 import { TEXT_CARDS, textCards } from '../testing/table.js';
 import { eventsFor } from '../view.js';
-import { aimAt, blockChoices, both, fight, pick, playTable, readings, say, written, type PlayTable } from '../testing/play.js';
+import { aimAt, blockChoices, both, fight, pick, playTable, readings, say, written, type PlayTable, countNamed } from '../testing/play.js';
 import { basic, placed, type CardSpec } from '../testing/scenario.js';
 
 const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
@@ -23,7 +23,6 @@ const cub = card('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
 const ogre = card('Test Ogre', 'Creature — Ogre', '{3}{R}', '', '4/4');
 const relic = card('Test Relic', 'Artifact', '{1}', '');
 const bolt = card('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
-const tokens = (t: PlayTable, name: string): number => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name).length;
 const abilityOf = (t: PlayTable, name: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated');
 const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 
@@ -45,7 +44,7 @@ describe('paying inside an effect (CR 118.12)', () => {
     const t = playTable({ hands: [[payer], []] });
     t.cast(0, 'Test Forager', say(pays));
     expect(t.asked.filter((p) => p.body.k === 'yesNo')).toHaveLength(1);
-    expect(tokens(t, 'Treasure')).toBe(treasures);
+    expect(countNamed(t, 'Treasure')).toBe(treasures);
   });
 
   it.each([[true, 37, 0], [false, 40, 1]])('"counter target spell unless its controller pays {2}": paid %s', (pays, life, countered) => {
@@ -161,7 +160,7 @@ describe('trigger events (CR 603.2, 506.5, 509.1h)', () => {
     const drum = card('Test Drum', 'Artifact', '{2}', 'Whenever you attack, create a Treasure token.');
     const t = playTable({ battlefield: [[drum, bear, cub], []] });
     fight(t, [['Test Bear', 1], ['Test Cub', 1]]);
-    expect(tokens(t, 'Treasure')).toBe(1);
+    expect(countNamed(t, 'Treasure')).toBe(1);
   });
 
   it('"whenever one or more creatures you control deal combat damage to a player": once (CR 603.2c)', () => {
@@ -235,10 +234,10 @@ describe('triggers that look back (CR 603.10, 603.12, 603.7)', () => {
     const spark = card('Test Kindle', 'Sorcery', '{R}', 'Create a 1/1 red Elemental creature token with haste. Sacrifice it at the beginning of the next end step.');
     const t = playTable({ hands: [[spark], []], libraries: [[bear], [bear, cub]] });
     t.cast(0, 'Test Kindle');
-    expect(tokens(t, 'Elemental')).toBe(1);
+    expect(countNamed(t, 'Elemental')).toBe(1);
     expect(t.sc.state.delayed).toHaveLength(1);
     t.d.run((s) => s.turn.active === 1);
-    expect(tokens(t, 'Elemental')).toBe(0);
+    expect(countNamed(t, 'Elemental')).toBe(0);
     expect(t.sc.state.delayed).toHaveLength(0);
   });
 });
