@@ -277,3 +277,22 @@ describe('questions say in plain words what is chosen (CR 608.2d)', () => {
     expect(t.asked.flatMap((p) => (p.body.k === 'targets' ? p.body.reqs.map((r) => r.text) : []))).toStrictEqual(['target creature with mana value X or less']);
   });
 });
+
+describe('a choice among several says what for (CR 608.2d)', () => {
+  it('which Army gets the counters of "amass Orcs X"', () => {
+    const army = (name: string): CardSpec => being(name, 'Zombie Army', '1/1');
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Muster', 'Amass Orcs X, where X is the number of creatures you control.')], []], battlefield: [[army('Army A'), army('Army B')], []] });
+    t.cast(0, 'Test Muster', (p, x) => (p.body.k === 'chooseObjects' ? pick('Army B')(p, x) : undefined));
+    expect([choices(t), counters(t, 'Army B')]).toStrictEqual([['Choose one of these to put 2 +1/+1 counters on.'], [2]]);
+  });
+  it('what a card found in a library is for', () => {
+    const said = (text: string): string[] => {
+      const t = playTable({ libraries: lands(2), hands: [[spell('Test Map', text)], []] });
+      t.cast(0, 'Test Map', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined));
+      return choices(t);
+    };
+    expect(said('Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.')).toStrictEqual(['Choose up to 1 of these from your library to put onto the battlefield.']);
+    expect(said('Search your library for a basic land card, reveal it, put it into your hand, then shuffle.')).toStrictEqual(['Choose up to 1 of these from your library to put into your hand.']);
+    expect(said('Each player searches their library for a basic land card, puts it onto the battlefield, then shuffles.')).toStrictEqual(Array.from({ length: 2 }, () => 'Choose up to 1 of these from your library to put onto the battlefield.'));
+  });
+});
