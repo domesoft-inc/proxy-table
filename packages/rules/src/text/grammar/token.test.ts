@@ -24,6 +24,8 @@ describe('token specs (CR 111.4, 111.10)', () => {
     // The name first, for one legendary token that has no name yet (CR 111.4).
     ['Emberjaw, a legendary 5/5 red Dragon creature token with flying', { spec: { name: 'Emberjaw', colors: ['R'], supertypes: ['legendary'], types: ['creature'], subtypes: ['Dragon'], power: 5, toughness: 5, abilities: [kw('flying')] }, n: 1 }],
     ['Old Emberjaw, a legendary 5/5 red Dragon creature token', { spec: { name: 'Old Emberjaw', colors: ['R'], supertypes: ['legendary'], types: ['creature'], subtypes: ['Dragon'], power: 5, toughness: 5, abilities: [] }, n: 1 }],
+    ['Emberjaw, a legendary 5/5 red Dragon creature token for each creature you control', { spec: { name: 'Emberjaw', colors: ['R'], supertypes: ['legendary'], types: ['creature'], subtypes: ['Dragon'], power: 5, toughness: 5, abilities: [] }, n: { count: { types: ['creature'], controller: 'you' } } }],
+    ['Emberjaw, two legendary 5/5 red Dragon creature tokens for each creature you control', null],
     ['Emberjaw, a 5/5 red Dragon creature token', null],
     ['Emberjaw, two legendary 5/5 red Dragon creature tokens', null],
     ['Emberjaw, a legendary 5/5 red Dragon creature token named Buck', null],

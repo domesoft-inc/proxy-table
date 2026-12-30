@@ -5,7 +5,7 @@ import type { AbilityIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TokenSpe
 import { keywordAbility } from '../../ir.js';
 import type { CardType, Supertype } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
@@ -184,9 +184,10 @@ export const predefinedList: P<TokenSpec[]> = map(
 
 /** "Create Ember, a legendary 8/8 ... token with flying": the token's name said first (CR 111.4). */
 const nameFirst: P<TokenRead> = (t, i, c) => {
-  const said = seq(many(nameWord, undefined, 1), punct(','))(t, i, c);
+  // One token in the description; "for each ..." after it may still make more of them.
+  const said = seq(many(nameWord, undefined, 1), punct(','), ahead(lit('a legendary')))(t, i, c);
   const r = said ? tokenPhrase(t, said.i, c) : null;
-  if (!said || !r || r.v.n !== 1 || r.v.spec.name !== undefined || !r.v.spec.supertypes.includes('legendary')) return null;
+  if (!said || !r || r.v.spec.name !== undefined) return null;
   return { v: { ...r.v, spec: { name: said.v[0].join(' '), ...r.v.spec } }, i: r.i };
 };
 
