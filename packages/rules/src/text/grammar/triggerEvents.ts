@@ -187,6 +187,13 @@ const combatEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   }),
   map(seq(alt(map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'each' as const)), word('attacks'), alt(map(lit('you or a planeswalker you control'), () => 'youOrYours' as const), map(word('you'), () => 'you' as const), map(lit('a player other than you'), () => 'notYou' as const))),
     ([w, , d]) => ({ ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(CREATURE, w), defender: d })),
+  // Auras on players (CR 303.4m): "you attack enchanted player [with one or more creatures]", "enchanted player is attacked".
+  map(seq(whoseWord, word('attack', 'attacks'), lit('enchanted player'), opt(seq(word('with'), atLeast, filterPhrase))), ([w, , , n]) => {
+    const p = n === undefined ? CREATURE : n[2].plural ? permanent(n[2].f) : null;
+    if (!p || p.controller !== undefined) return null;
+    return { ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(p, w), ...(n === undefined ? {} : { attackers: n[1] }), defender: 'enchanted' as const };
+  }),
+  map(lit('enchanted player is attacked'), () => ({ ev: 'attacks' as const, oneOrMore: true as const, filter: CREATURE, defender: 'enchanted' as const })),
   map(seq(lit('~ and at least'), number, lit('other creatures attack')), ([, n]) => ({ ev: 'attacks' as const, filter: SELF, alongside: ['>=', n] as [Comparison, number] })),
   map(seq(lit('you block with'), atLeast, filterPhrase), ([, n, f]) => {
     const p = f.plural ? permanent(f.f) : null;

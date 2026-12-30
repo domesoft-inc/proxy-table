@@ -24,6 +24,7 @@ import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { emit, eventsSince } from './events.js';
 import type { StepIR } from './ir.js';
+import { modesFor, modesSettled } from './modes.js';
 import type { CardLibrary } from './library.js';
 import { givePriority } from './priority.js';
 import type { Answer } from './prompts.js';
@@ -44,7 +45,7 @@ import { counters, doubleCounters, proliferate } from './effects/counters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
 import { life, damage, fight, prevent } from './effects/damage.js';
-import { modal, may, choosePlayer, playerChooses } from './effects/choices.js';
+import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
 import { ifStep, flip, reflexive, delayed } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
 import { pick, splitOneOf } from './effects/pick.js';
@@ -94,12 +95,16 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   }
   if (memo.started !== true) {
     memo.started = true;
-    memo.q = clone(effectSteps(state, lib, obj));
-    // The modes announced are those of the first list (casting.ts, triggers.ts). Answered with none, that
-    // list has nothing to carry out; another list of the same effect still asks (CR 700.2).
-    const announced = obj.stack.noModes ? memo.q.findIndex((s) => s.op === 'modal') : -1;
-    const list = memo.q[announced];
-    if (list?.op === 'modal') memo.q[announced] = { ...list, modes: [] };
+    // Each list of modes announced (casting.ts, triggers.ts) is what was chosen from it, which may be
+    // nothing (CR 700.2, modes.ts); one that nobody was asked about yet asks when its turn comes.
+    const st = obj.stack;
+    let list = 0;
+    memo.q = clone(effectSteps(state, lib, obj)).map((s): QStep => {
+      if (s.op !== 'modal') return s;
+      const at = list++;
+      return modesSettled(st, at) ? { op: '_chosen', steps: modesFor(st, at).flatMap((i) => s.modes[i]?.steps ?? []) } : { op: '_list', list: at, modal: s };
+    });
+    if (list > 0) memo.listed = true;
     memo.sub = 0;
     memo.scr = null;
     memo.asked = null;
@@ -248,7 +253,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   becomeCopy,
   myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt,
   addMana: mana,
-  modal,
+  modal, _chosen: chosenModal, _list: ownList,
   choosePlayer,
   chooses: playerChooses,
   may,

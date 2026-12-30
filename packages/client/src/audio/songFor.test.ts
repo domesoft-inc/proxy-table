@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { songFor, SONGS } from './music.js';
+import { songFor, SONGS } from './songList.js';
 
 describe('the song of a room', () => {
   it('is the same for everyone who is given the room code', () => {

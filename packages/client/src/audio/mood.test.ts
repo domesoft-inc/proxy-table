@@ -1,7 +1,7 @@
 import type { CardView } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { makeView, playerSummary } from '../testing/tableKit.js';
-import { MoodTracker, noHeat, phasesPlayed, standingOf, stirOf, type Stir } from './mood.js';
+import { MoodTracker, noHeat, phasesPlayed, standingOf, lossesOf, stirOf, type Stir } from './mood.js';
 
 /** One whole turn, in phases. */
 const TURN = 7;
@@ -122,18 +122,21 @@ describe('what a change of the table stirs up', () => {
 
   it('counts life lost and cards newly in graveyards and exile, mine apart from others', () => {
     const next = table({ life: 35, zones: zones(['a', 'b'], ['c']) }, { life: 38, zones: zones(['d']) });
-    expect(stirOf(table(), next, 0)).toEqual(stir({ myLoss: 5, otherLoss: 2, myCards: 3, otherCards: 1 }));
+    expect(stirOf(lossesOf(table(), next), 0)).toEqual(stir({ myLoss: 5, otherLoss: 2, myCards: 3, otherCards: 1 }));
+    // The same change to the other player, and to nobody in particular.
+    expect(stirOf(lossesOf(table(), next), 1)).toEqual(stir({ myLoss: 2, otherLoss: 5, myCards: 1, otherCards: 3 }));
+    expect(stirOf(lossesOf(table(), next), null)).toEqual(stir({ otherLoss: 7, otherCards: 4 }));
   });
 
   it('counts a token that died, not one that changed controller', () => {
     const field = (...ids: string[]) => ({ zones: { ...playerSummary(0).zones, battlefield: ids.map((id) => ({ ...card(id), token: true })) } });
-    expect(stirOf(table(field('t1', 't2')), table(field(), field('t1', 't2')), 0)).toEqual(noHeat());
-    expect(stirOf(table(field('t1', 't2')), table(field(), field('t1')), 0)).toEqual(stir({ myCards: 1 }));
+    expect(stirOf(lossesOf(table(field('t1', 't2')), table(field(), field('t1', 't2'))), 0)).toEqual(noHeat());
+    expect(stirOf(lossesOf(table(field('t1', 't2')), table(field(), field('t1'))), 0)).toEqual(stir({ myCards: 1 }));
   });
 
   it('ignores the first view, an undo, and life gained', () => {
-    expect(stirOf(null, table(), 0)).toEqual(noHeat());
-    expect(stirOf(table(), table({ life: 30 }, {}, ['Ann undoes their last action']), 0)).toEqual(noHeat());
-    expect(stirOf(table(), table({ life: 45 }), 0)).toEqual(noHeat());
+    expect(stirOf(lossesOf(null, table()), 0)).toEqual(noHeat());
+    expect(stirOf(lossesOf(table(), table({ life: 30 }, {}, ['Ann undoes their last action'])), 0)).toEqual(noHeat());
+    expect(stirOf(lossesOf(table(), table({ life: 45 })), 0)).toEqual(noHeat());
   });
 });

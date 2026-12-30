@@ -5,6 +5,7 @@ import { h, setChildren, symbolEl } from '../dom.js';
 import { escapeLayer } from '../escape.js';
 import type { RulesController } from './controller.js';
 import { buildFixOp, FIX_FORMS, FIX_KINDS, initialValue, KEYWORDS, STEP_LIST, ZONES, type FieldSpec } from './fixOps.js';
+import { withTokenReader } from './tokenText.js';
 import { objName, seatName, STEP_LABEL, type Names } from './words.js';
 
 export interface FixPreset {
@@ -195,7 +196,9 @@ export function openFixPanel(rules: RulesController, preset?: FixPreset): HTMLEl
   });
   const apply = h('button.btn.accent', { type: 'button' }, 'Apply fix');
   apply.addEventListener('click', () => {
-    rules.fix(buildFixOp(kind, values, me), { el: apply });
+    const fix = (): void => void rules.fix(buildFixOp(kind, values, me), { el: apply });
+    if (kind === 'token') withTokenReader(fix);
+    else fix();
     closeFixPanel();
   });
   const shut = h('button.btn.small', { type: 'button', onclick: () => closeFixPanel() }, 'Close');

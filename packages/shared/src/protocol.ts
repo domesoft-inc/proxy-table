@@ -201,7 +201,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
 /** The refusal of a join (or a watch) to a room that does not exist, so a client can tell it from the others. */
 export const ROOM_GONE = 'That room is no longer open.';
 
-/** Input bounds the server enforces; clients can use them to shape their controls. */
+/** The log line of an undo. The client knows one by it: cards and totals put back are not things happening. */
+export const undoLine = (name: string): string => name + ' undoes their last action';
+
 /** A deck as it is passed between players: names, counts and printings, never pictures. */
 export interface SharedDeck {
   name: string;
@@ -210,6 +212,7 @@ export interface SharedDeck {
   entries: DeckEntry[];
 }
 
+/** Input bounds the server enforces; clients can use them to shape their controls. */
 export const LIMITS = {
   maxPlayers: 4,
   /** Cards plus commanders, per player. */
@@ -445,10 +448,9 @@ export type ServerMsg =
   | { t: 'cue'; cue: 'attack'; from: number; to: number; iid?: string }
   /** A library was just shuffled (a rules room says so in its events instead). */
   | { t: 'cue'; cue: 'shuffle'; seat: number }
-  /** A player rang another's bell. */
-  /** `why`: only a computer player gives a reason for ringing. */
   /** To the two it concerns only; it is never in the log. `mine`: the echo to whoever sent it. */
   | { t: 'whisper'; from: string; to: string; text: string; mine?: true }
+  /** A player rang another's bell. `why`: only a computer player gives a reason for ringing. */
   | { t: 'cue'; cue: 'ding'; from: number; to: number; why?: 'slow' | 'insult' }
   /** A seat's card back. `removed`: the seat was freed before the start, so later seats move down one. */
   | { t: 'seatBack'; seat: number; id: string | null; removed?: true }

@@ -2,7 +2,7 @@
 // the card you have just drawn glows in your hand until you touch it or your turn passes. Both are
 // worked out from what this screen is shown anyway.
 import type { ClientMsg, PlayerView } from '@proxytable/shared';
-import { newLogLines, typeSlot } from '../audio/events.js';
+import { isUndo, newLogLines, typeSlot } from '../audio/events.js';
 import { getPref, setPref } from '../prefs.js';
 import './bigPlays.css';
 import { cardArt } from './cardFace.js';
@@ -29,13 +29,11 @@ interface StackSpell {
   source: { name: string } | null;
 }
 
-const undone = (lines: readonly string[]): boolean => lines.some((l) => l.endsWith('undoes their last action'));
-
 /** Spells already held up, by stack id and by who is casting what, so one is not shown twice. */
 const spellKey = (seat: number, name: string): string => `${seat} ${name}`;
 
 export function plays(prev: PlayerView | null, next: PlayerView, stack: readonly StackSpell[], index: CardLookup, casting: Map<string, number> = new Map()): Play[] {
-  if (!prev?.started || !next.started || undone(newLogLines(prev.log, next.log))) return [];
+  if (!prev?.started || !next.started || isUndo(newLogLines(prev.log, next.log), next.players)) return [];
   const found: Play[] = [];
   for (const item of stack) {
     if (item.kind !== 'spell' || !item.source || casting.has(item.id)) continue;
@@ -60,7 +58,7 @@ export function plays(prev: PlayerView | null, next: PlayerView, stack: readonly
 export function drawnCards(prev: PlayerView | null, next: PlayerView): string[] {
   if (!prev?.started || !next.started || prev.seat !== next.seat) return [];
   const lines = newLogLines(prev.log, next.log);
-  if (undone(lines) || lines.some((l) => l.includes(' mulligans ('))) return [];
+  if (isUndo(lines, next.players) || lines.some((l) => l.includes(' mulligans ('))) return [];
   const before = viewerOf(prev);
   const after = viewerOf(next);
   if (!before || !after || after.libraryCount >= before.libraryCount) return [];

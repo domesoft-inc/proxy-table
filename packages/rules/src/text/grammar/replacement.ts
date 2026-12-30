@@ -56,7 +56,8 @@ const wouldDie: P<Rep> = map(seq(opt(ONCE), word('if'), selfOr(aThing), lit('wou
 
 /** "If a nontoken creature an opponent controls would die, instead exile that card and create a 2/2 black Zombie creature token." */
 const diesForToken: P<Rep> = map(seq(word('if'), aThing, lit('would die'), comma, lit('instead exile that card and create'), tokenPhrase), ([, what, , , , r]): Rep | null =>
-  (r.tapped || r.attacking || r.attachTo || r.spec.copyOf || r.n !== 1 ? null : { event: 'zoneChange', match: { what, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile', token: r.spec } }));
+  // (A token of a name alone, "a Lucky Coin token", is looked up as an effect makes it; nothing can be asked or looked up in the middle of a move.)
+  (r.tapped || r.attacking || r.attachTo || r.spec.copyOf || r.n !== 1 || r.spec.types.length === 0 ? null : { event: 'zoneChange', match: { what, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile', token: r.spec } }));
 
 // --- tokens ----------------------------------------------------------------------------------
 

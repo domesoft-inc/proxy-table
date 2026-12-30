@@ -9,7 +9,7 @@ import { lobbyView, makeView, playerSummary, SOLDIERS, useFakeDom } from '../tes
 import { demoIndex } from '../demo/demoCards.js';
 import { roomOf, rulesPlayer, seatView } from '../testing/rulesKit.js';
 import { enterLobby, type Lobby } from './lobby.js';
-import { songFor } from '../audio/music.js';
+import { songFor } from '../audio/songList.js';
 import { playMusic } from '../audio/musicPlayer.js';
 import { Overrides } from './overrides.js';
 

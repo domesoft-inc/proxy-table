@@ -1,6 +1,6 @@
 // "When to stop" for rules games, in the Settings window: the steps where the game gives you priority
 // with an empty stack, on your turn and on others' (the engine's StopPrefs). Saved with setStops.
-import { STEPS } from '@proxytable/rules';
+import { STEPS } from './basics.js';
 import type { Step, StopPrefs } from '@proxytable/rules';
 import { h } from '../dom.js';
 import { registerSettingsSection } from '../settingsDialog.js';

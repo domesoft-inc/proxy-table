@@ -1,7 +1,8 @@
 // "~ becomes a copy of that card until end of turn", "you may have ~ become a copy of it until end
 // of turn, except its name is ~ and it's legendary in addition to its other types" (CR 707.2,
-// 707.9, 613.1a). The permanent that becomes the copy is the source itself or one the effect
-// names; what it copies is one object. The exceptions are those of a token copy (copies.ts) and
+// 707.9, 613.1a). The permanent that becomes the copy is the source itself, one the effect
+// names, or each of a kind ("each creature you control becomes a copy of target creature"); what it
+// copies is one object. The exceptions are those of a token copy (copies.ts) and
 // two more: "its name is ~" and "it's legendary in addition to its other types". Each is read
 // whole or the instruction is not read.
 //
@@ -32,9 +33,10 @@ const untilEot = alt(lit('until end of turn'), lit('this turn'));
 const becomes: P<Copy> = map(
   seq(opt(seq(untilEot, punct(','))), objectRef, word('becomes', 'become'), lit('a copy of'), objectRef, opt(untilEot), opt(exceptions)),
   ([lead, what, , , of, tail, except]): Copy | null => {
-    // One permanent and one thing to copy; never a group ("each creature becomes a copy of ...").
+    // One permanent, or each of a kind, and one thing to copy.
+    const each = what.t === 'each' && (what.filter.zone ?? 'battlefield') === 'battlefield' && what.of === undefined && !('saidIt' in what);
     const one = (r: Ref): boolean => r.t === 'self' || r.t === 'it' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1 && r.req.what === 'object');
-    if (!one(what) || !one(of) || (what.t === of.t && what.t !== 'target')) return null;
+    if (!(each || one(what)) || !one(of) || (what.t === of.t && what.t !== 'target')) return null;
     if (lead !== undefined && tail !== undefined) return null;
     const said = except ? except[2] : [];
     if (said.filter((x) => x === 'name').length > 1) return null;

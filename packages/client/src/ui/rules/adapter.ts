@@ -5,7 +5,7 @@
 // are read straight from the SeatView by the rules features.
 import type { Look, Print } from '@proxytable/shared';
 import type { CardRef, CardView, Phase, PlayerSummary, PlayerView } from '@proxytable/shared';
-import { parsePT, parseTypeLine } from '@proxytable/rules';
+import { parsePT, parseTypeLine } from './basics.js';
 import type { ObjectRulesView, ObjectView, SeatView, Step, TokenPrint } from '@proxytable/rules';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
 import { flipRef } from '../viewModel.js';

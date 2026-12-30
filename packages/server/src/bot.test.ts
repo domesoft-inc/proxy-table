@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apply, defaultAnswer, viewFor, waitingOn, type SeatView } from '@proxytable/rules';
 import { scenario, sorcery } from '@proxytable/rules/testing';
 import { PERSONAS, type Aim, type AnyClientMsg, type AnyServerMsg } from '@proxytable/shared';
-import { BotSeat, BOT_NAME, botName, COLLEAGUES } from './bot.js';
+import { BotSeat, BOT_NAME, BY_HAND_MS, botName, COLLEAGUES } from './bot.js';
 import { defaultMove, lastView, NAME_PATTERN, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Peer, Room, RoomRegistry } from './rooms.js';
 import { drop, boot, connect, spectate } from './testkit.js';
@@ -82,7 +82,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('what it is asked to carry out by hand', () => {
   /** A table where seat 0 is asked to resolve its own unread sorcery by hand, as the view its seat is sent. */
-  function askedByHand(name: string, text: string): { view: SeatView; v: number } {
+  function askedByHand(name: string, text: string, id?: string): { view: SeatView; v: number } {
     const sc = scenario({ players: 2, hands: [[sorcery(name, '{G}', { text })], []], pools: ['G', ''] });
     let state = sc.state;
     const step = (seat: number, action: Parameters<typeof apply>[3]): void => {
@@ -96,7 +96,9 @@ describe('what it is asked to carry out by hand', () => {
       step(seat, defaultAnswer(state, sc.lib, seat)!);
     }
     expect(state.pending?.prompts[0]).toMatchObject({ seat: 0, body: { k: 'resolveByHand' } });
-    return { view: viewFor(state, sc.lib, 0), v: state.v };
+    const view = viewFor(state, sc.lib, 0);
+    if (id !== undefined && view.myPrompt) view.myPrompt.id = id;
+    return { view, v: state.v };
   }
   function seat(quiet: boolean): { bot: BotSeat; clock: ManualClock; sent: AnyClientMsg[] } {
     const clock = new ManualClock();
@@ -110,17 +112,66 @@ describe('what it is asked to carry out by hand', () => {
     const { bot, clock, sent } = seat(quiet);
     const first = askedByHand('Odd Rite', 'Each other player draws seven cards.');
     bot.send({ t: 'rulesView', view: first.view, v: first.v } as AnyServerMsg);
-    clock.advance(5000);
+    clock.advance(BY_HAND_MS);
     expect(sent.filter((m) => m.t === 'rules')).toMatchObject([{ t: 'rules', action: { t: 'answer', answer: { k: 'resolveByHand', done: true } } }]);
     const said = sent.filter((m): m is Extract<AnyClientMsg, { t: 'chat' }> => m.t === 'chat').map((m) => m.text).filter((l) => l.includes('Odd Rite'));
     expect(said).toHaveLength(1);
     expect(said[0]).toContain('"Each other player draws seven cards."');
     expect(said[0]).toMatch(/not carried out/);
     // The same card again later in the game: said again, never passed over.
-    const again = askedByHand('Odd Rite', 'Each other player draws seven cards.');
+    const again = askedByHand('Odd Rite', 'Each other player draws seven cards.', 'later');
     bot.send({ t: 'rulesView', view: again.view, v: first.v + 100 } as AnyServerMsg);
     clock.advance(5000);
     expect(sent.filter((m) => m.t === 'chat' && m.text.includes('Odd Rite'))).toHaveLength(2);
+  });
+
+  const done = (sent: AnyClientMsg[]) => sent.filter((m) => m.t === 'rules').length;
+  const said = (sent: AnyClientMsg[]) => sent.filter((m) => m.t === 'chat' && m.text.includes('Odd Rite')).length;
+  const asked = () => askedByHand('Odd Rite', 'Each other player draws seven cards.');
+
+  it('says so at once and leaves the table a moment before "done"; each change of the board gives it anew', () => {
+    const { bot, clock, sent } = seat(false);
+    const { view, v } = asked();
+    const show = (at: number) => bot.send({ t: 'rulesView', view, v: at } as AnyServerMsg);
+    show(v);
+    clock.advance(1000);
+    expect([said(sent), done(sent)]).toEqual([1, 0]);
+    clock.advance(BY_HAND_MS - 1500);
+    show(v + 1);   // somebody made a fix
+    clock.advance(BY_HAND_MS - 100);
+    expect([said(sent), done(sent)]).toEqual([1, 0]);
+    clock.advance(100);
+    expect([said(sent), done(sent)]).toEqual([1, 1]);
+  });
+
+  it('the same table sent again, as after a line of chat, does not make the moment longer', () => {
+    const { bot, clock, sent } = seat(false);
+    const { view, v } = asked();
+    for (let i = 0; i < 5; i++) {
+      bot.send({ t: 'rulesView', view, v } as AnyServerMsg);
+      clock.advance(BY_HAND_MS / 5);
+    }
+    expect(done(sent)).toBe(1);
+  });
+
+  it('refused, it answers again without another moment', () => {
+    const { bot, clock, sent } = seat(false);
+    const { view, v } = asked();
+    bot.send({ t: 'rulesView', view, v } as AnyServerMsg);
+    clock.advance(BY_HAND_MS);
+    bot.send({ t: 'rulesRefused', reason: 'No.', v } as never);
+    clock.advance(1000);
+    expect([said(sent), done(sent)]).toEqual([1, 2]);
+  });
+
+  it('waits no longer than before over an answer that is not about a part by hand', () => {
+    const { bot, clock, sent } = seat(false);
+    const { view, v } = asked();
+    const prompt = view.myPrompt!;
+    const other = { ...view, myPrompt: { ...prompt, body: { k: 'yesNo', text: 'Draw a card?' }, default: { k: 'yesNo', yes: true } } } as unknown as SeatView;
+    bot.send({ t: 'rulesView', view: other, v } as AnyServerMsg);
+    clock.advance(1000);
+    expect(done(sent)).toBe(1);
   });
 });
 

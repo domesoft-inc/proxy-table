@@ -174,7 +174,13 @@ describe('"If you do" (CR 608.2c)', () => {
   });
 
   it('a trigger may give an ability with an {X} of its own', () => {
-    card('Test Teacher', 'Creature — Human', '{U}', 'When Test Teacher enters, target creature gains "{X}, {T}: Destroy target artifact with mana value X or less." until end of turn.', '1/1');
+    const teacher = card('Test Teacher', 'Creature — Human', '{U}', 'When Test Teacher enters, target creature gains "{X}, {T}: Destroy target artifact with mana value X or less." until end of turn.', '1/1');
+    const trinket = written('Test Trinket', 'Artifact', '{2}', '');
+    const t = playTable({ battlefield: [[bear], [trinket]], hands: [[teacher], []] });
+    t.cast(0, 'Test Teacher', aimAt(['Test Bear']));
+    const taught = of(t, 'Test Bear').abilities.findIndex((a) => a.ir.kind === 'activated');
+    t.activate(0, 'Test Bear', taught, both((p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined), aimAt(['Test Trinket'])));
+    expect([on(t, 'Test Trinket'), t.sc.find('Test Bear').status.tapped]).toStrictEqual([false, true]);
   });
 
   it('"its power" after "you may tap target creature" is the tapped creature\'s', () => {
