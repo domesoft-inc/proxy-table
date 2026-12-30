@@ -137,11 +137,24 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     changed();
   }
 
+  /** The hand this visit has a stake on; leaving the table forgets it, and the stake with it. */
+  let held: string | null = null;
   /** The profile keeps up with the table: stakes what is down, and takes what it paid. */
   function settle(t: Table): void {
     const me = t.players[t.seat];
-    if (!me?.bet || t.phase === 'betting') return;
     const round = `${t.id}:${t.round}`;
+    // A hand staked in this visit that the table has moved past: the connection was down when it
+    // ended, and nobody can say how it went, so the stake comes back.
+    const missed = held !== null && held !== round ? held : null;
+    if (missed) {
+      held = null;
+      paying = paying.then(async () => {
+        const down = profile().tableStake;
+        if (down?.round === missed && !down.over) await act({ k: 'bjTableEnd', round: missed, outcome: 'push' });
+      });
+    }
+    if (!me?.bet || t.phase === 'betting') return;
+    held = round;
     paying = paying.then(async () => {
       const staked = profile().tableStake;
       if (staked?.round !== round || (!staked.over && staked.bet < me.bet)) await act({ k: 'bjTable', round, bet: me.bet });
