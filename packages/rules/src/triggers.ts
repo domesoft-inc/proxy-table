@@ -23,7 +23,7 @@ import { castHow } from './foretell.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
 import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
-import { announceTargets, effectSteps, modalMax, modeTexts, suggestedModes, targetCandidates, targetReqs } from './casting.js';
+import { announceTargets, effectSteps, markDeadModes, modalMax, modeTexts, suggestedModes, targetCandidates, targetReqs } from './casting.js';
 import * as characteristics from './characteristics.js';
 import { ENLISTED } from './enlist.js';
 import { clone } from './clone.js';
@@ -1533,10 +1533,11 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
         return;
       }
       const min = Math.min(modal.min, modal.modes.length);
+      const texts = markDeadModes(state, lib, obj, steps, modal, min, modeTexts(state, lib, obj, modal));
       if (later()) return;
       ask(state, makePrompt(state, {
         seat: obj.controller, for: obj.id, title: 'choosing modes',
-        body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal), ...(modal.orNone ? { orNone: true as const } : {}) },
+        body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts, ...(modal.orNone ? { orNone: true as const } : {}) },
         default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal) },
       }), again('modes'));
       return;
@@ -1589,7 +1590,9 @@ function aboutWhich(state: GameState, lib: CardLibrary, t: PendingTrigger): stri
 
 /** The ordering prompt for one seat's triggers, default: the order they triggered. */
 function orderPrompt(state: GameState, lib: CardLibrary, seat: Seat, mine: readonly PendingTrigger[]) {
-  const items: TriggerOption[] = mine.map((t) => ({ id: t.id, source: t.source, text: t.text + (mine.some((x) => x !== t && x.text === t.text) ? aboutWhich(state, lib, t) : '') }));
+  // A quoted ability says "~" for what has it: here its name, as the player reads it.
+  const said = (t: PendingTrigger): string => (t.sourceLki ? t.text.replaceAll('~', () => t.sourceLki?.name ?? '~') : t.text);
+  const items: TriggerOption[] = mine.map((t) => ({ id: t.id, source: t.source, text: said(t) + (mine.some((x) => x !== t && x.text === t.text) ? aboutWhich(state, lib, t) : '') }));
   return makePrompt(state, {
     seat,
     title: 'ordering triggered abilities',
@@ -1604,12 +1607,16 @@ const OF_THE_EVENT = /"(?:it|bound|aside|attackedBySelf|linked|result|that\w+|co
 /**
  * One ability of one permanent, triggered several times ("whenever you draw a card" for two cards), that
  * says nothing of what triggered it: in any order the stack is the same, and there is nothing to ask (CR 603.3b).
+ * So too the same words of one permanent that triggered twice for one event: an additional time (CR 603.2d), or
+ * had twice ("gains '...' until end of turn" two times over).
  */
 function allAlike(mine: readonly PendingTrigger[]): boolean {
   const [first] = mine;
   const ir = first?.ability;
   if (!first || !ir || ir.kind !== 'triggered' || first.source === null || first.confidence !== 'understood') return false;
   const said = JSON.stringify(ir);
+  const what = JSON.stringify(first.bindings);
+  if (mine.every((t) => t.source === first.source && t.event === first.event && t.delayed === null && t.builtin === null && t.confidence === 'understood' && JSON.stringify(t.ability) === said && JSON.stringify(t.bindings) === what)) return true;
   if (OF_THE_EVENT.test(JSON.stringify([ir.effect, ir.ifCond ?? null]))) return false;
   return mine.every((t) => t.source === first.source && t.abilityIndex === first.abilityIndex && t.delayed === null && t.builtin === null && t.controller === first.controller && JSON.stringify(t.ability) === said);
 }

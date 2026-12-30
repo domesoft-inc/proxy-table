@@ -12,6 +12,7 @@ import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { cantBeSacrificed, countersForbidden, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
+import { seatWord } from '../turnOrder.js';
 import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
@@ -42,7 +43,7 @@ function villainous(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): 
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: VILLAINOUS_TITLE,
-      body: { k: 'modes', min: 1, max: 1, texts: step.texts ?? step.modes.map((m) => describe(m)) }, default: { k: 'modes', modes: [0] },
+      body: { k: 'modes', min: 1, max: 1, texts: step.modes.map((m) => facedWords(run, m)) }, default: { k: 'modes', modes: [0] },
     }));
   }
   const a = answers[0];
@@ -50,7 +51,20 @@ function villainous(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): 
 }
 
 /** What the prompt is called; the computer player knows by it that the options are another player's words (bot/mind.ts). */
-export const VILLAINOUS_TITLE = 'facing a villainous choice ("they" and "that player" are you)';
+export const VILLAINOUS_TITLE = 'facing a villainous choice';
+
+/** One option of a villainous choice, said to the player who faces it (CR 701.55a): what they do themself, and what the player who set the choice does, by name. */
+function facedWords(run: Run, e: EffectIR): string {
+  const foe = seatWord(run.you);
+  const parts = e.steps.map((s): string => {
+    const who = 'who' in s && !('whoRef' in s && s.whoRef) ? s.who : undefined;
+    if (who === 'thatPlayer') return chainText([{ ...s, who: 'you' } as StepIR]).replace(/^you /, '');
+    if (who === 'you') return chainText([{ ...s, who: 'thatPlayer' } as StepIR]).replace(/\byour\b/g, 'their').replace(/\bthat player\b/g, foe);
+    return foe + ': ' + inWords(run, { steps: [s] }).replace(/\bthat player\b/g, 'you');
+  });
+  const text = parts.join(', and ');
+  return text.replace(/^[a-z]/, (c) => c.toUpperCase()) + '.';
+}
 
 export function modal(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): Out {
   if (step.who !== undefined) return villainous(run, step, answers);
@@ -102,24 +116,31 @@ const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gain
  * player is asked about more than their own doing: those sentences speak to the controller ("you", "your").
  */
 function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
-  if (step.who === 'you' && !step.whoRef) return inWords(run, e);
+  if (step.who === 'you' && !step.whoRef) return inWords(run, e, run.you);
   // Another player's own doing ("target opponent may draw a card"): said to them with its number, as they do it (CR 608.2d).
   if (e.steps.length === 0 || !e.steps.every((s) => OWN_DOING.has(s.op) && 'who' in s && s.who === step.who && (!('n' in s) || typeof s.n === 'number'))) return describe(e);
   return inWords(run, { steps: e.steps.map((s) => { const { whoRef: _w, ...own } = s as StepIR & { whoRef?: unknown }; return { ...own, who: 'you' } as StepIR; }) });
 }
 
-/** Instructions of an effect in the words of the card, for the player who carries them out. */
-export function inWords(run: Run, e: EffectIR): string {
+/** The one card an effect set aside, when only some players may see it (CR 701.20e): what names it is for them alone. */
+function asideInPrivate(run: Run): boolean {
+  const aside = objectsOf(run, { t: 'aside' });
+  const only = aside.length === 1 ? findObject(run.state, aside[0] as ObjId) : undefined;
+  return only !== undefined && only.revealedTo !== 'all';
+}
+
+/** Instructions of an effect in the words of the card, for the player who carries them out. asked: who alone reads them, and so may be told a card only they see. */
+export function inWords(run: Run, e: EffectIR, asked?: Seat): string {
   if (e.steps.length === 0) return describe(e);
   // Of a single card set aside ("if it's a land card, you may put it onto the battlefield") the question names it: there is no choice among several.
   const aside = objectsOf(run, { t: 'aside' });
   const only = aside.length === 1 ? findObject(run.state, aside[0] as ObjId) : undefined;
-  const named = only && only.revealedTo === 'all' && !only.status.faceDown ? chars(run.state, run.lib, only.id).name : only ? 'that card' : null;
+  const named = only && (only.revealedTo === 'all' || (asked !== undefined && only.revealedTo.includes(asked))) && !only.status.faceDown ? chars(run.state, run.lib, only.id).name : only ? 'that card' : null;
   const words = chainText(e.steps);
   const said = named === null ? words : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
   // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
   let quotes = 0;
-  return bareVerb(said).replace(/^you /, '').replace(/ ?"|~/g, (m) => {
+  return bareVerb(said).replace(/^you /, '').replace(/^it connives\b/, 'have it connive').replace(/ ?"|~/g, (m) => {
     if (m !== '~') { quotes += m === '"' ? -1 : 1; return m; }
     return quotes > 0 ? 'this permanent' : sourceDerived(run)?.name ?? 'this card';
   });
@@ -169,6 +190,13 @@ function whichIt(run: Run, e: EffectIR): string {
   });
   if (aimed.length > 0) return aimed.includes('') ? '' : ' (' + [...new Set(aimed)].join(', ') + ')';
   const first = e.steps[0];
+  // Connive begins with a card drawn (CR 701.50a): who connives is said at its end.
+  const acted = e.steps.find((s) => s.op === 'acted');
+  if (acted?.op === 'acted' && (acted.what.t === 'it' || acted.what.t === 'bound')) {
+    const who = objectsOf(run, acted.what);
+    const actor = who.length === 1 && who[0] !== run.self ? openName(run, who[0] as ObjId) : '';
+    return actor === '' ? '' : ' (' + actor + ')';
+  }
   const it = first === undefined || NAMES_NEW.has(first.op) || !JSON.stringify(first).includes('"t":"it"') ? [] : objectsOf(run, { t: 'it' });
   const name = it.length === 1 && it[0] !== run.self ? openName(run, it[0] as ObjId) : '';
   return name === '' ? '' : ' (' + name + ')';
@@ -242,7 +270,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (step.said !== undefined) answers = [{ k: 'yesNo', yes: step.said }];
   if (!answers) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: 'deciding whether to do something optional',
+      seat, for: run.obj.id, title: 'deciding whether to do something optional', ...(asideInPrivate(run) ? { private: true } : {}),
       body: { k: 'yesNo', text: offerText(run, step) }, default: { k: 'yesNo', yes: false },
     }));
   }

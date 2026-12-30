@@ -275,6 +275,8 @@ export interface PlanExtra {
   colors?: boolean;
   /** Filled in with how many search states the planner visited (for tests of the bound). */
   stats?: { nodes: number };
+  /** What is being paid for, when it is not on the stack yet: an ability somebody could activate (CR 106.6). */
+  target?: PayTarget;
 }
 
 const unitOf = (u: ManaUnit): Unit => ({ type: u.type, snow: u.snow });
@@ -353,7 +355,7 @@ function plan(
 ): PaymentPlan | null {
   const x = opts.x ?? 0;
   const life = Math.max(0, playerOf(state, seat).life - (extra.reserveLife ?? 0));
-  const target = payTargetOf(state, lib, opts.forObj);
+  const target = extra.target ?? payTargetOf(state, lib, opts.forObj);
   const reqs = requirementsOf(symbols, x);
   const all = buildSources(state, lib, seat, target, extra);
   const pool = playerOf(state, seat).pool;

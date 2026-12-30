@@ -16,7 +16,7 @@ import { namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
-  activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, unitsOf,
+  type PayTarget, activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, unitsOf,
 } from './mana.js';
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
@@ -709,7 +709,7 @@ function pay(state: GameState, seat: Seat, n: number): number {
 // ---------------------------------------------------------------------------------------------
 
 /** canPay for a payment made for the stack object forObj, with X announced as x. */
-export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null): boolean {
+export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null, target?: PayTarget): boolean {
   if (cost.tap || cost.untap) {
     const obj = source === null ? undefined : findObject(state, source);
     if (!obj || obj.zone !== 'battlefield' || controllerOf(state, lib, obj) !== seat) return false;
@@ -742,8 +742,13 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
   if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
   if (life > 0 && life > playerOf(state, seat).life) return false;
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
-  const extra: PlanExtra = { exclude: cost.tap && source !== null ? [source] : [], reserveLife: life };
+  const extra: PlanExtra = { exclude: cost.tap && source !== null ? [source] : [], reserveLife: life, ...(target ? { target } : {}) };
   return planPaymentWith(state, lib, seat, cost, { x, forObj }, extra) !== null;
+}
+
+/** Whether seat could pay to activate this ability of a source, also with mana that may only be spent on such abilities (CR 106.6). */
+export function canPayAbility(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, d: Derived): boolean {
+  return canPayFor(state, lib, seat, cost, d.id, null, null, { kind: 'ability', d, xCost: (cost.mana ?? []).some((s) => s.kind === 'x') });
 }
 
 /**

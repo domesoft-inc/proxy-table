@@ -294,6 +294,6 @@ describe('the question whether to pay (CR 118.12)', () => {
       t.cast(0, 'Test Ox');
       return t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
     };
-    expect([question('pay 3 life'), question('pay {2}')]).toStrictEqual([['Pay 3 life?'], ['Pay {2}?']]);
+    expect([question('pay 3 life'), question('pay {2}')]).toStrictEqual([['Pay 3 life? If you do: draw a card.'], ['Pay {2}? If you do: draw a card.']]);
   });
 });

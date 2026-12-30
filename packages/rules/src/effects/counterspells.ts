@@ -4,7 +4,7 @@ import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import * as costs from '../costs.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
-import type { CostIR, StepIR } from '../ir.js';
+import type { CostIR, EffectIR, StepIR } from '../ir.js';
 import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
 import { planPayment } from '../payment.js';
@@ -135,13 +135,16 @@ function withX(cost: CostIR, x: number, color?: Color): CostIR {
   return { ...cost, ...(cost.mana ? { mana } : {}) };
 }
 
-/** What comes of not paying, said with the question: "sacrifice it (Test Calf)". */
+/** What comes of paying and of not paying, said with the question: "If you do: draw a card." "If you do not: sacrifice it (Test Calf)." (CR 608.2d) */
 function orElse(run: Run, step: Extract<StepIR, { op: 'pay' }>, seat: Seat): string {
-  if (!step.otherwise) return '';
-  const id = JSON.stringify(step.otherwise).includes('"t":"it"') ? objectsOf(run, { t: 'it' })[0] : undefined;
-  const o = id === undefined ? undefined : findObject(run.state, id);
-  const name = o && o.zone === 'battlefield' && !o.status.faceDown ? chars(run.state, run.lib, o.id).name : '';
-  return ' If you do not: ' + (seat === run.you ? inWords(run, step.otherwise) : describe(step.otherwise)) + (name === '' ? '' : ' (' + name + ')') + '.';
+  const said = (e: EffectIR | undefined, when: string): string => {
+    if (!e || e.steps.length === 0) return '';
+    const id = JSON.stringify(e).includes('"t":"it"') ? objectsOf(run, { t: 'it' })[0] : undefined;
+    const o = id === undefined ? undefined : findObject(run.state, id);
+    const name = o && o.zone === 'battlefield' && !o.status.faceDown ? chars(run.state, run.lib, o.id).name : '';
+    return ' ' + when + ': ' + (seat === run.you ? inWords(run, e) : describe(e)) + (name === '' ? '' : ' (' + name + ')') + '.';
+  };
+  return said(step.then, 'If you do') + said(step.otherwise, 'If you do not');
 }
 
 /** "Sacrifice it unless you pay {2}" of a permanent that has gone, or that somebody else controls now: there is nothing to pay for (CR 118.12a, 701.21a). */

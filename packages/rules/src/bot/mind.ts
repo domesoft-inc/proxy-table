@@ -14,6 +14,7 @@ import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
 import { VILLAINOUS_TITLE } from '../effects/choices.js';
+import { NO_TARGET_NOTE } from '../casting.js';
 import { ENLIST_TITLE } from '../enlist.js';
 import { PILE_TITLE, SEPARATE_TITLE } from '../effects/piles.js';
 import { RESELECT_TITLE } from '../effects/reselect.js';
@@ -541,7 +542,7 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     case 'targets': return aimAt(t, p, b);
     case 'modes': {
-      // Another player's words, in which "they" is the computer player: the option that gives that player least (CR 701.55).
+      // What the computer player does, and what the player who set the choice does: the option that gives that player least (CR 701.55).
       if (p.title === VILLAINOUS_TITLE) {
         const cost = (s: string): number => gainIn(s) + (/sacrifices? /.test(s) && /creature/.test(s) && creaturesOf(t, t.me).length === 0 ? -3 : 0);
         return { k: 'modes', modes: [top(b.texts.map((s, i) => ({ s, i })), 1, (x) => -cost(plain(x.s)))[0]?.i ?? 0] };
@@ -550,7 +551,7 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
       // The engine proposes the pile with more in it (effects/piles.ts).
       if (p.title === PILE_TITLE) return null;
-      const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).sort((x, y) => y.score - x.score);
+      const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).filter((x) => !b.texts[x.i]?.endsWith(NO_TARGET_NOTE)).sort((x, y) => y.score - x.score);
       const taken = chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y);
       // "You may choose two": none, when what he would have to take together does him no good, or draws him out of the game.
       if (b.orNone && (taken.reduce((n, i) => n + (scores.find((x) => x.i === i)?.score ?? 0), 0) <= 0 || taken.reduce((n, i) => n + drawsFor(t, b.texts[i] ?? ''), 0) > libraryOf(t))) return { k: 'modes', modes: [] };
@@ -570,11 +571,13 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       if (endsGame(s)) return null;
       // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
       if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };
-      const life = /pay (\d+) life|lose (\d+) life/.exec(s);
+      // Nor is what comes of a yes ("Pay {1}? If you do: each opponent sacrifices a creature.").
+      const price = s.replace(/ if you do: .*$/s, '');
+      const life = /pay (\d+) life|lose (\d+) life/.exec(price);
       if (life && lifeOf(t, t.me) - Number(life[1] ?? life[2]) < 8) return { k: 'yesNo', yes: false };
       // ("The sacrificed creature", "the discarded card" are what was given up before.)
-      if (/\bsacrifices?\b/.test(s)) return { k: 'yesNo', yes: gainIn(s) > 3 };
-      if (/\bdiscards?\b/.test(s) && !/opponent|that player/.test(s)) return { k: 'yesNo', yes: v.hand.length > 0 && Math.min(...v.hand.map((c) => keepWorth(t, c))) < 3 };
+      if (/\bsacrifices?\b/.test(price)) return { k: 'yesNo', yes: gainIn(s) > 3 };
+      if (/\bdiscards?\b/.test(price) && !/opponent|that player/.test(price)) return { k: 'yesNo', yes: v.hand.length > 0 && Math.min(...v.hand.map((c) => keepWorth(t, c))) < 3 };
       return { k: 'yesNo', yes: true };
     }
     case 'chooseObjects': return pick(t, p, b);

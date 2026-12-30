@@ -16,7 +16,7 @@ describe('the modes prompt carries each mode in words', () => {
     const charm = written('Test Charm', 'Instant', '{1}{G}', 'Choose one —\n• Draw a card.\n• Target creature gets +2/+2 until end of turn.\n• Create a Treasure token.');
     const t = playTable({ hands: [[charm], []], libraries: [[basic('Forest')], []] });
     t.d.act(0, { t: 'cast', obj: t.sc.id('Test Charm'), face: 'front' });
-    expect(modes(t).texts).toStrictEqual(['Draw a card.', 'Target creature gets +2/+2 until end of turn.', 'Create a Treasure token.']);
+    expect(modes(t).texts).toStrictEqual(['Draw a card.', 'Target creature gets +2/+2 until end of turn. (nothing to target)', 'Create a Treasure token.']);
   });
 
   it('a mode with a flavour name is shown without it, and a mode with an additional cost says so', () => {

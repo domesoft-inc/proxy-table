@@ -785,7 +785,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const min = Math.min(modal.min, modal.modes.length);
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
-            body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i) + (modal.max > 1 ? escalateNote(state, lib, obj) : '')) },
+            body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: markDeadModes(state, lib, obj, steps, modal, min, modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i) + (modal.max > 1 ? escalateNote(state, lib, obj) : ''))) },
             // A mode whose only targets would cost more than can be paid is not the one suggested (dearTargets).
             default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal, st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : []) },
           });
@@ -938,6 +938,15 @@ export function modeTexts(state: GameState, lib: CardLibrary, obj: GameObject, m
     else if (name !== '') text = text.replaceAll('~', name);
     return spent.includes(i) ? text + (modal.unchosenEver ? ' (already chosen)' : ' (already chosen this turn)') : text;
   });
+}
+
+/** What a mode says that needs a target there is not: it cannot be chosen (CR 700.2a, 700.2b). */
+export const NO_TARGET_NOTE = ' (nothing to target)';
+
+/** The words of the modes for the question which, those that need a target there is not marked as such, as long as enough others are left to choose. */
+export function markDeadModes(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, min: number, texts: string[]): string[] {
+  const dead = modal.modes.map((_m, i) => !targetReqs(steps, onlyModes(steps, modal, [i])).every((req) => targetsFor(state, lib, obj, req)));
+  return dead.filter((d) => !d).length < Math.max(1, min) ? texts : texts.map((text, i) => (dead[i] ? text + NO_TARGET_NOTE : text));
 }
 
 /** " (with its additional cost)" for a mode with an additional cost that has to be paid now (CR 601.2b). */
@@ -1627,6 +1636,10 @@ function dearBefore(state: GameState, lib: CardLibrary, seat: Seat, card: GameOb
 
 export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, answer) => {
   if (prompt.body.k === 'modes' && answer.k === 'modes') {
+    const { texts } = prompt.body;
+    const dead = answer.modes.map((m) => texts[m] ?? '').find((text) => text.endsWith(NO_TARGET_NOTE));
+    // (A spell or ability being cast or activated is refused as a whole, by endCast.)
+    if (dead !== undefined && state.casting?.obj !== prompt.for) return 'There is no legal target for "' + dead.slice(0, -NO_TARGET_NOTE.length) + '".';
     // CR 700.2: a mode chosen earlier this turn is not offered again by "that hasn't been chosen this turn".
     // Only the choice made as the ability is activated (CR 602.2b): a later choice inside its effect is another matter.
     const st = prompt.for === null || state.casting?.obj !== prompt.for ? undefined : findObject(state, prompt.for)?.stack;
@@ -1726,7 +1739,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPay(state, lib, seat, reducedActivation(state, lib, seat, perm.id, a.ir), perm.id)) return;
+        if (!costs.canPayAbility(state, lib, seat, reducedActivation(state, lib, seat, perm.id, a.ir), d)) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,
