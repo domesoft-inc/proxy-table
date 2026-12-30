@@ -160,7 +160,7 @@ function refText(r: Ref): string {
     case 'equipped': return 'equipped creature';
     case 'player': return PLAYER_WORDS[r.p];
     case 'attackedBySelf': return "the player or planeswalker it's attacking";
-    case 'bound': return r.name === 'player' ? 'that player' : r.name === 'targeter' ? 'that spell or ability' : r.name === 'tapped' ? 'the tapped creature' : 'it';
+    case 'bound': return r.name === 'player' ? 'that player' : r.name === 'targeter' ? 'that spell or ability' : r.name === 'tapped' || r.name === 'tappedForCost' ? 'the tapped creature' : 'it';
     case 'oneOf': return 'one of them';
     case 'result': return 'each ' + resultNoun(r.of, r.only, false) + ' this way' + (r.yours ? ' from your graveyard' : '');
     // "the exiled card", "a creature card with mana value X or less exiled with ~", "the chosen creature" (CR 607.2).
@@ -776,6 +776,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'castNow': return one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));
+    case 'explore': return one(refText(s.what) + ' explores');
+    case 'acted': return { text: '', used: 1 };
     case 'discover': return one('discover ' + quantityText(s.n));
     case 'cascade': return one(s.of ? 'cascade for ' + refText(s.of) + ' (exile cards from the top of your library until you exile a nonland card with lesser mana value, you may cast it without paying its mana cost, and put the rest on the bottom in a random order)' : 'cascade');
     case 'rule': {
@@ -972,6 +974,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'becomesBlocked': return 'Whenever ' + subject + ' becomes blocked' + (w.opposing ? ' by ' + aFilter(w.opposing) : '');
     case 'untapped': return 'Whenever ' + subject + ' becomes untapped';
     case 'transforms': return 'Whenever ' + subject + ' transforms';
+    case 'explores': case 'connives': return 'Whenever ' + subject + ' ' + w.ev;
     case 'becomesMonstrous': return 'When ' + subject + ' becomes monstrous';
     case 'chapterResolved': return 'Whenever the final chapter ability of a Saga you control resolves';
     case 'tapped': return 'Whenever ' + subject + ' becomes tapped';

@@ -188,7 +188,9 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
 
 /** Rule changes rules.ts judges with the whole battlefield at hand, so what is attached can be asked. */
 const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap'];
-const WORDS = /"k":"inCombat"|"(?:manaValueX|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+/** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
+const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v));
+const WORDS = /"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
@@ -199,6 +201,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
   const b = body as unknown as Rec;
   // "Each other opponent" needs an event that names a player: only an instruction can have one.
   if (body.kind !== 'triggered' && body.kind !== 'activated' && body.kind !== 'spell' && JSON.stringify(body).includes('"eachOtherOpponent"')) return null;
+  if (connivesIt(body) && !(body.kind === 'triggered' && [b.when as TriggerIR, ...((b.when as TriggerIR).or ?? [])].every((w) => !w.oneOrMore && (w.filter?.controller === 'you' || w.filter?.nameIsSelf === true)))) return null;
   switch (body.kind) {
     case 'static': {
       for (const mod of (b.mods ?? []) as Rec[]) {

@@ -184,6 +184,9 @@ const onWhat: P<Ref> = alt<P<Ref>[]>(
   objectRef,
 );
 const counters: P<Steps> = alt(
+  // "Put a +1/+1 counter on that creature and a plan counter on ~": the second on a permanent said by itself, never "it".
+  map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), objectRef, word('and'), count, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on, , m, also, , , too]) =>
+    (on.t === 'it' && too.t === 'self' || on.t === 'self' && (too.t === 'target' || too.t === 'each') || on.t === 'target' && too.t === 'self' ? [{ op: 'counters' as const, kind, n, on }, { op: 'counters' as const, kind: also, n: m, on: too }] : null)),
   map(seq(word('put'), thatMany, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on]) => one({ op: 'counters', kind, n, on })),
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), onWhat, opt(forEach)), ([, n, kind, , , on, each]) => {
     const q = withForEach(n, each);

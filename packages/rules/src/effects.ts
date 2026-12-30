@@ -56,6 +56,8 @@ import { combatRule, becomeBlocked } from './effects/combat.js';
 import { becomeMonarchStep, designate, emblem } from './effects/designations.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
+import { acted } from './effects/acted.js';
+import { explore } from './effects/explore.js';
 import { castNow, mayCast } from './effects/casts.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
@@ -254,6 +256,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   becomeCopy,
   encore, _encoreToken: encoreToken,
   discover: cascade,
+  explore, acted,
   myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt,
   addMana: mana,
   modal, _chosen: chosenModal, _list: ownList,

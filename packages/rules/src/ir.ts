@@ -386,6 +386,10 @@ export type StepIR =
    * found is put into its player's hand when it is not cast.
    */
   | { op: 'discover'; n: Quantity }
+  /** "It explores" (CR 701.44a): the permanent's controller reveals the top card of their library (effects/explore.ts). */
+  | { op: 'explore'; what: Ref }
+  /** The keyword action before it is done, for "whenever a creature you control connives" (CR 701.50): nothing happens to the permanent. */
+  | { op: 'acted'; what: Ref; act: KeywordAct }
   /** A rule change made by a resolving effect for a while (CR 611.2): "can't block this turn". */
   | { op: 'rule'; what: Ref; rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap'
       /** Its activated abilities can't be activated, mana abilities included (detain, CR 701.35a, 605.1a). */
@@ -740,6 +744,8 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged';
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
+/** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
+export type KeywordAct = 'explores' | 'connives';
 export type Designation = 'renowned' | 'monstrous' | 'evoked' | 'level2' | 'level3';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
@@ -1037,7 +1043,7 @@ export type ConditionIR =
  */
 export interface TriggerIR {
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'becomesMonstrous' | 'chapterResolved'
+    | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'becomesMonstrous' | 'explores' | 'connives' | 'chapterResolved'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
     /* untapped and tapped (below) are said only of 'enters'. */

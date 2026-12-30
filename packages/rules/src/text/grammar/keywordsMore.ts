@@ -60,12 +60,16 @@ const NONLAND: ObjectFilter = { not: { types: ['land'] } };
 
 /**
  * Who connives, where the engine can tell who draws and discards: the permanent's controller does
- * (CR 701.50a), which is "you" for the source of your own ability and for "target creature you
- * control". Anything else ("target creature", "it") is left by hand.
+ * (CR 701.50a), which is "you" for the source of your own ability, for "target creature you
+ * control" and for "it" when the event was about a creature you control (settleMore.ts looks).
+ * Anything else ("target creature") is left by hand.
  */
+/** What the triggering event was about, whatever the effect has spoken of since. */
+const EVENT_IT: Ref = { t: 'bound', name: 'it' };
 const conniver: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
   map(target, (r) => (r.t === 'target' && r.req.what === 'object' && r.req.min === 1 && r.req.max === 1 && r.req.filter?.controller === 'you' ? r : null)),
+  map(alt(word('it'), lit('that creature')), () => EVENT_IT),
 );
 
 /**
@@ -77,7 +81,12 @@ const connive: P<Steps> = map(seq(conniver, word('connives', 'connive'), opt(atL
   { op: 'draw', who: 'you', n: n ?? 1 },
   { op: 'discard', who: 'you', n: n ?? 1 },
   { op: 'counters', kind: '+1/+1', n: { result: 'discarded', filter: NONLAND }, on: what },
+  { op: 'acted', what: what.t === 'target' ? { t: 'it' } : what, act: 'connives' },
 ]);
+
+/** "It explores", "target creature you control explores" (CR 701.44a): its controller does everything there is to do. */
+const explore: P<Steps> = map(seq(alt(conniver, target), word('explores', 'explore')), ([what]): Steps | null =>
+  (what.t === 'target' && what.req.what !== 'object' ? null : [{ op: 'explore', what: what.t === 'bound' ? { t: 'it' } : what }]));
 
 /**
  * "Detain target creature an opponent controls" (CR 701.35a): until the next turn of the
@@ -118,7 +127,7 @@ const populate: P<Steps> = map(word('populate'), (): Steps => [POPULATE]);
 /** "Discover 4" (CR 701.57a). */
 const discover: P<Steps> = map(seq(word('discover'), amount), ([, n]): Steps => [{ op: 'discover', n }]);
 
-export const keywordActions: P<Steps>[] = [connive, detain, grows, populate, discover];
+export const keywordActions: P<Steps>[] = [connive, explore, detain, grows, populate, discover];
 
 /** The instruction one of these actions stands for, in its own words, or null when it is no such action. */
 export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => string): string | null {

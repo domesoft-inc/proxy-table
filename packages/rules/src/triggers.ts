@@ -654,6 +654,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       out.push({ ...f, lore: [now - b.delta, now] });
       return out;
     }
+    case 'acted': {
+      const f = objFact(b.act, b.obj);
+      return f ? [f] : [];
+    }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
       const f = objFact(b.k === 'monstrous' ? 'becomesMonstrous' : b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
       return f ? [f] : [];

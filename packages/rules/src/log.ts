@@ -326,6 +326,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       return e.targets.length === 0 || told ? null : capital(stacked(e.obj)) + ' targets ' + list(e.targets.map(target)) + '.';
     }
     case 'transform': return capital(obj(e.obj)) + ' transforms.';
+    case 'acted': return capital(obj(e.obj)) + ' ' + e.act + '.';
     case 'monstrous': return capital(obj(e.obj)) + ' becomes monstrous.';
     case 'loop': return 'The engine stopped a loop: fix the board by hand, or end the game.';
     // A note written by the engine knows a player only as "Seat 2": the table reads the name.
