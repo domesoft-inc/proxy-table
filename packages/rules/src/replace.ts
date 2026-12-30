@@ -478,6 +478,7 @@ export function damagePlan(
 interface Entering { tapped: boolean; counters: Record<string, number>;
   /** "Enters tapped unless you revealed a ... card this way": the cards its controller may reveal to have it enter untapped (enterReveal.ts). */
   reveal: ObjectFilter[];
+  prepared?: true;
   /** It enters untapped whatever else says. */
   untapped?: true;
   /** "You may pay N life. If you don't, it enters tapped" (enterReveal.ts). */
@@ -516,6 +517,7 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.payLife = rep.unlessPayLife;
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersUntapped') out.untapped = true;
+    else if (rep.apply.k === 'entersPrepared') out.prepared = true;
     else if (rep.apply.k === 'takesCounters') {
       out.strip = true;
       const n = state.zones.battlefield.reduce((sum, id) => sum + Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), 0);
@@ -575,6 +577,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   const controller = req.controller ?? obj.owner;
   const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj);
   if (changes.untapped) req = { ...req, tapped: false };
+  if (changes.prepared) req = { ...req, prepared: true };
   if (changes.strip) {
     for (const id of state.zones.battlefield) {
       const o = state.objects[id];

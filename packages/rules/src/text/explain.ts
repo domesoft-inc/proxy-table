@@ -553,6 +553,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'lifeToCreatures': return one("each player's life total becomes the number of creatures they control");
     case 'wheel': return one(PLAYER_WORDS[s.who] + ' discards all the cards in their hand, then ' + (s.token ? 'creates that many 2/2 black Zombie creature tokens' : 'draws that many cards' + (s.less === 1 ? ' minus one' : '')));
     case 'ownerMayCast': return one('for as long as that card remains exiled, its owner may cast it');
+    case 'prepare': return one(refText(s.what) + ' becomes prepared');
     case 'exiledToGrave': return one('otherwise, you may put a face-up exiled card they own into their graveyard');
     case 'unattach': return one(s.itself ? 'unattach ' + refText(s.from) : 'unattach all Equipment from ' + refText(s.from));
     case 'phaseOut': if (s.until) return one(refText(s.what) + ' phases out until ~ leaves the battlefield, tapped as it phases in');
@@ -1489,6 +1490,7 @@ function replacementText(r: ReplacementIR): string {
   const subject = r.match.what === 'self' || r.match.what === undefined ? '~ enters' : cap(filterText(r.match.what, true)) + ' enter';
   switch (r.apply.k) {
     case 'chooseAsEnters': return enterChoiceText(r.apply);
+    case 'entersPrepared': return subject + ' prepared';
     case 'entersUntapped': return subject + ' untapped';
     case 'entersTapped': {
       if (r.unlessPayLife !== undefined) return 'As ~ enters, you may pay ' + r.unlessPayLife + " life. If you don't, ~ enters tapped";

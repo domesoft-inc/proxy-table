@@ -144,6 +144,15 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
   return 'next';
 }
 
+/** "~ becomes prepared": it may cast a copy of its spell half (casting.ts). One already prepared stays so. */
+export function prepare(run: Run, step: StepOf<'prepare'>): Out {
+  for (const id of objectsOf(run, step.what)) {
+    const obj = findObject(run.state, id);
+    if (obj && obj.zone === 'battlefield') obj.prepared = true;
+  }
+  return 'next';
+}
+
 export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
   const { state, lib } = run;
   const hosts = new Set(objectsOf(run, step.from));

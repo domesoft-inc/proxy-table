@@ -235,7 +235,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const x = sd.x ?? 0;
   let base: CostIR = { parts: [] };
   if (sd.kind === 'spell') {
-    if (obj.kind !== 'spellCopy') {
+    if (obj.kind !== 'spellCopy' || sd.prepared) {
       const d = chars(state, lib, id);
       // CR 601.2b, 118.9: the way it is cast says what is paid: the mana cost, another cost
       // (flashback, escape, spectacle), or nothing in its place (castWays.ts).

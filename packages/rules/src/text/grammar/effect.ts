@@ -323,6 +323,7 @@ const phasesOut: P<Steps> = alt(
 const unattachAll: P<Steps> = alt(
   map(seq(lit('unattach all equipment from'), objectRef), ([, from]) => one({ op: 'unattach', from })),
   map(lit('unattach ~'), () => one({ op: 'unattach', from: { t: 'self' }, itself: true })),
+  map(lit('~ becomes prepared'), () => one({ op: 'prepare', what: { t: 'self' } })),
 );
 
 // "Exile target Equipment, or creatures ... get -3/-0": the one target is optional, and without it the other thing is done.

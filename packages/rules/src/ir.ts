@@ -527,6 +527,7 @@ export type StepIR =
   | { op: 'keepOnly'; who: 'eachPlayer' | 'eachOpponent'; chooser: 'them' | 'you'; kinds: 'creature' | 'permanentTypes' }
   | { op: 'proliferate'; again?: true }                                                   // CR 701.34; again: added by an effect, not doubled again
   | { op: 'goad'; what: Ref }
+  | { op: 'prepare'; what: Ref }  // "~ becomes prepared"
   | { op: 'exiledToGrave' }  // "Otherwise, you may put a face-up exiled card they own into their graveyard"
   | { op: 'unattach'; from: Ref; itself?: true }                                                       // CR 701.3d: all Equipment
   /** "Each opponent loses all counters" (CR 122.1). */
@@ -1577,6 +1578,7 @@ export interface EventFilter {
 /** What happens instead. */
 export type ReplacementOutcome =
   | { k: 'entersTapped' }
+  | { k: 'entersPrepared' }
   | { k: 'entersWithCounters'; kind: string; n: Quantity }
   /** "That player loses that much life instead" of gaining it (CR 614.1a). */
   | { k: 'loseInstead' }

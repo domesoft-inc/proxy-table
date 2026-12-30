@@ -25,7 +25,8 @@ import { randomModes } from './random.js';
 import type { AbilityIR, AbilityOf, Comparison, Confidence, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
-import { faceOf, getDef, halfCosts, isAdventure, isModalDfc, manaValueOf } from './library.js';
+import { faceOf, faceValues, getDef, halfCosts, isAdventure, isModalDfc, manaValueOf } from './library.js';
+import type { FaceDef } from './library.js';
 import { manaSources, xManaSources } from './mana.js';
 import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, playLandForbidden, reductionAims, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -146,6 +147,8 @@ const noCardType = (name: string): string => name + ' has no card type the engin
 
 /** Why the seat cannot begin casting the card now, or null (CR 601.2a, 117.1a, 307.1, 903.8). */
 export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): string | null {
+  const spellHalf = preparedSpell(state, lib, seat, id, face);
+  if (spellHalf) return preparedProblem(state, lib, seat, id, spellHalf);
   const busy = priorityProblem(state, seat);
   if (busy !== null) return busy;
   const obj = findObject(state, id);
@@ -314,7 +317,42 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
 // Starting (CR 601.2a, 602.2a) and playing lands (CR 116.2a)
 // ---------------------------------------------------------------------------------------------
 
+/** The spell half of seat's prepared creature, or null when the object is not one. */
+function preparedSpell(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): FaceDef | null {
+  const obj = findObject(state, id);
+  if (face !== 'back' || !obj || obj.zone !== 'battlefield' || !obj.prepared || chars(state, lib, id).controller !== seat) return null;
+  const card = cardOf(state, obj);
+  return card ? getDef(lib, card.def).faces[1] ?? null : null;
+}
+
+/** Why the copy of a prepared creature's spell can't be cast now, or null (CR 707.12, 117.1a). */
+function preparedProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, spell: FaceDef): string | null {
+  const busy = priorityProblem(state, seat);
+  if (busy !== null) return busy;
+  if (spell.types.includes('instant')) return null;
+  return sorcerySpeedProblem(state, seat, 'cast ' + spell.name);
+}
+
+/** Casts the copy: the creature is prepared no more, and the copy is paid for like a card. */
+function startPrepared(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, spell: FaceDef): Refusal | { ok: true } {
+  const problem = preparedProblem(state, lib, seat, id, spell);
+  if (problem !== null) return no(problem);
+  const checkpoint = clone(state);
+  delete getObject(state, id).prepared;
+  let confidence: Confidence = 'understood';
+  for (const a of spell.abilities) if (a.kind === 'spell' || a.kind === 'unread') confidence = minConfidence(confidence, a.conf);
+  const made = zones.createSpellCopy(state, {
+    values: faceValues(spell), face: 'back', controller: seat,
+    stack: { ...makeStackData({ kind: 'spell', text: spell.text, confidence, castFrom: 'exile' }), prepared: true },
+  });
+  state.casting = { obj: made, seat, checkpoint };
+  queueCast(state, lib, made, []);
+  return { ok: true };
+}
+
 export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face) => {
+  const spellHalf = preparedSpell(state, lib, seat, id, face);
+  if (spellHalf) return startPrepared(state, lib, seat, id, spellHalf);
   const problem = castProblem(state, lib, seat, id, face);
   if (problem !== null) return no(problem);
   const card = getObject(state, id);
@@ -1364,6 +1402,13 @@ export function playableActions(state: GameState, lib: CardLibrary, seat: Seat):
             hints.push({ action: { t: 'cast', obj: card.id, face }, obj: card.id, label: 'Cast' });
           }
         }
+      }
+    }
+    // A prepared creature offers a copy of its spell (CR 707.12).
+    for (const obj of objectsIn(state, 'battlefield')) {
+      const spell = preparedSpell(state, lib, seat, obj.id, 'back');
+      if (spell && preparedProblem(state, lib, seat, obj.id, spell) === null && costs.canPay(state, lib, seat, { mana: spell.manaCost, parts: [] }, obj.id)) {
+        hints.push({ action: { t: 'cast', obj: obj.id, face: 'back' }, obj: obj.id, label: 'Cast ' + spell.name });
       }
     }
     // Abilities of permanents, and of cards in hand that work from there (cycling, CR 702.29a).
