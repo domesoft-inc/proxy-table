@@ -84,6 +84,7 @@ const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[]
 
 const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(lit("your life total can't be reduced by sources other than combat damage"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, exceptCombatDamage: true as const })),
+  map(lit('you start over instead of losing the game'), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'startOver' as const })),
   map(lit("you don't lose the game for having 0 or less life"), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'loseToLife' as const })),
   map(lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof"), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'ignoreHexproof' as const })),
   map(lit('all damage is dealt to you as though its source had infect'), () => ({ k: 'damageAsInfect' as const, who: 'you' as const })),

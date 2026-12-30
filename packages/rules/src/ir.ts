@@ -1358,7 +1358,9 @@ export type RuleModIR =
         /** "You don't lose the game for having 0 or less life" (CR 704.5a, 101.2): poison, an empty library and the rest still lose. */
         | 'loseToLife'
         /** "... with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof" (CR 702.11): a permission, held here with the other rules about a player. */
-        | 'ignoreHexproof';
+        | 'ignoreHexproof'
+        /** "If you would lose the game, instead shuffle your hand, your graveyard and all permanents you own into your library, draw seven and your life becomes 20." */
+        | 'startOver';
       filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[];
       /** For a cast: only of a spell with mana value greater than the number of lands the caster controls. */
       overLands?: true; by?: 'opponents' | 'anyone'; owned?: true;

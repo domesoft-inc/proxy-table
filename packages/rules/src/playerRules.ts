@@ -334,6 +334,11 @@ export function cantLose(state: GameState, lib: CardLibrary, seat: Seat): boolea
   return cants(state, lib, seat, 'loseGame').length > 0;
 }
 
+/** Whether a rule says the seat starts over in place of losing (CR 614.1a). */
+export function startsOver(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return cants(state, lib, seat, 'startOver').length > 0;
+}
+
 /** Whether the seat may target hexproof things as though they had none. */
 export function ignoresHexproof(state: GameState, lib: CardLibrary, seat: Seat): boolean {
   return cants(state, lib, seat, 'ignoreHexproof').length > 0;
