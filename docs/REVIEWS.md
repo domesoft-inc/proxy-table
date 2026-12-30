@@ -37,11 +37,11 @@ check the claim rather than assume either way.
 
 ## Getting a review
 
-- A pull request into `main` is reviewed by itself, a few minutes after it is opened and again after
-  pushes. A draft is not reviewed until it is marked ready. `WIP` or `[skip review]` in the title
-  keeps CodeRabbit away.
-- To ask by hand, comment `@coderabbitai review` on the pull request. `@coderabbitai full review`
+- **Ask by hand:** comment `@coderabbitai review` on the pull request, once it is opened and again after
+  pushes that need a review. This repository gets no automatic reviews. `@coderabbitai full review`
   starts over from nothing.
+- Ask when the pull request is ready to be read, not while it is a draft. `WIP` or `[skip review]` in
+  the title keeps the `review nudge` workflow (below) from asking.
 - **About one review an hour.** The free plan for public repositories allows roughly that, across all
   pull requests. A request during the wait gets a "review limit reached" reply with the time left.
   Do not spend the slot on a four-line pull request while a large one waits.
@@ -52,10 +52,9 @@ check the claim rather than assume either way.
   then appear under that person's name. Without the secret, or once the token has expired, ask by
   hand.
 - **At most 100 files.** CodeRabbit refuses a larger pull request. Lockfiles and recorded snapshots do
-  not count, and neither does documentation (see `path_filters` in `.coderabbit.yaml`). Split a larger change into pull requests
-  that each stay under the limit.
-- **Stacked pull requests.** A pull request whose base is another branch is not reviewed by itself; ask
-  by hand. Merge the base first, then retarget the second one to `main` before merging it: a stacked
+  not count, and neither does documentation (see `path_filters` in `.coderabbit.yaml`). Split a larger
+  change into pull requests that each stay under the limit.
+- **Stacked pull requests.** For a pull request whose base is another branch, merge the base first, then retarget the second one to `main` before merging it: a stacked
   pull request merged after its base lands in the base branch, not in `main`.
 
 ## Handling the findings
