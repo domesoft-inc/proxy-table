@@ -232,6 +232,7 @@ function quantityText(q: Quantity): string {
   if ('opponentsWhoCouldNot' in q) return 'the number of opponents who could not';
   if ('commanderColors' in q) return "the number of colors in your commanders' color identity";
   if ('playersShortHanded' in q) return 'the number of opponents who have ' + q.playersShortHanded + ' or fewer cards in hand';
+  if ('aurasItHad' in q) return 'the number of Auras you controlled that were attached to it';
   if ('playersPoisoned' in q) return 'the number of opponents who have ' + q.playersPoisoned + ' or more poison counters';
   if ('poisonOf' in q) return 'the number of poison counters that player has';
   if ('poisonShortOf' in q) return 'as many as that player is short of ' + q.poisonShortOf;
@@ -291,6 +292,7 @@ function amountTail(q: Quantity): string {
   if ('poisonOf' in q) return ' for each poison counter that player has';
   if ('opponentsWhoCouldNot' in q) return " for each opponent who can't";
   if ('playersShortHanded' in q) return ' for each opponent who has ' + q.playersShortHanded + ' or fewer cards in hand';
+  if ('aurasItHad' in q) return ' for each Aura you controlled that was attached to it';
   if ('players' in q) return q.players === 'opponents' ? ' for each opponent you have' : ' for each player being attacked';
   if ('colorsOf' in q) return ' for each of ' + (q.colorsOf.t === 'self' ? "~'s" : 'its') + ' colors';
   if ('stillExiled' in q || ('times' in q && !isNum(q.of) && 'stillExiled' in q.of)) return ' for each of those cards that are still exiled';
@@ -355,7 +357,7 @@ function manaAmount(q: Quantity): string {
 }
 
 function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true): string {
-  const each = !isNum(n) && ('count' in n || ('players' in n && n.players === 'opponents') || 'playersShortHanded' in n || ('result' in n && forEachResult(n) !== null));
+  const each = !isNum(n) && ('count' in n || ('players' in n && n.players === 'opponents') || 'playersShortHanded' in n || 'aurasItHad' in n || ('result' in n && forEachResult(n) !== null));
   const many = isNum(n) ? n !== 1 : !each;
   const count = n === 1 || each ? 'a' : countText(n);
   const tail = amountTail(n);

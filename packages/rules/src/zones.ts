@@ -278,6 +278,9 @@ function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   // The engine keeps no copiable values of an object that is gone; that they were another's is kept (CR 707.2).
   const obj = findObject(state, id);
   if (obj && isCopying(state, obj)) lki.copied = true;
+  const on = objectsIn(state, 'battlefield').filter((o) => o.attachedTo !== null && 'obj' in o.attachedTo && o.attachedTo.obj === id);
+  const seats = on.map((o) => chars(state, lib, o.id)).filter((d) => d.subtypes.includes('Aura')).map((d) => d.controller);
+  if (seats.length > 0) lki.auraSeats = seats;
   return lki;
 }
 

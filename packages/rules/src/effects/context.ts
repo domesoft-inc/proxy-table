@@ -461,6 +461,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('opponentsWhoCouldNot' in q) return players(run, 'opponentsWhoCouldNot').length;
   if ('commanderColors' in q) return identityColors(run.state, run.lib, run.you).length;
   if ('playersShortHanded' in q) return opponentsOf(run.state, run.you).filter((s) => (run.state.zones.hand[s]?.length ?? 0) <= q.playersShortHanded).length;
+  if ('aurasItHad' in q) return (run.st.bindings.itLki && 'lki' in run.st.bindings.itLki ? run.st.bindings.itLki.lki.auraSeats ?? [] : []).filter((s) => s === run.you).length;
   if ('playersPoisoned' in q) return opponentsOf(run.state, run.you).filter((s) => (run.state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
   if ('poisonOf' in q) { const s = players(run, q.poisonOf)[0]; return s === undefined ? null : run.state.players[s]?.poison ?? 0; }
   if ('poisonShortOf' in q) { const s = run.st.targets.flat().flatMap((t) => ('player' in t ? [t.player] : []))[0]; return s === undefined ? 0 : Math.max(0, q.poisonShortOf - (run.state.players[s]?.poison ?? 0)); }

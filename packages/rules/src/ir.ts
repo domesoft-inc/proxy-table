@@ -928,6 +928,8 @@ export type Quantity =
   | { poisonOnOpponents: true }
   /** "The number of opponents who have three or more poison counters". */
   | { playersPoisoned: number }
+  /** "each Aura you controlled that was attached to it": counted as it left (CR 608.2h). */
+  | { aurasItHad: 'you' }
   /** "for each opponent who has N or fewer cards in hand" (only the number of cards is read, CR 402.3). */
   | { playersShortHanded: number }
   /** "The number of colors in your commanders' color identity" (CR 903.4). */

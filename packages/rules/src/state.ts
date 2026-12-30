@@ -190,6 +190,8 @@ export interface Derived {
   counters: Record<string, number>;
   damage: number;
   attachedTo: Target | null;
+  /** Of last known information only: who controlled each Aura that was on it as it left. */
+  auraSeats?: Seat[];
   /** True when two effects in one layer may depend on each other (CR 613.8): show "check this". */
   partial: boolean;
   /** What was chosen for it as it entered (GameObject.chosen), so last known information has it (CR 608.2h); absent when nothing was. */

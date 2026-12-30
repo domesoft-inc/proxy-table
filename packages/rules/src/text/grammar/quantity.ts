@@ -123,6 +123,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('for each poison counter that player has'), () => ({ poisonOf: 'thatPlayer' as const })),
   map(lit('for each poison counter your opponents have'), () => ({ poisonOnOpponents: true as const })),
   map(seq(lit('for each opponent who has'), number, lit('or fewer cards in hand')), ([, n]) => ({ playersShortHanded: n })),
+  map(lit('for each aura you controlled that was attached to it'), () => ({ aurasItHad: 'you' as const })),
   map(seq(lit('for each opponent'), opt(lit('you have'))), () => ({ players: 'opponents' as const })),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).

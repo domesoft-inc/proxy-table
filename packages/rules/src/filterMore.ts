@@ -101,7 +101,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (!(by !== null && (readTurnLog(state)?.combatDamagedPlayers?.[by]?.includes(d.controller) ?? false))) return false;
   }
   if (f.colorCount && !compare(d.colors.length, f.colorCount[0], f.colorCount[1])) return false;
-  if (f.attached && !hasAttached(state, d.id, f.attached, env, f.attachedBy ? you : undefined)) return false;
+  if (f.attached && !(f.attached === 'enchanted' && d.auraSeats?.some((s) => !f.attachedBy || s === you)) && !hasAttached(state, d.id, f.attached, env, f.attachedBy ? you : undefined)) return false;
   if (f.attachedBy && you === undefined) return false;
   if (f.targetsYou) {
     const spell = state.objects[d.id]?.stack;
