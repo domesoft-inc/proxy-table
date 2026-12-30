@@ -129,4 +129,12 @@ describe('questions that say what is chosen', () => {
     t.cast(0, 'Test Spread');
     expect(textsOf(t)).toStrictEqual(['Does Seat 2 get one more of each kind of counter they have?']);
   });
+  it('discover says what becomes of the card when it is not cast; cascade has nothing to say (CR 701.57a, 702.85a)', () => {
+    const dig = (words: string): string[] => {
+      const t = playTable({ libraries: [[creature('Test Ox', '{1}', 2, 2), basic('Plains')], []], hands: [[readCard('Test Dig', 'Sorcery', '{4}', words)], []] });
+      t.cast(0, 'Test Dig');
+      return textsOf(t);
+    };
+    expect([dig('Discover 3.'), dig('Cascade')]).toStrictEqual([['Discover: cast Test Ox without paying its mana cost? If you do not, it is put into your hand.'], ['Cascade: cast Test Ox without paying its mana cost?']]);
+  });
 });
