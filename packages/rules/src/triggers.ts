@@ -1284,7 +1284,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   }
   if (later()) return;
   ask(state, makePrompt(state, {
-    seat: obj.controller, for: obj.id, title: 'choosing targets',
+    seat: reqs.some((r) => r.ofItsController) ? itOf(state, lib, st.bindings)?.controller ?? obj.controller : obj.controller, for: obj.id, title: 'choosing targets',
     body: { k: 'targets', reqs, legal },
     default: { k: 'targets', chosen: first },
   }), again('targets'));

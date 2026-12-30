@@ -1734,6 +1734,11 @@ export interface TargetReq {
   groups?: string[][];
   /** "target creature or spell", "target spell or permanent": also any spell on the stack; filter describes the permanents (CR 115.1). */
   orSpell?: true;
+  /**
+   * "Its controller chooses target permanent another player controls that shares a card type with
+   * it": the controller of what the ability is about chooses, among what others control (CR 115.1, 601.2c).
+   */
+  ofItsController?: true;
   /** "target spell or ability": abilities on the stack too (CR 115.1, 113.1). */
   orAbility?: true;
   /** The phrase as written, for the prompt. */
