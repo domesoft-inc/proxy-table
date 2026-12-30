@@ -1344,6 +1344,11 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             [...with_].forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
           // "The same number and kind of counters": all that this one event put on that permanent (CR 122.6).
+          if (when.oneOrMore && fact.ev === 'countersPut' && e.e.k !== 'counters' && fact.subject && JSON.stringify(ir.effect).includes('"samePut"')) {
+            // Entering with them is having them put on it, all kinds at once (CR 122.6, 122.6a).
+            const entered = fact.subject.id;
+            for (const f of factsOf(e, find, around)) if (f.ev === 'countersPut' && f.subject?.id === entered && typeof f.counter === 'string') together['put:' + f.counter] = { n: f.times };
+          }
           if (when.oneOrMore && e.e.k === 'counters' && fact.subject && JSON.stringify(ir.effect).includes('"samePut"')) {
             const run = counterRun.get(e.seq) ?? e.seq;
             for (const x of events) {

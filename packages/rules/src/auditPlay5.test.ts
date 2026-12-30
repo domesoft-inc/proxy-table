@@ -37,3 +37,26 @@ describe('who pays a ward cost chooses what with (CR 118.12, 702.21a)', () => {
     expect([board(no).length, no.sc.find('Test Ward Ox').damage, no.asked.some((p) => p.body.k === 'chooseObjects')]).toStrictEqual([3, 0, false]);
   });
 });
+
+describe('"the same number and kind of counters" as another creature was given (CR 122.6)', () => {
+  const says = "Whenever you put one or more counters on another creature, if it's not a Kree, you may put the same number and kind of counters on Test Captain.";
+  const table = (hand: CardSpec[]): PlayTable => playTable({ libraries: lands(2), battlefield: [[being('Test Captain', 'Human', '4/4', says), ox()], []], hands: [hand, []] });
+  it('also by entering with them', () => {
+    const t = table([being('Test Hydra', 'Hydra', '0/0', 'Test Hydra enters with three +1/+1 counters on it.')]);
+    t.cast(0, 'Test Hydra', say(true));
+    expect([countersOf(t, 'Test Captain'), countersOf(t, 'Test Hydra')]).toStrictEqual([3, 3]);
+  });
+  it('all kinds it entered with, once', () => {
+    const t = table([being('Test Hydra', 'Hydra', '0/0', 'Test Hydra enters with two +1/+1 counters on it.\nTest Hydra enters with a flying counter on it.')]);
+    t.cast(0, 'Test Hydra', say(true));
+    expect([countersOf(t, 'Test Captain'), countersOf(t, 'Test Captain', 'flying'), t.asked.filter((p) => p.body.k === 'yesNo').length]).toStrictEqual([2, 1, 1]);
+  });
+  it('a Kree gives none, and one that was there gets what the event put on it', () => {
+    const kree = table([being('Test Hydra', 'Kree Hydra', '0/0', 'Test Hydra enters with three +1/+1 counters on it.')]);
+    kree.cast(0, 'Test Hydra', say(true));
+    expect(countersOf(kree, 'Test Captain')).toBe(0);
+    const gift = table([readCard('Test Gift', 'Instant', '{1}', 'Put two +1/+1 counters on target creature.')]);
+    gift.cast(0, 'Test Gift', both(aimAt(['Test Ox']), say(true)));
+    expect(countersOf(gift, 'Test Captain')).toBe(2);
+  });
+});
