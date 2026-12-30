@@ -12,7 +12,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { aimOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
+import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
 export type BotLevel = 'gentle' | 'steady';
@@ -538,14 +538,15 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     case 'blockers': return chooseBlocks(t, b, nerve);
     case 'yesNo': {
-      if (endsGame(b.text)) return null;
-      const s = plain(b.text);
+      const s = plain(askedOf(b.text));
+      if (endsGame(s)) return null;
       // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
       if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };
       const life = /pay (\d+) life|lose (\d+) life/.exec(s);
       if (life && lifeOf(t, t.me) - Number(life[1] ?? life[2]) < 8) return { k: 'yesNo', yes: false };
-      if (/sacrifice/.test(s)) return { k: 'yesNo', yes: gainIn(s) > 3 };
-      if (/discard/.test(s) && !/opponent|that player/.test(s)) return { k: 'yesNo', yes: v.hand.length > 0 && Math.min(...v.hand.map((c) => keepWorth(t, c))) < 3 };
+      // ("The sacrificed creature", "the discarded card" are what was given up before.)
+      if (/\bsacrifices?\b/.test(s)) return { k: 'yesNo', yes: gainIn(s) > 3 };
+      if (/\bdiscards?\b/.test(s) && !/opponent|that player/.test(s)) return { k: 'yesNo', yes: v.hand.length > 0 && Math.min(...v.hand.map((c) => keepWorth(t, c))) < 3 };
       return { k: 'yesNo', yes: true };
     }
     case 'chooseObjects': return pick(t, p, b);
@@ -563,7 +564,7 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       return { k: 'chooseColor', color: top(b.options, 1, (c) => seen.get(c) ?? 0)[0] ?? b.options[0] ?? 'W' };
     }
     case 'chooseNumber': {
-      const s = plain(b.text);
+      const s = plain(askedOf(b.text));
       // A payment the players share (effects/counterspells.ts): all he can when what is at stake is his own,
       // nothing for somebody else's. Nobody pays anything unless it is paid in full.
       if (/between them/.test(s) && /how much of it do you pay/.test(s)) return { k: 'chooseNumber', n: stakeIsMine(t, p) ? b.max : b.min };
@@ -656,7 +657,7 @@ const trickWorth = (t: Table, o: ObjectView): number => {
 };
 
 function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObjects' }>): Answer | null {
-  const s = plain(b.text);
+  const s = plain(askedOf(b.text));
   const seen = b.from.flatMap((id) => find(t, id) ?? []);
   if (b.totalPower !== undefined) {
     // Crew with whoever would do the least in this fight (CR 702.122a).
