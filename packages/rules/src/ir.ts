@@ -85,6 +85,8 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'squad', 'replicate',
   // Kicker paid any number of times (CR 702.33c); the permanent or spell counts them.
   'multikicker',
+  // CR 702.26: a rule of the untap step (phasing.ts).
+  'phasing',
   // Exiled as it resolves and cast again at the next upkeep (stack.ts, CR 702.88); cast again from the graveyard for a land card (castWays.ts, CR 702.81).
   'rebound', 'retrace',
   // Cast from the graveyard for its cost on the turn it was discarded (castWays.ts, CR 702.187): takes a cost.
@@ -515,6 +517,7 @@ export type StepIR =
       remember?: true }
   /** Any number of permanents and players with counters get one more of each kind they have. */
   | { op: 'proliferate' }                                                                 // CR 701.34
+  | { op: 'phaseOut'; what: Ref }                                                         // CR 702.26
   | { op: 'goad'; what: Ref }                                                             // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /**
@@ -988,6 +991,8 @@ export type ConditionIR =
   | { c: 'yourTurn' }
   /** "during your main phase": either main phase of your turn (CR 505.1). */
   | { c: 'mainPhase'; whose?: 'your' }
+  /** "if it's a combat phase"; first: "the first combat phase of the turn" (CR 506.1, 500.8). */
+  | { c: 'combatPhase'; first?: true; whose?: 'your' }
   | { c: 'not'; cond: ConditionIR }
   | { c: 'all' | 'any'; conds: ConditionIR[] }
   /** What a reference names fits a description: "if it's an Equipment", "if that creature has flying", "as long as ~ is tapped". */

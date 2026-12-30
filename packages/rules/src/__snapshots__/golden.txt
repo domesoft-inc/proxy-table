@@ -485,7 +485,7 @@ a spectator sees
      | Elm fixes the game: gives Elm priority.
      events 2/2/2/2/2, seq 388; views 24a4ffa60415656b c15a7447571398dc 6688a7e1dbc01e23 c11099f339fb5de8 40eed5a4e2862f5f
 
-==== after 100 accepted actions: state 4707572318ad5e77 ====
+==== after 100 accepted actions: state 617e20306b3de90c ====
 Ash sees
   turn 9 (Ash), main2, priority Elm; waiting on Ash paying a cost
   stack (top first): Ash: Moss Scout 0 "flying"
@@ -759,7 +759,7 @@ a spectator sees
 #151 Elm {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 506; views f38abb7f20c679d2 b6dbefd7fbf37c63 15c9f1cc834440a7 582eb4291b4750c8 04724532136f5405
 
-==== after 150 accepted actions: state 6e186cf3aa92bd34 ====
+==== after 150 accepted actions: state 69b675cfcc41a067 ====
 Ash sees
   turn 11 (Dawn), end, priority Ash; waiting on Ash has priority
   stack (top first): -

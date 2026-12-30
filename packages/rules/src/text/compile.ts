@@ -203,7 +203,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'madness', 'morph', 'overload', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
   'enlist', 'foretell', 'haunt', 'jump-start', 'modular', 'mutate',
-  'outlast', 'phasing', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second',
+  'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second',
   'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
   'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
@@ -417,7 +417,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;
       case 'damage': return s.from ? { ...s, from: ref(s.from), to: ref(s.to) } : { ...s, to: ref(s.to) };
       case 'exile': { const what = ref(s.what); return s.holder ? { ...s, what, holder: ref(s.holder) } : { ...s, what }; }
-      case 'destroy': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad':
+      case 'destroy': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad': case 'phaseOut':
         return { ...s, what: ref(s.what) };
       // "Target opponent gains control of target creature": the player first, as the words go.
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }

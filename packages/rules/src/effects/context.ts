@@ -146,6 +146,11 @@ export function chosenAt(run: Run, at: number): Target[] {
 
 /** The objects a reference names right now, in a stable order. */
 export function objectsOf(run: Run, ref: Ref): ObjId[] {
+  // CR 702.26b: a phased-out permanent is treated as though it does not exist.
+  return anyObjectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone !== 'phased');
+}
+
+function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
     case 'self': return run.self !== null ? [run.self] : [];
@@ -549,7 +554,7 @@ export function describe(e: EffectIR): string {
     draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life',
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
-    grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
+    grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
     modal: 'choose a mode', choosePlayer: 'choose a player', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',

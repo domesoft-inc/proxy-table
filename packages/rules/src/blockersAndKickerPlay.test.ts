@@ -43,7 +43,7 @@ describe("can't be blocked except by N or more creatures", () => {
       blockChoices(t, [['Test Colossus', 1]]);
       const prompt = t.sc.state.pending?.prompts[0];
       if (prompt?.body.k !== 'blockers') { expect(expected).toBe(0); continue; }
-      const a = decide(viewFor(t.sc.state, t.sc.lib, 1), newMemory(), { level: 'steady' });
+      const a = decide(viewFor(t.sc.state, t.sc.lib, 1), newMemory(), { level: 'steady', own: () => undefined, dice: () => 0.5 });
       const blocks = a?.t === 'answer' && a.answer.k === 'blockers' ? a.answer.blocks : [];
       expect(blocks.filter((b) => b.attackers.includes(t.sc.id('Test Colossus')))).toHaveLength(expected);
     }

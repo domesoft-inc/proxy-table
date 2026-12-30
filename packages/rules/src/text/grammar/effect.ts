@@ -317,6 +317,12 @@ const control: P<Steps> = map(seq(lit('gain control of'), objectRef, opt(duratio
 
 const attach: P<Steps> = map(seq(word('attach'), objectRef, word('to'), objectRef), ([, what, , to]) => one({ op: 'attach', what, to }));
 
+/** "~ phases out", "those permanents phase out", "it and up to one target creature you control phase out" (CR 702.26). */
+const phasesOut: P<Steps> = alt(
+  map(seq(objectRef, lit('(phases|phase) out')), ([what]) => one({ op: 'phaseOut', what })),
+  map(seq(alt<P<Ref>[]>(map(lit('~'), () => ({ t: 'self' as const })), itRef), word('and'), target, lit('phase out')), ([a, , b]): Steps => [{ op: 'phaseOut', what: a }, { op: 'phaseOut', what: b }]),
+);
+
 const goad: P<Steps> = map(seq(word('goad'), objectRef), ([, what]) => one({ op: 'goad', what }));
 
 const manaStep: P<Steps> = alt(
@@ -561,7 +567,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, playerSacrifices, oneShotRule, transform, choices,
+  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, phasesOut, playerSacrifices, oneShotRule, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,

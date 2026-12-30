@@ -38,7 +38,7 @@ const MAX_LEFT = 24;
 function linksOf(state: GameState, source: ObjId | null): LinkedObjects | undefined {
   if (source === null) return undefined;
   const src = state.objects[source];
-  if (src) return src.zone === 'battlefield' ? src.linked : undefined;
+  if (src) return src.zone === 'battlefield' || src.zone === 'phased' ? src.linked : undefined;
   return state.leftLinks?.[source];
 }
 

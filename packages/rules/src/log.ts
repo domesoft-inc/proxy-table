@@ -19,7 +19,7 @@ import { visibleTo } from './events.js';
 import type { CardLibrary } from './library.js';
 import { findDef, printedName } from './library.js';
 import type { GameObject, GameState, LossReason, ObjId, Seat, Step, Target, ZoneName } from './state.js';
-import { findObject, isPlayerZone } from './state.js';
+import { findObject, isPlayerZone, objectsIn } from './state.js';
 import { controllerOf } from './characteristics.js';
 import { canSee, knownSource } from './view.js';
 
@@ -96,7 +96,7 @@ function refOf(state: GameState, lib: CardLibrary, id: ObjId): Ref {
 function namesInSight(state: GameState, lib: CardLibrary): Map<string, Set<Seat>> {
   const seen = new Map<string, Set<Seat>>();
   for (const zone of OPEN_ZONES) {
-    for (const id of (state.zones[zone] as (ObjId | ObjId[])[]).flat()) {
+    for (const id of objectsIn(state, zone).map((o) => o.id)) {
       const obj = state.objects[id];
       if (!obj || obj.kind === 'ability') continue;
       const name = canSee(state, obj, null) ? printedName(state, lib, obj) : obj.status.faceDown && (zone === 'battlefield' || zone === 'stack') ? FACE_DOWN : null;
@@ -196,6 +196,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       case 'stack': return 'the stack';
       case 'exile': return 'exile';
       case 'command': return 'the command zone';
+      case 'phased': return 'the battlefield, phased out';
     }
   };
   const e = event.e;
@@ -278,6 +279,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     }
     case 'tap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes tapped.' : by + ' taps ' + obj(e.obj) + '.'; }
     case 'untap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes untapped.' : by + ' untaps ' + obj(e.obj) + '.'; }
+    case 'phase': return capital(obj(e.obj)) + (e.out ? ' phases out.' : ' phases in.');
     case 'counters': {
       const what = count(Math.abs(e.delta), e.kind + ' counter');
       const by = doer('obj' in e.on ? e.on.obj : undefined);

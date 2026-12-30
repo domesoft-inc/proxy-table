@@ -36,7 +36,7 @@ import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { happened, opponentsOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
+import { happened, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
 import { commanderCasts, devotion } from './statics.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
@@ -286,6 +286,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return a === null || b === null ? null : compare(a, c.cmp, b);
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
+    case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'not': {
       const v = condition(state, lib, c.cond, ctx);

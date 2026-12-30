@@ -288,6 +288,8 @@ export interface SeatView {
   players: PlayerView[];
   /** Public zones in full, in zone order. A face-down object the viewer may not look at has def null. */
   battlefield: ObjectView[];
+  /** The phased-out permanents (CR 702.26), each under the player who controlled it when it did; absent when there are none. */
+  phased?: ObjectView[];
   exile: ObjectView[];
   command: ObjectView[];
   graveyards: ObjectView[][];

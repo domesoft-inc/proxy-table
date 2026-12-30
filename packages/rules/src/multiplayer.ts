@@ -17,6 +17,7 @@ import {
 import { monarchLeft } from './monarch.js';
 import { moveOn } from './priority.js';
 import { dropExtraTurns, dropSkips } from './turnOrder.js';
+import { forgetPhased } from './phasing.js';
 import * as zones from './zones.js';
 
 /** One player leaving, and why. */
@@ -69,6 +70,15 @@ function removeFromGame(state: GameState, lib: CardLibrary, seats: readonly Seat
   for (const id of combatIds) {
     const obj = findObject(state, id);
     if (obj && theirs(obj.owner)) combat.removeFromCombat(state, id);
+  }
+
+  // CR 702.26k: phased-out permanents they own leave with them, and nothing triggers on it.
+  const phased = objectsIn(state, 'phased').filter((o) => theirs(o.owner));
+  forgetPhased(state, phased.map((o) => o.id));
+  for (const o of phased) {
+    delete state.objects[o.id];
+    const card = o.card === null ? undefined : state.cards[o.card];
+    if (card) card.obj = null;
   }
 
   // CR 800.4a, first: every object they own leaves the game. zones makes anything owned by a

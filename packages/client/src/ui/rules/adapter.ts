@@ -264,7 +264,7 @@ export function withAttachmentsAfterHosts(objs: readonly ObjectView[]): ObjectVi
 /** The seat whose commander each card key is, from the commanders the view shows. */
 export function commanderSeatsOf(view: SeatView, known: ReadonlyMap<string, number> = new Map()): Map<string, number> {
   const out = new Map(known);
-  const all = [...view.battlefield, ...view.command, ...view.exile, ...view.graveyards.flat(), ...view.hand, ...view.revealed];
+  const all = [...view.battlefield, ...(view.phased ?? []), ...view.command, ...view.exile, ...view.graveyards.flat(), ...view.hand, ...view.revealed];
   for (const o of all) if (o.card !== null) out.set(o.card, o.owner);
   return out;
 }
@@ -301,7 +301,7 @@ export function adaptView(room: PlayerView, view: SeatView, opts: AdaptOptions =
       handCount: rp.handCount,
       libraryCount: rp.libraryCount,
       zones: {
-        battlefield: withAttachmentsAfterHosts(view.battlefield.filter((o) => o.controller === p.seat)).map(card),
+        battlefield: withAttachmentsAfterHosts([...view.battlefield, ...(view.phased ?? [])].filter((o) => o.controller === p.seat)).map(card),
         graveyard: (view.graveyards[p.seat] ?? []).map(card),
         exile: view.exile.filter((o) => o.owner === p.seat).map(card),
         // An emblem is no card (CR 114.5): the seat plate names it (words.ts designationTags).
@@ -329,7 +329,7 @@ export function adaptView(room: PlayerView, view: SeatView, opts: AdaptOptions =
 /** Every object the view shows, by id (hand, public zones, revealed cards). */
 export function objectsById(view: SeatView): Map<string, ObjectView> {
   const map = new Map<string, ObjectView>();
-  for (const o of [...view.hand, ...view.battlefield, ...view.exile, ...view.command, ...view.graveyards.flat(), ...view.revealed]) map.set(o.id, o);
+  for (const o of [...view.hand, ...view.battlefield, ...(view.phased ?? []), ...view.exile, ...view.command, ...view.graveyards.flat(), ...view.revealed]) map.set(o.id, o);
   return map;
 }
 

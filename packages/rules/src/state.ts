@@ -51,7 +51,9 @@ export type CardKey = string;
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 /** The zones (CR 400.1). The ante zone is not supported. */
-export type ZoneName = 'library' | 'hand' | 'graveyard' | 'battlefield' | 'stack' | 'exile' | 'command';
+export type ZoneName = 'library' | 'hand' | 'graveyard' | 'battlefield' | 'stack' | 'exile' | 'command'
+  /** No zone of the rules: where the engine keeps phased-out permanents, which are treated as though they do not exist (CR 702.26b; phasing.ts). Not in ZONE_NAMES. */
+  | 'phased';
 export const ZONE_NAMES: readonly ZoneName[] = ['library', 'hand', 'graveyard', 'battlefield', 'stack', 'exile', 'command'];
 /** Zones each player has their own of (CR 400.2). */
 export type PlayerZone = 'library' | 'hand' | 'graveyard';
@@ -234,8 +236,11 @@ export interface PhysicalCard {
  */
 export type ObjectKind = 'card' | 'token' | 'spellCopy' | 'ability' | 'emblem';
 
-/** Status of a permanent (CR 110.5). Flipped is not supported; phasing never happens (kept false). */
-export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: false }
+/** Status of a permanent (CR 110.5). Flipped is not supported; phasedOut goes with the zone 'phased' (phasing.ts). */
+export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: boolean }
+
+/** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). */
+export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId }
 
 /** An object in a zone (CR 109.1). Everything in every zone is one of these. */
 export interface GameObject {
@@ -605,6 +610,8 @@ export interface TurnState {
   combat: CombatState | null;
   /** Another cleanup step follows this one (CR 514.3a). */
   extraCleanup: boolean;
+  /** How many combat phases have begun this turn, the present one included ("if it's the first combat phase of the turn", CR 500.8); absent for none. */
+  combats?: number;
   /**
    * The step was chosen by hand by this seat: it does not pass by itself here, whatever its stops
    * say, until it moves on with a pass of its own (or the step ends).
@@ -1263,6 +1270,8 @@ export interface GameState {
    * exiled card", CR 603.10a, 607.2a; linked.ts). Absent until one left.
    */
   leftLinks?: Record<ObjId, LinkedObjects>;
+  /** The permanents that are phased out, in the order they did (CR 702.26; phasing.ts); absent when there are none. */
+  phased?: PhasedOut[];
   /**
    * The copiable values of the permanents that left the battlefield most recently, by the id each
    * had there: what a copy of one "as it last existed" is made from (CR 608.2h, 707.2; zones.ts).
@@ -1461,6 +1470,7 @@ export function zoneList(state: GameState, zone: ZoneName, seat?: Seat): ObjId[]
     if (!list) throw new Error('zone ' + zone + ' needs a seat in range');
     return list;
   }
+  if (zone === 'phased') return (state.phased ?? []).map((p) => p.id);
   return state.zones[zone];
 }
 
@@ -1658,6 +1668,10 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
   };
   for (const zone of PLAYER_ZONES) state.zones[zone].forEach((list, seat) => list.forEach((id) => visit(id, zone, seat)));
   for (const zone of SHARED_ZONES) state.zones[zone].forEach((id) => visit(id, zone, null));
+  for (const p of state.phased ?? []) {
+    visit(p.id, 'phased', null);
+    if (!seatOk(p.seat)) say('phased-out object ' + p.id + ' was controlled by seat ' + p.seat + ', out of range');
+  }
 
   // Objects.
   for (const [id, obj] of Object.entries(state.objects)) {
@@ -1665,7 +1679,7 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
     if (!seen.has(id)) say('object ' + id + ' is in no zone');
     if (!seatOk(obj.owner)) say('object ' + id + ' owner ' + obj.owner + ' is out of range');
     if (!seatOk(obj.controller)) say('object ' + id + ' controller ' + obj.controller + ' is out of range');
-    if (obj.zone !== 'battlefield' && obj.zone !== 'stack' && obj.controller !== obj.owner) {
+    if (obj.zone !== 'battlefield' && obj.zone !== 'phased' && obj.zone !== 'stack' && obj.controller !== obj.owner) {
       say('object ' + id + ' in ' + obj.zone + ' has a controller other than its owner');
     }
     if ((obj.kind === 'card') !== (obj.card !== null)) say('object ' + id + ' of kind ' + obj.kind + ' has card ' + obj.card);
@@ -1681,7 +1695,8 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
       }
     }
     if ((obj.zone === 'stack') !== (obj.stack !== null)) say('object ' + id + ' in ' + obj.zone + (obj.stack ? ' has' : ' lacks') + ' stack data');
-    if (obj.zone !== 'battlefield') {
+    if (obj.status.phasedOut !== (obj.zone === 'phased')) say('object ' + id + ' in ' + obj.zone + ' has phasedOut ' + obj.status.phasedOut);
+    if (obj.zone !== 'battlefield' && obj.zone !== 'phased') {
       if (obj.status.tapped) say('object ' + id + ' is tapped in ' + obj.zone);
       if (obj.damage !== 0) say('object ' + id + ' has damage in ' + obj.zone);
       if (obj.attachedTo !== null) say('object ' + id + ' is attached in ' + obj.zone);
@@ -1690,7 +1705,8 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
     for (const [kind, n] of Object.entries(obj.counters)) {
       if (!count(n) || n === 0) say('object ' + id + ' has ' + n + ' ' + kind + ' counters');
     }
-    if (obj.attachedTo !== null) {
+    // What is phased out may have been attached to something that has left since; it is settled as it phases in (CR 702.26i).
+    if (obj.attachedTo !== null && obj.zone !== 'phased') {
       targetOk(obj.attachedTo, 'object ' + id + ' attachedTo');
       if ('obj' in obj.attachedTo) {
         if (obj.attachedTo.obj === id) say('object ' + id + ' is attached to itself');
