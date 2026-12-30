@@ -466,24 +466,23 @@ const preventTo: P<Pick<Extract<StepIR, { op: 'prevent' }>, 'what' | 'player' | 
   map(lit('to you'), () => ({ player: 'you' as const, side: 'to' as const })),
   map(seq(word('to'), objectRef), ([, what]) => ({ what, side: 'to' as const })),
 );
+/** "Prevent all [combat] damage that would be dealt": how each of these sentences begins. */
+const preventLead: P<{ op: 'prevent'; combat?: true }> = map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt')), ([, combat]) => ({ op: 'prevent' as const, ...(combat ? { combat: true as const } : {}) }));
 /** What a sentence that began with "Until end of turn, ..." prevents: its time is said there (CR 611.2). */
 export const preventUndated: P<Steps> = map(
-  seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), preventTo, opt(preventSources)),
-  ([, combat, , to, sources]) => one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), ...to, ...(sources ? { sources } : {}) }),
+  seq(preventLead, preventTo, opt(preventSources)),
+  ([lead, to, sources]) => one({ ...lead, ...to, ...(sources ? { sources } : {}) }),
 );
 /** "Prevent all combat damage that would be dealt this turn [to/by ...]" (CR 615.1): a one-turn effect, so "this turn" must be said. */
 const preventAll: P<Steps> = alt(
   // "... to and dealt by ~ this combat": it ends with the combat phase.
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), preventSide, objectRef, lit('this combat')), ([, combat, , side, what]) =>
-    one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), what, side, thisCombat: true as const })),
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), preventTo, THIS_TURN, opt(preventSources)), ([, combat, , to, , sources]) =>
-    (to.what && !sources ? null : one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), ...to, ...(sources ? { sources } : {}) }))),
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), THIS_TURN, preventSide, objectRef), ([, combat, , , side, what]) =>
-    one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), what, side })),
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), preventSide, objectRef, THIS_TURN), ([, combat, , side, what]) =>
-    one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), what, side })),
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), THIS_TURN), ([, combat]) =>
-    one({ op: 'prevent', ...(combat ? { combat: true as const } : {}) })),
+  map(seq(preventLead, preventSide, objectRef, lit('this combat')), ([lead, side, what]) =>
+    one({ ...lead, what, side, thisCombat: true as const })),
+  map(seq(preventLead, preventTo, THIS_TURN, opt(preventSources)), ([lead, to, , sources]) =>
+    (to.what && !sources ? null : one({ ...lead, ...to, ...(sources ? { sources } : {}) }))),
+  map(seq(preventLead, THIS_TURN, preventSide, objectRef), ([lead, , side, what]) => one({ ...lead, what, side })),
+  map(seq(preventLead, preventSide, objectRef, THIS_TURN), ([lead, side, what]) => one({ ...lead, what, side })),
+  map(seq(preventLead, THIS_TURN), ([lead]) => one({ ...lead })),
 );
 
 /** The targets "that player controls" of a clause said once for each of several players; null when it has none. */
@@ -509,14 +508,18 @@ function perController(steps: Steps, onePer: 'opponent' | 'player', anyNumber = 
   return found > 0 && !many ? out : null;
 }
 
+/** "For each opponent, ...", "for any number of opponents, ...", "for each player, ...": what the clause after it is said once for. */
+const forEachOf: P<'opponent' | 'some' | 'player'> = map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'some' as const), map(lit('for each player'), () => 'player' as const)), punct(',')), ([who]) => who);
+
 /** One clause; the longest reading wins. */
 export const clause: P<Steps> = longest<P<Steps>[]>(
   actionWord, preventAll, movesThisWay, lifeOfTargets,
-  map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'some' as const), map(lit('for each player'), () => 'player' as const)), punct(','), lazy(() => clause)),
-    ([onePer, , steps]) => (onePer === 'some' ? perController(steps, 'opponent', true) : perController(steps, onePer))),
+  // The clause is read once, and never a second "for each player, " inside it, which would mean nothing.
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
-  map(seq(lit('for each player'), punct(','), lazy(() => clause), lit('until ~ leaves the battlefield')), ([, , steps]) =>
-    (steps.length === 1 && steps[0]?.op === 'exile' && !steps[0].until ? perController([{ ...steps[0], until: 'sourceLeaves' }], 'player') : null)),
+  map(seq(forEachOf, not(forEachOf), lazy(() => clause), opt(lit('until ~ leaves the battlefield'))), ([who, , steps, until]) => {
+    if (until === undefined) return who === 'some' ? perController(steps, 'opponent', true) : perController(steps, who);
+    return who === 'player' && steps.length === 1 && steps[0]?.op === 'exile' && !steps[0].until ? perController([{ ...steps[0], until: 'sourceLeaves' }], 'player') : null;
+  }),
   manaStep, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).

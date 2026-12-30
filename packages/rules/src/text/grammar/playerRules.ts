@@ -118,7 +118,7 @@ const targetedBy: P<NonNullable<Rule<'objectCant'>['by']>> = alt<P<NonNullable<R
 
 const cardZone: P<ZoneName> = alt<P<ZoneName>[]>(map(word('library', 'libraries'), () => 'library' as const), map(word('hand', 'hands'), () => 'hand' as const), map(word('graveyard', 'graveyards'), () => 'graveyard' as const), map(word('exile'), () => 'exile' as const));
 /** "Creatures your opponents control can't enter the battlefield from their libraries, hands, or graveyards" (CR 614.17a). */
-const cantEnter: P<StaticIR[]> = map(seq(filterPhrase, CANT, word('enter'), opt(lit('the battlefield')), word('from'), opt(word('their')), many(cardZone, seq(opt(punct(',')), opt(word('or', 'and'))), 1)), ([f, , , , , , from]) =>
+const cantEnter: P<StaticIR[]> = map(seq(filterPhrase, CANT, word('enter'), opt(lit('the battlefield')), word('from'), opt(word('their')), many(cardZone, alt<P<unknown>[]>(seq(punct(','), opt(word('or', 'and'))), word('or', 'and')), 1)), ([f, , , , , , from]) =>
   (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? [rule({ k: 'objectCant', affected: { filter: withoutZone(f.f) }, what: 'enter', from })] : null));
 
 /** Rules about objects: what they are about comes first. */

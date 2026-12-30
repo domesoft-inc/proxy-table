@@ -301,15 +301,15 @@ export { chosen as chosenAmong, howMany as chosenHowMany };
  * nonland card from it. Exile that card.": chosen as the effect resolves among the cards shown (CR 608.2d).
  */
 const fromShownHand: P<Steps> = map(
-  seq(looks, stop, opt(word('you')), opt(word('may')), alt(
+  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt(
     map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it')), ([, , f]) => f),
     map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => f),
   )),
-  ([shown, , , may, f]): Steps | null => {
+  ([shown, , may, f]): Steps | null => {
     const hand = shown[0];
     const filter = cardOnly(f.f);
     if (shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || f.plural || filter === null) return null;
-    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may !== undefined ? { upTo: true as const } : {}), among: true }, { op: 'exile', what: { t: 'it' } }];
+    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true }, { op: 'exile', what: { t: 'it' } }];
   },
 );
 

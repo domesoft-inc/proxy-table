@@ -11,7 +11,9 @@ import type { Answer, Prompt } from '../prompts.js';
 import type { WireCard } from '../library.js';
 import type { ObjId, Seat } from '../state.js';
 import { stackTop } from '../state.js';
+import { isAutomatic } from '../effects/automatic.js';
 import { compileCard } from '../text/compile.js';
+import { explainAbility } from '../text/explain.js';
 import { driver, everyoneStopsEverywhere } from './harness.js';
 import type { CardSpec, Scenario, ScenarioOptions } from './scenario.js';
 import { scenario } from './scenario.js';
@@ -34,6 +36,18 @@ export function written(name: string, typeLine: string, manaCost: string, text: 
 
 /** How well the compiler read each ability of a written card, for assertions that the pipeline is real. */
 export const readings = (card: CardSpec): Confidence[] => card.extra.map((a) => a.conf);
+
+/**
+ * The card, checked: every ability of it was read, the engine carries all of it out by itself, and
+ * it can be explained. Throws and says which ability is not.
+ */
+export function read(card: CardSpec): CardSpec {
+  for (const a of card.extra) {
+    if (a.conf !== 'understood' || !isAutomatic(a)) throw new Error(card.card.name + ': ' + (a.conf === 'understood' ? 'not carried out by itself' : 'read as "' + a.conf + '"') + ': ' + a.span.text);
+    if (/undefined|\[object/.test(explainAbility(a))) throw new Error(card.card.name + ': explained as ' + explainAbility(a));
+  }
+  return card;
+}
 
 /** The body of an instant or sorcery, as data. */
 export const spellOf = (text: string, steps: StepIR[], conf: Confidence = 'understood'): AbilityIR =>

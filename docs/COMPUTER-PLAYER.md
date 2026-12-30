@@ -15,7 +15,9 @@ More of them at one table are his colleagues: Veronica, E.D.I.T.H. and F.R.I.D.A
 | --- | --- |
 | `packages/rules/src/bot/mind.ts` | `decide(view, memory, options)`: one `SeatView` in, one `Action` out (or null). Pure; what it remembers is plain JSON the caller keeps. |
 | `packages/rules/src/bot/combat.ts`, `words.ts`, `table.ts` | Attacks and blocks; what a card's words are for; what is on the table and how much it matters. |
-| `packages/rules/src/bot/banter.ts` | His remarks. Every line he can say is in `LINES`. |
+| `packages/rules/src/bot/banter.ts` | His remarks: when to say one, and the butler's own lines (`LINES`). |
+| `packages/rules/src/bot/personas.ts` | The other personalities: their lines, their replies, and what a chat line sounds like (`hearing`). |
+| `packages/rules/src/bot/riffs.ts` | More replies for each personality, and what may stand before and after a line. The group's own lines (`docs/bot-lines.example.txt`) are added to these. |
 | `packages/rules/src/bot/brew.ts` | `brew(library, { dice, avoid })`: a Commander deck from the cards there are, or null. Pure. Only cards the engine carries out entirely by itself. |
 | `packages/rules/src/bot/precons.ts` | Preconstructed decks as lists of card names. |
 | `packages/server/src/bot.ts` | `BotSeat`: a seat's connection with nobody behind it. His memory, his pace, his chair. |
@@ -66,8 +68,9 @@ His mat comes the same way (`ownMat`): a picture named `J.A.R.V.I.S. <name>` fro
   - Whatever he is asked to carry out by hand (`resolveByHand`: a whole card or line the engine did not
     read, or one part of an effect) he answers "done" to without doing it, and each time says so in the
     chat, which is the table's log, even when he is set to be quiet: the card's name and the words that
-    were not carried out (`notDoneRemark`, sent by `BotSeat.mention`). The people at the table can then
-    do it with a fix if they care. For a card that did nothing at all the engine's own line
+    were not carried out (`notDoneRemark`, sent by `BotSeat.mention`). He says so as soon as he is
+    asked, and answers only after a moment (`BY_HAND_MS`, 15 seconds, counted again from each change of
+    the board), so that the people at the table can do it with a fix before the rest of the effect runs. For a card that did nothing at all the engine's own line
     ("... changes nothing as it resolves") follows too.
   - What the engine did carry out before a by-hand part stays carried out; only the part in the quote
     is missing.

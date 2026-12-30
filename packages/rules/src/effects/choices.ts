@@ -2,6 +2,7 @@
 // (CR 608.2d, 700.2).
 import { makePrompt } from '../agenda.js';
 import { effectSteps, modalMax, modeTexts } from '../casting.js';
+import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
 import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
@@ -15,28 +16,37 @@ import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, spokenOf, whole } from './context.js';
 
 export function modal(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): Out {
-  const { state, lib } = run;
-  // CR 700.2: modes are chosen as the spell is cast; a triggered ability's are asked here.
-  let modes = run.st.modes;
-  if (answers) {
-    const a = answers[0];
-    if (a?.k === 'modes') run.st.modes = modes = [...new Set(a.modes)].sort((x, y) => x - y);
-  } else if (modes.length === 0 && step.modes.length > 0 && step.random) {
-    // "Choose one at random" that nobody drew for yet (data given by hand): drawn now (random.ts).
-    run.st.modes = modes = randomModes(state, lib, run.obj, effectSteps(state, lib, run.obj), step);
-  } else if (modes.length === 0 && step.modes.length > 0) {
-    const min = Math.min(step.min, step.modes.length);
-    const max = modalMax(state, lib, run.obj, step);
-    if (max > 0) {
-      return askFor(run, makePrompt(state, {
-        seat: run.you, for: run.obj.id, title: 'choosing modes',
-        body: { k: 'modes', min, max, texts: modeTexts(state, lib, run.obj, step) },
-        default: { k: 'modes', modes: step.modes.slice(0, min).map((_, i) => i) },
-      }));
-    }
-  }
-  return modes.flatMap((i) => step.modes[i]?.steps ?? []);
+  const { state, lib, st } = run;
+  // CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
+  // '_chosen' (effects.ts). What is asked here is a list inside another instruction ("if ..., choose
+  // one"), or one that nobody was asked about yet (data given by hand).
+  const steps = effectSteps(state, lib, run.obj);
+  const lists = modalsOf(steps);
+  const words = JSON.stringify(step);
+  const same = lists.flatMap((m, k) => (JSON.stringify(m) === words ? [k] : []));
+  const open = same.find((k) => !modesSettled(st, k));
+  const done = (modes: readonly number[]): QStep[] => {
+    if (open !== undefined) settleModes(steps, st, open, modes);
+    return [...new Set(modes)].sort((x, y) => x - y).flatMap((i) => step.modes[i]?.steps ?? []);
+  };
+  if (answers) return done(answers[0]?.k === 'modes' ? answers[0].modes : []);
+  // A resolution that had begun in a game saved before '_chosen' existed: the list as it was chosen then.
+  if (same[0] !== undefined && open === undefined) return done(modesFor(st, same[0]));
+  if (step.modes.length === 0) return done([]);
+  // "Choose one at random" that nobody drew for yet: drawn now (random.ts).
+  if (step.random) return done(open === undefined ? randomModes(state, lib, run.obj, [step], step) : randomModes(state, lib, run.obj, steps, lists[open] as typeof step));
+  const max = modalMax(state, lib, run.obj, step);
+  if (max <= 0) return done([]);
+  const min = Math.min(step.min, step.modes.length);
+  return askFor(run, makePrompt(state, {
+    seat: run.you, for: run.obj.id, title: 'choosing modes',
+    body: { k: 'modes', min, max, texts: modeTexts(state, lib, run.obj, step) },
+    default: { k: 'modes', modes: step.modes.slice(0, min).map((_, i) => i) },
+  }));
 }
+
+/** A list of modes chosen before (CR 700.2): the instructions of the modes chosen take its place. */
+export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.steps;
 
 /** What an optional instruction must really have done for "if you do" to hold (effects/results.ts). */
 const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed' };
@@ -60,7 +70,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to do something optional',
-      body: { k: 'yesNo', text: 'You may: ' + describe(step.body) }, default: { k: 'yesNo', yes: false },
+      body: { k: 'yesNo', text: 'You may: ' + describe(step.body) + (step.ifYouDont ? '. If you do not: ' + describe(step.ifYouDont) + '.' : '') }, default: { k: 'yesNo', yes: false },
     }));
   }
   const a = answers[0];

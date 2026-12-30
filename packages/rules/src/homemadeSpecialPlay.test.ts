@@ -67,6 +67,18 @@ describe('cloak (CR 701.58)', () => {
     expect(t.sc.state.events.some((e) => e.e.k === 'reveal' && e.e.to === 'all' && e.e.objs.includes(id))).toBe(true);
   });
 
+  it('its enters trigger and static ability do not work face down, and turning it up is no entering (CR 708.3, 708.8)', () => {
+    const chief = card('Test Chief', 'Creature \u{2014} Bear', '{2}', 'When Test Chief enters, you gain 5 life.\nCreatures you control get +1/+1.', '3/3');
+    const t = cloaked(chief);
+    const id = only(t);
+    const power = () => chars(t.sc.state, t.sc.lib, id).power;
+    expect([t.life(0), t.life(1), power()]).toStrictEqual([40, 40, 2]);
+    t.d.act(0, { t: 'activate', obj: id, ability: 1 });
+    while (t.sc.state.pending) t.settle();
+    t.settle();
+    expect([t.life(0), t.life(1), power()]).toStrictEqual([40, 40, 4]);
+  });
+
   it('another card cannot be turned up, and enters as nothing but a 2/2', () => {
     const slow = card('Test Slow Relic', 'Artifact', '{1}', 'Test Slow Relic enters tapped.');
     const t = cloaked(slow);
