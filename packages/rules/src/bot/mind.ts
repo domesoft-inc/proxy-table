@@ -571,11 +571,13 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       if (endsGame(s)) return null;
       // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
       if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };
-      const life = /pay (\d+) life|lose (\d+) life/.exec(s);
+      // Nor is what comes of a yes ("Pay {1}? If you do: each opponent sacrifices a creature.").
+      const price = s.replace(/ if you do: .*$/s, '');
+      const life = /pay (\d+) life|lose (\d+) life/.exec(price);
       if (life && lifeOf(t, t.me) - Number(life[1] ?? life[2]) < 8) return { k: 'yesNo', yes: false };
       // ("The sacrificed creature", "the discarded card" are what was given up before.)
-      if (/\bsacrifices?\b/.test(s)) return { k: 'yesNo', yes: gainIn(s) > 3 };
-      if (/\bdiscards?\b/.test(s) && !/opponent|that player/.test(s)) return { k: 'yesNo', yes: v.hand.length > 0 && Math.min(...v.hand.map((c) => keepWorth(t, c))) < 3 };
+      if (/\bsacrifices?\b/.test(price)) return { k: 'yesNo', yes: gainIn(s) > 3 };
+      if (/\bdiscards?\b/.test(price) && !/opponent|that player/.test(price)) return { k: 'yesNo', yes: v.hand.length > 0 && Math.min(...v.hand.map((c) => keepWorth(t, c))) < 3 };
       return { k: 'yesNo', yes: true };
     }
     case 'chooseObjects': return pick(t, p, b);

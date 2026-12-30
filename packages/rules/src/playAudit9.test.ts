@@ -107,3 +107,25 @@ describe('a villainous choice says what each option takes (CR 701.55a, 608.2d)',
     expect(faced('They mill three cards, or you create a Treasure token.')[0]).toStrictEqual(['Mill three cards.', 'Seat 1: create a Treasure token.']);
   });
 });
+
+const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+const conn = '(Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)';
+
+describe('"you may pay {1}. If you do, ...": the question says what it buys (CR 118.12, 608.2d)', () => {
+  const unit = readCard('Test Unit', 'Legendary Artifact Creature — Robot Villain', '{3}', 'Flying\nWhenever Test Unit attacks, he connives. ' + conn + '\nWhenever a creature you control connives, you may pay {1}. If you do, create a 2/2 colorless Robot Villain artifact creature token.', '3/3');
+  const strike = (yes: boolean, ...sources: CardSpec[]): PlayTable => {
+    const t = playTable({ pools: ['', ''], libraries: lands(2), battlefield: [[unit, ...sources], []] });
+    fight(t, [['Test Unit', 1]], [], say(yes));
+    return t;
+  };
+  it('yes pays and makes it, no does neither', () => {
+    const yes = strike(true, basic('Swamp'));
+    expect([questions(yes), countNamed(yes, 'Robot Villain'), yes.sc.find('Swamp').status.tapped]).toStrictEqual([['Pay {1}? If you do: create a 2/2 colorless Robot Villain artifact creature token.'], 1, true]);
+    const no = strike(false, basic('Swamp'));
+    expect([countNamed(no, 'Robot Villain'), no.sc.find('Swamp').status.tapped]).toStrictEqual([0, false]);
+  });
+  it('without the mana nobody is asked', () => {
+    const t = strike(true);
+    expect([questions(t), countNamed(t, 'Robot Villain')]).toStrictEqual([[], 0]);
+  });
+});
