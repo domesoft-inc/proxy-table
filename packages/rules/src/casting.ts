@@ -831,7 +831,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       }
       const prompt = makePrompt(state, {
         seat, for: obj.id, title: 'choosing targets',
-        body: { k: 'targets', reqs, legal },
+        body: { k: 'targets', reqs: namedReqs(state, lib, obj, reqs), legal },
         default: { k: 'targets', chosen: first },
       });
       ask(state, prompt, { ...t, stage: 1 });
@@ -938,6 +938,12 @@ export function modeTexts(state: GameState, lib: CardLibrary, obj: GameObject, m
     else if (name !== '') text = text.replaceAll('~', name);
     return spent.includes(i) ? text + (modal.unchosenEver ? ' (already chosen)' : ' (already chosen this turn)') : text;
   });
+}
+
+/** The targets of a question in the words of the card, with the name of the spell or of the ability's source for "~" ("target card exiled with ~"). */
+export function namedReqs(state: GameState, lib: CardLibrary, obj: GameObject, reqs: TargetReq[]): TargetReq[] {
+  const name = sourceDerivedOf(state, lib, obj)?.name ?? '';
+  return name === '' ? reqs : reqs.map((req) => (req.text.includes('~') ? { ...req, text: req.text.replace(/~( (?='s))?/g, () => name) } : req));
 }
 
 /** What a mode says that needs a target there is not: it cannot be chosen (CR 700.2a, 700.2b). */

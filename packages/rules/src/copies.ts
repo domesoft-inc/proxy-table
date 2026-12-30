@@ -13,7 +13,7 @@
 //  - a copy of a double-faced permanent spell (CR 707.10g: the token would have two faces);
 //  - a copy of a face-down spell (CR 708.4).
 import { makePrompt } from './agenda.js';
-import { isLegalTarget, isPermanentSpell, targetCandidates } from './casting.js';
+import { isLegalTarget, isPermanentSpell, namedReqs, targetCandidates } from './casting.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { announcedReqs } from './division.js';
@@ -112,7 +112,7 @@ export function newTargetsPrompt(state: GameState, lib: CardLibrary, copy: GameO
   });
   return makePrompt(state, {
     seat: copy.controller, for: copy.id, title: 'choosing new targets for a copy',
-    body: { k: 'targets', reqs: offer.reqs, legal: offer.legal },
+    body: { k: 'targets', reqs: namedReqs(state, lib, copy, offer.reqs), legal: offer.legal },
     default: { k: 'targets', chosen: apartProblem(offer.reqs, keep) === null ? keep : firstTargets(offer.reqs, offer.legal) ?? keep },
   });
 }

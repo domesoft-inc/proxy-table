@@ -23,7 +23,7 @@ import { castHow } from './foretell.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
 import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
-import { announceTargets, effectSteps, markDeadModes, modalMax, modeTexts, suggestedModes, targetCandidates, targetReqs } from './casting.js';
+import { announceTargets, effectSteps, markDeadModes, modalMax, modeTexts, namedReqs, suggestedModes, targetCandidates, targetReqs } from './casting.js';
 import * as characteristics from './characteristics.js';
 import { ENLISTED } from './enlist.js';
 import { clone } from './clone.js';
@@ -1575,7 +1575,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   if (later()) return;
   ask(state, makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'choosing targets',
-    body: { k: 'targets', reqs, legal },
+    body: { k: 'targets', reqs: namedReqs(state, lib, obj, reqs), legal },
     default: { k: 'targets', chosen: first },
   }), again('targets'));
 }

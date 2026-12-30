@@ -2,6 +2,7 @@
 // one, each with an invented card of the same wording: the thirteenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { both, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import type { Answer, Prompt } from './prompts.js';
 import { basic, commander, creature, placed, token, type CardSpec, type Placed } from './testing/scenario.js';
 
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 9 }, () => basic('Plains')));
@@ -55,5 +56,31 @@ describe('"the rest on the bottom of their library in any order" is a choice of 
   it('a token or a commander has a controller too, who reveals', () => {
     expect(library(poke(['One', 'Ox', 'Deep'], token('Test Bug', 1, 1)))).toStrictEqual(['Deep', 'One']);
     expect(library(poke(['One', 'Ox', 'Deep'], commander('Test Lord', '{3}', 3, 3)))).toStrictEqual(['Deep', 'One']);
+  });
+});
+
+describe('a question about targets names the card itself (CR 201.5, 601.2c)', () => {
+  const small = (n: number): CardSpec[] => Array.from({ length: n }, (_, i) => creature('Test Ox ' + i, '{1}', 1, 1));
+  const asked = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'targets' ? p.body.reqs.map((r) => r.text) : []));
+  it('for an activated ability and a copy of it', () => {
+    const cage = readCard('Test Cage', 'Creature — Construct', '{3}', "{1}: Destroy target creature with power less than Test Cage's power.", '3/3');
+    const t = playTable({ libraries: lands(2), hands: [[], [readCard('Test Echo', 'Instant', '{U}', 'Copy target activated ability. You may choose new targets for the copy.')]], battlefield: [[cage], small(3)] });
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Cage'), ability: 0 });
+    const first = t.sc.state.pending?.prompts[0];
+    expect(first?.body.k === 'targets' && first.body.reqs[0]?.text).toBe("target creature with power less than Test Cage's power");
+    while (t.sc.state.pending) {
+      const p = t.sc.state.pending.prompts[0] as Prompt;
+      t.d.act(0, { t: 'answer', prompt: p.id, answer: p.body.k === 'targets' ? { k: 'targets', chosen: [(p.body.legal[0] ?? []).slice(0, 1)] } : p.default as Answer });
+    }
+    t.d.act(0, { t: 'pass' });
+    t.cast(1, 'Test Echo');
+    expect(asked(t)).toContain("target creature with power less than Test Cage's power");
+    expect(asked(t).join()).not.toContain('~');
+  });
+  it('for a triggered ability', () => {
+    const cage = readCard('Test Cage', 'Creature — Construct', '{3}', "Whenever you gain life, destroy target creature with power less than or equal to Test Cage's power.", '3/3');
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Balm', 'Instant', '{W}', 'You gain 1 life.')], []], battlefield: [[cage], small(2)] });
+    t.cast(0, 'Test Balm');
+    expect(asked(t)).toStrictEqual(["target creature with power less than or equal to Test Cage's power"]);
   });
 });
