@@ -14,7 +14,7 @@ import type { Derived, ObjId, PreventionShield, Seat } from '../state.js';
 import { hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { makePrompt } from '../agenda.js';
-import { MANUAL, askFor, chosenOf, derivedOf, objectsOf, players, playersMeant, quantity, sourceDerived, speakOf, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, lostTarget, objectsOf, players, playersMeant, quantity, sourceDerived, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { openGroup } from './permanents.js';
 import { hasDeathtouch, hasTrample } from '../keywords.js';
@@ -129,6 +129,12 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   // "Divided as you choose among ...": the shares announced with the targets (CR 601.2d, division.ts).
   const shares = step.divide ? dividedShares(state, lib, run.obj, step.to) : undefined;
   if (shares === null) return MANUAL('Deal the damage, divided as the card says (the engine could not tell how it was divided).');
+  // "Target creature you control deals damage equal to its power to ...": with that creature gone, or no longer a legal
+  // target, nothing deals damage and nothing is known of its power (CR 608.2b).
+  if ((!src && step.from !== undefined && lostTarget(run, step.from)) || (n === null && shares === undefined && typeof step.n === 'object' && 'stat' in step.n && lostTarget(run, step.n.of))) {
+    began(run, 'damage');
+    return 'next';
+  }
   if ((n === null && shares === undefined) || !src) return MANUAL('Deal the damage (the engine could not work out the amount or its source).');
   // "Target creature deals damage to itself": with nothing spoken of before, "it" is the creature dealing the damage.
   // Among several sources each one is that for itself: "each creature deals damage ... to itself" (CR 608.2h).

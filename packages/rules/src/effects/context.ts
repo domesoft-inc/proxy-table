@@ -398,6 +398,13 @@ export const withoutObject = (state: GameState, wereThere: readonly ObjId[]): Ob
 });
 export const onBattlefield = (state: GameState, ids: readonly ObjId[]): ObjId[] => ids.filter((id) => findObject(state, id)?.zone === 'battlefield');
 
+/** Whether a reference speaks of a target that is no longer legal, by its own words or as the "it" of an instruction before: nothing is done to it or by it (CR 608.2b). */
+export function lostTarget(run: Run, ref: Ref): boolean {
+  if (run.blind != null || objectsOf(run, ref).length > 0) return false;
+  if (ref.t === 'target') return ref.req.what === 'object';
+  return ref.t === 'it' && run.st.targets.some((chosen, at) => chosen.some((x) => 'obj' in x) && chosenAt(run, at).length === 0);
+}
+
 /** The characteristics a reference speaks of, also for an object that is gone (CR 608.2h). */
 export function derivedOf(run: Run, ref: Ref): Derived | null {
   // "the sacrificed creature": what was sacrificed to pay for the ability, as it last was (CR 608.2h).

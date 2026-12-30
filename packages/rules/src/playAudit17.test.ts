@@ -48,3 +48,30 @@ describe('a whole hand can be discarded also when it holds no card (CR 118.5, 60
     expect(cast('Discard a card. If you do, draw three cards.').hand(0)).toHaveLength(0);
   });
 });
+
+const kinds = (t: PlayTable): string[] => t.asked.map((p) => p.body.k);
+
+describe('a creature that is to deal damage has gone: none is dealt, and nobody is told to do it by hand (CR 608.2b)', () => {
+  const bite = (words: string, kill: string | null): PlayTable => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Bite', words), doom], []], battlefield: [[ox('Ox', 3, 3)], [ox('Elk', 5, 5)]] });
+    t.put(0, 'Test Bite', aimAt(['Test Ox'], ['Test Elk']));
+    if (kill !== null) t.cast(0, 'Test Doom', aimAt([kill]));
+    else t.settle();
+    return t;
+  };
+  const outcome = (t: PlayTable): unknown[] => [t.sc.find('Test Elk').damage, t.hand(0).length, kinds(t).includes('resolveByHand')];
+  it('said of the target itself, or as "it" and "that creature" after another instruction', () => {
+    for (const words of [
+      "Target creature you control deals damage equal to its power to target creature you don't control. Draw a card.",
+      "Target creature you control deals 3 damage to target creature you don't control. Draw a card.",
+      "Target creature you control gets +0/+1 until end of turn. It deals damage equal to its power to target creature you don't control. Draw a card.",
+    ]) {
+      expect(outcome(bite(words, 'Test Ox')), words).toStrictEqual([0, 1, false]);
+      expect(outcome(bite(words, null)), words).toStrictEqual([3, 2, false]);
+    }
+  });
+  it('and "excess damage dealt this way" is none', () => {
+    const words = "Target creature you control deals damage equal to its power to target creature you don't control. If excess damage was dealt this way, draw a card.";
+    expect(outcome(bite(words, 'Test Ox'))).toStrictEqual([0, 0, false]);
+  });
+});
