@@ -1,9 +1,11 @@
 // Readings that played as if right and were not, found by playing forty more cards of the precons one by
 // one, each with an invented card of the same wording: the thirteenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
+import { describe as logLine } from './log.js';
 import { aimAt, both, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
 import type { Answer, Prompt } from './prompts.js';
 import { basic, commander, creature, placed, token, type CardSpec, type Placed } from './testing/scenario.js';
+import { eventsFor, viewFor } from './view.js';
 
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 9 }, () => basic('Plains')));
 const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
@@ -232,5 +234,50 @@ describe('a question says what a yes leads to and what a choice is for (CR 608.2
   it('a token chosen for others to become copies of, and for populate (CR 701.36a)', () => {
     expect(asked('You may choose a token you control. If you do, each other token you control becomes a copy of that token.', tokens)).toStrictEqual(['You may: choose a token you control. If you do: each token you control other than it becomes a copy of it.', 'Choose one of these to copy.']);
     expect(asked('Populate.', tokens)).toStrictEqual(['Choose one of these to copy.']);
+  });
+});
+
+describe('what only one player may know stays with that player (CR 400.2, 701.20e)', () => {
+  type Allowed = Record<string, readonly number[] | 'all'>;
+  /** Plays, and says every card a seat or the spectator was given by name or by the id of a hidden object and may not know: in the views with their questions, the events and the log. */
+  const leaks = (t: PlayTable, allowed: Allowed, play: () => void): string[] => {
+    const out = new Set<string>();
+    const act = t.d.act;
+    t.d.act = (seat, action) => {
+      const r = act(seat, action);
+      const { lib } = t.sc;
+      for (const v of [0, 1, 2, null]) {
+        const text = [viewFor(r.state, lib, v), eventsFor(r.state, lib, v, r.events)].map((x) => JSON.stringify(x)).join() + r.events.map((ev) => logLine(r.state, lib, ev, ['P0', 'P1', 'P2']) ?? '').join();
+        for (const [name, who] of Object.entries(allowed)) {
+          if (who === 'all' || (v !== null && who.includes(v))) continue;
+          if (text.includes(name)) out.add((v === null ? 'spectator' : 'seat ' + v) + ' reads ' + name);
+          for (const o of Object.values(r.state.objects)) {
+            if ((o.zone === 'library' || o.zone === 'hand') && o.card !== null && lib.defs[r.state.cards[o.card]?.def ?? '']?.name === name && text.includes('"' + o.id + '"')) out.add((v === null ? 'spectator' : 'seat ' + v) + ' holds the id of ' + name);
+          }
+        }
+      }
+      return r;
+    };
+    play();
+    return [...out];
+  };
+  const hid = (...names: string[]): CardSpec[] => names.map((n) => creature('Hid ' + n, '{1}', 1, 1));
+  const surge = (allowed: Allowed): string[] => {
+    const t = playTable({ players: 3, libraries: [hid('A', 'B', 'C', 'D', 'E'), [], []], hands: [[readCard('Test Surge', 'Instant', '{U}', 'Draw four cards, then put two cards from your hand on top of your library in any order.'), ...hid('Keep')], [], []] });
+    return leaks(t, allowed, () => {
+      t.cast(0, 'Test Surge', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: ['Hid Keep', 'Hid C'].map((n) => t.sc.id(n)) } : undefined));
+      expect(t.names([...(t.sc.state.zones.library[0] ?? [])].reverse().slice(0, 2)).sort()).toStrictEqual(['Hid C', 'Hid Keep']);
+    });
+  };
+  const mine = { 'Hid A': [0], 'Hid B': [0], 'Hid C': [0], 'Hid D': [0], 'Hid Keep': [0], 'Hid E': [] };
+  it('cards drawn, and two of the hand put back on the library', () => {
+    expect(surge(mine)).toStrictEqual([]);
+    // The check does see what a player sees.
+    expect(surge({ ...mine, 'Hid A': [] })).toContain('seat 0 reads Hid A');
+  });
+  it('cards revealed are known to all, the one under them to nobody', () => {
+    const t = playTable({ players: 3, libraries: [[], [basic('Plains', 'Hid One'), basic('Plains', 'Hid Two'), ...hid('Ox', 'Deep')], []], battlefield: [[], [creature('Test Old', '{1}', 1, 1)], []], hands: [[readCard('Test Change', 'Sorcery', '{U}', "Put target creature on the bottom of its owner's library. That creature's controller reveals cards from the top of their library until they reveal a creature card. The player puts that card onto the battlefield and the rest on the bottom of their library in any order.")], [], []] });
+    expect(leaks(t, { 'Hid One': 'all', 'Hid Two': 'all', 'Hid Ox': 'all', 'Hid Deep': [] }, () => { t.cast(0, 'Test Change'); })).toStrictEqual([]);
+    expect(t.asked.filter((p) => p.body.k === 'chooseObjects').map((p) => p.seat)).toStrictEqual([1, 1]);
   });
 });
