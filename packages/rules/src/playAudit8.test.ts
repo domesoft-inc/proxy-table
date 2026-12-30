@@ -3,10 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { advance, mainOf } from './testing/advance.js';
 import { aimAt, both, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
+const thing = (name: string, type: string, text: string, cost = '{1}'): CardSpec => readCard(name, type, cost, text);
 const spell = (name: string, text: string): CardSpec => readCard(name, 'Instant', '{0}', text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
@@ -15,6 +16,7 @@ const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
 /** A library from its top card down. */
 const library = (t: PlayTable, seat: number): string[] => t.names([...(t.sc.state.zones.library[seat] ?? [])].reverse());
 const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
 const doom = spell('Test Doom', 'Destroy target permanent.');
 
 describe('-1/-1 counters from wither and infect are put on by the player who controls the source (CR 120.3d)', () => {
@@ -63,4 +65,37 @@ describe('"when ~ dies, ... another target card from your graveyard" is another 
     expect(t0().hand(0).length).toBe(1);
   });
   const t0 = (): PlayTable => die([], "When ~ dies, return target creature card from your graveyard to your hand.");
+});
+
+describe('questions say what for, which and how many (CR 608.2d)', () => {
+  it('"choose any number of permanents ... Those permanents phase out"', () => {
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Ripple', 'Proliferate, then choose any number of permanents you control that had a counter put on them this way. Those permanents phase out.')], []], battlefield: [[placed(ox(), { counters: { '+1/+1': 1 } })], []] });
+    t.cast(0, 'Test Ripple', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from } : undefined));
+    expect(choices(t)[1]).toBe('Choose up to 1 of these to phase out.');
+    expect(board(t)).toStrictEqual([]);
+  });
+  it('"a creature card and/or a land card from your hand onto the battlefield": both questions', () => {
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Vow', 'You may put a creature card and/or a land card from your hand onto the battlefield.'), ox(), basic('Swamp')], []] });
+    t.cast(0, 'Test Vow', both(say(true), (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from } : undefined)));
+    expect(choices(t)).toStrictEqual(['Choose up to 1 of these to put onto the battlefield.', 'Choose up to 1 of these to put onto the battlefield.']);
+    expect(board(t).sort()).toStrictEqual(['Swamp', 'Test Ox']);
+  });
+  it('"you may exile target creature card from a graveyard" names the card, chosen by the game or not', () => {
+    const rite = thing('Test Rite', 'Enchantment', 'At the beginning of your end step, you may exile target creature card from a graveyard. If you do, you gain 1 life.');
+    const t = playTable({ libraries: lands(2), graveyards: [[], [ox('Test Elk')]], battlefield: [[rite], []] });
+    advance(t, mainOf(1, 3), say(true));
+    expect([questions(t), exiled(t), t.life(0)]).toStrictEqual([['You may: exile target creature card from a graveyard (Test Elk)'], ['Test Elk'], 41]);
+  });
+  it('"you may move a counter from target creature onto a second target creature" names both; with no counter to move it is not asked (CR 122.5)', () => {
+    const guide = being('Test Guide', 'Warrior', '3/3', 'At the beginning of combat on your turn, you may move a counter from target creature you control onto a second target creature you control.');
+    const combat = (counters: Record<string, number>): PlayTable => {
+      const t = playTable({ libraries: lands(2), battlefield: [[guide, placed(ox('Test Elk'), { counters })], []] });
+      advance(t, (s) => s.turn.step === 'main2', both(aimAt(['Test Elk'], ['Test Guide']), say(true)));
+      return t;
+    };
+    const t = combat({ '+1/+1': 1 });
+    expect(questions(t)).toStrictEqual(['You may: move a counter from target creature you control onto a second target creature you control (Test Elk, Test Guide)']);
+    expect([t.sc.find('Test Guide').counters, t.sc.find('Test Elk').counters]).toStrictEqual([{ '+1/+1': 1 }, {}]);
+    expect(questions(combat({}))).toStrictEqual([]);
+  });
 });

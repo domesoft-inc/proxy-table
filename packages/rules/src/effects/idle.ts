@@ -57,6 +57,12 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
     return seat !== null && !allChars(state, lib, 'battlefield').some((d) => d.controller === seat && !cantBeSacrificed(state, lib, d.id) && matchesObjectFilter(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
   }
   if (s.op === 'gainLife') return s.who === 'you' && !s.whoRef && (openAmount(s.n) || openStat(run, s.n)) && whole(quantity(run, s.n)) === 0;
+  // CR 122.5: no counter to move, or nowhere to move it.
+  if (s.op === 'moveCounters') {
+    const there = (ref: Ref): ObjId[] => (ref.t === 'target' || ref.t === 'self' || ref.t === 'it' ? objectsOf(run, ref).filter((id) => findObject(state, id)?.zone === 'battlefield') : ['?']);
+    const from = there(s.from);
+    return !from.some((id) => id === '?' || Object.entries(findObject(state, id)?.counters ?? {}).some(([kind, n]) => n > 0 && (s.kind === undefined || s.kind === kind))) || there(s.to).length === 0;
+  }
   if (!ACTS.has(s.op)) return false;
   const on = (s.op === 'counters' ? s.on : 'what' in s ? s.what : undefined) as Ref | undefined;
   if (on === undefined || typeof on !== 'object' || !(on.t === 'it' || on.t === 'self' || (on.t === 'target' && on.req.what === 'object'))) return false;

@@ -154,8 +154,20 @@ export function openName(run: Run, id: ObjId): string {
   return o && !o.status.faceDown && (o.zone === 'battlefield' || o.zone === 'exile' || o.zone === 'graveyard') ? chars(run.state, run.lib, o.id).name : '';
 }
 
+/** The parts of an instruction that are carried out later or belong to something else. */
+const NOT_NOW: ReadonlySet<string> = new Set(['body', 'abilities', 'effect', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'modes']);
+
 /** Which one "it" is, after an offer that begins with it ("exile it (Test Ox)"): several such questions follow each other when several creatures die together. */
 function whichIt(run: Run, e: EffectIR): string {
+  // The targets it names, by name: with only one to choose the game chose it, and the player was never asked (CR 608.2d).
+  const aimed: string[] = [];
+  JSON.stringify(e.steps, (k, v: unknown) => {
+    if (NOT_NOW.has(k)) return undefined;
+    const r = v as { t?: unknown; i?: unknown; req?: { what?: unknown } } | null;
+    if (typeof r === 'object' && r !== null && r.t === 'target' && typeof r.i === 'number' && r.req?.what === 'object') for (const x of announcedTargets(run, r.i)) if ('obj' in x) aimed.push(openName(run, x.obj));
+    return v;
+  });
+  if (aimed.length > 0) return aimed.includes('') ? '' : ' (' + [...new Set(aimed)].join(', ') + ')';
   const first = e.steps[0];
   const it = first === undefined || NAMES_NEW.has(first.op) || !JSON.stringify(first).includes('"t":"it"') ? [] : objectsOf(run, { t: 'it' });
   const name = it.length === 1 && it[0] !== run.self ? openName(run, it[0] as ObjId) : '';
@@ -170,11 +182,13 @@ export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' 
  * instruction, when that is about what was chosen and nothing else; else nothing, as before.
  */
 function purpose(run: Run, many: boolean): string {
-  const next = run.memo.q[1];
+  // "A creature card and/or a land card": both choices are for the instruction after them.
+  const next = run.memo.q.slice(1).find((s) => !(s.op === 'chooses' && s.plus));
   if (!next || !('what' in next) || typeof next.what !== 'object' || next.what.t !== 'it') return '';
   switch (next.op) {
     case 'destroy': return ' to destroy';
     case 'exile': return ' to exile';
+    case 'phaseOut': return ' to phase out';
     case 'returnToHand': return many ? " to return to their owners' hands" : " to return to its owner's hand";
     case 'mayCast': return next.play === true ? ' to play' : ' to cast';
     case 'move': return next.to === 'battlefield' ? ' to put onto the battlefield' : '';
