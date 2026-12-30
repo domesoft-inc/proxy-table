@@ -1,5 +1,6 @@
 // Changing a permanent where it is: tap, untap, pump, grant, gain control, goad, rule changes,
 // transform, attach (CR 613, 701.3, 701.15, 701.27).
+import { noteLinks } from '../linked.js';
 import { phaseOut } from '../phasing.js';
 import { makePrompt } from '../agenda.js';
 import { isSpellOnStack } from '../spellEffects.js';
@@ -141,7 +142,14 @@ export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
 
 export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
   const ids = objectsOf(run, step.what);
-  phaseOut(run.state, ids);
+  if (step.until) {
+    // CR 610.3: nothing happens once the source has left.
+    const self = run.self;
+    if (self === null || findObject(run.state, self)?.zone !== 'battlefield') return 'next';
+    const gone = phaseOut(run.state, ids);
+    for (const id of gone) delete findObject(run.state, id)!.phasedBy;
+    noteLinks(run.state, self, 'exiled', [], gone.map((id) => ({ id, to: 'battlefield' as const, ...(ids.includes(id) ? { tapped: true as const } : {}) })));
+  } else phaseOut(run.state, ids);
   run.memo.them = ids;
   return 'next';
 }

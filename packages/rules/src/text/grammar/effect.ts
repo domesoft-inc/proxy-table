@@ -304,10 +304,12 @@ const attach: P<Steps> = map(seq(word('attach'), objectRef, word('to'), objectRe
 
 // CR 702.26. "until your next turn" is when a phased-out permanent of yours comes back anyway (CR 502.1),
 // so it is read only of your own.
-const phasesOut: P<Steps> = map(seq(objectRef, word('phases', 'phase'), word('out'), opt(lit('until your next turn'))), ([what, , , until]) => {
+const phasesOut: P<Steps> = alt(
+  map(seq(objectRef, word('phases', 'phase'), word('out'), lit('until ~ leaves the battlefield'), punct(','), lit('tapped as it phases in')), ([what]): Steps => one({ op: 'phaseOut', what, until: 'sourceLeaves' })),
+  map(seq(objectRef, word('phases', 'phase'), word('out'), opt(lit('until your next turn'))), ([what, , , until]) => {
   const yours = what.t === 'self' || (what.t === 'target' && what.req.what === 'object' && what.req.filter?.controller === 'you') || (what.t === 'each' && what.filter.controller === 'you');
   return until !== undefined && !yours ? null : one({ op: 'phaseOut', what });
-});
+}));
 
 const unattachAll: P<Steps> = map(seq(lit('unattach all equipment from'), objectRef), ([, from]) => one({ op: 'unattach', from }));
 

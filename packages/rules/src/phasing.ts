@@ -6,7 +6,7 @@ import { emit } from './events.js';
 import { getObject, type GameState, type ObjId, type Seat } from './state.js';
 
 /** Phases out these permanents, and whatever is attached to them along with them (CR 702.26g). */
-export function phaseOut(state: GameState, ids: readonly ObjId[]): void {
+export function phaseOut(state: GameState, ids: readonly ObjId[]): ObjId[] {
   const out = new Set(ids.filter((id) => state.zones.battlefield.includes(id)));
   for (let grew = true; grew;) {
     grew = false;
@@ -15,7 +15,7 @@ export function phaseOut(state: GameState, ids: readonly ObjId[]): void {
       if (!out.has(id) && on && 'obj' in on && out.has(on.obj)) { out.add(id); grew = true; }
     }
   }
-  if (out.size === 0) return;
+  if (out.size === 0) return [];
   // CR 702.26b: it is removed from combat. Those attached keep their controller's untap step to come back in.
   for (const id of out) {
     removeFromCombat(state, id);
@@ -29,6 +29,20 @@ export function phaseOut(state: GameState, ids: readonly ObjId[]): void {
     getObject(state, id).zone = 'phased';
     state.zones.phased.push(id);
     emit(state, 'public', { k: 'phased', obj: id, out: true });
+  }
+  return [...out];
+}
+
+/** Those that a permanent held phased out come back as it leaves (CR 610.3); tapped where it says so. */
+export function phaseBack(state: GameState, held: readonly { id: ObjId; tapped?: true }[]): void {
+  const back = held.filter((h) => state.zones.phased.includes(h.id));
+  state.zones.phased = state.zones.phased.filter((id) => !back.some((h) => h.id === id));
+  for (const { id, tapped } of back) {
+    const obj = getObject(state, id);
+    obj.zone = 'battlefield';
+    if (tapped) obj.status.tapped = true;
+    state.zones.battlefield.push(id);
+    emit(state, 'public', { k: 'phased', obj: id, out: false });
   }
 }
 

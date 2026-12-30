@@ -525,7 +525,9 @@ export type StepIR =
       token?: TokenSpec }
   /** "For as long as that card remains exiled, its owner may cast it": each card by its own owner. */
   | { op: 'ownerMayCast'; what: Ref }
-  | { op: 'phaseOut'; what: Ref }                                                        // CR 702.26                                                             // CR 701.15
+  | { op: 'phaseOut'; what: Ref;
+      /** "... until ~ leaves the battlefield. Tap that creature as it phases in this way": held by the source, not by the untap step (CR 610.3). */
+      until?: 'sourceLeaves' }                                                        // CR 702.26                                                             // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /**
        * "Search your hand, graveyard, and/or library": the zones searched, the library alone when
