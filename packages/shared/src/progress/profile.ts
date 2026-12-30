@@ -10,7 +10,7 @@ import { mineSize } from './mines.js';
 import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
 import { MOST_MARBLES, marbleBet, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
-import { FEATURED_ODDS, featuredItem } from './featured.js';
+import { FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
 import { WHEEL_BETS, WHEEL_PRIZES, guessHiLo, hiloOf, startHiLo, turnWheel, type Guess, type HiLo } from './games.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
 import { isPlayerId } from './people.js';
@@ -60,6 +60,8 @@ export interface Profile extends Progress {
   wagers?: Wager[];
   /** The number of the last wager placed, so that none is ever used twice. */
   wagerNo?: number;
+  /** When the featured item last won was due to give way. */
+  featuredWon?: number;
   /** The marble race being run, or the last one. */
   marbleRace?: MarbleRace;
   /** What was saved that this version does not know; absent when there is nothing. */
@@ -266,6 +268,7 @@ export function normalizeProfile(raw: unknown): Profile {
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
   if (count(r.wagerNo)) out.wagerNo = count(r.wagerNo);
+  if (count(r.featuredWon)) out.featuredWon = count(r.featuredWon);
   const unlocked = UNLOCKS.flatMap((u) => (Array.isArray(r.unlocked) && r.unlocked.includes(u.id) ? [u.id] : []));
   if (unlocked.length) out.unlocked = unlocked;
   const marbles = record(r.marbleRace);
@@ -603,19 +606,29 @@ function playHiLo(p: Profile, action: Extract<ProfileAction, { k: 'hilo' }>, ran
   return { ok: true };
 }
 
-/** Whether the featured item is still worth winning: a card item can be had again. */
-export const canWin = (p: Profile, item: { id: string; category: Category }): boolean => isCardKind(item.category) || !ownsItem(p, item.id);
+/** Whether the featured item of now was already won: it is won once, and the next one is due when its time is up. */
+export const wonFeatured = (p: Profile, now: number): boolean => p.featuredWon === featuredEnds(now);
+
+/** Whether the featured item can be won: not twice, and only a card item when it is already owned. */
+export const canWin = (p: Profile, item: { id: string; category: Category }, now: number): boolean =>
+  !wonFeatured(p, now) && (isCardKind(item.category) || !ownsItem(p, item.id));
+
+/** Hands over the featured item of now, and marks it won. */
+export function winFeatured(p: Profile, now: number): void {
+  grantItem(p, featuredItem(now).id);
+  p.featuredWon = featuredEnds(now);
+}
 
 function wheel(p: Profile, bet: number, now: number, random: () => number): ActionResult {
   if (!(WHEEL_BETS as readonly number[]).includes(bet)) return no('That is not a bet.');
   if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
   p.rolls -= bet;
   const item = featuredItem(now);
-  const lucky = canWin(p, item) && random() < 1 / FEATURED_ODDS[item.rarity];
+  const lucky = canWin(p, item, now) && random() < 1 / FEATURED_ODDS[item.rarity];
   const at = lucky ? WHEEL_PRIZES.indexOf('featured') : turnWheel(random);
   const prize = WHEEL_PRIZES[at]!;
   const win = typeof prize === 'number' ? bet * prize : 0;
-  if (lucky) grantItem(p, item.id);
+  if (lucky) winFeatured(p, now);
   if (prize === 'chest') p.chests = [...p.chests, 'chest-universal'];
   p.rolls += win;
   tally(p, 'wheel', 1, bet, win, lucky ? { items: 1 } : {});

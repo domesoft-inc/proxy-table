@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FEATURED_HOURS, FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
 import { WHEEL_PRIZES } from './games.js';
-import { applyAction, freshProfile, ownsItem } from './profile.js';
+import { applyAction, freshProfile, normalizeProfile, ownsItem, wonFeatured } from './profile.js';
 
 const HOUR = 60 * 60 * 1000;
 const now = 1000 * FEATURED_HOURS * HOUR;
@@ -30,5 +30,13 @@ describe('the wheel’s featured item', () => {
     const came = applyAction(p, { k: 'wheel', bet: 50 }, now, () => (calls++ === 0 ? miss : 0.9999));
     expect(came.featured).toBeUndefined();
     expect(WHEEL_PRIZES[came.wheel!]).not.toBe('featured');
+  });
+
+  it('is won once, until the next one is due', () => {
+    const p = { ...freshProfile(), rolls: 1000 };
+    applyAction(p, { k: 'wheel', bet: 50 }, now, () => 0);
+    expect(applyAction(p, { k: 'wheel', bet: 50 }, now + HOUR, () => 0).featured).toBeUndefined();
+    expect(wonFeatured(normalizeProfile(p), now + HOUR)).toBe(true);
+    expect(wonFeatured(p, now + 6 * HOUR)).toBe(false);
   });
 });
