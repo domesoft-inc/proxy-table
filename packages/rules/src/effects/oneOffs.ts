@@ -216,3 +216,34 @@ export function spreadCounters(run: Run, step: StepOf<'spreadCounters'>, answers
   among.forEach((id, k) => { const n = amounts[k] ?? 0; if (n > 0) changeCounters(state, { obj: id }, step.kind, n, run.you, run.self ?? undefined); });
   return 'next';
 }
+
+/**
+ * "Choose a player. They put two +1/+1 counters on a creature they control. Choose a second player
+ * to draw a card. Then choose a third player to create two Treasure tokens." A different player each
+ * time; with no one left to choose, that part does nothing.
+ */
+export function threeGifts(run: Run, _step: StepOf<'threeGifts'>, answers: Answer[] | null): Out {
+  const { state } = run;
+  const memo = memoOf(run, { chosen: [] as Seat[] });
+  const left = (): Seat[] => players(run, 'eachPlayer').filter((s) => !memo.chosen.includes(s));
+  if (answers) {
+    const a = answers[0];
+    memo.chosen.push(a?.k === 'choosePlayer' && left().includes(a.seat) ? a.seat : (left()[0] as Seat));
+  }
+  const text = ['Choose a player to put two +1/+1 counters on a creature of theirs.', 'Choose a second player to draw a card.', 'Choose a third player to create two Treasure tokens.'];
+  while (memo.chosen.length < 3 && left().length > 0) {
+    const options = left();
+    if (options.length === 1) { memo.chosen.push(options[0] as Seat); continue; }
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.self ?? run.obj.id, title: 'choosing a player',
+      body: { k: 'choosePlayer', options, text: text[memo.chosen.length] as string },
+      default: { k: 'choosePlayer', seat: options[0] as Seat },
+    }));
+  }
+  const [first, second, third] = memo.chosen;
+  const steps: StepIR[] = [];
+  if (first !== undefined) steps.push({ op: '_setPlayer', seat: first }, { op: 'chooses', who: 'thatPlayer', filter: { types: ['creature'] }, n: 1 }, { op: 'counters', kind: '+1/+1', n: 2, on: { t: 'it' } });
+  if (second !== undefined) steps.push({ op: '_setPlayer', seat: second }, { op: 'draw', who: 'thatPlayer', n: 1 });
+  if (third !== undefined) steps.push({ op: '_setPlayer', seat: third }, { op: 'token', spec: TREASURE, n: 2, under: 'thatPlayer' });
+  return steps.length > 0 ? steps : 'next';
+}
