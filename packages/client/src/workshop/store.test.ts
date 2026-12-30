@@ -287,6 +287,25 @@ describe('a damaged file beside the copy', () => {
     }
   });
 
+  it('is still said when its upload has arrived, but not after the player threw the edits away', async () => {
+    const { library, work, workshop } = disks();
+    const saved = await edit(workshop, 'Gamma Elk');
+    await work.write(STATE, bytes(CUT));
+    await library.write('customsets/Test.xml', bytes(saved.xml));
+    // Listing the sets is what drops the copy.
+    await workshop.sets();
+    expect(work.files.has(COPY)).toBe(false);
+    expect((await workshop.open('Test.xml')).damaged).toBe(true);
+    workshop.shown('Test.xml');
+    expect(await workshop.open('Test.xml')).toEqual({ doc: expect.objectContaining({ xml: saved.xml }), incoming: 'none' });
+
+    await edit(workshop, 'Delta Yak');
+    await work.write(STATE, bytes(CUT));
+    expect((await workshop.open('Test.xml')).damaged).toBe(true);
+    await workshop.discard('Test.xml');
+    expect((await workshop.open('Test.xml')).damaged).toBeUndefined();
+  });
+
   it('does not stop Files to upload', async () => {
     const { work, workshop } = disks();
     const saved = await edit(workshop, 'Gamma Elk');

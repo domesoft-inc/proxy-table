@@ -111,6 +111,29 @@ it('says so too when a waiting rename saved the set before it was shown, once', 
   expect(saysDamaged()).toBe(false);
 });
 
+it('says so too when a waiting rename left the set as the shared one is', async () => {
+  const work = memoryDisk({
+    "upload/XML's/B.xml": bytes(setFile(card('Gamma Elk', { extra: '<related>Ox</related>' }))),
+    'base/B.xml': bytes(setFile(card('Gamma Elk', { extra: '<related>Yak</related>' }))),
+    'state/B.xml.json': bytes('{"ori'),
+    'renames/pending.json': bytes(JSON.stringify([{ from: 'Ox', to: 'Yak', files: ['B.xml'] }])),
+  });
+  const library = memoryDisk({ 'customsets/A.xml': bytes(setFile(card('Alpha Ox'))), 'customsets/B.xml': work.files.get('base/B.xml')! });
+  const root = await screen(library, work);
+  const go = async (set: string, holds: string): Promise<void> => {
+    root.button(set).click();
+    await until(() => rows().some((r) => r.textContent.includes(holds)), holds);
+  };
+  // Nothing is left to upload, so the copy is gone.
+  expect([...work.files.keys()].filter((path) => path.startsWith('upload'))).toEqual([]);
+  expect(saysDamaged()).toBe(false);
+  await go('B', 'Gamma Elk');
+  expect([alert().hidden, alert().textContent.includes('damaged')]).toEqual([false, true]);
+  await go('A', 'Alpha Ox');
+  await go('B', 'Gamma Elk');
+  expect(saysDamaged()).toBe(false);
+});
+
 it('says that the record of a set was damaged, and only then', async () => {
   const library = memoryDisk({ 'customsets/Test.xml': bytes(setFile(card('Alpha Ox'))) });
   await screen(library);

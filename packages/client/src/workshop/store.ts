@@ -137,7 +137,6 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     // The copy first: without it the other two are never read.
     for (const path of [`${UPLOAD}/${file}`, `base/${file}`, `state/${file}.json`]) await work.remove(path);
     unkept.delete(`state/${file}.json`);
-    untold.delete(file);
   };
 
   let queue: Promise<unknown> = Promise.resolve();
@@ -180,7 +179,9 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
 
   const open = async (file: string): Promise<Opened> => {
     const copy = await read(work, `${UPLOAD}/${file}`);
-    if (copy === null) return { doc: freshDoc(file, await synced(file)), incoming: 'none' };
+    // Read when there is something to say, which a copy dropped since does not change.
+    const damaged = (): { damaged?: true } => (untold.has(file) ? { damaged: true } : {});
+    if (copy === null) return { doc: freshDoc(file, await synced(file)), incoming: 'none', ...damaged() };
     const theirs = await read(library, `customsets/${file}`);
     const state = await readState(file);
     let base = (await read(work, `base/${file}`)) ?? theirs ?? copy;
@@ -192,7 +193,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     // Unless it is an upload that was undone and has not come back yet.
     if (copy === theirs && !(base === theirs && state.offered.length > 0)) {
       await drop(file);
-      return { doc: freshDoc(file, copy), incoming: 'arrived' };
+      return { doc: freshDoc(file, copy), incoming: 'arrived', ...damaged() };
     }
     let doc: SetDoc = { file, xml: copy, base, origins: kept.origins, ...(kept.deleted ? { deleted: kept.deleted } : {}) };
     const rebuilt = (): SetDoc => rebase({ file, xml: copy, base, origins: [] }, base);
@@ -207,14 +208,13 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
       }
       doc = carried ?? rebuilt();
     }
-    const damaged = untold.has(file) ? { damaged: true as const } : {};
-    if (theirs === null || theirs === doc.base) return { doc, incoming: 'none', ...damaged };
+    if (theirs === null || theirs === doc.base) return { doc, incoming: 'none', ...damaged() };
     if (state.offered.includes(md5(encode(theirs)))) {
       const next = rebase(doc, theirs);
       await write(next);
-      return { doc: next, incoming: 'none', ...damaged };
+      return { doc: next, incoming: 'none', ...damaged() };
     }
-    return { doc, incoming: 'conflict', ...damaged };
+    return { doc, incoming: 'conflict', ...damaged() };
   };
 
   return {
@@ -248,6 +248,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
       // First, or the second copy would keep what was thrown away with nothing left to mend it.
       if (copies && (await copies.list('')).some((e) => e.name === file) && !(await copyOut(file, xml))) throw new Error('The copy in Documents could not be reset, so nothing was discarded. Close the file and try again.');
       await drop(file);
+      untold.delete(file);
       return freshDoc(file, xml);
     }),
     keep: (doc) => inTurn(async () => {
