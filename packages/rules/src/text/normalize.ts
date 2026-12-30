@@ -343,7 +343,7 @@ function oddLabel(s: string): RegExpExecArray | null {
 const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|forecast)$/i;
 const KEYWORD_WITH_DASH = /^(?:ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|morph|megamorph|disguise|crew|enchant|protection|level|bestow|partner|impending)\b/i;
 /** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
-const KEYWORD_ALONE = /^(?:squad|replicate|unearth|mayhem|spectacle|dash|evoke|blitz|foretell|encore|embalm|eternalize|echo|harmonize|escalate)$/i;
+const KEYWORD_ALONE = /^(?:squad|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|encore|embalm|eternalize|echo|harmonize|escalate)$/i;
 
 /**
  * Drops a flavour name or ability word in front of a dash: "Mamba Mode — When ~ attacks, ..."

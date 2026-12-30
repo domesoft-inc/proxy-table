@@ -15,6 +15,7 @@ import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeSacrificed } from '../playerRules.js';
 import { findObject, getObject, hasKeyword, hasType, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
+import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
 import { useRegeneration } from '../replace.js';
 import { moveNoted } from './results.js';
@@ -134,6 +135,8 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     all.push(...chosen.slice(0, n));
   }
   const without = step.elseDiscard === undefined ? [] : seats.filter((seat) => options(seat).length === 0);
+  // Told before the creature goes, so that one that exploits itself still sees it (CR 702.110b).
+  if (step.exploits && all.length > 0 && run.self !== null && findObject(state, run.self)?.zone === 'battlefield') noteActed(state, run.self, 'exploits');
   const gone = moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice');
   if (!step.rest) memo.them = gone;
   if (without.length === 0) return 'next';
@@ -148,7 +151,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
  * what the source attacks, else what the first attacker attacks, else the first opponent. It was
  * never declared as an attacker, so there is no 'attack' event. Outside that combat it just enters.
  */
-function enterAttacking(run: Run, ids: readonly ObjId[]): void {
+function enterAttacking(run: Run, ids: readonly ObjId[], asked?: Target): void {
   const { state, lib } = run;
   const combat = state.turn.combat;
   if (!combat) return;
@@ -157,7 +160,7 @@ function enterAttacking(run: Run, ids: readonly ObjId[]): void {
     if (!d || d.controller !== state.turn.active || !hasType(d, 'creature') || combat.attackers.some((a) => a.id === id)) continue;
     const src = combat.attackers.find((a) => a.id === (run.self ?? run.st.source)) ?? combat.attackers[0];
     const first = opponentsOf(state, d.controller)[0];
-    const target: Target | null = src?.target ?? (first !== undefined ? { player: first } : null);
+    const target: Target | null = asked ?? src?.target ?? (first !== undefined ? { player: first } : null);
     const defender = target === null ? null : defenderFor(state, lib, target);
     if (target !== null && defender !== null) combat.attackers.push({ id, target: clone(target), defender, blockedBy: [], blocked: false });
   }
@@ -235,7 +238,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     else if (to) getObject(state, id).attachedTo = { ...to };
   }
   if (step.to === 'library' && step.random) for (const seat of new Set(moved.map((id) => getObject(state, id).owner))) randomizeBottom(state, seat, moved.filter((id) => getObject(state, id).owner === seat));
-  if (step.to === 'battlefield' && step.attacking) enterAttacking(run, moved);
+  if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : undefined);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = moved;
   return 'next';

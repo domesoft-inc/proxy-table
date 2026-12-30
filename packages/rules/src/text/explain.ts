@@ -810,7 +810,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt this turn'
       + (s.what ? (s.side === 'to' ? ' to ' : s.side === 'by' ? ' by ' : ' to and dealt by ') + refText(s.what) : ''));
-    case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : ''));
+    case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : '') + (s.random ? ' at random' : '') + (s.notAttacked ? " that ~ didn't attack during your last combat" : ''));
     case 'look': return one(lookText(s, { filterText, amountText, article }));
     case 'revealUntil': return one(revealUntilText(s, { filterText, amountText: timesText, article }));
     // Suspend (CR 702.62; effects/suspend.ts).
@@ -1169,6 +1169,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'enlists': return 'Whenever ' + subject + ' enlists a creature';
     case 'turnedFaceUp': return 'When ' + subject + ' is turned face up';
     case 'explores': case 'connives': return 'Whenever ' + subject + ' ' + w.ev;
+    case 'exploits': return 'Whenever ' + subject + ' exploits a creature';
     case 'becomesMonstrous': return 'When ' + subject + ' becomes monstrous';
     case 'chapterResolved': return 'Whenever the final chapter ability of a Saga you control resolves';
     case 'tapped': return 'Whenever ' + subject + ' becomes tapped' + (w.nth === 1 ? ' for the first time each turn' : '');
@@ -1232,6 +1233,7 @@ export function conditionText(c: ConditionIR): string {
     case 'dealtThisWay': return (c.who === 'you' ? 'you were' : c.who === 'anOpponent' ? 'an opponent was' : 'a player was') + ' dealt ' + c.n[1] + ' or more damage this way';
     case 'spentFrom': return 'you spent mana from ' + aFilter(c.filter) + (c.of === 'this' ? ' to activate this ability' : ' to cast it');
     case 'kicked': return '~ was kicked';
+    case 'playerChosen': return 'a player was chosen this way';
     case 'extraPaid': return "this spell's additional cost was paid";
     case 'gifted': return 'the gift was promised';
     case 'castHow': return 'yourMain' in c ? 'you cast ~ during your main phase' : 'foretold' in c ? '~ was foretold' : '~ was cast from ' + (c.from === 'exile' ? 'exile' : 'your ' + c.from);
@@ -1513,7 +1515,7 @@ function combatRuleText(s: Extract<StepIR, { op: 'combatRule' }>): string {
     case 'cantAttackYou': return who + " can't attack you" + (r.walkers ? ' or planeswalkers you control' : '') + (s.whileCounter !== undefined ? ' for as long as it has a ' + s.whileCounter + ' counter on it' : when);
     case 'maxBlockers': return who + " can't be blocked by more than " + (r.n === 1 ? 'one creature' : r.n + ' creatures') + when;
     case 'minBlockers': return who + " can't be blocked" + when + ' except by ' + (NUMBER_NAMES[r.n] ?? r.n) + ' or more creatures';
-    case 'mustAttackYou': return who + ' attacks you' + when + ' if able';
+    case 'mustAttackYou': return who + ' attacks ' + (r.who ? 'that player' : 'you') + when + ' if able';
     case 'lure': return 'all creatures able to block ' + who + when + ' do so';
     default: {
       const one = s.what.t === 'self' || s.what.t === 'enchanted' || s.what.t === 'equipped' || (s.what.t === 'target' && s.what.req.max === 1);

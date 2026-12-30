@@ -122,6 +122,7 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'result' as const, of: of as 'exiled' | 'discarded', filter: { manaValue: [cmp, n] as [Comparison, number] } })),
   // "If you don't draw a card this way": none was drawn, for whatever reason (CR 121.1).
   map(seq(lit("you (don't|didn't) draw a card"), THIS_WAY), () => ({ c: 'compare' as const, a: { result: 'drew' as const, filter: { controller: 'you' as const } }, cmp: '=' as const, b: 0 })),
+  map(seq(lit("you can't choose"), alt(lit('an opponent'), lit('a player')), THIS_WAY), () => ({ c: 'not' as const, cond: { c: 'playerChosen' as const } })),
   map(seq(lit('excess damage'), word('is', 'was'), word('dealt'), THIS_WAY), () => ({ c: 'compare' as const, a: { result: 'excess' as const }, cmp: '>=' as const, b: 1 })),
   map(seq(dealtTo, word('dealt'), number, lit('or more damage'), THIS_WAY), ([who, , n]) => ({ c: 'dealtThisWay' as const, who, n: ['>=', n] as [Comparison, number] })),
   // "If you gained 4 or more life": the amount of the life gain that triggered the ability (CR 119.9); settleThisWay keeps it to such abilities.

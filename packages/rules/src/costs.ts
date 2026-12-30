@@ -355,6 +355,9 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   // What the source itself exiled may be anybody's card (CR 607.2a).
   if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat : obj.owner !== seat && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
   if (part.k === 'tapOther' && obj.status.tapped) return false;
+  // No creature is unblocked before blockers are declared (CR 509.1h, 702.49a).
+  if (part.k === 'returnToHand' && part.what.t === 'choose' && part.what.filter.blocked === false
+    && (state.turn.combat?.blockersDeclared !== true || state.turn.combat.attackers.find((a) => a.id === id)?.blocked !== false)) return false;
   if (part.k === 'counterOn' && !canPutOn(state, lib, id, part.counter?.kind ?? '')) return false;   // CR 701.68b
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
   if (filter === null) return true;
@@ -654,6 +657,10 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       continue;
     }
     if (part.k === 'counterOn') { for (const id of objs) if (part.counter) putCounters(state, lib, id, part.counter.kind, part.counter.n, seat); continue; }
+    if (part.k === 'returnToHand') {
+      const was = state.turn.combat?.attackers.find((a) => objs.includes(a.id))?.target;
+      if (was) paid.attacked = clone(was);
+    }
     const to: ZoneName = part.k === 'returnToHand' ? 'hand' : part.k === 'exile' ? 'exile' : 'graveyard';
     const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? (part.cycling ? 'cycle' : 'discard') : 'cost';
     for (const id of objs) moves.push(makeMoveRequest(id, to, cause));

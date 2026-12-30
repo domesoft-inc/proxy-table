@@ -329,6 +329,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'castHow': return castHow(state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);
     case 'attackingPlayer': return attackingPlayer(state, source, c.as);
+    case 'playerChosen': return null;
     case 'extraPaid': return (state.objects[source]?.stack?.extras ?? []).length > 0;
     case 'gifted': return (state.objects[source]?.designations ?? []).includes('gifted');   // CR 702.174
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);

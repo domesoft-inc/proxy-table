@@ -157,6 +157,8 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
     // CR 508.1d: "attack you this turn if able", or with the duration said first "attack you each combat if able".
     map(seq(word('attacks', 'attack'), word('you'), turnOrCombat, lit('if able')), ([, , combat]) =>
       (lead === undefined ? [step(what, { k: 'mustAttackYou' }, 'untilEOT', combat)] : null)),
+    map(seq(word('attacks', 'attack'), lit('that player'), turnOrCombat, lit('if able')), ([, , combat]) =>
+      (lead === undefined && what.t !== 'each' ? [step(what, { k: 'mustAttackYou', who: 'thatPlayer' }, 'untilEOT', combat)] : null)),
     map(seq(word('attacks', 'attack'), lit('you each combat if able')), () => (lead === undefined ? null : [step(what, { k: 'mustAttackYou' }, lead)])),
     // CR 509.1c: requirements to block.
     map(seq(alt(word('blocks', 'block'), lit('must block')), turnOrCombat, lit('if able')), ([, combat]) =>

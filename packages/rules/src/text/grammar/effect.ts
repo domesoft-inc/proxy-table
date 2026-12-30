@@ -161,6 +161,9 @@ const damageGroup: P<Ref> = alt<P<Ref>[]>(
 );
 
 const damage: P<Steps> = longest(
+  // "~ deals 3 damage to a random opponent": the generator chooses which (rng.ts), and it is no target.
+  map(seq(damageSource, word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), lit('to a random opponent')), ([from, , n]): Steps | null =>
+    (from.t === 'each' ? null : [{ op: 'choosePlayer', from: 'opponent', random: true }, { op: 'damage', n, to: { t: 'player', p: 'thatPlayer' }, ...(from.t === 'self' ? {} : { from }) }])),
   // "each creature deals damage equal to its power to another creature chosen at random".
   map(seq(damageSource, word('deal', 'deals'), word('damage'), equalTo, word('to'), lit('another creature chosen at random')),
     ([from, , , n]) => (from.t !== 'each' ? null : one({ op: 'damage', n, from, to: { t: 'each', filter: { types: ['creature'] } }, random: true }))),
@@ -468,6 +471,7 @@ const sacrificeOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), w
  * player"), and "target opponent chooses a creature they control" (what follows says "it").
  */
 const choices: P<Steps> = alt(
+  map(seq(opt(word('you')), lit('choose an opponent at random'), opt(lit("that ~ didn't attack during your last combat"))), ([, , spared]) => one({ op: 'choosePlayer', from: 'opponent', random: true, ...(spared !== undefined ? { notAttacked: true as const } : {}) })),
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('another player'))), () => one({ op: 'choosePlayer', from: 'opponent' })),
   map(seq(opt(word('you')), word('choose'), lit('a player with the most life or tied for most life')), () => one({ op: 'choosePlayer', from: 'any', mostLife: true })),
   map(seq(opt(word('you')), word('choose'), lit('a player')), () => one({ op: 'choosePlayer', from: 'any' })),

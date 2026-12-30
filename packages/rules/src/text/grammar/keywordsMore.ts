@@ -58,6 +58,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
   // (Mayhem with no cost, CR 702.187c, is for lands and is not read.)
   map(seq(word('mayhem'), dash, cost), ([, , c]) => ({ kw: 'mayhem' as const, cost: c })),
+  map(seq(word('ninjutsu'), opt(dash), cost), ([, , c]) => ({ kw: 'ninjutsu' as const, cost: c })),
   map(seq(word('unearth'), dash, cost), ([, , c]) => ({ kw: 'unearth' as const, cost: c })),
   map(seq(word('backup'), atLeastOne), ([, n]) => ({ kw: 'backup' as const, n })),
   map(word('station'), () => ({ kw: 'station' as const })),

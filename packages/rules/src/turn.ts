@@ -171,6 +171,7 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
     }
     case 'endCombat':
       // CR 506.4, 511.3: everything is removed from combat as the combat phase ends.
+      noteLastCombat(state);
       t.combat = null;
       // "this combat" rules of resolved effects end with it (CR 611.2a).
       endThisCombat(state);
@@ -366,6 +367,14 @@ function exileStack(state: GameState, lib: CardLibrary): void {
   state.agenda = state.agenda.filter((x) => !STEP_WORK.includes(x.k));
 }
 
+/** As a combat phase ends: whom the active player's creatures attacked in it ("during your last combat"). */
+function noteLastCombat(state: GameState): void {
+  const p = playerOf(state, state.turn.active);
+  const declared = state.turn.combat?.declared;
+  if (declared) p.lastCombat = declared.map((x) => ({ ...x }));
+  else delete p.lastCombat;
+}
+
 /**
  * Ends the turn (CR 725.1b-d): the stack is exiled, everything leaves combat, and the game goes
  * straight to the cleanup step, where what triggered on the way is put on the stack (CR 725.1f,
@@ -378,6 +387,7 @@ export function endTheTurn(state: GameState, lib: CardLibrary): void {
   exileStack(state, lib);
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && d.turn <= t.number);
   emptyPools(state, false, lib);
+  if (phaseOf(t.step) === 'combat') noteLastCombat(state);
   t.combat = null;
   endThisCombat(state);
   dropExtraPhases(state);
@@ -396,6 +406,7 @@ export function endTheCombat(state: GameState, lib: CardLibrary): void {
   exileStack(state, lib);
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && phaseOf(d.untilStep) === 'combat' && d.turn <= t.number);
   emptyPools(state, false, lib);
+  noteLastCombat(state);
   t.combat = null;
   endThisCombat(state);
   leavePhase(state, lib, 'main2');

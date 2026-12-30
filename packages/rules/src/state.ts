@@ -372,6 +372,8 @@ export interface PaidRecord {
   discarded: ObjId[];
   exiled: ObjId[];
   returned: ObjId[];
+  /** What a creature returned as a cost was attacking as it left (ninjutsu, CR 702.49c). */
+  attacked?: Target;
 }
 
 /** A value bound while an ability triggers or resolves: "that creature", "the sacrificed creature's power". */
@@ -557,6 +559,8 @@ export interface PlayerState {
   /** Other player counters: energy, experience (CR 122.1). */
   counters: Record<string, number>;
   pool: ManaUnit[];
+  /** Whom their creatures attacked in the last combat phase of theirs that ended ("during your last combat"); absent when no player was attacked. */
+  lastCombat?: { obj: ObjId; seat: Seat }[];
   /** Lands played this turn and how many the player may play (CR 305.2). */
   landsPlayed: number;
   landDrops: number;
@@ -649,6 +653,8 @@ export interface CombatState {
   attackers: CombatAttacker[];
   blockers: CombatBlocker[];
   /** CR 508.1 and 509.1 have been completed this combat. */
+  /** Which player each creature declared attacking a player attacks (CR 508.1); absent when none does. */
+  declared?: { obj: ObjId; seat: Seat }[];
   attackersDeclared: boolean;
   blockersDeclared: boolean;
   /** This combat has a first-strike damage step (CR 510.4). */

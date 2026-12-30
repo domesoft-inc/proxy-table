@@ -455,6 +455,7 @@ function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'att
     combat.attackers.push({ id, target: { ...target }, defender, blockedBy: [], blocked: false });
     emit(state, 'public', { k: 'attack', obj: id, target: { ...target } });
     if ('player' in target) {
+      (combat.declared ??= []).push({ obj: id, seat: target.player });
       const me = playerOf(state, state.turn.active);
       const turn = state.turn.number;
       const known = me.attackedPlayers ?? [];

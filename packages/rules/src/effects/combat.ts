@@ -5,7 +5,7 @@ import { newId } from '../rng.js';
 import type { CombatRuleEffect } from '../state.js';
 import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { durationOf, objectsOf, spokenOf } from './context.js';
+import { durationOf, objectsOf, players as playersOfWho, spokenOf } from './context.js';
 
 /** The source an effect lasts with ("until ~ leaves the battlefield", "for as long as you control ~", CR 611.2b). */
 const tiedTo = (run: Run, dur: Duration): Pick<CombatRuleEffect, 'source' | 'youControl'> => (run.self === null || (dur !== 'whileSource' && dur !== 'whileYouControlSource') ? {}
@@ -16,7 +16,7 @@ export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   // "Creatures without flying can't attack you this turn" and "creatures you control can block an
   // additional creature this turn" change no characteristic, so it is not
   // fixed on the creatures there are now: whatever fits as attackers are declared (CR 611.2c).
-  if ((step.rule.k === 'cantAttackYou' || step.rule.k === 'extraBlocks' || step.rule.k === 'maxBlockers' || step.rule.k === 'minBlockers' || step.rule.k === 'mustAttackYou' || (step.rule.k === 'attackCost' && step.rule.defender !== undefined)) && step.what.t === 'each') {
+  if ((step.rule.k === 'cantAttackYou' || step.rule.k === 'extraBlocks' || step.rule.k === 'maxBlockers' || step.rule.k === 'minBlockers' || step.rule.k === 'mustAttackYou' && !step.rule.who || (step.rule.k === 'attackCost' && step.rule.defender !== undefined)) && step.what.t === 'each') {
     // "That player" is known only now: the seat is kept beside the description.
     const seen = spokenOf(run, step.what.filter);
     if (seen === null) { run.blind = 'whose creatures are meant'; return 'next'; }
@@ -30,6 +30,9 @@ export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
     });
     return 'next';
   }
+  // "... attacks that player this combat if able": the requirement is kept under the seat to be attacked; with nobody chosen there is none.
+  const toward = step.rule.k === 'mustAttackYou' && step.rule.who ? playersOfWho(run, step.rule.who)[0] : run.you;
+  if (toward === undefined) return 'next';
   // CR 611.2c: the objects are fixed as the effect begins.
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   // "blocks it this combat if able": the creature meant as the effect resolves ("it" is still what
@@ -51,7 +54,7 @@ export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   const all = state.combatRules ?? (state.combatRules = []);
   const add = (r: CombatRuleEffect['rule']): void => {
     all.push({
-      id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: r, objs: [...ids], ...tiedTo(run, step.dur), controller: run.you,
+      id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: r, objs: [...ids], ...tiedTo(run, step.dur), controller: toward,
       duration: durationOf(run, step.dur), createdTurn: state.turn.number, ...(step.thisCombat ? { combat: true as const } : {}), ...(step.whileCounter !== undefined ? { whileCounter: step.whileCounter } : {}),
     });
   };

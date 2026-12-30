@@ -12,7 +12,7 @@ import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
-import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
@@ -167,8 +167,10 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   const { state } = run;
   const seats = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
   const top = Math.max(...seats.map((s) => state.players[s]?.life ?? 0));
-  const options = step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : seats;
+  const spared = (s: Seat): boolean => !(playerOf(state, run.you).lastCombat ?? []).some((a) => a.obj === run.self && a.seat === s);
+  const options = step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : step.notAttacked ? seats.filter(spared) : seats;
   const what = step.from === 'opponent' ? 'an opponent' : 'a player';
+  if (step.random && options.length > 1) options.splice(0, options.length, options[nextInt(state, options.length)] as Seat);
   if (!answers && options.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing ' + what,
