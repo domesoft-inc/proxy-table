@@ -1,5 +1,5 @@
 // The Wheel of Fortune: pay to spin, for times your bet or a chest.
-import { FEATURED_ODDS, WHEEL_BETS, WHEEL_PRIZES, canWin, featuredEnds, featuredItem, grantItem } from '@proxytable/shared';
+import { FEATURED_ODDS, WHEEL_BETS, WHEEL_PRIZES, canWin, featuredEnds, featuredItem, winFeatured, wonFeatured } from '@proxytable/shared';
 import { act, changeLocal, profile, profileState } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
@@ -33,8 +33,16 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
 
   const bets = betRow(() => room.draw(), WHEEL_BETS);
   bets.element.append(spinButton);
-  const prizes = prizeCard(FEATURED_ODDS, canWin, featuredItem, featuredEnds, () => profile());
-  const extras = profileState().test ? [button('st-btn cs-test', 'Test: win the featured item', () => void spin(true))] : [];
+  const prizes = prizeCard(FEATURED_ODDS, { canWin, won: wonFeatured, item: featuredItem, ends: featuredEnds }, () => profile(), () => spinning);
+  const extras = profileState().test
+    ? [
+      button('st-btn cs-test', 'Test: win the featured item', () => void spin(true)),
+      button('st-btn cs-test', 'Test: put the prize back', () => {
+        changeLocal((p) => void delete p.featuredWon);
+        room.draw();
+      }),
+    ]
+    : [];
   const room: Room = openRoom(root, onClose, {
     game: 'wheel',
     title: 'Wheel of Fortune',
@@ -55,12 +63,17 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
   /** `rigged`: the testing screen's button, which stops on the star and hands the item over for nothing. */
   async function spin(rigged = false): Promise<void> {
     if (spinning) return;
+    if (rigged && wonFeatured(profile(), Date.now())) {
+      room.said.textContent = 'Already won. The next prize comes when the countdown ends.';
+      return;
+    }
     spinning = true;
     const bet = bets.bet;
     let came: { wheel?: number; featured?: string; reason?: string };
     if (rigged) {
-      const { id } = featuredItem(Date.now());
-      changeLocal((p) => void grantItem(p, id));
+      const now = Date.now();
+      const { id } = featuredItem(now);
+      changeLocal((p) => winFeatured(p, now));
       came = { wheel: WHEEL_PRIZES.indexOf('featured'), featured: id };
     } else came = await act({ k: 'wheel', bet });
     const at = came.wheel;

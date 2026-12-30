@@ -37,19 +37,34 @@ const clock = (ms: number): string => {
 };
 
 export function prizeCard(
-  odds: Record<Rarity, number>, canWin: (p: Profile, item: ItemEntry) => boolean,
-  featured: (now: number) => ItemEntry, ends: (now: number) => number, mine: () => Profile,
+  odds: Record<Rarity, number>,
+  rules: {
+    canWin: (p: Profile, item: ItemEntry, now: number) => boolean;
+    won: (p: Profile, now: number) => boolean;
+    item: (now: number) => ItemEntry;
+    ends: (now: number) => number;
+  },
+  mine: () => Profile,
+  /** While the wheel turns the card stays as it was, or it would give the ending away. */
+  turning: () => boolean,
 ): { element: HTMLElement; draw(): void } {
   const element = make('div', 'cs-prize');
   const left = make('span');
   let drawn = '';
   const draw = (): void => {
     const now = Date.now();
-    const item = featured(now);
-    left.textContent = `Changes in ${clock(ends(now) - now)}`;
-    const open = canWin(mine(), item);
-    if (drawn === `${item.id} ${open}`) return;
-    drawn = `${item.id} ${open}`;
+    const item = rules.item(now);
+    const gone = !turning() && rules.won(mine(), now);
+    left.textContent = `${gone ? 'Next prize' : 'Changes'} in ${clock(rules.ends(now) - now)}`;
+    if (turning() && drawn) return;
+    const open = rules.canWin(mine(), item, now);
+    if (drawn === `${item.id} ${open} ${gone}`) return;
+    drawn = `${item.id} ${open} ${gone}`;
+    if (gone) {
+      element.setAttribute('style', '--tier: #6b6480');
+      element.replaceChildren(make('span', 'cs-prize-kicker', 'FEATURED PRIZE'), make('b', 'cs-prize-name', 'Won!'), left);
+      return;
+    }
     const { name, rarity, color } = told(item.id);
     element.setAttribute('style', `--tier: ${color}`);
     element.replaceChildren(
