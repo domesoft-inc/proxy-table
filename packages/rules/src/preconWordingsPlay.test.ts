@@ -82,7 +82,7 @@ describe('another cost on a condition (CR 118.9)', () => {
     const wind = readCard('Test Wind', 'Artifact Creature — Bird', '{1}', 'As long as this creature is tapped, you may cast spells as though they had flash.', '1/1');
     const slow = readCard('Test Slow', 'Sorcery', '{0}', 'You gain 1 life.');
     const t = playTable({ hands: [[slow], []], battlefield: [[wind], []], libraries: [deck(), deck()] });
-    advance(t, (s) => s.turn.step === 'end' && s.priority !== null && !s.pending);
+    advance(t, (s) => s.turn.step === 'end' && s.turn.priority !== null && !s.pending);
     expect(canCast(t, 0, 'Test Slow')).toBe(false);
     t.sc.find('Test Wind').status.tapped = true;
     expect(canCast(t, 0, 'Test Slow')).toBe(true);
