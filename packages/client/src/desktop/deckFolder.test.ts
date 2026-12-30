@@ -1,3 +1,4 @@
+import { onDeckReplaced } from '../data/myDecks.js';
 import { describe, expect, it } from 'vitest';
 import { createMemoryStore as memoryStore } from '../data/kvStore.js';
 import { writeCod } from '@proxytable/shared';
@@ -233,6 +234,31 @@ describe('the deck folder in Documents', () => {
     await both.scan();
     expect((await decks.load(deck.id))!.comments).toBe('just saved');
     expect(await decks.list()).toHaveLength(2);
+  });
+
+  it('tells the editor even when the record of the file cannot be written', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const both = deckFolder(at, store);
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await both.save(deck);
+    at.files.set('Harbor.cod', cod('Harbor', 'Forest'));
+    const set = store.set.bind(store);
+    let fail = true;
+    store.set = async (key, value) => {
+      if (fail && key === 'mydecks:files') {
+        fail = false;
+        throw new Error('no room');
+      }
+      return set(key, value);
+    };
+    const told: string[] = [];
+    const off = onDeckReplaced((d) => told.push(d.id));
+    await both.scan();
+    off();
+    expect(told).toEqual([deck.id]);
   });
 
   it('is told of every save of My decks, and a failing copy does not fail the save', async () => {

@@ -111,10 +111,10 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
           deck = { ...read, name: freeName(read.name, all.map((d) => d.name)) };
         }
         if (!same) await decks.save(deck);
+        else deckReplaced(deck);
         // Recorded only once the deck is kept. The save's own request for a file is queued behind this look.
         files[file] = { id: deck.id, disk: text, made: textOf(deck), theirs: same ? about!.theirs === true : true };
         await store.set(FILES_KEY, files);
-        if (same) deckReplaced(deck);
       } catch (error) {
         // Half-copied or not a deck: looked at again next time.
         console.warn('Deck file not read: ' + file, error);
