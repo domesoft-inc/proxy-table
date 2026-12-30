@@ -78,10 +78,26 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
       throw new Error(`${path.slice(at + 1)} is not a UTF-8 text file, so it cannot be edited here.`);
     }
   };
+  /** Records that are to be kept aside before they are written over, and could not be yet. */
+  const unkept = new Map<string, Uint8Array>();
+  const keepAside = async (path: string, bytes: Uint8Array): Promise<void> => {
+    unkept.set(path, bytes);
+    await work.write(`${path}.damaged`, bytes);
+    unkept.delete(path);
+  };
+  /** Every record is written through here. */
+  const writeRecord = async (path: string, record: unknown): Promise<void> => {
+    const old = unkept.get(path);
+    if (old) {
+      await keepAside(path, old).catch((error: unknown) => {
+        throw new Error(`A damaged file could not be kept aside, so nothing was written over it (${error instanceof Error ? error.message : String(error)}).`);
+      });
+    }
+    await work.write(path, encode(JSON.stringify(record)));
+  };
   /**
    * One of the workshop's own records; null when there is none. One cut short or otherwise not what
-   * it should be is `damaged`: kept aside, since the next save writes over it. A file that cannot
-   * be read just now is neither, and fails.
+   * it should be is `damaged`, and kept aside. A file that cannot be read just now is neither, and fails.
    */
   const readRecord = async <T>(path: string, fits: (found: Partial<T>) => boolean): Promise<T | 'damaged' | null> => {
     const at = path.lastIndexOf('/');
@@ -93,7 +109,8 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     } catch {
       // Damaged, as below.
     }
-    await work.write(`${path}.damaged`, bytes).catch(() => {});
+    // One that cannot be kept yet still opens; writeRecord() then tries again.
+    await keepAside(path, bytes).catch(() => {});
     return 'damaged';
   };
   const readState = async (file: string): Promise<State & { damaged?: true }> => {
@@ -105,6 +122,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
   const drop = async (file: string): Promise<void> => {
     // The copy first: without it the other two are never read.
     for (const path of [`${UPLOAD}/${file}`, `base/${file}`, `state/${file}.json`]) await work.remove(path);
+    unkept.delete(`state/${file}.json`);
   };
 
   let queue: Promise<unknown> = Promise.resolve();
@@ -133,7 +151,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     // A save kept from before has its own base, which the file may no longer hold.
     const lastBase = last === before ? heldBase : before.previous?.base ?? heldBase;
     if (last) state.previous = { origins: last.origins, deleted: last.deleted, copy: last.copy, from: last.from, ...(lastBase !== null && (lastBase !== doc.base || lastBase !== heldBase) ? { base: lastBase } : {}) };
-    await work.write(`state/${doc.file}.json`, encode(JSON.stringify(state)));
+    await writeRecord(`state/${doc.file}.json`, state);
     // It changes only when the shared file does, and a save comes with every pause in typing.
     if (heldBase !== doc.base) await work.write(`base/${doc.file}`, encode(doc.base));
     await work.write(`${UPLOAD}/${doc.file}`, encode(doc.xml));
@@ -192,13 +210,13 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
       const found = await readRecord<Groups>(`groups/${file}.json`, (g) => Array.isArray(g.names) && typeof g.of === 'object' && g.of !== null);
       return found === null || found === 'damaged' ? noGroups() : found;
     }),
-    saveGroups: (file, groups) => inTurn(() => work.write(`groups/${file}.json`, encode(JSON.stringify(groups)))),
+    saveGroups: (file, groups) => inTurn(() => writeRecord(`groups/${file}.json`, groups)),
     save: (doc) => inTurn(() => write(doc)),
     renames: () => inTurn(async () => {
       const found = await readRecord<Rename[]>('renames/pending.json', Array.isArray);
       return found === null || found === 'damaged' ? [] : found;
     }),
-    saveRenames: (renames) => inTurn(() => work.write('renames/pending.json', encode(JSON.stringify(renames)))),
+    saveRenames: (renames) => inTurn(() => writeRecord('renames/pending.json', renames)),
     discard: (file) => inTurn(async () => {
       const xml = await synced(file);
       // First, or the second copy would keep what was thrown away with nothing left to mend it.
@@ -222,7 +240,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
         const { damaged: _, ...state } = await readState(file);
         const sum = md5((await work.read(`${UPLOAD}/${file}`)).bytes);
         state.offered = [...state.offered.filter((s) => s !== sum), sum].slice(-OFFERED_KEPT);
-        await work.write(`state/${file}.json`, encode(JSON.stringify(state)));
+        await writeRecord(`state/${file}.json`, state);
         offer.files.push(file);
         if (!(await copyOut(file, (await read(work, `${UPLOAD}/${file}`))!))) offer.uncopied = true;
       }

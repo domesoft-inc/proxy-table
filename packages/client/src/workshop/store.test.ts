@@ -232,6 +232,36 @@ describe('a damaged file beside the copy', () => {
     expect(work.files).toEqual(before);
   });
 
+  it('is not written over until it has been kept aside', async () => {
+    const { library, work, workshop } = disks();
+    const saved = await edit(workshop, 'Gamma Elk');
+    await work.write('groups/Test.xml.json', bytes('{"na'));
+    await work.write('renames/pending.json', bytes('[{'));
+    await work.write(STATE, bytes(CUT));
+    let full = true;
+    const again = createWorkshop(library, { ...work, write: (path, data) => (full && path.endsWith('.damaged') ? Promise.reject(new Error('full')) : work.write(path, data)) });
+    // It opens all the same.
+    const { doc, damaged } = await again.open('Test.xml');
+    expect([doc.xml, damaged]).toEqual([saved.xml, true]);
+    await again.groups('Test.xml');
+    await again.renames();
+    const before = new Map(work.files);
+    const next = editCard(doc, 1, card('Delta Yak'));
+    for (const save of [() => again.save(next), () => again.offerUpload(), () => again.saveGroups('Test.xml', { names: [], of: {} }), () => again.saveRenames([])]) await expect(save()).rejects.toThrow('kept aside');
+    expect(work.files).toEqual(before);
+
+    full = false;
+    await again.save(next);
+    await again.saveGroups('Test.xml', { names: ['Frogs'], of: {} });
+    expect(text(work.files.get(`${STATE}.damaged`))).toBe(CUT);
+    expect(text(work.files.get('groups/Test.xml.json.damaged'))).toBe('{"na');
+    expect((await again.open('Test.xml')).doc.xml).toBe(next.xml);
+    // A sound record needs no copy, whatever stops one from being made.
+    full = true;
+    await again.save(doc);
+    expect((await again.open('Test.xml')).doc.xml).toBe(doc.xml);
+  });
+
   it('costs the groups or the waiting renames, not the set', async () => {
     const { work, workshop } = disks();
     const groups = { names: ['Frogs'], of: { 'alpha ox': 'Frogs' } };
