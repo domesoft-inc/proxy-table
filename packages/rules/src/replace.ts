@@ -257,7 +257,7 @@ export function scryEffects(state: GameState, lib: CardLibrary, seat: Seat): App
  * "triggers an additional time" whose description fits the source. They add up in any order, so
  * nothing is asked.
  */
-export function extraTriggers(state: GameState, lib: CardLibrary, source: Derived, board?: readonly Derived[], drawn = false, causes?: (ev: 'enters' | 'attacks' | 'dies') => readonly Derived[]): number {
+export function extraTriggers(state: GameState, lib: CardLibrary, source: Derived, board?: readonly Derived[], drawn = false, causes?: (ev: 'enters' | 'attacks' | 'dies' | 'cast') => readonly Derived[]): number {
   return effectsOn(state, lib, 'triggerFires', board).filter((c) => {
     if (c.rep.match.drawn && !drawn) return false;
     const cause = c.rep.match.cause;

@@ -403,6 +403,8 @@ export type StepIR =
    * the source ("the exiled card"), and whoever controls the source may look at it.
    */
   | { op: 'hideaway'; n: Quantity }
+  /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them": one to each place, in that order (CR 608.2c-d); "it" is then the last one. */
+  | { op: 'dealOut'; n: number; to: ('hand' | 'bottom' | 'graveyard' | 'exile')[] }
   /**
    * "Copy target instant or sorcery spell", "copy that spell", "copy it for each ..." (CR 707.10):
    * n copies (one when absent) of the spell what names are put onto the stack. A copy is not cast.
@@ -587,6 +589,8 @@ export type StepIR =
   | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | number; tapped?: true; transformed?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
+      /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */
+      countersIf?: ObjectFilter;
       /** "Return ~ from your graveyard ...": only what is in that zone as the instruction runs is moved (CR 608.2c, 400.7). */
       from?: ZoneName;
       /** "onto the battlefield tapped and attacking": during its controller's combat it enters attacking (CR 508.4). */
@@ -895,6 +899,8 @@ export interface ObjectFilter {
   powerVs?: { cmp: Comparison; of: Ref; stat?: 'power' | 'toughness'; ofStat?: 'power' | 'toughness' };
   /** "a creature that dealt damage to it this turn": by the turn's log, to the permanent the reference names, as it last was (CR 120.3, 608.2h). */
   dealtDamageTo?: Ref;
+  /** "that shares a creature type with it" (CR 205.3m, 702.73a). */
+  sharesTypeWith?: Ref;
   /** "each other creature", "creatures other than target creature": not the object the reference names. */
   notRef?: Ref;
   /** "with a +1/+1 counter on it or haste": besides every other field, at least one of these must hold. */
@@ -1188,6 +1194,10 @@ export interface TriggerIR {
   nth?: number;
   /** For the cast of the spell itself: only when this mode was chosen, by its place ("• ... When you cast this spell, copy it", CR 601.2b, 700.2). */
   mode?: number;
+  /** For cast: "a spell with one or more targets" (CR 115.1); the amount the event carries is how many it has. */
+  aimed?: true;
+  /** "... attacks while you don't control another Dinosaur": part of the event, asked only as it happens and never again as the ability resolves (CR 603.2, unlike 603.4). */
+  while?: ConditionIR;
   /** For becomesTarget: only of a spell, not of an ability ("becomes the target of a spell"). */
   bySpell?: true;
   /** For becomesTarget: "you or a creature you control becomes the target" (also), "you become the target" (only), CR 115.1. */
@@ -1498,7 +1508,7 @@ export interface EventFilter {
   /** Trigger doubling: only abilities a player's drawing a card caused to trigger. */
   drawn?: true;
   /** Trigger doubling: only abilities that such a permanent entering, attacking or dying caused to trigger (CR 603.2d). */
-  cause?: { ev: 'enters' | 'attacks' | 'dies'; what: ObjectFilter };
+  cause?: { /** cast: "you casting or copying an instant or sorcery spell". */ ev: 'enters' | 'attacks' | 'dies' | 'cast'; what: ObjectFilter };
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */
   source?: ObjectFilter | 'self';
   /** Damage: only damage that would be dealt to a player, or only to a permanent. */

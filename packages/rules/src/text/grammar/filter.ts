@@ -387,8 +387,12 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
-    'attached', 'attachedBy', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
+  // "Each other creature that shares a creature type with it": other than it, which need not be the source.
+  if (f.sharesTypeWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesTypeWith }); }
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];
+  // Never lose a field this list has not heard of: a description without it would fit too much.
+  for (const [key, v] of Object.entries(f)) if (v !== undefined && !(key in out)) out[key] = v;
   return out as ObjectFilter;
 }

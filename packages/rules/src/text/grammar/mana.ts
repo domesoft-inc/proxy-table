@@ -54,6 +54,8 @@ const anyColor: P<AddBody> = alt<P<AddBody>[]>(
   map(seq(number, lit('mana of any one'), colorWord), ([n]) => ({ choices: 'anyColor' as const, n })),
   // "X mana of any one color", with X said after it (effect.ts).
   map(seq(lit('x mana of any one'), colorWord), () => ({ choices: 'anyColor' as const, n: { x: true as const } })),
+  // "that much mana of any one color": the amount the event carried.
+  map(seq(lit('that much mana of any one'), colorWord), () => ({ choices: 'anyColor' as const, n: { bound: 'amount' } })),
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord), () => ({ choices: 'anyColor' as const, n: 1 })),
   map(seq(lit('one mana of any one'), colorWord), () => ({ choices: 'anyColor' as const, n: 1 })),
 );

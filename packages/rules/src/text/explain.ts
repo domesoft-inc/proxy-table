@@ -659,7 +659,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.to === 'library' && s.what.t === 'each' && s.what.filter.zone === 'hand' && next?.op === 'move' && next.to === 'library') return { text: s.what.filter.controller === 'you' ? 'shuffle your hand and graveyard into your library' : 'each player shuffles their hand and graveyard into their library', used: 3 };
       if (s.to === 'hand') return one('return ' + movedText(s) + (s.from === 'graveyard' ? ' from your graveyard to your hand' : " to its owner's hand"));
       if (s.to === 'battlefield') return one('return ' + movedText(s) + (s.from === 'graveyard' ? ' from your graveyard' : '') + ' to the battlefield' + (s.transformed ? ' transformed' : '') + (s.under === 'owner' ? " under its owner's control" : s.under === 'you' ? ' under your control' : s.under === 'thatPlayer' ? " under that player's control" : '') + (s.tapped && s.attacking ? ' tapped and attacking' : s.tapped ? ' tapped' : s.attacking ? ' attacking' : '')
-        + (s.counters ? ' with ' + (s.counters.n === 1 ? article(s.counters.kind) : amountText(s.counters.n) + ' ' + s.counters.kind) + (s.counters.n === 1 ? ' counter' : ' counters') + ' on it' : ''));
+        + (s.counters ? ' with ' + (s.counters.n === 1 ? article(s.counters.kind) : amountText(s.counters.n) + ' ' + s.counters.kind) + (s.counters.n === 1 ? ' counter' : ' counters') + ' on it' + (s.countersIf ? ' if it is ' + aFilter(s.countersIf) : '') : ''));
       if (s.to === 'library') return one('put ' + refText(s.what) + (s.pos === 2 ? " into its owner's library third from the top" : s.pos === 'bottom' ? " on the bottom of its owner's library" : " on top of its owner's library"));
       if (s.to === 'graveyard') return one('put ' + refText(s.what) + " into its owner's graveyard");
       return one('move ' + refText(s.what));
@@ -816,6 +816,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library, you may play ' + (s.n === 1 ? 'it' : 'them') + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : ' until the end of your next turn')
       + (s.free ? ' without paying ' + (s.n === 1 ? 'its mana cost' : 'their mana costs') : '') + (s.less ? ', and spells you cast this way cost ' + s.less.map(symbolText).join('') + ' less to cast' : ''));
     case 'mayCast': return one('you may ' + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : ' for as long as it remains exiled') + (s.free ? ' without paying its mana cost' : '') + (s.anyMana ? ', and mana of any type can be spent to cast it' : ''));
+    case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'castNow': return one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));
@@ -1028,7 +1029,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'cast':
       if (f?.nameIsSelf) return 'When you cast ~' + (w.mode === undefined ? '' : ' with its ' + (['first', 'second', 'third', 'fourth'][w.mode] ?? w.mode + 1 + 'th') + ' mode');
       if (w.nth !== undefined) return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast your ' : 'casts their ') + (['first', 'second', 'third', 'fourth'][w.nth - 1] ?? 'first') + ' ' + filterText({ ...(f ?? {}), zone: 'stack' }) + ' each turn';
-      return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast' : 'casts') + ' ' + (f ? article(filterText({ ...f, zone: 'stack' })) : 'a spell');
+      return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast' : 'casts') + ' ' + (f ? article(filterText({ ...f, zone: 'stack' })) : 'a spell') + (w.aimed ? ' with one or more targets' : '');
     case 'mills': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'mill' : 'mills') + (w.oneOrMore ? ' one or more ' + filterText({ ...(f ?? {}), zone: 'library' }, true) : ' ' + article(filterText({ ...(f ?? {}), zone: 'library' })));
     case 'draws': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'draw' : 'draws') + ' a card';
     case 'gainsLife': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'gain' : 'gains') + ' life';
@@ -1531,7 +1532,7 @@ export function explainAbility(a: AbilityIR): string {
   // itself is said first (the cost is paid, the event triggers it), then the line as the card has it.
   const only = (a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && a.effect.steps.length === 1 ? a.effect.steps[0] : undefined;
   if (only && only.op === 'manual' && a.conf === 'none') {
-    if (a.kind === 'triggered') return triggerText(a.when) + (a.ifCond ? ', if ' + conditionText(a.ifCond) : '') + ': by hand — ' + only.text;
+    if (a.kind === 'triggered') return triggerText(a.when) + (a.when.while ? ' while ' + conditionText(a.when.while) : '') + (a.ifCond ? ', if ' + conditionText(a.ifCond) : '') + ': by hand — ' + only.text;
     if (a.kind === 'activated') return (a.loyalty !== undefined ? (a.loyaltyX ? a.loyaltyX + 'X' : a.loyalty > 0 ? '+' + a.loyalty : String(a.loyalty)) : costText(a.cost)) + ': by hand — ' + only.text;
     return 'By hand — ' + only.text;
   }
@@ -1560,7 +1561,7 @@ export function explainAbility(a: AbilityIR): string {
         return explainAbility({ ...a, when }).replace('postcombat main phase', 'second main phase');
       }
       if (a.when.ev === 'chapter') return triggerText(a.when) + ' — ' + effectText(a.effect);
-      const head = triggerText(a.when) + ', ' + (a.zone === 'command' && a.alsoIn?.includes('battlefield') ? 'if ~ is in the command zone or on the battlefield, ' : '') + (a.ifCond ? 'if ' + conditionText(a.ifCond) + ', ' : '');
+      const head = triggerText(a.when) + (a.when.while ? ' while ' + conditionText(a.when.while) : '') + ', ' + (a.zone === 'command' && a.alsoIn?.includes('battlefield') ? 'if ~ is in the command zone or on the battlefield, ' : '') + (a.ifCond ? 'if ' + conditionText(a.ifCond) + ', ' : '');
       // A condition that opens the effect is written after its instruction, since "When ..., if ..." at
       // the front is an intervening "if" (CR 603.4), which is also checked when the event happens.
       const first = a.effect.steps[0];

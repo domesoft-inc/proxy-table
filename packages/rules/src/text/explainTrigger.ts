@@ -17,7 +17,7 @@ function fromText(w: TriggerIR): string {
   if (!w.from || w.from.length === 0) return way;
   const z = w.from[0] as string;
   if (z === 'exile' || z === 'battlefield') return ' from ' + (ZONE[z] ?? z) + way;
-  return ' from ' + (w.fromWhose === 'your' ? 'your ' : 'a ') + (ZONE[z] ?? z) + (w.orCast ? ', or after being cast from there' : '') + way;
+  return ' from ' + (w.fromWhose === 'your' ? 'your ' : 'a ') + (ZONE[z] ?? z) + (w.from[1] === 'graveyard' ? ' or your graveyard' : '') + (w.orCast ? ', or after being cast from there' : '') + way;
 }
 
 const count = (n: [string, number]): string => n[1] + (n[0] === '<=' ? ' or fewer' : ' or more');
@@ -32,6 +32,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
     const { token: _t, zone: _z, ...kind } = f ?? {};
     const noun = many ? 'cards' : 'card';
     const words = Object.keys(kind).length === 0 ? noun : h.filterText(kind, many).replace(/ cards?$/, '') + ' ' + noun;
+    if (kind.other && !many) return words;
     return many ? 'one or more ' + words : h.article(words);
   };
   const counters = (many: boolean): string => (many ? 'one or more ' + (w.counter ? w.counter + ' ' : '') + 'counters' : h.article((w.counter ? w.counter + ' ' : '') + 'counter'));

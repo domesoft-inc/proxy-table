@@ -7,8 +7,8 @@ import type { PlayerRef, StepIR } from '../../ir.js';
 import { map, seq, word, type P } from './kit.js';
 import { player } from './player.js';
 
-/** One player the engine finds without a target of its own. */
-const OFFERED: readonly PlayerRef[] = ['controllerOfIt', 'ownerOfIt', 'thatPlayer', 'defendingPlayer'];
+/** One player: one the engine finds without a target of its own, or the one that was targeted. */
+const OFFERED: readonly PlayerRef[] = ['controllerOfIt', 'ownerOfIt', 'thatPlayer', 'defendingPlayer', 'targetOpponent', 'targetPlayer'];
 
 /** "its controller may", "that player may": who is offered what follows. */
 export const otherMay: P<PlayerRef> = map(seq(player, word('may')), ([p]) => (OFFERED.includes(p) ? p : null));

@@ -235,6 +235,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   ownAllCondition,
   // Of a trigger on an attack only (compile.ts settleTargeter).
   map(lit('none of those creatures attacked you'), () => ({ c: 'sparedYou' as const })),
+  // "you don't control another Dinosaur": other than the one that says so.
+  map(seq(lit("you don't control another"), filterPhrase), ([, f]) => (f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'not' as const, cond: { c: 'controls' as const, filter: { ...f.f, other: true as const } } })),
   // "you control a commander": any player's (CR 903.3d).
   map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
   // "Lieutenant": a commander that is yours (CR 903.3d).

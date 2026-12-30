@@ -24,7 +24,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'powerVs' || k === 'notRef' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
+    if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
   }
@@ -40,7 +40,7 @@ function comparedWith(v: unknown, out: Ref[] = []): Ref[] {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (k === 'powerVs' && isRec(x)) out.push(x.of as Ref);
-    else if ((k === 'notRef' || k === 'inCombatWith') && isRec(x)) out.push(x as Ref);
+    else if ((k === 'notRef' || k === 'sharesTypeWith' || k === 'inCombatWith') && isRec(x)) out.push(x as Ref);
     comparedWith(x, out);
   }
   return out;

@@ -117,7 +117,11 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const itself = step.to.t === 'it' && (said || (step.from !== undefined && memo.them.length === 0)) && findObject(state, src.id)?.zone === 'battlefield';
   const sources = group ?? [src];
   // Every source that was dealt its own damage is "them" for the instruction after ("Tap them").
+  // "Target creature deals damage ... to each other creature": other than the creature dealing it.
+  const spokenBefore = memo.them;
+  if (step.from?.t === 'target' && step.to.t === 'each' && step.to.filter.notRef?.t === 'it') memo.them = [src.id];
   const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
+  memo.them = spokenBefore;
   const fixed = step.unpreventable ? { unpreventable: true as const } : {};
   // "To another creature chosen at random": one pick for each source, made once (a question about shields runs this again).
   if (step.random && !memo.random) {
@@ -178,7 +182,8 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     resultLog(run).damage.push({ to: h.to, n: n1, excess, ...('obj' in h.to && pre.get(h.to.obj)?.creature ? { creature: true as const } : {}) });
   });
   // (Not between the two halves of one sentence whose source is "it": the second half speaks of the same source.)
-  if (objs.length > 0 && !(step.keepIt && step.from?.t === 'it')) memo.them = objs;
+  if (step.keepIt && step.from?.t === 'target') memo.them = [src.id];
+  else if (objs.length > 0 && !(step.keepIt && step.from?.t === 'it')) memo.them = objs;
   return 'next';
 }
 

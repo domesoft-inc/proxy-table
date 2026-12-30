@@ -164,7 +164,7 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
       'When ~ enters face down, create a Food token.',
       'Whenever a land you control enters tapped and crooked, choose one —\n• Untap that land.\n• Draw a card.',
       'Whenever you cast a spell with {X} in its mana cost and its text, draw a card.',
-      'Whenever ~ attacks while you control no other creatures, put a stun counter on it.',
+      'Whenever ~ attacks while no other creatures are frobnicated, put a stun counter on it.',
       'Whenever a creature attacks the frobnicated player, put a +1/+1 counter on it.',
       'Whenever an opponent draws a card except the first one they draw in each of their draw steps, you gain 1 life.',
       'When ~ enters, if you control a Mountain and a frobnicated widget, draw a card.',

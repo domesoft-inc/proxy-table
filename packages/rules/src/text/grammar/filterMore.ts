@@ -95,6 +95,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "of the chosen type", "of the chosen color", "with the chosen name": chosen as the source entered (CR 614.12; text/enterChoice.ts).
   map(seq(lit('of the chosen'), opt(word('creature')), word('type', 'types')), (): Part => ({ chosenType: true })),
   map(lit('that (are|is) one or more colors'), (): Part => ({ not: { colorless: true } })),
+  // "a land card with a basic land type" (CR 305.6): any of the five.
+  map(lit('with a basic land type'), (): Part => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
   map(lit('of that type'), (): Part => ({ chosenType: true })),
   map(seq(alt(lit("that aren't"), lit("that isn't")), lit('of the chosen type')), (): Part => ({ not: { chosenType: true } })),
   map(seq(lit('of the chosen'), word('color', 'colour')), (): Part => ({ chosenColor: true })),
@@ -126,6 +128,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('blocking'), alt<P<Ref>[]>(map(lit('~'), (): Ref => ({ t: 'self' })), map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })))), ([, ref]): Part => ({ blocking: true, inCombatWith: ref })),
   // "with power greater than ~'s power", "with toughness less than its power".
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
+  map(seq(lit('that (share|shares) a creature type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref })),
   // "with greater power than its own", "with higher toughness than it": the same stat of both.
   map(seq(word('with'), more, stat, word('than'), other), ([, cmp, s, , of]): Part => ({ powerVs: versus(s, cmp, of, s) })),
 );

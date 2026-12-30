@@ -132,6 +132,9 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
 | `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`) |
+| `reselect.ts` | reselect (what an attacking creature attacks is chosen again, CR 508.7) |
+| `ring.ts` | ringTempts (the Ring's level and its bearer; the emblem's abilities are in `src/ring.ts`, CR 701.54) |
+| `dealOut.ts` | dealOut (one of the top cards to each place named: hand, bottom, graveyard, exile; only who looks sees them) |
 | `counterspells.ts` | counter, pay (one payer decides it; `each`: every player decides in turn order, then pays, then each answer's outcome; `together`: one cost shared out, paid in full or not at all; `x`: the value of {X}), `_player` (who "that player" is for one player's outcome) |
 | `gameEnd.ts` | loseGame, winGame (always one yes/no question to the controller first, default no; a yes can be taken back with the `undoVerdict` fix; after a no a state trigger waits until its state has ended, `GameState.refusedStates`), playerRule (a rule about players for a while, kept in `GameState.playerRules`) |
 | `byHand.ts` | manual |

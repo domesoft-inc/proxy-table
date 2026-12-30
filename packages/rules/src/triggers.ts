@@ -150,10 +150,12 @@ function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): Filt
 /** The binding of how much mana the spell of a cast trigger was cast with. */
 export const CAST_MANA = 'castMana';
 
-function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
+function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
   const reads = bindingsRead(ir.effect);
+  // "with one or more targets, draw that many cards": how many it was cast with.
+  if (ir.when.aimed) out.amount = { n: fact.aimedAt ?? 0 };
   // Storm (CR 702.40a): the spells cast before it this turn, fixed as it triggers; copies are not cast and never counted.
   if (fact.ev === 'cast' && fact.before !== undefined && reads.has('castBefore')) out.castBefore = { n: fact.before };
   if (fact.ev === 'cast' && fact.nth !== undefined && reads.has('castNth')) out.castNth = { n: fact.nth };
@@ -425,6 +427,8 @@ interface Fact {
   /** For a spell cast: the modes chosen for it, and how many words their names have (StepIR modal.names). */
   modes?: number[];
   words?: number;
+  /** Cast: how many targets it was cast with. */
+  aimedAt?: number;
   /** For a cast or an entering: how often squad or replicate was paid. */
   paid?: number;
   /** For a cast or an entering: the X announced for the spell (CR 107.3). */
@@ -717,7 +721,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const modes = cast?.modes ?? [];
       const words = !cast ? 0 : modalsOf((subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])))
         .reduce((n, s, list) => n + modesFor(cast, list).reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0), 0);
-      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
+      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, aimedAt: cast?.targets.flat().length ?? 0, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
     }
     case 'activate': {
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.
@@ -902,6 +906,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     if (!fact.subject || fact.subject.id !== ctx.source || !(when.chapters ?? []).some((n) => n > from && n <= to)) return false;
   }
   // CR 603.2h: the nth spell; the nth card drawn or loss of life, which one event may pass (three cards drawn at once).
+  if (when.aimed && !(fact.aimedAt ?? 0)) return false;
   if (when.bySpell) {
     const by = fact.bindings.targeter;
     if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'spell') return false;
@@ -1105,7 +1110,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   // Only permanents and emblems lend a "triggers an additional time": a card that is listening from the command zone or a graveyard does not (CR 113.6).
   const board = [...live.values()].filter((d) => d.zone === 'battlefield' || d.kind === 'emblem');
   // causes: the permanents whose entering, attacking or dying made the ability trigger (CR 603.2d).
-  const add = (t: Omit<PendingTrigger, 'id'>, causes?: (ev: 'enters' | 'attacks' | 'dies') => readonly Derived[]): void => {
+  const add = (t: Omit<PendingTrigger, 'id'>, causes?: (ev: 'enters' | 'attacks' | 'dies' | 'cast') => readonly Derived[]): void => {
     // "If a triggered ability of a creature you control triggers, that ability triggers an
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
@@ -1126,8 +1131,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   };
 
   /** What entered, attacked or died to make this ability trigger: the fact's own subject, and for "one or more ..." every one of the same event (CR 603.2c, 603.2d). */
-  const causedBy = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx) => (ev: 'enters' | 'attacks' | 'dies'): readonly Derived[] => {
-    const same = (f: Fact, of: GameEvent): boolean => f.subject !== null && (f.ev === ev || (ev === 'dies' && f.ev === 'leaves' && of.e.k === 'zone' && of.e.to === 'graveyard'));
+  const causedBy = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx) => (ev: 'enters' | 'attacks' | 'dies' | 'cast'): readonly Derived[] => {
+    const same = (f: Fact, of: GameEvent): boolean => f.subject !== null && (f.ev === ev || (ev === 'cast' && f.ev === 'copies') || (ev === 'dies' && f.ev === 'leaves' && of.e.k === 'zone' && of.e.to === 'graveyard'));
     if (!same(fact, e)) return [];
     const out = [fact.subject as Derived];
     if (when.oneOrMore) for (const x of events) for (const f of factsOf(x, find, around)) if (same(f, x) && triggerMatches(state, when, f, ctx, lib)) out.push(f.subject as Derived);
@@ -1191,6 +1196,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const several = typeof ir.limit === 'object' ? ir.limit : null;
           const left = several ? limitLeft(state, c.d.id, index, several, fact.player) : Infinity;
           if (left <= 0) return;
+          // "while ...": part of the event, so asked now and not again (CR 603.2).
+          if (when.while && condition(state, lib, when.while, { ...ctx, it: fact.subject }) !== true) return;
           // CR 603.4: an intervening "if" is checked now; one the engine cannot read triggers and is confirmed later.
           let confidence: Confidence = ir.conf;
           let thatPlayer: Record<string, Binding> = {};

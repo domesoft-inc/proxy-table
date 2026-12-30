@@ -20,7 +20,7 @@ export const manaSymbol: P<CostSymbol> = tok((tk) => {
 /** A run of mana symbols, "{2}{R}{R}"; {0} reads as an empty cost. */
 export const manaRun: P<CostSymbol[]> = map(many(manaSymbol, undefined, 1), (s) => s.filter((x) => !(x.kind === 'generic' && x.n === 0)));
 
-type Piece = { mana: CostSymbol[] } | { tap: true } | { untap: true } | { part: CostPart };
+type Piece = { mana: CostSymbol[] } | { tap: true } | { untap: true } | { part: CostPart; also?: CostPart };
 
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) ? tk.w : null));
 
@@ -32,6 +32,10 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   // "Remove three quest counters from ~ and sacrifice it": "it" is the card whose cost this is.
   map(lit('sacrifice it'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
   map(lit('sacrifice ~'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
+  // "Sacrifice a Swamp and a Forest": two permanents, one of each (CR 118.3: one permanent pays for one of them only).
+  map(seq(word('sacrifice'), word('a', 'an'), filterPhrase, word('and'), word('a', 'an'), filterPhrase), ([, , a, , , b]) => (a.plural || b.plural ? null : {
+    part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: a.f }, n: 1 }, also: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: b.f }, n: 1 },
+  })),
   map(seq(word('sacrifice'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('sacrifice'), word('another'), filterPhrase),
     ([, , f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
@@ -69,7 +73,7 @@ export function buildCost(pieces: readonly Piece[]): CostIR {
     if ('mana' in p) { mana.push(...p.mana); sawMana = true; }
     else if ('tap' in p) tap = true;
     else if ('untap' in p) untap = true;
-    else parts.push(p.part);
+    else parts.push(p.part, ...(p.also ? [p.also] : []));
   }
   const out: CostIR = { parts };
   const ordered: CostIR = { ...(sawMana ? { mana } : {}), ...(tap ? { tap: true as const } : {}), ...(untap ? { untap: true as const } : {}), parts: out.parts };

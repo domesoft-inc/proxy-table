@@ -3,7 +3,7 @@
 import { makePrompt } from '../agenda.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import type { StepIR } from '../ir.js';
-import { matchesObjectFilter } from '../layers.js';
+import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import { clone } from '../clone.js';
 import { defenderFor } from '../combat.js';
@@ -181,7 +181,10 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
       if (that === undefined) return MANUAL('Put it onto the battlefield under the control of the player the card speaks of.');
       over.controller = that;
     }
-    if (step.counters) over.counters = { [step.counters.kind]: step.counters.n };
+    const only = step.countersIf;
+    const first = ids[0];
+    const fits = only === undefined || (first !== undefined && matchBody(state, { ...only, controller: 'any' }, chars(state, run.lib, first), run.you, run.self, filterEnv(run)));
+    if (step.counters && fits) over.counters = { [step.counters.kind]: step.counters.n };
   }
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
   const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : moveAll(run, ids, step.to, 'effect', over);

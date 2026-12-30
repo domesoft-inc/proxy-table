@@ -74,6 +74,12 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
       const made = t.chosen(f.f, n, ['battlefield']);
       return made === null ? null : [made, { op: 'link', what: { t: 'it' }, as: 'chosen' }];
     }),
+    // "put a card exiled with ~ into its owner's graveyard" (CR 607.2a), one of them chosen the same way.
+    map(seq(word('put'), word('a', 'an'), t.filterPhrase, opt(withIt), lit("into its owner's graveyard")), ([, , f, w]): Steps | null => {
+      if (f.plural || (f.f.linkedTo !== 'exiled' && w === undefined)) return null;
+      const { zone: _z, linkedTo: _l, ...only } = f.f;
+      return [{ op: 'move', what: { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) }, to: 'graveyard', pick: { n: 1 } }];
+    }),
     // "put a creature card with mana value X or less exiled with ~ onto the battlefield": one of them,
     // chosen as the effect resolves (CR 608.2d), under your control unless it says otherwise (CR 110.2a).
     map(seq(word('put', 'return'), word('a', 'an'), t.filterPhrase, opt(mvX), opt(withIt), alt(lit('onto the battlefield'), lit('to the battlefield')), t.how), ([, , f, mv, w, , h]): Steps | null => {
