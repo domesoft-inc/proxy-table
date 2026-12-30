@@ -1590,11 +1590,35 @@ function aboutWhich(state: GameState, lib: CardLibrary, t: PendingTrigger): stri
   return !o && player && 'player' in player ? ' (' + seatWord(player.player) + ')' : '';
 }
 
+/** Of triggers of different objects that still read alike: which object it is, by its name, else by its size, else by its place among them. */
+function whoseItIs(state: GameState, lib: CardLibrary, mine: readonly PendingTrigger[], labels: readonly string[], i: number): string {
+  const same = mine.filter((_t, k) => labels[k] === labels[i]);
+  const sources = [...new Set(same.map((t) => t.source))];
+  const at = sources.indexOf((mine[i] as PendingTrigger).source);
+  if (sources.length < 2 || sources[at] === null) return '';
+  const looks = sources.map((id) => {
+    const o = id === null ? undefined : findObject(state, id);
+    // Nothing is told of a card in a hidden zone.
+    if (o && (o.zone === 'hand' || o.zone === 'library')) return null;
+    return o ? characteristics.chars(state, lib, o.id) : same.find((t) => t.source === id)?.sourceLki ?? null;
+  });
+  const names = looks.map((d) => (d === null ? '' : d.name || 'a face-down permanent'));
+  const name = names[at] as string;
+  if (name === '') return '';
+  if (names.filter((n) => n === name).length === 1) return ' (' + name + ')';
+  const sizes = looks.map((d) => (d && d.power !== null && d.toughness !== null ? d.power + '/' + d.toughness : ''));
+  const peers = names.flatMap((n, k) => (n === name ? [k] : []));
+  if (sizes[at] !== '' && peers.filter((k) => sizes[k] === sizes[at]).length === 1) return ' (' + name + ', ' + sizes[at] + ')';
+  return ' (' + name + ', number ' + (peers.indexOf(at) + 1) + ' of ' + peers.length + ')';
+}
+
 /** The ordering prompt for one seat's triggers, default: the order they triggered. */
 function orderPrompt(state: GameState, lib: CardLibrary, seat: Seat, mine: readonly PendingTrigger[]) {
   // A quoted ability says "~" for what has it: here its name, as the player reads it.
   const said = (t: PendingTrigger): string => (t.sourceLki ? t.text.replaceAll('~', () => t.sourceLki?.name ?? '~') : t.text);
   const items: TriggerOption[] = mine.map((t) => ({ id: t.id, source: t.source, text: said(t) + (mine.some((x) => x !== t && x.text === t.text) ? aboutWhich(state, lib, t) : '') }));
+  const labels = items.map((x) => x.text);
+  items.forEach((x, i) => { x.text += whoseItIs(state, lib, mine, labels, i); });
   return makePrompt(state, {
     seat,
     title: 'ordering triggered abilities',
@@ -1605,6 +1629,23 @@ function orderPrompt(state: GameState, lib: CardLibrary, seat: Seat, mine: reado
 
 /** Words of an ability that speak of what triggered it, or of what one of its instructions found: two of one ability differ by them. */
 const OF_THE_EVENT = /"(?:it|bound|aside|attackedBySelf|linked|result|that\w+|controllerOfIt|ownerOfIt|defendingPlayer|manual)"/;
+
+/** Words of an ability that speak of the object that has it: the same words of two objects differ by them. Damage has a source (CR 120.7). */
+const OF_ITS_SOURCE = /"(?:self|linked|enchanted|equipped|wasAttached|attackedBySelf|convoked|damage|fight|manual|once|other|another|notSelf\w*|notAttacked|source\w*|limit)"|~/;
+
+/**
+ * The same instructions of different objects (two tokens with one ability, two delayed triggers one
+ * card made): when they say nothing of their source, and mean the same things, any order is the same order (CR 603.3b).
+ */
+function alikeApart(mine: readonly PendingTrigger[]): boolean {
+  const same = (t: PendingTrigger): string => JSON.stringify([t.ability, t.controller]);
+  const [first] = mine as [PendingTrigger];
+  if (!mine.every((t) => t.ability?.kind === 'triggered' && t.builtin === null && t.confidence === 'understood' && same(t) === same(first))) return false;
+  const ir = first.ability as AbilityOf<'triggered'>;
+  const does = JSON.stringify([ir.effect, ir.ifCond ?? null]);
+  if (OF_ITS_SOURCE.test(does)) return false;
+  return !OF_THE_EVENT.test(does) || (!/"manual"/.test(does) && mine.every((t) => JSON.stringify(t.bindings) === JSON.stringify(first.bindings)));
+}
 
 /**
  * One ability of one permanent, triggered several times ("whenever you draw a card" for two cards), that
@@ -1632,7 +1673,7 @@ function putFrom(state: GameState, lib: CardLibrary, seats: readonly Seat[]): vo
     const seat = seats[i] as Seat;
     if (!isPlaying(state, seat)) continue;
     const mine = state.pendingTriggers.filter((t) => t.controller === seat);
-    if (mine.length >= 2 && !allAlike(mine)) {
+    if (mine.length >= 2 && !allAlike(mine) && !alikeApart(mine)) {
       ask(state, orderPrompt(state, lib, seat, mine), { k: 'putTriggers', seats: seats.slice(i), stage: 1, memo: {} });
       return;
     }

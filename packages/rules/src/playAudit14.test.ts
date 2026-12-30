@@ -187,3 +187,34 @@ describe('"copy that spell" when the spell has left the stack: the copy is of wh
     expect([lives(plain), plain.sc.state.leftSpells]).toStrictEqual([[40, 40], undefined]);
   });
 });
+
+describe('triggers with the same words are told apart, or not asked about when their order cannot matter (CR 603.3b)', () => {
+  const flask = (name: string): CardSpec => thing(name, 'Artifact', '{T}: Add {C}{C}. When you next cast a spell with {X} in its mana cost this turn, you draw a card and gain half X life, rounded down.');
+  it('two delayed triggers that do the same are not', () => {
+    const t = playTable({ libraries: lands(2), pools: ['R', ''], hands: [[jet()], []], battlefield: [[flask('Flask A'), flask('Flask B')], []] });
+    t.cast(0, 'Test Jet', both(x(4), aimAt([1])));
+    expect([orders(t), lives(t), hand(t).length]).toStrictEqual([[], [44, 36], 2]);
+  });
+  it('nor the same ability of two creatures, when it says nothing of the creature', () => {
+    const calf = token('Test Calf', 1, 1, { abilities: being('Test Calf', 'Ox', '1/1', 'Whenever you cast an instant spell, you gain 1 life.').extra });
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Drop', 'You gain 1 life.')], []], battlefield: [[calf, calf], []] });
+    t.cast(0, 'Test Drop');
+    expect([orders(t), lives(t)]).toStrictEqual([[], [43, 40]]);
+  });
+  it('two tokens of one name whose ability is about themselves: by size, or by which of them it is', () => {
+    const calf = token('Test Calf', 1, 1, { abilities: being('Test Calf', 'Ox', '1/1', 'Whenever you cast an instant spell, put a +1/+1 counter on this creature.').extra });
+    const said = (big: boolean): string[] | undefined => {
+      const t = playTable({ libraries: lands(2), hands: [[spell('Test Drop', 'You gain 1 life.')], []], battlefield: [[calf, calf], []] });
+      if (big) (t.sc.all('Test Calf')[1] as { counters: Record<string, number> }).counters = { '+1/+1': 2 };
+      t.cast(0, 'Test Drop');
+      return orders(t)[0]?.map((s) => s.replace(/^.*\(/, '('));
+    };
+    expect(said(false)).toStrictEqual(['(Test Calf, number 1 of 2)', '(Test Calf, number 2 of 2)']);
+    expect(said(true)).toStrictEqual(['(Test Calf, 1/1)', '(Test Calf, 3/3)']);
+  });
+  it('different abilities are asked about as before', () => {
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Drop', 'You gain 1 life.')], []], battlefield: [[being('Test Elk', 'Elk', '1/1', 'Whenever you cast an instant spell, you gain 1 life.'), being('Test Yak', 'Ox', '1/1', 'Whenever you cast an instant spell, draw a card.')], []] });
+    t.cast(0, 'Test Drop');
+    expect(orders(t)).toStrictEqual([['Whenever you cast an instant spell, you gain 1 life.', 'Whenever you cast an instant spell, draw a card.']]);
+  });
+});
