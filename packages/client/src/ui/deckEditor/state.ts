@@ -3,7 +3,7 @@
 import type { CardRef, DeckEntry, DeckList } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
 import type { KeyValueStore } from '../../data/kvStore.js';
-import { onDeckReplaced, onDeckFlush, createMyDecks, deckListToStored, emptyDeck, freeName, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
+import { onDeckReplaced, onDeckFlush, createMyDecks, deckListToStored, emptyDeck, freeName, newDeckId, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
 import { RANDOM_ART, setTokenArt, type TokenArt } from '../../data/tokenArt.js';
 import { CardDb, preferredRef } from './cardDb.js';
 import type { GroupBy, SortKey } from './deckGroups.js';
@@ -123,7 +123,13 @@ export class EditorState {
       if (this.saved === 'failed' || this.saved === 'unsaved') throw new Error('The open deck is not saved yet');
     });
     this.offReplaced = onDeckReplaced((deck) => {
-      if (deck.id === this.deck.id) this.apply({ deck, reason: 'Read the changed deck file' });
+      if (deck.id !== this.deck.id) return;
+      // Edited since the folder was looked at: that edit is kept as a deck of its own.
+      if (this.saved === 'unsaved' || this.saved === 'saving' || this.saved === 'failed') {
+        const mine = this.deck;
+        void this.decks.list().then((all) => this.decks.save({ ...mine, id: newDeckId(), name: freeName(mine.name, all.map((d) => d.name)) })).catch((error: unknown) => console.warn('Edited deck not kept', error));
+      }
+      this.apply({ deck, reason: 'Read the changed deck file' });
     });
   }
 

@@ -2,7 +2,7 @@ import { flushDecks } from '../../data/myDecks.js';
 // The "Load deck" menu: a picture row for every deck, a search box and a menu of actions.
 import { MAIN } from './model.js';
 import type { DeckList } from '@proxytable/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { deckReplaced, emptyDeck } from '../../data/myDecks.js';
 import type { FakeElement } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
@@ -150,6 +150,21 @@ describe('another deck opened while one is being deleted', () => {
     await gone;
     expect(made.state.deck.id).toBe(id);
     expect(await made.state.decks.load(id)).toBeDefined();
+    made.state.dispose();
+  });
+});
+
+describe('an edit made while the changed file was being read', () => {
+  it('is kept as a deck of its own', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    await made.state.saveNow();
+    const fromFile = { ...made.state.deck, comments: 'typed in the file' };
+    made.state.add(cardNamed('Plains'), MAIN);
+    deckReplaced(fromFile);
+    await made.state.saveNow();
+    expect(made.state.deck.comments).toBe('typed in the file');
+    await vi.waitFor(async () => expect(await made.state.decks.list()).toHaveLength(2));
     made.state.dispose();
   });
 });
