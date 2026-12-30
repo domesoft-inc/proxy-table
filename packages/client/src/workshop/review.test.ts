@@ -185,7 +185,7 @@ import { finishRenames } from './links.js';
 
 it('matches a same-named token by name before its size', () => {
   const doc = freshDoc('a.xml', setFile(tokenBlock('Ox', '1/1'), tokenBlock('Ox ', '2/2')));
-  expect(matchHeld(doc, readPasted(token('Ox ')), 'Test')).toEqual([1]);
+  expect(matchHeld(doc, readPasted(token('Ox ', { oracle_text: 'Vigilance', color_identity: ['W'] })), 'Test')).toEqual([1]);
 });
 
 it('decodes color letters', () => {
@@ -236,8 +236,9 @@ it('keeps deleted edits through two failed saves after a new base', async () => 
   await workshop.save(doc);
   await library.write('customsets/T.xml', enc(setFile(card('A'), card('B'), card('D'))));
   broken = true;
-  await expect(workshop.keep(doc)).rejects.toThrow('full');
-  await expect(workshop.keep(doc)).rejects.toThrow('full');
+  const next = editCard(rebase(doc, setFile(card('A'), card('B'), card('D'))), 0, card('E'));
+  await expect(workshop.save(next)).rejects.toThrow('full');
+  await expect(workshop.save(next)).rejects.toThrow('full');
   const again = (await createWorkshop(library, work).open('T.xml')).doc;
   expect(undoCard(again, cardList(again).find((e) => e.state === 'deleted')!).xml).toContain('Edited');
 });
