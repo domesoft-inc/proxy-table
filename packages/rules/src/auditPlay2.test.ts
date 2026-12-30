@@ -53,3 +53,32 @@ describe('"that spell" after an instruction that acts on no object (CR 608.2c)',
   });
 });
 
+
+describe('"it" is what the instruction before spoke of, also when that was nothing (CR 608.2c, 609.3)', () => {
+  const enter = (words: string, choose: Chooser, foe: CardSpec[] = [ox('Their Ox')]): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[], foe], hands: [[being('Test Caller', 'Ox', '2/2', 'When Test Caller enters, ' + words)], []] });
+    t.cast(0, 'Test Caller', choose);
+    return t;
+  };
+  it('a counter on up to one target: with none chosen nothing gains flying', () => {
+    const words = 'put a flying counter on up to one other target creature. It gains haste until end of turn.';
+    const none = enter(words, aimAt([]));
+    expect(keywords(none, 'Test Caller')).toStrictEqual([]);
+    const one = enter(words, aimAt(['Their Ox']));
+    expect([keywords(one, 'Test Caller'), [...keywords(one, 'Their Ox')].sort()]).toStrictEqual([[], ['flying', 'haste']]);
+  });
+  it('a counter on each of a group: with none of them "they" are nobody', () => {
+    const words = 'put a +1/+1 counter on each Elf you control. They gain haste until end of turn.';
+    expect(keywords(enter(words, () => undefined), 'Test Caller')).toStrictEqual([]);
+  });
+  it('damage to up to one target', () => {
+    const words = 'it deals 1 damage to up to one target creature. That creature can\'t block this turn.';
+    const rules = (t: PlayTable): number => t.sc.state.ruleEffects.reduce((n, r) => n + r.objs.length, 0);
+    expect([rules(enter(words, aimAt([]))), rules(enter(words, aimAt(['Their Ox'])))]).toStrictEqual([0, 1]);
+  });
+  it('a counter put on a player leaves "it" what it was', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[readCard('Test Fang', 'Enchantment', '{1}', 'Whenever a creature you control attacks, target opponent gets a poison counter. That creature gets +2/+0 until end of turn.'), ox()], []] });
+    fight(t, [['Test Ox', 1]], [], aimAt([1]));
+    expect(t.life(1)).toBe(36);
+  });
+});

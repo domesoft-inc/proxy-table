@@ -14,7 +14,7 @@ import type { Derived, ObjId, Seat } from '../state.js';
 import { hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { makePrompt } from '../agenda.js';
-import { MANUAL, askFor, chosenOf, derivedOf, objectsOf, players, playersOfRef, quantity, sourceDerived, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, objectsOf, players, playersOfRef, quantity, sourceDerived, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { hasDeathtouch, hasTrample } from '../keywords.js';
 import { countersOn, findObject } from '../state.js';
@@ -203,7 +203,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   });
   // (Not between the two halves of one sentence whose source is "it": the second half speaks of the same source.)
   if (step.keepIt && step.from?.t === 'target') memo.them = [src.id];
-  else if (objs.length > 0 && !(step.keepIt && step.from?.t === 'it')) memo.them = objs;
+  else if (!(step.keepIt && step.from?.t === 'it')) speakOf(run, step.to, objs);
   return 'next';
 }
 
