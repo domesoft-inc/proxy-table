@@ -68,3 +68,19 @@ describe('a counterspell for nonpermanent spells', () => {
     expect(hits('Counter target nonpermanent spell.')).toEqual([]);
   });
 });
+
+describe('plural and token wording', () => {
+  it('reads a wipe that says "permanents"', () => {
+    expect(hits('Destroy all nonland permanents.')).toEqual(['Creatures', 'Artifacts', 'Enchantments', 'Planeswalkers']);
+    expect(hits('Destroy all noncreature permanents.')).toEqual(['Artifacts', 'Enchantments', 'Planeswalkers']);
+  });
+
+  it('knows a creature type that only tokens bring', () => {
+    const themes = payoffsOf([
+      row('Marshal', 'Creature — Human', 'Other Soldiers you control get +1/+1.'),
+      row('Muster', 'Sorcery', 'Create two 1/1 white Soldier creature tokens.'),
+    ]);
+    const soldier = themes.find((t) => t.name === 'Soldier')!;
+    expect([sizeOf(soldier.payoffs), sizeOf(soldier.support)]).toEqual([1, 1]);
+  });
+});

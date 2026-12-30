@@ -12,7 +12,7 @@ const add = (group: Group, name: string, count: number): void => void group.set(
 
 /** The kinds named by the words after "target": "artifact or enchantment", "nonland permanent". */
 function kindsNamed(words: string): AnswerKind[] {
-  if (/\bpermanent\b/.test(words)) return ANSWER_KINDS.filter((k) => !words.includes('non' + k.toLowerCase().slice(0, -1)));
+  if (/\bpermanents?\b/.test(words)) return ANSWER_KINDS.filter((k) => !words.includes('non' + k.toLowerCase().slice(0, -1)));
   return ANSWER_KINDS.filter((k) => new RegExp('(?<!non)\\b' + k.toLowerCase().slice(0, -1) + 's?\\b').test(words));
 }
 
@@ -103,6 +103,11 @@ export function payoffsOf(rows: readonly ReportRow[]): Theme[] {
   const live = rows.flatMap((r) => (r.card && r.count > 0 ? [{ card: r.card, count: r.count }] : []));
   const tribes = new Set<string>();
   for (const { card } of live) {
+    // Types that only the tokens a card makes have: the capitalised words before "creature token".
+    for (const made of card.text.matchAll(/\bcreates?\b[^.]*?\bcreature tokens?\b/gi)) {
+      const named = /((?:[A-Z][a-z'-]+ )+)(?:(?:artifact|enchantment) )?creature tokens?$/.exec(made[0])?.[1] ?? '';
+      for (const t of named.split(' ').filter((w) => w !== '' && !/^(?:Creates?|Legendary)$/.test(w))) tribes.add(t);
+    }
     if (!/\bCreature\b/.test(frontType(card.typeLine))) continue;
     const types = (card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[1] ?? '';
     for (const t of types.split(' ').filter(Boolean)) tribes.add(t);
