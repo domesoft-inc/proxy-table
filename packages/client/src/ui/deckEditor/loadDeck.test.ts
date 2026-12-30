@@ -165,6 +165,10 @@ describe('an edit made while the changed file was being read', () => {
     await made.state.saveNow();
     expect(made.state.deck.comments).toBe('typed in the file');
     await vi.waitFor(async () => expect(await made.state.decks.list()).toHaveLength(2));
+    const other = (await made.state.decks.list()).find((d) => d.id !== made.state.deck.id)!;
+    const kept = (await made.state.decks.load(other.id))!;
+    expect(kept.entries.map((e) => [e.name, e.count])).toEqual([['Plains', 2]]);
+    expect(kept.comments).toBe('');
     made.state.dispose();
   });
 });
