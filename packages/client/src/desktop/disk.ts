@@ -102,7 +102,8 @@ async function tauriDisk(local: boolean | 'Document', at: (path: string) => stri
       try {
         return (await fs.readDir(at(dir), base)).map((entry) => ({ name: entry.name, dir: entry.isDirectory }));
       } catch (error) {
-        if (careful && (await fs.exists(at(dir), base))) throw error;
+        // The copies in Documents too: taken for absent, one would be left holding a discarded edit.
+        if ((careful || local === 'Document') && (await fs.exists(at(dir), base))) throw error;
         return [];
       }
     },
