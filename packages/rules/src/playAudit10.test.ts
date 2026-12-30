@@ -318,6 +318,16 @@ describe('a mode chosen before says when (CR 700.2)', () => {
   it('"that hasn\'t been chosen" is for good, "this turn" for the turn', () => {
     expect([kit("that hasn't been chosen")[1], kit("that hasn't been chosen this turn")[1]]).toStrictEqual(['You gain 1 life. (already chosen)', 'You gain 1 life. (already chosen this turn)']);
   });
+  it('so says the refusal once none is left', () => {
+    const none = (words: string): string => {
+      const box = thing('Test Kit', 'Artifact', '{0}: Choose one ' + words + ' —\n• You gain 1 life.\n• Draw a card.');
+      const t = playTable({ libraries: lands(2), battlefield: [[box], []] });
+      for (const m of [0, 1]) t.activate(0, 'Test Kit', 0, (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [m] } : undefined));
+      try { t.activate(0, 'Test Kit', 0); return 'activated'; } catch (e) { return (e as Error).message; }
+    };
+    expect(none("that hasn't been chosen")).toMatch(/has already been chosen\.$/);
+    expect(none("that hasn't been chosen this turn")).toMatch(/has already been chosen this turn\.$/);
+  });
 });
 
 describe('"when you do" is called what it does while it waits on the stack (CR 603.12)', () => {

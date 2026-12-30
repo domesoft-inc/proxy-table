@@ -450,7 +450,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   const limit = activationLimitProblem(state, ability, index, obj.usedAbilities);
   if (limit !== null) return limit;
   // "Choose one that hasn't been chosen this turn" with every mode chosen (CR 700.2, 602.2; turnFacts.ts).
-  if (noModeLeft(state, id, index, ability)) return 'Every mode of that ability has already been chosen this turn.';
+  if (noModeLeft(state, id, index, ability)) return 'Every mode of that ability has already been chosen' + (JSON.stringify(ability).includes('"unchosenEver":true') ? '.' : ' this turn.');
   if (ability.cost.tap || ability.cost.untap) {
     // CR 302.6, 602.5a.
     if (d.types.includes('creature') && isSummoningSick(state, obj) && !d.keywords.includes('haste')) {
