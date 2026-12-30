@@ -1495,6 +1495,8 @@ export type RuleModIR =
   | { k: 'flashIfTargets'; filter: ObjectFilter }
   /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
   | { k: 'companion'; text: string }
+  /** A planeswalker that can't be attacked (CR 508.1a, 101.2). */
+  | { k: 'cantBeAttacked'; affected: Ref }
   /**
    * On the spell itself: "Cast this spell only if ...", "only during combat" (CR 601.3, 101.2). It
    * can't be cast while cond does not hold, or outside the steps of during (in your own turn with yourTurn).

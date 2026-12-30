@@ -166,6 +166,7 @@ function openTargets(state: GameState, b: Board, rb: RuleBoard, d: Derived, targ
   const open = targets.filter((t) => {
     if ('player' in t) return !kept.players.has(t.player);
     const pw = at(b, t.obj);
+    if (pw && rb.mods.some((m) => m.rule.k === 'cantBeAttacked' && m.src.id === pw.id)) return false;
     return !(pw && hasType(pw, 'planeswalker') && kept.planeswalkers.has(pw.controller));
   });
   const goaders = goadedBy(state, rb, d);

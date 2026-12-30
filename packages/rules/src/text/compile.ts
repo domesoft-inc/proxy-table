@@ -1565,6 +1565,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bexile it with a stash counter on it\b/gi, 'exile it and put a stash counter on it'],
   // Companion (CR 702.139a) only says which decks may offer the card from outside the game.
   [/^Companion \u2014 [^\n]*$/gm, 'This card has a companion condition.'],
+  // Said of one condition, so read as two abilities.
+  [/^(As long as [^,\n]+? is attached to a creature, )([^,\n]+?) can't be attacked and has ("[^\n]*")$/gm, "$1$2 can't be attacked.\n$1$2 has $3"],
+  [/(Attach [^.\n]+? to up to one target creature you control\. Put a \+1\/\+1 counter on )that creature\b/g, '$1equipped creature'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],
