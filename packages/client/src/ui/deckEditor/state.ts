@@ -358,6 +358,11 @@ export class EditorState {
           await this.replace(emptyDeck('', this.timers.now()), false);
           this.setPref('lastDeck', null);
         }
+      } catch (error) {
+        this.deletingId = null;
+        // Still here, with an edit whose autosave was held back.
+        if (this.deck.id === id && (this.saved === 'unsaved' || this.saved === 'failed')) void this.saveNow();
+        throw error;
       } finally {
         this.deletingId = null;
       }

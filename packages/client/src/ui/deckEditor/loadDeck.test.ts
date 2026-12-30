@@ -168,3 +168,20 @@ describe('an edit made while the changed file was being read', () => {
     made.state.dispose();
   });
 });
+
+describe('a deck that could not be deleted', () => {
+  it('is saved with the edit made meanwhile', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    await made.state.saveNow();
+    const id = made.state.deck.id;
+    made.state.decks.remove = async () => {
+      made.state.add(cardNamed('Plains'), MAIN);
+      await made.state.saveNow();
+      throw new Error('no room');
+    };
+    await expect(made.state.remove(id)).rejects.toThrow();
+    await vi.waitFor(async () => expect((await made.state.decks.load(id))!.entries[0]!.count).toBe(2));
+    made.state.dispose();
+  });
+});
