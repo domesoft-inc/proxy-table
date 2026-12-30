@@ -316,6 +316,24 @@ describe('what chance decides is not seen before a spell being paid for can no l
   });
 });
 
+describe('a card is not followed from zone to zone by a key that stays the same (CR 400.7, 708.5)', () => {
+  it('returned to a hand and then cast face down, it is not told to be the same card', () => {
+    const newt = readCard('Hid Newt', 'Creature — Beast', '{4}{G}', 'Trample\nMorph {1}{G}', '5/4');
+    const t = playTable({ hands: [[order("Return target creature to its owner's hand.")], []], battlefield: [[newt], []], libraries: [filler(), filler()] });
+    const key = t.sc.find('Hid Newt').card as string;
+    t.cast(0, 'Test Order', aimAt(['Hid Newt']));
+    t.cast(0, 'Hid Newt', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => /face down/i.test(x))] } : undefined));
+    expect(t.sc.find('Hid Newt')).toMatchObject({ zone: 'battlefield', status: { faceDown: true } });
+    for (const seat of [1, null]) expect(JSON.stringify([viewFor(t.sc.state, t.sc.lib, seat), eventsFor(t.sc.state, t.sc.lib, seat, t.sc.state.events)])).not.toContain(key);
+  });
+  it('a commander cast from the command zone keeps it: everybody counts those casts (CR 903.8)', () => {
+    const t = playTable({ command: [[asCommander(creature('Test Chief', '{1}', 2, 2))], []], libraries: [filler(), filler()] });
+    const key = t.sc.find('Test Chief').card;
+    t.cast(0, 'Test Chief');
+    expect(eventsFor(t.sc.state, t.sc.lib, 1, t.sc.state.events).some((ev) => ev.e.k === 'zone' && ev.e.from === 'command' && ev.e.card === key)).toBe(true);
+  });
+});
+
 describe('searching, looking, scrying: the same is heard whichever cards there are (CR 701.20e, 701.22, 701.23, 701.25)', () => {
   const over = (text: string, fits: (n: number) => CardSpec, choose: Chooser = decline) => (k: number) =>
     told({ hands: [[order(text)], [], []], libraries: [[...some(fits, k), ...some(dud, 3).map((_c, i) => dud(i + 5))], filler(), filler()] }, (t) => { t.cast(0, 'Test Order', choose); });

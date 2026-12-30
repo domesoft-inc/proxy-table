@@ -116,9 +116,21 @@ export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null,
       sent = { ...ev };
       delete sent.was;
     }
+    if (sent.e.k === 'zone') sent = keyless(state, sent, sent.e);
     out.push(hidden.size === 0 ? sent : (scrub(sent, hidden, null) as GameEvent));
   }
   return out;
+}
+
+/**
+ * A move without the key of the physical card, which stays the same in every zone: with it a seat could tell that the card now
+ * cast face down is the one that went back to that hand earlier (CR 400.7, 708.5). Only a commander on its way out of the
+ * command zone, which everybody sees, keeps it: a client counts its casts by it (CR 903.8).
+ */
+function keyless(state: GameState, ev: GameEvent, e: Extract<GameEvent['e'], { k: 'zone' }>): GameEvent {
+  if (e.card === null && e.lki.card === null) return ev;
+  if (e.from === 'command' && e.card !== null && state.cards[e.card]?.commander === true) return ev;
+  return { ...ev, e: { ...e, card: null, lki: { ...e.lki, card: null } } };
 }
 
 /** A copy of value without the hidden ids; the same value when it holds none. */
