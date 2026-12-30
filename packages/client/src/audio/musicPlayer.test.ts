@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Loop, TrackId } from './music.js';
 import { createMusic } from './musicPlayer.js';
 import { setVolume } from './volumes.js';
@@ -411,5 +411,27 @@ describe('the song of a game', () => {
     await made();
     expect(songOf(asked)).toBe('calm@dunes');
     expect(music.song()).toBe('dunes');
+  });
+});
+
+describe('the casino', () => {
+  it('has its own music while it is open, and gives the screen back its own after', async () => {
+    const { music, asked, made, playing } = setup();
+    music.play('menu');
+    await made();
+    music.casino(true);
+    await made();
+    music.casino(false);
+    await made();
+    expect(asked).toEqual(['menu', 'casino']);
+    expect(playing()).toEqual([10]);
+  });
+
+  it('plays over the waiting room, which may come while it is open', async () => {
+    const { music, asked, made } = setup();
+    music.casino(true);
+    music.play('lobby');
+    await made();
+    expect(asked).toEqual(['casino']);
   });
 });

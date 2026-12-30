@@ -9,7 +9,10 @@ import type { Mood } from './mood.js';
 import { MUSIC_RATE, SONGS, type GameLayer, type Loop, type SongId, type TrackId } from './music.js';
 import { gainFor, VOLUMES_KEY } from './volumes.js';
 
-export type Scene = 'menu' | 'lobby' | 'game';
+export type Scene = 'menu' | 'lobby' | 'casino' | 'game';
+/** The scenes that are one loop each, not layers. */
+type Single = Exclude<Scene, 'game'>;
+const isSingle = (track: string): track is Single => track === 'menu' || track === 'lobby' || track === 'casino';
 
 /** Music sits under the game's sounds. */
 const LEVEL = 0.6;
@@ -36,11 +39,11 @@ const HEAVEN_TOP: readonly Layer[] = ['heavenOnslaught', 'heavenCataclysm'];
 const CLEAR_S = 1.2;
 const ASCEND_S = 2.4;
 const DESCEND_S = 1;
-const isHeavenly = (layer: Layer | 'menu' | 'lobby'): boolean => layer.startsWith('heaven');
+const isHeavenly = (layer: Layer | Single): boolean => layer.startsWith('heaven');
 const CALM: Mood = { level: 0, heart: false, heaven: false };
 
 /** How loud a layer is in this mood. */
-function heard(layer: Layer | 'menu' | 'lobby', mood: Mood): number {
+function heard(layer: Layer | Single, mood: Mood): number {
   const sky = !mood.heaven;
   if (layer === 'calm') return sky ? 1 : 0;
   if (layer === 'tense') return sky && mood.level >= 1 ? 0.7 : 0;
@@ -75,7 +78,7 @@ interface Playing {
   fade: GainNode;
   /** When its loops started, on the context's clock. */
   since: number;
-  voices: Map<Layer | 'menu' | 'lobby', Voice>;
+  voices: Map<Layer | Single, Voice>;
   /** Whether the heavenly song is the one playing. */
   heaven: boolean;
   ascend: AudioBuffer | null;
@@ -87,15 +90,20 @@ export interface Music {
   /** `song`: that one for a game, instead of one picked at random. */
   play(scene: Scene | null, song?: SongId): void;
   mix(mood: Mood): void;
+  /** In the casino its own music plays over the menu's and the waiting room's, never over a game's. */
+  casino(inside: boolean): void;
   /** The song of the game being played, or of the last one. */
   song(): SongId | null;
 }
 
 export function createMusic({ context, build, drop, pick = Math.random }: MusicDeps): Music {
   let wanted: Scene | null = null;
+  /** What the screens say is showing, and whether the casino is open over it. */
+  let screen: Scene | null = null;
+  let inCasino = false;
   let song: SongId | null = null;
-  const trackOf = (layer: Layer | Once | 'menu' | 'lobby'): TrackId =>
-    layer === 'menu' || layer === 'lobby' || layer === 'heart' || song === null || song === 'march' ? layer : `${layer}@${song}`;
+  const trackOf = (layer: Layer | Once | Single): TrackId =>
+    isSingle(layer) || layer === 'heart' || song === null || song === 'march' ? layer : `${layer}@${song}`;
   /** Any song but the one just played. */
   const nextSong = (): SongId => {
     const choices = SONGS.filter((s) => s !== song);
@@ -222,7 +230,7 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
     }
   };
 
-  const addVoice = (ctx: AudioContext, on: Playing, track: Layer | 'menu' | 'lobby', buffer: AudioBuffer, to: number): void => {
+  const addVoice = (ctx: AudioContext, on: Playing, track: Layer | Single, buffer: AudioBuffer, to: number): void => {
     const gain = ctx.createGain();
     gain.gain.value = to;
     gain.connect(on.fade);
@@ -241,7 +249,7 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
   /** Counts the changes, so that music made after the player moved on is not started. */
   let turn = 0;
 
-  const start = (ctx: AudioContext, buffers: [Layer | 'menu' | 'lobby', AudioBuffer][]): void => {
+  const start = (ctx: AudioContext, buffers: [Layer | Single, AudioBuffer][]): void => {
     if (!volume) {
       volume = ctx.createGain();
       volume.gain.value = level();
@@ -293,7 +301,7 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
 
   /** A game's layers are big: not kept once it is left, or while they would not be heard. */
   const forgetGame = (): void => {
-    for (const track of [...made.keys()]) if (track !== 'menu' && track !== 'lobby') made.delete(track);
+    for (const track of [...made.keys()]) if (!isSingle(track)) made.delete(track);
   };
 
   /** Stops what plays and whatever was on its way. */
@@ -309,14 +317,14 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
     const mine = ++turn;
     abandon();
     quietly((ctx) => {
-      const tracks: readonly (Layer | 'menu' | 'lobby')[] = scene === 'game' ? GAME_LAYERS : [scene];
+      const tracks: readonly (Layer | Single)[] = scene === 'game' ? GAME_LAYERS : [scene];
       void Promise.all(tracks.map(async (track) => [track, await bufferOf(ctx, trackOf(track))] as const))
         .then((all) => {
           if (mine !== turn) return;
           // Only now: what was playing carried on while this was made (seconds, for a game), and
           // the two fade across each other. If it could not be made, the old still goes.
           stop(ctx);
-          const ready = all.filter((entry): entry is [Layer | 'menu' | 'lobby', AudioBuffer] => entry[1] !== null);
+          const ready = all.filter((entry): entry is [Layer | Single, AudioBuffer] => entry[1] !== null);
           // It stays the scene asked for: asked again with every update of the table, it would be
           // made again every time. The next change of scene tries afresh.
           if (ready.length < tracks.length) return;
@@ -329,17 +337,27 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
     });
   };
 
+  const change = (chosen?: SongId): void => {
+    const scene = inCasino && screen !== 'game' ? 'casino' : screen;
+    if (scene === wanted) return;
+    wanted = scene;
+    if (scene !== 'game') mood = CALM;
+    else song = chosen ?? nextSong();
+    if (scene !== 'game') forgetGame();
+    silent = level() <= 0;
+    if (scene === null || silent) hush();
+    else begin(scene);
+  };
+
   return {
     song: () => song,
     play(scene, chosen) {
-      if (scene === wanted) return;
-      wanted = scene;
-      if (scene !== 'game') mood = CALM;
-      else song = chosen ?? nextSong();
-      if (scene !== 'game') forgetGame();
-      silent = level() <= 0;
-      if (scene === null || silent) hush();
-      else begin(scene);
+      screen = scene;
+      change(chosen);
+    },
+    casino(inside) {
+      inCasino = inside;
+      change();
     },
     mix(next) {
       mood = next;
@@ -358,4 +376,5 @@ const music = createMusic({ context: audioContext, build: (track) => buildInWork
 
 export const playMusic = (scene: Scene | null, song?: SongId): void => music.play(scene, song);
 export const currentSong = (): SongId | null => music.song();
+export const casinoMusic = (inside: boolean): void => music.casino(inside);
 export const mixMusic = (mood: Mood): void => music.mix(mood);
