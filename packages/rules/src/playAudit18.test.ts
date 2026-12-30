@@ -32,6 +32,25 @@ const until = (t: PlayTable, step: string, choose: Chooser = () => undefined): v
   }
 };
 
+describe('"a copy of equipped creature" with nothing equipped (CR 609.3)', () => {
+  const helm = thing('Test Helm', 'Artifact — Equipment', "At the beginning of combat on your turn, create a token that's a copy of equipped creature, except the token isn't legendary. That token gains haste.\nEquip {1}");
+  it('no token is made, and nothing is left to the players', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[helm, ox()], []] });
+    until(t, 'beginCombat');
+    expect([board(t), byHand(t)]).toStrictEqual([['Test Helm', 'Test Ox'], 0]);
+  });
+  it('nor when the creature is gone before the ability resolves; attached, it makes one', () => {
+    for (const gone of [true, false]) {
+      const t = playTable({ libraries: lands(2), hands: [[doom], []], battlefield: [[helm, ox()], []] });
+      t.activate(0, 'Test Helm', chars(t.sc.state, t.sc.lib, t.sc.id('Test Helm')).abilities.findIndex((a) => a.ir.kind === 'activated'), aimAt(['Test Ox']));
+      while (t.sc.state.zones.stack.length === 0) t.d.pass(t.sc.state.turn.priority as number);
+      if (gone) t.cast(0, 'Test Doom', aimAt(['Test Ox']));
+      else t.settle();
+      expect([board(t), byHand(t)]).toStrictEqual([gone ? ['Test Helm'] : ['Test Helm', 'Test Ox', 'Test Ox'], 0]);
+    }
+  });
+});
+
 describe('the words of an ability a token or another permanent was given name it (CR 201.5)', () => {
   /** Every text any seat or a spectator is sent now, and the log. */
   const raw = (t: PlayTable): string[] => JSON.stringify([
