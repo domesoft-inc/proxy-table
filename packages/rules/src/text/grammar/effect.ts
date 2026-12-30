@@ -927,6 +927,11 @@ function amend(steps: readonly StepIR[], f: (last: StepIR) => StepIR | null): St
     const inner = amend(last.then.steps, f);
     if (inner) return [...steps.slice(0, -1), { ...last, then: { steps: inner } }];
   }
+  // "Otherwise, you may pay {X}. If you do, ...": what follows a payment made in the "otherwise" is still its payment's.
+  if (last.op === 'if' && last.otherwise) {
+    const inner = amend(last.otherwise.steps, f);
+    if (inner) return [...steps.slice(0, -1), { ...last, otherwise: { steps: inner } }];
+  }
   return null;
 }
 

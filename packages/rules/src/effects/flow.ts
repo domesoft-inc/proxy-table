@@ -192,7 +192,7 @@ function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     case 'turnFact': {
       if (cond.fact.k === 'resolved') {
         const n = resolvedTimes(run.state, run.st);
-        return n === null ? null : n === cond.fact.nth;
+        return n === null ? null : n === cond.fact.nth || n === cond.fact.also;
       }
       return turnFact(run.state, cond.fact, {
         controller: run.you,

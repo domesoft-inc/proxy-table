@@ -46,7 +46,7 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
         + (fact.to === 'player' ? ' to a player' : fact.to === 'opponent' ? ' to an opponent' : '') + ' this turn';
     case 'inCombat':
       return name(fact.what) + (fact.as === 'blocker' ? ' blocked' : fact.as === 'blocked' ? ' was blocked' : ' was blocking or blocked') + ' this turn';
-    case 'resolved': return 'this is the ' + ordinalWord(fact.nth) + ' time this ability has resolved this turn';
+    case 'resolved': return 'this is the ' + ordinalWord(fact.nth) + (fact.also === undefined ? '' : ' or ' + ordinalWord(fact.also)) + ' time this ability has resolved this turn';
     case 'excessDamage':
       return aFilter(fact.types ? { types: fact.types } : {}) + (fact.controller === 'opponent' ? ' an opponent controlled' : fact.controller === 'you' ? ' you controlled' : '') + ' was dealt excess damage this turn';
   }

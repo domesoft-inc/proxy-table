@@ -116,7 +116,7 @@ const inCombat: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 /** "this is the second time this ability has resolved this turn" (CR 608.2h). Without "this turn" the words are left unread: over which time is the card's author's to say. */
-const resolved: P<ConditionIR> = map(seq(lit('this is the'), ordinal, lit('time this ability'), alt(lit('has resolved'), word('resolved', 'resolves')), thisTurn), ([, nth]) => fact({ k: 'resolved', nth }));
+const resolved: P<ConditionIR> = map(seq(lit('this is the'), ordinal, opt(seq(word('or'), ordinal)), lit('time this ability'), alt(lit('has resolved'), word('resolved', 'resolves')), thisTurn), ([, nth, second]) => fact({ k: 'resolved', nth, ...(second ? { also: second[1] } : {}) }));
 
 /** "it entered the battlefield this turn", "~ entered this turn" (CR 400.7). */
 const entered: P<ConditionIR> = map(
