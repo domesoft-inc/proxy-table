@@ -254,3 +254,8 @@ it('leaves a related element that is only in a comment or CDATA', () => {
   const file = setFile(card('A').replace('</name>', `</name>${inert}`));
   expect(relinkXml(file, 'Ox', 'Elk')).toEqual({ xml: file, cards: [] });
 });
+
+it('splits a CDATA terminator in a new name', () => {
+  const block = card('A', { text: '<![CDATA[A card named Ox.]]>' });
+  expect(renameReferences(block, 'Ox', 'Bull]]>tail')).toContain('<![CDATA[A card named Bull]]]]><![CDATA[>tail.]]>');
+});

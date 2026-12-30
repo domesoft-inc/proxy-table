@@ -9,7 +9,7 @@ const inText = (block: string, edit: (text: string) => string): string =>
     // Markup inside the text is not text: a comment is left, and what CDATA holds is as written.
     const parts = raw.split(/(<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>)/).map((part) => {
       if (part.startsWith('<!--')) return part;
-      if (part.startsWith('<![CDATA[')) return `<![CDATA[${edit(part.slice(9, -3))}]]>`;
+      if (part.startsWith('<![CDATA[')) return `<![CDATA[${edit(part.slice(9, -3)).replaceAll(']]>', ']]]]><![CDATA[>')}]]>`;
       const text = unescapeXml(part);
       const next = edit(text);
       // Left as spelled unless it changes.
