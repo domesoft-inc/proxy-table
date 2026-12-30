@@ -6,6 +6,7 @@
 // every move, so nobody can link a card entering a hidden zone with what it was (rng.newObjId).
 // Each move emits one 'zone' event carrying the old object's last known information (CR 603.10)
 // and a visibility that only names seats who could see the object at one end of the move.
+import { auraHosts } from './attach.js';
 import { hasKeyword } from './state.js';
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
@@ -357,6 +358,12 @@ function moveOne(
   if (obj.linked !== undefined || req.linkTo !== undefined) afterMove(state, lib, obj, req, result, moveObjects);
   // "The amount of mana spent to cast it": the permanent remembers what its spell was paid with (spent.ts).
   if (spell && result.k === 'moved' && result.to === 'battlefield') rememberCastMana(state, lib, spell, result.obj);
+  // CR 303.4f: an Aura that enters some way other than by resolving as a spell has no target to
+  // enter attached to, so whoever puts it there chooses what it enchants.
+  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && obj.zone !== 'stack') {
+    const came = findObject(state, result.obj);
+    if (came && came.attachedTo === null && !came.status.faceDown && printedValues(state, lib, came)?.subtypes.includes('Aura')) askAuraHost(state, came.id);
+  }
   if (loyalty === 'ask' && result.k === 'moved' && result.obj !== null && result.to === 'battlefield') askLoyalty(state, result.obj, 1);
   // CR 310.9a: a battle gets its protector as it enters, by a fix too.
   if (battleTypes && result.k === 'moved' && result.obj !== null && result.to === 'battlefield') chooseProtector(state, lib, result.obj, battleTypes);
@@ -409,6 +416,34 @@ export function loyaltyAfterTransform(state: GameState, lib: CardLibrary, id: Ob
   if (!kind || (obj.counters[kind] ?? 0) > 0) return;
   const printed = printedValues(state, lib, obj)?.loyalty ?? null;
   askLoyalty(state, id, printed && !printed.star && printed.n > 0 ? printed.n : 1);
+}
+
+/** Queues the choice of what an Aura that just entered enchants (CR 303.4f), ahead of state-based actions. */
+function askAuraHost(state: GameState, id: ObjId): void {
+  const t: Task = { k: 'custom', module: 'zones', name: 'auraHost', stage: 0, memo: { obj: id } };
+  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
+  else state.agenda.push(t);
+}
+
+/** The 'auraHost' task. With one thing it can enchant it goes there; with none, state-based actions take it (CR 704.5m). */
+function runAuraHost(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const obj = findObject(state, id);
+  const answer = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
+  if (!obj || obj.zone !== 'battlefield' || obj.attachedTo !== null) return;
+  const hosts = auraHosts(state, lib, id);
+  const picked = answer?.k === 'chooseObjects' ? answer.objs.find((o) => hosts.includes(o)) : undefined;
+  const host = t.stage >= 1 ? picked ?? hosts[0] : hosts.length === 1 ? hosts[0] : undefined;
+  if (host !== undefined) {
+    obj.attachedTo = { obj: host };
+    emit(state, 'public', { k: 'attach', obj: id, to: { obj: host } });
+  } else if (t.stage === 0 && hosts.length > 1) {
+    ask(state, makePrompt(state, {
+      seat: chars(state, lib, id).controller, for: id, title: 'choosing what an Aura enchants',
+      body: { k: 'chooseObjects', from: hosts, min: 1, max: 1, text: 'What does ' + chars(state, lib, id).name + ' enchant?' },
+      default: { k: 'chooseObjects', objs: [hosts[0] as ObjId] },
+    }), { ...t, stage: 1 });
+  }
 }
 
 /** The most loyalty counters the question accepts. */
@@ -675,7 +710,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
   if ((t as Task).k === 'custom') {
     const name = (t as Task & { name?: string }).name;
-    return name === 'riot' ? runRiot(state, lib, t as Task) : name === 'readAhead' ? runReadAhead(state, lib, t as Task) : runLoyalty(state, lib, t as Task);
+    return name === 'auraHost' ? runAuraHost(state, lib, t as Task) : name === 'riot' ? runRiot(state, lib, t as Task) : name === 'readAhead' ? runReadAhead(state, lib, t as Task) : runLoyalty(state, lib, t as Task);
   }
   const memo = memoOf(t);
   let req = t.req;

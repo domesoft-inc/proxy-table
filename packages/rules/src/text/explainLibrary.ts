@@ -31,6 +31,7 @@ export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Wo
   const what = w.filterText(s.until).replace(/ ?card$/, '');
   const rest = s.rest === 'bottomRandom' ? 'the rest on the bottom of your library in a random order' : s.rest === 'bottom' ? 'the rest on the bottom of your library'
     : s.rest === 'graveyard' ? 'the rest into your graveyard' : 'shuffle the rest into your library';
+  if (s.orHand) return 'reveal cards from the top of your library until you reveal ' + w.article((what === '' ? '' : what + ' ') + 'card') + ". You may put that card onto the battlefield. If you don't, put it into your hand. Put " + rest;
   return 'reveal cards from the top of your library until you reveal ' + w.article((what === '' ? '' : what + ' ') + 'card') + '. Put that card '
     + (s.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (s.tapped ? ' tapped' : '')) + ' and ' + rest;
 }

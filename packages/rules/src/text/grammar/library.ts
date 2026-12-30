@@ -100,6 +100,13 @@ const untilRest: P<Rest> = alt<P<Rest>[]>(
 );
 
 /** "Reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield and the rest into your graveyard." */
+const orHandUntil: P<Steps> = map(
+  seq(lit('reveal cards from the top of your library until you reveal'), word('a', 'an'), filterPhrase, stop, lit("you may put that card onto the battlefield"), stop, lit("if you don't"), opt(punct(',')), lit('put it into your hand'), stop, untilRest),
+  ([, , f, , , , , , , , rest]): Steps | null => {
+    const until = cardOnly(f.f);
+    return until === null ? null : [{ op: 'revealUntil', who: 'you', until, to: 'battlefield', orHand: true, rest }];
+  },
+);
 const revealUntil: P<Steps> = map(
   seq(lit('reveal cards from the top of your library until you reveal'), word('a', 'an'), filterPhrase, stop, word('put'), alt(lit('that card'), word('it')), untilTo, stop, untilRest),
   ([, , f, , , , to, , rest]): Steps | null => {
@@ -330,4 +337,4 @@ const fromShownHand: P<Steps> = map(
 /** Clauses of one sentence (effect.ts clause). */
 export const libraryClauses: P<Steps>[] = [looks, putAway, searchBoth, searches, chosenVerb];
 /** Instructions that run over a full stop (effect.ts acrossSentences). */
-export const libraryAcross: P<Steps> = alt(revealUntil, fromShownHand, choiceFirst);
+export const libraryAcross: P<Steps> = alt(orHandUntil, revealUntil, fromShownHand, choiceFirst);

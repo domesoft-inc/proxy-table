@@ -165,7 +165,15 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   const revealed = (Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : []).filter((id) => top.includes(id));
   const hit = revealed.filter((id) => fits.has(id)).slice(0, 1);
   const rest = revealed.filter((id) => !hit.includes(id));
-  const moved = moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
+  const said = answers[0];
+  if (step.orHand && hit.length > 0 && said?.k !== 'yesNo') {
+    return askFor(run, makePrompt(state, {
+      seat, title: 'deciding where the revealed card goes',
+      body: { k: 'yesNo', text: 'Put the card onto the battlefield? (No puts it into your hand.)' }, default: { k: 'yesNo', yes: true },
+    }));
+  }
+  const to = step.orHand && said?.k === 'yesNo' && !said.yes ? 'hand' : step.to;
+  const moved = moveAll(run, hit, to, 'effect', to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
   if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
   else if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
   else {
