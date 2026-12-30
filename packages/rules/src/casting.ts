@@ -936,7 +936,7 @@ export function modeTexts(state: GameState, lib: CardLibrary, obj: GameObject, m
     }
     if (text === '') text = 'Mode ' + (i + 1);
     else if (name !== '') text = text.replaceAll('~', name);
-    return spent.includes(i) ? text + ' (already chosen this turn)' : text;
+    return spent.includes(i) ? text + (modal.unchosenEver ? ' (already chosen)' : ' (already chosen this turn)') : text;
   });
 }
 
@@ -1632,7 +1632,7 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
     const st = prompt.for === null || state.casting?.obj !== prompt.for ? undefined : findObject(state, prompt.for)?.stack;
     // It is the first list that says so (turnFacts.ts), and only its own choice is held to it.
     const spent = st?.ability?.kind === 'activated' && nextList(st.ability.effect.steps, st) === 0 ? chosenModes(state, st.source, st.abilityIndex, st.ability) : [];
-    return answer.modes.some((m) => spent.includes(m)) ? 'That mode was already chosen this turn.' : null;
+    return answer.modes.some((m) => spent.includes(m)) ? 'That mode was already chosen' + (JSON.stringify(st?.ability).includes('"unchosenEver":true') ? '.' : ' this turn.') : null;
   }
   if (prompt.body.k !== 'targets' || answer.k !== 'targets') return null;
   const obj = prompt.for === null ? undefined : findObject(state, prompt.for);

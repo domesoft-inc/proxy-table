@@ -305,3 +305,17 @@ describe('two effects that would have another player draw say who that is (CR 61
     expect(t.asked.flatMap((p) => (p.body.k === 'replacement' ? [p.body.options] : []))[0]).toStrictEqual(['Test Thief: Seat 2 draws instead (a card you would draw)', 'Test Thief: Seat 3 draws instead (a card you would draw)']);
   });
 });
+
+describe('a mode chosen before says when (CR 700.2)', () => {
+  const kit = (words: string): string[] => {
+    const box = thing('Test Kit', 'Artifact', '{0}: Choose one ' + words + ' —\n• You gain 1 life.\n• Draw a card.\n• Scry 1.');
+    const t = playTable({ libraries: lands(2), battlefield: [[box], []] });
+    const mode = (m: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [m] } : undefined);
+    t.activate(0, 'Test Kit', 0, mode(0));
+    t.activate(0, 'Test Kit', 0, mode(1));
+    return t.asked.flatMap((p) => (p.body.k === 'modes' ? [p.body.texts[0] ?? ''] : []));
+  };
+  it('"that hasn\'t been chosen" is for good, "this turn" for the turn', () => {
+    expect([kit("that hasn't been chosen")[1], kit("that hasn't been chosen this turn")[1]]).toStrictEqual(['You gain 1 life. (already chosen)', 'You gain 1 life. (already chosen this turn)']);
+  });
+});
