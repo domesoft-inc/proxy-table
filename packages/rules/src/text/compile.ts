@@ -1558,6 +1558,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\bcreate a token that's a copy of [^.\n]*?), except it enters with an additional \+1\/\+1 counter on it/gi, '$1. Put a +1/+1 counter on it'],
   // A die says how far down (CR 706.2).
   [/(into its owner's library) just beneath the top X cards of that library, where X is the result/gi, '$1 beneath the rolled number of cards'],
+  // Bargain (CR 702.166) is a kicker paid by sacrificing.
+  [/^Bargain(?: \([^)\n]*\))?$/gm, 'Kicker\u2014Sacrifice an artifact, enchantment, or token.'],
+  [/\bwas bargained\b/g, 'was kicked'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

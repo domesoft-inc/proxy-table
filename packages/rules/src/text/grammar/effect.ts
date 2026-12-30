@@ -486,6 +486,11 @@ const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each d
 
 /** "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom." */
 const digRead: P<Steps> = alt<P<Steps>[]>(
+  // Look deep, show up to two, and where they go depends on the bargain (CR 702.166).
+  map(seq(lit('look at the top twenty cards of your library'), breakWord, lit('you may reveal up to two creature cards from among them'), breakWord, lit('if ~ was kicked'), punct(','), lit('put the revealed cards onto the battlefield'), breakWord, lit('otherwise'), punct(','), lit('put the revealed cards into your hand'), breakWord, opt(word('then')), word('shuffle')), (): Steps => {
+    const dig = (to: 'battlefield' | 'hand'): StepIR => ({ op: 'dig', who: 'you', n: 20, take: 2, filter: { types: ['creature'] }, to, rest: 'bottom', random: true, revealTaken: true });
+    return [{ op: 'if', cond: { c: 'kicked' }, then: { steps: [dig('battlefield')] }, otherwise: { steps: [dig('hand')] } }, { op: 'shuffle', who: 'you' }];
+  }),
   map(seq(lit('choose a player'), breakWord, lit('they put two +1/+1 counters on a creature they control'), breakWord, lit('choose a second player to draw a card'), breakWord, opt(word('then')), lit('choose a third player to create two treasure tokens')), (): Steps => [{ op: 'threeGifts' }]),
   map(seq(lit('each opponent chooses money'), punct(','), lit('friends'), punct(','), lit('or secrets'), breakWord, lit('for each player who chose money'), punct(','), lit('you and that player each create a treasure token'), breakWord, lit('for each player who chose friends'), punct(','), lit('you and that player each create a 1/1 green and white citizen creature token'), breakWord, lit('for each player who chose secrets'), punct(','), lit('you and that player each draw a card')), (): Steps => [{ op: 'threeOffers' }]),
   map(seq(lit('each player reveals their hand'), punct(','), lit('chooses one card of each color from it'), punct(','), opt(word('then')), lit('discards all other nonland cards')), (): Steps => [{ op: 'keepOnePerColor' }]),
