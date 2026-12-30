@@ -37,6 +37,7 @@ import { exertLine, NOT_EXERTED } from './grammar/exert.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
 import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
+import { settleOthers } from './settleOthers.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -74,7 +75,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 34;
+export const COMPILER_VERSION = 36;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -768,9 +769,10 @@ function strayX(body: Extract<AbilityBody, { kind: 'triggered' }>): boolean {
 function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
   const unsettled = otherThanAttached(asRead, span.text);
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
-  const aimed0 = settleTargeter(unsettled);
+  const aimed00 = settleTargeter(unsettled);
+  const aimed0 = aimed00 === null ? null : settleOthers(aimed00, span.text);
   const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(aimed0));
-  if (aimed === null) return unread(span.text, span, 'which spell or ability is meant');
+  if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : 'who the other players are');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   if (aimed.kind === 'triggered' && strayX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);

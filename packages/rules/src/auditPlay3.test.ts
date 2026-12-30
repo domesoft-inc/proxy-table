@@ -173,3 +173,40 @@ describe('ninjutsu reveals the card (CR 702.49a-b)', () => {
     expect(lives(t)).toStrictEqual([40, 40, 40]);
   });
 });
+
+describe('"each other player" after a player other than you (CR 608.2c)', () => {
+  it('its owner draws, everyone else loses life, you too', () => {
+    const goat = being('Test Goat', 'Goat', '2/2', "{1}: Draw a card. Gain control of this creature and put a -1/-1 counter on it. Only your opponents may activate this ability and only as a sorcery.\nWhen this creature dies, if it had one or more -1/-1 counters on it, its owner draws that many cards and each other player loses that much life.");
+    const t = playTable({ players: 3, libraries: lands(3), battlefield: [[], [placed(goat, { counters: { '-1/-1': 1 } })], []] });
+    t.activate(0, 'Test Goat', 0);
+    expect([lives(t), hands(t)]).toStrictEqual([[38, 40, 38], [1, 2, 0]]);
+  });
+  it('everyone but the player who cast the spell', () => {
+    const cast = (seat: number, says: string): number[] => {
+      const t = playTable({ players: 3, libraries: lands(3), battlefield: [[], [ench('Test Scribe', says)], []], hands: [0, 1, 2].map((s) => (s === seat ? [ox('Calf')] : [])), turn: { active: seat, priority: seat } });
+      t.cast(seat, 'Calf', say(true));
+      return hands(t);
+    };
+    expect(cast(0, 'Whenever a player casts a creature spell, each other player draws a card.')).toStrictEqual([0, 1, 1]);
+    expect(cast(1, 'Whenever a player casts a creature spell, each other player draws a card.')).toStrictEqual([1, 0, 1]);
+    expect(cast(0, 'Whenever a player casts a creature spell, each other player may draw a card.')).toStrictEqual([0, 1, 1]);
+  });
+  it('everyone but the player targeted, who may be you', () => {
+    const at = (seat: number): number[] => {
+      const t = playTable({ players: 3, libraries: lands(3), hands: [[readCard('Test Ration', 'Sorcery', '{1}', 'Target player draws two cards. Each other player loses 2 life.')], [], []] });
+      t.cast(0, 'Test Ration', aimAt([seat]));
+      return lives(t);
+    };
+    expect([at(1), at(0)]).toStrictEqual([[38, 40, 38], [40, 38, 38]]);
+  });
+  it('your opponents where only you were spoken of', () => {
+    const t = playTable({ players: 3, libraries: lands(3), hands: [[readCard('Test Ration', 'Sorcery', '{1}', 'You draw two cards, then each other player draws a card.')], [], []] });
+    t.cast(0, 'Test Ration');
+    expect(hands(t)).toStrictEqual([2, 1, 1]);
+  });
+  it('by hand where the words leave open who they are', () => {
+    const conf = (says: string): string | undefined => compileText(says, { isSpell: false })[0]?.conf;
+    expect(conf('Whenever a creature an opponent controls dies, each other player loses 1 life.')).toBe('none');
+    expect(conf('At the beginning of your upkeep, each other player loses 1 life.')).toBe('understood');
+  });
+});
