@@ -135,7 +135,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `choices.ts` | modal, may, choosePlayer, chooses (one player among their own, or with `any` among the objects of every player the filter allows; `upTo`: fewer or none; told of a group: each player in turn order, in the open, CR 101.4) |
 | `inTurn.ts` | eachDoes: the same instructions for each of several players in turn order, a "may" at their start decided by all first (CR 101.4); eachOne: the same for each of several objects |
 | `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil; and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
-| `aside.ts` | putRest ("the rest on the bottom in a random order"), aim ("choose target ..." and nothing more; what follows speaks of it), and what an Aura put onto the battlefield by an effect enchants (CR 303.4f) |
+| `aside.ts` | putRest ("the rest on the bottom in a random order"), aim ("choose target ..." and nothing more; what follows speaks of it), and what an Aura put onto the battlefield by an effect, or a token that is a copy of one, enchants (CR 303.4f) |
 | `raceExile.ts` | revealSwap (each of two players reveals a card and loses life by the other's), exileEach and keepOut (each player exiles until a card of a kind; one of the cards is taken out of what may be cast) |
 | `piles.ts` | piles (one player separates cards into two piles, another chooses one of them, CR 701.33) |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
