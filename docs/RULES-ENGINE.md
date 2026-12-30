@@ -128,6 +128,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `mana.ts` | addMana |
 | `damage.ts` | gainLife, loseLife, damage, fight, prevent (all damage for the turn, or a shield that is used up) |
 | `choices.ts` | modal, may, choosePlayer, chooses (one player among their own, or with `any` among the objects of every player the filter allows; `upTo`: fewer or none; told of a group: each player in turn order, in the open, CR 101.4) |
+| `inTurn.ts` | eachDoes: the same instructions for each of several players in turn order (CR 101.4) |
 | `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil; and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
@@ -1187,12 +1188,21 @@ Rules knowingly simplified in this batch:
 
 Simplified on purpose: "choose another player" is "choose an opponent" (no teams, CR 102.2-3).
 
+- What each of several players does by themselves (CR 101.4, 608.2c; StepIR `eachDoes`,
+  `effects/inTurn.ts`, `text/grammar/inTurn.ts`, `text/settleInTurn.ts`): "each player may discard their
+  hand and draw five cards", "each opponent who controls ... loses 2 life", "each player searches their
+  library for ...", and afterwards "each player who discarded a card this way", "each opponent who
+  doesn't". The whole body is done for one player after another in turn order, each being "that player";
+  who they are is settled before the first. "Who does" is read only after such an instruction.
+- "That many" right after an instruction on a whole group ("exile all creatures you control, then draw
+  that many cards") is how many it really acted on (`text/settleThatMany.ts`).
 - Looks, reveals, wider searches and choices without targets (CR 701.20, 701.23, 401.4, 402.3,
   608.2d; `effects/looks.ts`, `text/grammar/library.ts`, `text/explainLibrary.ts`): "look at the
   top N cards of your / target opponent's / that player's library" with "put them back in any
   order", "reveal the top card of your library" followed by "If it's a ..., put it ..., otherwise
   ...", "target opponent reveals their hand", "look at target opponent's hand", "reveal cards from
-  the top of your library until you reveal a ... card" (`revealUntil`), a search of "your hand,
+  the top of your library until you reveal a ... card" (`revealUntil`; also until several of them, "that
+  many" or X, into exile, for another player, and behind an "if ..."), a search of "your hand,
   graveyard, and/or library" (the player says whether the library is searched; it is shuffled only
   then), "any number of cards named ~", "reveal and put it", two cards found put in two places,
   and a card put on top after the shuffle; "tap up to two creatures", "exile up to two cards from a

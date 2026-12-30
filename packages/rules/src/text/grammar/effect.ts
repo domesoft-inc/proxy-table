@@ -23,6 +23,7 @@ import { player } from './player.js';
 import { amount, count, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach } from './quantity.js';
 import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, target } from './target.js';
 import { carriedSubject, discardsHand, playerSacrifices, search, shuffle } from './thirdPerson.js';
+import { inTurn } from './inTurn.js';
 import { otherMay, toldTo } from './otherMay.js';
 import { shuffleIntoClauses } from './shuffleInto.js';
 import { becomeCopyClauses, copyIfFound, foundOne } from './becomeCopy.js';
@@ -778,6 +779,9 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
         continue;
       }
     }
+    // "Each player may discard their hand and draw five cards", "each opponent who doesn't loses 2 life" (inTurn.ts).
+    const turns = inTurn(t.slice(i), 0, c, (body) => { const r1 = chain(text, body, 0, body.length, c); return r1.some((s) => s.op === 'manual') ? null : r1; });
+    if (turns) { steps.push(...turns); return steps; }
     // Not read: skip to the next joiner after which a clause reads, and keep the words. A sentence
     // that begins with a condition nobody read ("If this is the second time ..., X") stays whole: X
     // on its own would be done whether or not the condition holds (CR 608.2c).
@@ -1089,6 +1093,14 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
         out.steps.push({ op: 'if', cond: cnd.v[1], then: { steps: then }, otherwise: { steps: other } });
         return;
       }
+      // "If ..., reveal cards from the top of your library until you reveal a creature card. Put that card ...":
+      // an instruction of several sentences hangs on the condition as a whole.
+      const wide = acrossSentences(all, cnd.i, c);
+      if (wide && wide.i > e && boundary(wide.i)) {
+        out.steps.push({ op: 'if', cond: cnd.v[1], then: { steps: wide.v } });
+        skipTo = wide.i;
+        return;
+      }
       out.steps.push({ op: 'if', cond: cnd.v[1], then: spellDeals(cnd.v[1], t, cnd.i, body(cnd.i)) });
       return;
     }
@@ -1211,7 +1223,9 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     prevFrom = thisFrom;
     thisFrom = before;
     sentence(s, e);
-    if (x !== null) {
+    // A reveal until X cards turn up, read past this sentence, has the ", where X is ..." of it in it already (library.ts).
+    const own = skipTo > e0 && out.steps.slice(before).some((st) => st.op === 'revealUntil' && typeof st.n === 'object');
+    if (x !== null && !own) {
       const start = out.steps.length > before ? before : Math.max(0, out.steps.length - 1);
       const defined = defineX(out.steps.slice(start), x);
       const had = JSON.stringify(defined) !== JSON.stringify(out.steps.slice(start));

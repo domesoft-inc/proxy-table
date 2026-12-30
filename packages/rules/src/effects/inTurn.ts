@@ -1,0 +1,57 @@
+// "Each player may discard their hand and draw five cards", "each player who controls a creature with
+// power 4 or greater draws a card", "each player searches their library for a basic land card" (CR
+// 101.4, 608.2c): the instructions of StepIR eachDoes are followed once for each of the players, one
+// after the other in turn order starting with the active player, each of them "that player" meanwhile.
+//
+// Who of them did it ("each player who discarded a card this way") is kept in the resolution's memo
+// for a later eachDoes. What all of them did together is one "this way" afterwards (results.ts).
+import type { ResultOf, StepIR } from '../ir.js';
+import type { Seat } from '../state.js';
+import { condition, syncTurnLog } from '../triggers.js';
+import type { Out, QStep, Run, StepOf } from './context.js';
+import { players } from './context.js';
+import { resultLog } from './results.js';
+
+/** What an instruction must really have done for a player to have "done" it (CR 118.12, 608.2c). */
+const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed' };
+
+const DID: QStep = { op: '_inTurn', at: 'did' };
+/** The instructions with a note, once they are done, that this player did it. */
+function noted(steps: readonly StepIR[]): QStep[] {
+  const [first, ...rest] = steps;
+  if (!first) return [];
+  if (first.op === 'may') return [{ ...first, ifYouDo: { steps: [DID as unknown as StepIR, ...(first.ifYouDo?.steps ?? [])] } }, ...rest];
+  const of = DONE_AS[first.op];
+  return [first, ...(of === undefined ? [DID] : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: [DID as unknown as StepIR] } }]), ...rest];
+}
+
+export function eachDoes(run: Run, step: StepOf<'eachDoes'>): Out {
+  const { state, lib, memo } = run;
+  const { cond, did } = step;
+  if (cond) syncTurnLog(state, lib);
+  const doers = memo.doers ?? [];
+  const seats = players(run, step.who).filter((s) => (did === undefined || doers.includes(s) === did)
+    && (!cond || condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true));
+  const before = run.st.bindings.player ?? null;
+  const out: QStep[] = [{ op: '_inTurn', at: 'start' }];
+  for (const seat of seats) out.push({ op: '_player', binding: { player: seat } }, ...noted(step.body.steps));
+  out.push({ op: '_player', binding: before }, { op: '_inTurn', at: 'end' });
+  return out;
+}
+
+export function inTurn(run: Run, step: StepOf<'_inTurn'>): Out {
+  const { memo } = run;
+  const log = resultLog(run);
+  if (step.at === 'start') {
+    memo.doers = [];
+    memo.turnsFrom = log.seq;
+  } else if (step.at === 'did') {
+    const b = run.st.bindings.player;
+    if (b && 'player' in b) memo.doers = [...(memo.doers ?? []), b.player as Seat];
+  } else {
+    // What each did in their turn was done by one instruction of the card.
+    const from = memo.turnsFrom ?? log.seq;
+    for (const o of log.objs) if (o.at > from) o.at = log.ran[o.of] ?? o.at;
+  }
+  return 'next';
+}

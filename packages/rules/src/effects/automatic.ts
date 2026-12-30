@@ -14,7 +14,7 @@ export function fullyAutomatic(steps: readonly StepIR[]): boolean {
       case 'may': return ok(s.body) && ok(s.ifYouDo) && ok(s.whenYouDo) && ok(s.ifYouDont);
       case 'flip': return ok(s.win) && ok(s.lose);
       case 'modal': return s.modes.every((m) => ok(m));
-      case 'delayed': return ok(s.body);
+      case 'delayed': case 'eachDoes': return ok(s.body);
       case 'pay': case 'if': return ok(s.then) && ok(s.otherwise);
       default: return true;
     }
@@ -75,7 +75,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     if (s.op === 'flip') return stepsOk(s.win?.steps ?? []) && stepsOk(s.lose?.steps ?? []);
     if (s.op === 'modal') return s.modes.every((m) => stepsOk(m.steps));
     if (s.op === 'pay' || s.op === 'if') return (s.op === 'if' ? s.cond.c !== 'manual' : costOk(s.cost)) && stepsOk(s.then?.steps ?? []) && stepsOk(s.otherwise?.steps ?? []);
-    if (s.op === 'delayed') return stepsOk(s.body.steps);
+    if (s.op === 'delayed' || s.op === 'eachDoes') return stepsOk(s.body.steps);
     if (s.op === 'addMana') return s.restriction?.k !== 'manual';
     if (s.op === 'combatRule') return !('cost' in s.rule) || payableByEngine(s.rule.cost);
     if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined : s.rep.event === 'damage' || s.rep.event === 'token');

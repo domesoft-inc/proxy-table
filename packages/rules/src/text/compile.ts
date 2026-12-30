@@ -32,6 +32,8 @@ import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './
 import { effectBody } from './grammar/effect.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
 import { settleBecome } from './grammar/become.js';
+import { settleInTurn } from './settleInTurn.js';
+import { settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
 import { inferZone } from './grammar/laterTimes.js';
@@ -293,7 +295,7 @@ export function manualTexts(a: AbilityIR, quoted = true): string[] {
     else if (s.op === 'may') { steps(s.body); if (s.ifYouDo) steps(s.ifYouDo); if (s.whenYouDo) steps(s.whenYouDo); if (s.ifYouDont) steps(s.ifYouDont); }
     else if (s.op === 'flip') { if (s.win) steps(s.win); if (s.lose) steps(s.lose); }
     else if (s.op === 'modal') for (const m of s.modes) steps(m);
-    else if (s.op === 'delayed') steps(s.body);
+    else if (s.op === 'delayed' || s.op === 'eachDoes') steps(s.body);
     else if (s.op === 'pay') { if (s.then) steps(s.then); if (s.otherwise) steps(s.otherwise); for (const p of s.cost.parts) if (p.k === 'unread') out.push(p.text); }
     else if (s.op === 'if') { if (s.cond.c === 'manual') out.push(s.cond.text); steps(s.then); if (s.otherwise) steps(s.otherwise); }
     else if (s.op === 'grant') { if (quoted) for (const n of s.abilities) out.push(...manualTexts(n)); }
@@ -334,7 +336,7 @@ export function confidenceOf(a: AbilityIR): Confidence {
       else if (s.op === 'may') { walk(s.body); if (s.ifYouDo) walk(s.ifYouDo); if (s.whenYouDo) walk(s.whenYouDo); if (s.ifYouDont) walk(s.ifYouDont); }
       else if (s.op === 'flip') { if (s.win) walk(s.win); if (s.lose) walk(s.lose); }
       else if (s.op === 'modal') s.modes.forEach(walk);
-      else if (s.op === 'delayed') walk(s.body);
+      else if (s.op === 'delayed' || s.op === 'eachDoes') walk(s.body);
       else if (s.op === 'pay' || s.op === 'if') { if (s.then) walk(s.then); if (s.otherwise) walk(s.otherwise); }
     }
   };
@@ -455,6 +457,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
       // Each mode is a text of its own: a phrase in one is no phrase of another.
       case 'modal': return { ...s, modes: s.modes.map((m) => { phrases = new Map(); return steps(m); }) };
+      case 'eachDoes': return { ...s, body: steps(s.body) };
       case 'delayed': return { ...s, ...(s.on ? { on: ref(s.on) } : {}), body: later(s.body) as EffectIR };
       default: return s;
     }
@@ -523,6 +526,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         }
         out = { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) } as StepIR; break;
       case 'modal': out = { ...s, modes: s.modes.map((m) => eff(m) as EffectIR) }; break;
+      // Each of the players is "that player" in their turn (effects/inTurn.ts).
+      case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       case 'delayed': out = s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
@@ -691,8 +696,10 @@ export function readWholeOrByHand(a: AbilityIR): boolean {
 
 function finish(unsettled: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
-  const aimed = settleTargeter(unsettled);
+  const aimed0 = settleTargeter(unsettled);
+  const aimed = aimed0 === null ? null : settleThatMany(aimed0);
   if (aimed === null) return unread(span.text, span, 'which spell or ability is meant');
+  if (settleInTurn(aimed) === null) return unread(span.text, span, 'who of the players is meant');
   const more = settleDesignations(settleMore(settleThatPlayer(aimed), span.text));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const chance = more === null ? null : settleAmount(more) === null || settleCast(more) === null || settleExiled(more) === null ? null : settleChance(more);

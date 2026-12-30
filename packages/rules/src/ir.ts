@@ -637,6 +637,13 @@ export type StepIR =
    */
   | { op: 'choosePlayer'; from: 'opponent' | 'any' }
   /**
+   * "Each player may discard their hand and draw five cards", "each opponent who lost life this turn
+   * sacrifices a creature": the body is done once for each of them in turn order (CR 101.4), who is
+   * "that player" in it. cond: only those of whom it holds as the instruction begins. did: only those
+   * who did, or did not do, what the eachDoes before this one said ("each opponent who doesn't").
+   */
+  | { op: 'eachDoes'; who: 'eachPlayer' | 'eachOpponent'; cond?: ConditionIR; did?: boolean; body: EffectIR }
+  /**
    * "Target opponent chooses a creature they control": that player picks n of their own permanents
    * as the effect resolves (CR 608.2d); the instructions after it speak of "it" or "them".
    * With filter.zone 'hand' the choice is among the cards in that player's hand, asked in private
@@ -671,7 +678,7 @@ export type StepIR =
    * first card that fits until goes to to, every other card revealed to rest. With no such card the
    * whole library is revealed and all of it goes to rest.
    */
-  | { op: 'revealUntil'; who: PlayerRef; whoRef?: Ref; until: ObjectFilter; to: 'hand' | 'battlefield'; tapped?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' }
+  | { op: 'revealUntil'; who: PlayerRef; whoRef?: Ref; until: ObjectFilter; /** Until this many of them are revealed, all of which go to to; one without it. */ n?: Quantity; to: 'hand' | 'battlefield' | 'exile'; tapped?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
   | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR }
   | { op: 'delayed'; when: TriggerIR; body: EffectIR;

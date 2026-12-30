@@ -360,6 +360,8 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
         break;
       }
       case 'delayed': out = { ...out, body: fresh(out.body) as EffectIR }; break;
+      // Each player's turn is one instruction together (effects/inTurn.ts).
+      case 'eachDoes': out = { ...out, body: eff(out.body, seen) as EffectIR }; break;
       default:
     }
     for (const k of leaves(out)) {

@@ -19,6 +19,7 @@ import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
+import { moveNoted } from './results.js';
 import { filterEnv, MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
 
 /**
@@ -144,11 +145,18 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   const top = [...zoneList(state, 'library', seat)].reverse();
   const fits = new Set(allChars(state, lib, 'library')
     .filter((d) => d.owner === seat && matchBody(state, { ...step.until, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
-  const at = top.findIndex((id) => fits.has(id));
   if (!answers) {
-    const revealed = at < 0 ? top : top.slice(0, at + 1);
+    const want = step.n === undefined ? 1 : whole(quantity(run, step.n));
+    if (want === null) return MANUAL('the number of cards to reveal until');
+    let seen = 0;
+    const at = want <= 0 ? -1 : top.findIndex((id) => fits.has(id) && ++seen === want);
+    // Until none: nothing is revealed. The number is kept: what comes back may be counted differently by then.
+    const revealed = want <= 0 ? [] : at < 0 ? top : top.slice(0, at + 1);
+    memo.want = want;
     if (revealed.length === 0) {
       memo.them = [];
+      // "Then shuffle the rest": the library is shuffled all the same (CR 701.24).
+      if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
       return 'next';
     }
     memo.scr = revealed;
@@ -163,9 +171,9 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   }
   // The cards that were shown and are still there (a fix may have moved one meanwhile).
   const revealed = (Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : []).filter((id) => top.includes(id));
-  const hit = revealed.filter((id) => fits.has(id)).slice(0, 1);
+  const hit = revealed.filter((id) => fits.has(id)).slice(0, memo.want ?? 1);
   const rest = revealed.filter((id) => !hit.includes(id));
-  const moved = moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
+  const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
   if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
   else if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
   else {
