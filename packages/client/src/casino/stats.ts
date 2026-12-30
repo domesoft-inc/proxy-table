@@ -1,0 +1,30 @@
+// A casino game's running totals, shown under it.
+import type { CasinoGame } from '@proxytable/shared';
+import { profile } from '../progress/profile.js';
+import { make } from '../progress/ui.js';
+
+const n = (x: number): string => x.toLocaleString('en-US');
+
+export function statsPanel(game: CasinoGame): { element: HTMLElement; draw(): void } {
+  const element = make('section', 'pg-card cs-stats');
+  const rows = make('div');
+  element.append(make('h3', '', 'Your stats'), rows);
+  const row = (label: string, value: string): HTMLElement => {
+    const line = make('div', 'pg-line');
+    line.append(make('span', '', label), make('b', '', value));
+    return line;
+  };
+  return {
+    element,
+    draw() {
+      const { plays, spent, gained } = profile().casinoStats?.[game] ?? { plays: 0, spent: 0, gained: 0 };
+      const net = gained - spent;
+      rows.replaceChildren(
+        row(game === 'slots' ? 'Times spun' : 'Hands played', n(plays)),
+        row('Pizza Rolls spent', n(spent)),
+        row('Pizza Rolls gained', n(gained)),
+        row('Up or down', `${net > 0 ? '+' : ''}${n(net)}`),
+      );
+    },
+  };
+}

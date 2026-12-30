@@ -1,7 +1,8 @@
 // The whole of what is saved for one player, and everything a player may ask to have done to it.
 // Pure: the player's own app keeps the profile and applies these to it.
 import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, isCardKind, isWheelKind, itemEntry, rollChest, type LookKind, type Category, type Look, type WheelKind } from './catalog.js';
-import { BETS, FREE_BET, freeSpinsLeft, payout, spinReels, usedFreeSpin, type CasinoDay, type Spin } from './casino.js';
+import { deal, handOf, hit, stand, type Hand } from './blackjack.js';
+import { BETS, FREE_BET, freeSpinsLeft, payout, spinReels, tally, usedFreeSpin, type CasinoDay, type CasinoStats, type Spin } from './casino.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
 import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
@@ -36,6 +37,10 @@ export interface Profile extends Progress {
   botMatches: MatchRecord[];
   /** The casino's free spins used; absent before the first. */
   casino?: CasinoDay;
+  /** What has been played in the casino; absent before the first play. */
+  casinoStats?: CasinoStats;
+  /** The blackjack hand being played, or the last one. */
+  blackjack?: Hand;
   /** What was saved that this version does not know; absent when there is nothing. */
   kept?: Kept;
 }
@@ -225,6 +230,14 @@ export function normalizeProfile(raw: unknown): Profile {
   if (isPlayerId(r.id)) out.id = r.id;
   const casino = record(r.casino);
   if (typeof casino.day === 'string') out.casino = { day: casino.day, used: count(casino.used) };
+  for (const game of ['slots', 'blackjack'] as const) {
+    const saved = record(r.casinoStats)[game];
+    if (saved === undefined) continue;
+    const s = record(saved);
+    out.casinoStats = { ...out.casinoStats, [game]: { plays: count(s.plays), spent: count(s.spent), gained: count(s.gained) } };
+  }
+  const hand = handOf(r.blackjack);
+  if (hand) out.blackjack = hand;
   const same = Object.entries(record(r.same)).filter((e): e is [string, string] => typeof e[1] === 'string');
   if (same.length) out.same = Object.fromEntries(same);
   for (const [id, extra] of Object.entries(record(r.copies))) {
@@ -271,7 +284,10 @@ export type ProfileAction =
   | { k: 'refresh'; key: string }
   | { k: 'merge'; from: string; into: string }
   | { k: 'unmerge'; from: string[] }
-  | { k: 'spin'; bet: number };
+  | { k: 'spin'; bet: number }
+  | { k: 'deal'; bet: number }
+  /** `hand` and `cards`: which hand and how far into it, so that a move is never made twice. */
+  | { k: 'bj'; move: 'hit' | 'stand' | 'double'; hand: number; cards: number };
 
 export interface ActionResult {
   ok: boolean;
@@ -299,7 +315,41 @@ function spin(p: Profile, bet: number, now: number, random: () => number): Actio
   const reels = spinReels(random);
   const win = payout(reels, stake);
   p.rolls += win;
+  tally(p, 'slots', 1, free ? 0 : stake, win);
   return { ok: true, spin: { reels, stake, win, free } };
+}
+
+function dealHand(p: Profile, bet: number, random: () => number): ActionResult {
+  if (p.blackjack && !p.blackjack.outcome) return no('Finish the hand first.');
+  if (!(BETS as readonly number[]).includes(bet)) return no('That is not a bet.');
+  if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
+  p.rolls -= bet;
+  p.blackjack = deal(bet, random);
+  p.rolls += p.blackjack.paid ?? 0;
+  tally(p, 'blackjack', 1, bet, p.blackjack.paid ?? 0);
+  return { ok: true };
+}
+
+function playHand(p: Profile, action: Extract<ProfileAction, { k: 'bj' }>): ActionResult {
+  const now = p.blackjack;
+  if (!now || now.outcome || action.hand !== (p.casinoStats?.blackjack?.plays ?? 0) || action.cards !== now.player.length) return no('That hand has moved on.');
+  // A copy, so that what was handed out before is not changed under whoever holds it.
+  const hand: Hand = { ...now, player: [...now.player], dealer: [...now.dealer], deck: [...now.deck] };
+  let extra = 0;
+  if (action.move === 'double') {
+    if (hand.player.length !== 2) return no('You can only double on your first two cards.');
+    if (p.rolls < hand.bet) return no('Not enough Pizza Rolls to double.');
+    extra = hand.bet;
+    p.rolls -= extra;
+    hand.bet *= 2;
+    hit(hand);
+    if (!hand.outcome) stand(hand);
+  } else if (action.move === 'hit') hit(hand);
+  else stand(hand);
+  p.blackjack = hand;
+  p.rolls += hand.paid ?? 0;
+  tally(p, 'blackjack', 0, extra, hand.paid ?? 0);
+  return { ok: true };
 }
 
 function setSame(p: Profile, entries: [string, string][]): void {
@@ -341,6 +391,10 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return refreshChallenge(p, action.key, now, random) ? { ok: true } : no('No refresh left for that.');
     case 'spin':
       return spin(p, action.bet, now, random);
+    case 'deal':
+      return dealHand(p, action.bet, random);
+    case 'bj':
+      return playHand(p, action);
     case 'merge':
       if (action.from === action.into) return no('That is the same player.');
       setSame(p, [...Object.entries(p.same ?? {}).filter(([from]) => from !== action.into && from !== action.from), [action.from, action.into]]);

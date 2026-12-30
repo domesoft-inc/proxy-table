@@ -52,3 +52,24 @@ body.pt-motion-off .cs-arm, body.pt-motion-off .cs-knob, body.pt-motion-minimal 
   100% { opacity: 0; transform: translate(var(--dx), 40px) rotate(var(--turn)); }
 }
 .cs-test { align-self: center; }
+/* The menu of games. */
+.cs-games { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.cs-game { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 230px; color: var(--pt-text); font: inherit; cursor: pointer; }
+.cs-game:hover, .cs-game:focus-visible { border-color: var(--pt-accent); }
+.cs-icon { font-size: 56px; line-height: 1.2; }
+.cs-stats { width: 100%; max-width: 526px; margin: 0 auto; box-sizing: border-box; }
+.cs-stats h3 { margin: 0 0 6px; font-size: 14px; }
+/* The blackjack table. */
+.cs-felt { width: 100%; max-width: 526px; margin: 0 auto; box-sizing: border-box; padding: 16px; border: 8px solid #6b4423; border-radius: 28px; background: radial-gradient(ellipse at 50% 35%, #1f8a4c, #0b4d29); color: #fff4d6; }
+.cs-seat { margin-top: 12px; text-align: center; }
+.cs-name { display: flex; justify-content: center; gap: 8px; font-weight: 800; }
+.cs-total { min-width: 1.5em; color: #ffd23f; }
+.cs-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; min-height: 100px; }
+.cs-card { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 68px; height: 98px; border-radius: 8px; background: #fbf7ee; color: #15161a; font-size: 24px; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4); animation: cs-deal 0.25s ease-out; }
+.cs-card span { font-size: 34px; line-height: 1; }
+.cs-card.red { color: #c3101c; }
+.cs-card.back { background: repeating-linear-gradient(45deg, #8d1b22 0 6px, #b42a32 6px 12px); border: 3px solid #fbf7ee; box-sizing: border-box; }
+.cs-move { min-width: 90px; height: 44px; font-weight: 800; }
+.cs-controls[hidden], .cs-move[hidden] { display: none; }
+@keyframes cs-deal { from { opacity: 0; transform: translateY(-18px); } }
+body.pt-motion-off .cs-card, body.pt-motion-minimal .cs-card { animation: none; }

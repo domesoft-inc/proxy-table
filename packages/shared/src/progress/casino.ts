@@ -29,6 +29,22 @@ export interface CasinoDay {
   used: number;
 }
 
+export type CasinoGame = 'slots' | 'blackjack';
+
+/** One game's running totals: times played, rolls put in and rolls paid back. */
+export interface GameStats {
+  plays: number;
+  spent: number;
+  gained: number;
+}
+
+export type CasinoStats = Partial<Record<CasinoGame, GameStats>>;
+
+export function tally(p: { casinoStats?: CasinoStats }, game: CasinoGame, plays: number, spent: number, gained: number): void {
+  const was = p.casinoStats?.[game] ?? { plays: 0, spent: 0, gained: 0 };
+  p.casinoStats = { ...p.casinoStats, [game]: { plays: was.plays + plays, spent: was.spent + spent, gained: was.gained + gained } };
+}
+
 /** By the computer's own clock. */
 const dayOf = (now: number): string => {
   const d = new Date(now);

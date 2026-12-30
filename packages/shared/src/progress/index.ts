@@ -2,7 +2,8 @@
 export * from './catalog.js';
 export * from './challenges.js';
 export * from './levels.js';
-export { BETS, FREE_BET, FREE_SPINS, SYMBOLS, freeSpinsLeft, payout, type CasinoDay, type Spin } from './casino.js';
+export { BETS, FREE_BET, FREE_SPINS, SYMBOLS, freeSpinsLeft, payout, type CasinoDay, type CasinoGame, type CasinoStats, type GameStats, type Spin } from './casino.js';
+export { handValue, type Hand, type Outcome } from './blackjack.js';
 export * from './profile.js';
 export * from './state.js';
 export * from './stats.js';
