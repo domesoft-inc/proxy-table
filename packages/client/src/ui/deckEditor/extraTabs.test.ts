@@ -1,3 +1,5 @@
+import { addCard } from './model.js';
+import { emptyDeck } from '../../data/myDecks.js';
 // The Cut Helper, Flashcards and Combos tabs.
 import { describe, expect, it } from 'vitest';
 import { asFake } from '../../testing/fakeDom.js';
@@ -85,5 +87,13 @@ describe('Combos', () => {
     expect(el.textContent).toContain('Dawn Recruit + Amber Idol');
     press(el, 'Remove');
     expect(made.state.prefs.combos[made.state.deck.id]).toEqual([]);
+  });
+});
+
+describe('moving a copy known only by its uuid', () => {
+  it('leaves a different printing in the maybeboard alone', () => {
+    const deck = { ...emptyDeck('d'), entries: [{ name: 'Plains', set: '', num: '', uuid: 'a', count: 1, zone: 'side' as const }] };
+    const rows = addCard(deck, { name: 'Plains', set: '', num: '', uuid: 'b', isToken: false }, MAYBE)!.deck.entries;
+    expect(rows.map((e) => e.uuid)).toEqual(['a', 'b']);
   });
 });
