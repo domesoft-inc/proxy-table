@@ -210,7 +210,7 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   }
   // The same from resolved effects ("can't be blocked by creatures with power 3 or greater this turn").
   for (const e of combatRulesOn(state, 'cantBeBlockedBy', attacker.id)) {
-    if (keptOut(state, e.rule, attacker, blocker, e.controller, null)) return false;
+    if ((e.bySeat === undefined || e.bySeat === blocker.controller) && keptOut(state, e.rule, attacker, blocker, e.controller, null)) return false;
   }
   return true;
 }

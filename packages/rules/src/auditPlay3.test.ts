@@ -58,3 +58,18 @@ describe('a permanent that enters with counters had them put on it (CR 122.6)', 
     expect(after('', false)).toBe(0);
   });
 });
+
+describe('"can\'t be blocked by creatures that player controls" (CR 509.1b)', () => {
+  const stone = readCard('Test Gate', 'Artifact', '{1}', "{0}: Choose a player with the most life or tied for most life. Target creature can't be blocked by creatures that player controls this turn.");
+  const blocked = (life: number): boolean => {
+    const t = playTable({ battlefield: [[ox(), stone], [ox('Their Ox', 1, 5)]] });
+    t.sc.state.players[1]!.life = life;
+    t.activate(0, 'Test Gate', 0, aimAt(['Test Ox']));
+    fight(t, [['Test Ox', 1]], life < 40 ? [['Their Ox', 'Test Ox']] : []);
+    return t.asked.some((p) => p.body.k === 'blockers' && p.body.options.some((o) => o.canBlock.length > 0));
+  };
+  it('keeps that player from blocking it and nobody else', () => {
+    expect(blocked(50)).toBe(false);
+    expect(blocked(30)).toBe(true);
+  });
+});

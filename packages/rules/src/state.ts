@@ -1100,6 +1100,8 @@ export interface CombatRuleEffect {
   whileCounter?: string;
   /** With match: only what this player controls ("creatures that player controls"). */
   matchSeat?: Seat;
+  /** With cantBeBlockedBy: only the blockers this player controls ("can't be blocked by creatures that player controls"). */
+  bySeat?: Seat;
   controller: Seat;
   duration: EffectDuration;
   createdTurn: number;

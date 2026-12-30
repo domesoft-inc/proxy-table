@@ -2,7 +2,7 @@
 import { emit } from '../events.js';
 import type { Duration } from '../ir.js';
 import { newId } from '../rng.js';
-import type { CombatRuleEffect } from '../state.js';
+import type { CombatRuleEffect, Seat } from '../state.js';
 import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { durationOf, objectsOf, players as playersOfWho, spokenOf } from './context.js';
@@ -43,6 +43,7 @@ export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   memo.them = ids;
   if (ids.length === 0) return 'next';
   let rule: CombatRuleEffect['rule'];
+  let bySeat: Seat | undefined;
   if (step.rule.k === 'mustBlock') {
     // Gone, or the blocker itself: there is nothing to block.
     if (step.rule.whom && (whom === null || ids.includes(whom))) return 'next';
@@ -50,12 +51,19 @@ export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   } else {
     const { alsoBlock: _b, ...rest } = step.rule as typeof step.rule & { alsoBlock?: true };
     rule = JSON.parse(JSON.stringify(rest)) as CombatRuleEffect['rule'];
+    if (rule.k === 'cantBeBlockedBy') {
+      // "By creatures that player controls": who that is, is known only now; the seat is kept beside the description.
+      const seen = spokenOf(run, rule.by);
+      if (seen === null) { run.blind = 'whose creatures are meant'; return 'next'; }
+      bySeat = seen.seat;
+      rule = { ...rule, by: seen.filter };
+    }
   }
   const all = state.combatRules ?? (state.combatRules = []);
   const add = (r: CombatRuleEffect['rule']): void => {
     all.push({
       id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: r, objs: [...ids], ...tiedTo(run, step.dur), controller: toward,
-      duration: durationOf(run, step.dur), createdTurn: state.turn.number, ...(step.thisCombat ? { combat: true as const } : {}), ...(step.whileCounter !== undefined ? { whileCounter: step.whileCounter } : {}),
+      duration: durationOf(run, step.dur), createdTurn: state.turn.number, ...(step.thisCombat ? { combat: true as const } : {}), ...(step.whileCounter !== undefined ? { whileCounter: step.whileCounter } : {}), ...(bySeat !== undefined && r.k === 'cantBeBlockedBy' ? { bySeat } : {}),
     });
   };
   add(rule);
