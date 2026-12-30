@@ -1,13 +1,14 @@
 // Blackjack with friends, the screen's half: finding a table, sitting at it and showing everyone's
 // hands. The server deals; each player's own profile stakes and is paid.
 import {
-  BLACKJACK_SEATS, handPays, handValue, versionProtocol, type BlackjackPlayer, type BlackjackServerMsg,
+  BLACKJACK_SEATS, handPays, handValue, versionProtocol, type BlackjackPlayer, type BlackjackServerMsg, type Outcome,
 } from '@proxytable/shared';
 import { findServer } from '../net/serverAddress.js';
 import { act, myPlayerId, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { cardBack, cardFace } from './blackjackCards.js';
 import { bell, chips, deal, jingle, register, womp } from './sound.js';
+import { tableKey } from './tableKey.js';
 
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
@@ -60,7 +61,7 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
   };
   const open = button('cs-bet cs-all cs-open', 'Open a table', () => {
     const who = named();
-    if (who) say({ a: 'open', name: who, playerId: playerId() });
+    if (who) say({ a: 'open', name: who, playerId: playerId(), key: tableKey() });
   });
   element.append(status);
 
@@ -139,12 +140,12 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
 
   /** The hand this visit has a stake on; leaving the table forgets it, and the stake with it. */
   let held: string | null = null;
-  /** Gives back a stake on a hand whose end this player cannot learn; nothing when it was paid. */
-  function refund(round: string | null): void {
+  /** Settles a stake on a hand whose end was not seen; 'push' gives it back. Nothing when it was paid. */
+  function close(round: string | null, outcome: Outcome): void {
     if (round === null) return;
     paying = paying.then(async () => {
       const down = profile().tableStake;
-      if (down?.round === round && !down.over) await act({ k: 'bjTableEnd', round, outcome: 'push' });
+      if (down?.round === round && !down.over) await act({ k: 'bjTableEnd', round, outcome });
     });
   }
 
@@ -155,7 +156,9 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     // A hand staked in this visit that the table has moved past: the connection was down when it
     // ended, and nobody can say how it went, so the stake comes back.
     if (held !== null && held !== round) {
-      refund(held);
+      // The server says how the hand before went; one it cannot speak for gives the stake back.
+      const known = t.last && held === `${t.id}:${t.last.round}` ? t.last.outcome : 'push';
+      close(held, known);
       held = null;
     }
     if (!me?.bet || t.phase === 'betting') return;
@@ -190,7 +193,7 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     socket = ws;
     ws.onopen = () => {
       if (ws !== socket) return;
-      if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId() });
+      if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId(), key: tableKey() });
       else say({ a: 'list' });
     };
     ws.onmessage = (event) => {
@@ -208,7 +211,7 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
           const there = t.names.filter(Boolean);
           row.append(make('span', '', `${there.join(', ')} (${there.length} of ${BLACKJACK_SEATS})`), button('cs-bet cs-all', 'Sit down', () => {
             const who = named();
-            if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId() });
+            if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId(), key: tableKey() });
           }));
           return row;
         }));
@@ -217,7 +220,7 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
         tell(msg.text);
         if (msg.text === 'That table is gone.' && sitting) {
           // The server forgot the hand: a stake on it comes back.
-          refund(held);
+          close(held, 'push');
           held = null;
           sitting = null;
           table = null;

@@ -10,6 +10,7 @@ import { HIGH, WIDE, createPainter, type Backer } from './marbleDraw.js';
 import { MOST_SHOWN, STEP, makeRace, step, type Race } from './marbleSim.js';
 import { n, openRoom, type Room } from './room.js';
 import { chips, clink, count as beep, crowd as cheer, jingle, obstacle, womp } from './sound.js';
+import { tableKey } from './tableKey.js';
 
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
@@ -392,7 +393,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     };
     const open = button('cs-bet cs-all cs-open', 'Open a table', () => {
       const who = named();
-      if (who) say({ a: 'open', name: who, playerId: playerId() });
+      if (who) say({ a: 'open', name: who, playerId: playerId(), key: tableKey() });
     });
     const front = [status, nameBox, open, list];
     lobby.replaceChildren(...front);
@@ -402,7 +403,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       socket = ws;
       ws.onopen = () => {
         if (ws !== socket) return;
-        if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId() });
+        if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId(), key: tableKey() });
         else say({ a: 'list' });
       };
       ws.onmessage = (event) => {
@@ -420,7 +421,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
             const there = t.names.filter(Boolean);
             row.append(make('span', '', `${there.join(', ')} (${there.length} of ${MARBLE_SEATS})`), button('cs-bet cs-all', 'Sit down', () => {
               const who = named();
-              if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId() });
+              if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId(), key: tableKey() });
             }));
             return row;
           }));

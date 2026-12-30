@@ -7,6 +7,7 @@ import { myPlayerId } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
 import { clack, jingle, pocket, strike, womp } from './sound.js';
+import { tableKey } from './tableKey.js';
 
 /** Canvas pixels for one table unit, and the rail round the cloth. */
 const S = 5;
@@ -420,7 +421,7 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
     };
     const openTable = button('cs-spin cs-open', 'Open a table', () => {
       const who = named();
-      if (who) say({ a: 'open', name: who, playerId: playerId() });
+      if (who) say({ a: 'open', name: who, playerId: playerId(), key: tableKey() });
     });
     lobby.append(status, nameBox, openTable, list);
 
@@ -438,7 +439,7 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
       socket = ws;
       ws.onopen = () => {
         if (ws !== socket) return;
-        if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId() });
+        if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId(), key: tableKey() });
         else say({ a: 'list' });
       };
       ws.onmessage = (event) => {
@@ -456,7 +457,7 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
             const seated = t.names.filter(Boolean);
             const sit = button('cs-bet cs-all', 'Sit down', () => {
               const who = named();
-              if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId() });
+              if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId(), key: tableKey() });
             });
             // Full tables stay listed, for one of theirs to come back to.
             row.append(make('span', '', `${seated.join(', ')} (${seated.length} of ${POOL_SEATS})`), sit);

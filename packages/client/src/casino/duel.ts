@@ -7,6 +7,7 @@ import { act, myPlayerId, onProfile, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { testRefill } from './refill.js';
 import { blip, chips, jingle, womp } from './sound.js';
+import { tableKey } from './tableKey.js';
 
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
@@ -146,7 +147,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
     };
     const open = button('cs-bet cs-all cs-open', 'Open a table', () => {
       const who = named();
-      if (who) say({ a: 'open', game, name: who, playerId: playerId() });
+      if (who) say({ a: 'open', game, name: who, playerId: playerId(), key: tableKey() });
     });
     const front = make('div', 'cs-duel-front');
     front.append(status, nameBox, open, list);
@@ -223,12 +224,17 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
       }
     }
 
+    // A wager still open for this game: the app was closed or reloaded, so sit back down to hear how
+    // it ended. The server's "that table is gone" gives it back.
+    const unfinished = profile().duelStake;
+    if (unfinished && !unfinished.over && unfinished.round.startsWith(game[0]!)) sitting = { id: unfinished.round.split(':')[0]!, name: nameBox.value.trim() || 'Player' };
+
     function connect(url: string): void {
       const ws = new WebSocket(url, versionProtocol());
       socket = ws;
       ws.onopen = () => {
         if (ws !== socket) return;
-        if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId() });
+        if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId(), key: tableKey() });
         else say({ a: 'list', game });
       };
       ws.onmessage = (event) => {
@@ -246,7 +252,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
             const there = t.names.filter(Boolean);
             row.append(make('span', '', `${there.join(', ')} (${there.length} of 2)`), button('cs-bet cs-all', 'Sit down', () => {
               const who = named();
-              if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId() });
+              if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId(), key: tableKey() });
             }));
             return row;
           }));
@@ -264,6 +270,9 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
             view = null;
             stage.replaceChildren(front);
             say({ a: 'list', game });
+          } else if (!table) {
+            // Not let back in: a reconnect must not keep asking.
+            sitting = null;
           }
         }
       };
@@ -276,6 +285,9 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
 
     stop = () => {
       gone = true;
+      // Getting up in the middle of a game gives the wager up.
+      const down = profile().duelStake;
+      if (table?.phase === 'playing' && down && !down.over && down.round === roundOf(table)) void act({ k: 'duelEnd', round: down.round, outcome: 'lose' });
       view?.stop();
       say({ a: 'leave' });
       clearTimeout(retry);
