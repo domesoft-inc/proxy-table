@@ -883,6 +883,11 @@ const DOING: Record<ObjectPart['k'], string> = {
   returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on',
 };
 
+/** What a part takes when there is no choice: nothing (X = 0). null: the payer is asked. */
+function onlyChoice(part: ObjectPart, n: number): ObjId[] | null {
+  return n === 0 && !(part.k === 'tapOther' && part.totalPower !== undefined) ? [] : null;
+}
+
 const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 && !cost.tap && !cost.untap && cost.parts.length === 0;
 
 /** Parts that need the payer to pick objects, with the number to pick. */
@@ -945,7 +950,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       // take what the other needs, so those are both asked.)
       const settled = { i: [] as number[], objs: [] as string[][] };
       const settle = (i: number, objs: string[] | null): boolean => { if (objs) { settled.i.push(i); settled.objs.push(objs); } return objs !== null; };
-      const openChoose = choose;
+      const openChoose = choose.filter((c) => !settle(c.i, onlyChoice(c.part, c.n)));
       const openSpread = spread.filter((c) => !(spread.length === 1 && settle(c.i, onlySpread(counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n))));
       if (openChoose.length + openSpread.length === 0) memo = { choose: settled.i, chosen: settled.objs };
       else {

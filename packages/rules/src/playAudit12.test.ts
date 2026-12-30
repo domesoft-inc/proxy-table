@@ -228,3 +228,18 @@ describe('counters that can come off in one way only are not asked about (CR 118
     expect([divides(two), countersOf(two, 'Test Elk') + countersOf(two, 'Test Ram'), hand(two).length]).toStrictEqual([1, 4, 1]);
   });
 });
+
+describe('what a cost takes is asked only when there is a choice (CR 118.3, 601.2b)', () => {
+  const paid = (cost: string, o: { hands?: CardSpec[]; graveyards?: CardSpec[]; x?: number }, choose: Chooser = () => undefined): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[thing('Test Rite', 'Sorcery', 'As an additional cost to cast this spell, ' + cost + '.\nYou gain 1 life.'), ...(o.hands ?? [])], []], graveyards: [o.graveyards ?? [], []] });
+    t.cast(0, 'Test Rite', both((p) => (p.body.k === 'x' ? { k: 'x', x: o.x ?? 0 } : undefined), choose));
+    expect(lives(t)).toStrictEqual([41, 40]);
+    return t;
+  };
+  it('"exile X cards" with X = 0 exiles none and asks nothing more', () => {
+    const t = paid('exile X cards from your graveyard', { graveyards: [ox('Test Elk'), ox('Test Ram')], x: 0 });
+    expect([choices(t), exiled(t)]).toStrictEqual([[], []]);
+    const one = paid('exile X cards from your graveyard', { graveyards: [ox('Test Elk'), ox('Test Ram')], x: 1 }, pick('Test Ram'));
+    expect([choices(one).length, exiled(one)]).toStrictEqual([1, ['Test Ram']]);
+  });
+});
