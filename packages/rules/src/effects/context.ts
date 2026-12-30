@@ -8,6 +8,7 @@ import type { Modal } from '../modes.js';
 import { modeLists } from '../modes.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import { chosenFor } from '../chosen.js';
+import { goesTo } from '../castWays.js';
 import { TIMES_PAID } from '../copyKeywords.js';
 import { emit } from '../events.js';
 import { enchantedPlayer } from '../enchantPlayer.js';
@@ -640,7 +641,7 @@ export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[
 
 /** Moves objects at the same time (CR 608.2c) and returns the new ids of those that arrived. */
 export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}): ObjId[] {
-  const reqs = ids.filter((id) => findObject(run.state, id) !== undefined).map((id) => makeMoveRequest(id, to, cause, over));
+  const reqs = ids.filter((id) => findObject(run.state, id) !== undefined).map((id) => { const goes = goesTo(run.state, run.lib, id, to); return makeMoveRequest(id, goes, cause, goes === to ? over : {}); });
   if (reqs.length === 0) return [];
   return zones.moveObjects(run.state, run.lib, reqs).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
 }

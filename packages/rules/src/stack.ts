@@ -19,7 +19,7 @@ import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { getDef, printedValues } from './library.js';
-import { grantCast } from './castWays.js';
+import { flashedBack, grantCast } from './castWays.js';
 import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, Seat, TaskOf } from './state.js';
 import { cardOf, findObject, getObject, makeMoveRequest, stackTop, stamp } from './state.js';
@@ -378,14 +378,6 @@ const exiledInstead = (obj: GameObject): boolean => obj.kind === 'card' && obj.s
 
 /** The same, for "put it on the bottom of its owner's library instead". */
 const bottomInstead = (obj: GameObject): boolean => obj.kind === 'card' && obj.stack?.kind === 'spell' && obj.stack.way?.bottom === true;
-
-/** CR 702.34a: the spell was cast from a graveyard by its flashback ability. */
-function flashedBack(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
-  if (obj.kind !== 'card' || obj.stack?.kind !== 'spell') return false;
-  // The way it was cast says (castWays.ts): a card with flashback cast from a graveyard some other way is not exiled.
-  if (obj.stack.way !== undefined) return obj.stack.way.tag === 'flashback' || obj.stack.way.tag === 'harmonize';
-  return obj.stack.castFrom === 'graveyard' && chars(state, lib, obj.id).keywords.includes('flashback');
-}
 
 /** Drops the work still queued for a stack object that is being taken away while it is cast. */
 function forget(state: GameState, id: ObjId): void {

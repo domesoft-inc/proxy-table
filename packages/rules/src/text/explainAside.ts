@@ -22,6 +22,7 @@ export function takeAsideText(s: Extract<StepIR, { op: 'chooses' }>, next: StepI
   if (next?.op !== 'move' || next.what.t !== 'it') return null;
   const many = s.n !== 1;
   const kind = (filterText(s.filter, many).replace(/ ?cards?$/, '') + (many ? ' cards' : ' card')).trim();
-  return 'you may put ' + (many ? 'any number of ' + kind : article(kind)) + total(s.atMost) + ' from among them '
-    + (next.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (next.tapped ? ' tapped' : '') + (next.counters ? ' with a ' + next.counters.kind + ' counter on it' : ''));
+  // Without "up to" one has to be put there: nobody is asked whether.
+  return (s.upTo ? 'you may ' : '') + 'put ' + (many ? 'any number of ' + kind : article(kind)) + total(s.atMost) + ' from among them '
+    + (next.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (!s.upTo && next.under === 'you' ? ' under your control' : '') + (next.tapped ? ' tapped' : '') + (next.counters ? ' with a ' + next.counters.kind + ' counter on it' : ''));
 }

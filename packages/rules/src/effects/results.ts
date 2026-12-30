@@ -5,6 +5,7 @@
 // not countered (CR 101.2), a commander its owner put into the command zone was not returned to a
 // hand (CR 903.9b), a token that left the battlefield was sacrificed but is no card anywhere
 // (CR 111.8). The record is plain JSON in the resolution's memo (Memo.res).
+import { goesTo } from '../castWays.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import type { ObjectFilter, ResultAmount, ResultOf } from '../ir.js';
@@ -102,7 +103,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
   const there = ids.filter((id) => findObject(state, id) !== undefined);
   if (there.length === 0) return [];
   const before = there.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
-  const results = zones.moveObjects(state, lib, there.map((id) => makeMoveRequest(id, to, cause, over)));
+  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, goes === to ? over : {}); }));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
   results.forEach((r, i) => {

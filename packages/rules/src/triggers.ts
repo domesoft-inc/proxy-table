@@ -798,7 +798,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (b.source === null) return [];
       const subject = find(b.source);
       const by = { ...base, subject, player: b.seat, bindings: { player: { player: b.seat }, ...(subject ? { it: { obj: b.source } } : {}) } };
-      return [...(b.activated ? [{ ...by, ev: 'activates' as const }] : []), ...(b.tapped ? [{ ...by, ev: 'tapsForMana' as const }] : [])];
+      return [...(b.activated ? [{ ...by, ev: 'activates' as const }] : []), ...(b.tapped && b.added.length > 0 ? [{ ...by, ev: 'tapsForMana' as const }] : [])];   // CR 106.12a: it has to produce some.
     }
     case 'prevented':
       // A shield that is used up prevented damage (CR 615.13): only the delayed trigger made for that shield listens (when.objs).
@@ -1354,6 +1354,11 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             [...with_].forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
           // "The same number and kind of counters": all that this one event put on that permanent (CR 122.6).
+          if (when.oneOrMore && fact.ev === 'countersPut' && e.e.k !== 'counters' && fact.subject && JSON.stringify(ir.effect).includes('"samePut"')) {
+            // Entering with them is having them put on it, all kinds at once (CR 122.6, 122.6a).
+            const entered = fact.subject.id;
+            for (const f of factsOf(e, find, around)) if (f.ev === 'countersPut' && f.subject?.id === entered && typeof f.counter === 'string') together['put:' + f.counter] = { n: f.times };
+          }
           if (when.oneOrMore && e.e.k === 'counters' && fact.subject && JSON.stringify(ir.effect).includes('"samePut"')) {
             const run = counterRun.get(e.seq) ?? e.seq;
             for (const x of events) {
