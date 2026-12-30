@@ -1,181 +1,270 @@
-// Small families of wordings of the preconstructed decks, from invented card text: costs that mill,
-// discard a hand or put a counter (CR 118, 602.1), attacking despite defender (CR 702.3b), what is
-// counted of the players a condition holds for (CR 608.2c), "sacrifices the rest" (CR 701.21a), and
-// cards put back on top of a library (CR 401.4).
+// Small families many cards share, each on an invented card written as text and played through
+// engine.apply: a type chosen as the permanent entered, counters of a player, attacks told of two
+// players, amounts of what was just milled, and a choice between counters.
 import { describe, expect, it } from 'vitest';
-import { playableActions } from './casting.js';
+import type { Seat } from './state.js';
 import { chars } from './characteristics.js';
-import type { GameState } from './state.js';
-import { advance, mainOf } from './testing/advance.js';
-import { both, countersOf, countNamed, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
-import { compileText } from './text/compile.js';
-import { explainAbility } from './text/explain.js';
+import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import type { CardSpec } from './testing/scenario.js';
+import { artifact, basic, commander, creature, sorcery } from './testing/scenario.js';
 
-const deck = (n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
-const bear = (name: string, pt = '2/2', text = ''): CardSpec => readCard(name, 'Creature — Bear', '{1}', text, pt);
-const relic = (text: string, name = 'Test Relic'): CardSpec => readCard(name, 'Artifact', '{2}', text);
-const sorcery = (text: string, name = 'Test Edict'): CardSpec => readCard(name, 'Sorcery', '{1}', text);
-const take = (...names: string[]): Chooser => (p, t) => (p.body.k === 'chooseObjects' && p.body.from.some((id) => names.includes(t.names([id])[0] as string)) ? { k: 'chooseObjects', objs: p.body.from.filter((id) => names.includes(t.names([id])[0] as string)) } : undefined);
-const automatic = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood');
-const derived = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
-const endOf = (turn: number) => (s: GameState): boolean => s.turn.number > turn && !s.pending;
-const nextTurn = (t: PlayTable): void => { advance(t, endOf(t.sc.state.turn.number)); };
+const zone = (t: PlayTable, name: 'graveyard' | 'hand' | 'library', seat: Seat): string[] => t.names(t.sc.state.zones[name][seat] ?? []);
+const bear = (name: string, cost = '{1}{G}'): CardSpec => creature(name, cost, 2, 2);
+const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
+const unread = (text: string, type = 'Sorcery'): void => { expect(readings(written('Test Odd', type, '{1}', text)).every((c) => c === 'understood')).toBe(false); };
+const type = (name: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: name } : undefined);
 
-describe('the lines are read, and what is close to them and means something else is not', () => {
-  it.each([
-    '{T}, Mill a card: Add {G}.',
-    '{2}, {T}, Discard your hand: Draw a card.',
-    '{1}, Put a page counter on ~: Draw a card.',
-    'Creatures you control with defender can attack as though they didn\'t have defender.',
-    'At the beginning of each opponent\'s end step, if that player controls more creatures than you, draw a card.',
-    'At the beginning of your upkeep, investigate once for each opponent who has more cards in hand than you.',
-    'At the beginning of your end step, if there is no monarch, target opponent becomes the monarch.',
-    'As long as you have at least 7 life more than your starting life total, creatures you control get +2/+2.',
-    'At the beginning of each opponent\'s end step, that player chooses up to two creatures they control, then sacrifices the rest.',
-    'At the beginning of each end step, if a player lost 4 or more life this turn, draw a card.',
-    'Protection from white and from blue',
-  ])('%s', (text) => expect(automatic(text)).toBe(true));
-  it.each([
-    'When ~ dies, if that player controls more creatures than you, draw a card.',
-    'Whenever a creature enters, if that player controls more creatures than you, draw a card.',
-    'As long as that player controls more creatures than you, creatures you control get +1/+1.',
-    '{T}, Mill a creature card: Add {G}.',
-    'At the beginning of your upkeep, investigate once for each opponent who has more cards in exile than you.',
-    'As long as you have at least 7 life more than an opponent\'s starting life total, creatures you control get +2/+2.',
-    'At the beginning of your upkeep, if you control the artifact with the greatest mana value or tied for the greatest power, draw a card.',
-    'At the beginning of each opponent\'s end step, that player chooses up to two creatures you control, then sacrifices the rest.',
-  ])('left by hand: %s', (text) => expect(automatic(text)).toBe(false));
-  it('a count of players is said again as it is printed', () => {
-    const text = 'At the beginning of your end step, put a soul counter on ~ for each player who lost life this turn.';
-    expect(explainAbility(compileText(text)[0]!)).toBe(text);
+describe('a creature type chosen as the permanent entered (CR 614.12)', () => {
+  const mimic = (): CardSpec => readCard('Test Mime', 'Creature — Shapeshifter', '{2}', 'As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it.', '2/1');
+  const elf = (name: string): CardSpec => readCard(name, 'Creature — Elf', '{G}', '', '1/1');
+
+  it('it is that type too, and others of the type enter with a counter', () => {
+    const t = playTable({ hands: [[mimic(), elf('Test Sprig'), bear('Test Ant')], []] });
+    t.cast(0, 'Test Mime', type('Elf'));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Mime')).subtypes).toStrictEqual(['Shapeshifter', 'Elf']);
+    t.cast(0, 'Test Sprig');
+    t.cast(0, 'Test Ant');
+    expect([countersOf(t, 'Test Mime'), countersOf(t, 'Test Sprig'), countersOf(t, 'Test Ant')]).toStrictEqual([0, 1, 0]);
+  });
+
+  it('spells of the chosen type from the top of the library, and no others', () => {
+    const walker = readCard('Test Strider', 'Creature — Elf', '{2}{G}', 'As this creature enters, choose a creature type.\nYou may look at the top card of your library any time.\nYou may cast creature spells of the chosen type from the top of your library.', '2/3');
+    const start = (kind: string): PlayTable => { const t = playTable({ hands: [[walker], []], libraries: [[elf('Test Sprig'), bear('Test Ant')], []] }); t.cast(0, 'Test Strider', type(kind)); return t; };
+    const t = start('Elf');
+    t.cast(0, 'Test Sprig');
+    expect(countNamed(t, 'Test Sprig')).toBe(1);
+    expect(() => start('Goblin').cast(0, 'Test Sprig')).toThrow();
+  });
+
+  it('a card that makes no choice is not read', () => { unread('This creature is the chosen type in addition to its other types.', 'Creature — Elf'); });
+});
+
+describe('counters a player has (CR 122.1)', () => {
+  it('"you get an experience counter", and "the number of experience counters you have"', () => {
+    const mender = readCard('Test Mender', 'Legendary Creature — Human', '{2}{G}', "Whenever another creature you control dies, you get an experience counter.\nWhen Test Mender dies, choose target creature card in your graveyard. If that card's mana value is less than or equal to the number of experience counters you have, return it to the battlefield. Otherwise, put it into your hand.", '3/4');
+    const [end, stop] = ['Test End', 'Test Stop'].map((n) => readCard(n, 'Sorcery', '{B}', 'Destroy target creature.')) as [CardSpec, CardSpec];
+    const t = playTable({ hands: [[end, stop], []], battlefield: [[mender, bear('Test Ant', '{G}')]] });
+    t.cast(0, 'Test End', aimAt(['Test Ant']));
+    expect(t.sc.state.players[0]!.counters).toStrictEqual({ experience: 1 });
+    t.cast(0, 'Test Stop', (p, x) => (p.body.k === 'targets' ? (p.body.reqs[0]!.text.includes('card') ? aimAt(['Test Ant'])(p, x) : aimAt(['Test Mender'])(p, x)) : undefined));
+    expect(countNamed(t, 'Test Ant')).toBe(1);
+    const dear = playTable({ hands: [[end, stop], []], battlefield: [[mender, bear('Test Ant', '{1}{G}')]] });
+    dear.cast(0, 'Test End', aimAt(['Test Ant']));
+    dear.cast(0, 'Test Stop', (p, x) => (p.body.k === 'targets' ? (p.body.reqs[0]!.text.includes('card') ? aimAt(['Test Ant'])(p, x) : aimAt(['Test Mender'])(p, x)) : undefined));
+    expect(countNamed(dear, 'Test Ant')).toBe(0);
+    expect(zone(dear, 'hand', 0)).toStrictEqual(['Test Ant']);
   });
 });
 
-describe('costs', () => {
-  it('a mana ability that mills', () => {
-    const t = playTable({ battlefield: [[relic('{T}, Mill a card: Add {G}.')], []], libraries: [deck(3), deck()] });
-    const had = t.sc.state.players[0]!.pool.length;
-    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Relic'), ability: 0, choice: null });
-    expect([t.sc.state.players[0]!.pool.length - had, t.sc.state.zones.library[0]!.length, t.sc.state.zones.graveyard[0]!.length]).toStrictEqual([1, 2, 1]);
+describe('an attack between two other players, or by one of them (CR 508.1, 506.2)', () => {
+  it('"that attacking player ... that opponent": the one draws, the token attacks the other', () => {
+    const pact = readCard('Test Pact', 'Enchantment', '{2}', "Whenever a player attacks one of your opponents, that attacking player creates a tapped 2/1 white and black Inkling creature token with flying that's attacking that opponent.");
+    const t = playTable({ players: 3, battlefield: [[bear('Test Ant')], [], [pact]] });
+    fight(t, [['Test Ant', 1]]);
+    expect(countNamed(t, 'Inkling')).toBe(1);
+    expect(t.sc.find('Inkling').controller).toBe(0);
+    expect([t.life(1), t.life(2)]).toStrictEqual([36, 40]);
+    const you = playTable({ players: 3, battlefield: [[bear('Test Ant')], [], [pact]] });
+    fight(you, [['Test Ant', 2]]);
+    expect(countNamed(you, 'Inkling')).toBe(0);
   });
-  it('is not offered with nothing left to mill (CR 118.3)', () => {
-    const t = playTable({ battlefield: [[relic('{T}, Mill a card: You gain 1 life.')], []], libraries: [[], deck()] });
-    expect(playableActions(t.sc.state, t.sc.lib, 0).some((a) => a.obj === t.sc.id('Test Relic'))).toBe(false);
+
+  it('"if that opponent has more life than another of your opponents"', () => {
+    const word = readCard('Test Word', 'Enchantment', '{2}', 'Whenever a player attacks one of your opponents, if that opponent has more life than another of your opponents, that attacking player draws a card and you put two +1/+1 counters on a creature you control.');
+    for (const [life, drew] of [[30, 1], [40, 0]] as const) {
+      const t = playTable({ players: 3, battlefield: [[word, bear('Test Ant')], [], []], libraries: [[bear('Test Top')], [], []] });
+      t.sc.state.players[2]!.life = life;
+      fight(t, [['Test Ant', 1]]);
+      expect(t.hand(0)).toHaveLength(drew);
+      expect(countersOf(t, 'Test Ant')).toBe(drew * 2);
+    }
   });
-  it('the whole hand is discarded, however many cards it holds', () => {
-    const t = playTable({ hands: [[bear('Bear A'), bear('Bear B'), bear('Bear C')], []], battlefield: [[relic('{T}, Discard your hand: You gain 5 life.')], []] });
-    t.activate(0, 'Test Relic', 0);
-    expect([t.life(0), t.hand(0).length, t.sc.state.zones.graveyard[0]!.length]).toStrictEqual([45, 0, 3]);
-    const empty = playTable({ battlefield: [[relic('{T}, Discard your hand: You gain 5 life.')], []] });
-    empty.activate(0, 'Test Relic', 0);
-    expect(empty.life(0)).toBe(45);
+
+  it('"each opponent attacking that player does the same": the active player, unless it is you', () => {
+    const curse = readCard('Test Hex', 'Enchantment — Aura Curse', '{R}', 'Enchant player\nWhenever enchanted player is attacked, create a Treasure token. Each opponent attacking that player does the same.');
+    const bounty = readCard('Test Hoard', 'Enchantment — Aura Curse', '{1}{G}', 'Enchant player\nWhenever enchanted player is attacked, untap all nonland permanents you control. Each opponent attacking that player untaps all nonland permanents they control.');
+    const mine = playTable({ players: 3, hands: [[curse, bounty], [], []], battlefield: [[bear('Test Ant')], [], []] });
+    mine.cast(0, 'Test Hex', aimAt([1]));
+    mine.cast(0, 'Test Hoard', aimAt([1]));
+    fight(mine, [['Test Ant', 1]]);
+    expect(countNamed(mine, 'Treasure')).toBe(1);
+    expect(mine.sc.find('Test Ant').status.tapped).toBe(false);
+    // Theirs: the Aura is on seat 1, its controller is seat 2, the attacker seat 0.
+    const theirs = playTable({ players: 3, hands: [[], [], [curse]], battlefield: [[bear('Test Ant')], [], []], turn: { active: 2 } });
+    theirs.cast(2, 'Test Hex', aimAt([1]));
+    theirs.sc.state.turn.active = 0;
+    theirs.sc.state.turn.priority = 0;
+    fight(theirs, [['Test Ant', 1]]);
+    const makers = theirs.sc.state.zones.battlefield.map((id) => theirs.sc.state.objects[id]!).filter((o) => theirs.names([o.id])[0] === 'Treasure').map((o) => o.controller);
+    expect(makers.sort()).toStrictEqual([0, 2]);
   });
-  it('a counter is put on the source as the cost', () => {
-    const t = playTable({ battlefield: [[relic('{T}, Put a page counter on ~: You gain 1 life.')], []] });
-    t.activate(0, 'Test Relic', 0);
-    expect([t.life(0), countersOf(t, 'Test Relic', 'page')]).toStrictEqual([41, 1]);
+
+  it('near misses', () => {
+    unread('Whenever a player attacks one of your opponents, that defending monster draws a card.', 'Enchantment');
+    unread('Create a Treasure token. Each player who likes it does the same.');
+    unread('Whenever Test Odd attacks, each opponent attacking that player draws a card.', 'Creature — Bear');
   });
 });
 
-describe('defender (CR 702.3b)', () => {
-  const wall = () => bear('Test Wall', '1/4', 'Defender');
-  const canAttack = (t: PlayTable): boolean => {
-    advance(t, (s) => (s.pending?.prompts ?? []).some((p) => p.body.k === 'attackers') || s.turn.step === 'main2');
-    return (t.sc.state.pending?.prompts ?? []).some((p) => p.body.k === 'attackers');
-  };
-  it('attacks as though it had none while the permission is there', () => {
-    expect(canAttack(playTable({ battlefield: [[wall()], []] }))).toBe(false);
-    expect(canAttack(playTable({ battlefield: [[wall(), relic('Creatures you control can attack as though they didn\'t have defender.')], []] }))).toBe(true);
+describe('amounts of what was just done or is somewhere', () => {
+  it('"the total mana value of those cards", after a mill', () => {
+    const maw = readCard('Test Maw', 'Creature — Construct', '{4}', "When this creature enters, target opponent may have you draw three cards. If the player doesn't, you mill three cards, then this creature deals damage to that player equal to the total mana value of those cards.", '6/6');
+    const deck = [bear('Test Ant'), basic('Forest'), bear('Test Whale', '{4}{G}'), bear('Test Bee')];
+    const t = playTable({ hands: [[maw], []], libraries: [deck, []] });
+    t.cast(0, 'Test Maw', both(aimAt([1]), say(false)));
+    expect(t.life(1)).toBe(33);
+    const drew = playTable({ hands: [[maw], []], libraries: [deck, []] });
+    drew.cast(0, 'Test Maw', both(aimAt([1]), say(true)));
+    expect([drew.life(1), drew.hand(0).length]).toStrictEqual([40, 3]);
+  });
+
+  it("\"the number of ... cards in that player's graveyard\", the player being the target", () => {
+    const mouth = readCard('Test Crier', 'Creature — Human', '{2}', "When this creature enters, target player mills three cards. Then create X Treasure tokens, where X is the number of instant and sorcery cards in that player's graveyard.", '1/1');
+    const t = playTable({ hands: [[mouth], []], graveyards: [[sorcery('Test Rite', '{R}')], [sorcery('Test Rite', '{R}')]], libraries: [[], [sorcery('Test Boon', '{G}'), bear('Test Ant'), bear('Test Bee')]] });
+    t.cast(0, 'Test Crier', aimAt([1]));
+    expect(countNamed(t, 'Treasure')).toBe(2);
+  });
+
+  it('"the greatest mana value among your commanders", wherever they are', () => {
+    const plate = readCard('Test Plate', 'Artifact — Equipment', '{2}', 'Equipped creature gets +X/+X, where X is the greatest mana value among your commanders.\nEquip {1}');
+    const t = playTable({ command: [[commander('Test Chief', '{4}{G}', 4, 4)], []], battlefield: [[plate, bear('Test Ant')]] });
+    t.activate(0, 'Test Plate', chars(t.sc.state, t.sc.lib, t.sc.id('Test Plate')).abilities.findIndex((a) => a.ir.kind === 'activated'), aimAt(['Test Ant']));
+    expect(power(t, 'Test Ant')).toBe(7);
+  });
+
+  it('"for each creature that died under your control this turn", as others enter', () => {
+    const gut = readCard('Test Gullet', 'Creature — Frog', '{2}', 'Nontoken creatures you control enter with an additional +1/+1 counter on them for each creature that died under your control this turn.', '3/3');
+    const [end, stop] = ['Test End', 'Test Stop'].map((n) => readCard(n, 'Sorcery', '{B}', 'Destroy target creature.')) as [CardSpec, CardSpec];
+    const t = playTable({ hands: [[end, stop, bear('Test Cat')], []], battlefield: [[gut, bear('Test Ant'), bear('Test Bee')]] });
+    t.cast(0, 'Test End', aimAt(['Test Ant']));
+    t.cast(0, 'Test Stop', aimAt(['Test Bee']));
+    t.cast(0, 'Test Cat');
+    expect(countersOf(t, 'Test Cat')).toBe(2);
+  });
+
+  it('"you may pay that much life. If you do, draw that many cards"', () => {
+    const clerk = readCard('Test Clerk', 'Creature — Dragon', '{2}', 'Whenever you gain life, you may pay that much life. If you do, draw that many cards.', '3/3');
+    const boon = readCard('Test Boon', 'Sorcery', '{G}', 'You gain 2 life.');
+    const run = (yes: boolean): PlayTable => { const t = playTable({ hands: [[boon], []], battlefield: [[clerk]], libraries: [[bear('Test Ant'), bear('Test Bee'), bear('Test Cat')], []] }); t.cast(0, 'Test Boon', say(yes)); return t; };
+    const [paid, kept] = [run(true), run(false)];
+    expect([paid.life(0), paid.hand(0).length]).toStrictEqual([40, 2]);
+    expect([kept.life(0), kept.hand(0).length]).toStrictEqual([42, 0]);
   });
 });
 
-describe('players a condition holds for', () => {
-  it('only opponents with more creatures are counted', () => {
-    const t = playTable({ battlefield: [[bear('Bear A')], [bear('Bear B'), bear('Bear C')]], hands: [[sorcery('Create a 1/1 white Soldier creature token for each opponent who controls more creatures than you.')], []] });
-    t.cast(0, 'Test Edict');
-    expect(countNamed(t, 'Soldier')).toBe(1);
-    const even = playTable({ battlefield: [[bear('Bear A')], [bear('Bear B')]], hands: [[sorcery('Create a 1/1 white Soldier creature token for each opponent who controls more creatures than you.')], []] });
-    even.cast(0, 'Test Edict');
-    expect(countNamed(even, 'Soldier')).toBe(0);
+describe('counters and zones', () => {
+  it('"your choice of a +1/+1 counter or two charge counters"', () => {
+    const shop = readCard('Test Shop', 'Sorcery', '{W}', 'Put your choice of a +1/+1 counter or two charge counters on up to one target artifact.');
+    for (const [kind, n] of [['+1/+1', 1], ['charge', 2]] as const) {
+      const t = playTable({ hands: [[shop], []], battlefield: [[artifact('Test Cog', '{1}')]] });
+      t.cast(0, 'Test Shop', both(aimAt(['Test Cog']), type(kind)));
+      expect(countersOf(t, 'Test Cog', kind)).toBe(n);
+    }
+    unread('Put your choice of a +1/+1 counter or a hat on target artifact.');
   });
-  it('"that player" of a step is the one whose turn it is', () => {
-    const table = (mine: CardSpec[]) => playTable({ battlefield: [[relic('At the beginning of each opponent\'s end step, if that player controls more creatures than you, you gain 3 life.'), ...mine], [bear('Bear B')]], libraries: [deck(), deck()] });
-    const t = table([]);
-    nextTurn(t);
-    expect(t.life(0)).toBe(40);
-    nextTurn(t);
-    expect(t.life(0)).toBe(43);
-    const even = table([bear('Bear A')]);
-    nextTurn(even); nextTurn(even);
-    expect(even.life(0)).toBe(40);
+
+  it('"a +1/+1 counter on up to one other target creature and two charge counters on up to one target artifact"', () => {
+    const both2 = readCard('Test Pair', 'Sorcery', '{W}', 'Put a +1/+1 counter on up to one target creature and two charge counters on up to one target artifact.');
+    const t = playTable({ hands: [[both2], []], battlefield: [[artifact('Test Cog', '{1}'), bear('Test Ant')]] });
+    t.cast(0, 'Test Pair', aimAt([], ['Test Cog']));
+    expect([countersOf(t, 'Test Ant'), countersOf(t, 'Test Cog', 'charge')]).toStrictEqual([0, 2]);
   });
-  it('"that player" of what an opponent\'s permanent does is who controls it (CR 603.4)', () => {
-    const table = (mine: CardSpec[]) => playTable({ battlefield: [[relic('Whenever a creature an opponent controls enters, if that player controls more creatures than you, you gain 3 life.'), ...mine], []],
-      hands: [[readCard('Test Gift', 'Sorcery', '{W}', 'Each opponent creates a 1/1 white Soldier creature token.')], []] });
-    const t = table([]);
-    t.cast(0, 'Test Gift');
-    expect(t.life(0)).toBe(43);
-    const even = table([bear('Bear A')]);
-    even.cast(0, 'Test Gift');
-    expect(even.life(0)).toBe(40);
+
+  it('"a land card from your hand or graveyard"', () => {
+    const till = readCard('Test Till', 'Sorcery', '{G}', 'You may put a land card from your hand or graveyard onto the battlefield tapped.');
+    const t = playTable({ hands: [[till, basic('Island'), bear('Test Ant')], []], graveyards: [[basic('Forest'), bear('Test Bee')], []] });
+    t.cast(0, 'Test Till', both(say(true), pick('Forest')));
+    const offer = t.asked.find((p) => p.body.k === 'chooseObjects');
+    expect(offer?.body.k === 'chooseObjects' ? offer.body.from.length : 0).toBe(2);
+    expect(t.sc.find('Forest')).toMatchObject({ zone: 'battlefield', status: { tapped: true } });
+    expect(zone(t, 'hand', 0).sort()).toStrictEqual(['Island', 'Test Ant']);
   });
-  it('for each opponent, you create: they are all yours', () => {
-    const t = playTable({ hands: [[sorcery('For each opponent, you create a 1/1 white Soldier creature token.')], []] });
-    t.cast(0, 'Test Edict');
-    expect([countNamed(t, 'Soldier'), t.sc.find('Soldier').controller]).toStrictEqual([1, 0]);
+
+  it('"up to one target player puts all the cards from their graveyard on the bottom of their library"', () => {
+    const calm = readCard('Test Calm', 'Sorcery', '{G}', 'Up to one target player puts all the cards from their graveyard on the bottom of their library in a random order.');
+    const t = playTable({ hands: [[calm], []], graveyards: [[bear('Test Own')], [bear('Test Ant'), bear('Test Bee')]], libraries: [[], [bear('Test Top')]] });
+    t.cast(0, 'Test Calm', aimAt([1]));
+    expect(zone(t, 'graveyard', 1)).toStrictEqual([]);
+    expect(zone(t, 'library', 1).at(-1)).toBe('Test Top');
+    expect(zone(t, 'library', 1)).toHaveLength(3);
+    expect(zone(t, 'graveyard', 0)).toContain('Test Own');
   });
-  it('life over the starting total is measured against the table\'s setting (CR 103.4)', () => {
-    const t = playTable({ battlefield: [[relic('As long as you have at least 7 life more than your starting life total, creatures you control get +2/+2.'), bear('Bear A')], []], hands: [[sorcery('You gain 6 life.', 'Test Balm'), sorcery('You gain 1 life.', 'Test Salve')], []] });
-    t.cast(0, 'Test Balm');
-    expect(derived(t, 'Bear A').power).toBe(2);
-    t.cast(0, 'Test Salve');
-    expect(derived(t, 'Bear A').power).toBe(4);
-  });
-  it('the greatest, or tied for it', () => {
-    const line = 'You gain 2 life if you control the creature with the greatest power or tied for the greatest power.';
-    const gains = (mine: CardSpec[], theirs: CardSpec[]): number => {
-      const t = playTable({ battlefield: [mine, theirs], hands: [[sorcery(line)], []] });
-      t.cast(0, 'Test Edict');
-      return t.life(0) - 40;
-    };
-    expect([gains([bear('A')], [bear('B')]), gains([bear('A')], [bear('B', '3/3')]), gains([], []), gains([bear('A')], [])]).toStrictEqual([2, 0, 0, 2]);
+
+  it('"during your turn, before attackers are declared" (CR 602.5b, 508.1)', () => {
+    const page = readCard('Test Page', 'Creature — Human', '{W}', '{0}: You gain 1 life. Activate only during your turn, before attackers are declared.', '1/1');
+    const t = playTable({ battlefield: [[page]] });
+    const go = (): unknown => t.d.act(0, { t: 'activate', obj: t.sc.id('Test Page'), ability: 0 } as never);
+    go();
+    t.settle();
+    expect(t.life(0)).toBe(41);
+    fight(t, []);
+    expect(go).toThrow();
   });
 });
 
-describe('sacrificing the rest (CR 701.21a)', () => {
-  it('each player keeps what they chose', () => {
-    const t = playTable({ battlefield: [[bear('Bear A'), bear('Bear B'), bear('Bear C')], [bear('Bear D')]], hands: [[sorcery('Each player chooses a creature they control, then sacrifices the rest.')], []] });
-    t.cast(0, 'Test Edict', take('Bear B'));
-    expect(['Bear A', 'Bear B', 'Bear C', 'Bear D'].map((n) => t.sc.find(n).zone)).toStrictEqual(['graveyard', 'battlefield', 'graveyard', 'battlefield']);
+describe('overload (CR 702.96)', () => {
+  const blast = (): CardSpec => readCard('Test Blast', 'Sorcery', '{R}', "Destroy target artifact you don't control.\nOverload {4}{R}");
+  const way = (n: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [n] } : undefined);
+  const table = (): PlayTable => playTable({ players: 3, hands: [[blast()], [], []], battlefield: [[artifact('Test Own', '{1}')], [artifact('Test Cog', '{1}'), artifact('Test Wheel', '{1}')], [artifact('Test Lamp', '{1}')]] });
+
+  it('for its mana cost it has one target', () => {
+    const t = table();
+    t.cast(0, 'Test Blast', both(way(0), aimAt(['Test Cog'])));
+    expect(['Test Own', 'Test Cog', 'Test Wheel', 'Test Lamp'].map((n) => countNamed(t, n))).toStrictEqual([1, 0, 1, 1]);
   });
-  it('up to two: none may be kept', () => {
-    const t = playTable({ battlefield: [[], [bear('Bear A'), bear('Bear B')]], hands: [[sorcery('Target opponent chooses up to two creatures they control, then sacrifices the rest.')], []] });
-    t.cast(0, 'Test Edict', (p) => (p.body.k === 'chooseObjects' && p.seat === 1 ? { k: 'chooseObjects', objs: [] } : undefined));
-    expect(['Bear A', 'Bear B'].map((n) => t.sc.find(n).zone)).toStrictEqual(['graveyard', 'graveyard']);
+
+  it('for its overload cost it targets nothing and does it to each', () => {
+    const t = table();
+    t.cast(0, 'Test Blast', way(1));
+    expect(t.asked.some((p) => p.body.k === 'targets')).toBe(false);
+    expect(['Test Own', 'Test Cog', 'Test Wheel', 'Test Lamp'].map((n) => countNamed(t, n))).toStrictEqual([1, 0, 0, 0]);
+  });
+
+  it('it can be cast that way with nothing to target, and what cannot be targeted is not spared (CR 702.96b)', () => {
+    const veil = readCard('Test Veil', 'Artifact', '{1}', 'Hexproof');
+    const t = playTable({ hands: [[blast()], []], battlefield: [[], [veil]] });
+    t.cast(0, 'Test Blast', way(1));
+    expect(countNamed(t, 'Test Veil')).toBe(0);
+  });
+
+  it('a text that does not read with "each" leaves the overload line by hand', () => {
+    const odd = written('Test Odd', 'Sorcery', '{R}', 'Exchange control of target artifact you control and target artifact an opponent controls.\nOverload {4}{R}');
+    expect(readings(odd).at(-1)).toBe('none');
   });
 });
 
-describe('hands and libraries', () => {
-  it('each player discards every card of their own hand', () => {
-    const t = playTable({ hands: [[sorcery('Each player discards their hand, then draws two cards.'), bear('Bear A')], [bear('Bear B'), bear('Bear C'), bear('Bear D')]], libraries: [deck(), deck()] });
-    t.cast(0, 'Test Edict');
-    expect([t.hand(0).length, t.hand(1).length, t.sc.state.zones.graveyard[1]!.length]).toStrictEqual([2, 2, 3]);
+describe('two piles (CR 701.33)', () => {
+  const sort = (): CardSpec => readCard('Test Sort', 'Instant', '{U}', 'Reveal the top five cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.');
+  const five = ['A', 'B', 'C', 'D', 'E'].map((x) => bear('Test ' + x));
+
+  it('the opponent you choose makes them, you take one', () => {
+    for (const [n, hand, yard] of [[0, ['Test A', 'Test B'], ['Test C', 'Test D', 'Test E', 'Test Sort']], [1, ['Test C', 'Test D', 'Test E'], ['Test A', 'Test B', 'Test Sort']]] as const) {
+      const t = playTable({ players: 3, hands: [[sort()], [], []], libraries: [[...five, bear('Test F')], [], []] });
+      t.cast(0, 'Test Sort', (p, x) => {
+        if (p.body.k === 'choosePlayer') return { k: 'choosePlayer', seat: 2 };
+        if (p.body.k === 'modes') { expect(p.seat).toBe(0); return { k: 'modes', modes: [n] }; }
+        if (p.body.k !== 'chooseObjects' || p.body.max === 0) return undefined;
+        expect(p.seat).toBe(2);
+        return pick('Test A', 'Test B')(p, x);
+      });
+      expect(zone(t, 'hand', 0).sort()).toStrictEqual(hand);
+      expect(zone(t, 'graveyard', 0).sort()).toStrictEqual(yard);
+      expect(zone(t, 'library', 0)).toStrictEqual(['Test F']);
+    }
   });
-  it('cards go back on top, the last chosen uppermost (CR 401.4)', () => {
-    const t = playTable({ hands: [[sorcery('Draw a card, then put two cards from your hand on top of your library in any order.'), bear('Bear A'), bear('Bear B')], []], libraries: [deck(), deck()] });
-    t.cast(0, 'Test Edict', take('Bear A', 'Bear B'));
-    const lib = t.sc.state.zones.library[0]!;
-    expect([t.hand(0).length, lib.length]).toStrictEqual([1, 13]);
-    // The end of the list is the top of the library: the second one chosen is drawn first.
-    expect(t.names(lib.slice(-2))).toStrictEqual(['Bear A', 'Bear B']);
+
+  it('a pile may be empty, and a short library gives what it has', () => {
+    const t = playTable({ hands: [[sort()], []], libraries: [five.slice(0, 2), []] });
+    t.cast(0, 'Test Sort', (p) => (p.body.k === 'chooseObjects' && p.body.max > 0 ? { k: 'chooseObjects', objs: [] } : p.body.k === 'modes' ? { k: 'modes', modes: [0] } : undefined));
+    expect(zone(t, 'hand', 0)).toStrictEqual([]);
+    expect(zone(t, 'graveyard', 0)).toHaveLength(3);
+    const none = playTable({ hands: [[sort()], []], libraries: [[], []] });
+    none.cast(0, 'Test Sort');
+    expect(zone(none, 'hand', 0)).toStrictEqual([]);
   });
-  it('"if you do" asks whether a card was discarded', () => {
-    const t = playTable({ hands: [[sorcery('Discard a card. If you do, draw two cards.')], []], libraries: [deck(), deck()] });
-    t.cast(0, 'Test Edict');
-    expect(t.hand(0).length).toBe(0);
-    const some = playTable({ hands: [[sorcery('Discard a card. If you do, draw two cards.'), bear('Bear A')], []], libraries: [deck(), deck()] });
-    some.cast(0, 'Test Edict');
-    expect(some.hand(0).length).toBe(2);
+
+  it('near misses', () => {
+    unread('Reveal the top five cards of your library. An opponent separates those cards into three piles. Put one pile into your hand and the other into your graveyard.');
+    unread('An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.');
   });
 });

@@ -132,6 +132,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `inTurn.ts` | eachDoes: the same instructions for each of several players in turn order (CR 101.4) |
 | `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil; and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
 | `aside.ts` | putRest ("the rest on the bottom in a random order"), aim ("choose target creature you control." as a sentence of its own), and what an Aura put onto the battlefield by an effect enchants (CR 303.4f) |
+| `piles.ts` | piles (one player separates cards into two piles, another chooses one of them, CR 701.33) |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
 | `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`) |

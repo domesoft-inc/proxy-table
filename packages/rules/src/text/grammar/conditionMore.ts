@@ -16,6 +16,10 @@ export const lifeVersus: P<ConditionIR> = alt(map(
   seq(lit('you have'), alt(map(word('more'), () => '>' as const), map(word('less'), () => '<' as const)), lit('life than'),
     alt(map(alt(lit('each opponent'), lit('each other player')), () => 'eachOpponent' as const), map(alt(lit('an opponent'), lit('any opponent')), () => 'anOpponent' as const))),
   ([, cmp, , who]): ConditionIR => ({ c: 'forPlayer', who, cond: { c: 'compare', a: { lifeOf: 'you' }, cmp, b: { lifeOf: 'thatPlayer' } } }),
+), map(
+  // "that opponent has more life than another of your opponents", of the player attacked: one of your opponents has less.
+  lit('defending player has more life than another of your opponents'),
+  (): ConditionIR => ({ c: 'compare', a: { playersWho: { c: 'compare', a: { lifeOf: 'thatPlayer' }, cmp: '<', b: { lifeOf: 'defendingPlayer' } }, among: 'opponents' }, cmp: '>=', b: 1 }),
 ));
 
 /** "it has a counter on it", "that creature had counters on it": one or more counters, whatever their kind. */

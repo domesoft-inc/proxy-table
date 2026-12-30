@@ -38,7 +38,7 @@ import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
-import { commanderCasts, devotion } from './statics.js';
+import { commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
 } from './state.js';
@@ -212,7 +212,9 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('count' in q && q.sameName) return mostOfAName(characteristics.allChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
-  if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
+  if ('playerCounters' in q) return playerOf(state, ctx.controller).counters[q.playerCounters] ?? 0;
+  if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller);
+  if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'defendingPlayer' && ctx.defender !== undefined ? playerOf(state, ctx.defender).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
     return v === null ? null : (q.up ? Math.ceil(v / 2) : Math.floor(v / 2));

@@ -6,6 +6,8 @@ import { alt, lit, map, self, seq, word } from './kit.js';
 
 /** A player as the subject or object of an instruction. */
 export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
+  // Of an Aura on a player who is attacked: only the active player attacks (CR 506.2), and only as an opponent of yours (text/settleMore.ts keeps it there).
+  map(lit('each opponent attacking that player'), () => 'attackingOpponent' as const),
   map(lit('each opponent'), () => 'eachOpponent' as const),
   // Every opponent but the player the event was about (text/settleMore.ts keeps it to events that name one).
   map(lit('each other opponent'), () => 'eachOtherOpponent' as const),
@@ -48,7 +50,7 @@ export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   defendingPlayer: 'defending player', controllerOfIt: 'its controller', ownerOfIt: 'its owner',
   thatPlayer: 'that player', targetOpponent: 'target opponent',
   eachOtherOpponent: 'each other opponent', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
-  enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent',
+  enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent', attackingOpponent: 'each opponent attacking that player',
 };
 
 /** True for players named in the third person singular ("each opponent loses", "you lose"). */

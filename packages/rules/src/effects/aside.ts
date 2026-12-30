@@ -89,5 +89,6 @@ export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) =
 /** "Choose target creature you control.": what follows speaks of it (CR 608.2c); a target no longer legal is nobody's (CR 608.2b). */
 export function aim(run: Run, step: StepOf<'aim'>): Out {
   run.memo.them = objectsOf(run, step.what);
+  run.memo.aimed = true;
   return 'next';
 }

@@ -851,7 +851,7 @@ export type Modification =
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
   | { k: 'addLinkedActivated' }
-  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                       // 4 (CR 205.1b)
+  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts). */ chosen?: true }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
   | { k: 'setColors'; colors: Color[] }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5

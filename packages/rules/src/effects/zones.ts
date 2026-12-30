@@ -1,5 +1,6 @@
 // Moving permanents and cards: destroy, exile, sacrifice, return to hand, put somewhere (CR 701.8,
 // 701.21, 400).
+import { randomizeBottom } from './looks.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import type { StepIR } from '../ir.js';
@@ -203,6 +204,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     if (to && 'obj' in to) attach(state, run.lib, id, to.obj);
     else if (to) getObject(state, id).attachedTo = { ...to };
   }
+  if (step.to === 'library' && step.random) for (const seat of new Set(moved.map((id) => getObject(state, id).owner))) randomizeBottom(state, seat, moved.filter((id) => getObject(state, id).owner === seat));
   if (step.to === 'battlefield' && step.attacking) enterAttacking(run, moved);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = moved;

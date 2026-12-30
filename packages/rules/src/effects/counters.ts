@@ -73,7 +73,8 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
     const a = answers?.[0];
     const kind = a && a.k === 'chooseType' && kinds.includes(a.type) ? a.type : (kinds[0] as string);
     emit(state, 'public', { k: 'choice', seat: run.you, text: (/^[aeiou]/.test(kind) ? 'an ' : 'a ') + kind + ' counter' });
-    step = { ...asked, kind };
+    const many = asked.amounts?.[kinds.indexOf(kind)];
+    step = { ...asked, kind, ...(many === undefined ? {} : { n: many }) };
   }
   if (step.divide && !step.remove) {
     // "Distribute three +1/+1 counters among ...": the shares announced with the targets (CR 601.2d, division.ts).

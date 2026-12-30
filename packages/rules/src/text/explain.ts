@@ -223,6 +223,9 @@ export function quantityText(q: Quantity): string {
   if ('artifactManaSpent' in q) return 'the amount of mana from artifact sources spent to cast it';
   if ('asCast' in q) return quantityText(q.asCast) + ' as you cast ~';
   if ('startingLife' in q) return 'your starting life total' + (q.startingLife > 0 ? ' plus ' + q.startingLife : '');
+  if ('playerCounters' in q) return 'the number of ' + q.playerCounters + ' counters you have';
+  if ('commandersValue' in q) return 'the greatest mana value among your commanders';
+  if ('totalOf' in q) return 'the total ' + (q.sum === 'manaValue' ? 'mana value' : q.sum) + ' of ' + (q.totalOf.t === 'it' ? 'those cards' : refText(q.totalOf));
   if ('commanderCasts' in q) return "the number of times you've cast your commander from the command zone this game";
   if ('half' in q) return 'half ' + quantityText(q.half) + ', rounded ' + (q.up ? 'up' : 'down');
   if ('minus' in q && !isNum(q.minus[1]) && 'times' in q.minus[1] && q.minus[1].times === -1) return quantityText(q.minus[0]) + ' plus ' + quantityText(q.minus[1].of);
@@ -398,7 +401,7 @@ function createText(s: Extract<StepIR, { op: 'token' }>): string {
   // "For each of them, create a token that's a copy of it": one for each thing chosen before.
   if (s.every && s.spec.copyOf?.t === 'it') return 'create ' + made.replace('a copy of it', 'a copy of each of them');
   const maker = s.under === 'targetPlayer' ? 'target player' : s.under === 'targetOpponent' ? 'target opponent' : s.under ? PLAYER_WORDS[s.under] : null;
-  return (maker === null || s.under === 'you' ? 'create ' : maker + ' creates ') + made + (s.attackingPlayer ? ' defending player' : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : '');
+  return (maker === null || s.under === 'you' ? 'create ' : maker + ' creates ') + made + (s.attackingPlayer ? ' defending player' : s.attackingWho ? ', the player who was attacked' : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : '');
 }
 
 function manaGroup(c: ManaChoice): string {
@@ -838,6 +841,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'castNow': return one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + (s.what.t === 'aside' ? castAsideText(s, filterText) : refText(s.what)) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : '') + (s.mv ? " if that spell's mana value is " + (typeof s.mv.n === 'number' ? s.mv.n + ' or less' : 'less than or equal to ' + quantityText(s.mv.n)) : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
     case 'aim': return one('choose ' + refText(s.what));
     case 'putRest': return one(putRestText(s));
+    case 'piles': return one('that player separates those cards into two piles, and you put one pile into your ' + s.one + ' and the other into your ' + s.other);
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));
     case 'reselect': return one('you may reselect which player or permanent ' + refText(s.what) + ' is attacking');
     case 'ringTempts': return one('the Ring tempts you');

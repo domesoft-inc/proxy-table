@@ -200,7 +200,10 @@ const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly Abil
 
 interface Permission { payLife?: true; instead?: CostIR; extra?: CostPart[]; then?: 'tapped' | 'haste'; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', impending: 'impending', harmonize: 'harmonize', life: 'life' };
+/** The way of a spell cast for its overload cost (StackData.way). */
+export const OVERLOAD_TAG = 'overload';
+
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', life: 'life' };
 
 /** What a static ability's permission carries over to the way: whose it is, whether it is good for one spell a turn, what it adds. */
 const said = (s: { rule: CastFrom; src: ObjId; key: string }): Permission => ({
@@ -310,6 +313,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'blitz' || a.kw === 'evoke' || a.kw === 'impending') && a.cost) {
         // CR 702.109a, 702.152a, 702.74a, 702.176a: whenever the card could be cast, for that cost instead (dash.ts and keywordAbilities.ts have what follows).
         out.push(altWay(a.kw, a.cost, p));
+      } else if (a.kind === 'keyword' && a.kw === 'overload' && a.cost) {
+        // CR 702.96a: what the spell then does is read beside its own text; a text that was not read that way offers nothing.
+        if (abilities.some((x) => x.kind === 'spell' && x.overload)) out.push(altWay(OVERLOAD_TAG, a.cost, p));
       } else if (a.kind === 'static') {
         for (const m of a.mods) {
           if (!('rule' in m) || m.rule.k !== 'altCost') continue;

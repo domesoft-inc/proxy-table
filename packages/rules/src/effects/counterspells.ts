@@ -125,6 +125,12 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     if (x === null) return MANUAL('Offer the payment (the engine could not work out X).');
     cost = withX(cost, x);
   }
+  // "you may pay that much life": the amount the event carried, worked out before anybody is asked (CR 118.12).
+  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && 'bound' in p.n)) {
+    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && 'bound' in p.n ? { ...p, n: whole(quantity(run, p.n)) } : p));
+    if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
+    cost = { ...cost, parts: parts as CostIR['parts'] };
+  }
   if (step.together) return payTogether(run, step, cost, seats, answers);
   if (step.each) return payEach(run, step, cost, seats, answers);
   // One player at a time; scr is how many have answered. The first who pays decides it.

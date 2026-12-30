@@ -213,7 +213,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
   'provoke', 'ninjutsu', 'bestow', 'emerge', 'entwine',
-  'madness', 'morph', 'overload', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
+  'madness', 'morph', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond',
@@ -994,6 +994,23 @@ const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, 
   return [when, comma, both ?? (during ? [during, undefined] as [ConditionIR, undefined] : cond)] as const;
 });
 
+/**
+ * "Whenever a player attacks one of your opponents, ... that attacking player ... that opponent": two
+ * players in one event. The attacker is "that player" of the ability, the other its defending player (CR 508.1, 506.2).
+ */
+function attackedWords(toks: Token[]): Token[] {
+  if (!lit('whenever a player attacks one of your opponents')(toks, 0, {} as ParseCtx)) return toks;
+  const out: Token[] = [];
+  for (let i = 0; i < toks.length; i++) {
+    const [a, b, d] = [toks[i], toks[i + 1], toks[i + 2]];
+    const w = (x: Token | undefined): string => (x?.k === 'word' ? x.w : '');
+    if (a?.k === 'word' && b && w(a) === 'that' && w(b) === 'opponent') { out.push({ ...a, w: 'defending', raw: 'defending' }, { ...b, w: 'player', raw: 'player' } as Token); i += 1; continue; }
+    if (a && d && w(a) === 'that' && w(b) === 'attacking' && w(d) === 'player') { out.push(a, d); i += 2; continue; }
+    if (a) out.push(a);
+  }
+  return out;
+}
+
 /** Reads one ability's text (no reminder text) into IR bodies. Never throws. */
 function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: ParseCtx): { bodies: AbilityBody[]; why?: string; loose?: boolean } | null {
   const text = mendOffer(written);
@@ -1005,7 +1022,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (!r || r.loose || r.bodies.length === 0 || !r.bodies.every((b) => (b.kind === 'static' || b.kind === 'triggered') && b.zone === undefined)) return null;
     return { ...r, bodies: r.bodies.map((b) => ({ ...b, zone: 'command', alsoIn: ['battlefield'] }) as AbilityBody) };
   }
-  const toks = lex(text);
+  const toks = attackedWords(lex(text));
   if (toks.length === 0) return null;
   // "Choose a Background" (CR 702.124k): a rule of deck construction, with nothing to do during play.
   if (/^choose a background\.?$/i.test(text.trim())) return { bodies: [{ kind: 'deckRule', rule: 'chooseBackground' }] };
@@ -1564,7 +1581,35 @@ function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileO
   return { abilities, notes: [...new Set(notes)] };
 }
 
+const OVERLOAD_LINE = /^overload\b/i;
+
+/**
+ * A spell with overload (CR 702.96a): its text is read a second time with "each" for "target", which
+ * is what it does when that cost was paid. A text that does not read whole that way leaves the
+ * overload line by hand, and the spell itself as it reads.
+ */
+function withOverload(face: CompiledFace & { notes: string[] }, card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): CompiledFace & { notes: string[] } {
+  const at = face.abilities.findIndex((a) => a.kind === 'keyword' && a.kw === 'overload' && a.conf === 'understood');
+  if (at < 0) return face;
+  const text = card.text.split(/\r?\n/).map((l) => (OVERLOAD_LINE.test(l) ? '' : l.replace(/\btarget\b/g, 'each').replace(/\bTarget\b/g, 'Each'))).join('\n');
+  const each = compileFace({ ...card, text }, file, opts).abilities;
+  const own = face.abilities.filter((a) => a.kind === 'spell');
+  const line = face.abilities[at] as AbilityIR;
+  if (own.length === 0 || each.length !== face.abilities.length - 1 || each.some((a) => a.conf !== 'understood') || each.filter((a) => a.kind === 'spell').length !== own.length || /"t":"target"/.test(JSON.stringify(each))) {
+    const abilities = face.abilities.map((a, i) => (i === at ? unread(line.span.text, line.span, 'the text with "each" for "target" was not read') : a));
+    return { ...face, abilities, summary: abilities.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood') };
+  }
+  const effects = each.flatMap((a) => (a.kind === 'spell' ? [a.effect] : []));
+  return { ...face, abilities: face.abilities.map((a) => (a.kind === 'spell' ? { ...a, overload: effects[own.indexOf(a)] as EffectIR } : a)) };
+}
+
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
+  const card = applyCharOverrides(printed, file);
+  const face = compileFaceAsPrinted(card, file, opts);
+  return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
+}
+
+function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefined, opts: CompileOptions): CompiledFace & { notes: string[] } {
   // A corrected type line changes how the text reads (a spell's text is its effect), CR 205.
   const card = applyCharOverrides(printed, file);
   const halves = fused(card, file, opts);

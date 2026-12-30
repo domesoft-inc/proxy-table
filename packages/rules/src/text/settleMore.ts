@@ -200,7 +200,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
 const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender'];
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v));
-const WORDS = /"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+const WORDS = /"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
@@ -218,6 +218,8 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
   const b = body as unknown as Rec;
   // "Each other opponent" needs an event that names a player: only an instruction can have one.
   if (body.kind !== 'triggered' && body.kind !== 'activated' && body.kind !== 'spell' && JSON.stringify(body).includes('"eachOtherOpponent"')) return null;
+  // "Each opponent attacking that player" needs the attack on the player the Aura enchants: only there is the one attacking known to attack them.
+  if (JSON.stringify(body).includes('"attackingOpponent"') && !(body.kind === 'triggered' && (b.when as TriggerIR).ev === 'attacks' && (b.when as TriggerIR).defender === 'enchanted' && !(b.when as TriggerIR).or)) return null;
   if (connivesIt(body) && !(body.kind === 'triggered' && [b.when as TriggerIR, ...((b.when as TriggerIR).or ?? [])].every((w) => !w.oneOrMore && (w.filter?.controller === 'you' || w.filter?.nameIsSelf === true)))) return null;
   switch (body.kind) {
     case 'static': {

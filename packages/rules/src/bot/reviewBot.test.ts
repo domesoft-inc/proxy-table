@@ -6,6 +6,7 @@ import type { Prompt } from '../prompts.js';
 import { basic, creature, scenario, sorcery, type CardSpec } from '../testing/scenario.js';
 import { written } from '../testing/play.js';
 import { viewFor } from '../view.js';
+import { SEPARATE_TITLE } from '../effects/piles.js';
 import { decide, hearing, newMemory, refused, type BotMemory } from './index.js';
 import { askedOf, drawsIn, modesIn } from './words.js';
 
@@ -415,5 +416,20 @@ describe('the least number of modes', () => {
     expect(decide(viewFor(sc.state, sc.lib, 0), fresh(), { level: 'steady', own: ownOf(card), dice: () => 0.99 })).toMatchObject({ t: 'cast' });
     const r = castAs(card, forests(1));
     expect([r.state.zones.battlefield.length, r.hand, r.state.stage]).toStrictEqual([1, 0, 'playing']);
+  });
+});
+
+// CR 701.33: whoever separates makes the two piles even, since the other player takes the better one; whoever chooses takes the bigger.
+describe('two piles', () => {
+  it('he makes two piles that are worth about the same', () => {
+    const sc = scenario({ players: 2, libraries: [[creature('Test Whale', '{5}{G}', 7, 7), creature('Test Ox', '{3}{G}', 4, 4), creature('Test Ant', '{G}', 1, 1), creature('Test Bee', '{G}', 1, 1)], []] });
+    const from = [...sc.state.zones.library[0]!];
+    for (const id of from) sc.state.objects[id]!.revealedTo = 'all';
+    const view = viewFor(sc.state, sc.lib, 1);
+    const myPrompt = { id: 'p1', seat: 1, for: null, title: SEPARATE_TITLE, body: { k: 'chooseObjects', from, min: 0, max: 4, text: 'Separate these cards into two piles.' }, default: { k: 'chooseObjects', objs: [] } } as unknown as Prompt;
+    const move = decide({ ...view, myPrompt, waiting: [{ seat: 1, what: 'choosing' }] } as unknown as SeatView, fresh({ turn: view.turn.number }), { level: 'steady', own: ownOf(), dice: () => 0.99 });
+    const first = move?.t === 'answer' && move.answer.k === 'chooseObjects' ? move.answer.objs : [];
+    expect(first).toContain(sc.id('Test Whale'));
+    expect(first).not.toContain(sc.id('Test Ox'));
   });
 });

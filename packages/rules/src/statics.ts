@@ -117,6 +117,17 @@ export function commanderCasts(state: GameState, you: Seat): number {
   return Object.values(state.cards).reduce((n, c) => (c.owner === you && c.commander ? n + c.castsFromCommand : n), 0);
 }
 
+/** The greatest mana value among the commanders a player owns, in whichever zone each is (CR 903.3, 202.3b); 0 with none. */
+export function greatestCommander(state: GameState, lib: CardLibrary, you: Seat): number {
+  let most = 0;
+  for (const o of Object.values(state.objects)) {
+    if (o.owner !== you || !isCommander(state, o)) continue;
+    const v = printedValues(state, lib, o);
+    if (v) most = Math.max(most, manaValueOf(v.manaCost));
+  }
+  return most;
+}
+
 export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color): number {
   return devotionIn(everyoneOf(state, lib)(), you, color);
 }
@@ -152,6 +163,8 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(state, you);
+  if ('playerCounters' in q) return state.players[you]?.counters[q.playerCounters] ?? 0;
+  if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you) : null;
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);

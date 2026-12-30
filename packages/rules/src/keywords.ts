@@ -75,6 +75,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   decayed: info('decayed', 'Decayed', '702.147', 4),
   backup: info('backup', 'Backup', '702.165', 4, 'number'),
   evoke: info('evoke', 'Evoke', '702.74', 4, 'cost'),
+  overload: info('overload', 'Overload', '702.96', 4, 'cost'),
   // A cast trigger that copies the spell (copyKeywords.ts, effects/copies.ts).
   storm: info('storm', 'Storm', '702.40', 4),
   // The city's blessing (blessing.ts).

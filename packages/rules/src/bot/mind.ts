@@ -13,6 +13,7 @@ import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
 import { VILLAINOUS_TITLE } from '../effects/choices.js';
+import { PILE_TITLE, SEPARATE_TITLE } from '../effects/piles.js';
 import { RESELECT_TITLE } from '../effects/reselect.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
@@ -545,6 +546,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       }
       // Creatures go on attacking what they attack, unless that is the computer player (CR 508.7).
       if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
+      // The engine proposes the pile with more in it (effects/piles.ts).
+      if (p.title === PILE_TITLE) return null;
       const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).sort((x, y) => y.score - x.score);
       return { k: 'modes', modes: chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y) };
     }
@@ -680,6 +683,18 @@ const trickWorth = (t: Table, o: ObjectView): number => {
 function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObjects' }>): Answer | null {
   // What helps to pay for a spell: the engine proposes the fewest with which it can be paid (convoke.ts). And he draws his cards rather than dredge.
   if (/to (?:convoke|improvise|delve|harmonize)\b|\bdredging\b/.test(p.title)) return null;
+  if (p.title === SEPARATE_TITLE) {
+    // Two piles as even as he can make them, the dearest cards first (CR 701.33): the other player takes the better one.
+    const sums = [0, 0];
+    const first: ObjId[] = [];
+    const cost = (id: ObjId): number => { const o = find(t, id); return o?.rules ? 1 + worthOf({ ...o, zone: 'battlefield' }) : 1; };
+    for (const id of [...b.from].sort((x, y) => cost(y) - cost(x))) {
+      const k = (sums[0] as number) <= (sums[1] as number) ? 0 : 1;
+      sums[k] = (sums[k] as number) + cost(id);
+      if (k === 0) first.push(id);
+    }
+    return { k: 'chooseObjects', objs: first };
+  }
   const s = plain(askedOf(b.text));
   const seen = b.from.flatMap((id) => find(t, id) ?? []);
   if (b.totalPower !== undefined) {

@@ -43,6 +43,8 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(seq(word('during'), many(stepName, word('or'), 1)), ([, steps]) => (new Set(steps).size === steps.length ? { during: steps } : null)),
   map(lit('during your upkeep'), () => ({ during: ['upkeep' as const], cond: yourTurn() })),
   map(lit('during your end step'), () => ({ during: ['end' as const], cond: yourTurn() })),
+  // "during your turn, before attackers are declared" (CR 508.1): every step up to and with the beginning of combat.
+  map(lit('during your turn , before attackers are declared'), () => ({ during: ['upkeep', 'draw', 'main1', 'beginCombat'] as Step[], cond: yourTurn() })),
   map(lit('during your turn'), () => ({ cond: yourTurn() })),
   map(alt(lit("during an opponent's turn"), lit("during your opponents' turns")), () => ({ cond: { c: 'not' as const, cond: yourTurn() } })),
   map(alt(lit('as a sorcery'), lit('any time you could cast a sorcery')), () => ({ sorcery: true as const })),

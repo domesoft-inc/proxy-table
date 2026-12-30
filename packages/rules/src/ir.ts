@@ -59,6 +59,8 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'dash',
   // An alternative cost after which the permanent is sacrificed as it enters (castWays.ts, keywordAbilities.ts, CR 702.74): takes a cost.
   'evoke',
+  // An alternative cost with which "target" in the spell's text is "each" (castWays.ts, casting.effectSteps, CR 702.96): takes a cost.
+  'overload',
   // From the graveyard, by exiling the card (keywordAbilities.ts): encore (CR 702.141), embalm (CR 702.128), eternalize (CR 702.129). Each takes a cost.
   'encore', 'embalm', 'eternalize',
   // Copies of the spell (copyKeywords.ts): gravestorm (CR 702.69), demonstrate (CR 702.144).
@@ -149,7 +151,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       /** Backup only: the abilities printed below it, which it gives (CR 702.165a). */
       gives?: AbilityIR[] }
   /** The body of an instant or sorcery (CR 113.3a). */
-  | { kind: 'spell'; effect: EffectIR }
+  /** overload: what it does when its overload cost was paid, the text read with "each" for "target" (CR 702.96a, 612). */
+  | { kind: 'spell'; effect: EffectIR; overload?: EffectIR }
   /**
    * "Cost: Effect" (CR 113.3b, 602). mana: a mana ability (CR 605.1a), resolved without the
    * stack. loyalty: the loyalty cost of a planeswalker ability (CR 606), which is also sorcery
@@ -426,6 +429,12 @@ export type StepIR =
    */
   | { op: 'putRest'; to: 'hand' | 'bottom' | 'bottomRandom' | 'graveyard'; hits?: true }
   /**
+   * "An opponent separates those cards into two piles. Put one pile into your hand and the other into
+   * your graveyard" (CR 701.33): "that player" (a choosePlayer before it) puts each of the cards "them"
+   * in one of two piles, either of which may be empty; you choose which goes to one, the other to other.
+   */
+  | { op: 'piles'; one: 'hand'; other: 'graveyard' }
+  /**
    * What hideaway does as its permanent enters (CR 702.75a): look at the top n cards of your
    * library, exile one face down, the rest on the bottom in a random order. The card is linked to
    * the source ("the exiled card"), and whoever controls the source may look at it.
@@ -498,11 +507,15 @@ export type StepIR =
       all?: true;
       /** "your choice of a flying, lifelink, or indestructible counter": the controller chooses the kind among these as the instruction runs (CR 608.2d); kind is the first of them. */
       kinds?: string[];
+      /** With kinds: how many of each, when it is not n of every one ("a +1/+1 counter or two charge counters"). */
+      amounts?: number[];
       /** "distribute n counters among ...": as damage.divide (CR 601.2d); on is one target requirement. */
       divide?: true }                                                                     // CR 122
   | { op: 'token'; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
       /** "attacking defending player": with attacking, the player the source attacks, never a planeswalker or battle it attacks (CR 508.4, 506.2). */
       attackingPlayer?: true;
+      /** "that's attacking that opponent": with attacking, who the token attacks (CR 508.4). */
+      attackingWho?: PlayerRef;
       /** "create a ... token attached to target creature": the token enters attached to it (CR 303.4f, 301.5). */
       attachTo?: Ref;
       /** The targeted player of under ("target player creates ..."), like whoRef. */
@@ -614,7 +627,7 @@ export type StepIR =
    */
   | { op: 'shuffleInto'; what: Ref }
   /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
-  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | number; tapped?: true; transformed?: true;
+  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | number; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */
@@ -677,7 +690,7 @@ export type StepIR =
    * "that player" in it. cond: only those of whom it holds as the instruction begins. did: only those
    * who did, or did not do, what the eachDoes before this one said ("each opponent who doesn't").
    */
-  | { op: 'eachDoes'; who: 'eachPlayer' | 'eachOpponent'; cond?: ConditionIR; did?: boolean; body: EffectIR }
+  | { op: 'eachDoes'; who: 'eachPlayer' | 'eachOpponent' | 'attackingOpponent'; cond?: ConditionIR; did?: boolean; body: EffectIR }
   /**
    * "Target opponent chooses a creature they control": that player picks n of their own permanents
    * as the effect resolves (CR 608.2d); the instructions after it speak of "it" or "them".
@@ -700,6 +713,8 @@ export type StepIR =
       among?: true;
       /** "from among them", with more to follow about the same cards: only among the cards set aside (Ref aside). */
       aside?: true;
+      /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. */
+      orYard?: true;
       /** "with total mana value 4 or less": what those chosen have between them (CR 608.2d). */
       atMost?: { stat: TotalStat; n: Quantity } }
   /**
@@ -874,7 +889,9 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   /** "~'s controller": who controls the source as the instruction runs; not "you" in an ability another player may activate (CR 602.2). */
   | 'sourceController'
   /** The opponent promised a gift as the spell was cast (CR 702.174). */
-  | 'giftee';
+  | 'giftee'
+  /** "Each opponent attacking that player": the active player, when that is an opponent; only they can be attacking (CR 506.2). */
+  | 'attackingOpponent';
 
 export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
 
@@ -1044,6 +1061,12 @@ export type Quantity =
   /** "... among creatures you control as you cast ~": worked out once, as the spell is cast, and kept with it (foretell.ts, CR 608.2h). */
   | { asCast: Quantity }
   | { startingLife: number }
+  /** "the number of experience counters you have" (CR 122.1). */
+  | { playerCounters: string; of: 'you' }
+  /** "the greatest mana value among your commanders", wherever they are (CR 903.3, 202.3). */
+  | { commandersValue: 'greatest' }
+  /** "the total mana value of those cards": of what the instruction before acted on (CR 202.3, 608.2c). */
+  | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   | { players: 'attacked' | 'opponents' }
   /** "half X, rounded down" (up: rounded up). */

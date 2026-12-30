@@ -56,6 +56,7 @@ import { combatRule, becomeBlocked } from './effects/combat.js';
 import { becomeMonarchStep, designate, emblem } from './effects/designations.js';
 import { eachDoes, inTurn } from './effects/inTurn.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
+import { piles } from './effects/piles.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
 import { acted } from './effects/acted.js';
 import { explore } from './effects/explore.js';
@@ -292,7 +293,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   revealUntil,
   extraTurn, extraPhase, endTurn, endCombat: endTurn, _endTurn: endTurn, skip, removeFromCombat,
   mayCast,
-  castNow, putRest, aim,
+  castNow, putRest, aim, piles,
   hideaway, dealOut,
   replace,
   copySpell,

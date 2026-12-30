@@ -174,5 +174,9 @@ const taken: P<Steps> = (t, i, c) => {
 /** "Exile cards from the top of your library until you exile a nonland card." alone: the next sentence speaks of that card. */
 const untilAlone: P<Steps> = map(seq(untilHead, ahead(punct('.'))), ([h]) => (h.steps[0]?.op === 'revealUntil' && h.steps[0].exiles ? h.steps : null));
 
+/** "Reveal the top five cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard." (CR 701.33). */
+const piles: P<Steps> = map(seq(lit('reveal the top'), number, lit('cards of your library'), sentence, lit('an opponent separates those cards into two piles'), sentence, lit('put one pile into your hand and the other into your graveyard')),
+  ([, n]) => [{ op: 'look', who: 'you', zone: 'library', n, reveal: true }, { op: 'choosePlayer', from: 'opponent' }, { op: 'piles', one: 'hand', other: 'graveyard' }]);
+
 /** Instructions of several sentences (effect.ts acrossSentences tries them after the shorter wordings). */
-export const asideAcross: P<Steps> = alt(taken, untilAlone);
+export const asideAcross: P<Steps> = alt(taken, untilAlone, piles);
