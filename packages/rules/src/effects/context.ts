@@ -74,6 +74,8 @@ export interface Memo {
   mark: number | null;
   asked: number | null;
   them: ObjId[];
+  /** The last instruction that finds, moves or takes something found nothing (effects.ts FINDS): a number asked of "it" is 0 (CR 107.2). */
+  none?: boolean;
   /** While the next instruction asks "if you can't": the game as it was before this one (fingerprint). */
   pre?: number | null;
   /** Whether the instruction just carried out changed anything; null or absent when nobody watched. */
@@ -548,7 +550,8 @@ export function quantity(run: Run, q: Quantity): number | null {
       return objectsOf(run, q.of).map((id) => chars(run.state, run.lib, id)).reduce((sum, d) => sum + ((q.stat === 'manaValue' ? d.manaValue : q.stat === 'power' ? d.power : d.toughness) ?? 0), 0);
     }
     const d = derivedOf(run, q.of);
-    if (!d) return null;
+    // "You lose life equal to its mana value" when no card was revealed, exiled or sacrificed: there is no number, so it is 0 (CR 107.2).
+    if (!d) return q.of.t === 'it' && run.memo.none === true && run.memo.them.length === 0 ? 0 : null;
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
   }
   if ('damageTaken' in q) {

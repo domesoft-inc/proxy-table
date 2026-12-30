@@ -73,3 +73,26 @@ describe('what an instruction does to "it" it does to the object, and not to the
     expect([countersOf(t, 'Fractal'), kept(t), lives(t)]).toStrictEqual([4, [{}, {}], [40, 34]]);
   });
 });
+
+describe('a number asked of a card that was not found is 0 (CR 107.2)', () => {
+  const pirate = being('Test Corsair', 'Pirate', '4/5', "When Test Corsair enters, target opponent reveals cards from the top of their library until they reveal a historic permanent card. You put that card onto the battlefield under your control and lose life equal to that permanent's mana value. That player puts the rest of the revealed cards on the bottom of their library in a random order.");
+  const enter = (library: CardSpec[]): PlayTable => {
+    const t = playTable({ libraries: [[], library], hands: [[pirate], []] });
+    t.cast(0, 'Test Corsair', aimAt([1]));
+    return t;
+  };
+  it('no historic card in the whole library: no life is lost, and nothing is left to the players', () => {
+    const t = enter([ox(), ox('Test Yak')]);
+    expect([board(t), lives(t), byHand(t), t.sc.state.zones.library[1]?.length]).toStrictEqual([['Test Corsair'], [40, 40], false, 2]);
+  });
+  it('one that is found is put onto the battlefield, and costs its mana value', () => {
+    const t = enter([ox(), readCard('Test Rock', 'Artifact', '{3}', ''), ox('Test Yak')]);
+    expect([board(t), lives(t), byHand(t)]).toStrictEqual([['Test Corsair', 'Test Rock'], [37, 40], false]);
+  });
+  it.each(['Exile the top card of your library. You gain life equal to its mana value.', 'Sacrifice an artifact. You gain life equal to its mana value.', 'Mill a card. You gain life equal to its mana value.',
+    'Return an artifact card from your graveyard to your hand. You gain life equal to its mana value.'])('with nothing there: %s', (text) => {
+    const t = playTable({ hands: [[spell('Test Act', text)], []] });
+    t.cast(0, 'Test Act');
+    expect([lives(t), byHand(t)]).toStrictEqual([[40, 40], false]);
+  });
+});
