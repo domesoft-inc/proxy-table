@@ -54,16 +54,19 @@ function ownSet(block: string, code: string): ReturnType<typeof find> {
   return find(block, 'set', (s) => content(s).trim() === code) ?? find(block, 'set');
 }
 
+/** The attributes of an opening tag, each taken whole, so that nothing inside a value is one. */
+function attributes(element: string): { name: string; value: string; source: string }[] {
+  const tag = /^<[^\s/>]+((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)/.exec(element)?.[1] ?? '';
+  return [...tag.matchAll(/\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => ({ name: m[1]!, value: m[2] ?? m[3] ?? '', source: m[0] }));
+}
+
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
 
 export function readFields(block: string, code: string): CardFields {
   const card = parseCardDatabase(`<cockatrice_carddatabase version="4"><cards>${block}</cards></cockatrice_carddatabase>`)[0];
   const [power = '', toughness = ''] = card?.pt?.split('/') ?? [];
   const set = ownSet(block, code)?.source ?? '';
-  const said = (name: string): string => {
-    const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(set);
-    return unescape(found?.[1] ?? found?.[2] ?? '');
-  };
+  const said = (name: string): string => unescape(attributes(set).find((a) => a.name === name)?.value ?? '');
   const flavor = find(block, 'flavortext', undefined, 'prop');
   return {
     name: card?.name ?? '',
@@ -207,7 +210,7 @@ export function writeFields(block: string, fields: CardFields, code: string): st
     if (!ownSet(out, code) && code !== '' && (fields.rarity !== '' || fields.number !== '')) out = put(out, 'set', code);
     const set = ownSet(out, code);
     if (set) {
-      const extra = (/^<set([^>]*?)\/?>/.exec(set.source)?.[1] ?? '').replace(/\s+(rarity|num)\s*=\s*(?:"[^"]*"|'[^']*')/g, '');
+      const extra = attributes(set.source).filter((a) => a.name !== 'rarity' && a.name !== 'num').map((a) => a.source).join('');
       const said = (name: string, value: string): string => (value === '' ? '' : ` ${name}="${attribute(value)}"`);
       const element = `<set${said('rarity', fields.rarity)}${said('num', fields.number)}${extra}>${/>([\s\S]*)<\//.exec(set.source)?.[1] ?? ''}</set>`;
       out = out.slice(0, set.start) + element + out.slice(set.end);

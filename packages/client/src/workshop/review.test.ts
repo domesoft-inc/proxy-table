@@ -191,3 +191,10 @@ it('matches a same-named token by name before its size', () => {
 it('decodes color letters', () => {
   expect(summarize(setFile(card('A').replace('<colors>W</colors>', '<colors>&#87;</colors>')))[0]!.colors).toBe('W');
 });
+
+it('does not read an attribute out of another one', () => {
+  const block = '<card><name>A</name><set note=" num=\'keep\'" num=\'1\'>Test</set></card>';
+  const was = readFields(block, 'Test');
+  expect(was.number).toBe('1');
+  expect(writeFields(block, { ...was, number: '2' }, 'Test')).toContain('<set num="2" note=" num=\'keep\'">Test</set>');
+});
