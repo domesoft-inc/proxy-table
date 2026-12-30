@@ -4,14 +4,17 @@
 // say how much they were about.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, playTable, readCard, type PlayTable } from './testing/play.js';
+import { aimAt, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
+const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const spell = (name: string, text: string, cost = '{1}'): CardSpec => readCard(name, 'Instant', cost, text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
 const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+const xIs = (x: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x } : undefined);
+const times = (n: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined);
 /** Both players pass once: the top of the stack resolves, and what it triggered waits. */
 const resolveOne = (t: PlayTable): void => { t.d.pass(0); t.d.pass(1); };
 const wreck = spell('Test Wreck', 'Destroy target permanent.');
@@ -35,5 +38,43 @@ describe('an ability of a Class at its level (CR 717.2a, 603.4, 113.7a)', () => 
   it('triggers once for the cards that leave together, and not below its level', () => {
     const at = (level2: boolean): number[] => { const t = table(level2); t.cast(0, 'Test Dig'); return lives(t); };
     expect([at(true), at(false)]).toStrictEqual([[40, 38], [40, 40]]);
+  });
+});
+
+describe('a copy of a permanent spell has the choices made for it: how often it was kicked, and X (CR 707.10, 107.3m, 702.33d)', () => {
+  const twin = spell('Test Twin', 'Copy target creature spell you control.');
+  /** The spell cast this way, and copied: the token enters first. */
+  const copied = (card: CardSpec, choose: Chooser, after: Chooser = () => undefined): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[], [ox('Their Ox', 2, 9)]], hands: [[card, twin], []] });
+    const id = t.put(0, card.card.name, choose);
+    t.put(0, 'Test Twin', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
+    resolveOne(t);
+    resolveOne(t);
+    t.settle(after);
+    return t;
+  };
+  const each = (t: PlayTable, kind = '+1/+1'): number[] => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] !== 'Their Ox').map((id) => t.sc.state.objects[id]!.counters[kind] ?? 0);
+  it('multikicked: the token enters with the counters and has as many targets', () => {
+    const acrobat = being('Test Acrobat', 'Human', '2/2', 'Multikicker {2}\nTest Acrobat enters with a +1/+1 counter on it for each time it was kicked.\nWhen Test Acrobat enters, it deals damage equal to its power to each of up to X targets, where X is the number of times it was kicked.');
+    const t = copied(acrobat, times(2), aimAt(['Their Ox', 1]));
+    expect([each(t), t.life(1), t.sc.find('Their Ox').damage]).toStrictEqual([[2, 2], 32, 8]);
+    const plain = copied(acrobat, times(0), aimAt(['Their Ox', 1]));
+    expect([each(plain), plain.life(1)]).toStrictEqual([[0, 0], 40]);
+  });
+  it('X in the cost: for the counters it enters with and for what triggers', () => {
+    const hydra = being('Test Hydra', 'Hydra', '1/1', 'Test Hydra enters with X +1/+1 counters on it.\nWhen Test Hydra enters, you gain X life.', '{X}{G}');
+    const t = copied(hydra, xIs(3));
+    expect([each(t), t.life(0)]).toStrictEqual([[3, 3], 46]);
+  });
+  it('squad: the token makes its own copies', () => {
+    expect(each(copied(being('Test Mate', 'Soldier', '1/1', 'Squad {1}'), times(2)))).toHaveLength(6);
+  });
+  it('no mana was spent on the copy, and it did not escape (CR 702.138b)', () => {
+    expect(each(copied(being('Test Prism', 'Golem', '1/1', 'Sunburst', '{W}{U}'), () => undefined)).sort()).toStrictEqual([0, 2]);
+    const ghost = being('Test Ghost', 'Spirit', '1/1', 'Escape—{G}, Exile a card from your graveyard.\nTest Ghost escapes with a +1/+1 counter on it.');
+    const t = playTable({ libraries: lands(2), graveyards: [[ghost, basic('Forest')], []], hands: [[twin], []] });
+    const id = t.put(0, 'Test Ghost');
+    t.cast(0, 'Test Twin', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
+    expect(each(t).sort()).toStrictEqual([0, 1]);
   });
 });

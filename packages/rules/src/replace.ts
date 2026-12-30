@@ -500,7 +500,7 @@ export function enteringChanges(
   let untapped = false;
   const applyOne = (rep: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
     if (excused(state, lib, rep, srcController, src)) return;
-    if (rep.escaped && from?.stack?.way?.tag !== 'escape') return;
+    if (rep.escaped && (from?.stack?.way?.tag !== 'escape' || from.kind !== 'card')) return;   // a copy was not cast (CR 702.138b)
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
     else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.reveal.push({ payLife: rep.unlessPayLife });
     else if (rep.apply.k === 'entersTapped') out.tapped = true;

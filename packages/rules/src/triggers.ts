@@ -697,6 +697,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (b.zone !== 'battlefield') return [];
       const f = objFact('enters', b.obj);
       if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
+      // A copy of a spell became this token: how often it was kicked, and its X (CR 707.10, 107.3m).
+      const now = f ? findObject(around.state, b.obj) : undefined;
+      if (f && now?.paidTimes !== undefined) f.paid = now.paidTimes;
+      if (f && now?.announcedX !== undefined) f.x = now.announcedX;
       const made: Fact[] = f && !b.copied ? [{ ...f, ev: 'createsToken', player: b.controller, bindings: { ...f.bindings, player: { player: b.controller } } }] : [];
       return f ? [f, ...made, ...enteredWith(f, e.seq, around)] : [];
     }

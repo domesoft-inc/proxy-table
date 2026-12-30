@@ -34,7 +34,7 @@ import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
 import { dashedEnters, hastyWay } from './dash.js';
 import { castMarks } from './foretell.js';
 import { carryToPermanent } from './spellEffects.js';
-import { impendingCounters, riotAfterEntering, vanishingCounters } from './keywordEnters.js';
+import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
 import { putCounters } from './replaceTasks.js';
 import { amountPlan, counterEffects } from './replace.js';
 
@@ -243,7 +243,6 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.103c: the copy of a bestowed Aura spell is one too.
     const auraToken = token !== undefined && aura ? findObject(state, token) : undefined;
     if (auraToken) auraToken.designations = [...(auraToken.designations ?? []), BESTOWED];
-    if (paidToken && paidFor === 'impended') putCounters(state, lib, paidToken.id, 'time', impendingCounters(chars(state, lib, paidToken.id).abilities.map((a) => a.ir)));
   } else if (obj.kind === 'ability') {
     noteFinalChapter(state, lib, obj);
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).

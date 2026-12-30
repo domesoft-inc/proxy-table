@@ -103,7 +103,7 @@ import type { CardLibrary, DefKey } from './library.js';
 import type { Answer, AttackOption, BlockOption, PaymentPlan, Prompt, PromptKind } from './prompts.js';
 import type { RngState } from './rng.js';
 import type {
-  CardKey, CombatState, Derived, GameResult, GameState, LossReason, ManaType, ManaUnit, MoveRequest, ObjId,
+  GameObject, CardKey, CombatState, Derived, GameResult, GameState, LossReason, ManaType, ManaUnit, MoveRequest, ObjId,
   ObjectKind, PaidRecord, PlayerState, RulesSettings, Seat, StackKind, Step, StopPrefs, Target, TaskKind,
   TaskOf, TokenDef, ZoneName, Binding,
 } from './state.js';
@@ -237,7 +237,7 @@ export interface ZonesModule {
    * with def cloned into tokenDef; emits 'created' events. Refuses nothing: the caller checks
    * LIMITS.maxBattlefield. Returns the new ids.
    */
-  createToken(state: GameState, lib: CardLibrary, def: TokenDef, controller: Seat, opts: { n: number; tapped: boolean; attacking: Target | null; copied?: true }): ObjId[];
+  createToken(state: GameState, lib: CardLibrary, def: TokenDef, controller: Seat, opts: { n: number; tapped: boolean; attacking: Target | null; copied?: true; /** The copy of a permanent spell the token is as it resolves (CR 608.3f): how it enters may ask for the X and the times it was kicked. */ spell?: GameObject }): ObjId[];
   /**
    * Creates an 'ability' object on top of the stack (CR 113.3b-c, 405.1, 603.3, 602.2a) with
    * the given stack data and a fresh timestamp. No event: the caller emits 'activate' or 'trigger'.
