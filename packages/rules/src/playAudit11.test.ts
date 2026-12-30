@@ -123,4 +123,10 @@ describe('questions that say what is chosen', () => {
     fight(t, [['Test Ox', 1], ['Test Yak', 2]]);
     expect(t.asked.flatMap((p) => (p.body.k === 'targets' ? p.body.reqs.map((r) => [r.text, r.max]) : []))).toStrictEqual([['up to X (2) target creatures you control', 2]]);
   });
+  it('proliferate asks about another player as every other question does, "Seat 2", which the table shows as a name (CR 701.34a)', () => {
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Spread', 'Sorcery', '{1}', 'Proliferate.')], []] });
+    (t.sc.state.players[1] as { poison: number }).poison = 1;
+    t.cast(0, 'Test Spread');
+    expect(textsOf(t)).toStrictEqual(['Does Seat 2 get one more of each kind of counter they have?']);
+  });
 });

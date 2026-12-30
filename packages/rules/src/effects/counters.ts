@@ -13,6 +13,7 @@ import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { proliferations } from '../replace.js';
+import { seatWord } from '../turnOrder.js';
 import { putCounters } from '../replaceTasks.js';
 import { countText } from '../text/explain.js';
 import { counterChoices } from '../text/explainChance.js';
@@ -271,7 +272,7 @@ export function proliferate(run: Run, step: StepOf<'proliferate'>, answers: read
     for (const seat of seats) {
       prompts.push(makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'proliferating',
-        body: { k: 'yesNo', text: 'Does the player in seat ' + (seat + 1) + ' get one more of each kind of counter they have?' }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: 'Does ' + seatWord(seat) + ' get one more of each kind of counter they have?' }, default: { k: 'yesNo', yes: false },
       }));
     }
     if (prompts.length > 0) return askFor(run, prompts);

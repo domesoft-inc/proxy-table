@@ -13,7 +13,7 @@ import { openFixPanel } from './fixPanel.js';
 import { costPips } from './pay.js';
 import { reportable } from './report.js';
 import { openReportDialog } from './reportDialog.js';
-import { answerText, costText, forYou, objName, planText, sameTarget, seatName, targetName, type Names } from './words.js';
+import { answerText, costText, forYou, objName, planText, sameTarget, seatName, targetName, withNames, type Names } from './words.js';
 
 /** Kinds answered by a button of their own; every other question also needs the big button's answer. */
 const ANSWERS_ITSELF = new Set(['mulligan', 'yesNo']);
@@ -223,7 +223,7 @@ function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLEleme
 
 function body(c: Ctx): (HTMLElement | null)[] {
   const { prompt, draft, names } = c;
-  const b = prompt.body as Prompt['body'];
+  const b = withNames(names, prompt.body);
   switch (b.k) {
     case 'mulligan':
       return [
