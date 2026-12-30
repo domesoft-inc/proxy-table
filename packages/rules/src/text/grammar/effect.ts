@@ -84,6 +84,9 @@ const amountEach: P<Quantity> = map(seq(alt(amount, thatMany), opt(forEach)), ([
 const eachAfter = (n: Quantity, each: Quantity): Quantity | null => withForEach(n, each);
 
 const draw: P<Steps> = alt(
+  // "Target player draws X cards plus an additional card for each time they've cast a commander from the command zone this game" (CR 903.8).
+  map(seq(opt(who), word('draw', 'draws'), count, cards, lit('plus an additional card for each time'), alt(map(lit("they've"), () => 'targetPlayer' as const), map(lit("you've"), () => 'you' as const)), lit('cast a commander from the command zone this game')), ([p, , n, , , of]) =>
+    ((p ?? 'you') !== of ? null : one({ op: 'draw', who: subjectOr(p), n: { minus: [n, { times: -1, of: { commanderCasts: of } }] } }))),
   // ("draw an additional card" in an ability that answers a draw is a card like any other, CR 121.1.)
   map(seq(opt(who), word('draw', 'draws'), count, opt(word('additional')), cards, opt(forEach)), ([p, , n, , , each]) => {
     const q = withForEach(n, each);
@@ -779,6 +782,11 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
     if (until === undefined) return who === 'some' ? perController(steps, 'opponent', true) : perController(steps, who);
     return who === 'player' && steps.length === 1 && steps[0]?.op === 'exile' && !steps[0].until ? perController([{ ...steps[0], until: 'sourceLeaves' }], 'player') : null;
   }),
+  // "For each opponent, you may put up to one target creature card from that player's graveyard onto the battlefield": any number of the targets, as it resolves (CR 608.2d).
+  map(seq(forEachOf, lit('you may'), lazy(() => clause)), ([who, , steps]) => {
+    const only = who === 'opponent' && steps.length === 1 ? steps[0] : undefined;
+    return only?.op === 'move' && only.what.t === 'target' && only.what.req.min === 0 && !only.pick ? perController([{ ...only, pick: { n: 99, upTo: true } }], 'opponent') : null;
+  }),
   manaStep, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
@@ -936,7 +944,9 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
 );
 const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
-const mayPay: P<{ who: PlayerRef; cost: CostIR }> = map(seq(opt(who), lit('may pay'), alt(cost, lifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null));
+/** "Pay X life, where X is ...": only with X defined there (settled as the {X} of a mana cost is, CR 107.3c). */
+const xLifeCost: P<CostIR> = map(lit('x life'), (): CostIR => ({ parts: [{ k: 'life', n: { x: true } }] }));
+const mayPay: P<{ who: PlayerRef; cost: CostIR }> = map(seq(opt(who), lit('may pay'), alt(cost, lifeCost, xLifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null));
 /** "You may pay any amount of {R}", "... any amount of mana": how much is chosen as it is paid (CR 107.3f). */
 const whichAmount: P<Extract<StepIR, { op: 'pay' }>> = map(seq(opt(word('you')), lit('may pay any amount of'), alt(manaSymbol, map(word('mana'), () => null))), ([, , s]) =>
   (s === null ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] } } : s.kind === 'color' ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] }, xIn: s.c } : null));
@@ -1183,7 +1193,7 @@ function defineX(steps: StepIR[], q: Quantity): StepIR[] {
     if (isX(v)) return q;
     // "pay {X}, where X is ...": the {X} of the cost is that amount (StepIR pay x, CR 107.3c).
     const rec = v as Partial<Extract<StepIR, { op: 'pay' }>>;
-    if (rec.op === 'pay' && rec.x === undefined && (rec.cost?.mana ?? []).some((s) => s.kind === 'x')) return { ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x, k)])), x: q };
+    if (rec.op === 'pay' && rec.x === undefined && ((rec.cost?.mana ?? []).some((s) => s.kind === 'x') || (rec.cost?.parts ?? []).some((p) => p.k === 'life' && typeof p.n === 'object' && 'x' in p.n))) return { ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x, k)])), x: q };
     // "with mana value X or less ..., where X is ~'s power": the description gets the amount.
     return Object.fromEntries(Object.entries(v).map(([k, x]) => (k === 'manaValueX' ? ['manaValueVs', { cmp: x, n: q }] : [k, put(x, k)])));
   };
@@ -1293,6 +1303,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const folded = out.steps.length > 1 ? foldCopies(out.steps) : out.steps;
     const only1 = folded.length === 1 ? folded[0] : undefined;
     if (only1?.op === 'may' && !only1.once && whole(lit('do this only once each turn'))) { out.steps = [{ ...only1, once: true }]; return; }
+    if (only1?.op === 'pay' && !only1.once && only1.who === 'you' && only1.then && !only1.otherwise && !only1.each && !only1.together && whole(lit('do this only once each turn'))) { out.steps = [{ ...only1, once: true }]; return; }
     if (only1?.op === 'castNow' && only1.optional && whole(lit('do this only once each turn'))) {
       const { optional: _asked, ...cast } = only1;
       out.steps = [{ op: 'may', who: 'you', body: { steps: [cast] }, once: true }];
@@ -1377,7 +1388,11 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       return;
     }
     const last = out.steps[out.steps.length - 1];
-    const body = (i: number): { steps: StepIR[] } => ({ steps: chain(text, toks, i, e, c) });
+    const body = (i: number): { steps: StepIR[] } => {
+      // "If you do, until end of turn, whenever ~ deals combat damage to an opponent, ..." (CR 603.7b).
+      const turn = i > s ? seq(untilEotWhenever, opt(punct(',')))(t, i, c) : null;
+      return { steps: turn && turn.i < e ? [{ op: 'delayed', when: turn.v[0], body: { steps: chain(text, toks, turn.i, e, c) }, dur: 'untilEOT' }] : chain(text, toks, i, e, c) };
+    };
     // "If you don't, draw a card at the beginning of the next end step" (CR 603.7): the one instruction waits for that moment.
     const later = (i: number): { steps: StepIR[] } => {
       for (let u = i + 1; u < e; u++) {

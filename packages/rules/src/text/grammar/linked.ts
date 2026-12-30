@@ -17,7 +17,7 @@ type Move = Extract<StepIR, { op: 'move' }>;
 const withIt = alt(lit('exiled with ~'), lit('exiled with it'), lit('exiled by ~'));
 
 /** A suffix of a description: "creature card exiled with ~" (filter.ts). */
-export const linkedSuffix: P<Partial<ObjectFilter>> = map(withIt, (): Partial<ObjectFilter> => ({ zone: 'exile', linkedTo: 'exiled' }));
+export const linkedSuffix: P<Partial<ObjectFilter>> = map(seq(opt(lit('you own')), withIt), ([own]): Partial<ObjectFilter> => ({ zone: 'exile', linkedTo: 'exiled', ...(own === undefined ? {} : { owner: 'you' as const }) }));
 
 /** "the exiled card", "the exiled creatures", "the chosen creature": what a linked ability of the same card exiled or chose (target.ts objectRef). */
 export const linkedRef: P<Ref> = alt<P<Ref>[]>(

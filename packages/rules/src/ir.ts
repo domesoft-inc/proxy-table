@@ -386,6 +386,8 @@ export type StepIR =
   | { op: 'pay'; who: PlayerRef; whoRef?: Ref; cost: CostIR; then?: EffectIR; otherwise?: EffectIR;
       /** What the {X} of cost stands for, worked out as the payment is offered ("pay {X}, where X is ...", CR 107.3c). */
       x?: Quantity;
+      /** "Do this only once each turn": paying, not being asked (CR 603.2h). */
+      once?: true;
       /** "unless all players pay a combined cost of {5}": the players of who pay it between them, each what they offer in turn order (CR 101.4). */
       together?: true;
       /** "pay any amount of {R}": the {X} of cost is that much mana of this color; the amount paid is "that much" in what follows. */
@@ -1144,6 +1146,8 @@ export interface ObjectFilter {
   attackingYou?: true;
   /** "Attacking one of your opponents": a player who is not you, no planeswalker (CR 506.2). */
   attackingFoe?: true;
+  /** "Attacking that player": the player the trigger event says was attacked (settleMore.ts keeps it to such events). */
+  attackingThat?: true;
 }
 
 /** A number an instruction uses, fixed when the instruction runs (CR 608.2h) unless it sits in a static ability. */
@@ -1171,7 +1175,7 @@ export type Quantity =
   /** "for each of that spell's colors": how many colours what of names has, none for a colourless one (CR 105.2, 202.2). */
   | { colorsOf: Ref }
   /** "The number of colors among permanents you control": each colour once (CR 105.2). */
-  | { colorsAmong: ObjectFilter }
+  | { colorsAmong: ObjectFilter; /** "... and spells you've cast this turn": theirs as well, as they were cast. */ cast?: true }
   /**
    * "for each of those cards that are still exiled": of the cards the instruction before the
    * delayed trigger exiled, those that have stayed in exile since (a card that left and came back
@@ -1233,7 +1237,7 @@ export type Quantity =
   | { devotion: Color }
   /** "each time you've cast your commander from the command zone this game" (CR 903.8). */
   /** 'it': of the commander the effect speaks of alone ("the number of times it's been cast from the command zone this game"). */
-  | { commanderCasts: 'you' | 'it' }   // opponents: the ones you have, still in the game (CR 102.2, 800.4a)
+  | { commanderCasts: 'you' | 'it' | 'targetPlayer' }   // opponents: the ones you have, still in the game (CR 102.2, 800.4a)
   /** "The number of colors in your commanders' color identity" (CR 903.4). */
   | { commanderColors: 'you' }
   /** In a cost change on the spell itself: its targets beyond the first ("for each target beyond the first", CR 601.2f). */
@@ -1538,8 +1542,8 @@ export interface TriggerIR {
    * to ("attacks enchanted player", CR 303.4m).
    */
   defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted';
-  /** With defender: that player has the most life or is tied for it, or is the monarch, as the attack is declared (CR 702.105a). */
-  defenderIs?: 'mostLife' | 'monarch';
+  /** With defender: that player has the most life or is tied for it, is the monarch, or has more life than the ability's controller, as the attack is declared (CR 702.105a). */
+  defenderIs?: 'mostLife' | 'monarch' | 'moreLife';
   /** Damage events: only damage that is not combat damage (CR 120.2). */
   noncombat?: true;
   /** With from, for enters: or it was cast from there ("entered from a graveyard or was cast from a graveyard", CR 400.7; castRecord.ts). */

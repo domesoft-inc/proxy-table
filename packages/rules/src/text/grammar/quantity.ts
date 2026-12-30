@@ -115,6 +115,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined || !f.plural ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),
   map(seq(lit('the number of'), filterPhrase), ([, f]) => ({ count: f.f })),
   map(seq(lit('the number of differently named'), filterPhrase), ([, f]) => (f.plural ? { count: f.f, distinct: true as const } : null)),
+  map(seq(lit('the number of colors among'), filterPhrase, lit("and spells you've cast this turn")), ([, f]) => (f.plural ? { colorsAmong: f.f, cast: true as const } : null)),
   map(seq(lit('the number of colors among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
   map(seq(lit('the number of colors'), thatRef('spell', 'card', 'creature', 'permanent'), word('is')), ([, of]) => ({ colorsOf: of })),
   // "the amount of mana spent to cast that spell" of a cast trigger (triggers.ts CAST_MANA; compile.ts keeps it to those).

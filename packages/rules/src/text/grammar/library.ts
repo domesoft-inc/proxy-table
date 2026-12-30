@@ -204,6 +204,19 @@ const differentNames = opt(alt(lit('that each have different names'), lit('with 
 /** "that share a land type" (CR 205.3i). */
 const shareLand = opt(lit('that share a land type'));
 
+/** "Or a card named Brass Warden": a card of the pool, or one nobody at the table brought, by the capitalised words up to the comma (CR 201.2). */
+const orNamed: P<ObjectFilter> = (t, i, c) => {
+  const known = map(seq(lit('or a'), filterPhrase), ([, f]) => (f.plural || Object.keys(f.f).join() !== 'name' ? null : f.f))(t, i, c);
+  if (known) return known;
+  const head = lit('or a card named')(t, i, c);
+  if (!head) return null;
+  const words: string[] = [];
+  let at = head.i;
+  for (let tk = t[at]; tk?.k === 'word' && /^[A-Z][A-Za-z'-]*$/.test(tk.raw); tk = t[++at]) words.push(tk.raw);
+  const stop = t[at];
+  return words.length < 2 || stop?.k !== 'punct' || stop.p !== ',' ? null : { v: { name: words.join(' ') }, i: at };
+};
+
 /** "Search your library for a Forest card and a Plains card, ...": one card of each, onto the battlefield (CR 701.23a). */
 const searchBoth: P<Steps> = map(
   seq(lit('search your library for a'), filterPhrase, lit('and a'), filterPhrase, punct(','), lit('put them onto the battlefield tapped'), punct(','), opt(word('then')), word('shuffle')),
@@ -220,8 +233,8 @@ const searchBoth: P<Steps> = map(
 );
 
 const searches: P<Steps> = map(
-  seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, differentNames, shareLand, tail),
-  ([p, verb, zones, , n, f, named, differ, alike, t]): Steps | null => {
+  seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, opt(orNamed), differentNames, shareLand, tail),
+  ([p, verb, zones, , n, f, named, either, differ, alike, t]): Steps | null => {
     const same = named === 'same' ? named : undefined;
     // Names differ only among several cards.
     if (differ !== undefined && n.n === 1 && !n.anyNumber) return null;
@@ -230,8 +243,14 @@ const searches: P<Steps> = map(
     if (!SEARCHERS.includes(who) || (who === 'you') !== (verb === 'search')) return null;
     // Only your own cards, and only one place for somebody else's search.
     if (who !== 'you' && (zones !== undefined || t.split || t.to === 'library')) return null;
-    const { zone, controller, ...said } = f.f;
+    const { zone, controller, ...first } = f.f;
     if ((zone !== undefined && zone !== 'library') || controller !== undefined) return null;
+    // "A basic land card or a card named ...": one card, of either description.
+    let said: ObjectFilter = first;
+    if (either !== undefined) {
+      if (f.plural || n.n !== 1 || n.anyNumber || named !== undefined) return null;
+      said = { anyOf: [first, either] };
+    }
     if (same !== undefined && (said.name !== undefined || said.nameIsSelf)) return null;
     const filter: ObjectFilter = same !== undefined ? { ...said, name: '~' } : said;
     if (t.split && n.anyNumber) return null;

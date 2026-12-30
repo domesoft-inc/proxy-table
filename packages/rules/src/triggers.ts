@@ -259,7 +259,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion);
   if ('commanderColors' in q) return commanderColors(state, lib, ctx.controller);
-  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(state, ctx.it?.id) : commanderCasts(state, ctx.controller);
+  if ('commanderCasts' in q) return q.commanderCasts === 'targetPlayer' ? null : q.commanderCasts === 'it' ? castsOfThis(state, ctx.it?.id) : commanderCasts(state, ctx.controller);
   if ('countersOn' in q) {
     if (q.countersOn.t === 'it') return ctx.it ? countersOf(ctx.it.counters, q.kind) : null;
     if (q.countersOn.t !== 'self' || ctx.source === null) return null;
@@ -1019,7 +1019,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
       : when.defender === 'youOrYours' ? player === you || walker === you
       : (player !== null && player !== you) || (walker !== null && walker !== you);
     if (!fits) return false;
-    if (when.defenderIs && (player === null || !playerIs(state, player, when.defenderIs))) return false;
+    if (when.defenderIs && (player === null || !(when.defenderIs === 'moreLife' ? (state.players[player]?.life ?? 0) > (state.players[you]?.life ?? 0) : playerIs(state, player, when.defenderIs)))) return false;
   }
   if (when.attackers && (!lib || !compare(declaredWith(state, lib, when, fact, ctx), when.attackers[0], when.attackers[1]))) return false;
   if (when.alongside) {

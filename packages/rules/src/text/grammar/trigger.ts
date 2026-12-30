@@ -194,6 +194,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('is put into your graveyard from the battlefield')), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f, whose: 'your' as const, from: ['battlefield' as const] })),
   map(seq(subject, lit('leaves the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f })),
   // "attacks the player with the most life or tied for most life", "attacks the monarch" (CR 702.105a, 726.1).
+  map(seq(subject, word('attacks'), alt(lit('a player'), lit('an opponent')), lit('who has more life than you')), ([f]) => ({ ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderIs: 'moreLife' as const })),
   map(seq(subject, word('attacks'), lazy(() => which)), ([f, , as]) => ({ ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderIs: as })),
   map(seq(subject, word('attacks'), attacked), ([f, , d]) => ({ ev: 'attacks' as const, filter: f, defender: d })),
   map(seq(subject, word('attacks')), ([f]) => ({ ev: 'attacks' as const, filter: f })),

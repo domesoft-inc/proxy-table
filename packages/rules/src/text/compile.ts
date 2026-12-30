@@ -45,7 +45,7 @@ import { RULES_WORDS } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
-import { settleLinkedX, strayX } from './linkedX.js';
+import { settleLinkedX, strayX, xOfItself } from './linkedX.js';
 import { settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
@@ -759,7 +759,7 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(aimed0));
   if (aimed === null) return unread(span.text, span, 'which spell or ability is meant');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
-  if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
+  if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (xOfItself(aimed) && !JSON.stringify((aimed as { ifCond?: unknown }).ifCond ?? null).includes('"x":true')) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   if (aimed.kind === 'triggered' && strayX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
@@ -875,6 +875,9 @@ function modalStep(head: string, modes: readonly string[], c: ParseCtx): StepIR 
 
 /** The modes under a triggered or activated ability take the place of the header among its instructions, which says how many are chosen (CR 700.2). */
 function underHeader(steps: readonly StepIR[], modes: readonly string[], c: ParseCtx): StepIR[] {
+  // "You may sacrifice another creature. When you do, choose two —": the modes of the ability that triggers then (CR 603.12, 700.2).
+  const last = steps.at(-1);
+  if (last?.op === 'may' && last.whenYouDo?.steps.length === 1 && modeHeader(last.whenYouDo.steps[0] as StepIR) && !steps.some(modeHeader)) return [...steps.slice(0, -1), { ...last, whenYouDo: { ...last.whenYouDo, steps: underHeader(last.whenYouDo.steps, modes, c) } }];
   const head = steps.find(modeHeader);
   return unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep(head?.op === 'manual' ? head.text.trim() : 'choose one', modes, c)]);
 }
@@ -1395,6 +1398,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
+  // "Whenever ..., if this card is in your graveyard, you may return it to ...": from there, which is what makes it trigger there and do nothing elsewhere (CR 113.6b, 603.4).
+  piece = { ...piece, text: piece.text.replace(/^((?:When|Whenever|At) [^."]+), if (?:~|this card) is in your graveyard, (you may )?return it to (?=the battlefield|your hand)/, (_m, when: string, may: string | undefined) => when + ', ' + (may ?? '') + 'return ~ from your graveyard to ') };
   // "Exile a card from your graveyard. You may play the exiled card this turn.": the card the sentence before exiled (CR 608.2c).
   piece = { ...piece, text: piece.text.replace(/\b(exile (?:a|target|the top) [^."]*\. you may (?:play|cast) )the exiled card\b/i, '$1that card') };
   // "Draw cards equal to the sacrificed creature's toughness, then discard cards equal to its power": the same creature's.

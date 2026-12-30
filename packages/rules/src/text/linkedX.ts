@@ -13,6 +13,9 @@ const ofSpell = (w: TriggerIR): boolean => ((w.ev === 'cast' || w.ev === 'enters
 const ofOwnCost = (w: TriggerIR): boolean => (w.ev === 'discards' && w.cycled === true) || ((w.ev === 'becomesMonstrous' || w.ev === 'turnedFaceUp') && w.filter?.nameIsSelf === true);
 const eventsIn = (w: TriggerIR): TriggerIR[] => [w, ...(w.or ?? [])];
 
+/** "When ~ enters, ... X ...": the X of the spell it was (CR 107.3m), which only what the effect asks as it goes on the stack or resolves can use. */
+export const xOfItself = (body: { kind: string }): boolean => body.kind === 'triggered' && eventsIn((body as unknown as Triggered).when).every((w) => w.ev === 'enters' && w.filter?.nameIsSelf === true);
+
 /** Whether the effect has an X that is not the X of a cost it asks to be paid; abilities it hands out are lines of their own. */
 function saysX(effect: AbilityOf<'triggered'>['effect']): boolean {
   const text = JSON.stringify(effect, (k, v: unknown) => (k === 'abilities' || k === 'ability' ? undefined

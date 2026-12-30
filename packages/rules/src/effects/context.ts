@@ -21,7 +21,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
@@ -454,7 +454,7 @@ function lastSacrificed(state: GameState, seat: Seat): Derived | null {
 
 /** What a filter may ask about the game around an object while an instruction runs (filterMore.ts). */
 export function filterEnv(run: Run): FilterEnv {
-  return { lib: run.lib, look: (ref) => derivedOf(run, ref), named: (ref) => (ref.t === 'it' ? run.memo.them ?? [] : []), amount: (q) => quantity(run, q), ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
+  return { lib: run.lib, look: (ref) => derivedOf(run, ref), named: (ref) => (ref.t === 'it' ? run.memo.them ?? [] : []), amount: (q) => quantity(run, q), that: () => players(run, 'thatPlayer')[0], ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
 }
 
 /** A number, worked out now (CR 608.2h); null when the engine cannot tell. */
@@ -515,8 +515,10 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('colorsAmong' in q) {
     const seen = spokenOf(run, q.colorsAmong);
     if (seen === null) return null;
-    return new Set(allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
-      .filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run))).flatMap((d) => d.colors)).size;
+    if (q.cast) syncTurnLog(run.state, run.lib);
+    const cast = q.cast ? (readTurnLog(run.state)?.asCast ?? []).filter((d) => d.controller === run.you) : [];
+    return new Set([...cast, ...allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
+      .filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)))].flatMap((d) => d.colors)).size;
   }
   if ('colorsOf' in q) {
     // CR 105.2; a spell that has left the stack is counted as it last was there (CR 608.2h).
@@ -547,7 +549,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderColors' in q) return commanderColors(run.state, run.lib, run.you);
-  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(run.state, objectsOf(run, { t: 'it' })[0]) : commanderCasts(run.state, run.you);
+  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(run.state, objectsOf(run, { t: 'it' })[0]) : q.commanderCasts === 'targetPlayer' ? players(run, 'targetPlayer').map((seat) => commanderCasts(run.state, seat))[0] ?? null : commanderCasts(run.state, run.you);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.

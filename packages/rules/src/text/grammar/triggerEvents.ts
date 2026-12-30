@@ -255,6 +255,9 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
     // Creatures declared together are all known ("those creatures", "each of them"; triggers.ts), but not one of them.
     if (r.v.ev === 'attacks' && !r.v.or && (tk.w === 'them' || (tk.w === 'those' && rest[k + 1]?.k === 'word' && (rest[k + 1] as { w: string }).w === 'creatures'))) return false;
     const next = rest[k + 1];
+    // "One or more opponents lose life, you may cast target ... card ...; if that spell ..., exile it": players are no "it"; it is the target.
+    // "An opponent attacks you, choose target creature attacking you. Put a stun counter on that creature": the target as well.
+    if ((r.v.ev === 'losesLife' || (r.v.ev === 'attacks' && r.v.whose === 'opponent')) && !r.v.or && (tk.w === 'it' || (tk.w === 'that' && next?.k === 'word' && ['spell', 'card', 'creature'].includes(next.w))) && rest.slice(0, k).some((x) => x.k === 'word' && x.w === 'target')) return false;
     // Cards that moved together are found again by "one of them" (effects/pick.ts); what is done to that one afterwards is "it".
     if (!r.v.or && CARDS_MOVED.includes(r.v.ev)) {
       const before = rest.slice(0, k);

@@ -4,6 +4,7 @@
 // the ability around them. Anything else goes back to the players: the ability unread, or the one
 // instruction by hand. compile.ts calls settleMore as an ability is finished.
 import type { ConditionIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../ir.js';
+import { xOfItself } from './linkedX.js';
 import { SAID_BEFORE } from '../ir.js';
 import { effectText } from './explain.js';
 import { counterMovesFit } from './settleCounterMoves.js';
@@ -105,9 +106,9 @@ function notTheDead(v: unknown): unknown {
 const seenFromSource = (v: unknown): boolean => comparedWith(v).every((r) => r.t === 'self' || r.t === 'enchanted' || r.t === 'equipped');
 const only = (v: unknown, ...allowed: string[]): boolean => [...moreFields(v)].every((k) => allowed.includes(k));
 
-/** Trigger events that say which player "that player" is (triggers.ts binds it), as compile.ts has them. */
 /** Events of one or more cards that move together, which effects/pick.ts finds again. */
 const KEEPS_TOGETHER: readonly string[] = ['mills', 'discards', 'leavesGraveyard', 'putIntoGraveyard'];
+/** Trigger events that say which player "that player" is (triggers.ts binds it), as compile.ts has them. */
 const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step', 'mills'];
 const namesPlayer = (w: TriggerIR | undefined): boolean =>
   w !== undefined && (NAMES_A_PLAYER.includes(w.ev) || (w.ev === 'dealsDamage' && !w.victim && w.whose !== undefined));
@@ -179,6 +180,8 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     // "One of them" is one of the cards of the event (effects/pick.ts finds them): only an event of cards that move keeps them together.
     // Or one of the cards a search just put into a hand. One of a described group ("populate") needs no such thing.
     if (own.includes('"t":"oneOf","of":{"t":"it"') && !around.found && !(around.when !== undefined && KEEPS_TOGETHER.includes(around.when.ev) && around.when.oneOrMore && !around.when.or)) return byHand(step);
+    // "Creatures you control attacking that player": the one player the event says was attacked.
+    if (own.includes('"attackingThat"') && !(around.when?.ev === 'attacks' && around.when.defender && !around.when.oneOrMore && !around.when.or)) return byHand(step);
     if (own.includes('"name":"' + SACRIFICED + '"') && !around.sacrificed) return byHand(step);
     // "Tap target creature. ..., where X is the tapped creature's power": what the instruction before tapped.
     if (own.includes('"name":"' + TAPPED + '"')) {
@@ -203,7 +206,8 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
       const e = next[k];
       if (!isRec(e) || !Array.isArray(e.steps)) continue;
       const after = k === 'ifYouDo' && step.op === 'may' && oneSacrifice(step.body);
-      next[k] = { ...e, steps: settleSteps(e.steps as StepIR[], k === 'whenYouDo' ? { sacrificed: step.op === 'may' && oneSacrifice(step.body) } : { ...around, sacrificed: around.sacrificed || after, ...(k === 'then' && step.op === 'if' ? { compared: comparedIn(step.cond) } : {}) }) };
+      // A delayed trigger has an event of its own (CR 603.7).
+      next[k] = { ...e, steps: settleSteps(e.steps as StepIR[], step.op === 'delayed' ? { sacrificed: false, ...(step.when.of === undefined ? { when: step.when } : {}) } : k === 'whenYouDo' ? { sacrificed: step.op === 'may' && oneSacrifice(step.body) } : { ...around, sacrificed: around.sacrificed || after, ...(k === 'then' && step.op === 'if' ? { compared: comparedIn(step.cond) } : {}) }) };
     }
     if (Array.isArray(next.modes)) next.modes = (next.modes as EffectIR[]).map((m) => ({ ...m, steps: settleSteps(m.steps, around) }));
     return next as unknown as StepIR;
@@ -215,7 +219,7 @@ const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBe
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (_k, x: unknown) => (isRec(x) && x.op === 'eachOne' ? undefined : x)));
 const OWN_POWER = '{"stat":"power","of":{"t":"self"}}';
-const WORDS = /"a":\{"stat":"power"|"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|powerIs|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+const WORDS = /"a":\{"stat":"power"|"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|powerIs|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
@@ -274,7 +278,8 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       const fought = cond?.c === 'turnFact' && cond.fact.k === 'inCombat' && cond.fact.what.t === 'it';
       if (fought && !mine) return null;
       // An X in a description is the X announced for a spell or an activated ability (CR 107.3a); a trigger has none.
-      if (moreFields(unquoted(b)).has('manaValueX')) return null;
+      // But "When ~ enters", of its effect: the X of the spell it was (CR 107.3m).
+      if (moreFields(unquoted(xOfItself(b as { kind: string }) ? { ...b, effect: null } : b)).has('manaValueX')) return null;
       const hasIt = comparedWith({ when: first, cond }).some((r) => r.t === 'it');
       if (hasIt && !mine) return null;
       // "with toughness less than its power" is the described creature's own power, which no field

@@ -161,6 +161,9 @@ export const castSpellRules: P<StaticRead>[] = [
   // "You may cast this card from your graveyard by paying {2}{W} rather than paying its mana cost" (CR 118.9, 113.6b).
   map(seq(lit('you may cast'), thisSpell, lit('from your graveyard by paying'), manaRun, lit('rather than paying its mana cost')), ([, , , mana]) =>
     ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', instead: { mana, parts: [] } })], zone: 'graveyard' as const })),
+  // "You may cast this card from your graveyard by discarding a card in addition to paying its other costs" (CR 118.8, 601.2f).
+  map(seq(lit('you may cast'), thisSpell, lit('from your graveyard by'), gerundCost, lit('in addition to paying its other costs')), ([, , , c]) =>
+    (c.mana || c.tap || c.untap || c.parts.some((p) => p.k === 'unread') ? null : { mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', extra: c.parts })], zone: 'graveyard' as const })),
   // CR 118.8: an additional cost its caster may leave unpaid. The cost is read whole or not at all.
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) => ({ mods: [rule({ k: 'additionalCost', cost: c, optional: true })] })),
   // CR 118.9: another cost of mana for the card, on a condition; the condition is read or the line is not.
