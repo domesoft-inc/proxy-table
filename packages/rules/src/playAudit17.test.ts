@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { aimAt, both, countersOf, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { asCommander, basic, creature, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
@@ -176,5 +176,28 @@ describe('"you may attach that Equipment to target creature": which Equipment (C
     const t = playTable({ libraries: [lands(), lands()], hands: [[ox('Elk')], []], battlefield: [[hammer('Whenever a creature you control enters, you may attach target Equipment you control to it.'), sword('Test Blade')], []] });
     t.cast(0, 'Test Elk', both(aimAt(['Test Blade']), say(false)));
     expect(questions(t)).toStrictEqual([[0, 'You may: attach target equipment you control to it (Test Blade to Test Elk)']]);
+  });
+});
+
+describe('"When the creature an opponent controls dies this turn, if you control your commander, ..." (CR 603.4, 603.7c)', () => {
+  const lord = asCommander(readCard('Test Lord', 'Legendary Creature — Human', '{1}', 'Flash', '3/3'));
+  /** The duel kills the Ant; the commander stands there from the start, or is cast when the duel is done and may answer what waits on the stack. */
+  const duel = (there: boolean): { t: PlayTable; waiting: number } => {
+    const strike = spell('Duel', 'Put a +1/+1 counter on target creature you control. Then it fights target creature an opponent controls. When the creature an opponent controls dies this turn, if you control your commander, you become the monarch.');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[strike], []], battlefield: [there ? [ox('Ox', 5, 5), lord] : [ox('Ox', 5, 5)], [ox('Ant', 1, 1)]], ...(there ? {} : { command: [[lord], []] }) });
+    t.put(0, 'Test Duel', aimAt(['Test Ox'], ['Test Ant']));
+    while (zoneOf(t, 'Test Ant') === 'battlefield') t.d.pass(t.sc.state.turn.priority as number);
+    const waiting = t.sc.state.zones.stack.length;
+    if (!there) t.cast(0, 'Test Lord');
+    t.settle();
+    return { t, waiting };
+  };
+  it('with the commander there it triggers and makes the monarch', () => {
+    const { t, waiting } = duel(true);
+    expect([waiting, t.sc.state.monarch]).toStrictEqual([1, 0]);
+  });
+  it('without, it does not trigger, so a commander that comes afterwards changes nothing', () => {
+    const { t, waiting } = duel(false);
+    expect([zoneOf(t, 'Test Lord'), waiting, t.sc.state.monarch ?? null]).toStrictEqual(['battlefield', 0, null]);
   });
 });
