@@ -150,3 +150,35 @@ describe('"Creatures you control can\'t have -1/-1 counters put on them" (CR 614
     }
   });
 });
+
+describe('"that ability triggers an additional time", of a permanent that dies in the same event (CR 603.10a, 603.2d)', () => {
+  const shaman = (text: string): CardSpec => readCard('Test Shaman', 'Creature — Orc Shaman', '{1}', text, '1/1');
+  const prodigy = readCard('Test Prodigy', 'Creature — Human Wizard', '{2}', 'If a triggered ability of a Shaman or another Wizard you control triggers, that ability triggers an additional time.', '1/3');
+  const warden = readCard('Test Warden', 'Creature — Human', '{2}', 'If a creature dying causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.', '1/3');
+  const life = (sweep: string, board: CardSpec[], ...then: string[]): number => {
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Sweep', 'Sorcery', '{B}', sweep), readCard('Test Slay', 'Instant', '{B}', 'Destroy target creature.')], []], battlefield: [board, []] });
+    for (const at of then) t.cast(0, 'Test Slay', aimAt([at]));
+    t.cast(0, 'Test Sweep');
+    return t.life(0) - 40;
+  };
+  const dies = shaman('When Test Shaman dies, you gain 5 life.');
+  it('counts for an ability that looks back at the board before the event', () => {
+    expect(life('Destroy all creatures.', [dies])).toBe(5);
+    expect(life('Destroy all creatures.', [dies, prodigy])).toBe(10);
+    expect(life('Destroy all creatures.', [dies, warden])).toBe(10);
+    expect(life('Destroy all creatures.', [dies, prodigy, warden])).toBe(15);
+  });
+  it('and not when it had left before', () => {
+    expect(life('Destroy all creatures.', [dies, prodigy], 'Test Prodigy')).toBe(5);
+  });
+  it('an ability that does not look back asks what there is now', () => {
+    const totem = readCard('Test Totem', 'Kindred Enchantment — Shaman', '{1}', 'Whenever you gain life, you draw a card.');
+    const drawn = (sweep: string): number => {
+      const t = playTable({ libraries: lands(2), hands: [[readCard('Test Sweep', 'Sorcery', '{B}', sweep)], []], battlefield: [[totem, prodigy], []] });
+      t.cast(0, 'Test Sweep');
+      return t.hand(0).length;
+    };
+    expect(drawn('You gain 1 life. Destroy all creatures.')).toBe(2);
+    expect(drawn('Destroy all creatures. You gain 1 life.')).toBe(1);
+  });
+});

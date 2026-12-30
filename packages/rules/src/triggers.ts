@@ -1211,11 +1211,12 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   // Only permanents and emblems lend a "triggers an additional time": a card that is listening from the command zone or a graveyard does not (CR 113.6).
   const board = [...live.values()].filter((d) => d.zone === 'battlefield' || d.kind === 'emblem');
   // causes: the permanents whose entering, attacking or dying made the ability trigger (CR 603.2d).
-  const add = (t: Omit<PendingTrigger, 'id'>, causes?: (ev: 'enters' | 'attacks' | 'dies' | 'cast') => readonly Derived[]): void => {
+  // there: the permanents that lend theirs, those of now unless told otherwise.
+  const add = (t: Omit<PendingTrigger, 'id'>, causes?: (ev: 'enters' | 'attacks' | 'dies' | 'cast') => readonly Derived[], there: () => readonly Derived[] = () => board): void => {
     // "If a triggered ability of a creature you control triggers, that ability triggers an
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
-    const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, board, t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
+    const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, there(), t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
     for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
     added += times;
   };
@@ -1269,6 +1270,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
       if (fact.ev === 'putIntoGraveyard') fact.seq = e.seq;
       if (fact.target) fact.targetedBy = timesTargeted(state, fact.target, later);
       if (range && (fact.ev === 'draws' || fact.ev === 'losesLife' || fact.ev === 'gainsLife')) fact.nthRange = range;
+      // "Triggers an additional time" (CR 603.2d) is lent by what saw the event: what has left since included, and for
+      // an ability that looks back what left in the event itself (CR 603.10a).
+      const lent = (): Derived[] => pool.filter((c) => (c.d.zone === 'battlefield' || c.d.kind === 'emblem') && saw(c, e, fact, runOf)).map((c) => c.d);
       // Triggered abilities of objects (CR 603.2, 603.6, 603.10).
       for (const c of pool) {
         if (!saw(c, e, fact, runOf)) continue;
@@ -1408,7 +1412,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 ...struck,
                 ...together,
               },
-            }, causedBy(when, fact, e, ctx));
+            }, causedBy(when, fact, e, ctx), lent);
           }
         });
       }
