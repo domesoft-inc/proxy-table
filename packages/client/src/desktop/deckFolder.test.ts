@@ -142,6 +142,14 @@ describe('the deck folder in Documents', () => {
     expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Hearth.cod']);
   });
 
+  it('numbers a second file for a very long name', async () => {
+    const at = folder();
+    const save = deckFolder(at, memoryStore()).save;
+    await save(named('x'.repeat(120)));
+    await save(named('x'.repeat(120)));
+    expect(at.files.size).toBe(2);
+  });
+
   it('is told of every save of My decks, and a failing copy does not fail the save', async () => {
     const seen: string[] = [];
     const failed: unknown[] = [];

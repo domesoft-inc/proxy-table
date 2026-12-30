@@ -53,7 +53,9 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
     const same = (a: string, b: string | undefined): boolean => a.toLowerCase() === b?.toLowerCase();
     const taken = async (file: string): Promise<boolean> => !same(file, old) && (Object.keys(files).some((f) => same(f, file)) || (await folder.exists(file)));
     let file = codFileName(name);
-    for (let n = 2; await taken(file); n++) file = codFileName(name + ' (' + n + ')');
+    const stem = file.slice(0, -'.cod'.length);
+    // codFileName cuts at 80 characters, which would take the number off again.
+    for (let n = 2; await taken(file); n++) file = codFileName(stem.slice(0, 80 - ' (999)'.length).trimEnd() + ' (' + n + ')');
     await folder.write(file, made);
     if (old !== undefined) {
       if (!same(old, file)) await folder.remove(old);
