@@ -196,7 +196,7 @@ describe('a damaged file beside the copy', () => {
   const STATE = 'state/Test.xml.json';
   const CUT = '{"origins":';
 
-  it('does not lock the player out of the edited set, and is said until the next save', async () => {
+  it('does not lock the player out of the edited set, and is said until it was shown and saved', async () => {
     // Cut short, not what it should be, and not even text.
     for (const broken of [bytes(CUT), bytes('null'), bytes('{}'), new Uint8Array(40), new Uint8Array([0xff, 0xfe])]) {
       const { library, work, workshop } = disks();
@@ -210,7 +210,12 @@ describe('a damaged file beside the copy', () => {
       expect(text(work.files.get(COPY))).toBe(saved.xml);
       expect(work.files.get(`${STATE}.damaged`)).toEqual(broken);
       const next = editCard(doc, 1, card('Delta Yak'));
+      again.shown('Test.xml');
+      expect((await again.open('Test.xml')).damaged).toBe(true);
       await again.save(next);
+      // Saved in the background, it has still to be said.
+      expect(await again.open('Test.xml')).toEqual({ doc: next, incoming: 'none', damaged: true });
+      again.shown('Test.xml');
       expect(await again.open('Test.xml')).toEqual({ doc: next, incoming: 'none' });
     }
   });

@@ -939,6 +939,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     const wrong = [misread(next.xml), damaged ? 'The record the app keeps beside this set was damaged. Your edited cards are all here, but one you renamed may be listed as new, and its old name as deleted.' : null].filter((line) => line !== null);
     trouble.hidden = wrong.length === 0;
     setText(trouble, wrong.join(' '));
+    workshop.shown(next.file);
     say(incoming === 'arrived' ? 'Your upload of this set has arrived.' : '');
     saved.className = 'ws-saved';
     setText(saved, '');

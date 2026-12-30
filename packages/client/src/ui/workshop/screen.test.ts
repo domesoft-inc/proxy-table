@@ -85,6 +85,29 @@ it('takes the button away when the picture cannot be read', async () => {
   expect(root.textContent).toContain('Alpha Ox');
 });
 
+it('says so too when a waiting rename saved the set before it was shown, once', async () => {
+  const work = memoryDisk({
+    "upload/XML's/B.xml": bytes(setFile(card('Gamma Elk', { extra: '<related>Ox</related>' }))),
+    'base/B.xml': bytes(setFile(card('Beta Imp', { extra: '<related>Ox</related>' }))),
+    'state/B.xml.json': bytes('{"ori'),
+    'renames/pending.json': bytes(JSON.stringify([{ from: 'Ox', to: 'Yak', files: ['B.xml'] }])),
+  });
+  const library = memoryDisk({ 'customsets/A.xml': bytes(setFile(card('Alpha Ox'))), 'customsets/B.xml': work.files.get('base/B.xml')! });
+  const root = await screen(library, work);
+  const go = async (set: string, holds: string): Promise<void> => {
+    root.button(set).click();
+    await until(() => rows().some((r) => r.textContent.includes(holds)), holds);
+  };
+  expect(new TextDecoder().decode(work.files.get("upload/XML's/B.xml"))).toContain('<related>Yak</related>');
+  expect(root.textContent).not.toContain('damaged');
+  await go('B', 'Gamma Elk');
+  expect(root.textContent).toContain('damaged');
+  // The rename wrote a sound record, so having been said once is enough.
+  await go('A', 'Alpha Ox');
+  await go('B', 'Gamma Elk');
+  expect(root.textContent).not.toContain('damaged');
+});
+
 it('says that the record of a set was damaged, and only then', async () => {
   const library = memoryDisk({ 'customsets/Test.xml': bytes(setFile(card('Alpha Ox'))) });
   expect((await screen(library)).textContent).not.toContain('damaged');
