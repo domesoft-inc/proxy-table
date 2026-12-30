@@ -4,20 +4,21 @@ import type { Quantity, Ref, StepIR } from '../ir.js';
 import type { Modification } from '../state.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
 
-const times = (n: Quantity | undefined): string => {
+const times = (n: Quantity | undefined, say: (q: Quantity) => string): string => {
   if (n === undefined || n === 1) return '';
   if (n === 2) return ' twice';
   if (typeof n === 'number') return ' ' + n + ' times';
   if ('bound' in n && n.bound === 'castBefore') return ' for each spell cast before it this turn';
-  return ' that many times';
+  if ('bound' in n) return ' that many times';
+  return ' a number of times equal to ' + say(n);
 };
 
-export function copySpellText(s: Extract<StepIR, { op: 'copySpell' }>, refText: (r: Ref) => string, by: string | null): string {
+export function copySpellText(s: Extract<StepIR, { op: 'copySpell' }>, refText: (r: Ref) => string, by: string | null, say: (q: Quantity) => string): string {
   const many = s.n !== undefined && s.n !== 1;
   const subject = by === null ? (s.optional ? 'you may copy ' : 'copy ') : by + (s.optional ? ' may copy ' : ' copies ');
   const what = s.what.t === 'it' ? 'that spell' : refText(s.what);
   const who = by === null ? 'You' : 'They';
-  return subject + what + times(s.n) + (s.newTargets ? '. ' + who + ' may choose new targets for the ' + (many ? 'copies' : 'copy') : '');
+  return subject + what + times(s.n, say) + (s.newTargets ? '. ' + who + ' may choose new targets for the ' + (many ? 'copies' : 'copy') : '');
 }
 
 /** ", except it isn't legendary and it's a 1/1" (CR 707.9); '' with no exceptions. */
