@@ -203,29 +203,50 @@ export const explosion = (): void => {
 
 // Scratch cards.
 
+/** A second-order filter over `x`, letting through what is above `hz` (high) or below it (low). */
+function filtered(x: Float32Array, kind: 'high' | 'low', hz: number, rate: number): Float32Array {
+  const w = (2 * Math.PI * hz) / rate;
+  const a = Math.sin(w) / (2 * Math.SQRT1_2);
+  const c = Math.cos(w);
+  const b1 = kind === 'low' ? 1 - c : -(1 + c);
+  const b0 = Math.abs(b1) / 2;
+  const out = new Float32Array(x.length);
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i]!;
+    const y = (b0 * v + b1 * x1 + b0 * x2 + 2 * c * y1 - (1 - a) * y2) / (1 + a);
+    out[i] = y;
+    [x2, x1, y2, y1] = [x1, v, y1, y];
+  }
+  return out;
+}
+
 /**
- * The sound of a coin on paper, to be looped: hiss with the lows taken out, broken up unevenly the
- * way the edge catches on the fibres a few hundred times a second.
+ * The sound of a coin on paper, to be looped: a light, high hiss whose edge wavers a little every few
+ * thousandths of a second, as the coin catches on the fibres.
  */
 export function paperGrain(length: number, rate: number, random: () => number = Math.random): Float32Array {
-  const out = new Float32Array(length);
+  const noise = Float32Array.from({ length }, () => random() * 2 - 1);
+  const out = filtered(filtered(noise, 'high', 3000, rate), 'low', 7500, rate);
   let left = 0;
+  let level = 0;
   let bite = 0;
-  let before = 0;
-  let high = 0;
-  let soft = 0;
+  let power = 0;
   for (let i = 0; i < length; i++) {
     if (left-- <= 0) {
-      left = Math.floor(rate * (0.0006 + 0.0022 * random()));
-      bite = 0.25 + 0.75 * random() ** 2;
+      left = Math.floor(rate * (0.002 + 0.003 * random()));
+      level = 0.7 + 0.3 * random() ** 2;
     }
-    const white = random() * 2 - 1;
-    high = 0.8 * (high + white - before);
-    before = white;
-    // A little off the very top: paper is dry, not sharp.
-    soft += 0.55 * (high - soft);
-    out[i] = soft * bite;
+    bite += 0.25 * (level - bite);
+    out[i] = out[i]! * bite;
+    power += out[i]! ** 2;
   }
+  // Brought to one loudness, whatever the noise came out as.
+  const scale = 0.09 / Math.sqrt(power / length || 1);
+  for (let i = 0; i < length; i++) out[i] = out[i]! * scale;
   return out;
 }
 
@@ -252,9 +273,9 @@ export function rasp(speed = 0.5): void {
     }
     const now = audio.currentTime;
     const { source, gain } = scrape;
-    source.playbackRate.setTargetAtTime(0.75 + 0.5 * speed, now, 0.02);
+    source.playbackRate.setTargetAtTime(0.92 + 0.16 * speed, now, 0.02);
     gain.gain.cancelScheduledValues(now);
-    gain.gain.setTargetAtTime((0.35 + 0.65 * speed) * volume, now, 0.012);
+    gain.gain.setTargetAtTime((0.7 + 0.6 * speed) * volume, now, 0.012);
     // Nothing more from the coin: it has stopped.
     gain.gain.setTargetAtTime(0, now + 0.07, 0.025);
   } catch {
