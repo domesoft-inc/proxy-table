@@ -64,3 +64,15 @@ describe('"it" after a condition about counters on this permanent (CR 603.4, 608
     expect([countersOf(t, 'Test Altar', 'charge'), countersOf(t, 'Test Ox', 'charge')]).toStrictEqual([2, 1]);
   });
 });
+
+describe('protection from Ring-bearers (CR 701.54, 702.16f)', () => {
+  it('a creature with it is not blocked by one, and is by any other creature', () => {
+    const lord = readCard('Test Lord', 'Enchantment', '{1}', 'Wraiths you control have protection from Ring-bearers.');
+    const t = playTable({ battlefield: [[lord, being('Test Wraith', 'Wraith', '2/2')], [creature('Test Bearer', '{1}', 3, 3), creature('Test Ox', '{1}', 3, 3)]] });
+    t.sc.find('Test Bearer').designations = ['ringBearer'];
+    expect(blockChoices(t, [['Test Wraith', 1]])).toStrictEqual({ 'Test Ox': ['Test Wraith'] });
+  });
+  it('a Ring-bearer is no creature type: elsewhere the word is left to the players', () => {
+    expect(readings(written('Test Warden', 'Enchantment', '{1}', 'Ring-bearers you control have trample.'))).toStrictEqual(['none']);
+  });
+});
