@@ -914,6 +914,8 @@ export type Quantity =
   | { poisonOnOpponents: true }
   /** "The number of opponents who have three or more poison counters". */
   | { playersPoisoned: number }
+  /** "for each opponent who has N or fewer cards in hand" (only the number of cards is read, CR 402.3). */
+  | { playersShortHanded: number }
   /** "The number of colors in your commanders' color identity" (CR 903.4). */
   | { commanderColors: true }
   /** "For each opponent who can't": the opponents who had no card to discard just now. */

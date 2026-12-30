@@ -165,6 +165,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, you).length;
   if ('opponentsWhoCouldNot' in q) return null;
   if ('commanderColors' in q) return lib ? identityColors(state, lib, you).length : null;
+  if ('playersShortHanded' in q) return opponentsOf(state, you).filter((s) => (state.zones.hand[s]?.length ?? 0) <= q.playersShortHanded).length;
   if ('playersPoisoned' in q) return opponentsOf(state, you).filter((s) => (state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
   if ('poisonOf' in q || 'poisonShortOf' in q) return null;
   if ('poisonOnOpponents' in q) return opponentsOf(state, you).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
