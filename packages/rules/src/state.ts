@@ -1270,6 +1270,12 @@ export interface GameState {
    * exiled card", CR 603.10a, 607.2a; linked.ts). Absent until one left.
    */
   leftLinks?: Record<ObjId, LinkedObjects>;
+  /**
+   * State triggers (CR 603.8) whose win or loss the table said no to: source and ability index.
+   * While its state goes on it would trigger again at once, and ask again without end; it is
+   * offered again only once the state has been untrue in between (stateTriggers.ts).
+   */
+  refusedStates?: { source: ObjId; ability: number }[];
   /** The permanents that are phased out, in the order they did (CR 702.26; phasing.ts); absent when there are none. */
   phased?: PhasedOut[];
   /**
