@@ -388,7 +388,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 /** Fields in one fixed order, so equal filters are equal JSON. */
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
-    'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'name',
+    'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'name',
     'attached', 'attachedBy', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.

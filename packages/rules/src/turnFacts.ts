@@ -49,6 +49,11 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       list[b.seat] = (list[b.seat] ?? 0) + 1;
       return;
     }
+    case 'tap': {
+      const times = (turnLog(state).tappedTimes ??= {});
+      times[b.obj] = (times[b.obj] ?? 0) + 1;
+      return;
+    }
     case 'target': {
       if (!inRange(b.controller)) return;
       const all = (turnLog(state).targeted ??= {});
@@ -88,6 +93,10 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       if (b.from === 'battlefield' && b.to === 'graveyard' && inRange(b.lki.controller)) {
         const gone = (turnLog(state).permanentsDied ??= zeros());
         gone[b.lki.controller] = (gone[b.lki.controller] ?? 0) + 1;
+      }
+      if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle') && inRange(b.seat)) {
+        const list = (turnLog(state).discards ??= zeros());
+        list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
       if (b.from === 'hand' && b.to === 'graveyard' && (b.cause === 'discard' || b.cause === 'cycle') && b.new !== null) (turnLog(state).discardedCards ??= []).push(b.new);
       if (b.from === 'battlefield' && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);

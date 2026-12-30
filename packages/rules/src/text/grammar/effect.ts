@@ -62,7 +62,7 @@ import { designationClauses } from './designations.js';
 import { asideAcross, castThisWay, whenTurnedUp } from './aside.js';
 import { suspendClauses, suspendSentences } from './suspend.js';
 import { replacementClauses } from './replacement.js';
-import { copyClauses, foldCopies } from './copies.js';
+import { copiesAcross, copyClauses, foldCopies } from './copies.js';
 import { chosenAmong, chosenHowMany } from './library.js';
 import { how } from './zoneMove.js';
 import { linkClauses } from './linked.js';
@@ -622,7 +622,7 @@ const dealsOut: P<Steps> = map(
     return [{ op: 'dealOut', n, to }, ...(play ? [{ op: 'mayCast' as const, what: { t: 'it' as const }, dur: 'untilEOT' as const, play: true as const }] : [])];
   });
 
-const acrossSentences: P<Steps> = alt(gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own

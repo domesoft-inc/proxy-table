@@ -31,7 +31,7 @@ const article = (w: string): string => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
 
 const PLURALS: Readonly<Record<string, string>> = {
   Elf: 'Elves', Dwarf: 'Dwarves', Wolf: 'Wolves', Werewolf: 'Werewolves', Ally: 'Allies', Mouse: 'Mice', Ox: 'Oxen', Sphinx: 'Sphinxes', Fox: 'Foxes',
-  Fish: 'Fish', Merfolk: 'Merfolk', Treefolk: 'Treefolk', Plains: 'Plains', sorcery: 'sorceries', Djinn: 'Djinn',
+  Equipment: 'Equipment', Fish: 'Fish', Merfolk: 'Merfolk', Treefolk: 'Treefolk', Plains: 'Plains', sorcery: 'sorceries', Djinn: 'Djinn',
 };
 const plural = (w: string): string => PLURALS[w] ?? (/(?:s|x|ch|sh)$/.test(w) ? w + 'es' : w + 's');
 
@@ -204,8 +204,9 @@ export function quantityText(q: Quantity): string {
   if (isNum(q)) return String(q);
   if ('x' in q) return 'X';
   if ('bound' in q) return chanceQuantity(q) ?? 'that many';
+  if ('count' in q && q.counters) return 'the number of counters among ' + filterText(q.count, true) + (q.of ? controlledText(q.of) : '');
   if ('count' in q && q.sameName) return 'the most ' + filterText(q.count, true) + ' with the same name';
-  if ('count' in q) return 'the number of ' + (q.distinct ? 'differently named ' : '') + filterText(q.count, true) + (q.of ? ' target player controls' : '');
+  if ('count' in q) return 'the number of ' + (q.distinct ? 'differently named ' : '') + filterText(q.count, true) + (q.of ? controlledText(q.of) : '');
   if ('stat' in q) {
     if (q.of.t === 'result' && q.of.of === 'exiled') return 'the ' + (q.stat === 'manaValue' ? 'mana value' : q.stat) + ' of the exiled card';
     const owner = q.of.t === 'self' ? "~'s" : q.of.t === 'enchanted' ? 'enchanted ' + (q.of.noun ?? 'creature') + "'s" : q.of.t === 'equipped' ? "equipped creature's" : q.of.t === 'bound' && q.of.name === 'sacrificed' ? "the sacrificed permanent's"
@@ -253,6 +254,9 @@ export function quantityText(q: Quantity): string {
   }
   return 'X';
 }
+
+/** Whose things a count is of. */
+const controlledText = (of: Ref): string => (of.t === 'it' ? ' its controller controls' : ' target player controls');
 
 /** "nontoken creatures that died under your control this turn" (Quantity turned). */
 const turnedText = (q: Extract<Quantity, { turned: unknown }>, many: boolean): string =>
@@ -310,7 +314,8 @@ function amountTail(q: Quantity): string {
   if (perCastWord(q)) return ' for each word of power used to cast it';
   if (isNum(q) || 'x' in q || 'bound' in q) return '';
   if ('turned' in q) return ' for each ' + turnedText(q, false);
-  if ('count' in q) return ' for each ' + (q.distinct ? 'differently named ' : '') + filterText(q.count) + (q.of ? ' target player controls' : '');
+  if ('count' in q && q.counters) return ' for each counter among ' + filterText(q.count, true) + (q.of ? controlledText(q.of) : '');
+  if ('count' in q) return ' for each ' + (q.distinct ? 'differently named ' : '') + filterText(q.count) + (q.of ? controlledText(q.of) : '');
   if ('playersWho' in q) return ' for each ' + (q.among === 'opponents' ? 'opponent ' : 'player ') + whoText(q.playersWho, false);
   if ('players' in q) return q.players === 'opponents' ? ' for each opponent you have' : ' for each player being attacked';
   if ('colorsAmong' in q) return ' for each color among ' + filterText(q.colorsAmong, true);
@@ -384,11 +389,14 @@ function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true
   const tail = amountTail(n);
   const ta = attacking ? (many ? ' that are tapped and attacking' : " that's tapped and attacking") : '';
   const tappedWord = tapped && !attacking ? 'tapped ' : '';
-  if (spec.copyOf) return (n === 1 ? "a token that's a copy of " : countText(n) + ' tokens that are copies of ') + refText(spec.copyOf) + exceptText(spec.except?.mods, n !== 1);
+  const how = (tapped ? 'tapped ' : '') + (tapped && attacking ? 'and ' : '') + (attacking ? 'attacking ' : '');
+  if (spec.copyOf) return (n === 1 ? (how === '' ? 'a ' : article(how)) + "token that's a copy of " : countText(n) + ' ' + how + 'tokens that are copies of ') + refText(spec.copyOf) + exceptText(spec.except?.mods, n !== 1);
   if (spec.predefined) return (count === 'a' && !tappedWord ? article(spec.predefined).split(' ')[0] : count) + ' ' + tappedWord + spec.predefined + ' ' + (many ? 'tokens' : 'token') + ta + tail;
   if (spec.power === undefined && spec.name && spec.types.length === 0) return count + ' ' + tappedWord + spec.name + ' ' + (many ? 'tokens' : 'token') + ta + tail;
   const colors = spec.colors.length === 0 ? 'colorless' : list(spec.colors.map((c: Color) => COLOR_NAMES[c]), 'and');
-  const words = [...spec.supertypes, ...(spec.power === undefined ? [] : [statText(spec.power) + '/' + statText(spec.toughness)]), colors, ...spec.subtypes, ...spec.types, many ? 'tokens' : 'token'];
+  // Its size is what its own ability says (CR 604.3), so no numbers are given beside it.
+  const own = spec.abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'modify' in m && m.layer === '7a' && m.modify.k === 'setPT'));
+  const words = [...spec.supertypes, ...(spec.power === undefined || own ? [] : [statText(spec.power) + '/' + statText(spec.toughness)]), colors, ...spec.subtypes, ...spec.types, many ? 'tokens' : 'token'];
   let out = (count + ' ' + tappedWord + words.join(' ')).replace(/^a X\//, 'an X/');
   if (spec.name) out += ' named ' + spec.name;
   if (spec.abilities.length > 0) out += ' with ' + grantedText(spec.abilities);
@@ -434,7 +442,9 @@ function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   let out = 'add ' + body;
   if (s.restriction) {
     const r = s.restriction;
-    if (r.k === 'spells') out += '. Spend this mana only to cast ' + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells');
+    if (r.k === 'xCosts') out += '. Spend this mana only on costs that contain {X}';
+    else if (r.k === 'spells' && r.from) out += '. Spend this mana only to cast ' + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells') + ' from your graveyard';
+    else if (r.k === 'spells') out += '. Spend this mana only to cast ' + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells');
     else if (r.k === 'abilities') out += '. Spend this mana only to activate abilities' + (r.filter ? ' of ' + filterText(r.filter, true) : '');
     else if (r.k === 'spellsOrAbilities') out += '. Spend this mana only to cast ' + filterText({ ...r.filter, zone: 'stack' }, true) + ' or activate abilities' + (r.anyAbility ? '' : ' of ' + filterText(r.filter, true));
     else if (r.k === 'manual') out += '. ' + r.text;
@@ -830,6 +840,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       + (s.elseDiscard ? ". Each player who can't discards " + (s.elseDiscard === 1 ? 'a card' : s.elseDiscard + ' cards') : ''));
     case 'spreadCounters': return one('move any number of ' + s.kind + ' counters from ' + refText(s.from) + ' onto ' + filterText(s.onto, true));
     case 'behold': return one('behold ' + aFilter(s.filter));
+    case 'takeCounters': {
+      const kind = s.kind ? s.kind + ' ' : '';
+      const what = s.n === undefined ? 'any number of ' + kind + 'counters' : s.upTo ? 'up to ' + s.n + ' ' + kind + (s.n === 1 ? 'counter' : 'counters') : s.n === 1 ? 'a ' + kind + 'counter' : s.n + ' ' + kind + 'counters';
+      return one('remove ' + what + ' from ' + (s.from.t === 'each' ? 'among ' + filterText(s.from.filter, true) : refText(s.from)));
+    }
     case 'moveCounters': return one('move ' + (s.all ? 'all ' : s.any ? 'any number of ' : 'a ') + (s.kind ? s.kind + ' ' : '') + (s.all || s.any ? 'counters' : 'counter') + ' from ' + refText(s.from) + ' onto ' + refText(s.to));
     case 'doubleCounters': return one('double the number of ' + (s.kind ? s.kind + ' counters' : 'each kind of counter') + ' on ' + refText(s.on));
     case 'pay': {
@@ -1105,7 +1120,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'explores': case 'connives': return 'Whenever ' + subject + ' ' + w.ev;
     case 'becomesMonstrous': return 'When ' + subject + ' becomes monstrous';
     case 'chapterResolved': return 'Whenever the final chapter ability of a Saga you control resolves';
-    case 'tapped': return 'Whenever ' + subject + ' becomes tapped';
+    case 'tapped': return 'Whenever ' + subject + ' becomes tapped' + (w.nth === 1 ? ' for the first time each turn' : '');
     case 'cast':
       if (f?.nameIsSelf) return 'When you cast ~' + (w.mode === undefined ? '' : ' with its ' + (['first', 'second', 'third', 'fourth'][w.mode] ?? w.mode + 1 + 'th') + ' mode');
       if (w.nth !== undefined) return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast your ' : 'casts their ') + (['first', 'second', 'third', 'fourth'][w.nth - 1] ?? 'first') + ' ' + filterText({ ...(f ?? {}), zone: 'stack' }) + ' each turn';
@@ -1580,6 +1595,7 @@ function replacementText(r: ReplacementIR): string {
       const except = also.length > 0 ? ', except ' + also.join(' and ') : '';
       return r.apply.dur ? 'As ~ enters, you may have it become a copy of ' + aFilter(r.apply.of) + ' until end of turn' + except : 'You may have ~ enter as a copy of ' + aFilter(r.apply.of) + except;
     }
+    case 'entersUntapped': return subject + ' untapped';
     case 'entersTapped': {
       // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless you revealed ... this way or ..." (grammar/revealLand.ts).
       if (r.unlessReveal) {

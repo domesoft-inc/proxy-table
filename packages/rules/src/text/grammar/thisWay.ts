@@ -198,6 +198,7 @@ function leaves(s: StepIR): Kind[] {
     case 'look': return s.reveal ? ['revealed'] : [];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
+    case 'takeCounters': return ['countersRemoved'];
     case 'counters': return s.remove ? ['countersRemoved'] : s.divide ? [] : ['countersPut'];
     case 'draw': return ['drew'];
     case 'damage': return ['damage', 'excess', 'dealt', 'damaged'];

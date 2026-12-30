@@ -36,6 +36,7 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
     : q.happened === 'cardLeftGraveyard' ? 'the number of cards that left your graveyard this turn'
     : q.happened === 'counterOnCreature' ? 'the number of times you put counters on a creature this turn'
     : q.happened === 'tokenCreated' ? 'the number of tokens you created this turn'
+    : q.happened === 'cardDiscarded' ? "the number of cards you've discarded this turn"
     : q.happened === 'cardDrawn' ? 'the number of cards you drew this turn'
     : q.happened === 'sacrificed' ? 'the number of permanents you sacrificed this turn'
     : q.happened === 'damageToOpponents' ? 'the damage you dealt to opponents this turn'

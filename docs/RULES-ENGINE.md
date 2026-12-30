@@ -126,6 +126,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `become.ts` | become: "becomes a 3/3 Elk creature", "loses all abilities", base power and toughness, switching them: one continuous effect per layer it changes (CR 613.1d-f, 613.4b, 613.4d) |
 | `counters.ts` | counters, proliferate |
 | `behold.ts` | behold (CR 701.4) |
+| `takeCounters.ts` | takeCounters: counters of any kind taken off (CR 122.1) |
 | `exchangeLife.ts` | life totals exchanged (CR 701.12) |
 | `tokens.ts` | token |
 | `mana.ts` | addMana |
@@ -1155,6 +1156,10 @@ Rules knowingly simplified in this batch:
   `GameState.untilMonarch`, whatever becomes of the source (CR 610.3; `monarch.ts`). "Goaded for as
   long as you control ~" is a goad with a source that ends as control of it does (`control.ts`). A
   spell "countered this way" may be exiled (`counter.exiles`) and is then "it", to be cast.
+- `takeCounters` (`effects/takeCounters.ts`) asks how many counters of each kind come off: one kind after
+  the other where the text gives a number to keep to, all at once for "any number". "Lands you control
+  enter untapped" is applied after everything that says tapped (CR 616.1). What an attack was is kept as
+  it was declared (`attackedPower`, CR 608.2i).
 - Exert (`exert.ts`, CR 701.43) is a question asked as attackers are declared; the permanent then
   stays tapped through its controller's next untap step. An exchange of life totals, or of one with
   a toughness (`effects/exchangeLife.ts`, CR 701.12), happens whole or not at all.

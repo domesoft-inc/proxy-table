@@ -290,6 +290,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "unless you have two or more opponents" (CR 102.2).
   // "you have four or more creature cards in your graveyard": counted in the zone.
   map(seq(lit('you have'), number, lit('or more'), filterPhrase), ([, n, , f]) => (f.f.zone === 'graveyard' && f.f.controller === 'you' && f.plural ? { c: 'compare' as const, a: { count: f.f }, cmp: '>=' as const, b: n } : null)),
+  // "seven or more land cards are in your graveyard".
+  map(seq(number, lit('or more'), filterPhrase, lit('are in your graveyard')), ([n, , f]) => (f.plural && f.f.controller === undefined && (f.f.zone === undefined || f.f.zone === 'graveyard') ? { c: 'compare' as const, a: { count: { ...f.f, controller: 'you' as const, zone: 'graveyard' as const } }, cmp: '>=' as const, b: n } : null)),
   map(seq(lit('you have'), number, lit('or more opponents')), ([, n]) => ({ c: 'compare' as const, a: { players: 'opponents' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or more life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or less life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),

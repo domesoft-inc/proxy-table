@@ -1,8 +1,8 @@
 // Counters that go from one permanent to another as they are (CR 122.5, 122.8), and a choice among the
 // permanents the instruction before put counters on.
-import type { StepIR } from '../../ir.js';
+import type { Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase } from './filter.js';
 import { objectRef, target } from './target.js';
@@ -24,4 +24,19 @@ const moveAny: P<Steps> = map(seq(lit('move any number of'), opt(counterKind), w
 const chooseAmong: P<Steps> = map(seq(opt(word('then')), lit('choose any number of'), filterPhrase, lit('that had'), alt(lit('a counter'), lit('one or more counters')), lit('put on them this way')), ([, , f]) =>
   (f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') ? [{ op: 'chooses', who: 'you', filter: f.f, n: 99, upTo: true, among: true }] : null));
 
-export const counterMoves: P<Steps> = alt(putThose, moveAny, chooseAmong);
+/** "Remove up to three counters from target permanent", "remove any number of counters from among permanents on the battlefield" (CR 608.2d). */
+const howMany: P<{ n?: number; upTo?: true }> = alt<P<{ n?: number; upTo?: true }>[]>(
+  map(lit('any number of'), () => ({})),
+  map(seq(lit('up to'), number), ([, n]) => ({ n, upTo: true as const })),
+  map(word('a'), () => ({ n: 1 })),
+);
+const takeSome: P<Steps> = map(
+  seq(word('remove'), howMany, opt(counterKind), word('counter', 'counters'), word('from'), alt<P<Ref>[]>(
+    map(seq(word('among'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { t: 'each' as const, filter: f.f } : null)), objectRef)),
+  ([, m, kind, , , from]) => (from.t !== 'each' && from.t !== 'target' ? null
+    : from.t === 'target' && (from.req.what !== 'object' || from.req.max !== 1) ? null
+      // One counter of one kind is read elsewhere (effect.ts); a number to spread over several is not asked for here.
+      : (kind !== undefined && !m.upTo && m.n !== undefined) || (from.t === 'each' && m.n !== undefined) ? null
+        : [{ op: 'takeCounters', from, ...(kind !== undefined ? { kind } : {}), ...m }]));
+
+export const counterMoves: P<Steps> = alt(putThose, moveAny, chooseAmong, takeSome);

@@ -1187,6 +1187,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     for (const fact of factsOf(e, find, around)) {
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.nth = readTurnLog(state)?.spells[e.e.controller] ?? 1;
       if (fact.ev === 'attacks' && e.e.k === 'attack') fact.nth = readTurnLog(state)?.attackedAgain?.[e.e.obj] ?? 1;
+      if (fact.ev === 'tapped' && e.e.k === 'tap') fact.nth = readTurnLog(state)?.tappedTimes?.[e.e.obj] ?? 1;
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.before = Math.max(0, (readTurnLog(state)?.spells ?? []).reduce((a, b) => a + b, 0) - 1);
       if (fact.ev === 'putIntoGraveyard') fact.seq = e.seq;
       if (fact.target) fact.targetedBy = timesTargeted(state, fact.target, later);

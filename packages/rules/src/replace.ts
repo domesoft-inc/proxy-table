@@ -435,7 +435,7 @@ export function damagePlan(
 // Entering the battlefield (CR 614.1c-d, 614.12)
 // ---------------------------------------------------------------------------------------------
 
-interface Entering { tapped: boolean; counters: Record<string, number>;
+interface Entering { tapped: boolean; /** "Enters untapped", also when it is put there tapped. */ untapped?: true; counters: Record<string, number>;
   /** "Enters tapped unless you revealed a ... card this way": the cards its controller may reveal to have it enter untapped (enterReveal.ts). */
   reveal: ObjectFilter[];
   /** Counters whose number two or more effects change: put as they are, and their controller is asked about the order next (replaceTasks.ts). */
@@ -463,11 +463,13 @@ export function enteringChanges(
   own: readonly AbilityIR[], controller: Seat, from: GameObject | null,
 ): Entering {
   const out: Entering = { tapped: false, counters: {}, later: [], reveal: [] };
+  let untapped = false;
   const applyOne = (rep: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
     if (excused(state, lib, rep, srcController, src)) return;
     if (rep.escaped && from?.stack?.way?.tag !== 'escape') return;
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
+    else if (rep.apply.k === 'entersUntapped') untapped = true;
     else if (rep.apply.k === 'entersWithCounters') {
       const n = amount(state, lib, rep.apply.n, from, controller, d.id);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
@@ -509,6 +511,8 @@ export function enteringChanges(
     if (plan.ask) out.later.push({ kind, n });
     else out.counters[kind] = plan.n;
   }
+  // "Lands you control enter untapped": applied last, as the player who picks the order would have it (CR 616.1), so nothing is revealed for it either.
+  if (untapped) { out.tapped = false; out.untapped = true; out.reveal = []; }
   return out;
 }
 
@@ -523,6 +527,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters
   const controller = req.controller ?? obj.owner;
   const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj);
+  if (changes.untapped && req.tapped) req = { ...req, tapped: false };
   if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal };
   const counters = { ...req.counters };
   for (const [kind, n] of Object.entries(changes.counters)) counters[kind] = (counters[kind] ?? 0) + n;

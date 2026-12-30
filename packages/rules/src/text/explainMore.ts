@@ -51,6 +51,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   }
   if (f.inCombatWith) out.push('blocking or blocked by ' + refText(f.inCombatWith));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
+  if (f.namedAsSelf) out.push('named ~');
   if (f.xCost) out.push('with {X} in its mana cost');
   if (f.wasDealtDamage) out.push('that was dealt damage this turn');
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');

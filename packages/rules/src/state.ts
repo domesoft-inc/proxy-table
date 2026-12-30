@@ -772,6 +772,9 @@ export interface TurnLog {
   asEntered?: Derived[];
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
+  /** How many cards each seat discarded this turn, and how often each permanent became tapped. */
+  discards?: number[];
+  tappedTimes?: Record<ObjId, number>;
   /** Cards discarded into a graveyard this turn, by the ids they have there (CR 701.9, 400.7). */
   discardedCards?: ObjId[];
   /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
@@ -828,6 +831,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
+  if (what === 'cardDiscarded') return seats.reduce((n, s) => n + (log.discards?.[s] ?? 0), 0);
   if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);

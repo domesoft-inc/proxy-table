@@ -7,7 +7,7 @@ import { forEach } from './quantity.js';
 import { forEachThisWay } from './thisWay.js';
 
 type Steps = StepIR[];
-const DOES: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'counters', 'mill', 'damage', 'proliferate'];
+const DOES: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'counters', 'mill', 'damage', 'proliferate', 'token'];
 
 /** The one instruction, done n times over; null when it is not one plain "a card", "1 life", "a counter". */
 function times(steps: Steps, n: Quantity): StepIR | null {

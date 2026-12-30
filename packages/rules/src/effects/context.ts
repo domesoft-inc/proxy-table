@@ -233,6 +233,8 @@ export function playersOfRef(run: Run, ref: Ref): Seat[] {
       return b && 'player' in b && isPlaying(run.state, b.player) ? [b.player] : [];
     }
     case 'player': return players(run, ref.p);
+    // "For each creature its controller controls": the controller of what is spoken of, as it is or last was (CR 608.2h).
+    case 'it': { const d = derivedOf(run, ref); return d && isPlaying(run.state, d.controller) ? [d.controller] : []; }
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'player' in to ? [to.player] : []; }
     default: return [];
   }
@@ -440,6 +442,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const zone = seen.filter.zone ?? 'battlefield';
     const theirs = q.of ? playersOfRef(run, q.of) : null;
     const found = allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
+    if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
     return q.distinct ? new Set(found.map((d) => d.name)).size : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
   }
   if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }

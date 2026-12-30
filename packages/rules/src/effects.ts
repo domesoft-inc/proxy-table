@@ -45,6 +45,7 @@ import { behold } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
 import { become } from './effects/become.js';
 import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
+import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
 import { life, damage, fight, prevent } from './effects/damage.js';
@@ -237,6 +238,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   damage,
   doubleCounters,
   moveCounters,
+  takeCounters,
   spreadCounters,
   destroy,
   regenerate,

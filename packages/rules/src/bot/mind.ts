@@ -591,6 +591,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       // A payment the players share (effects/counterspells.ts): all he can when what is at stake is his own,
       // nothing for somebody else's. Nobody pays anything unless it is paid in full.
       if (/between them/.test(s) && /how much of it do you pay/.test(s)) return { k: 'chooseNumber', n: stakeIsMine(t, p) ? b.max : b.min };
+      // Counters taken off permanents (effects/takeCounters.ts): the answer proposed looks at whose they are and what they do.
+      if (/^remove how many/.test(s) && p.default?.k === 'chooseNumber') return p.default;
       // Life to gain is taken, before the bare word "life" is read as a price.
       if (/\byou gain\b|life to gain/.test(s) && !/\bpay|\blose/.test(s)) return { k: 'chooseNumber', n: b.max };
       return { k: 'chooseNumber', n: /pay|lose|life|damage to you/.test(s) ? b.min : b.max > b.min + 20 ? b.min : b.max };

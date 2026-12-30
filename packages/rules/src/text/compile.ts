@@ -430,6 +430,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       }
       case 'doubleCounters': return { ...s, on: ref(s.on) };
       case 'spreadCounters': return { ...s, from: ref(s.from) };
+      case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
       case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': return { ...s, what: ref(s.what) };
@@ -995,7 +996,11 @@ const groupTrigger: P<Extract<AbilityIR, { kind: 'triggered' }>['when']> = (t, i
   }
   return null;
 };
-const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([when, during, comma, said]) => {
+/** "Whenever a creature becomes tapped, if it's the first time that creature has become tapped this turn": which of the events it is (CR 603.2h), true for good once it is. */
+const firstTapped = seq(punct(','), lit("if it's the first time"), alt(word('it'), lit('that (creature|permanent|artifact|land)')), lit('has become tapped this turn'));
+const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(firstTapped), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([event, during, first, comma, said]) => {
+  if (first && (event.ev !== 'tapped' || event.or || event.oneOrMore)) return null;
+  const when = first ? { ...event, nth: 1 } : event;
   // What only the event can answer is asked only of an event that does (eventConditions.ts).
   if (said?.[2] && !eventAnswers(when, said[0])) return null;
   const cond = said ? [said[0], undefined] as [ConditionIR, undefined] : undefined;
