@@ -170,6 +170,8 @@ const create: P<Steps> = alt(
     one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: r }, n: 1 })),
   map(word('proliferate'), () => one({ op: 'proliferate' })),
   map(lit('flip a coin'), () => one({ op: 'flip' })),
+  // "Its controller investigates": that player creates the Clue (CR 701.16a).
+  map(seq(who, word('investigates')), ([p]) => (p === 'you' ? null : one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1, under: p }))),
   map(word('investigate'), () => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1 })),
 );
 

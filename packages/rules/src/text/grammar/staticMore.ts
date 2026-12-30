@@ -24,7 +24,7 @@ const xChange: P<[string | number, string | number]> = tok((tk) => {
 const PRINTED: ReadonlySet<string> = new Set([
   'types', 'allTypes', 'subtypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'controller', 'tapped', 'other', 'nameIsSelf', 'token', 'name',
   // baseEither: base values are set below the layer this counts for (CR 613.4).
-  'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'anyOf', 'baseEither', 'owner', 'xCost',
+  'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'anyOf', 'baseEither', 'owner', 'commander', 'xCost',
 ]);
 const printed = (f: ObjectFilter): boolean =>
   Object.keys(f).every((k) => PRINTED.has(k)) && (f.not === undefined || printed(f.not)) && (f.anyOf ?? []).every(printed) && f.controller !== 'defendingPlayer';

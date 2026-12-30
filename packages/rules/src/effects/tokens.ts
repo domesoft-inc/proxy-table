@@ -33,6 +33,9 @@ function statOf(run: Run, q: Quantity | undefined): StatValue | null {
   return { n: n ?? 0, star: false };
 }
 
+/** "Except it has no mana cost" (CR 707.9b, 702.129a). */
+const costless = (spec: TokenSpec, v: CopiableValues): CopiableValues => (spec.except?.noManaCost ? { ...v, manaCost: [] } : v);
+
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
 function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
@@ -49,15 +52,23 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     if (!o) {
       // It has left the battlefield: the copy is of what it last was there (CR 608.2h; zones.ts keeps those values).
       const was = id === undefined ? undefined : state.leftValues?.[id];
-      if (!was) return null;
+      if (!was) {
+        // A card that was not a permanent ("Exile ~ from your graveyard: create a token that's a copy
+        // of it"): what is printed on it, which is all there is to copy of it there (CR 707.2).
+        const printed = spec.copyOf.t === 'self' && id !== undefined ? sourceDefOf(run) : undefined;
+        const face = printed?.faces[0];
+        if (!printed || !face) return null;
+        const copy = spec.except ? withExceptions(faceValues(face), spec.except.mods) : (clone(faceValues(face)) as CopiableValues);
+        return copy === null ? null : { values: costless(spec, copy), def: printed.key };
+      }
       const made = spec.except ? withExceptions(was.values, spec.except.mods) : (clone(was.values) as CopiableValues);
-      return made === null ? null : { values: spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made, def: was.def };
+      return made === null ? null : { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: was.def };
     }
     if (!values) return null;
     // "except it isn't legendary", "except it's a 1/1" (CR 707.9): part of what the token is (copies.ts).
     const made = spec.except ? withExceptions(values, spec.except.mods) : (clone(values) as CopiableValues);
     if (made === null) return null;
-    return { values: spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made, def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null };
+    return { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null };
   }
   const given = spec.def !== undefined ? findDef(lib, spec.def) : undefined;
   // The card-database entries the creating card is linked to come first, then its owner's and its controller's.

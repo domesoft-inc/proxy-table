@@ -57,7 +57,15 @@ const theirGraveyard: P<Move['what']> = map(alt(
 /** The chooser's own is what "chooses" means: the words "you control" are not said twice. */
 const theirOwn = ({ controller: _c, ...f }: Extract<Move['what'], { t: 'each' }>['filter']) => f;
 
+/** Whole graveyards with no target: "all graveyards", "each opponent's graveyard", "your graveyard" (CR 404.1). */
+const wholeGraveyards: P<Move['what']> = map(alt(
+  map(alt(lit('all graveyards'), lit("each player's graveyard")), () => ({})),
+  map(alt(lit("each opponent's graveyard"), lit("your opponents' graveyards")), () => ({ controller: 'opponent' as const })),
+  map(lit('your graveyard'), () => ({ controller: 'you' as const })),
+), (whose) => ({ t: 'each' as const, filter: { ...whose, zone: 'graveyard' as const } }));
+
 export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
+  map(seq(word('exile'), opt(lit('all cards from')), wholeGraveyards), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('put'), objectRef, lit("into its owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
   // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).

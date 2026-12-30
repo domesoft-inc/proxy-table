@@ -8,7 +8,7 @@
 // instructions (text/grammar/keywordsMore.ts).
 import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from './ir.js';
 import { dataSpan, keywordAbility } from './ir.js';
-import { CASCADE, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
+import { CASCADE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, suspendAbilities } from './keywordCrewSuspend.js';
 
 type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
@@ -22,6 +22,7 @@ function freeze<T>(value: T): T {
   return value;
 }
 
+const NONE: readonly AbilityIR[] = [];
 const SELF: ObjectFilter = { nameIsSelf: true };
 const ME = { t: 'self' as const };
 
@@ -119,6 +120,16 @@ const MENTOR: AbilityIR[] = [made('Mentor (when it attacks, a +1/+1 counter on t
 const IT = { t: 'it' as const };
 const bigger = (stat: 'power' | 'toughness'): ConditionIR => ({ c: 'compare', a: { stat, of: IT }, cmp: '>', b: { stat, of: ME } });
 
+/** The way a spell cast for its evoke cost is marked (StackData.way). */
+export const EVOKE_TAG = 'evoke';
+
+/** CR 702.74a: the condition is looked at as it triggers and again as it resolves (CR 603.4). */
+const EVOKE: AbilityIR[] = [made('Evoke (when it enters, if its evoke cost was paid, its controller sacrifices it)', {
+  kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+  ifCond: { c: 'is', what: ME, filter: { designation: 'evoked' } },
+  effect: { steps: [{ op: 'sacrifice', what: ME }] },
+})];
+
 /** CR 702.100a: the comparison is an intervening "if", looked at again as it resolves. */
 const EVOLVE: AbilityIR[] = [made('Evolve (when a creature you control with greater power or toughness enters, a +1/+1 counter on it)', {
   kind: 'triggered', when: { ev: 'enters', filter: { types: ['creature'], controller: 'you', other: true } }, optional: false,
@@ -135,6 +146,37 @@ function fabricate(n: number): AbilityIR[] {
     effect: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'counters', kind: '+1/+1', n, on: ME }] }, ifYouDont: servos }] },
   })];
 }
+
+const OF_CARD = { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: ME };
+type Activated = Omit<AbilityOf<'activated'>, 'conf' | 'span'>;
+/** "[cost], Exile this card from your graveyard: ... Activate only as a sorcery." */
+const fromYard = (a: AbilityOf<'keyword'>, effect: AbilityOf<'activated'>['effect']): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
+  kind: 'activated', conf: 'understood', span: dataSpan(a.span.text),
+  cost: { ...a.cost, parts: [...a.cost.parts, { k: 'exile', what: ME, n: 1, from: 'graveyard' }] }, mana: false, timing: 'sorcery', zone: 'graveyard', effect,
+} satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>]);
+
+/** CR 702.128a, 702.129a: a copy of the card with no mana cost, a Zombie besides, white; or black and 4/4. */
+const embalmed = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => fromYard(a, { steps: [{ op: 'token', n: 1, spec: { ...OF_CARD, except: { noManaCost: true, mods: [
+  { k: 'setColors', colors: [a.kw === 'embalm' ? 'W' : 'B'] },
+  ...(a.kw === 'embalm' ? [] : [{ k: 'setPT' as const, power: 4, toughness: 4 }]),
+  { k: 'addTypes', supertypes: [], types: [], subtypes: ['Zombie'] },
+] } } }] });
+
+/** CR 702.182a: the token, then this Equipment attached to it. */
+const JOB_SELECT: AbilityIR[] = [made('Job select (when it enters, create a 1/1 colorless Hero creature token, then attach it to that token)', {
+  kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+  effect: { steps: [
+    { op: 'token', n: 1, spec: { colors: [], supertypes: [], types: ['creature'], subtypes: ['Hero'], power: 1, toughness: 1, abilities: [] } },
+    { op: 'attach', what: ME, to: { t: 'it' } },
+  ] },
+})];
+
+/** CR 702.30a: the condition is looked at as it triggers and again as it resolves (CR 603.4). */
+const echo = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
+  kind: 'triggered', conf: 'understood', span: dataSpan(a.span.text), when: { ev: 'step', step: 'upkeep', whose: 'your' }, optional: false,
+  ifCond: { c: 'sinceLastUpkeep' },
+  effect: { steps: [{ op: 'pay', who: 'you', cost: a.cost, otherwise: { steps: [{ op: 'sacrifice', what: ME }] } }] },
+}]);
 
 /** CR 702.92a. */
 const LIVING_WEAPON: AbilityIR[] = [made('Living weapon (when it enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it)', {
@@ -155,7 +197,7 @@ const STATION: AbilityIR[] = [made('Station (tap another untapped creature you c
 })];
 
 /** CR 702.84a: back from the graveyard with haste, for this turn; whatever would take it from the battlefield exiles it. */
-function unearth(a: AbilityOf<'keyword'>): AbilityIR[] {
+function unearth(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   if (!a.cost) return NONE;
   return [{
     kind: 'activated', conf: 'understood', span: dataSpan(a.span.text), cost: a.cost, mana: false, timing: 'sorcery', zone: 'graveyard',
@@ -171,10 +213,10 @@ function unearth(a: AbilityOf<'keyword'>): AbilityIR[] {
 const NUMBERED = { rampage, renown, mobilize, hideaway, fabricate } as const;
 
 const BY_N = new Map<string, AbilityIR[]>();
-const NONE: AbilityIR[] = [];
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'livingWeapon', 'unearth', 'station'];
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'evoke',
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'station'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -182,6 +224,13 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'melee': return MELEE;
     case 'mentor': return MENTOR;
     case 'evolve': return EVOLVE;
+    case 'evoke': return EVOKE;
+    case 'encore': return fromYard(a, { steps: [{ op: 'encore' }] });   // CR 702.141a, effects/encore.ts
+    case 'embalm': case 'eternalize': return embalmed(a);
+    case 'jobSelect': return JOB_SELECT;
+    case 'echo': return echo(a);
+    case 'gravestorm': return GRAVESTORM;   // copyKeywords.ts
+    case 'demonstrate': return DEMONSTRATE;
     case 'myriad': return MYRIAD;
     case 'syphon': return SYPHON;
     case 'storm': return STORM;       // copyKeywords.ts

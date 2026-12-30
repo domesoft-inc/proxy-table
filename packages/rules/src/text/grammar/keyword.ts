@@ -5,7 +5,7 @@ import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lit, map, many, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
-import { filterPhrase } from './filter.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { PLAIN_KEYWORDS, colorWord, keywordName } from './vocab.js';
 import { moreGrantable, moreKeywordReads } from './keywordsMore.js';
 import { castKeywordReads } from './casts.js';
@@ -42,6 +42,13 @@ const restOfLine: P<string> = (t, i) => {
 export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
+  // CR 702.6c: "Equip legendary creature {3}", "Equip Knight {1}": only such a creature.
+  map(seq(word('equip'), word('commander'), dash, cost), ([, , , c]) => ({ kw: 'equip' as const, cost: c, filter: { types: ['creature' as const], commander: true as const } })),
+  map(seq(word('equip'), filterPhrase, dash, cost), ([, f, , c]) => {
+    const { zone, ...what } = f.f;
+    if (f.plural || (zone !== undefined && zone !== 'battlefield') || what.controller !== undefined || (what.types ?? ['creature']).join() !== 'creature') return null;
+    return { kw: 'equip' as const, cost: c, filter: sortFilter({ ...what, types: ['creature'] }) };
+  }),
   map(seq(word('crew'), number), ([, n]) => ({ kw: 'crew' as const, n })),
   map(seq(word('toxic'), number), ([, n]) => ({ kw: 'toxic' as const, n })),
   map(seq(word('cycling'), dash, cost), ([, , c]) => ({ kw: 'cycling' as const, cost: c })),

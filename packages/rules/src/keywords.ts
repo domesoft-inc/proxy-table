@@ -64,6 +64,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   spectacle: info('spectacle', 'Spectacle', '702.137', 4, 'cost'),
   escape: info('escape', 'Escape', '702.138', 4, 'cost'),
   dash: info('dash', 'Dash', '702.109', 4, 'cost'),
+  evoke: info('evoke', 'Evoke', '702.74', 4, 'cost'),
   // A cast trigger that copies the spell (copyKeywords.ts, effects/copies.ts).
   storm: info('storm', 'Storm', '702.40', 4),
   // The city's blessing (blessing.ts).
@@ -73,6 +74,15 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   readAhead: info('readAhead', 'Read ahead', '702.155', 4),
   gift: info('gift', 'Gift', '702.174', 4),
   convoke: info('convoke', 'Convoke', '702.51', 4),
+  encore: info('encore', 'Encore', '702.141', 4, 'cost'),
+  embalm: info('embalm', 'Embalm', '702.128', 4, 'cost'),
+  eternalize: info('eternalize', 'Eternalize', '702.129', 4, 'cost'),
+  gravestorm: info('gravestorm', 'Gravestorm', '702.69', 4),
+  demonstrate: info('demonstrate', 'Demonstrate', '702.144', 4),
+  jobSelect: info('jobSelect', 'Job select', '702.182', 4),
+  echo: info('echo', 'Echo', '702.30', 4, 'cost'),
+  improvise: info('improvise', 'Improvise', '702.126', 4),
+  delve: info('delve', 'Delve', '702.66', 4),
   squad: info('squad', 'Squad', '702.157', 4, 'cost'),
   replicate: info('replicate', 'Replicate', '702.56', 4, 'cost'),
   rebound: info('rebound', 'Rebound', '702.88', 4),

@@ -169,6 +169,8 @@ export type EventBody =
   | { k: 'target'; obj: ObjId; controller: Seat; targets: Target[] }
   /** A permanent turned to its other face (CR 701.27). */
   | { k: 'transform'; obj: ObjId }
+  /** A permanent became monstrous (CR 701.37b). */
+  | { k: 'monstrous'; obj: ObjId }
   /** The loop guard stopped automation (docs/RULES-ENGINE.md section 2.1). */
   | { k: 'loop' }
   /**

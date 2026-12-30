@@ -304,10 +304,13 @@ export interface GameObject {
   /**
    * Markers of a permanent that last until it leaves the battlefield (a new object has none, CR
    * 400.7): 'renowned' (CR 702.112b), and 'kicked' for a permanent whose spell was kicked (CR
-   * 702.33d-e), and 'gifted' for one whose spell had its gift promised (CR 702.174). Absent when it
+   * 702.33d-e), 'gifted' for one whose spell had its gift promised (CR 702.174), and 'evoked' for one
+   * whose spell was cast for its evoke cost (CR 702.74a). Absent when it
    * has none.
    */
   designations?: string[];
+  /** The turn whose upkeep is the first of its controller's since it came under their control; kept only for a permanent with echo (CR 702.30a). */
+  echoTurn?: number;
   /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
   paidTimes?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
@@ -402,6 +405,10 @@ export interface StackData {
   giftTo?: Seat | null;
   /** The creatures tapped to convoke it (CR 702.51); absent before its caster has said. */
   convoked?: ObjId[];
+  /** How many artifacts were tapped to improvise it (CR 702.126) and cards exiled to delve (CR 702.66): each pays for {1}. */
+  genericHelp?: number;
+  /** Which of convoke, improvise and delve its caster has been asked about, so that each is asked once. */
+  helpAsked?: string[];
   /**
    * How the spell is cast when it is not simply for its mana cost from where a card is normally
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.
@@ -668,6 +675,12 @@ export interface TurnLog {
   lifeLossTimes?: number[];
   /** Tokens each seat created (CR 111.1). */
   tokensCreated?: number[];
+  /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
+  permanentsDied?: number[];
+  /** Cards that left each seat's graveyard (CR 400.7). */
+  leftGraveyard?: number[];
+  /** How often each seat put counters on a creature (CR 122.6). */
+  countersOnCreatures?: number[];
   /** The players each seat attacked (CR 508.1), each once. */
   playersAttacked?: Seat[][];
   /** Permanents each seat sacrificed (CR 701.21), by card type; '*' counts them all. */
@@ -728,6 +741,9 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
+  if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
+  if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
+  if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);
   if (what === 'damageToOpponents') return seats.reduce((n, s) => n + (log.damageToPlayers?.[s] ?? []).reduce((m, d, to) => m + (to === s ? 0 : d), 0), 0);
@@ -1542,6 +1558,9 @@ export function isSummoningSick(state: GameState, obj: GameObject): boolean {
   // The player who controls it now, also by a control-changing effect (heldBy, CR 613.1b).
   return obj.controlSinceTurn >= playerOf(state, obj.heldBy ?? obj.controller).lastTurn;
 }
+
+/** CR 702.30a: whether the permanent came under its controller's control since the beginning of their last upkeep; asked in their upkeep (turn.ts notes it as the turn begins). */
+export const sinceLastUpkeep = (state: GameState, obj: GameObject | undefined): boolean => obj?.echoTurn === state.turn.number;
 
 export function hasKeyword(d: Derived, kw: KeywordId): boolean {
   return d.keywords.includes(kw);

@@ -199,15 +199,15 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'multikicker', 'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 'bushido', 'afflict', 'annihilator',
   'banding', 'flanking', 'evolve', 'extort', 'dethrone',
-  'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'echo', 'emerge', 'entwine', 'evoke',
+  'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'emerge', 'entwine',
   'madness', 'morph', 'overload', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
-  'champion', 'delve', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
-  'encore', 'enlist', 'foretell', 'haunt', 'improvise', 'jump-start', 'modular', 'mutate',
+  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
+  'enlist', 'foretell', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'phasing', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second',
   'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
   'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
-  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath', 'embalm', 'eternalize',
-  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning', 'discover',
+  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
+  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning',
 ];
 
 /** A CR keyword without a KeywordId: its name, or null. */
@@ -1216,6 +1216,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // "Partner—<word>": two commanders that both have it may lead a deck together (CR 702.124g); commander.ts reads the rule.
   const variant = /^partner\s*—\s*(.+?)\.?$/i.exec(piece.text);
   if (variant) return [{ kind: 'deckRule', rule: 'partner', arg: (variant[1] as string).toLowerCase(), conf: 'understood', span }];
+  // A permanent that may lead a deck though it is no legendary creature (CR 903.3a): commander.ts reads the rule.
+  if (/^~ can be your commander\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'canBeCommander', conf: 'understood', span }];
   // One keyword with its parameter, read whole first: "Partner with Name, Title" has a comma.
   const single = readKnownKeyword(piece.text, c);
   if (single) return [{ kind: 'keyword', ...single, conf: 'understood', span }];

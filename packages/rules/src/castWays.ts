@@ -196,16 +196,18 @@ const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly Abil
 
 interface Permission { payLife?: true; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', life: 'life' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', evoke: 'evoke', life: 'life' };
 
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
-  const way: CastWay = { cost: 'alt', alt: clone(cost), tag, label: 'for its ' + (WORDS[tag] ?? tag) + ' cost, ' + costText(cost) + ', rather than its mana cost' };
+  // ("If you control a commander, you may cast this spell without paying its mana cost": nothing is paid in its place.)
+  const free = cost.mana === undefined && cost.parts.length === 0;
+  const way: CastWay = { cost: 'alt', alt: clone(cost), tag, label: free ? 'without paying its mana cost' : 'for its ' + (WORDS[tag] ?? tag) + ' cost, ' + costText(cost) + ', rather than its mana cost' };
   if (p.via !== undefined) way.via = p.via;
   if (p.less) way.less = clone(p.less);
   if (p.anyMana) way.anyMana = true;
   if (p.once) way.once = true;
   if (p.once && p.key !== undefined) way.perm = p.key;
-  return { way, text: 'Pay its ' + (WORDS[tag] ?? tag) + ' cost ' + costText(cost) + ' rather than its mana cost' };
+  return { way, text: free ? 'Cast it without paying its mana cost' : 'Pay its ' + (WORDS[tag] ?? tag) + ' cost ' + costText(cost) + ' rather than its mana cost' };
 }
 
 /**
@@ -273,9 +275,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (a.kind === 'keyword' && a.kw === 'spectacle' && a.cost) {
         // CR 702.137a: only if an opponent lost life this turn.
         if (condition(state, lib, { c: 'happened', what: 'lifeLost', who: 'opponent' }, { controller: seat, source: obj.id }) === true) out.push(altWay('spectacle', a.cost, p));
-      } else if (a.kind === 'keyword' && a.kw === 'dash' && a.cost) {
-        // CR 702.109a: whenever the card could be cast, for its dash cost instead (dash.ts has what follows).
-        out.push(altWay('dash', a.cost, p));
+      } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'evoke') && a.cost) {
+        // CR 702.109a, 702.74a: whenever the card could be cast, for that cost instead (dash.ts and keywordAbilities.ts have what follows).
+        out.push(altWay(a.kw, a.cost, p));
       } else if (a.kind === 'static') {
         for (const m of a.mods) {
           if (!('rule' in m) || m.rule.k !== 'altCost') continue;

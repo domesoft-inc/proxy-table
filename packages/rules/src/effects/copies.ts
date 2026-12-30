@@ -120,7 +120,8 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
 
 // --- cascade ---------------------------------------------------------------------------------
 
-interface CascadeScr { exiled: ObjId[]; hit: ObjId | null; spell?: ObjId }
+/** found: the card being cast, for a cast that is taken back. */
+interface CascadeScr { exiled: ObjId[]; hit: ObjId | null; spell?: ObjId; found?: ObjId }
 const isCascadeScr = (v: unknown): v is CascadeScr => typeof v === 'object' && v !== null && !Array.isArray(v) && Array.isArray((v as { exiled?: unknown }).exiled);
 
 /** How many {X} a mana cost has: on the stack each counts as the X announced (CR 107.3f, 202.3e). */
@@ -156,29 +157,40 @@ function cascadeValue(run: Run, of: Ref | undefined): number | null {
  * (casting.castDuringResolution: timing does not matter, CR 608.2g; X is 0). Whatever was exiled
  * this way and was not cast goes to the bottom of the library in an order nobody knows, from the
  * game's generator. A cast that is taken back counts as not cast.
+ *
+ * Discover (CR 701.57a) is the same with a mana value of n or less, except that the card found is
+ * put into its player's hand when it is not cast.
  */
-export function cascade(run: Run, step: StepOf<'cascade'>, answers: Answer[] | null): Out {
+export function cascade(run: Run, step: StepOf<'cascade'> | StepOf<'discover'>, answers: Answer[] | null): Out {
+  const finds = step.op === 'discover' ? 'discover' : 'cascade';
+  const Finds = step.op === 'discover' ? 'Discover' : 'Cascade';
   const { state, lib, memo } = run;
   const you = run.you;
   const bottom = (ids: readonly ObjId[]): void => {
     const rest = ids.filter((id) => findObject(state, id)?.zone === 'exile');
     randomizeBottom(state, you, moveAll(run, rest, 'library', 'effect', { pos: 'bottom' }));
   };
+  /** What becomes of the card found when it is not cast: discover puts it into the hand first (CR 701.57a). */
+  const notCast = (found: ObjId | null): void => {
+    if (step.op === 'discover' && found !== null && findObject(state, found)?.zone === 'exile') moveAll(run, [found], 'hand', 'effect');
+  };
   const scr: CascadeScr | null = isCascadeScr(memo.scr) ? memo.scr : null;
   if (scr && memo.sub >= 1) {
     // Back from the cast (1), or from a cast that was taken back (2).
     const spell = memo.sub === 1 && scr.spell !== undefined ? findObject(state, scr.spell) : undefined;
+    if (memo.sub === 2) notCast(scr.found ?? null);
     memo.them = spell && spell.zone === 'stack' && spell.stack?.complete ? [spell.id] : [];
     bottom(scr.exiled);
     return 'next';
   }
   const question = (hit: ObjId): Out => askFor(run, makePrompt(state, {
-    seat: you, for: run.obj.id, title: 'deciding whether to cast the card cascade found',
-    body: { k: 'yesNo', text: 'Cascade: cast ' + chars(state, lib, hit).name + ' without paying its mana cost?', pick: true }, default: { k: 'yesNo', yes: false },
+    seat: you, for: run.obj.id, title: 'deciding whether to cast the card ' + finds + ' found',
+    body: { k: 'yesNo', text: Finds + ': cast ' + chars(state, lib, hit).name + ' without paying its mana cost?', pick: true }, default: { k: 'yesNo', yes: false },
   }));
   if (scr === null) {
-    const limit = cascadeValue(run, step.of);
-    if (limit === null) { memo.them = []; return MANUAL('Cascade: the game could not tell the mana value of the spell, so nothing was exiled. Do it by hand.'); }
+    const most = step.op === 'discover' ? quantity(run, step.n) : null;
+    const limit = step.op === 'discover' ? (most === null ? null : most + 1) : cascadeValue(run, step.of);
+    if (limit === null) { memo.them = []; return MANUAL(Finds + ': the game could not tell which mana value to look for, so nothing was exiled. Do it by hand.'); }
     const exiled: ObjId[] = [];
     let hit: ObjId | null = null;
     for (let guard = 0; guard < 1000; guard++) {
@@ -190,7 +202,7 @@ export function cascade(run: Run, step: StepOf<'cascade'>, answers: Answer[] | n
       // Something else decides where it goes (a replacement effect, a question): the rest is the players'.
       if (moved.k !== 'moved' || moved.obj === null || moved.to !== 'exile') {
         memo.them = [];
-        return MANUAL('Cascade: a card did not go to exile as expected. Finish the cascade by hand; the cards exiled so far are still in exile.');
+        return MANUAL(Finds + ': a card did not go to exile as expected. Finish it by hand; the cards exiled so far are still in exile.');
       }
       exiled.push(moved.obj);
       if (!d.types.includes('land') && d.manaValue < limit) { hit = moved.obj; break; }
@@ -200,16 +212,17 @@ export function cascade(run: Run, step: StepOf<'cascade'>, answers: Answer[] | n
     // A card that cannot be cast (no legal target, a rule that forbids it) is not offered.
     if (hit !== null && castNowProblem(state, lib, you, hit, { free: true }) === null) return question(hit);
     memo.them = [];
+    notCast(hit);
     bottom(exiled);
     return 'next';
   }
   const hit = scr.hit !== null && findObject(state, scr.hit)?.zone === 'exile' ? scr.hit : null;
   if (hit !== null && !answers && castNowProblem(state, lib, you, hit, { free: true }) === null) return question(hit);
   const a = answers?.[0];
-  if (hit === null || !(a?.k === 'yesNo' && a.yes)) { memo.them = []; bottom(scr.exiled); return 'next'; }
+  if (hit === null || !(a?.k === 'yesNo' && a.yes)) { memo.them = []; notCast(hit); bottom(scr.exiled); return 'next'; }
   const began = castDuringResolution(state, lib, you, hit, { free: true, via: run.self },
     (spell) => ({ ...run.t, memo: asJson({ ...memo, sub: 1, scr: { exiled: scr.exiled, hit: null, spell } as unknown as Json, asked: null }) }),
-    { ...run.t, memo: asJson({ ...memo, sub: 2, scr: { exiled: scr.exiled, hit: null } as unknown as Json, asked: null }) });
-  if (!began.ok) { memo.them = []; bottom(scr.exiled); return 'next'; }
+    { ...run.t, memo: asJson({ ...memo, sub: 2, scr: { exiled: scr.exiled, hit: null, found: hit } as unknown as Json, asked: null }) });
+  if (!began.ok) { memo.them = []; notCast(hit); bottom(scr.exiled); return 'next'; }
   return 'asked';
 }

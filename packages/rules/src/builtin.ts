@@ -154,7 +154,7 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
       if (!a.cost) return null;
       return understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>(a.span.text, {
         kind: 'activated', cost: a.cost, mana: false, timing: 'sorcery',
-        effect: { steps: [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: EQUIP_TARGET } }] },
+        effect: { steps: [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: a.filter ? { ...EQUIP_TARGET, filter: { ...a.filter, types: ['creature'], controller: 'you' }, text: 'target creature you control of the kind this equips' } : EQUIP_TARGET } }] },
       });
     case 'partnerWith':
       // CR 702.124j: as it enters, a target player may search for the named card.

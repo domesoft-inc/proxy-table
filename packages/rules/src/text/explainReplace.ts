@@ -82,6 +82,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     return m.attachedController ? "If enchanted creature's controller would scry, that player loses " + s.n + ' life instead' : 'If you would scry, you lose ' + s.n + ' life instead';
   }
   if (r.event === 'triggerFires' && m.drawn && m.source !== undefined) return 'If a player drawing a card causes a triggered ability of ' + thing(m.source, w) + ' to trigger, that ability triggers an additional time';
+  if (r.event === 'triggerFires' && m.cause && m.source !== undefined) return 'If ' + thing(m.cause.what, w) + (m.cause.ev === 'enters' ? ' entering' : m.cause.ev === 'attacks' ? ' attacking' : ' dying') + ' causes a triggered ability of ' + thing(m.source, w) + ' to trigger, that ability triggers an additional time';
   if (r.event === 'triggerFires' && m.source !== undefined) return 'If a triggered ability of ' + thing(m.source, w) + ' triggers, that ability triggers an additional time';
   return null;
 }
