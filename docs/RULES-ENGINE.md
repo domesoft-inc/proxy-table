@@ -129,7 +129,8 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `mana.ts` | addMana |
 | `damage.ts` | gainLife, loseLife, damage, fight, prevent (all damage for the turn, or a shield that is used up) |
 | `choices.ts` | modal, may, choosePlayer, chooses (one player among their own, or with `any` among the objects of every player the filter allows; `upTo`: fewer or none; told of a group: each player in turn order, in the open, CR 101.4) |
-| `inTurn.ts` | eachDoes: the same instructions for each of several players in turn order (CR 101.4) |
+| `inTurn.ts` | eachDoes: the same instructions for each of several players in turn order, a "may" at their start decided by all first (CR 101.4); eachOne: the same for each of several objects |
+| `aim.ts` | aim: "choose target ..." and nothing more; what follows speaks of it |
 | `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil; and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
@@ -1200,7 +1201,15 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   hand and draw five cards", "each opponent who controls ... loses 2 life", "each player searches their
   library for ...", and afterwards "each player who discarded a card this way", "each opponent who
   doesn't". The whole body is done for one player after another in turn order, each being "that player";
-  who they are is settled before the first. "Who does" is read only after such an instruction.
+  who they are is settled before the first. "Who does" is read only after such an instruction. When the
+  body begins with "may", all of them decide first, in turn order, before anybody does anything (CR
+  101.4); what they choose while doing it (which card to discard, which land to find) is still chosen in
+  each one's own turn, so a later player sees what an earlier one did.
+- "Choose target ..." as a sentence of its own (StepIR `aim`, CR 115.1): "that creature", "it" and "the
+  chosen creature" after it are that target, not a new one. Only one such sentence in a text.
+- Votes (CR 701.38, `effects/voting.ts`) are taken in turn order from the player named; assimilate (CR
+  701.72), costs to attack "you or planeswalkers you control" and by counters (CR 508.1g-h), and one
+  permanent of each kind kept by every player (StepIR `chooses` with `kinds`).
 - "That many" right after an instruction on a whole group ("exile all creatures you control, then draw
   that many cards") is how many it really acted on (`text/settleThatMany.ts`).
 - Looks, reveals, wider searches and choices without targets (CR 701.20, 701.23, 401.4, 402.3,
