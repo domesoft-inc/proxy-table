@@ -129,3 +129,33 @@ describe('"exile it instead" of a permanent that leaves in the same event (CR 61
     expect([exiled(t), t.asked.filter((p) => p.body.k === 'replacement').length]).toStrictEqual([['Test Yak'], 1]);
   });
 });
+
+describe('the question says what becomes of what is chosen, and how many (CR 608.2d)', () => {
+  const rock = (name: string): CardSpec => readCard(name, 'Artifact', '{1}', '');
+  it('destroyed: "for each opponent, choose an artifact or land that player controls"', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[], [rock('Rock A'), rock('Rock B')]], hands: [[spell('Test Fall', 'For each opponent, choose an artifact or land that player controls. Destroy the chosen permanents.')], []] });
+    t.cast(0, 'Test Fall', pick('Rock B'));
+    expect([texts(t), board(t)]).toStrictEqual([['Choose one of these to destroy.'], ['Rock A']]);
+    // With one that fits there is nothing to choose, and no question.
+    const u = playTable({ libraries: lands(2), battlefield: [[], [rock('Rock A')]], hands: [[spell('Test Fall', 'For each opponent, choose an artifact or land that player controls. Destroy the chosen permanents.')], []] });
+    u.cast(0, 'Test Fall');
+    expect([texts(u), board(u)]).toStrictEqual([[], []]);
+  });
+  it('returned to a hand: "a nonland card of an opponent\'s choice"; the opponent is asked', () => {
+    const t = playTable({ libraries: lands(2), graveyards: [[ox(), ox('Test Yak')], []], battlefield: [[being('Test Fang', 'Shaman', '4/5', "{2}: Mill two cards, then return a nonland card of an opponent's choice from your graveyard to your hand.")], []] });
+    t.activate(0, 'Test Fang', 0, pick('Test Yak'));
+    expect([texts(t), t.asked.find((p) => p.body.k === 'chooseObjects')?.seat, t.names(t.hand(0))]).toStrictEqual([["Choose one of these to return to its owner's hand."], 1, ['Test Yak']]);
+  });
+  it('exiled: "a card from each graveyard"; and one that may be played', () => {
+    const t = playTable({ libraries: lands(2), graveyards: [[], [spell('Test Aye', 'Draw a card.'), spell('Test Bee', 'Draw a card.')]], hands: [[spell('Test Clear', 'Exile an instant or sorcery card from each graveyard.')], []] });
+    t.cast(0, 'Test Clear', pick('Test Bee'));
+    expect([texts(t), exiled(t)]).toStrictEqual([['Choose one of these to exile.'], ['Test Bee']]);
+    const shade = being('Test Shade', 'Rogue', '3/2', "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.\n{T}, Sacrifice this creature: Choose an exiled card an opponent owns with a void counter on it. You may play it this turn without paying its mana cost.");
+    const u = playTable({ libraries: lands(2), battlefield: [[shade, shade], [ox(), ox('Test Yak')]], hands: [[spell('Test Kill', 'Destroy target creature.'), spell('Test Kill B', 'Destroy target creature.')], []] });
+    u.cast(0, 'Test Kill', aimAt(['Test Ox']));
+    u.cast(0, 'Test Kill B', aimAt(['Test Yak']));
+    u.d.act(0, { t: 'activate', obj: u.sc.state.zones.battlefield[0]!, ability: 1 });
+    u.settle(pick('Test Yak'));
+    expect(texts(u)).toStrictEqual(['Choose one of these to play.']);
+  });
+});
