@@ -419,7 +419,7 @@ Indestructible (702.12) stops "destroy" but not 704.5f.
 - delayed triggers (603.7);
 - built-in rule triggers.
 
-The intervening "if" is checked when the ability triggers and again on resolution (603.4). Each trigger becomes a `PendingTrigger`. At the next priority check, `putPendingTriggers` groups them by controller in APNAP order. A controller with two or more gets an `orderTriggers` prompt; the default is the order the triggers happened. Then the two-part 603.3b ordering applies.
+The intervening "if" is checked when the ability triggers and again on resolution (603.4). Each trigger becomes a `PendingTrigger`. At the next priority check, `putPendingTriggers` groups them by controller in APNAP order. A controller with two or more gets an `orderTriggers` prompt; the default is the order the triggers happened. There is no prompt when all of them are one ability of one permanent that says nothing of what triggered it: any order is the same. Then the two-part 603.3b ordering applies.
 
 ### 2.4 Prompts and simultaneous decisions (101.4)
 

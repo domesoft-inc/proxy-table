@@ -74,3 +74,32 @@ describe('"blight 1" and other counters put on what is chosen: the question says
     expect([asked(t, 'chooseObjects'), countersOf(t, 'Test Ox', '-1/-1')]).toStrictEqual([0, 1]);
   });
 });
+
+describe('the order of abilities that are the same one is not asked for (CR 603.3b)', () => {
+  const draw = (n: string): CardSpec => spell('Test Insight', 'Draw ' + n + ' cards.');
+  const sage = (text: string, counters = 0): Placement => placed(readCard('Test Sage', 'Legendary Creature — Hero', '{1}', text, '3/3'), counters > 0 ? { counters: { '+1/+1': counters } } : {});
+  it('one permanent\'s "whenever you draw a card" five times over', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[sage('First strike\nWhenever you draw a card, put a +1/+1 counter on Test Sage.\nWhen the tenth +1/+1 counter is put on Test Sage, you draw five cards and gain 5 life.', 8)], []], hands: [[draw('two')], []] });
+    t.cast(0, 'Test Insight');
+    expect([countersOf(t, 'Test Sage'), t.hand(0).length, lives(t), asked(t, 'orderTriggers')]).toStrictEqual([15, 7, [45, 40], 0]);
+  });
+  it('with a target each of them still asks for its own', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[sage('Whenever you draw a card, put a +1/+1 counter on target creature.'), ox()], []], hands: [[draw('two')], []] });
+    let first = true;
+    t.cast(0, 'Test Insight', (p, x) => { if (p.body.k !== 'targets') return undefined; const a = aimAt([first ? 'Test Sage' : 'Test Ox'])(p, x); first = false; return a; });
+    expect([countersOf(t, 'Test Sage'), countersOf(t, 'Test Ox'), asked(t, 'targets'), asked(t, 'orderTriggers')]).toStrictEqual([1, 1, 2, 0]);
+  });
+  it('abilities that speak of what each was triggered by are still put in order', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[readCard('Test Watch', 'Enchantment', '{1}', 'Whenever a creature dies, you gain life equal to its power.'), ox('Ox A', 1, 1), ox('Ox B', 3, 3)], []], hands: [[spell('Test Wipe', 'Destroy all creatures.')], []] });
+    t.cast(0, 'Test Wipe');
+    expect([asked(t, 'orderTriggers'), lives(t)]).toStrictEqual([1, [44, 40]]);
+  });
+  it('so are two different abilities, and those of two permanents', () => {
+    const both2 = playTable({ libraries: lands(2), battlefield: [[sage('Whenever you draw a card, put a +1/+1 counter on Test Sage.\nWhenever you draw a card, you gain 1 life.')], []], hands: [[spell('Test Insight', 'Draw a card.')], []] });
+    both2.cast(0, 'Test Insight');
+    const text = 'Whenever you draw a card, put a +1/+1 counter on this creature.';
+    const two = playTable({ libraries: lands(2), battlefield: [[being('Test Ape', 'Ape', '1/1', text), being('Test Bat', 'Bat', '1/1', text)], []], hands: [[spell('Test Insight', 'Draw a card.')], []] });
+    two.cast(0, 'Test Insight');
+    expect([asked(both2, 'orderTriggers'), asked(two, 'orderTriggers')]).toStrictEqual([1, 1]);
+  });
+});
