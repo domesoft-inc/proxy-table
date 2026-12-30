@@ -43,7 +43,8 @@ export function factsOf(ui: Ui): BattlefieldFacts {
     signature: (card) => {
       // The badges name their targets; two permanents can share a name, so the ids are compared too.
       const r = rules.object(card.iid)?.rules;
-      const targets = [r?.attacking ?? null, r?.blocking ?? [], r?.attachedTo ?? null];
+      // What is picked and not yet confirmed counts as well.
+      const targets = [r?.attacking ?? null, r?.blocking ?? [], r?.attachedTo ?? null, rules.draft?.attacks.get(card.iid) ?? null, rules.draft?.blocks.get(card.iid) ?? []];
       return JSON.stringify([apart(card), targets, rulesClasses(rules, card), rulesBadges(rules, card, 'battlefield').map((b) => `${b.className}:${b.textContent ?? ''}`)]);
     },
   };
