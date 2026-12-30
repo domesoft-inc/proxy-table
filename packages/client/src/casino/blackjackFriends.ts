@@ -8,7 +8,7 @@ import { act, myPlayerId, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { cardBack, cardFace } from './blackjackCards.js';
 import { bell, chips, deal, jingle, register, womp } from './sound.js';
-import { tableKey } from './tableKey.js';
+import { keepKey, seatKey } from './tableKey.js';
 
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
@@ -61,7 +61,7 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
   };
   const open = button('cs-bet cs-all cs-open', 'Open a table', () => {
     const who = named();
-    if (who) say({ a: 'open', name: who, playerId: playerId(), key: tableKey() });
+    if (who) say({ a: 'open', name: who, playerId: playerId(), key: seatKey() });
   });
   element.append(status);
 
@@ -200,7 +200,7 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     socket = ws;
     ws.onopen = () => {
       if (ws !== socket) return;
-      if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId(), key: tableKey() });
+      if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId(), key: seatKey(sitting.id) });
       else say({ a: 'list' });
     };
     ws.onmessage = (event) => {
@@ -218,12 +218,14 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
           const there = t.names.filter(Boolean);
           row.append(make('span', '', `${there.join(', ')} (${there.length} of ${BLACKJACK_SEATS})`), button('cs-bet cs-all', 'Sit down', () => {
             const who = named();
-            if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId(), key: tableKey() });
+            if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId(), key: seatKey(t.id) });
           }));
           return row;
         }));
-      } else if (msg.t === 'blackjackTable') seated(msg);
-      else if (msg.t === 'blackjackError' || msg.t === 'error') {
+      } else if (msg.t === 'blackjackTable') {
+          keepKey(msg.id);
+          seated(msg);
+        } else if (msg.t === 'blackjackError' || msg.t === 'error') {
         tell(msg.text);
         if (msg.text === 'That table is gone.' && sitting) {
           // The server forgot the hand: a stake on it comes back.

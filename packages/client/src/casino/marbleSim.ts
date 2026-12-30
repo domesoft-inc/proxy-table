@@ -176,7 +176,7 @@ function jostle(race: Race): void {
           const far = ox * ox + oy * oy;
           if (far >= size * size) continue;
           const d = Math.sqrt(far) || 0.01;
-          const nx = ox / d || 1;
+          const nx = far ? ox / d : 1;
           const ny = oy / d;
           const apart = (size - d) / 2;
           x[i] = x[i]! + nx * apart;

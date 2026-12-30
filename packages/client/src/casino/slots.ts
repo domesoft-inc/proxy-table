@@ -90,6 +90,7 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   /** Pizza rolls fly out of the machine's mouth. */
   const spray = make('div', 'cs-spray');
   spray.setAttribute('aria-hidden', 'true');
+  let swept: ReturnType<typeof setTimeout> | undefined;
   function spit(count: number): void {
     if (motionLevel() !== 'full') return;
     spray.replaceChildren(...Array.from({ length: count }, (_, i) => {
@@ -101,7 +102,9 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
       roll.setAttribute('style', `--dx: ${dx}px; --up: ${up}px; --turn: ${turn}deg; animation-delay: ${Math.round((i / count) * 1400)}ms`);
       return roll;
     }));
-    timers.push(setTimeout(() => spray.replaceChildren(), SPRAY_MS));
+    clearTimeout(swept);
+    swept = setTimeout(() => spray.replaceChildren(), SPRAY_MS);
+    timers.push(swept);
   }
 
   /** Rolls the reels and stops them one by one on the spin. */
@@ -142,6 +145,7 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   /** The machine starting up, before anything is known of how it will stop. */
   function start(): void {
     spinning = true;
+    clearTimeout(swept);
     spray.replaceChildren();
     leverSound();
     for (const reel of reels) reel.window.classList.remove('hit');

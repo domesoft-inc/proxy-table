@@ -87,7 +87,9 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
     purse.textContent = `${n(p.rolls)} Pizza Rolls`;
     const stake = stakeNow();
     dealButton.textContent = friends ? 'Bet' : 'Deal';
-    dealButton.disabled = stake < 1 || stake > p.rolls;
+    dealButton.disabled = busy || stake < 1 || stake > p.rolls;
+    // A move still being saved takes no other.
+    for (const b of [hitButton, standButton, doubleButton]) b.disabled = busy;
     if (friends) {
       betting.hidden = !friends.canBet();
       const down = p.tableStake;
@@ -127,6 +129,7 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
   async function move(action: ProfileAction): Promise<void> {
     if (busy) return;
     busy = true;
+    drawControls();
     const before = profile().blackjack;
     const [had, house] = [before?.player.length ?? 0, before?.dealer.length ?? 0];
     const came = await act(action);

@@ -1,5 +1,5 @@
 // A player's receipt is shown to everyone else, so what the screen reads of it has to be there.
-import type { Receipt } from '@proxytable/shared';
+import { UNLOCKS, type Receipt } from '@proxytable/shared';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const numbers = (o: unknown, keys: readonly string[]): boolean => isObject(o) && keys.every((k) => Number.isFinite(o[k]));
@@ -13,6 +13,7 @@ export function isReceipt(r: unknown): r is Receipt {
     numbers(r.placement, ['players', 'place', 'rounds', 'table', 'length', 'xp', 'rolls']) &&
     list(r.factors, (f) => text(f, 'label') && numbers(f, ['count', 'points'])) &&
     list(r.challenges, (c) => text(c, 'text') && numbers(c, ['xp'])) &&
-    list(r.levels, (l) => numbers(l, ['level']) && isObject(l) && (l.draft === undefined || list(l.draft, (d) => typeof d === 'string')))
+    list(r.levels, (l) => numbers(l, ['level']) && isObject(l) && (l.draft === undefined || list(l.draft, (d) => typeof d === 'string'))) &&
+    (r.unlocks === undefined || list(r.unlocks, (u) => UNLOCKS.some((known) => known.id === u)))
   );
 }

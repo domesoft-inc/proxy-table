@@ -7,7 +7,7 @@ import { act, myPlayerId, onProfile, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { testRefill } from './refill.js';
 import { blip, chips, jingle, womp } from './sound.js';
-import { tableKey } from './tableKey.js';
+import { keepKey, seatKey } from './tableKey.js';
 
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
@@ -147,7 +147,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
     };
     const open = button('cs-bet cs-all cs-open', 'Open a table', () => {
       const who = named();
-      if (who) say({ a: 'open', game, name: who, playerId: playerId(), key: tableKey() });
+      if (who) say({ a: 'open', game, name: who, playerId: playerId(), key: seatKey() });
     });
     const front = make('div', 'cs-duel-front');
     front.append(status, nameBox, open, list);
@@ -239,7 +239,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
       socket = ws;
       ws.onopen = () => {
         if (ws !== socket) return;
-        if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId(), key: tableKey() });
+        if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId(), key: seatKey(sitting.id) });
         else say({ a: 'list', game });
       };
       ws.onmessage = (event) => {
@@ -257,12 +257,14 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
             const there = t.names.filter(Boolean);
             row.append(make('span', '', `${there.join(', ')} (${there.length} of 2)`), button('cs-bet cs-all', 'Sit down', () => {
               const who = named();
-              if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId(), key: tableKey() });
+              if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId(), key: seatKey(t.id) });
             }));
             return row;
           }));
-        } else if (msg.t === 'duelTable') seated(msg);
-        else if (msg.t === 'duelRink') view?.rink?.(msg.rink);
+        } else if (msg.t === 'duelTable') {
+          keepKey(msg.id);
+          seated(msg);
+        } else if (msg.t === 'duelRink') view?.rink?.(msg.rink);
         else if (msg.t === 'duelError' || msg.t === 'error') {
           said.textContent = msg.text;
           if (msg.text === 'That table is gone.' && sitting) {
@@ -295,8 +297,14 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
     stop = () => {
       gone = true;
       // Getting up in the middle of a game gives the wager up.
-      const down = profile().duelStake;
-      if (table?.phase === 'playing' && down && !down.over && down.round === roundOf(table)) void act({ k: 'duelEnd', round: down.round, outcome: 'lose' });
+      // Queued behind the stake's own write, which may not have landed yet.
+      const leaving = table?.phase === 'playing' ? roundOf(table) : null;
+      if (leaving) {
+        paying = paying.then(async () => {
+          const down = profile().duelStake;
+          if (down && !down.over && down.round === leaving) await act({ k: 'duelEnd', round: leaving, outcome: 'lose' });
+        });
+      }
       view?.stop();
       // A table not yet heard from keeps the seat, so an open wager is settled by how the game went.
       if (table) say({ a: 'leave' });

@@ -324,8 +324,13 @@ export function challengeBoard(hideLocked = false): HTMLElement {
     if (all) {
       const top = all.querySelector('.pg-card')?.scrollTop ?? 0;
       const card = make('section', 'pg-card');
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      card.setAttribute('aria-labelledby', 'pg-all-title');
       const title = make('div', 'pg-head');
-      title.append(make('h2', '', 'All challenges'), make('span', 'pg-dim', `${left} of 3 refreshes`), button('st-btn', 'Close', close));
+      const heading = make('h2', '', 'All challenges');
+      heading.id = 'pg-all-title';
+      title.append(heading, make('span', 'pg-dim', `${left} of 3 refreshes`), button('st-btn', 'Close', close));
       card.append(title, listOf(p.board));
       // A redraw must not drop the keyboard's place.
       const held = [...all.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
