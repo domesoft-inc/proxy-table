@@ -220,6 +220,24 @@ describe('a stored report of another shape', () => {
   });
 });
 
+describe('stored reports without an id', () => {
+  it('are deleted one at a time', async () => {
+    const kept = createMemoryStore();
+    await kept.update<unknown>('cardReports', () => ['Zz Bear', 'Zz Wolf', 'Zz Crab'].map((name) => ({ card: { name } })));
+    const store = createCardReports(kept);
+    useCardReports(store);
+    openReportsList();
+    await settle();
+    const remove = (name: string) => body().find('delete ' + name, (el) => el.title === 'Delete the report on ' + name);
+    // Both pressed before the list is drawn again.
+    const [bear, wolf] = [remove('Zz Bear'), remove('Zz Wolf')];
+    bear.click();
+    wolf.click();
+    await settle();
+    expect((await store.list()).map((r) => r.card.name)).toEqual(['Zz Crab']);
+  });
+});
+
 describe('clearing while another report arrives', () => {
   it('keeps the report saved while the question was open', async () => {
     const store = reports();

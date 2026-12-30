@@ -69,7 +69,8 @@ export interface CardReports {
 const isReport = (r: unknown): r is CardReport => typeof (r as CardReport | null)?.card?.name === 'string';
 
 export function createCardReports(store: KeyValueStore): CardReports {
-  const reportsIn = (stored: unknown): CardReport[] => (Array.isArray(stored) ? stored.filter(isReport) : []);
+  // One stored without an id is given one by its place, or deleting it would delete all such. The first change saves it.
+  const reportsIn = (stored: unknown): CardReport[] => (Array.isArray(stored) ? stored.filter(isReport).map((r, i) => (typeof r.id === 'string' ? r : { ...r, id: 'no-id-' + i })) : []);
   const read = async (): Promise<CardReport[]> => reportsIn(await store.get<unknown>(KEY));
   const listeners = new Set<() => void>();
   // One change at a time, each made to what the one before left.
