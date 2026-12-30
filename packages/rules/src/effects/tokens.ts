@@ -16,7 +16,7 @@ import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
 import { attach } from './permanents.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, objectsOf, players, quantity, whole } from './context.js';
+import { announcedTargets, MANUAL, askFor, objectsOf, players, quantity, whole } from './context.js';
 import type { Answer } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
 
@@ -43,7 +43,7 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   if (spec.copyOf) {
     // "~" whose permanent is gone is still the object the ability came from (run.self is then null).
     // A target that left is still the object chosen, as it last was (CR 608.2h).
-    const chosen = spec.copyOf.t === 'target' ? run.st.targets[spec.copyOf.i]?.[0] : undefined;
+    const chosen = spec.copyOf.t === 'target' ? announcedTargets(run, spec.copyOf.i)[0] : undefined;
     // One that is still there under the same id was not moved: it is an illegal target and nothing copies it (CR 608.2b).
     const gone = chosen && 'obj' in chosen && !findObject(state, chosen.obj) && !run.st.lostTargets?.includes(chosen.obj) ? chosen.obj : undefined;
     const id = of ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
@@ -157,6 +157,9 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   const each = step.spec.copyOf && (step.spec.copyOf.t === 'each' || step.every) ? objectsOf(run, step.spec.copyOf) : null;
   const defs = each ? each.map((id) => tokenDefOf(run, step.spec, id)) : [tokenDefOf(run, step.spec)];
   if (each && each.length === 0) { memo.them = []; return 'next'; }
+  // Nothing was chosen as that target, or it was gone or illegal before this began: no token of it (CR 608.2b).
+  const copied = step.spec.copyOf;
+  if (copied?.t === 'target' && !defs[0] && !run.blind && announcedTargets(run, copied.i).every((x) => 'obj' in x && (findObject(state, x.obj) !== undefined || run.st.lostTargets?.includes(x.obj)))) { memo.them = []; return 'next'; }
   if (n === null || defs.some((d) => !d) || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');
   // "If one or more tokens would be created under your control, twice that many ..." (CR 614.1a):
   // what each player really creates, in the order that player chose when two or more effects apply

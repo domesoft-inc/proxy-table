@@ -68,3 +68,24 @@ describe('"exile that card from your graveyard" (CR 400.7, 608.2c)', () => {
     expect(board(t)).toStrictEqual(['Test Heap', 'Test Calf']);
   });
 });
+
+describe('a token that is a copy of a target, among several modes (CR 608.2b, 608.2h, 700.2)', () => {
+  const insight = spell('Test Insight', "Choose one or more —\n• Counter target spell.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.");
+  const table = (): PlayTable => playTable({ libraries: lands(2), battlefield: [[ox()], [ox('Test Yak')]], hands: [[insight, spell('Test Kill', 'Destroy target creature.')], []] });
+  it('nothing is created, and nothing is left to the players, when that creature is gone before', () => {
+    const t = table();
+    t.put(0, 'Test Insight', both(modes(1, 2), aimAt(['Test Yak'], ['Test Ox'])));
+    t.cast(0, 'Test Kill', aimAt(['Test Ox']));
+    expect([board(t), t.names(t.hand(1)), t.asked.some((p) => p.body.k === 'resolveByHand')]).toStrictEqual([[], ['Test Yak'], false]);
+  });
+  it('one the same spell returned to a hand first is copied as it last was, whatever modes were chosen', () => {
+    const t = table();
+    t.cast(0, 'Test Insight', both(modes(1, 2), aimAt(['Test Ox'], ['Test Ox'])));
+    expect([board(t), t.names(t.hand(0)), t.asked.some((p) => p.body.k === 'resolveByHand')]).toStrictEqual([['Test Yak', 'Test Ox'], ['Test Kill', 'Test Ox'], false]);
+  });
+  it('one that is there is copied', () => {
+    const t = table();
+    t.cast(0, 'Test Insight', both(modes(2), aimAt(['Test Ox'])));
+    expect(board(t)).toStrictEqual(['Test Ox', 'Test Yak', 'Test Ox']);
+  });
+});
