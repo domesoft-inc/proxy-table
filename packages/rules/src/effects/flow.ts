@@ -1,5 +1,6 @@
 // Instructions that decide what happens next: "if", a coin flip, reflexive and delayed triggers
 // (CR 603.7, 603.12, 705).
+import { findObject } from '../state.js';
 import { makePrompt, pushTask } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
@@ -85,6 +86,14 @@ export function rebound(run: Run): Out {
   return delayed(run, { op: 'delayed', when: { ev: 'step', step: 'upkeep', whose: 'your' }, body: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true }] } });
 }
 
+export function grantRebound(run: Run, step: StepOf<'grantRebound'>): Out {
+  for (const id of objectsOf(run, step.what)) {
+    const spell = findObject(run.state, id);
+    if (spell?.zone === 'stack' && spell.stack) spell.stack.rebound = true;
+  }
+  return 'next';
+}
+
 export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   const { state, memo } = run;
   // CR 603.7: it triggers once, at the next such moment; with "this turn", every time until the turn ends (603.7b).
@@ -128,7 +137,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self,
-    when, effect: clone(step.body), bindings, once: step.dur === undefined, duration: step.dur === 'untilEOT' ? 'untilEOT' : 'permanent', confidence: run.st.confidence,
+    when, effect: clone(step.body), bindings, once: step.once === true || step.dur === undefined, duration: step.dur === 'untilEOT' ? 'untilEOT' : 'permanent', confidence: run.st.confidence,
     text: describe(step.body), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
   return 'next';

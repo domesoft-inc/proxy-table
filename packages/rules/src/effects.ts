@@ -47,7 +47,7 @@ import { life, damage, fight, prevent } from './effects/damage.js';
 import { lifeToCreatures } from './effects/damage.js';
 import { keepOnly } from './effects/keepOnly.js';
 import { modal, may, choosePlayer, playerChooses } from './effects/choices.js';
-import { ifStep, flip, reflexive, delayed, rebound } from './effects/flow.js';
+import { ifStep, flip, reflexive, delayed, rebound, grantRebound } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
 import { pick, splitOneOf } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
@@ -257,7 +257,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   _pick: pick,
   _player: bindPlayer,
   delayed,
-  rebound,
+  rebound, grantRebound,
   attach: attachStep,
   counter,
   pay,

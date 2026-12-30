@@ -366,6 +366,8 @@ export type Binding = { obj: ObjId } | { player: Seat } | { n: number } | { lki:
 /** The stack-only part of an object: a spell, an ability or a manual item (CR 405, 113.7a). */
 export interface StackData {
   kind: StackKind;
+  /** Given rebound while on the stack (CR 702.88a). */
+  rebound?: true;
   /** A cast copy of a prepared creature's spell (CR 707.12): paid for like a card. */
   prepared?: true;
   /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */

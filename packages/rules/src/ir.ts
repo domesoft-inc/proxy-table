@@ -386,6 +386,8 @@ export type StepIR =
   | { op: 'hideaway'; n: Quantity }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
+  /** The spell gains rebound (CR 702.88a). */
+  | { op: 'grantRebound'; what: Ref }
   /** A color is chosen; what gains toxic 1 and hexproof from it, and creatures of it can't block it this turn. */
   | { op: 'colorShield'; what: Ref }
   /**
@@ -711,7 +713,9 @@ export type StepIR =
       /** With watch 'object': "when that creature dies this turn", "when it becomes tapped this turn": only that permanent is watched (CR 603.7c). */
       on?: Ref;
       /** How long it waits: this turn, or ('check') only until state-based actions are next checked, which is when damage destroys (CR 704.5g, 120.6). Absent: until it triggers once. */
-      dur?: 'untilEOT' | 'check' }                                    // CR 603.7
+      dur?: 'untilEOT' | 'check';
+      /** "When you next cast ... this turn": once only, and gone when the turn ends (CR 603.7b). */
+      once?: true }                                    // CR 603.7
   | { op: 'attach'; what: Ref; to: Ref }                                                  // CR 701.3
   /**
    * "Target player loses the game", "you win the game" (CR 104.3e, 104.2b). Never applied without

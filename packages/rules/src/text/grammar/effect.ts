@@ -387,6 +387,7 @@ const CHOOSERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'targetPlayer', 'ta
  */
 const choices: P<Steps> = alt(
   // "Rebound ~": compile.ts writes the keyword this way, after the spell's own instructions.
+  map(seq(lit('when you next cast an instant or sorcery spell from your hand this turn'), punct(','), lit('it gains rebound')), (): Steps => [{ op: 'delayed', when: { ev: 'cast', whose: 'your', from: ['hand'], filter: { types: ['instant', 'sorcery'] } }, body: { steps: [{ op: 'grantRebound', what: { t: 'it' } }] }, dur: 'untilEOT', once: true }]),
   map(lit('~ rebounds'), (): Steps => [{ op: 'rebound' }]),
   // "Put a +1/+1 counter on a creature you control": one of yours, chosen as this happens (CR 608.2d), no target.
   map(seq(lit('put'), count, tok((tk) => (tk.k === 'pt' && tk.p === '+1' && tk.t === '+1' ? '+1/+1' : null)), word('counter', 'counters'), word('on'), word('a', 'an'), filterPhrase), ([, n, kind, , , , f]): Steps | null =>

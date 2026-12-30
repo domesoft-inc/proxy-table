@@ -4,6 +4,9 @@
 // resolve by themselves are objects with nothing to carry out: permanent spells, and spells and
 // abilities whose effect is empty. Everything else becomes the 'resolveByHand' prompt of docs
 // section 2.6: the controller does what the text says with fixes, then answers Done.
+import { newId } from './rng.js';
+import { castFromHand } from './castRecord.js';
+import { handOn } from './effects/context.js';
 import { grantCast } from './castWays.js';
 import { getDef, isAdventure } from './library.js';
 import { apartProblem } from './targetChoice.js';
@@ -264,6 +267,18 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 715.3d: a resolved Adventure is exiled, and its caster may cast the creature from there.
     const card = obj.kind === 'card' && obj.face === 'back' && obj.card !== null ? state.cards[obj.card] : undefined;
     const adventure = card !== undefined && isAdventure(getDef(lib, card.def));
+    if (obj.stack?.rebound && obj.kind === 'card' && castFromHand(state, id)) {
+      // CR 702.88a: exiled instead, and castable once at its controller's next upkeep.
+      const out = zones.moveObject(state, lib, makeMoveRequest(id, 'exile', 'resolve'));
+      if (out.k === 'moved' && out.obj !== null) {
+        const bindings: NonNullable<GameObject['stack']>['bindings'] = {};
+        handOn(bindings, [out.obj]);
+        state.delayed.push({ id: newId(state, 'd', (x) => state.delayed.some((d) => d.id === x)), created: state.eventSeq, controller: obj.controller, source: null, when: { ev: 'step', step: 'upkeep', whose: 'your' },
+          effect: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true }] }, bindings, once: true, duration: 'permanent', confidence: 'understood', text: 'rebound' });
+      }
+      emit(state, 'public', { k: 'resolve', obj: id });
+      return;
+    }
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, adventure || flashedBack(state, lib, obj) ? 'exile' : bought ? 'hand' : 'graveyard', 'resolve'));
     if (adventure && moved.k === 'moved' && moved.obj !== null) grantCast(state, [moved.obj], obj.controller, 'permanent');
   }
