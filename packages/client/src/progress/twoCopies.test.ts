@@ -202,3 +202,30 @@ describe('two open copies of the app', () => {
     expect(onDisk()).toMatchObject({ rolls: 7, paidGames: [] });
   });
 });
+
+describe('the player id', () => {
+  it('is made once, saved, and the same for both copies afterwards', async () => {
+    const a = await open();
+    const id = a.myPlayerId();
+    await a.saved();
+    expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect(onDisk().id).toBe(id);
+    expect((await open()).myPlayerId()).toBe(id);
+  });
+
+  it('is kept when a backup from before there were ids is restored', async () => {
+    const a = await open();
+    const id = a.myPlayerId();
+    a.replaceProfile(freshProfile());
+    await a.saved();
+    expect(onDisk().id).toBe(id);
+  });
+
+  it('is not made over a profile that cannot be read', async () => {
+    file.text = 'not a profile';
+    const a = await open();
+    expect(a.myPlayerId()).toBeUndefined();
+    await a.saved();
+    expect(file.text).toBe('not a profile');
+  });
+});

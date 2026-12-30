@@ -311,6 +311,8 @@ export interface PlayerView {
 /** One player of a finished game, as everyone at the table saw it. */
 export interface ResultPlayer {
   name: string;
+  /** The id of their profile, which outlives a rename. Absent from apps too old to send one, and for computer players. */
+  playerId?: string;
   /** The commanders' names; '' without one. */
   deck: string;
   life: number;

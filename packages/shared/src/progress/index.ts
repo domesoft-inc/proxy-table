@@ -7,5 +7,6 @@ export * from './state.js';
 export * from './stats.js';
 export * from './deck.js';
 export * from './history.js';
+export * from './people.js';
 export * from './mvp.js';
 export * from './botKit.js';

@@ -345,9 +345,28 @@ export function practiceReceipt(result: GameResultMsg): Receipt {
   return finishGame(copy, result.stats, result);
 }
 
+/** A new player id. getRandomValues works over plain http, unlike randomUUID. */
+const newPlayerId = (): string => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * The id this player is known by at a table, made the first time it is asked for. None on the testing
+ * screen and in demos, nor with a saved profile that cannot be read.
+ */
+export function myPlayerId(): string | undefined {
+  if (!mine || mine.locked) return undefined;
+  if (!mine.profile.id) {
+    const id = newPlayerId();
+    // Another open copy may have made one first: theirs stays.
+    change((p) => void (p.id ??= id));
+  }
+  return mine.profile.id;
+}
+
 /** Puts a restored backup in place of the profile. */
 export function replaceProfile(next: Profile): void {
   if (!mine) return setPref(TEST_KEY, next);
+  // A backup from before there were ids is still this player's.
+  if (!next.id && mine.profile.id) next = { ...next, id: mine.profile.id };
   mine.profile = next;
   mine.locked = false;
   mine.unsaved = [{ redo: () => undefined, whole: true }];

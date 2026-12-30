@@ -2,6 +2,7 @@
 // Pure: the player's own app keeps the profile and applies these to it.
 import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, isCardKind, isWheelKind, itemEntry, rollChest, type LookKind, type Category, type Look, type WheelKind } from './catalog.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
+import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
 import { isUnknownItem, putBack, setAside, type Kept } from './kept.js';
 import { BOARD_SIZE } from './challenges.js';
@@ -12,6 +13,10 @@ export const PROFILE_VERSION = 1;
 
 export interface Profile extends Progress {
   version: number;
+  /** Tells this player from others whatever they are called: made when first needed, never shown. */
+  id?: string;
+  /** Players the owner has said are the same person, on the Record tab (people.ts). Absent when none. */
+  same?: Record<string, string>;
   /** Pizza Rolls. */
   rolls: number;
   owned: string[];
@@ -214,6 +219,9 @@ export function normalizeProfile(raw: unknown): Profile {
     worn: {},
     keys: keysOf(r.keys),
   };
+  if (isPlayerId(r.id)) out.id = r.id;
+  const same = Object.entries(record(r.same)).filter((e): e is [string, string] => typeof e[1] === 'string');
+  if (same.length) out.same = Object.fromEntries(same);
   for (const [id, extra] of Object.entries(record(r.copies))) {
     const item = itemEntry(id);
     if (item && isCardKind(item.category) && ownsItem(out, id) && count(extra) > 0) out.copies[id] = count(extra);
@@ -255,7 +263,9 @@ export type ProfileAction =
   | { k: 'key'; kind: WheelKind; at: number | 'open'; key: string }
   | { k: 'openChest'; chest: string }
   | { k: 'pickDraft'; index: number; chest: string }
-  | { k: 'refresh'; key: string };
+  | { k: 'refresh'; key: string }
+  | { k: 'merge'; from: string; into: string }
+  | { k: 'unmerge'; from: string[] };
 
 export interface ActionResult {
   ok: boolean;
@@ -269,6 +279,11 @@ export interface ActionResult {
 }
 
 const no = (reason: string): ActionResult => ({ ok: false, reason });
+
+function setSame(p: Profile, entries: [string, string][]): void {
+  if (entries.length) p.same = Object.fromEntries(entries);
+  else delete p.same;
+}
 
 export function applyAction(p: Profile, action: ProfileAction, now: number, random: () => number): ActionResult {
   switch (action.k) {
@@ -302,5 +317,12 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return pickDraft(p, action.index, action.chest) ? { ok: true } : no('That chest is not on offer.');
     case 'refresh':
       return refreshChallenge(p, action.key, now, random) ? { ok: true } : no('No refresh left for that.');
+    case 'merge':
+      if (action.from === action.into) return no('That is the same player.');
+      setSame(p, [...Object.entries(p.same ?? {}).filter(([from]) => from !== action.into && from !== action.from), [action.from, action.into]]);
+      return { ok: true };
+    case 'unmerge':
+      setSame(p, Object.entries(p.same ?? {}).filter(([from]) => !action.from.includes(from)));
+      return { ok: true };
   }
 }

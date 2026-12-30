@@ -1,5 +1,6 @@
 // The match history: one record for each finished game, kept in the player's profile.
 import type { ResultPlayer } from '../protocol.js';
+import { isPlayerId } from './people.js';
 import { MANA, noStats, type MatchStats } from './stats.js';
 
 export const HISTORY_KEPT = 100;
@@ -52,7 +53,7 @@ function statsOf(v: unknown): MatchStats {
 const playerOf = (v: unknown): ResultPlayer[] => {
   const p = record(v);
   if (typeof p.name !== 'string') return [];
-  return [{ name: p.name, deck: text(p.deck), life: num(p.life), won: p.won === true, you: p.you === true }];
+  return [{ name: p.name, ...(isPlayerId(p.playerId) ? { playerId: p.playerId } : {}), deck: text(p.deck), life: num(p.life), won: p.won === true, you: p.you === true }];
 };
 
 function matchOf(v: unknown): MatchRecord[] {
