@@ -1284,7 +1284,7 @@ function choose(f: ObjectFilter, n: Quantity): string {
 export const payText = (s: { cost: CostIR; xIn?: Color }): string => (s.xIn ? 'any amount of {' + s.xIn + '}' : costText(s.cost));
 
 /** The question whether to pay it: "Pay {2}?", but "Discard a card?" and "Pay 3 life?" say it already. */
-export const payQuestion = (cost: string): string => (/^(?:\{|any )/.test(cost) ? 'Pay ' + cost : cap(cost)) + '?';
+export const payQuestion = (cost: string): string => (cost === 'nothing' ? 'Pay {0}' : /^(?:\{|any )/.test(cost) ? 'Pay ' + cost : cap(cost)) + '?';
 
 export function costText(c: CostIR): string {
   const parts: string[] = [];

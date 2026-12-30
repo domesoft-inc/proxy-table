@@ -184,3 +184,18 @@ describe('an equip ability for some creatures only says which (CR 702.6e)', () =
     expect(reqs('Equip', ox('Test Elk'))).toStrictEqual(['target creature you control']);
   });
 });
+
+describe('a cost of {0} is asked for as such (CR 118.5)', () => {
+  it('echo {0}: declined, it is sacrificed; paid, it stays', () => {
+    const echo = being('Test Echo', 'Spirit', '2/2', 'Echo {0}');
+    const later = (yes: boolean): PlayTable => {
+      const t = playTable({ libraries: lands(2), hands: [[echo], []] });
+      t.cast(0, 'Test Echo');
+      advance(t, (s) => s.turn.active === 0 && s.turn.number > 3 && s.turn.step === 'draw', say(yes));
+      return t;
+    };
+    const no = later(false);
+    expect([questions(no), yard(no)]).toStrictEqual([['Pay {0}? If you do not: sacrifice Test Echo.'], ['Test Echo']]);
+    expect(later(true).sc.find('Test Echo').zone).toBe('battlefield');
+  });
+});
