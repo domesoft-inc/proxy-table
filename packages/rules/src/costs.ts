@@ -883,9 +883,19 @@ const DOING: Record<ObjectPart['k'], string> = {
   returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on',
 };
 
-/** What a part takes when there is no choice: nothing (X = 0). null: the payer is asked. */
-function onlyChoice(part: ObjectPart, n: number): ObjId[] | null {
-  return n === 0 && !(part.k === 'tapOther' && part.totalPower !== undefined) ? [] : null;
+/** Whether anything among these is in a hand, which the others may not know (CR 400.2). */
+export const fromHand = (state: GameState, from: readonly ObjId[]): boolean => from.some((id) => findObject(state, id)?.zone === 'hand');
+
+/**
+ * What a part takes when there is no choice: nothing (X = 0), or, of cards to exile or to discard, exactly as many as it
+ * takes. Of a hand only when that is the whole hand: else going on without a question would tell the others how many
+ * cards in it fit (CR 400.2). null: the payer is asked.
+ */
+function onlyChoice(state: GameState, seat: Seat, part: ObjectPart, from: readonly ObjId[], n: number): ObjId[] | null {
+  if (part.k === 'tapOther' && part.totalPower !== undefined) return null;
+  if (n === 0) return [];
+  if ((part.k !== 'exile' && part.k !== 'discard') || from.length !== n) return null;
+  return !fromHand(state, from) || zoneList(state, 'hand', seat).length === n ? [...from] : null;
 }
 
 const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 && !cost.tap && !cost.untap && cost.parts.length === 0;
@@ -950,7 +960,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       // take what the other needs, so those are both asked.)
       const settled = { i: [] as number[], objs: [] as string[][] };
       const settle = (i: number, objs: string[] | null): boolean => { if (objs) { settled.i.push(i); settled.objs.push(objs); } return objs !== null; };
-      const openChoose = choose.filter((c) => !settle(c.i, onlyChoice(c.part, c.n)));
+      const openChoose = choose.filter((c) => !settle(c.i, onlyChoice(state, ctx.seat, c.part, candidatesFor(state, lib, ctx.seat, c.part, ctx.source), c.n)));
       const openSpread = spread.filter((c) => !(spread.length === 1 && settle(c.i, onlySpread(counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n))));
       if (openChoose.length + openSpread.length === 0) memo = { choose: settled.i, chosen: settled.objs };
       else {
@@ -967,7 +977,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
             });
           }
           return makePrompt(state, {
-            seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard',
+            seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard' || fromHand(state, from),
             body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] },
             default: { k: 'chooseObjects', objs: each?.[choose.indexOf(c)] ?? from.slice(0, c.n) },
           });

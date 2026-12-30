@@ -97,7 +97,7 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     const which = a && a.k === 'yesNo' && a.yes ? toPick(run, payer, step.unless, target.id) : null;
     if (which) {
       return askFor(run, makePrompt(state, {
-        seat: payer, for: target.id, title: 'choosing what to pay with', private: which.part.k === 'discard',
+        seat: payer, for: target.id, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(run.state, which.from),
         body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(step.unless) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
       }));
     }
@@ -199,7 +199,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       if (which) {
         memo.scr = done;
         return askFor(run, makePrompt(state, {
-          seat, for: run.obj.id, title: 'choosing what to pay with', private: which.part.k === 'discard',
+          seat, for: run.obj.id, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(run.state, which.from),
           body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(cost) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
         }));
       }

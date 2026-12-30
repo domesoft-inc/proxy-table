@@ -242,4 +242,21 @@ describe('what a cost takes is asked only when there is a choice (CR 118.3, 601.
     const one = paid('exile X cards from your graveyard', { graveyards: [ox('Test Elk'), ox('Test Ram')], x: 1 }, pick('Test Ram'));
     expect([choices(one).length, exiled(one)]).toStrictEqual([1, ['Test Ram']]);
   });
+  it('as many cards in the graveyard as it takes: those', () => {
+    const t = paid('exile two cards from your graveyard', { graveyards: [ox('Test Elk'), ox('Test Ram')] });
+    expect([choices(t), exiled(t)]).toStrictEqual([[], ['Test Elk', 'Test Ram']]);
+    const more = paid('exile two cards from your graveyard', { graveyards: [ox('Test Elk'), ox('Test Ram'), ox('Test Cow')] }, pick('Test Cow', 'Test Elk'));
+    expect([choices(more).length, yard(more)]).toStrictEqual([1, ['Test Ram', 'Test Rite']]);
+  });
+  it('the only card in hand', () => {
+    const t = paid('discard a card', { hands: [ox('Test Elk')] });
+    expect([choices(t), yard(t)]).toStrictEqual([[], ['Test Elk', 'Test Rite']]);
+    expect(choices(paid('discard a card', { hands: [ox('Test Elk'), ox('Test Ram')] }))).toHaveLength(1);
+  });
+  it('the only card in hand that fits is still asked for: the others may not know that it is (CR 400.2)', () => {
+    for (const cost of ['discard a creature card', 'exile a creature card from your hand']) {
+      const t = paid(cost, { hands: [ox('Test Elk'), basic('Forest')] });
+      expect([choices(t).length, t.asked.find((p) => p.body.k === 'chooseObjects')?.private, hand(t)]).toStrictEqual([1, true, ['Forest']]);
+    }
+  });
 });
