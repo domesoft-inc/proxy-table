@@ -275,6 +275,12 @@ export function playersOfRef(run: Run, ref: Ref): Seat[] {
   }
 }
 
+/**
+ * The players an instruction is about that is said of a permanent or a player alike (counters put on,
+ * damage dealt to, damage prevented for): "it" is the object only, never whoever controls it.
+ */
+export const playersMeant = (run: Run, ref: Ref): Seat[] => (ref.t === 'it' ? [] : playersOfRef(run, ref));
+
 /** The players a who names, in APNAP order; only players still in the game (CR 800.4a). */
 export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
   const { state } = run;

@@ -14,7 +14,7 @@ import type { Derived, ObjId, PreventionShield, Seat } from '../state.js';
 import { hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { makePrompt } from '../agenda.js';
-import { MANUAL, askFor, chosenOf, derivedOf, objectsOf, players, playersOfRef, quantity, sourceDerived, speakOf, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, objectsOf, players, playersMeant, quantity, sourceDerived, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { openGroup } from './permanents.js';
 import { hasDeathtouch, hasTrample } from '../keywords.js';
@@ -157,7 +157,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     return id === undefined ? [] : [{ src: from, to: { obj: id }, n: amountOf(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
     ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: amountOf(from), ...fixed })),
-    ...playersOfRef(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: amountOf(from), ...fixed })),
+    ...playersMeant(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: amountOf(from), ...fixed })),
   ]);
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
   // for a creature, the loyalty of a planeswalker, the defense of a battle.
@@ -316,7 +316,7 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   const n = whole(quantity(run, amount));
   if (n === null) return MANUAL('Prevent that damage (the engine could not work out how much).');
   const objs = step.what ? objectsOf(run, step.what) : [];
-  const seats = [...(step.player ? players(run, step.player) : []), ...(step.what ? playersOfRef(run, step.what) : [])];
+  const seats = [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])];
   if (n <= 0 || (objs.length === 0 && seats.length === 0)) return 'next';
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {

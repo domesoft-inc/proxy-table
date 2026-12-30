@@ -37,3 +37,39 @@ describe('"enters with twice X +1/+1 counters on it" (CR 107.3m, 614.1c)', () =>
     expect(t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]?.counters)).toStrictEqual([{ '+1/+1': 4 }, { '+1/+1': 4 }]);
   });
 });
+
+describe('what an instruction does to "it" it does to the object, and not to the player who controls it', () => {
+  const table = (text: string): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[], [ox('Test Yak', 5, 5)]], hands: [[spell('Test Act', text)], []] });
+    t.cast(0, 'Test Act');
+    return t;
+  };
+  const kept = (t: PlayTable): Record<string, number>[] => t.sc.state.players.map((p) => p.counters);
+  it('damage (CR 120.3)', () => {
+    const t = table('Tap target creature. Test Act deals 3 damage to it.');
+    expect([t.sc.find('Test Yak').damage, lives(t)]).toStrictEqual([3, [40, 40]]);
+    const u = playTable({ libraries: lands(2), battlefield: [[being('Test Pit', 'Horror', '2/2', 'Whenever a creature enters, this creature deals 1 damage to it.')], []], hands: [[ox()], []] });
+    u.cast(0, 'Test Ox');
+    expect([u.sc.find('Test Ox').damage, lives(u)]).toStrictEqual([1, [40, 40]]);
+  });
+  it('damage to a player who is named is dealt to them', () => {
+    expect(lives(table('Tap target creature. Test Act deals 3 damage to its controller.'))).toStrictEqual([40, 37]);
+  });
+  it('counters (CR 122.1): none are left on a player', () => {
+    const t = table('Create a 0/0 green Fractal creature token. Put two +1/+1 counters on it.');
+    expect([countersOf(t, 'Fractal'), kept(t)]).toStrictEqual([2, [{}, {}]]);
+  });
+  it('damage prevented (CR 615.7): the player is not shielded', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[], [ox('Test Yak', 5, 5)]], hands: [[spell('Test Act', 'Untap target creature. Prevent the next 2 damage that would be dealt to it this turn.'), spell('Test Bolt', 'Test Bolt deals 3 damage to any target.'), spell('Test Jolt', 'Test Jolt deals 3 damage to any target.')], []] });
+    t.cast(0, 'Test Act');
+    t.cast(0, 'Test Bolt', aimAt([1]));
+    t.cast(0, 'Test Jolt', aimAt(['Test Yak']));
+    expect([lives(t), t.sc.find('Test Yak').damage]).toStrictEqual([[40, 37], 1]);
+  });
+  it('a token that is made for combat damage dealt has the counters alone', () => {
+    const wolf = being('Test Wolf', 'Wolf', '0/0', 'Trample\nWhenever one or more creatures you control with base power 0 deal combat damage to a player, create a 0/0 green and blue Fractal creature token. Put a number of +1/+1 counters on it equal to the damage dealt.');
+    const t = playTable({ libraries: lands(2), battlefield: [[placed(wolf, { counters: { '+1/+1': 4 } }), ox()], []] });
+    fight(t, [['Test Wolf', 1], ['Test Ox', 1]]);
+    expect([countersOf(t, 'Fractal'), kept(t), lives(t)]).toStrictEqual([4, [{}, {}], [40, 34]]);
+  });
+});
