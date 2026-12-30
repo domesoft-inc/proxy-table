@@ -283,24 +283,36 @@ const spendAny = seq(opt(punct(',')), lit('and you may spend mana as though it w
 /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), after the leave to cast it. */
 export const ifYardExile = seq(lit('if that (spell|card) would be put into'), alt(word('a', 'your'), lit("its owner's")), word('graveyard'), opt(lit('this turn')), opt(punct(',')), lit('exile it instead'));
 const exiledAfter = seq(punct('.'), ifYardExile);
-/** What may be cast while the effect resolves, of a kind: "a spell with mana value 4 or less from your hand", "an instant or sorcery spell from your graveyard". */
-const kindToCast: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, opt(alt(map(lit('from your hand'), () => 'hand' as const), map(lit('from your graveyard'), () => 'graveyard' as const))), opt(map(seq(lit('with mana value'), amount, lit('or less')), ([, n]) => n))), ([, f, from, most]) => {
+const kindThere: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, opt(alt(map(lit('from your hand'), () => 'hand' as const), map(lit('from your graveyard'), () => 'graveyard' as const))), opt(map(seq(lit('with mana value'), amount, lit('or less')), ([, n]) => n))), ([, f, from, most]) => {
   const zone = from ?? (f.f.zone === 'stack' ? undefined : f.f.zone);
   if (f.plural || (from !== undefined && f.f.zone !== 'stack') || (zone !== 'hand' && zone !== 'graveyard')) return null;
   if (from === undefined && f.f.controller !== 'you') return null;
   if (most !== undefined && (typeof most !== 'number' || f.f.manaValue !== undefined)) return null;
   return sortFilter({ ...f.f, zone, controller: 'you', ...(typeof most === 'number' ? { manaValue: ['<=', most] as ObjectFilter['manaValue'] } : {}) });
 });
+type Offered = { what: Ref; only?: ObjectFilter };
+/**
+ * What may be cast while the effect resolves, of a kind: "a spell with mana value 4 or less from your hand", which is
+ * asked of the part of a card that would be cast (CR 709.3a, 716.3a: only), and "an instant or sorcery card from your
+ * graveyard", which is asked of the card there.
+ */
+const kindToCast: P<Offered> = (toks, i, c) => {
+  const read = kindThere(toks, i, c);
+  if (read === null) return null;
+  const { zone, controller, ...only } = read.v;
+  if (!toks.slice(i, read.i).some((t) => t.k === 'word' && t.w === 'spell')) return { v: { what: { t: 'each', filter: read.v } }, i: read.i };
+  return { v: { what: { t: 'each', filter: sortFilter({ controller, zone }) }, ...(Object.keys(only).length > 0 ? { only } : {}) }, i: read.i };
+};
 /**
  * "You may cast target instant or sorcery card from a graveyard without paying its mana cost",
  * "you may cast a spell with mana value 4 or less from your hand without paying its mana cost":
  * cast while this resolves (CR 608.2g), with where the spell goes afterwards when that is said.
  */
-const castFromZone: P<Steps> = map(seq(lit('you may'), word('cast', 'play'), alt(target, aimedCard, map(kindToCast, (filter): Ref => ({ t: 'each', filter }))), opt(unpaid), opt(exiledAfter)), ([, verb, what, free, exile]): Steps | null => {
+const castFromZone: P<Steps> = map(seq(lit('you may'), word('cast', 'play'), alt(map(alt(target, aimedCard), (ref): Offered => ({ what: ref })), kindToCast), opt(unpaid), opt(exiledAfter)), ([, verb, { what, only }, free, exile]): Steps | null => {
   // A land is played only where one could be (CR 305.2), from among a kind said by its card types it is not offered.
   if (verb === 'play' && what.t !== 'target') return null;
   if (what.t === 'target' && !(what.req.what === 'object' && what.req.max === 1 && what.req.filter?.zone === 'graveyard')) return null;
-  return [{ op: 'castNow', what, optional: true, ...(verb === 'play' ? { play: true as const } : {}), ...(free ? { free: true as const } : {}), ...(exile ? { exile: true as const } : {}) }];
+  return [{ op: 'castNow', what, optional: true, ...(verb === 'play' ? { play: true as const } : {}), ...(free ? { free: true as const } : {}), ...(exile ? { exile: true as const } : {}), ...(only ? { only } : {}) }];
 });
 
 /** Leave to play what was just exiled, or what ~ has exiled, with the sentence about how it is paid for. */

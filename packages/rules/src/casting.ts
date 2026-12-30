@@ -156,7 +156,7 @@ function faceProblem(state: GameState, lib: CardLibrary, obj: GameObject, face: 
 }
 
 /** Whether the card is cast as one of its two parts (halves.ts); with kind, whether it is that kind of card. */
-function castAsPart(state: GameState, lib: CardLibrary, card: GameObject, kind?: TwoPart): boolean {
+export function castAsPart(state: GameState, lib: CardLibrary, card: GameObject, kind?: TwoPart): boolean {
   const own = cardOf(state, card);
   const two = own ? getDef(lib, own.def).two : undefined;
   return two !== undefined && (kind === undefined || two === kind);

@@ -2,7 +2,7 @@
 // "you may cast that card this turn", "you may cast it without paying its mana cost".
 // castWays.ts keeps the permissions and says what they cost; casting.castDuringResolution casts.
 import { makePrompt } from '../agenda.js';
-import { castDuringResolution, castNowProblem, castParts, partPrompt, playLandNowProblem, putPlayedLand } from '../casting.js';
+import { castAsPart, castDuringResolution, castNowProblem, castParts, partPrompt, playLandNowProblem, putPlayedLand } from '../casting.js';
 import { grantCast, hiddenZone } from '../castWays.js';
 import { chars } from '../characteristics.js';
 import type { ObjectFilter } from '../ir.js';
@@ -106,16 +106,17 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   const allowed = (id: ObjId, face: 'front' | 'back'): boolean => {
     if (!step.mv && !step.only) return true;
     const o = findObject(state, id);
-    const v = o ? printedValues(state, lib, { ...o, face }) : null;
+    const inPart = o !== undefined && !step.transformed && castAsPart(state, lib, o);
+    const v = o ? printedValues(state, lib, { ...o, face, ...(inPart ? { half: true as const } : {}) }) : null;
     if (!o || !v) return false;
-    const d = o.kind === 'card' && o.face === face ? chars(state, lib, id) : { ...chars(state, lib, id), name: v.name, manaValue: manaValueOf(v.manaCost), types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors };
+    const d = o.kind === 'card' && o.face === face && !inPart ? chars(state, lib, id) : { ...chars(state, lib, id), name: v.name, manaValue: manaValueOf(v.manaCost), types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors };
     const most = step.mv ? quantity(run, step.mv.n) : null;
     const filter: ObjectFilter = { ...step.only, controller: 'any', ...(step.mv ? { manaValue: [step.mv.cmp, most ?? -1] } : {}) };
     return matchBody(state, filter, d, run.you, run.self, filterEnv(run));
   };
   const land = (id: ObjId): 'front' | 'back' | undefined => (step.play ? (['front', 'back'] as const).find((face) => playLandNowProblem(state, lib, run.you, id, face) === null) : undefined);
   /** The parts a split, adventurer or omen card can be cast as now (CR 709.3, 716.3, 721.3); null for any other card. */
-  const parts = (id: ObjId): ('front' | 'back')[] | null => (step.transformed ? null : castParts(state, lib, run.you, id, { free: free || step.instead !== undefined })?.filter((face) => allowed(id, face)) ?? null);
+  const parts = (id: ObjId): ('front' | 'back')[] | null => (step.transformed ? null : castParts(state, lib, run.you, id, { free: free || step.instead !== undefined, ...(step.only || step.mv ? { below: Infinity } : {}) })?.filter((face) => allowed(id, face)) ?? null);
   const castable = (id: ObjId): boolean => { const of = parts(id); return of ? of.length > 0 : allowed(id, step.transformed ? 'back' : 'front') && castNowProblem(state, lib, run.you, id, { free: free || step.instead !== undefined, ...faces }) === null; };
   const cands = named.mine.filter((id) => land(id) !== undefined || castable(id));
   /** The name of the face that would be cast. */
