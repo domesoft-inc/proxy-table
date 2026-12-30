@@ -507,12 +507,17 @@ export const moveObjects: ZonesModule['moveObjects'] = (state, lib, requests) =>
 // Tokens and stack abilities
 // ---------------------------------------------------------------------------------------------
 
+/** "That enters with N +1/+1 counters on it", said by the instruction that makes a token: read as an ability of its own would be (CR 614.1c). */
+const entersWithCounters = (c: { kind: string; n: number }): AbilityIR =>
+  ({ kind: 'replacement', rep: { event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind: c.kind, n: c.n } }, conf: 'understood', span: { line: 0, from: 0, to: 0, text: '' } });
+
 export const createToken: ZonesModule['createToken'] = (state, lib, def, controller, opts) => {
   const ids: ObjId[] = [];
   const taken = idTaken(state);
   // CR 614.12: replacement effects on how it enters, its own and other permanents'.
   const v = def.values;
-  const entering = enteringChanges(state, lib, { id: '', types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors, name: v.name, abilities: [], kind: 'token', owner: controller }, v.abilities, controller, opts.spell ?? null,
+  const own = opts.counters ? [...v.abilities, entersWithCounters(opts.counters)] : v.abilities;
+  const entering = enteringChanges(state, lib, { id: '', types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors, name: v.name, abilities: [], kind: 'token', owner: controller }, own, controller, opts.spell ?? null,
     makeObject({ id: 'entering', kind: 'token', owner: controller, controller, zone: 'battlefield', timestamp: state.nextTimestamp, tokenDef: def }), opts.beside);
   // The copy of a spell has the choices made for the spell, and so has the token it becomes (CR 707.10, 107.3m, 702.33d).
   const cast = opts.spell?.stack ?? null;

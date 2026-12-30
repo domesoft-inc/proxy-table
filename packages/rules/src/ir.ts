@@ -609,6 +609,8 @@ export type StepIR =
       attackingWho?: PlayerRef;
       /** "create a ... token attached to target creature": the token enters attached to it (CR 303.4f, 301.5). */
       attachTo?: Ref;
+      /** Incubate: each enters with that many counters (CR 701.53a, 122.6). */
+      enters?: { kind: string; n: Quantity };
       /** The targeted player of under ("target player creates ..."), like whoRef. */
       underRef?: Ref;
       /** "For each opponent, create ... tapped and attacking that player": n for each, each attacking its own; attackingPlayer: never a planeswalker. */

@@ -21,3 +21,11 @@ describe('a condition on who is attacking whom', () => {
     expect(says(asked)).toBe('Whenever an opponent attacks with creatures, if 2 or more of them are attacking you or a planeswalker you control, draw a card.');
   });
 });
+
+describe('incubate', () => {
+  it('is one instruction: a token that enters with the counters (CR 701.53a)', () => {
+    expect(read('Incubate 3.', true)).toMatchObject([{ kind: 'spell', effect: { steps: [{ op: 'token', n: 1, enters: { kind: '+1/+1', n: 3 } }] } }]);
+    expect(says('Incubate 1.', true)).toBe('Create an Incubator token that enters with a +1/+1 counter on it.');
+    expect(says('Whenever you cast a noncreature spell, incubate X, where X is that spell\'s mana value.')).toContain('that enters with X +1/+1 counters on it, where X is');
+  });
+});

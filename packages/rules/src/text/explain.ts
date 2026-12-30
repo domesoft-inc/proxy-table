@@ -509,6 +509,10 @@ function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true
 /** The instruction that creates it: "create two 1/1 white Soldier tokens", "target opponent creates a Treasure token". */
 function createText(s: Extract<StepIR, { op: 'token' }>): string {
   const made = tokenText(s.spec, s.n, s.tapped, s.attacking);
+  if (s.enters) {
+    const { kind, n } = s.enters;
+    return 'create ' + made + ' that enters with ' + (n === 1 ? 'a ' + kind + ' counter' : (isNum(n) ? n : 'X') + ' ' + kind + ' counters') + ' on it' + (isNum(n) || 'x' in n ? '' : ', where X is ' + quantityText(n));
+  }
   if (s.eachOpponent) {
     const whom = ' that player' + (s.attackingPlayer ? '' : ' or a planeswalker they control');
     const lead = 'for each ' + (s.otherOpponents ? 'other ' : '') + 'opponent, create ';

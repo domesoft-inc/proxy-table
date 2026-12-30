@@ -197,6 +197,37 @@ describe('cards looked at with none that fits: the looker still sees them, and t
   });
 });
 
+describe('an Incubator token enters with its counters (CR 701.53a, 122.6)', () => {
+  const brood = readCard('Test Brood', 'Sorcery', '{2}', 'Incubate 3.');
+  const made = (...mine: CardSpec[]): PlayTable => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[brood], []], battlefield: [mine, []] });
+    t.cast(0, 'Test Brood');
+    return t;
+  };
+  it('so what sees it enter sees them, and they are not put on it a second time', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[brood], []] });
+    const events: unknown[] = [];
+    const { act } = t.d;
+    t.d.act = (seat, action) => { const r = act(seat, action); events.push(...r.events.filter((e) => e.e.k === 'counters').map((e) => e.e)); return r; };
+    t.cast(0, 'Test Brood');
+    expect([countersOf(t, 'Incubator'), events]).toStrictEqual([3, []]);
+  });
+  it('what adds to counters adds to them once, and "whenever counters are put on" triggers once', () => {
+    const more = readCard('Test More', 'Enchantment', '{G}', 'If one or more +1/+1 counters would be put on a permanent you control, that many plus one +1/+1 counters are put on it instead.');
+    const glad = readCard('Test Glad', 'Enchantment', '{G}', 'Whenever one or more +1/+1 counters are put on a permanent you control, you gain 1 life.');
+    const t = made(more, glad);
+    expect([countersOf(t, 'Incubator'), t.life(0)]).toStrictEqual([4, 41]);
+  });
+  it('each token of a doubled one has them; incubate 0 makes one without', () => {
+    const twice = readCard('Test Twice', 'Enchantment', '{G}', 'If one or more tokens would be created under your control, twice that many of those tokens are created instead.');
+    expect(made(twice).sc.all('Incubator').map((o) => o.counters)).toStrictEqual([{ '+1/+1': 3 }, { '+1/+1': 3 }]);
+    const husk = readCard('Test Husk', 'Sorcery', '{X}{G}', 'Incubate X.');
+    const t = playTable({ hands: [[husk], []] });
+    t.cast(0, 'Test Husk', (p) => (p.body.k === 'x' ? { k: 'x', x: 0 } : undefined));
+    expect(t.sc.find('Incubator').counters).toStrictEqual({});
+  });
+});
+
 describe('what only one player may know stays with that player (CR 400.2, 701.20e)', () => {
   type Allowed = Record<string, readonly number[] | 'all'>;
   /** Plays, and reads after every action what each seat and a spectator are sent: the names and hidden ids that are not theirs. */
