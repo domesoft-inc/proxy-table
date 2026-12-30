@@ -214,11 +214,11 @@ describe('"create a Food token or a Treasure token"', () => {
     };
     expect(asked('You may draw two cards.')).toStrictEqual(['You may: draw two cards']);
     expect(asked('You may have ~ deal 3 damage to each opponent.')).toStrictEqual(['You may: Test Offer deals 3 damage to each opponent']);
-    // Another player is asked in a few words: the full ones would call the controller "you".
+    // Another player is told how much as well, as what they do themselves.
     const doom = written('Test Doom', 'Sorcery', '{1}', 'Destroy target creature. Its controller may draw two cards.');
     const t = playTable({ hands: [[doom], []], battlefield: [[], [written('Test Bear', 'Creature — Bear', '{1}', '', { pt: '2/2' })]] });
     t.cast(0, 'Test Doom', say(false));
-    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text]] : []))).toStrictEqual([[1, 'You may: draw']]);
+    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text]] : []))).toStrictEqual([[1, 'You may: draw two cards']]);
   });
   it('a "you may" keeps the card\'s name out of the ability it gives (CR 201.5)', () => {
     const asked = (text: string): string[] => {

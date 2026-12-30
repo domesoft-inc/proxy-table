@@ -158,4 +158,9 @@ describe('the question says what becomes of what is chosen, and how many (CR 608
     u.settle(pick('Test Yak'));
     expect(texts(u)).toStrictEqual(['Choose one of these to play.']);
   });
+  it('another player who "may draw a card" is told how many', () => {
+    const t = playTable({ libraries: lands(2), hands: [[being('Test Clerk', 'Advisor', '0/3', 'When Test Clerk enters, you draw a card and target opponent may draw a card.')], []] });
+    t.cast(0, 'Test Clerk', both(aimAt([1]), say(true)));
+    expect([texts(t), t.hand(1).length]).toStrictEqual([['You may: draw a card'], 1]);
+  });
 });

@@ -93,12 +93,20 @@ export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.ste
 /** What an optional instruction must really have done for "if you do" to hold (effects/results.ts). */
 const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
 
+/** What a player does alone, said in full by a verb and a number. */
+const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil']);
+
 /**
  * What a "you may" offers, in the words the card is explained with. In a few words only when another
- * player is asked: those sentences speak to the controller ("you", "your").
+ * player is asked about more than their own doing: those sentences speak to the controller ("you", "your").
  */
 function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
-  if (step.who !== 'you' || step.whoRef || e.steps.length === 0) return describe(e);
+  if (e.steps.length === 0) return describe(e);
+  if (step.who !== 'you' || step.whoRef) {
+    // Another player's own doing ("target opponent may draw a card"): said to them with its number, as they do it (CR 608.2d).
+    if (!e.steps.every((s) => OWN_DOING.has(s.op) && 'who' in s && s.who === step.who && (!('n' in s) || typeof s.n === 'number'))) return describe(e);
+    e = { steps: e.steps.map((s) => { const { whoRef: _w, ...own } = s as StepIR & { whoRef?: unknown }; return { ...own, who: 'you' } as StepIR; }) };
+  }
   // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
   let quotes = 0;
   return bareVerb(chainText(e.steps)).replace(/^you /, '').replace(/ ?"|~/g, (m) => {
