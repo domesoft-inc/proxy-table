@@ -4,31 +4,20 @@
 // the songs that each build in their own way.
 
 import { MUSIC_RATE, type Loop, type Samples, hz, voice, Tape, pluck, soften, pad, flute, bass, drum, snare, crash, reed, choir, chime, forget, type OwnSong } from './songs/synth.js';
+import type { SongId } from './songList.js';
 import { ball } from './songs/ball.js';
 import { clockwork } from './songs/clockwork.js';
 import { deep } from './songs/deep.js';
 import { neon } from './songs/neon.js';
 import { tavern } from './songs/tavern.js';
 
-export { MUSIC_RATE, type Loop } from './songs/synth.js';
+export type { Loop } from './songs/synth.js';
 
 /**
  * The in-game music is layers that play together: a calm bed with a tension layer, an action layer,
  * an onslaught and a cataclysm stacked over it, the same five again in heavenly dress, and a heartbeat (audio/mood.ts says which).
  */
 export type GameLayer = 'calm' | 'tense' | 'battle' | 'onslaught' | 'cataclysm' | 'heavenCalm' | 'heavenTense' | 'heavenBattle' | 'heavenOnslaught' | 'heavenCataclysm';
-
-/** The in-game songs. A game plays one of them: the room says which (songFor). */
-export const SONGS = ['march', 'storm', 'dunes', 'tavern', 'clockwork', 'ball', 'deep', 'neon'] as const;
-export type SongId = (typeof SONGS)[number];
-
-/** The song of the game in this room: everyone there, watchers too, works it out from the code alone. */
-export function songFor(room: string): SongId {
-  // FNV-1a, so that codes a letter apart land far apart.
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < room.length; i++) hash = Math.imul(hash ^ room.charCodeAt(i), 0x01000193) >>> 0;
-  return SONGS[hash % SONGS.length]!;
-}
 
 /** A layer of the march goes by its own name; the other songs add theirs. */
 type OfSong = GameLayer | 'ascend';
@@ -295,7 +284,6 @@ function calm(song: Song, sky: boolean): Loop {
 /** Tense: the walk is struck now, on drum and bass, with strings ticking the eighths between. */
 function tense(song: Song, sky: boolean): Loop {
   const GAME_BEAT = 60 / song.tempo;
-  const GAME_BAR = GAME_BEAT * 4;
   return layer(song, sky, sky ? 0.55 : 0.3, -9, ({ tape, on, root, notes }) => {
     for (const beat of song.walk) {
       tape.add(on(beat), drum(tape.rand, 62, 11), 0.15, -0.1, 0.25);
@@ -312,7 +300,6 @@ function tense(song: Song, sky: boolean): Loop {
 /** Battle: war drums on the walk, a snare in the middle of the bar, and the theme on the horns. */
 function battle(song: Song, sky: boolean): Loop {
   const GAME_BEAT = 60 / song.tempo;
-  const GAME_BAR = GAME_BEAT * 4;
   return layer(song, sky, sky ? 0.55 : 0.3, -6, ({ tape, at, on, notes, theme }) => {
     for (const beat of song.walk) tape.add(on(beat), drum(tape.rand, 46, 7), 0.24, 0, 0.25);
     for (const beat of song.backbeat) tape.add(on(beat), snare(tape.rand), 0.13, 0.1, 0.3);
@@ -329,7 +316,6 @@ function battle(song: Song, sky: boolean): Loop {
 /** Onslaught: the walk at twice the pace, and sixteenths racing through it. */
 function onslaught(song: Song, sky: boolean): Loop {
   const GAME_BEAT = 60 / song.tempo;
-  const GAME_BAR = GAME_BEAT * 4;
   return layer(song, sky, sky ? 0.45 : 0.22, -7, ({ tape, on, root, notes }) => {
     for (let step = 0; step < 16; step++) {
       const beat = step / 4;
@@ -346,7 +332,6 @@ function onslaught(song: Song, sky: boolean): Loop {
 /** Cataclysm: a great drum on every beat, the theme an octave up, the whole choir and crashing metal. */
 function cataclysm(song: Song, sky: boolean): Loop {
   const GAME_BEAT = 60 / song.tempo;
-  const GAME_BAR = GAME_BEAT * 4;
   return layer(song, sky, sky ? 0.5 : 0.3, -7, ({ tape, at, on, notes, theme }) => {
     for (const beat of [0, 1, 2, 3]) tape.add(on(beat), drum(tape.rand, 40, 6), 0.2, 0, 0.3);
     for (const beat of song.walk) notes.forEach((n, i) => tape.add(on(beat), choir(n + 12, GAME_BEAT * 0.8), 0.06, -0.6 + 0.6 * i, 0.5));

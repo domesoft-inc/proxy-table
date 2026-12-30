@@ -6,7 +6,8 @@ import { onPref } from '../prefs.js';
 import { createBuilder } from '../store/sound/builder.js';
 import { audioContext } from './context.js';
 import type { Mood } from './mood.js';
-import { MUSIC_RATE, SONGS, type GameLayer, type Loop, type SongId, type TrackId } from './music.js';
+import type { GameLayer, Loop, TrackId } from './music.js';
+import { MUSIC_RATE, SONGS, type SongId } from './songList.js';
 import { gainFor, VOLUMES_KEY } from './volumes.js';
 
 export type Scene = 'menu' | 'lobby' | 'game';
