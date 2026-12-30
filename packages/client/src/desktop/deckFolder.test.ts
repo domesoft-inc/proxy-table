@@ -200,6 +200,17 @@ describe('the deck folder in Documents', () => {
     expect(await decks.list()).toHaveLength(2);
   });
 
+  it('keeps counting past four digits for a long name', async () => {
+    const at = folder();
+    let looks = 0;
+    at.exists = async (name) => {
+      if (++looks > 20000) throw new Error('the numbers repeat');
+      return !name.includes('(10000)');
+    };
+    await deckFolder(at, memoryStore()).save(named('x'.repeat(120)));
+    expect([...at.files.keys()][0]).toContain('(10000).cod');
+  });
+
   it('is told of every save of My decks, and a failing copy does not fail the save', async () => {
     const seen: string[] = [];
     const failed: unknown[] = [];

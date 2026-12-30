@@ -55,7 +55,10 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
     let file = codFileName(name);
     const stem = file.slice(0, -'.cod'.length);
     // codFileName cuts at 80 characters, which would take the number off again.
-    for (let n = 2; await taken(file); n++) file = codFileName(stem.slice(0, 80 - ' (999)'.length).trimEnd() + ' (' + n + ')');
+    for (let n = 2; await taken(file); n++) {
+      const suffix = ' (' + n + ')';
+      file = codFileName(stem.slice(0, 80 - suffix.length).trimEnd() + suffix);
+    }
     // Windows keeps the old capitals, so the old name stays the one to know it by.
     if (old !== undefined && same(old, file)) file = old;
     await folder.write(file, made);
