@@ -1532,6 +1532,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\. That player may\b/g, 'sacrifice $1 by its controller. Its controller may'],
   [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\b/g, 'sacrifice $1 by its controller'],
   [/\bchoose a color\. add an amount of mana of that color\b/gi, 'Add an amount of mana of a chosen color'],
+  // "As this creature transforms into <its back face>, you get an emblem": as it turns to that face.
+  [/\bAs this creature transforms into [^"\n]+?, (you get an emblem)/g, 'Whenever this creature transforms to its back face, $1'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

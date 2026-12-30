@@ -741,6 +741,7 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
 /** Whether a TriggerIR matches a fact, for an ability with this controller and source. lib: needed to count attackers. */
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
+  if (when.toBack && (!fact.subject || findObject(state, fact.subject.id)?.face !== 'back')) return false;
   if (when.untapped && (!fact.subject || findObject(state, fact.subject.id)?.status.tapped !== false)) return false;
   if (when.combat && !fact.combat) return false;
   if (when.cycled && !fact.cycled) return false;

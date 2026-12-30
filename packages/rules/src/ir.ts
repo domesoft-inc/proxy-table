@@ -1111,6 +1111,8 @@ export type ConditionIR =
  * spell or ability an opponent controls targets a permanent you control").
  */
 export interface TriggerIR {
+  /** transforms only: the permanent turned to its back face. */
+  toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
     | 'becomesTarget' | 'draws' | 'proliferates' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'chapterResolved' | 'crewed'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
