@@ -1,5 +1,6 @@
-import { pick, playTable, say, spellOf, written, type PlayTable } from './testing/play.js';
-import { instant } from './testing/scenario.js';
+import { aimAt, both, fight, pick, playTable, say, spellOf, written, type Chooser, type PlayTable } from './testing/play.js';
+import { creature, enchantment, instant } from './testing/scenario.js';
+import { dataSpan, type AbilityIR, type ReplacementIR } from './ir.js';
 import { chars } from './characteristics.js';
 import { continueCast } from './casting.js';
 import { convokeReduce } from './convoke.js';
@@ -198,5 +199,58 @@ describe('convoke tries every way to share out hybrid symbols', () => {
   });
   it('many Phyrexian symbols alike are no more work than a few', () => {
     expect(played(table('{1}{U/P}{U/P}{U/P}{U/P}{U/P}{U/P}{G/P}', '', soldier('A', 'G')), 'A')).toStrictEqual([31, true, 0]);
+  });
+});
+
+// CR 615.5: the counters are for the damage that very effect prevented, not for what something else prevented.
+describe('counters for each 1 damage prevented this way', () => {
+  // As data: the reader knows one wording of this, for all damage to another creature.
+  const vim = (match: ReplacementIR['match'], n: number | 'all' = 'all'): AbilityIR => ({
+    kind: 'replacement', conf: 'understood', span: dataSpan('Prevent that damage and put a +1/+1 counter for each 1 prevented this way.'),
+    rep: { event: 'damage', match, apply: { k: 'prevent', n, countersOnIt: '+1/+1' } },
+  });
+  const mine = { types: ['creature' as const], controller: 'you' as const };
+  const wall = (match: ReplacementIR['match'], n?: number | 'all') => enchantment('Test Vim', '{1}', { abilities: [vim(match, n)] });
+  const zap = () => written('Test Zap', 'Sorcery', '{R}', 'Test Zap deals 3 damage to target creature.');
+  const fog = () => written('Test Fog', 'Instant', '{G}', 'Prevent all damage that would be dealt this turn.');
+  const ward = () => written('Test Ward', 'Instant', '{W}', 'Prevent the next 2 damage that would be dealt to target creature this turn.');
+  const ox = () => beast('Ox', '2/9');
+  const got = (t: PlayTable) => [t.sc.find('Ox').damage, t.sc.find('Ox').counters['+1/+1'] ?? 0];
+  const zapped = (own: ReturnType<typeof wall>, first: 'Test Fog' | 'Test Ward' | null, choose: Chooser = () => undefined) => {
+    const t = playTable({ hands: [[zap(), fog(), ward()], []], battlefield: [[own, ox()], []] });
+    if (first) t.cast(0, first, aimAt(['Ox']));
+    t.cast(0, 'Test Zap', both(choose, aimAt(['Ox'])));
+    return got(t);
+  };
+  const order = (words: RegExp): Chooser => (p) => (p.title === 'choosing which damage to prevent' && p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => words.test(x))] } : undefined);
+
+  it('an effect for combat damage gives none for other damage a fog prevented', () => {
+    expect(zapped(wall({ what: mine, combat: true }), null)).toStrictEqual([3, 0]);
+    expect(zapped(wall({ what: mine, combat: true }), 'Test Fog')).toStrictEqual([0, 0]);
+  });
+  it('and gives them for combat damage', () => {
+    const t = playTable({ battlefield: [[wall({ what: mine, combat: true }), ox()], [beast('Bear', '2/2')]] });
+    fight(t, [['Ox', 1]], [['Bear', 'Ox']]);
+    expect(got(t)).toStrictEqual([0, 2]);
+  });
+  it('what a used-up shield prevented is not counted, whichever of the two applies first', () => {
+    expect(zapped(wall({ what: mine }), 'Test Ward', order(/^Use the shield/))).toStrictEqual([0, 1]);
+    expect(zapped(wall({ what: mine }), 'Test Ward', order(/^Apply the other/))).toStrictEqual([0, 3]);
+  });
+  it('one that prevents only so much gives no more than that', () => {
+    expect(zapped(wall({ what: mine }, 1), null)).toStrictEqual([2, 1]);
+    expect(zapped(wall({ what: mine }, 1), 'Test Fog')).toStrictEqual([0, 1]);
+  });
+  it('one that prevents it all still counts all of it, alone or beside a fog', () => {
+    expect([zapped(wall({ what: mine }), null), zapped(wall({ what: mine }), 'Test Fog')]).toStrictEqual([[0, 3], [0, 3]]);
+  });
+  it('one on the creature itself gives counters to that creature only', () => {
+    const table = () => playTable({ hands: [[zap()], []], battlefield: [[creature('Vim Ox', '{1}', 2, 9, { abilities: [vim({ what: 'self' })] }), ox()], []] });
+    const own = table();
+    own.cast(0, 'Test Zap', aimAt(['Vim Ox']));
+    expect([own.sc.find('Vim Ox').damage, own.sc.find('Vim Ox').counters['+1/+1']]).toStrictEqual([0, 3]);
+    const other = table();
+    other.cast(0, 'Test Zap', aimAt(['Ox']));
+    expect(got(other)).toStrictEqual([3, 0]);
   });
 });
