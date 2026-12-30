@@ -22,7 +22,7 @@ import { castHow } from './foretell.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
 import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
-import { announceTargets, effectSteps, modalMax, modeTexts, suggestedModes, targetCandidates, targetReqs } from './casting.js';
+import { announceTargets, effectSteps, markDeadModes, modalMax, modeTexts, suggestedModes, targetCandidates, targetReqs } from './casting.js';
 import * as characteristics from './characteristics.js';
 import { ENLISTED } from './enlist.js';
 import { clone } from './clone.js';
@@ -1530,10 +1530,11 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
         return;
       }
       const min = Math.min(modal.min, modal.modes.length);
+      const texts = markDeadModes(state, lib, obj, steps, modal, min, modeTexts(state, lib, obj, modal));
       if (later()) return;
       ask(state, makePrompt(state, {
         seat: obj.controller, for: obj.id, title: 'choosing modes',
-        body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal), ...(modal.orNone ? { orNone: true as const } : {}) },
+        body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts, ...(modal.orNone ? { orNone: true as const } : {}) },
         default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal) },
       }), again('modes'));
       return;

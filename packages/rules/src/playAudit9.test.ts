@@ -1,0 +1,41 @@
+// Readings that played as if right and were not, found by playing forty more cards of the precons one by
+// one, each with an invented card of the same wording: the ninth list of the audit by play.
+import { describe, expect, it } from 'vitest';
+import { legalActions } from './engine.js';
+import { aimAt, both, countersOf, countNamed, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, creature, type CardSpec, type Placement } from './testing/scenario.js';
+
+const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
+const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
+const rock = (name = 'Test Rock'): CardSpec => readCard(name, 'Artifact', '{1}', '');
+const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 9 }, () => basic('Plains')));
+const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+const modes = (...chosen: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: chosen } : undefined);
+const texts = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'modes' ? p.body.texts : []));
+
+describe('a mode with nothing to target cannot be chosen (CR 700.2a, 700.2b, 603.3c)', () => {
+  const titan = being('Test Titan', 'Elemental', '7/7', 'Reach, trample\nWhen this creature enters, choose two —\n• Destroy target artifact or enchantment.\n• Target player gains 5 life.\n• Create a 4/4 green Rhino Warrior creature token.\n• Put a shield counter on a creature you control.');
+  const table = (...theirs: Placement[]): PlayTable => playTable({ libraries: lands(2), hands: [[titan], []], battlefield: [[], theirs] });
+  it('it is marked, and refused with the reason; the ability is still there for another choice', () => {
+    const t = table();
+    t.put(0, 'Test Titan');
+    t.d.pass(0);
+    t.d.pass(1);
+    const p = t.sc.state.pending?.prompts[0];
+    expect(p?.body.k === 'modes' && p.body.texts.map((x) => x.endsWith(' (nothing to target)'))).toStrictEqual([true, false, false, false]);
+    expect(t.d.refuse(0, { t: 'answer', prompt: p?.id ?? '', answer: { k: 'modes', modes: [0, 3] } })).toBe('There is no legal target for "Destroy target artifact or enchantment.".');
+    t.settle(modes(2, 3));
+    expect([countNamed(t, 'Rhino Warrior'), countersOf(t, 'Test Titan', 'shield')]).toStrictEqual([1, 1]);
+  });
+  it('with an artifact there it is a mode like the others', () => {
+    const t = table(rock());
+    t.cast(0, 'Test Titan', both(modes(0, 3), aimAt(['Test Rock'])));
+    expect([texts(t)[0], countNamed(t, 'Test Rock'), countersOf(t, 'Test Titan', 'shield')]).toStrictEqual(['Destroy target artifact or enchantment.', 0, 1]);
+  });
+  it('a spell likewise', () => {
+    const charm = readCard('Test Charm', 'Instant', '{1}', 'Choose one —\n• Destroy target artifact.\n• You gain 3 life.');
+    const t = playTable({ libraries: lands(2), hands: [[charm], []] });
+    t.cast(0, 'Test Charm', modes(1));
+    expect([texts(t), lives(t)]).toStrictEqual([['Destroy target artifact. (nothing to target)', 'You gain 3 life.'], [43, 40]]);
+  });
+});

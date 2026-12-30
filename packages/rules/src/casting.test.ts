@@ -287,7 +287,7 @@ describe('X, modes and targets (CR 601.2b-c, 107.3, 115)', () => {
   it('a modal spell asks for its modes first and wants targets only for the chosen ones (CR 601.2b, 700.2)', () => {
     const t = funded({ hands: [[choice], []] });
     t.d.act(0, { t: 'cast', obj: t.sc.id('Test Choice'), face: 'front' });
-    expect(prompt0(t)).toMatchObject({ title: 'choosing modes', body: { k: 'modes', min: 1, max: 1, texts: ['Destroy target artifact.', 'Draw a card.'] }, default: { k: 'modes', modes: [1] } });
+    expect(prompt0(t)).toMatchObject({ title: 'choosing modes', body: { k: 'modes', min: 1, max: 1, texts: ['Destroy target artifact. (nothing to target)', 'Draw a card.'] }, default: { k: 'modes', modes: [1] } });
     // The suggestion is the mode that can be carried through: there is no artifact for the first.
     expectLegalDefault(t);
     expect(refuseAnswer(t, 0, { k: 'modes', modes: [0, 1] })).toBe('Choose 1 to 1 modes.');
