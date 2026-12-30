@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardBlocks, checkBlock, insertBlock, misread, removeBlock, replaceBlock, setCode } from './setFile.js';
+import { linkFaces } from './faces.js';
 import { remembered } from './remembered.js';
 import { card, setFile } from './testKit.js';
 
@@ -48,6 +49,25 @@ describe('set file blocks', () => {
     expect(cardBlocks(file)[0]!.xml).toBe(odd);
     expect(checkBlock(odd)).toBeNull();
     expect(misread(file)).toBeNull();
+  });
+
+  it('takes a tag written in CDATA or a comment for text', () => {
+    const texts = ['<![CDATA[Write <card> as an example.]]>', '<![CDATA[It ends with </card>.]]>', '<![CDATA[<card id="1"><name>X</name></card>]]>', '<![CDATA[</card><card>]]>', '<!-- <card> -->x', '<!-- </card><![CDATA[ -->x', '<![CDATA[<!-- ]]> <![CDATA[<card> --> ]]>'];
+    for (const text of texts) {
+      const odd = card('Alpha Ox', { text });
+      const file = setFile(odd, card('Beta Imp').replace('<card>', '<card id="1">'), card('Gamma Elk'));
+      expect(cardBlocks(file).map((b) => b.name), text).toEqual(['Alpha Ox', 'Beta Imp', 'Gamma Elk']);
+      expect(cardBlocks(file)[0]!.xml).toBe(odd);
+      expect(misread(file), text).toBeNull();
+      expect(checkBlock(odd), text).toBeNull();
+      // Editing it writes round that text, not into it.
+      const linked = cardBlocks(linkFaces(file, 0, 1, 'Test'))[0]!.xml;
+      expect(linked).toContain(text);
+      expect(linked).toContain('<related attach="transform">Beta Imp</related>');
+    }
+    // Text does not close a card either.
+    const open = card('Alpha Ox', { text: '<![CDATA[</card>]]>' }).replace(/\s*<\/card>$/, '');
+    expect(cardBlocks(setFile(open, card('Beta Imp'))).map((b) => b.name)).toEqual(['Beta Imp']);
   });
 
   it('keeps a card that is not closed apart from the next one, and says so', () => {

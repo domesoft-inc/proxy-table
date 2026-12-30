@@ -11,8 +11,8 @@ export interface Block {
   name: string;
 }
 
-/** Comments overwritten with spaces: the same length, so positions still fit the file. */
-const uncommented = (file: string): string => file.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length));
+/** Comments and CDATA overwritten with spaces, as a tag in them is text: the same length, so positions still fit the file. */
+export const tagsOnly = (file: string): string => file.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, (c) => ' '.repeat(c.length));
 /** Reading a name means parsing the block, and every change reads every name again: they are remembered. */
 const names = remembered<string>();
 const nameOf = (block: string): string =>
@@ -26,7 +26,7 @@ const CARD_TAG = new RegExp(`${CARD_OPEN.source}|</card>`, 'g');
 export function cardBlocks(file: string): Block[] {
   const blocks: Block[] = [];
   let start = -1;
-  for (const tag of uncommented(file).matchAll(CARD_TAG)) {
+  for (const tag of tagsOnly(file).matchAll(CARD_TAG)) {
     if (tag[0] !== '</card>') {
       start = tag.index;
       continue;
@@ -92,7 +92,7 @@ export function insertBlock(file: string, before: number, block: string): string
   const indent = before0 !== null && before0.trim() === '' ? before0 : '    ';
   let at = blocks[before]?.start;
   if (at === undefined) {
-    at = uncommented(file).lastIndexOf('</cards>');
+    at = tagsOnly(file).lastIndexOf('</cards>');
     if (at < 0) throw new Error('This set file has no list of cards.');
   }
   const line = lineStart(file, at);
@@ -104,9 +104,9 @@ export function insertBlock(file: string, before: number, block: string): string
 /** Why a block typed by hand may not go into a set file; null when it may. */
 export function checkBlock(block: string): string | null {
   const text = block.trim();
-  if (uncommented(text).search(CARD_OPEN) !== 0 || !text.endsWith('</card>')) return 'It has to start with <card> and end with </card>.';
-  if ((uncommented(text).match(/<card(?=[\s/>])/g) ?? []).length !== 1) return 'Only one card can be edited at a time.';
-  if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(uncommented(text))) return 'Write & as &amp;.';
+  if (tagsOnly(text).search(CARD_OPEN) !== 0 || !text.endsWith('</card>')) return 'It has to start with <card> and end with </card>.';
+  if ((tagsOnly(text).match(/<card(?=[\s/>])/g) ?? []).length !== 1) return 'Only one card can be edited at a time.';
+  if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(tagsOnly(text))) return 'Write & as &amp;.';
   const broken = validateXml(text);
   if (broken) return broken;
   return nameOf(text).trim() === '' ? 'The card needs a name.' : null;

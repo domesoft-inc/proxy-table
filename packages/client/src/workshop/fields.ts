@@ -2,7 +2,7 @@
 // from what the block already says; everything else in it stays as it was.
 import { colorIdentityOf, parseCardDatabase } from '@proxytable/shared';
 import { parseCost } from './cost.js';
-import { CARD_OPEN } from './setFile.js';
+import { CARD_OPEN, tagsOnly } from './setFile.js';
 
 export interface CardFields {
   name: string;
@@ -36,7 +36,7 @@ const lf = (text: string): string => text.replaceAll('\r\n', '\n');
 
 /** Where an element is, `skip` blanked out first so that a child of the same name is not taken for it. */
 function find(block: string, tag: string, keep: (element: string) => boolean = () => true, inside = ''): { start: number; end: number; source: string } | null {
-  let search = block.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length));
+  let search = tagsOnly(block);
   const prop = /<prop>[\s\S]*?<\/prop>/.exec(search);
   if (inside === 'prop') {
     if (!prop) return null;
@@ -126,7 +126,7 @@ function put(block: string, tag: string, value: string | null, inside: 'prop' | 
     const before = find(block, order[i]!, undefined, inside);
     if (before) return `${block.slice(0, before.end)}${eol}${indent}${element}${block.slice(before.end)}`;
   }
-  const at = openEnd(block.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length)), inside === 'prop' ? /<prop>/ : CARD_OPEN);
+  const at = openEnd(tagsOnly(block), inside === 'prop' ? /<prop>/ : CARD_OPEN);
   return `${block.slice(0, at)}${eol}${indent}${element}${block.slice(at)}`;
 }
 
