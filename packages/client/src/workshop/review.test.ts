@@ -248,3 +248,9 @@ it('keeps the mana value of a creature with a land on its back', () => {
   const was = readFields(block, 'Test');
   expect(writeFields(block, { ...was, manaCost: '3R' }, 'Test')).toContain('<cmc>4</cmc>');
 });
+
+it('leaves a related element that is only in a comment or CDATA', () => {
+  const inert = '<!-- <related>Ox</related> --><![CDATA[<related>Ox</related>]]>';
+  const file = setFile(card('A').replace('</name>', `</name>${inert}`));
+  expect(relinkXml(file, 'Ox', 'Elk')).toEqual({ xml: file, cards: [] });
+});
