@@ -18,6 +18,7 @@ const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
 const library = (t: PlayTable, seat: number): string[] => t.names([...(t.sc.state.zones.library[seat] ?? [])].reverse());
 const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
 const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
+const abilityOf = (t: PlayTable, name: string, words: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated' && a.ir.span.text.includes(words));
 const doom = spell('Test Doom', 'Destroy target permanent.');
 
 describe('-1/-1 counters from wither and infect are put on by the player who controls the source (CR 120.3d)', () => {
@@ -245,5 +246,25 @@ describe('triggers with the same words, to be ordered (CR 603.3b)', () => {
     t.cast(0, 'Test Elk');
     const said = t.asked.flatMap((p) => (p.body.k === 'orderTriggers' ? p.body.items.map((x) => x.text) : []));
     expect(said.sort()).toStrictEqual(['Whenever a creature you control enters, you gain 1 life.', 'Whenever a creature you control enters, you gain 2 life.']);
+  });
+});
+
+describe('counters taken for a cost are asked about only when there is a choice (CR 118.3, 602.2b)', () => {
+  const guard = being('Test Trader', 'Citizen', '1/2', '{T}, Remove a counter from a nonland permanent you control: Draw a card.');
+  const use = (counters: Record<string, number>): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[guard, placed(ox(), { counters })], []] });
+    t.activate(0, 'Test Trader', abilityOf(t, 'Test Trader', 'Draw'));
+    return t;
+  };
+  it('one kind on one permanent: nothing to ask', () => {
+    const t = use({ '+1/+1': 3 });
+    expect([t.asked.length, t.sc.find('Test Ox').counters, t.hand(0).length]).toStrictEqual([0, { '+1/+1': 2 }, 1]);
+  });
+  it('two kinds: which', () => expect(use({ '+1/+1': 1, shield: 1 }).asked.map((p) => p.body.k)).toStrictEqual(['divide']));
+  it('X = 0: nothing comes off, nothing is asked', () => {
+    const mill = thing('Test Mill', 'Artifact', '{T}, Remove X counters from an artifact or creature you control: You gain X life. Activate only as a sorcery.');
+    const t = playTable({ libraries: lands(2), battlefield: [[mill, placed(ox(), { counters: { '+1/+1': 1, shield: 1 } })], []] });
+    t.activate(0, 'Test Mill', 0, (p) => (p.body.k === 'x' ? { k: 'x', x: 0 } : undefined));
+    expect([t.asked.map((p) => p.body.k), t.sc.find('Test Ox').counters, t.life(0)]).toStrictEqual([['x'], { '+1/+1': 1, shield: 1 }, 40]);
   });
 });

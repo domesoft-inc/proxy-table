@@ -912,7 +912,11 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       pushTask(state, { ...t, stage: 0, memo: {}, cost: fromOne(t.cost, whose.i, on[0] as ObjId) });
       return;
     }
-    if (choose.length + spread.length > 0 && doable && enough) {
+    // Counters that can only come off in one way (one kind on one permanent, all there are, none) are no question (CR 118.3).
+    const sources = spread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source));
+    if (spread.length === 1 && choose.length === 0 && enough && spread.every((c, k) => c.n === 0 || sources[k]?.length === 1 || sumOf(sources[k] ?? []) === c.n)) {
+      memo = { choose: spread.map((c) => c.i), chosen: spread.map((c, k) => (sources[k] ?? []).flatMap((s) => Array.from({ length: s.has }, () => counterKey(s.id, s.kind))).slice(0, c.n)) };
+    } else if (choose.length + spread.length > 0 && doable && enough) {
       const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
       const prompts: Prompt[] = choose.map((c, k) => {
         const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
@@ -934,8 +938,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       prompts.push(...spread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n)));
       ask(state, prompts, { ...t, stage: 1, memo: { choose: [...choose, ...spread].map((c) => c.i), among: spread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source).map((s) => counterKey(s.id, s.kind))) } });
       return;
-    }
-    memo = {};
+    } else memo = {};
   } else if (t.stage === 1 && typeof t.memo.oneOf === 'number') {
     const a = takeAnswer(state, 'chooseObjects');
     pushTask(state, { ...t, stage: 0, memo: {}, cost: fromOne(t.cost, t.memo.oneOf, a.objs[0] as ObjId) });
