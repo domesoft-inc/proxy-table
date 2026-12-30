@@ -3,9 +3,9 @@
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
 import type { Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, opt, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { amount, count } from './quantity.js';
+import { amount, count, forEach } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { objectRef } from './target.js';
 
@@ -94,6 +94,12 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "return it to the battlefield transformed under its owner's control" (CR 712.14a).
   map(seq(word('return'), objectRef, lit('to the battlefield'), how), ([, what, , h]): Steps => [arrive(what, h)]),
   map(seq(word('put'), objectRef, lit('onto the battlefield'), how), ([, what, , h]): Steps => [arrive(what, h)]),
+  // "Put a permanent card from your hand onto the battlefield for each free vote": up to that many, since each may be left out.
+  map(seq(word('put'), word('a', 'an'), filterPhrase, lit('onto the battlefield'), how, lazy(() => forEach)), ([, , f, , h, n]): Steps | null => {
+    if (f.f.zone !== 'hand' || f.f.controller !== 'you' || f.plural) return null;
+    const { controller: _c, ...filter } = f.f;
+    return [{ op: 'chooses', who: 'you', filter, n, upTo: true }, arrive({ t: 'it' }, h)];
+  }),
   // "put a land card from your hand onto the battlefield": chosen as the effect resolves, not a
   // target (CR 608.2d, 115.1). Only from the zones of the player the effect speaks to.
   map(seq(word('put'), count, filterPhrase, lit('onto the battlefield'), how), ([, n, f, , h]): Steps | null => {

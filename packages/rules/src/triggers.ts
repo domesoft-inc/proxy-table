@@ -375,6 +375,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'castHow': return ctx.source === null ? null : castHow(findObject(state, ctx.source), c);
     case 'playerIs': return playerIs(state, ctx.that ?? ctx.controller, c.as);
     case 'attackingPlayer': return attackingPlayer(state, ctx.it ? ctx.it.id : ctx.source, c.as);
+    case 'extraPaid': return ctx.source === null ? null : (findObject(state, ctx.source)?.stack?.extras ?? []).length > 0;
     case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).

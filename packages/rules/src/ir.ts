@@ -652,6 +652,15 @@ export type StepIR =
    */
   | { op: 'choosePlayer'; from: 'opponent' | 'any' }
   /**
+   * "Starting with you, each player votes for past or present", "... for a creature you don't control"
+   * (CR 701.38): each player votes once, in turn order from the controller, each seeing the votes
+   * before theirs; secret: all at once, and shown together. options: the votes for each are the
+   * binding 'votes:<option>', and the most any other option got 'against:<option>'. filter: what is
+   * voted for; the objects with the most votes, all that are tied, are "them" afterwards (nothing when
+   * nobody voted), and 'votesCast' is how many votes there were. upTo: a player may vote for nothing.
+   */
+  | { op: 'vote'; options?: string[]; filter?: ObjectFilter; upTo?: true; secret?: true }
+  /**
    * "Each player may discard their hand and draw five cards", "each opponent who lost life this turn
    * sacrifices a creature": the body is done once for each of them in turn order (CR 101.4), who is
    * "that player" in it. cond: only those of whom it holds as the instruction begins. did: only those
@@ -791,6 +800,8 @@ export type Ref =
       /** A note of the reader, taken off again (text/settleThat.ts): the card called them "it" ("for each land you control, ... a copy of it"). */ saidIt?: true }
   /** What the source is attached to. noun: the card's word for it when that is not "creature" ("enchanted land"), for the explanation; the engine takes whatever it is attached to. */
   | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
+  /** "each creature with the most votes or tied for most votes": what the vote before chose (CR 701.38). */
+  | { t: 'voted' }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
   | { t: 'oneOf'; of: Ref }
   /** "target artifact and target enchantment": each its own target (CR 115.1), all acted on at once (CR 608.2c). One object may be both (CR 115.3). */
@@ -993,7 +1004,9 @@ export type Quantity =
    * What an earlier instruction of this effect did: "for each creature sacrificed this way", "the
    * life gained this way" (CR 608.2c). paid: what was discarded or sacrificed to pay the ability's cost.
    */
-  | { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true }
+  | { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true;
+      /** "The total mana value of cards milled this way", "the greatest ..." (greatest): of those objects, as they were (CR 608.2h). */
+      by?: 'power' | 'toughness' | 'manaValue'; greatest?: true }
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
@@ -1124,6 +1137,8 @@ export type ConditionIR =
   | { c: 'sinceLastUpkeep' }
   /** "If the gift was promised" (CR 702.174), settled as the spell is cast like 'kicked'. */
   | { c: 'gifted' }
+  /** "This spell's additional cost was paid": the one its caster could have left unpaid (CR 601.2b, 118.8). */
+  | { c: 'extraPaid' }
   /** "~ was cast from exile" (from), "~ was foretold" (CR 702.143c): how the spell the source is, or was, had been cast (foretell.ts). */
   | { c: 'castHow'; from: ZoneName } | { c: 'castHow'; foretold: true }
   /** Inside forPlayer, of that player; else of "you": has the most life or is tied for it, or is the monarch. */

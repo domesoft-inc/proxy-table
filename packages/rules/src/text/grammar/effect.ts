@@ -58,6 +58,8 @@ import { how } from './zoneMove.js';
 import { linkClauses } from './linked.js';
 import { eachWhoseClauses } from './eachWhose.js';
 import { ownWords } from '../settleCast.js';
+import { voteClauses } from './voting.js';
+import { exiledPlay } from './exiledPlay.js';
 
 type Steps = StepIR[];
 const one = (s: StepIR): Steps => [s];
@@ -87,6 +89,8 @@ const simplePlayerCards = (verb: string[], op: 'discard' | 'mill'): P<Steps> => 
   // "each player discards a card unless they control a Plains" (CR 608.2c).
   ...(op === 'discard' ? [map(seq(who, word(...verb), count, cards, lit('unless they control'), word('a', 'an'), filterPhrase), ([p, , n, , , , f]) =>
     (p === 'you' || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : one({ op: 'discard' as const, who: p, n, unlessControls: f.f })))] : []),
+  // "mill a card for each past vote": before the shorter reading.
+  ...(op === 'mill' ? [map(seq(opt(who), word(...verb), count, cards, forEach), ([p, , n, , each]) => { const q = withForEach(n, each); return q === null ? null : one({ op, who: subjectOr(p), n: q }); })] : []),
   map(seq(opt(who), word(...verb), alt(count, thatMany), cards), ([p, , n]) => one({ op, who: subjectOr(p), n })),
   // "discard your hand": every card in it.
   ...(op === 'discard' ? [
@@ -514,7 +518,7 @@ function cardFilter(f: NonNullable<Extract<StepIR, { op: 'dig' }>['filter']>): N
 }
 
 /** Instructions that run over a full stop; effectBody tries them at the start of each sentence. */
-const acrossSentences: P<Steps> = alt(youAndOpponentDraw, manaAcross, castsAcross, impulse, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
+const acrossSentences: P<Steps> = alt(youAndOpponentDraw, manaAcross, castsAcross, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -661,6 +665,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   ...becomeClauses,
   ...turnClauses,
   cloak, meld,
+  ...voteClauses,   // "starting with you, each player votes for grace or sorrow" (voting.ts)
   // "you become the monarch", 'you get an emblem with "..."' (designations.ts).
   ...designationClauses,
   // "exile target creature with three time counters on it. If it doesn't have suspend, it gains suspend" (suspend.ts).

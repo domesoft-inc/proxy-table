@@ -163,6 +163,7 @@ function refText(r: Ref): string {
     case 'attackedBySelf': return "the player or planeswalker it's attacking";
     case 'bound': return r.name === 'player' ? 'that player' : r.name === 'targeter' ? 'that spell or ability' : r.name === 'tapped' || r.name === 'tappedForCost' ? 'the tapped creature' : 'it';
     case 'oneOf': return 'one of them';
+    case 'voted': return 'each of those with the most votes or tied for most votes';
     case 'several': return list(r.of.map(refText), 'and');
     case 'result': return 'each ' + resultNoun(r.of, r.only, false) + ' this way' + (r.yours ? ' from your graveyard' : '');
     // "the exiled card", "a creature card with mana value X or less exiled with ~", "the chosen creature" (CR 607.2).
@@ -230,6 +231,7 @@ export function quantityText(q: Quantity): string {
   if ('spent' in q && q.spent === 'colors') return 'the number of colors of mana' + spentOn(q.of);
   if ('spent' in q) return 'the amount of ' + (q.spent === 'any' ? 'mana' : '{' + q.spent + '}') + spentOn(q.of);
   if ('cards' in q) return 'the number of cards in your ' + q.cards;
+  if ('result' in q && q.by !== undefined) return 'the ' + (q.greatest ? 'greatest ' : 'total ') + (q.by === 'manaValue' ? 'mana value' : q.by) + (q.greatest ? ' among ' : ' of ') + resultNoun(q.result, q.filter, true) + ' this way';
   if ('result' in q) return resultAmountText(q.result) ?? 'the number of ' + resultNoun(q.result, q.filter, true) + ' this way';
   if ('turned' in q) return 'the number of ' + turnedText(q, true);
   if ('happened' in q) {
@@ -313,6 +315,7 @@ function amountTail(q: Quantity): string {
 
 /** " for each creature sacrificed this way", " for each counter removed this way"; null for an amount that is not counted one by one. */
 function forEachResult(q: Extract<Quantity, { result: unknown }>): string | null {
+  if (q.by !== undefined) return null;
   if (q.result === 'countersRemoved') return ' for each counter removed this way';
   if (resultAmountText(q.result) !== null) return null;
   return ' for each ' + resultNoun(q.result, q.filter, false) + ' this way';
@@ -552,12 +555,12 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
   const one = (text: string): { text: string; used: number } => ({ text, used: 1 });
   if (s.op === 'replace') return one(replaceStep(s, REPLACE_WORDS));
   // Dice, coins, random picks, chosen values and divided amounts (explainChance.ts).
-  const chance = chanceStep(s, { ref: refText, amount: amountText, dur: durText, who });
+  const chance = chanceStep(s, { filter: filterText, ref: refText, amount: amountText, dur: durText, who });
   if (chance !== null) return one(chance);
   const action = keywordActionWords(s, amountText);
   if (action !== null) return one(action);
   switch (s.op) {
-    case 'roll': case 'chooseValue': return one(s.op);
+    case 'roll': case 'chooseValue': case 'vote': return one(s.op);
     case 'damage': {
       const src = s.from ? refText(s.from) + ' deals' : '~ deals';
       const eq = equalTo(s.n);
@@ -1090,6 +1093,7 @@ export function conditionText(c: ConditionIR): string {
     case 'dealtThisWay': return (c.who === 'you' ? 'you were' : c.who === 'anOpponent' ? 'an opponent was' : 'a player was') + ' dealt ' + c.n[1] + ' or more damage this way';
     case 'spentFrom': return 'you spent mana from ' + aFilter(c.filter) + (c.of === 'this' ? ' to activate this ability' : ' to cast it');
     case 'kicked': return '~ was kicked';
+    case 'extraPaid': return "this spell's additional cost was paid";
     case 'gifted': return 'the gift was promised';
     case 'castHow': return 'foretold' in c ? '~ was foretold' : '~ was cast from ' + (c.from === 'exile' ? 'exile' : 'your ' + c.from);
     case 'playerIs': return c.as === 'monarch' ? "you're the monarch" : 'you have the most life or are tied for most life';

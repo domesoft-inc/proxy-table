@@ -51,9 +51,13 @@ export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each creature dealt damage'), THIS_WAY), () => ({ result: 'damaged' as const })),
 );
 
+const statWord: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 const amountOf = opt(alt(lit('the amount of'), lit('the total'), word('the')));
 /** "the number of cards discarded this way", "the life gained this way", "the damage dealt this way": hooked into quantity.ts quantityPhrase. */
 export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
+  // "The total mana value of cards milled this way", "the greatest power among creatures sacrificed this way" (CR 608.2h).
+  map(seq(opt(word('the')), alt(map(seq(word('total'), statWord, word('of')), ([, s]) => ({ by: s })), map(seq(word('greatest', 'highest'), statWord, word('among')), ([, s]) => ({ by: s, greatest: true as const }))), opt(word('the')), noun, done, THIS_WAY),
+    ([, s, , n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), ...s } : null)),
   map(seq(lit('the number of'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
   map(seq(lit('the number of counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(amountOf, word('life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),

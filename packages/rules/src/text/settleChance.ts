@@ -8,6 +8,7 @@
 //    asks for the division; anything else is not guessed: the ability stays unread.
 import type { CostIR, CostPart, EffectIR, StepIR } from '../ir.js';
 import type { AbilityBody } from './templates/table.js';
+import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
 import { CHOSEN_VALUE, FLIPS_WON, ROLLED } from './grammar/chanceWords.js';
 import { titleCase, singular } from './grammar/vocab.js';
 
@@ -66,11 +67,15 @@ function wellFounded(effect: EffectIR): boolean {
       const rec = s as unknown as Record<string, unknown>;
       const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(INNER as readonly string[]).includes(k) && k !== 'modes' && k !== 'abilities' && k !== 'spec')));
       for (const name of [ROLLED, CHOSEN_VALUE, FLIPS_WON]) if (own.includes('"bound":"' + name + '"') && !have.has(name)) ok = false;
+      // Votes are counted only after the vote, for the options it had; what got the most only after a vote for objects.
+      for (const m of own.matchAll(/"bound":"((?:votes:|against:)[^"]*|votesCast)"/g)) if (!have.has(m[1] as string)) ok = false;
+      if (own.includes('"t":"voted"') && !have.has('voted')) ok = false;
       if ((s.op === 'damage' || s.op === 'counters') && s.divide) {
         const ref = s.op === 'damage' ? s.to : s.on;
         const known = typeof s.n === 'number' || (typeof s.n === 'object' && 'x' in s.n);
         if (!top || ref.t !== 'target' || !known) ok = false;
       }
+      if (s.op === 'vote') { for (const n of [...have]) if (n.startsWith(VOTES) || n.startsWith(AGAINST) || n === 'voted') have.delete(n); have.add(VOTES_CAST); if (!s.options) have.add('voted'); for (const o of s.options ?? []) { have.add(VOTES + o); have.add(AGAINST + o); } }
       if (s.op === 'roll') have.add(ROLLED);
       if (s.op === 'chooseValue') have.add(CHOSEN_VALUE);
       if (s.op === 'flip') have.add(FLIPS_WON);

@@ -66,6 +66,7 @@ import { replace } from './effects/replace.js';
 import { cascade, copySpell } from './effects/copies.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
+import { vote } from './effects/vote.js';
 import { cloak } from './cloak.js';
 import { meld } from './meld.js';
 
@@ -263,7 +264,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt,
   addMana: mana,
   modal, _chosen: chosenModal, _list: ownList,
-  choosePlayer,
+  choosePlayer, vote,
   chooses: playerChooses,
   may,
   _reflexive: reflexive,

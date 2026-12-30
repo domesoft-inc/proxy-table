@@ -4,10 +4,11 @@ import { enchantedRef, thatRef } from './referents.js';
 import type { ObjectFilter, Quantity, Ref, TargetReq } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtypeWord } from './vocab.js';
 import { linkedRef } from './linked.js';
+import { votedRef } from './voting.js';
 
 const req = (what: TargetReq['what'], min: number, max: number, extra: Partial<TargetReq> = {}): TargetReq =>
   ({ what, ...extra, min, max, text: '' });
@@ -155,6 +156,7 @@ export const objectRef: P<Ref> = alt<P<Ref>[]>(
   othersThanTarget,
   eachOfTarget,
   oneOfThem,
+  lazy(() => votedRef),
   eachExcept,
   eachRef,
   itRef,

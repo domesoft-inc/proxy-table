@@ -13,10 +13,10 @@
 import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
-import { amount, count, thatMany, whereX } from './quantity.js';
+import { amount, count, forEach, thatMany, whereX } from './quantity.js';
 import { itRef } from './target.js';
 
 type Steps = StepIR[];
@@ -99,8 +99,10 @@ const untilRest: P<Rest> = alt<P<Rest>[]>(
 );
 
 /** "until you reveal a creature card", "... that many creature cards", "... X creature cards of the chosen type, where X is ...". */
-const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = alt<P<{ until: ObjectFilter; n?: Quantity }>[]>(
+const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = longest<P<{ until: ObjectFilter; n?: Quantity }>[]>(
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => { const until = cardOnly(f.f); return until === null || f.plural ? null : { until }; }),
+  // "until you reveal a creature card for each wild vote": that many of them.
+  map(seq(word('a', 'an'), filterPhrase, lazy(() => forEach)), ([, f, n]) => { const until = cardOnly(f.f); return until === null || f.plural ? null : { until, n }; }),
   map(seq(alt(thatMany, amount), filterPhrase, opt(whereX)), ([n, f, x]) => {
     const until = cardOnly(f.f);
     const isX = typeof n === 'object' && 'x' in n;
@@ -111,6 +113,7 @@ const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = alt<P<{ until: Objec
 const untilThem: P<{ many: boolean; f?: ObjectFilter }> = alt<P<{ many: boolean; f?: ObjectFilter }>[]>(
   map(alt(lit('that card'), word('it')), () => ({ many: false })),
   map(alt(lit('those cards'), word('them')), () => ({ many: true })),
+  map(seq(word('those'), filterPhrase), ([, f]) => { const g = cardOnly(f.f); return g === null || !f.plural ? null : { many: true, f: g }; }),
   map(seq(word('all'), filterPhrase, lit('revealed this way')), ([, f]) => { const g = cardOnly(f.f); return g === null ? null : { many: true, f: g }; }),
 );
 const goes: P<{ them: { many: boolean; f?: ObjectFilter }; to: 'hand' | 'battlefield' | 'exile'; tapped?: true }> = alt<P<{ them: { many: boolean; f?: ObjectFilter }; to: 'hand' | 'battlefield' | 'exile'; tapped?: true }>[]>(
