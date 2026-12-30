@@ -17,8 +17,17 @@ export interface BuildReply {
 
 export type BuildSound = (request: SoundRequest) => Promise<Take | null>;
 
+export interface Builder extends BuildSound {
+  /**
+   * Gives up everything asked for and not yet made: the worker is stopped in the middle of its
+   * work, each of those requests is answered with null, and the next request starts a new worker.
+   * What the page itself is making (no worker) cannot be stopped and is left to finish.
+   */
+  drop(): void;
+}
+
 /** `onPage: false`: where there is no worker, make nothing instead of holding up the page. */
-export function createBuilder(options: { onPage?: boolean } = {}): BuildSound {
+export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   /** Null once workers have turned out not to work here. */
   let worker: Worker | null | undefined = typeof Worker === 'undefined' ? null : undefined;
   let nextId = 1;
@@ -63,7 +72,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): BuildSound {
     return created;
   };
 
-  return (request) => {
+  const build: BuildSound = (request) => {
     if (worker === null) return onPage(request);
     return new Promise((done) => {
       const id = nextId++;
@@ -77,6 +86,15 @@ export function createBuilder(options: { onPage?: boolean } = {}): BuildSound {
       }
     });
   };
+  const drop = (): void => {
+    if (!worker) return;
+    worker.terminate();
+    worker = undefined;
+    const left = [...waiting.values()];
+    waiting.clear();
+    for (const { done } of left) done(null);
+  };
+  return Object.assign(build, { drop });
 }
 
 let shared: BuildSound | undefined;

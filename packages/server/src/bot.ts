@@ -96,6 +96,9 @@ export class BotSeat {
   /** How it talks, and what it has to show: set by the room when it sits down. */
   persona: PersonaId = 'butler';
   kit: BotKit | null = null;
+  /** The deck it was last given, as it was sent, and whether the room dressed it: for dressing it again when the room's choices change. */
+  given: Record<string, unknown> | null = null;
+  wears = false;
   /** The room's choices: off, it talks like the butler, says nothing, or wears nothing. */
   options = { personalities: true, chat: true, cosmetics: true };
   private heard: readonly string[] | null = null;
@@ -229,13 +232,13 @@ export class BotSeat {
     }, pace);
   }
 
-  /** The table waits on somebody else: after a good while it rings for them, now and then and never when it is quiet. */
+  /** The table waits on somebody else: after a good while it rings for them, now and then and never when it is quiet or the room has "Bot chat" off. */
   private wait(view: SeatView): void {
     const to = view.waiting.find((w) => w.seat !== view.viewer)?.seat;
-    if (to === undefined || view.result || this.quiet || this.pest || this.rang !== undefined || !this.o.ring) return;
+    if (to === undefined || view.result || this.silent || this.pest || this.rang !== undefined || !this.o.ring) return;
     this.nudge = this.o.timers.setTimeout(() => {
       this.nudge = undefined;
-      if (this.closed || this.quiet || this.rang !== undefined || !this.o.company()) return;
+      if (this.closed || this.silent || this.rang !== undefined || !this.o.company()) return;
       this.hush();
       this.o.ring?.(to, 'slow');
     }, RING_AFTER_MS + Math.floor(this.flavor() * RING_SPREAD_MS));

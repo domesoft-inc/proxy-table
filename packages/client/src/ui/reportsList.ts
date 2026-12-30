@@ -20,8 +20,15 @@ export function closeReportsList(): void {
 
 const counted = (n: number): string => (n === 0 ? 'No reports yet' : n === 1 ? '1 report' : n + ' reports');
 
+/**
+ * A report is kept for its card's name alone (data/cardReports.ts), so one saved by another version
+ * or damaged may lack the rest: whatever is there is shown, so that it can still be saved and deleted.
+ */
 function row(report: CardReport): HTMLElement {
-  const words = [report.pick ? PICK_WORDS[report.pick] : '', report.note].filter((w) => w !== '').join(' · ');
+  const words = [report.pick ? (PICK_WORDS[report.pick] ?? '') : '', typeof report.note === 'string' ? report.note : ''].filter((w) => w !== '').join(' · ');
+  const day = new Date(report.date);
+  const turn: unknown = report.game?.turn;
+  const when = [Number.isNaN(day.getTime()) ? '' : day.toLocaleString(), typeof turn === 'number' ? 'turn ' + turn : ''].filter((w) => w !== '').join(' · ');
   return h(
     'li.r-reports-row',
     null,
@@ -30,7 +37,7 @@ function row(report: CardReport): HTMLElement {
       null,
       h('strong', null, report.card.name),
       words ? h('span', null, words) : null,
-      h('span.muted', null, new Date(report.date).toLocaleString() + ' · turn ' + report.game.turn),
+      when ? h('span.muted', null, when) : null,
     ),
     h('button.mini', { type: 'button', title: 'Delete the report on ' + report.card.name, ariaLabel: 'Delete the report on ' + report.card.name, onclick: () => void cardReports().remove(report.id) }, '✕'),
   );
@@ -50,11 +57,13 @@ export function openReportsList(save: Save = saveToFile): void {
       .then((reports) => {
         shown = reports;
         setText(count, counted(reports.length));
-        // Newest first: the one just made is the one looked for.
-        list.replaceChildren(...[...reports].reverse().map(row));
+        // The buttons first: whatever a row does, the reports can still be saved and cleared.
         all.disabled = reports.length === 0;
         clear.disabled = reports.length === 0;
-      });
+        // Newest first: the one just made is the one looked for.
+        list.replaceChildren(...[...reports].reverse().map(row));
+      })
+      .catch((error: unknown) => console.warn('The card reports could not be listed.', error));
   };
   all.addEventListener('click', () => {
     const day = new Date().toISOString().slice(0, 10);

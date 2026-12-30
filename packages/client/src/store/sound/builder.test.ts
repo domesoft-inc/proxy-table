@@ -33,6 +33,26 @@ describe('the sound worker', () => {
   });
 });
 
+describe('giving up what is being made', () => {
+  it('stops the worker, answers what was waiting with nothing, and starts a new worker for what is asked next', async () => {
+    const workers = fakeWorkers();
+    const build = createBuilder({ onPage: false });
+    const asked = [build(DRAW), build(SMUG)];
+    build.drop();
+    expect(await Promise.all(asked)).toEqual([null, null]);
+    expect(workers[0]!.terminated).toBe(true);
+    void build(DRAW);
+    expect(workers).toHaveLength(2);
+    expect(workers[1]!.terminated).toBe(false);
+  });
+
+  it('does nothing before a worker was ever started', () => {
+    const workers = fakeWorkers();
+    createBuilder({ onPage: false }).drop();
+    expect(workers).toHaveLength(0);
+  });
+});
+
 describe('a worker that does not work', () => {
   it('leaves nothing unanswered: the page makes what was asked, and what is asked later', async () => {
     const workers = fakeWorkers();
