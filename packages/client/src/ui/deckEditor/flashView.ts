@@ -26,6 +26,7 @@ export class FlashView {
   }
 
   setVisible(visible: boolean): void {
+    if (visible && !this.visible) this.made = '';
     this.visible = visible;
     if (visible) this.draw();
   }

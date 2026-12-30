@@ -53,6 +53,9 @@ describe('Flashcards', () => {
     press(el, 'Show answer');
     press(el, 'I knew it');
     expect(el.textContent).toContain('All done');
+    view.setVisible(false);
+    view.setVisible(true);
+    expect(el.textContent).toContain('1 card to go');
   });
 });
 
