@@ -7,7 +7,7 @@ import {
   MARKETS, WAGER_KINDS, WAGER_STATS, chance, describeWager, rangesFor, seenFor, timesFor,
   wagerWon, type GameFacts, type Market, type Profile, type ServerMsg, type Wager, type WagerKind,
 } from '@proxytable/shared';
-import { hasSportsbook, wagerPays } from '@proxytable/shared';
+import { hasCasino, hasSportsbook, wagerPays, wagerXp } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
 import { getPref, setPref } from '../prefs.js';
 import { picture } from '../casino/pictures.js';
@@ -353,6 +353,8 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
   settling = settling.then(async () => {
     const before = betsIn(room);
     if (!before.length) return;
+    const { level } = profile();
+    const casino = hasCasino(profile());
     const came = await act({ k: 'wagerSettle', room, facts, final });
     const left = betsIn(room);
     const judged = before.filter((w) => !left.some((o) => o.id === w.id));
@@ -368,7 +370,10 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
       outcomes.set(gameId, { net: (was?.net ?? 0) + net, judged: (was?.judged ?? 0) + judged.length, pending: left.length });
       for (const fn of [...watchers]) fn();
     }
-    note = !came.ok ? (came.reason ?? '') : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls!` : 'No wager came in this time.';
+    const xp = wagerXp(judged.reduce((sum, w) => sum + (wagerWon(w, facts) ? pays(w) : 0), 0));
+    const now = profile();
+    const up = `${now.level > level ? ` You reached level ${now.level}!` : ''}${!casino && hasCasino(now) ? ' The Casino is open.' : ''}`;
+    note = !came.ok ? (came.reason ?? '') : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls${xp ? ` and ${n(xp)} XP` : ''}!${up}` : 'No wager came in this time.';
     const toast = make('div', 'wg-toast', note);
     toast.setAttribute('role', 'status');
     document.body.append(toast);

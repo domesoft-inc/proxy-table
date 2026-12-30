@@ -37,6 +37,8 @@ describe("a watcher's wagers", () => {
     await settle();
     expect(held.profile.wagers).toBeUndefined();
     expect(held.profile.rolls).toBeGreaterThan(100);
+    // A tenth of the 180 it paid.
+    expect(held.profile.xp).toBe(18);
   });
 
   it('judges a free table by what it shows when the button is pressed', async () => {
