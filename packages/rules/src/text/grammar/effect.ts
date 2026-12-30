@@ -515,7 +515,8 @@ const wheelTokens: P<Steps> = map(seq(lit('each player discards'), alt(lit('all'
 const regrow: P<Steps> = map(seq(lit('each player returns up to'), count, lit('cards from their graveyard to their hand')), ([, n]) =>
   [{ op: 'chooses', who: 'eachPlayer', filter: { zone: 'graveyard' }, n, upTo: true }, { op: 'move', what: { t: 'it' }, to: 'hand' }] as Steps);
 const lifeAsCreatures: P<Steps> = map(alt(lit("each player's life total becomes the number of creatures they control"), lit("each player's life total becomes the number of creatures that player controls")), () => [{ op: 'lifeToCreatures' }] as Steps);
-const acrossSentences: P<Steps> = alt(regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
+const keepOneEach: P<Steps> = map(seq(lit('for each player'), punct(','), lit('choose a creature that player controls'), punct('.'), lit('each player sacrifices all creatures they control not chosen this way')), () => [{ op: 'keepOnly', who: 'eachPlayer', chooser: 'you', kinds: 'creature' }] as Steps);
+const acrossSentences: P<Steps> = alt(keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
 /** An invented keyword action the cards explain in reminder text: "loot", "recruit twice". */
 const actionWord: P<Steps> = (toks, i, c) => {
@@ -626,6 +627,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   ...chanceClauses,
   ...keywordActions, alsoDeals,
   lifeAsCreatures,
+  map(lit('each opponent chooses a permanent they control of each permanent type and sacrifices the rest'), () => [{ op: 'keepOnly', who: 'eachOpponent', chooser: 'them', kinds: 'permanentTypes' }] as Steps),
   ...libraryClauses,
   // "becomes a 3/3 Elk creature", "loses all abilities", "switch its power and toughness" (become.ts).
   ...becomeClauses,

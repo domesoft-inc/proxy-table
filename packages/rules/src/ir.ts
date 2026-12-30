@@ -512,6 +512,8 @@ export type StepIR =
   | { op: 'rebound' }
   /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
   | { op: 'lifeToCreatures' }
+  /** Each of those players keeps one of each kind, chosen by them or by you, and sacrifices the rest (CR 701.21). */
+  | { op: 'keepOnly'; who: 'eachPlayer' | 'eachOpponent'; chooser: 'them' | 'you'; kinds: 'creature' | 'permanentTypes' }
   | { op: 'proliferate'; again?: true }                                                   // CR 701.34; again: added by an effect, not doubled again
   | { op: 'goad'; what: Ref }
   | { op: 'unattach'; from: Ref }                                                       // CR 701.3d: all Equipment
