@@ -161,6 +161,14 @@ on another computer, press **Export .cod** and move the downloaded file into you
 folder. Clearing the browser's site data deletes My decks, so export the ones you care about ("Open…"
 has an **Export all** button).
 
+In the desktop app, every deck you save is also written as a `.cod` file into a folder named
+**Proxy Table Decks** in your Documents. It works the other way too: put a `.cod` file in that folder
+and it shows up in My decks when you next come back to the app. Edit a file there and its deck takes
+the change (**Undo** takes it back). If you also changed that deck in the app, the file becomes a second
+deck, so that neither is lost. The app never writes over or removes a file you put there yourself: if
+you change that deck in the app, it writes its own copy beside yours. Deleting a deck removes the
+file the app wrote for it, unless you have edited it since.
+
 **The screen** has three parts, with bars between them that you can drag:
 
 - On the left, four tabs: **Visual Deck View** (your deck as cards in columns), **Visual Database
@@ -171,6 +179,10 @@ has an **Export all** button).
 - On the right, **Deck**: the name, the commander, and the list.
 
 In a narrow window the three parts become tabs (Cards, Card, Deck).
+
+**Hiding what you don't use.** The **View** button lists the card panel, the deck panel and every tab.
+Untick one to hide it, and tick it to bring it back. **Cut Helper**, **Flashcards** and **Combos**
+start unticked. **Reset layout** puts everything back as it started.
 
 **Finding cards.** Type part of a name in the search box. The buttons under it narrow the list by
 colour, name, type, set, and anything else ("Filters"). "Custom only" shows only your group's own
@@ -200,17 +212,31 @@ in this app but is not played. "Group by" and "Sort" change how the list is arra
 **Deck Analytics** shows the mana curve, how many coloured mana symbols your cards ask for against how
 many lands make each colour, card types, average mana value and land count. The **Commander deck check**
 tells you in plain words about a deck that is not 100 cards, has two copies of a card, or has cards
-outside your commander's colours. It is advice only: you can save and play any deck. "In a rules
+outside your commander's colours. It is advice only: you can save and play any deck. The box above the
+keywords narrows them to one card type. "In a rules
 game" counts how many of your cards the rules table plays for you, partly, or leaves to you.
+
+**Tokens** (in the tokens tab) lists what your deck can make. Pick the art you want, or **Random** for a
+different art on each token you make.
 
 **Sample Hand** draws seven cards from the deck so you can see what an opening hand looks like, and
 works out the chance of drawing a card.
+
+**Cut Helper** shows two cards of your deck at a time. Keep one and a copy of the other moves to the
+maybeboard, until the deck is down to the size you set. Undo brings a card back.
+
+**Flashcards** shows a card's name; say what it does, then press **Show answer**. Cards you did not
+know come round again.
+
+**Combos** is where you name cards that work together and see the chance of having drawn them all by
+each turn. Combos are kept in this browser, for each deck, and are not part of an exported file.
 
 **Opening, importing and exporting.**
 
 - **Open…** lists My decks and the decks in your Cockatrice folder. Opening a Cockatrice deck makes a
   copy in My decks; the file in the folder is never changed. Here you can also duplicate, export or
-  delete a deck.
+  delete a deck (the ⋯ button beside it). Each deck shows its banner card, or else its commander, and
+  you can search by deck or commander name.
 - **Import…** takes a pasted list (lines like `1 Card Name`, with optional headings Commander, Deck,
   Sideboard) or a `.cod` or `.txt` file. If a name is not in your card database you are shown the
   closest names to pick from.
@@ -277,7 +303,7 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
 **What watchers see of your hand.** Watchers see your hand, your side panel (log, card, keywords and
 chat box) and the windows you open, with your mouse over them, the cards you drag and the cards you
 enlarge, including a search of your library. It is on from the start. To stop it, untick **Let
-watchers see my hand, side panel and open windows** under **Settings**, **Board**, **Watchers**; it
+watchers see my hand, side panel and open windows** under **Settings**, **Gameplay**, **Watchers**; it
 takes effect at once and stays off until you tick it again. The log tells the table when a hand is
 shown or hidden, and your hand says **Watchers can see your hand** while somebody is watching. Anyone
 can watch a room without a name, so an opponent who opens a second window could read your hand while
@@ -453,7 +479,7 @@ nobody hosting.
   card back is seen by everyone at the table: on your library, your hand and your face-down cards, and
   it takes the stage whenever you shuffle.
 - **Everyone starts with nothing.** Buy things with Pizza Rolls or win them from chests.
-- To turn effects off: **Settings** > **Card effects**. This also takes away the moving pictures on
+- To turn effects off: **Settings** > **Display and Sound** > **Card effects**. This also takes away the moving pictures on
   cards with keywords such as flying or haste (wings, flames and the like); the small keyword icons
   in the card's corner stay.
 - A change to a card's cosmetics during a game shows from your next game.
@@ -508,8 +534,9 @@ nobody hosting.
 - Battlefields are sorted into rows: creatures in front, other permanents, lands at the back. Identical
   cards share one **pile** with a number (**×3**); click the number to spread them out, Shift-click the
   pile to tap or untap all of them, or right-click for **Tap all**. Hold the pointer over the number for a
-  reminder. To break one pile up, right-click it and choose **Split into single cards**. To never have
-  piles, untick **Stack identical cards into one pile** under **Settings**, **Board**.
+  reminder. To break one pile up, right-click it and choose **Split into single cards**. Copies with
+  the same counters that are tapped alike can be stacked by hand: right-click one and choose **Stack all
+  identical copies**. Tokens of one name share a pile whatever their art. To never have piles, untick **Stack identical cards into one pile** under **Settings**, **Gameplay**.
 - **Several cards at once:** hold **Ctrl** and click each card (a click on a pile takes all of it). Then
   right-click any of them to tap, untap or move them all together. A click elsewhere or **Esc** lets go.
 - **A token's color:** tick it under **Fix… → Create tokens**. The token shows its colors as small
@@ -554,6 +581,10 @@ nobody hosting.
   whenever the game waits for you, also on someone else's turn (with a softer chime).
 
 ## What can I cast?
+
+Under your life total, **Mana** shows how much you can spend now: what your untapped cards can make,
+plus any mana already floating, with the colours beside it. A card that makes either of two colours
+is counted under both. A **+** means some card may make more than the number says.
 
 Cards in your hand (and your commander) are marked using your **untapped** cards:
 
@@ -641,9 +672,11 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   **Attack with 2**, **No blocks**, **Done** and so on. **Space** (or **Enter**) presses it.
   When a card offers to play another card for free, the big button does nothing: click **Yes** or **No**
   (or press **1** or **2**), so that you cannot turn it down by accident.
-- Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until something
-  happens** keeps passing until something changes (press it again to stop). **Cancel** appears while you
-  are casting something and takes it back. **Undo** appears while you can take back your last action.
+- Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until your
+  turn** keeps passing until your next turn begins; **Pass until something happens** keeps passing until
+  something changes (press the button again to stop). The first two still stop if an opponent casts
+  something. **Cancel** appears while you
+  are casting something and takes it back. **Undo** is lit while you can take back your last action.
 - **Fix…**, **Stops…** and **More** (dice, coin, Concede) are in the last row. The **?** shows the keys.
 - Cards you can play glow green. Click one to play it: a land, a spell, an ability. A card with several
   choices opens a small menu at the card. Lands on your battlefield glow when they can make mana: click
@@ -795,6 +828,17 @@ you send the file yourself. The app keeps the newest 200. The free table has no 
 
 ## Table extras
 
+- **More deck analytics:** under **What it does**, what your removal and counterspells can deal with,
+  what you can do at instant speed, and cards that reward something beside the cards that supply it.
+  Under **Odds**, lands that enter tapped, and your average mana and creature power by turn. These
+  are estimates read from card text and sample games.
+- **Casting odds:** in the deck editor, **Deck Analytics**, **Odds** shows the chance of being able
+  to cast your commander by each turn, and the cards you are least likely to cast on time. It
+  counts lands only, not mana rocks or creatures.
+
+- **A UI theme's boxes:** to make them more solid or more see-through, move **Box opacity** under
+  **Settings**, **Display and Sound**, **UI theme boxes**.
+
 The gear button (**Settings**) has three tabs:
 
 - **Gameplay:** in a rules game, the steps where the game stops for you. The free table has nothing to
@@ -818,7 +862,7 @@ The gear button (**Settings**) has three tabs:
   A rude, mean or evil computer player rings yours over and over, and the notice says which one and why (you are slow, or you insulted it). Ring a computer player's bell and it answers in the chat; turning **Bot chat** off stops it.
 - **Big plays:** when someone else puts a card onto the battlefield (or, in a rules game, casts a
   spell), it is shown large for a moment. Lands, tokens and face-down cards are left out. Turn it off
-  under **Settings, Board, Big plays**.
+  under **Settings, Display and Sound, Big plays**.
 - **New card:** the card you have just drawn glows in your hand until you point at it or your turn
   passes (in a rules game, also when you pass priority).
 - **Free mulligans:** in the waiting room, **Game settings, Opening hand** sets how many mulligans cost

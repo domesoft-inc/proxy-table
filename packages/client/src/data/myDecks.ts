@@ -106,10 +106,45 @@ export interface MyDecks {
   load(id: string): Promise<StoredDeck | undefined>;
   /** Saves the deck as it is (updatedAt is the caller's). */
   save(deck: StoredDeck): Promise<void>;
+  /** Saves only if the stored deck still passes `unchanged`, looked at in the same step. */
+  replace(deck: StoredDeck, unchanged: (stored: StoredDeck) => boolean): Promise<boolean>;
   remove(id: string): Promise<void>;
   rename(id: string, name: string): Promise<StoredDeck | undefined>;
   /** A copy under a free name; resolves the copy. */
   duplicate(id: string): Promise<StoredDeck | undefined>;
+}
+
+type Saved = { copy: (deck: StoredDeck) => Promise<void>; failed: (error: unknown) => void; gone: (id: string) => Promise<void> };
+const listeners = new Set<Saved>();
+
+/** Told of every deck saved or deleted, however it was done. Neither waits for it, or fails with it. */
+export function onDeckSaved(copy: Saved['copy'], failed: Saved['failed'], gone: Saved['gone'] = async () => {}): () => void {
+  const listener = { copy, failed, gone };
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+type Replaced = (deck: StoredDeck) => void;
+const replaced = new Set<Replaced>();
+
+/** Told when a deck was changed from outside the editor (its file was edited), so an open copy follows. */
+export function onDeckReplaced(listener: Replaced): () => void {
+  replaced.add(listener);
+  return () => replaced.delete(listener);
+}
+export function deckReplaced(deck: StoredDeck): void {
+  for (const listener of replaced) listener(deck);
+}
+
+const flushers = new Set<() => Promise<void>>();
+
+/** Told to save what it has not saved yet: the decks are about to be compared with their files. */
+export function onDeckFlush(flush: () => Promise<void>): () => void {
+  flushers.add(flush);
+  return () => flushers.delete(flush);
+}
+export async function flushDecks(): Promise<void> {
+  for (const flush of flushers) await flush();
 }
 
 /** One queue for each store, shared by everything that keeps decks in it. */
@@ -121,12 +156,19 @@ export function createMyDecks(store: KeyValueStore, now: () => number = () => Da
     return Array.isArray(saved) ? saved.filter((d) => d && typeof d.id === 'string') : [];
   };
   // One change to the list at a time, so two saves in a row cannot overwrite each other's entry.
-  const changeIndex = (change: (list: MyDeckInfo[]) => MyDeckInfo[]): Promise<void> => {
+  const changeIndex = (change: (list: MyDeckInfo[]) => MyDeckInfo[], again = false): Promise<void> => {
     const job = (queues.get(store) ?? Promise.resolve()).then(async () => {
-      await store.set(INDEX_KEY, change(await readIndex()));
+      const write = async (): Promise<void> => store.set(INDEX_KEY, change(await readIndex()));
+      // Tried again here, in its own turn: queued afresh it would follow, and undo, a newer save.
+      await (again ? write().catch(write) : write());
     });
     queues.set(store, job.catch(() => undefined));
     return job;
+  };
+  /** Lists a deck just stored and tells those who keep copies. */
+  const entered = (deck: StoredDeck, again = false): Promise<void> => changeIndex((list) => [...list.filter((d) => d.id !== deck.id), infoOf(deck)], again);
+  const tell = (deck: StoredDeck): void => {
+    for (const l of listeners) void l.copy(deck).catch(l.failed);
   };
   const decks: MyDecks = {
     async list() {
@@ -138,11 +180,25 @@ export function createMyDecks(store: KeyValueStore, now: () => number = () => Da
     },
     async save(deck) {
       await store.set(deckKey(deck.id), deck);
-      await changeIndex((list) => [...list.filter((d) => d.id !== deck.id), infoOf(deck)]);
+      await entered(deck);
+      tell(deck);
+    },
+    async replace(deck, unchanged) {
+      let done = false;
+      await store.update<StoredDeck | undefined>(deckKey(deck.id), (stored) => {
+        done = stored !== undefined && unchanged(stored);
+        return done ? deck : stored;
+      });
+      if (!done) return false;
+      // The deck is stored: a list that cannot be written only shows its old name and date for now.
+      await entered(deck, true).catch((error: unknown) => console.warn('List of decks not updated', error));
+      tell(deck);
+      return done;
     },
     async remove(id) {
       await store.del(deckKey(id));
       await changeIndex((list) => list.filter((d) => d.id !== id));
+      for (const l of listeners) void l.gone(id).catch((error: unknown) => console.warn('Deck file not removed', error));
     },
     async rename(id, name) {
       const deck = await decks.load(id);

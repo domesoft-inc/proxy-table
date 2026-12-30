@@ -1,23 +1,51 @@
 // The printing this player chose for a token. It is theirs on this computer, whatever the deck: a
 // game uses it when they make that token.
-import type { CardRef } from '@proxytable/shared';
+import { LIMITS, type CardRef } from '@proxytable/shared';
 import type { KeyValueStore } from './kvStore.js';
 
-/** The most choices sent with a deck. */
-const MOST = 200;
+/** The most choices sent with a deck: as many as the server takes. */
+const MOST = LIMITS.maxDeckSize;
 
-let chosen: Record<string, { set: string; num: string }> = {};
+type Printings = (name: string) => readonly { set: string; num: string }[] | undefined;
+let current: Printings | undefined;
 
-export function setTokenArt(next: Record<string, { set: string; num: string }>): void {
+/** Where a random choice looks for the token's printings as they are now. */
+export function tokenPrintingsFrom(source: Printings | undefined): void {
+  current = source;
+}
+
+/** A choice of art: one printing, or (with `any`) a new one of these for every token. */
+export interface TokenArt {
+  set: string;
+  num: string;
+  any?: { set: string; num: string }[];
+}
+
+/** The set and number a random choice is saved with: no printing has them. */
+export const RANDOM_ART = { set: '*', num: '*' } as const;
+
+let chosen: Record<string, TokenArt> = {};
+
+export function setTokenArt(next: Record<string, TokenArt>): void {
   chosen = next;
 }
 
-export function tokenArt(name: string): { set: string; num: string } | undefined {
+export function tokenArt(name: string): TokenArt | undefined {
   return Object.hasOwn(chosen, name) ? chosen[name] : undefined;
 }
 
 export function tokenArtRefs(): CardRef[] {
-  return Object.entries(chosen).slice(0, MOST).map(([name, p]) => ({ name, set: p.set, num: p.num }));
+  const each = Object.entries(chosen).map(([name, p]) => {
+    const now = p.any ? current?.(name) : undefined;
+    return (now?.length ? now : (p.any ?? [p])).map(({ set, num }) => ({ name, set, num }));
+  });
+  // A first printing for every token before a second for any, so that none is crowded out.
+  const out: CardRef[] = [];
+  for (let round = 0; out.length < MOST && each.some((list) => round < list.length); round++) {
+    for (const list of each) if (round < list.length && out.length < MOST) out.push(list[round]!);
+  }
+  // Each token's printings together again, in order.
+  return each.flatMap((list) => out.filter((ref) => ref.name === list[0]?.name));
 }
 
 /** Reads the choices the deck editor saved, so that a game has them before the editor is opened. */

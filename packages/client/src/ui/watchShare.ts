@@ -268,8 +268,8 @@ function watchWindows(redrawn: () => void): void {
 registerSettingsSection({
   id: 'watchers',
   title: 'Watchers',
-  group: 'board',
-  order: 40,
+  group: 'gameplay',
+  order: 20,
   render(body) {
     // The box shows what is saved now, so the server is brought to the same.
     share.check();

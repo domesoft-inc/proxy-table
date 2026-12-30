@@ -71,8 +71,8 @@ export function drawnCards(prev: PlayerView | null, next: PlayerView): string[] 
 registerSettingsSection({
   id: 'bigPlays',
   title: 'Big plays',
-  group: 'board',
-  order: 27,
+  group: 'display',
+  order: 31,
   render(body) {
     const input = h('input', { type: 'checkbox', checked: getPref(PREF, true) });
     input.addEventListener('change', () => setPref(PREF, input.checked));

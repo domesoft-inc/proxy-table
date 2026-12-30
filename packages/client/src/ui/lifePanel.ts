@@ -1,7 +1,8 @@
 // The viewer's own seat plate: name, life total with its − and + buttons, hand and library counts and
 // player counters. Built once and updated in place, so fast clicks on − and + are all counted.
 import type { PlayerSummary } from '@proxytable/shared';
-import { h, setChildren, setText } from './dom.js';
+import { manaBank } from './castable.js';
+import { h, setChildren, setText, symbolEl } from './dom.js';
 import { counterControl, counterRow, openMenu, type MenuEntry } from './menus.js';
 import type { Ui } from './uiTypes.js';
 import { commanderDamage, initialOf, playerCounters, viewerOf } from './viewModel.js';
@@ -39,6 +40,10 @@ export class LifePanel {
   private readonly value = h('span.life-val');
   private readonly shield = lifeShield();
   private readonly counters = h('div.p-counters');
+  private readonly manaTotal = h('span.mana-bank-total');
+  private readonly manaTypes = h('span.mana-bank-types');
+  private readonly mana = h('div.mana-bank', null, h('span.mana-bank-label', null, 'Mana'), this.manaTotal, this.manaTypes);
+  private drawnMana = '';
   private readonly parts: HTMLElement[];
   private readonly none = h('div.muted', null, 'You have no seat at this table.');
   /** The −, + and + Counter buttons: hidden from someone watching a rules game, who cannot use them. */
@@ -65,6 +70,7 @@ export class LifePanel {
     this.parts = [
       h('div.me-name', null, this.avatar, this.name, h('span.plate-mat', { hidden: true, title: 'Your playmat' }), this.turn, this.seat),
       this.life,
+      this.mana,
       h(
         'div.plate-stats',
         null,
@@ -100,6 +106,7 @@ export class LifePanel {
     setText(this.handCount, String(me.handCount));
     setText(this.libraryCount, String(me.libraryCount));
     this.renderCounters(me);
+    this.renderMana(me);
     this.counters.classList.toggle('watching', watching);
     setChildren(this.element, this.parts);
   }
@@ -116,6 +123,25 @@ export class LifePanel {
       }, 700);
     }
     this.shownLife = life;
+  }
+
+  /** What can be spent now: floating mana (rules games) plus what untapped permanents make. */
+  private renderMana(me: PlayerSummary): void {
+    const ui = this.ui();
+    const floating = ui.rules?.view?.players[me.seat]?.pool.map((u) => u.type) ?? [];
+    const { total, colors, unknown } = manaBank(ui.view, ui.index, ui.overrides, floating, (iid) => ui.rules?.object(iid)?.rules?.sick === true);
+    const key = JSON.stringify([total, colors, unknown, floating]);
+    if (key === this.drawnMana) return;
+    this.drawnMana = key;
+    setText(this.manaTotal, String(total) + (unknown > 0 ? '+' : ''));
+    const types = ['W', 'U', 'B', 'R', 'G', 'C'].filter((t) => colors[t]);
+    setChildren(this.manaTypes, types.map((t) => h('span.mana-bank-type', null, symbolEl(`{${t}}`), String(colors[t]))));
+    this.mana.classList.toggle('empty', total === 0 && unknown === 0);
+    this.mana.title = [
+      'Mana you can spend now: what your untapped permanents can make' + (floating.length > 0 ? `, plus ${floating.length} already floating` : '') + '.',
+      'A card that makes either of two colours is counted under both.',
+      ...(unknown > 0 ? ['+ : some cards may make more than is counted (see the Mana tab).'] : []),
+    ].join('\n');
   }
 
   private renderCounters(me: PlayerSummary): void {
@@ -154,3 +180,4 @@ function counterMenu(ui: Ui): MenuEntry[] {
   for (const opp of opponents) entries.push({ element: counterRow(opp.name, me.counters[`cmdr:${opp.seat}`] ?? 0, change(`cmdr:${opp.seat}`)) });
   return entries;
 }
+

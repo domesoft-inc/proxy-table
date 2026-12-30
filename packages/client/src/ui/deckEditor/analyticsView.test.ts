@@ -1,5 +1,5 @@
 // The analytics tab on the fake DOM: what its tiles count.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 import { AnalyticsView } from './analyticsView.js';
@@ -11,10 +11,15 @@ import { cardNamed, makeCtx } from './testKit.js';
 
 useFakeDom();
 
+// A view left showing would redraw after its test is over.
+const open: AnalyticsView[] = [];
+afterEach(() => open.splice(0).forEach((view) => view.setVisible(false)));
+
 const rowsOf = (root: FakeElement, cls: string): FakeElement[] => root.elements().filter((el) => el.classList.contains(cls));
 const shown = (made: ReturnType<typeof makeCtx>) => {
   const view = new AnalyticsView(made.ctx);
   view.setVisible(true);
+  open.push(view);
   const el = asFake(view.element);
   return { view, el, tiles: () => rowsOf(el, 'de-stat').map((s) => s.textContent) };
 };

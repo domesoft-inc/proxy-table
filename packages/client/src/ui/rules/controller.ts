@@ -491,13 +491,13 @@ export class RulesController {
   }
 
   /** Passes now and keeps passing until the turn ends (or something happens, or an opponent acts). */
-  passUntil(kind: 'endOfTurn' | 'change', anchor: Anchor = null): boolean {
+  passUntil(kind: 'endOfTurn' | 'myTurn' | 'change', anchor: Anchor = null): boolean {
     const view = this.view;
     const me = this.seat;
     if (!view || me === null) return false;
     const stops = view.players[me]?.stops;
     if (!stops) return false;
-    const passUntil: StopPrefs['passUntil'] = kind === 'endOfTurn' ? { k: 'endOfTurn', turn: view.turn.number } : { k: 'change', sinceSeq: Math.max(0, this.lastSeq + 1) };
+    const passUntil: StopPrefs['passUntil'] = kind !== 'change' ? { k: kind, turn: view.turn.number } : { k: 'change', sinceSeq: Math.max(0, this.lastSeq + 1) };
     const sent = this.act({ t: 'setStops', stops: { ...stops, passUntil } }, anchor);
     // The pass waits for the view that follows, since it needs the new version: the one that shows
     // this setting taken. A view another seat's action made first does not, and gets no pass.

@@ -472,10 +472,11 @@ export interface StopPrefs {
   /** Answer the commander zone-change prompts with "yes" for me (CR 903.9a, 903.9b). */
   autoCommanderToCommand: boolean;
   /**
-   * "Pass until": endOfTurn passes until that turn number ends; change passes until an event
-   * with seq at or after sinceSeq is visible to me. Both end when an opponent adds to the stack.
+   * "Pass until": endOfTurn passes until that turn number ends; myTurn passes until my next turn
+   * after that number; change passes until an event with seq at or after sinceSeq is visible to
+   * me. All end when an opponent adds to the stack.
    */
-  passUntil: null | { k: 'endOfTurn'; turn: number } | { k: 'change'; sinceSeq: number };
+  passUntil: null | { k: 'endOfTurn'; turn: number } | { k: 'myTurn'; turn: number } | { k: 'change'; sinceSeq: number };
 }
 
 /** The defaults of section 5.4 of docs/RULES-ENGINE.md. */

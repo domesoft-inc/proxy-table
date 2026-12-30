@@ -146,6 +146,9 @@ export async function startApp(root: HTMLElement): Promise<void> {
   // The desktop app keeps its own card folder, kept up to date from the group's shared one; a browser reads the player's Cockatrice folder.
   if (isDesktopApp()) {
     const desktop = await import('./desktop/startScreen.js');
+    void import('./desktop/deckFolder.js')
+      .then(async (m) => m.keepDeckCopies(defaultStore()))
+      .catch(() => {});
     const index = await desktop.prepareLibrary(root, { rejoining, onRescan });
     const library = cardLibrary(index, rescanner);
     const hosting = await import('./desktop/hostCard.js');

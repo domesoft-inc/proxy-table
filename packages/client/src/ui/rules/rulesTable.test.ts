@@ -202,12 +202,12 @@ describe('the rules table', () => {
     expect(gone.menuItem('Concede').disabled).toBe(true);
   });
 
-  it('shows Undo only while the server would take it', () => {
+  it('keeps Undo in its place, lit only while the server would take it', () => {
     const t = open(playable);
-    expect(t.root.button('Undo').hidden).toBe(true);
+    expect([t.root.button('Undo').hidden, t.root.button('Undo').disabled]).toEqual([false, true]);
     t.controller.act({ t: 'fix', op: { op: 'life', seat: 0, set: 39 } });
     t.arrive({ t: 'rulesView', view: { ...playable, v: 6 }, v: 6 });
-    expect(t.root.button('Undo').hidden).toBe(false);
+    expect(t.root.button('Undo').disabled).toBe(false);
     t.root.button('Undo').click();
     expect(t.sent.at(-1)).toEqual({ t: 'undo' });
   });

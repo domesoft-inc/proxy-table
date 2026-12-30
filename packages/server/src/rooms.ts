@@ -649,15 +649,15 @@ export class Room {
     const result: CountedResult = { ...count, gameId: randomUUID(), ...(supersedes === undefined ? {} : { supersedes, replaces: replaced }), seconds };
     this.settlement = { k: 'owed', verdict, result, unpaid: new Set(people) };
     for (const [seat, peer] of this.peers) if (!bots.has(seat)) this.sendResult(seat, peer);
-    this.openTable(result.gameId, count);
+    this.openTable(result.gameId, count, seconds);
   }
 
   /** A new end-of-match screen: every player by name and level; a computer player's receipt is worked out here. */
-  private openTable(gameId: string, count: NonNullable<ReturnType<Game['count']>>): void {
+  private openTable(gameId: string, count: NonNullable<ReturnType<Game['count']>>, seconds: number): void {
     const rows = count.seats.map((own): ReceiptRow => {
       const peer = this.peers.get(own.seat);
       const bot = peer instanceof BotSeat ? peer : null;
-      const line: ReceiptRow = { seat: own.seat, name: count.table[own.seat]?.name ?? '', level: bot?.kit?.level ?? (peer && this.levels.get(peer)) ?? 0, won: own.won };
+      const line: ReceiptRow = { seat: own.seat, name: count.table[own.seat]?.name ?? '', level: bot?.kit?.level ?? (peer && this.levels.get(peer)) ?? 0, won: own.won, stats: own.stats, seconds };
       if (!bot) return line;
       const progress = { ...freshProgress(), rolls: 0, level: line.level };
       return { ...line, bot: true, receipt: finishGame(progress, own.stats, own, this.flavor) };
@@ -698,8 +698,8 @@ export class Room {
     const replaces = this.practice ? [...this.practice.replaced, this.practice.gameId] : [];
     const gameId = randomUUID();
     this.practice = { verdict, gameId, replaced: replaces };
-    this.openTable(gameId, count);
     const seconds = Math.round((this.now() - (this.startedAt ?? this.now())) / 1000);
+    this.openTable(gameId, count, seconds);
     const bots = new Set(this.bots.map((b) => b.seat));
     for (const [seat, peer] of this.peers) {
       const own = count.seats.find((s) => s.seat === seat);

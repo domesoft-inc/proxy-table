@@ -4,6 +4,18 @@ import { MANA_LETTERS, drawProbability, isLand, parseManaSource, pipsOf, type Co
 import type { IndexCard } from '../../data/cardIndex.js';
 import { normalizeCollectorNumber } from '../../data/collectorNumber.js';
 
+/** The types before the dash, of the front face. */
+export const frontType = (typeLine: string): string => (typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
+
+/** Shuffles in place with the random source given. */
+export function shuffle<T>(list: T[], random: () => number): T[] {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [list[i], list[j]] = [list[j]!, list[i]!];
+  }
+  return list;
+}
+
 export interface ReportRow {
   /** Undefined for a card the card database does not have: it is still a card of the deck. */
   card: IndexCard | undefined;
@@ -98,13 +110,33 @@ export function keywordsOf(card: Pick<IndexCard, 'text'>): string[] {
   return KEYWORD_TESTS.filter(([, test]) => starts.some((part) => test.test(part))).map(([k]) => k);
 }
 
+const hasType = (card: Pick<IndexCard, 'typeLine'>, type: TypeKey): boolean => new RegExp('\\b' + type + '\\b', 'i').test(frontType(card.typeLine));
+
+/** The card types found among these cards. An artifact creature is both. */
+export function keywordTypes(rows: readonly ReportRow[]): TypeKey[] {
+  return TYPE_KEYS.filter((type) => rows.some((r) => r.count > 0 && r.card !== undefined && hasType(r.card, type)));
+}
+
+/** The keywords of the cards of one type (null: of every card), each with the cards that have it. */
+export function keywordGroups(rows: readonly ReportRow[], type: TypeKey | null): Map<string, Group> {
+  const out = new Map<string, Group>();
+  for (const { card, count } of rows) {
+    if (!card || count < 1 || (type !== null && !hasType(card, type))) continue;
+    for (const keyword of keywordsOf(card)) {
+      const group = out.get(keyword) ?? new Map<string, number>();
+      out.set(keyword, group.set(card.name, (group.get(card.name) ?? 0) + count));
+    }
+  }
+  return out;
+}
+
 export const colorKeyOf = (card: Pick<IndexCard, 'colors'>): ColorKey => (card.colors.length === 0 ? 'Colorless' : card.colors.length > 1 ? 'Multi' : (card.colors[0] as ColorKey));
 
 /** The front face's types, before the dash: "Legendary Creature" of "Legendary Creature — Elf // Land". */
 const frontTypesOf = (typeLine: string): string => (typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
 
 export function typeKeyOf(card: Pick<IndexCard, 'typeLine'>): TypeKey {
-  const front = frontTypesOf(card.typeLine);
+  const front = frontType(card.typeLine);
   // A card of two types counts once, under the one that matters most.
   return (['Land', 'Creature', 'Planeswalker', 'Instant', 'Sorcery', 'Artifact', 'Enchantment'] as const).find((t) => front.includes(t)) ?? 'Other';
 }
@@ -236,7 +268,7 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     if (land && source.kind === 'unknown') addTo(report.unreadLands, name, count);
 
     // Asked apart from the chart's one-type-each: a land creature is both.
-    if (/\bCreature\b/.test(frontTypesOf(card.typeLine))) {
+    if (/\bCreature\b/.test(frontType(card.typeLine))) {
       report.creatures.count += count;
       for (const subtype of subtypesOf(card.typeLine)) put(report.creatureTypes, subtype, name, count);
       const [p = '', t = ''] = (card.pt ?? '').split('/');

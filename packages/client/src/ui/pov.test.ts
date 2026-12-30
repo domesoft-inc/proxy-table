@@ -6,7 +6,7 @@ import type { CardIndex } from '../data/cardIndex.js';
 import { demoIndex } from '../demo/demoCards.js';
 import { setPref } from '../prefs.js';
 import { asElement, FakeElement } from '../testing/fakeDom.js';
-import { seatView } from '../testing/rulesKit.js';
+import { rulesPlayer, seatView } from '../testing/rulesKit.js';
 import { cardView, makeView, playerSummary, useFakeDom } from '../testing/tableKit.js';
 import './attackControl.js';
 import { enterLobby } from './lobby.js';
@@ -163,6 +163,26 @@ describe('watching from a side', () => {
     expect(ghostNames()).toEqual(['Ann', 'Bea']);
     tick('Show all player cursors');
     expect(ghostNames()).toEqual([]);
+  });
+
+  it('leaves a knocked-out player\'s own cursor out of all the cursors', async () => {
+    // Bea has a seat of their own, and is then knocked out.
+    const feed = socket();
+    feed.onopen?.();
+    feed.receive({ t: 'roomList', rooms: [{ ...ROOM, mode: 'rules', started: false, seats: [{ name: 'Ann', connected: true }] }], now: 0 });
+    const name = root.find('name', (el) => el.className === 'name-input');
+    name.value = 'Bea';
+    name.dispatch('input');
+    root.button('Join').click();
+    await vi.advanceTimersByTimeAsync(0);
+    const ws = socket();
+    ws.onopen?.();
+    ws.receive({ t: 'seat', seatKey: 'k', seat: 1, room: 'QWER' });
+    ws.receive({ t: 'state', view: makeView({ seat: 1, players, settings: { ...DEFAULT_SETTINGS, mode: 'rules' } }) });
+    ws.receive({ t: 'rulesView', view: seatView({ viewer: 1, players: [rulesPlayer(0), rulesPlayer(1, { status: 'lost' })] }), v: 1 });
+    tick('Show all player cursors');
+    ws.receive(cursors({ seat: 0, zone: 'library' }, { seat: 1, zone: 'library' }));
+    expect(ghostNames()).toEqual(['Ann']);
   });
 
   it('draws a player across the table as a dot, and no other', async () => {

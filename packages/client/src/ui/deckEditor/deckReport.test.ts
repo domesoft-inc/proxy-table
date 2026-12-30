@@ -1,7 +1,7 @@
 // The numbers behind the analytics tab.
 import { describe, expect, it } from 'vitest';
 import { indexCard } from '../../testing/tableKit.js';
-import { buildOdds, buildReport, goalsOf, identityOf, keywordsOf, manaShares, reportRows, rolesOf, sizeOf, type ReportRow } from './deckReport.js';
+import { buildOdds, buildReport, goalsOf, identityOf, keywordGroups, keywordTypes, keywordsOf, manaShares, reportRows, rolesOf, sizeOf, type ReportRow } from './deckReport.js';
 import { cardNamed } from './testKit.js';
 
 const row = (name: string, count: number, extra: Partial<ReportRow> = {}): ReportRow => ({ card: cardNamed(name), set: '', num: '', count, ...extra });
@@ -66,6 +66,28 @@ describe('the deck report', () => {
     const goals = goalsOf(buildReport([row('Plains', 100)]));
     expect(goals[0]).toMatchObject({ label: 'Lands', low: 35, high: 39, state: 'high' });
     expect(goals[1]).toMatchObject({ label: 'Ramp', state: 'low' });
+  });
+});
+
+describe('keywords by card type', () => {
+  const of = (name: string, typeLine: string, text: string, count: number): ReportRow => ({ card: indexCard(name, typeLine, '{2}', text, {}), set: '', num: '', count });
+  const rows = [of('Kite', 'Artifact Creature — Bird', 'Flying', 2), of('Gust', 'Instant', 'Flash', 1), of('Owl', 'Creature — Bird', 'Flying', 1)];
+
+  it('lists the types in the deck, a card under each of its own', () => {
+    expect(keywordTypes(rows)).toEqual(['Creature', 'Instant', 'Artifact']);
+  });
+
+  it('counts only the cards of the chosen type', () => {
+    expect([...keywordGroups(rows, 'Artifact')].map(([k, g]) => [k, sizeOf(g)])).toEqual([['Flying', 2]]);
+    expect([...keywordGroups(rows, 'Creature')].map(([k, g]) => [k, sizeOf(g)])).toEqual([['Flying', 3]]);
+    expect(keywordGroups(rows, null)).toEqual(buildReport(rows).keywords);
+  });
+});
+
+describe('the types of a two-faced card', () => {
+  it('are the front face alone', () => {
+    const card = indexCard('Nest', 'Artifact // Creature — Bird', '{1}', '', {});
+    expect(keywordTypes([{ card, set: '', num: '', count: 1 }])).toEqual(['Artifact']);
   });
 });
 

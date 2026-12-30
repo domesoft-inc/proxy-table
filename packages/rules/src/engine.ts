@@ -239,7 +239,7 @@ function isStopPrefs(v: unknown): v is StopPrefs {
   if (until === null) return true;
   if (typeof until !== 'object' || Array.isArray(until)) return false;
   const u = until as Record<string, unknown>;
-  if (u.k === 'endOfTurn') return Object.keys(u).length === 2 && count(u.turn);
+  if (u.k === 'endOfTurn' || u.k === 'myTurn') return Object.keys(u).length === 2 && count(u.turn);
   return u.k === 'change' && Object.keys(u).length === 2 && count(u.sinceSeq);
 }
 
