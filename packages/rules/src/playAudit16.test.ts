@@ -177,3 +177,31 @@ describe('"return a creature card put into a graveyard this way to the battlefie
     expect(lives(t)).toStrictEqual([42, 40]);
   });
 });
+
+describe('"Pay 1 life: Add {C}" may be used as often as the payment needs (CR 118.3, 119.4, 605.3a)', () => {
+  const lord = (rest = ''): CardSpec => being('Test Lord', 'Demon', '6/6', 'Pay 1 life: Add {C}.' + rest);
+  const dear = readCard('Test Dear', 'Sorcery', '{3}', 'You gain 10 life.');
+  const table = (life: number, own: CardSpec[]): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[dear], []], battlefield: [own, []] });
+    // Without the mana every table begins with.
+    Object.assign(t.sc.state.players[0] as object, { life, pool: [] });
+    return t;
+  };
+  const offered = (t: PlayTable): boolean => legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id('Test Dear'));
+  it('three times for {3}, and the question says so', () => {
+    const t = table(40, [lord()]);
+    expect(offered(t)).toBe(true);
+    let takes: string[] | undefined;
+    t.cast(0, 'Test Dear', (p) => { if (p.body.k === 'pay') takes = p.body.takes; return undefined; });
+    expect([takes, lives(t)]).toStrictEqual([['Test Lord: pay 1 life', 'Test Lord: pay 1 life', 'Test Lord: pay 1 life'], [47, 40]]);
+  });
+  it('lands first, and never the last life', () => {
+    const t = table(40, [lord(), basic('Forest'), basic('Forest')]);
+    t.cast(0, 'Test Dear');
+    expect(lives(t)).toStrictEqual([49, 40]);
+    expect([offered(table(4, [lord()])), offered(table(3, [lord()]))]).toStrictEqual([true, false]);
+  });
+  it('only once where the ability says so', () => {
+    expect(offered(table(40, [lord(' Activate only once each turn.')]))).toBe(false);
+  });
+});

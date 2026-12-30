@@ -523,6 +523,9 @@ function keepWorth(t: Table, o: ObjectView): number {
 
 const top = <T>(xs: readonly T[], n: number, worth: (x: T) => number): T[] => [...xs].sort((a, b) => worth(b) - worth(a)).slice(0, n);
 
+/** The life a payment's plan takes, by its own words ("Test Staff: pay 2 life"). */
+const lifeIn = (takes: readonly string[] = []): number => takes.reduce((n, s) => n + Number(/pay (\d+) life/.exec(s)?.[1] ?? 0), 0);
+
 function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
   const b = p.body;
   const v = t.view;
@@ -559,7 +562,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     // All he can pay (the engine says how much that is). An X of nothing is not worth the card: think again.
     case 'x': return b.max !== null && b.max > 0 ? { k: 'x', x: b.max } : 'back';
-    case 'pay': return b.plan === null ? 'back' : { k: 'pay', plan: b.plan };
+    // Not for a quarter of the life he has left ("Pay 1 life: Add {C}", over and over).
+    case 'pay': return b.plan === null || lifeIn(b.takes) * 4 > Math.max(16, v.players.find((x) => x.seat === t.me)?.life ?? 0) ? 'back' : { k: 'pay', plan: b.plan };
     case 'attackers': {
       const a = chooseAttacks(t, b, nerve);
       return nerve.lapse > 0 ? { ...a, attacks: a.attacks.filter((x) => b.must.includes(x.id) || o.dice() >= nerve.lapse) } : a;
