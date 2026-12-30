@@ -731,7 +731,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const card = /cards?( not named ~)?( that each have different names)?$/.test(what) ? '' : ' card';
       const me = s.who === 'you';
       const alike = s.shareLandType ? ' that share a land type' : '';
-      return one((me ? 'search your' : PLAYER_WORDS[s.who] + ' searches their') + ' library for ' + what + card + alike + (s.reveal ? (me ? ', reveal ' : ', reveals ') + (many ? 'them' : 'it') : '') + (me ? ', put ' : ', puts ') + (many ? 'them' : 'it') + (s.to === 'battlefield' ? ' onto the battlefield' + (s.tapped ? ' tapped' : '') : s.to === 'graveyard' ? (me ? ' into your graveyard' : ' into their graveyard') : me ? ' into your hand' : ' into their hand'));
+      return one((me ? 'search your' : PLAYER_WORDS[s.who] + ' searches their') + ' library for ' + what + card + alike + (s.reveal ? (me ? ', reveal ' : ', reveals ') + (many ? 'them' : 'it') : '') + (me ? ', put ' : ', puts ') + (many ? 'them' : 'it') + (s.mayEnter ? ' into your hand, or' + (s.mayEnter.cond ? ' if ' + conditionText(s.mayEnter.cond) : '') + ' onto the battlefield' + (s.mayEnter.tapped ? ' tapped' : '') + ' if you want' : s.to === 'battlefield' ? ' onto the battlefield' + (s.tapped ? ' tapped' : '') : s.to === 'graveyard' ? (me ? ' into your graveyard' : ' into their graveyard') : me ? ' into your hand' : ' into their hand'));
     }
     case 'shuffle': return one(s.who === 'you' ? 'shuffle your library' : PLAYER_WORDS[s.who] + ' shuffles their library');
     case 'encore': return one("for each opponent, create a token that's a copy of ~ that attacks that opponent this turn if able, with haste, and sacrifice them at the beginning of the next end step");
@@ -869,7 +869,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' choose ' : ' chooses ') + (unlimited && s.atMost ? 'any number of ' + filterText(s.filter, true) + ' with total ' + s.atMost.stat + ' ' + amountText(s.atMost.n) + ' or less' : s.upTo ? 'up to ' + countText(s.n) + ' ' + filterText(s.filter, s.n !== 1) : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true)) + (s.greatest ? ' with the greatest ' + (s.greatest === 'manaValue' ? 'mana value' : s.greatest) + ' among those' : '') + (s.who === 'you' ? ' you control' : ' they control'));
     }
     case 'playerSacrifices': if (s.rest) return one(who(s.who, 'sacrifice', 'sacrifices') + (Object.keys(s.filter).length === 0 ? ' the rest' : ' all other ' + filterText(s.filter, true) + (s.who === 'you' ? ' you control' : ' they control')));
-      return one((s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each sacrifice' : who(s.who, 'sacrifice', 'sacrifices')) + ' ' + (s.all ? 'all ' + filterText(s.filter, true) + ' they control' : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true))
+      return one((s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each sacrifice' : who(s.who, 'sacrifice', 'sacrifices')) + ' ' + (s.share ? 'one in ' + s.share.of + ' of the ' + filterText(s.filter, true) + ' they control, rounded ' + (s.share.up ? 'up' : 'down') : s.all ? 'all ' + filterText(s.filter, true) + ' they control' : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true))
       + (s.greatest ? ' with the greatest ' + (s.greatest === 'manaValue' ? 'mana value' : s.greatest) + ' among those they control' : '')
       + (s.elseDiscard ? ". Each player who can't discards " + (s.elseDiscard === 1 ? 'a card' : s.elseDiscard + ' cards') : ''));
     case 'spreadCounters': return one('move any number of ' + s.kind + ' counters from ' + refText(s.from) + ' onto ' + filterText(s.onto, true));
@@ -942,6 +942,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'castNow': return one((s.by ? PLAYER_WORDS[s.by] + ' may ' : s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + (s.what.t === 'aside' ? castAsideText(s, filterText) : s.what.t === 'each' && s.what.filter.zone === 'hand' && s.what.filter.controller === 'you' ? oneFromHand(s.what.filter) : refText(s.what)) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : '') + (s.mv ? " if that spell's mana value is " + (typeof s.mv.n === 'number' ? s.mv.n + ' or less' : 'less than or equal to ' + quantityText(s.mv.n)) : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
     case 'putRest': return one(putRestText(s));
+    case 'recall': return one('take the card sacrificed for this');
     case 'piles': return one('that player separates those cards into two piles, and you put one pile into your ' + s.one + ' and the other into your ' + s.other);
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]) + (s.thenReturn ? ", then return that spell to its owner's hand" : ''));
     case 'reselect': return one('you may reselect which player or permanent ' + refText(s.what) + ' is attacking');
@@ -1172,7 +1173,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'cast':
       if (f?.nameIsSelf) return 'When you cast ~' + (w.mode === undefined ? '' : ' with its ' + (['first', 'second', 'third', 'fourth'][w.mode] ?? w.mode + 1 + 'th') + ' mode');
       if (w.nth !== undefined) return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast your ' : 'casts their ') + (['first', 'second', 'third', 'fourth'][w.nth - 1] ?? 'first') + ' ' + filterText({ ...(f ?? {}), zone: 'stack' }) + ' each turn';
-      return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast' : 'casts') + ' ' + (f ? article(filterText({ ...f, zone: 'stack' })) : 'a spell') + (w.aimed ? ' with one or more targets' : '');
+      return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast' : 'casts') + ' ' + (f ? article(filterText({ ...f, zone: 'stack' })) : 'a spell') + (w.aimed ? ' with one or more targets' : '') + (w.targets ? ' that targets ' + aFilter(w.targets) : '');
     case 'mills': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'mill' : 'mills') + (w.oneOrMore ? ' one or more ' + filterText({ ...(f ?? {}), zone: 'library' }, true) : ' ' + article(filterText({ ...(f ?? {}), zone: 'library' })));
     case 'draws': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'draw' : 'draws') + ' a card';
     case 'gainsLife': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'gain' : 'gains') + ' life';
@@ -1552,6 +1553,8 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'manual': return r.text;
     case 'cantBeCountered': return "~ can't be countered";
     case 'additionalCost': return 'As an additional cost to cast ~, ' + (r.optional ? 'you may ' : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + (r.or ? ' or ' + costText(r.or).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
+    case 'spellsHave': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast have ' + (r.ability.kind === 'keyword' ? KEYWORDS[r.ability.kw].name.toLowerCase() + (r.ability.cost ? ' ' + costText(r.ability.cost) : '') : 'an ability');
+    case 'spellsEvoke': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast from your hand have evoke ' + costText(r.cost);
     case 'yardFlashback': return 'Each of the ' + filterText(r.cards, true) + " in your graveyard has flashback, for that card's mana cost";
     case 'flashFor': return 'You may cast ' + filterText({ ...r.spells, zone: 'stack' }, true) + ' as though they had flash';
     case 'lookAtTop': return 'You may look at the top card of your library any time';

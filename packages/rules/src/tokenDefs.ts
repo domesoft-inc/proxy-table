@@ -94,7 +94,7 @@ export function statedToken(lib: CardLibrary, spec: TokenSpec, how: Omit<TokenMa
     // Its name is its subtypes unless the effect names it.
     name: spec.name ?? (spec.subtypes.length > 0 ? spec.subtypes.join(' ') : 'Token'),
     manaCost: [], colors: [...spec.colors], supertypes: [...spec.supertypes], types: [...spec.types], subtypes: [...spec.subtypes],
-    power: size(spec.power), toughness: size(spec.toughness), loyalty: null, abilities: clone(spec.abilities),
+    power: size(spec.power), toughness: size(spec.toughness), loyalty: spec.loyalty === undefined ? null : { n: spec.loyalty, star: false }, abilities: clone(spec.abilities),
   };
   // What the text says is what the token is; a card-database entry that is the very same token
   // (name, types, colours, power and toughness, abilities) names it, so its picture can be shown.

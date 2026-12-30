@@ -103,6 +103,15 @@ export const castStatics: P<StaticRead>[] = [
     ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you' })], cond, zone: 'graveyard' as const })),
   // "Nonartifact spells you cast have improvise" (CR 702.126a).
   map(seq(spells, lit('you cast have'), word('convoke', 'improvise', 'delve')), ([f, , by]) => ({ mods: [rule({ k: 'spellsHelped', spells: f, by: by as 'convoke' })] })),
+  // "Enchantment spells you cast have affinity for Auras" (CR 702.41a): they cost {1} less for each you control.
+  map(seq(spells, lit('you cast have affinity for'), filterPhrase), ([f, , per]) => (!per.plural || (per.f.zone !== undefined && per.f.zone !== 'battlefield') || per.f.controller !== undefined ? null
+    : { mods: [rule({ k: 'costChange', spells: f, who: 'you', delta: [{ kind: 'generic', n: 1 }], reduce: true, per: { count: sortFilter({ ...per.f, controller: 'you' }) } })] })),
+  // "Artifact spells you cast have replicate {2}{U}" (CR 702.56a, 611.3a): said of the spell on the stack, where the cost is asked and the ability triggers (spellKeywords.ts).
+  map(seq(spells, lit('you cast have replicate'), dash, cost), ([f, , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
+    : { mods: [rule({ k: 'spellsHave', spells: f, ability: keywordAbility('replicate', { cost: c }) })] })),
+  // "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a).
+  map(seq(spells, lit('you cast from your hand'), alt(lit('gain evoke'), lit('have evoke')), dash, cost, opt(lit('as you cast them'))), ([f, , , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
+    : { mods: [rule({ k: 'spellsEvoke', spells: f, cost: c })] })),
   // "You may cast ~ from your graveyard using its blitz ability" (CR 702.152a, 118.9a).
   map(lit('you may cast ~ from your graveyard using its blitz ability'), () => ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', using: 'blitz' })], zone: 'graveyard' as const })),
   // CR 401.5.
@@ -319,7 +328,7 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
 const spellEnters: P<Steps> = map(seq(alt(word('it'), lit('that (creature|permanent)')), lit('enters with'), alt(map(lit('a number of additional'), () => 0 as Quantity), map(lit('an additional'), () => 1 as Quantity), map(seq(amount, word('additional')), ([n]) => n)), counterKind, word('counter', 'counters'), lit('on it'), opt(equalTo)), ([, , n, kind, , , q]): Steps | null =>
   ((n === 0) === (q !== undefined) ? [{ op: 'enterWith', what: IT, kind, n: q ?? n }] : null));
 /** "Whenever you cast an artifact creature spell, it gains sunburst" (CR 702.44a): what that does to the permanent it becomes. */
-const gainsSunburst: P<Steps> = map(lit('it gains sunburst'), () => [{ op: 'enterWith', what: IT, kind: '+1/+1', n: { spent: 'colors', of: 'spell' } }]);
+const gainsSunburst: P<Steps> = alt<P<Steps>[]>(map(lit('that spell gains sunburst'), () => [{ op: 'grant', what: IT, abilities: [keywordAbility('sunburst')], dur: 'permanent' }]), map(lit('it gains sunburst'), () => [{ op: 'enterWith', what: IT, kind: '+1/+1', n: { spent: 'colors', of: 'spell' } }]));
 export const castClauses: P<Steps>[] = [
   spellEnters,
   gainsSunburst,

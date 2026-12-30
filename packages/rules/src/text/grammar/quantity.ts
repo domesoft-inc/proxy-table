@@ -3,7 +3,7 @@
 import { thatRef, thatRefs } from './referents.js';
 import type { Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word, not } from './kit.js';
 import { LATER } from './filterMore.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { colorWord } from './vocab.js';
@@ -185,7 +185,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   lazy(() => forEachVote),
   map(lit('for each opponent who drew a card this way'), () => ({ result: 'drew' as const, filter: { controller: 'opponent' as const } })),
   // "for each player being attacked" (CR 506.2).
-  map(lit('for each opponent you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
+  map(seq(lit('for each opponent you attacked'), opt(lit('this turn')), not(word('this', 'last', 'with'))), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
   map(seq(lit('for each'), playersWho), ([, q]) => q),
   lazy(() => forEachTurned),

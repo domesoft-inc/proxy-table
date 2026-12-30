@@ -560,7 +560,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       case 'delayed': out = s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
-        const own = ownWords(s);
+        // The condition of a card found names its own player ("if an opponent controls more lands than you").
+        const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
         // "Choose an opponent. That player ...": the player chosen as the effect resolves.
         if (s.op === 'choosePlayer') st.named = true;
         if (!st.named && own.includes('"thatPlayer"')) {

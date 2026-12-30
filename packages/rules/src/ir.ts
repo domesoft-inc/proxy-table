@@ -361,6 +361,8 @@ export type StepIR =
       rest?: true;
       /** Only those with the greatest power among the ones that fit ("with the greatest power among creatures they control"). */
       greatest?: 'power' | 'manaValue';
+      /** "A tenth of the creatures they control, rounded up": one in so many of those each of them controls (CR 107.1a), whatever n says. */
+      share?: { of: number; up: boolean };
       /** "Each player who can't discards a card": this many, by those with nothing that fits. */
       elseDiscard?: number }
   /** "Double the number of +1/+1 counters on it"; no kind: of every kind (CR 701.10e). */
@@ -469,6 +471,8 @@ export type StepIR =
    * your hand" (hits: only the cards that were looked for): the cards the instructions before set
    * aside (Ref aside) that are still where they were left; each goes to its owner's zone (CR 400.3).
    */
+  /** "Return that card to the battlefield", of the card sacrificed to pay for the ability: "it" is that card, where the payment left it (CR 608.2k, 400.7j); nothing when it is no longer there. */
+  | { op: 'recall' }
   | { op: 'putRest'; to: 'hand' | 'bottom' | 'bottomRandom' | 'graveyard'; hits?: true }
   /**
    * "An opponent separates those cards into two piles. Put one pile into your hand and the other into
@@ -673,7 +677,9 @@ export type StepIR =
       /** "that each have different names": no two of the cards found may have the same name (CR 201.2a). */
       differentNames?: true;
       /** "put one of them into your hand and the other onto the battlefield": n of the cards found go to each of these places, the rest to to. */
-      split?: { to: 'hand' | 'battlefield'; n: number; tapped?: true }[]; oneOf?: ObjectFilter[] }
+      split?: { to: 'hand' | 'battlefield'; n: number; tapped?: true }[]; oneOf?: ObjectFilter[];
+      /** "If ..., you may put that card onto the battlefield tapped. If you don't, put it into your hand": asked once the card is found and shown, where the condition holds; otherwise it goes to to. */
+      mayEnter?: { cond?: ConditionIR; tapped?: true } }
   | { op: 'shuffle'; who: PlayerRef }                                                     // CR 701.24
   /**
    * "~ becomes a copy of that card until end of turn" (CR 707.2, 613.1a): a copy effect of layer 1
@@ -1475,6 +1481,8 @@ export interface TriggerIR {
   mode?: number;
   /** For cast: "a spell with one or more targets" (CR 115.1); the amount the event carries is how many it has. */
   aimed?: true;
+  /** For cast: "an Aura spell that targets a creature you control": only a spell with such a permanent among its targets (CR 115.1, 603.2). */
+  targets?: ObjectFilter;
   /** "... attacks while you don't control another Dinosaur": part of the event, asked only as it happens and never again as the ability resolves (CR 603.2, unlike 603.4). */
   while?: ConditionIR;
   /** For becomesTarget: only of a spell, not of an ability ("becomes the target of a spell"). */
@@ -1721,6 +1729,10 @@ export type RuleModIR =
   | { k: 'flashFor'; spells: ObjectFilter; who: PlayerRef }
   /** "Each instant and sorcery card in your graveyard has flashback. The flashback cost is equal to that card's mana cost" (CR 702.34a). */
   | { k: 'yardFlashback'; cards: ObjectFilter; who: PlayerRef }
+  /** "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a, 611.3a): castWays.ts offers the cost, stack.ts gives the permanent the keyword. */
+  | { k: 'spellsEvoke'; spells: ObjectFilter; cost: CostIR }
+  /** "Artifact spells you cast have replicate {2}{U}" (CR 702.56a): a keyword such spells have on the stack (spellKeywords.ts). */
+  | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
   | { k: 'lookAtTop'; who: PlayerRef }
   /** "Play with the top card of your library revealed" (CR 701.20): everyone sees it. */
@@ -1976,6 +1988,8 @@ export interface TokenSpec {
   subtypes: string[];
   power?: Quantity;
   toughness?: Quantity;
+  /** The loyalty a planeswalker token is created with (CR 306.5b): written on it, or the engine asks. */
+  loyalty?: number;
   abilities: AbilityIR[];
   /** A predefined token (CR 111.10), by name: "Treasure", "Food", "Clue". */
   predefined?: string;

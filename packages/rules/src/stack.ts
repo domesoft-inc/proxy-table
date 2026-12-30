@@ -11,7 +11,8 @@ import { endCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } fro
 import { fingerprint, fullyAutomatic, runEffects } from './effects.js';
 import { condition, itOf, playerOfEvent } from './triggers.js';
 import { noteResolving } from './turnFacts.js';
-import { dataSpan, worksIn } from './ir.js';
+import { dataSpan, keywordAbility, worksIn } from './ir.js';
+import { clone } from './clone.js';
 import { dropAtOnce } from './manaRider.js';
 import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
@@ -21,7 +22,7 @@ import { getDef, printedValues } from './library.js';
 import { grantCast } from './castWays.js';
 import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, Seat, TaskOf } from './state.js';
-import { cardOf, findObject, getObject, makeMoveRequest, stackTop } from './state.js';
+import { cardOf, findObject, getObject, makeMoveRequest, stackTop, stamp } from './state.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { markGifted, markKicked, wasKicked } from './kicker.js';
@@ -220,6 +221,14 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
   // CR 707.10: a copy of a spell has the choices made for it, the dash cost paid among them (copySpellOnStack keeps the way).
   const dashedCopy = obj.kind === 'spellCopy' ? hastyWay(obj.stack?.way?.tag) : null;
   const paidFor = obj.stack?.way?.tag === EVOKE_TAG ? 'evoked' : obj.stack?.way?.tag === IMPENDING_TAG ? 'impended' : null;
+  // Evoke that another permanent gave the spell as it was cast goes on to what it becomes (CR 702.74a, 400.7a; castWays.ts evokeGiven).
+  if (paidFor === 'evoked' && !chars(state, lib, id).abilities.some((a) => a.ir.kind === 'keyword' && a.ir.kw === 'evoke')) {
+    state.effects.push({
+      id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)), layer: '6', timestamp: stamp(state), source: null, controller: obj.controller,
+      affected: { locked: [id] }, modify: { k: 'addAbilities', abilities: [keywordAbility('evoke', obj.stack?.way?.alt ? { cost: clone(obj.stack.way.alt) } : {})] },
+      cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved',
+    });
+  }
   const aura = isBestowed(obj);
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).

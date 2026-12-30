@@ -400,6 +400,19 @@ function spreadPrompt(state: GameState, lib: CardLibrary, ctx: PayContext, part:
   });
 }
 
+/** For a payment inside an effect (effects/counterspells.ts): the question how a cost's counters are spread, or null when it has none to spread. */
+export function askSpread(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, obj: ObjId): Prompt | null {
+  const part = cost.parts.find((p): p is RemovePart => p.k === 'removeCounters' && spreads(p));
+  return part && typeof part.n === 'number' ? spreadPrompt(state, lib, { seat, source, obj } as PayContext, part, part.n) : null;
+}
+/** The counters taken, as payCost wants them (one entry for each): as amounts says, else the first there are. */
+export function spreadPicks(state: GameState, lib: CardLibrary, seat: Seat, part: CostPart, source: ObjId | null, amounts?: readonly number[]): string[] {
+  if (part.k !== 'removeCounters' || !spreads(part) || typeof part.n !== 'number') return [];
+  const from = counterSources(state, lib, seat, part, source);
+  const keys = from.flatMap((c, i) => Array.from({ length: Math.min(c.has, amounts === undefined ? c.has : amounts[i] ?? 0) }, () => counterKey(c.id, c.kind)));
+  return keys.slice(0, part.n);
+}
+
 /** The cost with the permanent named that part i takes its counters from. */
 const fromOne = (cost: CostIR, i: number, id: ObjId): CostIR => ({ ...cost, parts: cost.parts.map((p, k) => (k === i && p.k === 'removeCounters' ? { ...p, one: id } : p)) });
 

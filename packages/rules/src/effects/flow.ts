@@ -134,7 +134,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   return 'next';
 }
 
-function holdsNow(run: Run, cond: ConditionIR): boolean | null {
+export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
   // What this very effect has done so far this turn counts (CR 608.2h): the log is brought up to date first.
   if (JSON.stringify(cond).includes('"turned"') || cond.c === 'happened' || cond.c === 'turnFact' || (cond.c === 'is' && cond.filter.enteredThisTurn)) syncTurnLog(run.state, run.lib);
   switch (cond.c) {

@@ -35,11 +35,12 @@ function canPayNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): bo
  * Pays a cost as part of an effect (CR 118.12): the engine's own plan for the mana, the first
  * candidates for anything to be chosen. False when it could not be paid; nothing is paid then.
  */
-function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked?: ObjId[]): boolean {
+function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked?: ObjId[], amounts?: readonly number[]): boolean {
   const { state, lib } = run;
   const plan = planPayment(state, lib, seat, cost, { x: null, forObj: null });
   if (plan === null && (cost.mana ?? []).length > 0) return false;
   const chosen: ObjId[][] = cost.parts.map((part) => {
+    if (part.k === 'removeCounters') return costs.spreadPicks(state, lib, seat, part, source, amounts);
     if (!namesObjects(part) || part.what.t === 'self') return [];
     const n = typeof part.n === 'number' ? part.n : 0;
     if (picked && part === toPick(run, seat, cost, source)?.part) return picked;
@@ -161,7 +162,10 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
           body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(cost) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
         }));
       }
-      if (a && (a.k === 'chooseObjects' ? payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return step.then?.steps ?? 'next';
+      // "You may remove three quest counters from among permanents you control": from which, once that is agreed.
+      const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, run.lib, seat, cost, run.self, run.obj.id) : null;
+      if (spread) { memo.scr = done; return askFor(run, spread); }
+      if (a && (a.k === 'divide' ? payNow(run, seat, cost, run.self, undefined, a.amounts) : a.k === 'chooseObjects' ? payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return step.then?.steps ?? 'next';
     } else if (canPayNow(run, seat, cost, run.self)) {
       memo.scr = done;
       return askFor(run, makePrompt(state, {

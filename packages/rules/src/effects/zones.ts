@@ -91,14 +91,16 @@ export function ofGreatest(all: Derived[], stat: 'power' | 'manaValue' | undefin
 export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSacrifices' }>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   // "sacrifices all ...": more than any battlefield holds, so every one that fits and nothing to choose.
-  const n = step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
-  if (n === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
+  const each = step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
+  if (each === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
   const seats = players(run, step.who, step.whoRef);
   const fitting = (seat: Seat) => {
     const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
     if (step.rest) return all.filter((d) => !memo.them.includes(d.id));
     return ofGreatest(all, step.greatest);
   };
+  // "A tenth of the creatures they control, rounded up": of all of them, also one that can't be sacrificed (CR 107.1a).
+  const count = (seat: Seat): number => (step.share ? Math[step.share.up ? 'ceil' : 'floor'](fitting(seat).length / step.share.of) : each);
   const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
     .filter((id) => !cantBeSacrificed(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
   if (!answers) {
@@ -107,6 +109,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     const asked: Seat[] = [];
     for (const seat of seats) {
       const from = options(seat);
+      const n = count(seat);
       if (from.length <= n || n === 0) continue;
       asked.push(seat);
       prompts.push(makePrompt(state, {
@@ -124,6 +127,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   const all: ObjId[] = [];
   for (const seat of seats) {
     const from = options(seat);
+    const n = count(seat);
     const k = asked.indexOf(seat);
     let chosen = k >= 0 ? [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)) : [];
     if (chosen.length < Math.min(n, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, from.length));

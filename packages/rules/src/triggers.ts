@@ -950,6 +950,12 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   }
   // CR 603.2h: the nth spell; the nth card drawn or loss of life, which one event may pass (three cards drawn at once).
   if (when.aimed && !(fact.aimedAt ?? 0)) return false;
+  if (when.targets) {
+    const at = fact.subject ? findObject(state, fact.subject.id)?.stack?.targets.flat() ?? [] : [];
+    const wanted = when.targets;
+    const all = ctx.lib;
+    if (all === undefined || !at.some((t) => 'obj' in t && findObject(state, t.obj)?.zone === 'battlefield' && matchesFilter(state, wanted, characteristics.chars(state, all, t.obj), ctx, all))) return false;
+  }
   if (when.bySpell) {
     const by = fact.bindings.targeter;
     if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'spell') return false;

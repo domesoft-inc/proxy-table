@@ -67,7 +67,7 @@ import { explore } from './effects/explore.js';
 import { reselect } from './effects/reselect.js';
 import { ringTempts } from './effects/ring.js';
 import { castNow, mayCast } from './effects/casts.js';
-import { aim, putRest } from './effects/aside.js';
+import { aim, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
@@ -305,7 +305,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   revealUntil,
   extraTurn, extraPhase, endTurn, endCombat: endTurn, _endTurn: endTurn, skip, removeFromCombat,
   mayCast,
-  castNow, putRest, aim, piles,
+  castNow, putRest, recall, aim, piles,
   hideaway, dealOut,
   replace,
   copySpell,

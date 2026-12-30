@@ -59,12 +59,12 @@ const withAbilities: P<AbilityIR[]> = (t, i, c) => {
     const nested = costed.v[3] ? c.compileQuoted(costed.v[3][1]) : [];
     return costed.v[3] && nested.length === 0 ? null : { v: [...costed.v[1].map(([k]) => keywordAbility(k)), keywordAbility(kw, extra), ...nested], i: costed.i };
   }
-  const kws = seq(word('with'), keywordList, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
+  const kws = seq(word('with'), keywordList, opt(seq(opt(punct(',')), word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
   if (kws) {
     const [, ks, q] = kws.v;
     const abilities: AbilityIR[] = ks.map((k) => keywordAbility(k));
     if (q) {
-      const nested = c.compileQuoted(q[1]);
+      const nested = c.compileQuoted(q[2]);
       if (nested.length === 0) return null;
       abilities.push(...nested);
     }
@@ -148,6 +148,18 @@ export const amass: P<StepIR[]> = map(seq(word('amass'), (t, i, c) => subtypeWor
     { op: 'chooses', who: 'you', filter: armies, n: 1 },
     { op: 'counters', kind: '+1/+1', n, on: { t: 'it' } },
     { op: 'become', what: { t: 'it' }, mods: [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [type] } }], dur: 'permanent' },
+  ];
+});
+
+/** "Empower Jace 2" (CR 701.71a): a Jace token of your own first if you control none, then the loyalty counters on one. */
+export const empowerJace: P<StepIR[]> = map(seq(lit('empower jace'), count), ([, n], c): StepIR[] | null => {
+  const jaces: ObjectFilter = { types: ['planeswalker'], subtypes: ['Jace'], token: true };
+  const abilities = ['[−1]: Surveil 1.', '[−3]: Draw a card.'].flatMap((text) => c.compileQuoted(text));
+  if (abilities.length !== 2) return null;
+  return [
+    { op: 'if', cond: { c: 'not', cond: { c: 'controls', filter: { ...jaces, controller: 'you' } } }, then: { steps: [{ op: 'token', spec: { colors: ['U'], supertypes: [], types: ['planeswalker'], subtypes: ['Jace'], loyalty: 0, abilities }, n: 1 }] } },
+    { op: 'chooses', who: 'you', filter: jaces, n: 1 },
+    { op: 'counters', kind: 'loyalty', n, on: { t: 'it' } },
   ];
 });
 
