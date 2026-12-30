@@ -87,12 +87,14 @@ export function costsOf(card: Pick<IndexCard, 'manaCost' | 'layout'>): string[] 
 }
 
 // After the keyword: nothing, a reminder in brackets, a cost, a number or X, a dash before a cost in
-// words, or "from" (hexproof from). Anything else is a sentence that only starts with the word.
-const KEYWORD_TESTS = KEYWORDS.map((k) => [k, new RegExp('^' + k.toLowerCase() + '(?:\\.?$| ?\\(| \\{| \\d| x\\b| ?[—-]| from )')] as const);
+// words, or "from" (hexproof from). Equip may also say what it goes on ("Equip Knight {1}"): then the
+// cost ends the ability. Anything else is a sentence that only starts with the word.
+const KEYWORD_TESTS = KEYWORDS.map((k) => [k, new RegExp('^' + k.toLowerCase() + '(?:\\.?$| ?\\(| \\{| \\d| x\\b| ?[—-]| from ' + (k === 'Equip' ? '| [^.{(]+ (?:\\{[^}]+\\})+(?:\\.?$| ?\\()' : '') + ')')] as const);
 
 /** A keyword counts when the card has it as its own: alone on a line or in a list of keywords, with its cost or number if it takes one. */
 export function keywordsOf(card: Pick<IndexCard, 'text'>): string[] {
-  const starts = card.text.toLowerCase().split(/\n|[,;] ?/).map((part) => part.trim());
+  // Each line whole ("Equip Shaman, Warlock, or Wizard {1}"), and each part of a list.
+  const starts = card.text.toLowerCase().split('\n').flatMap((line) => [line, ...line.split(/[,;] ?/)]).map((part) => part.trim());
   return KEYWORD_TESTS.filter(([, test]) => starts.some((part) => test.test(part))).map(([k]) => k);
 }
 

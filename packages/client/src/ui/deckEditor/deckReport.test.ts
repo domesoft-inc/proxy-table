@@ -114,6 +114,8 @@ describe('keywords', () => {
 
   it('are read alone, in a list, with a cost, a number or a reminder', () => {
     expect(keywordsOf({ text: 'Flying, vigilance\nWard {2}\nEquip {1}\nCycling {2} ({2}, Discard this card: Draw a card.)\nFlash (You may cast this any time.)\nScry 2.' })).toEqual(['Flying', 'Vigilance', 'Flash', 'Ward', 'Scry', 'Equip', 'Cycling']);
+    expect(keywordsOf({ text: 'Equip Knight {1}' })).toEqual(['Equip']);
+    expect(keywordsOf({ text: 'Equip Shaman, Warlock, or Wizard {1} ({1}: Attach to target creature you control of those types.)' })).toEqual(['Equip']);
     expect(keywordsOf({ text: 'Ward—Pay 2 life.\nHexproof from black\nKicker {1}{G}\nReach.' })).toEqual(['Reach', 'Hexproof', 'Ward', 'Kicker']);
   });
 });
