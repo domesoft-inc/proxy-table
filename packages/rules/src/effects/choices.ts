@@ -120,8 +120,12 @@ function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
   return ownDoing(run, e, step.who) ?? describe(e);
 }
 
+/** What a player picks for themself, said by what it is: "sacrifice a creature", "search your library for a basic land card". */
+const ownPick = (s: StepIR, who: PlayerRef): boolean => (s.op === 'shuffle' && s.who === who)
+  || ((s.op === 'search' || (s.op === 'playerSacrifices' && !s.rest && !s.exploits)) && s.who === who && !('whoRef' in s && s.whoRef) && typeof s.n === 'number' && !/"thatPlayer"|"bound"/.test(JSON.stringify({ ...s, who: 'you' })));
+
 /** A number of cards or of life that can be said as it stands: a plain one, or a player's whole hand. */
-const plainly = (s: StepIR, who: PlayerRef): boolean => OWN_DOING.has(s.op) && 'who' in s && s.who === who
+const plainly = (s: StepIR, who: PlayerRef): boolean => ownPick(s, who) || OWN_DOING.has(s.op) && 'who' in s && s.who === who
   && (!('n' in s) || typeof s.n === 'number' || (s.op === 'discard' && typeof s.n === 'object' && 'cards' in s.n && s.n.cards === 'hand' && s.n.of === who));
 const asYours = (s: StepIR): StepIR => {
   const { whoRef: _w, ...own } = s as StepIR & { whoRef?: unknown };

@@ -158,9 +158,12 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
   return 'next';
 }
 
-/** A discard several players make at the same time as it stands: a plain number of cards of each one's own hand. */
-export const discardedTogether = (s: StepIR | undefined): s is Extract<StepIR, { op: 'discard' }> =>
-  s?.op === 'discard' && s.who === 'thatPlayer' && !s.whoRef && typeof s.n === 'number' && !s.random && !s.unlessControls && !/"thatPlayer"/.test(JSON.stringify(s.filter ?? null));
+/** "Discard their hand": all of it, whatever the number. */
+const wholeHand = (s: CountStep): boolean => typeof s.n === 'object' && 'cards' in s.n && s.n.cards === 'hand' && s.n.of === 'thatPlayer';
+
+/** A discard several players make at the same time as it stands: a plain number of cards of each one's own hand, or all of it. */
+export const discardedTogether = (s: StepIR | undefined): s is CountStep =>
+  s?.op === 'discard' && s.who === 'thatPlayer' && !s.whoRef && (typeof s.n === 'number' || wholeHand(s)) && !s.random && !s.unlessControls && !/"thatPlayer"/.test(JSON.stringify(s.filter ?? null));
 
 /**
  * "Each player may discard a card" (CR 101.4, 101.4a): those who do choose in private, all at once, so
@@ -168,7 +171,7 @@ export const discardedTogether = (s: StepIR | undefined): s is Extract<StepIR, {
  * discarded one is kept for "each player who discarded a card this way" (memo.doers).
  */
 export function discardTogether(run: Run, step: StepOf<'_discardTogether'>, answers: Answer[] | null): Out {
-  const out = discard(run, step.step, answers, step.seats.filter((seat) => isPlaying(run.state, seat)));
+  const out = discard(run, wholeHand(step.step) ? { ...step.step, all: true as const } : step.step, answers, step.seats.filter((seat) => isPlaying(run.state, seat)));
   if (out !== 'next') return out;
   const log = resultLog(run);
   const gone = log.objs.filter((o) => o.of === 'discarded' && o.at === log.ran.discarded).map((o) => o.lki.owner);

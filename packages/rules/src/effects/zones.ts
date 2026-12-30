@@ -14,12 +14,12 @@ import { emit } from '../events.js';
 import { nextInt } from '../rng.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeSacrificed } from '../playerRules.js';
-import { findObject, getObject, hasKeyword, hasType, isToken, opponentsOf } from '../state.js';
+import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
 import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
-import { moveNoted, vanished } from './results.js';
+import { moveNoted, resultLog, vanished } from './results.js';
 import { auraHosts, auraMayGoOn } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
@@ -92,12 +92,30 @@ export function ofGreatest(all: Derived[], stat: 'power' | 'manaValue' | undefin
 
 // --- sacrifice by choice ---------------------------------------------------------------------
 
-export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSacrifices' }>, answers: Answer[] | null): Out {
+/** A sacrifice several players make at the same time as it stands: of permanents each of them controls, with nothing else hanging on it. */
+export const sacrificedTogether = (s: StepIR | undefined): s is Extract<StepIR, { op: 'playerSacrifices' }> =>
+  s?.op === 'playerSacrifices' && s.who === 'thatPlayer' && !s.whoRef && typeof s.n === 'number' && !s.rest && !s.exploits && s.elseDiscard === undefined;
+
+/**
+ * "Each opponent may sacrifice a creature" (CR 101.4, 701.21a): those who do choose in turn order, then
+ * all of it is sacrificed together. Who really sacrificed something is kept for "each opponent who doesn't" (memo.doers).
+ */
+export function sacrificeTogether(run: Run, step: StepOf<'_sacrificeTogether'>, answers: Answer[] | null): Out {
+  const out = playerSacrifices(run, step.step, answers, step.seats.filter((seat) => isPlaying(run.state, seat)));
+  if (out !== 'next') return out;
+  const log = resultLog(run);
+  const gone = log.objs.filter((o) => o.of === 'sacrificed' && o.at === log.ran.sacrificed).map((o) => o.lki.controller);
+  run.memo.doers = step.seats.filter((seat) => gone.includes(seat));
+  return 'next';
+}
+
+/** among: exactly these players sacrifice, whoever the instruction names (sacrificeTogether). */
+export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSacrifices' }>, answers: Answer[] | null, among?: readonly Seat[]): Out {
   const { state, lib, memo } = run;
   // "sacrifices all ...": more than any battlefield holds, so every one that fits and nothing to choose.
   const each = step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
   if (each === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
-  const seats = players(run, step.who, step.whoRef);
+  const seats = among ?? players(run, step.who, step.whoRef);
   const fitting = (seat: Seat) => {
     const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
     if (step.rest) return all.filter((d) => !memo.them.includes(d.id));

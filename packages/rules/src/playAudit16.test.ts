@@ -1,0 +1,61 @@
+// Readings that played as if right and were not, found by playing what real cards print, each with
+// invented cards: the sixteenth list of the audit by play.
+import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
+import { legalActions } from './engine.js';
+import { advance } from './testing/advance.js';
+import { aimAt, both, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { asCommander, basic, creature, token, type CardSpec } from './testing/scenario.js';
+import { describe as logLine } from './log.js';
+import { eventsFor, viewFor } from './view.js';
+
+const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
+const being = (name: string, type: string, pt: string, text = '', cost = '{0}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
+const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec => readCard(name, type, cost, text);
+const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard(name, 'Instant', cost, text);
+const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
+const doom = spell('Test Doom', 'Destroy target permanent.');
+const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
+const hand = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.hand[seat] ?? []);
+const yard = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
+const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
+/** Answers what is asked while something is announced, and stops once it is on the stack. */
+const announce = (t: PlayTable, choose: Chooser): void => {
+  for (let p = t.sc.state.pending?.prompts[0]; p; p = t.sc.state.pending?.prompts[0]) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: choose(p, t) ?? p.default });
+};
+/** Another seat casts this with what is there on the stack. */
+const respond = (t: PlayTable, seat: number, name: string, choose: Chooser): void => {
+  while (t.sc.state.turn.priority !== seat) t.d.pass(t.sc.state.turn.priority as number);
+  t.d.act(seat, { t: 'cast', obj: t.sc.id(name), face: 'front' });
+  announce(t, choose);
+};
+
+describe('"each player may X": they decide, choose, and then all of it is done at once (CR 101.4)', () => {
+  const bat = (name: string): CardSpec => being(name, 'Bat', '1/1', 'Whenever another creature dies, you gain 1 life.');
+  const plan = spell('Test Plan', "Each opponent may sacrifice a creature. Each opponent who doesn't loses 2 life.");
+  const table = (): PlayTable => playTable({ players: 3, libraries: lands(3), hands: [[plan], [], []], battlefield: [[], [bat('Bat A'), ox('Ox A')], [bat('Bat B'), ox('Ox B')]] });
+  const bats: Chooser = (p, t) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => t.names([id])[0]?.startsWith('Bat')) } : undefined);
+  it('creatures sacrificed by several players leave together and see each other go (CR 603.10a, 701.21a)', () => {
+    const t = table();
+    t.cast(0, 'Test Plan', both(say(true), bats));
+    expect([board(t), lives(t)]).toStrictEqual([['Ox A', 'Ox B'], [40, 41, 41]]);
+    const one = table();
+    one.cast(0, 'Test Plan', both((p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat === 2 } : undefined), bats));
+    expect([board(one), lives(one)]).toStrictEqual([['Bat A', 'Ox A', 'Ox B'], [40, 39, 40]]);
+  });
+  it('says what would be sacrificed', () => {
+    const t = table();
+    t.cast(0, 'Test Plan');
+    expect(questions(t)).toStrictEqual(['You may: sacrifice a creature', 'You may: sacrifice a creature']);
+  });
+  it('a card discarded before something else is done stays unseen until all have chosen theirs (CR 101.4a)', () => {
+    const swap = spell('Test Swap', 'Each player may discard a card and draw a card.');
+    const t = playTable({ players: 3, libraries: [[ox('L0')], [ox('L1')], [ox('L2')]], hands: [[swap, ox('H0'), basic('Island')], [ox('H1'), basic('Swamp')], [ox('H2'), basic('Forest')]] });
+    const seen: string[][] = [];
+    t.cast(0, 'Test Swap', both((p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat !== 1 } : undefined), (p) => { if (p.body.k === 'chooseObjects') seen.push([...yard(t, 0), ...yard(t, 1), ...yard(t, 2)]); return undefined; }));
+    expect(seen).toStrictEqual([[], []]);
+    expect([hand(t, 0), hand(t, 1), hand(t, 2)]).toStrictEqual([['Island', 'L0'], ['H1', 'Swamp'], ['Forest', 'L2']]);
+  });
+});
