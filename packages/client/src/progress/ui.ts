@@ -292,7 +292,7 @@ export function challengeBoard(hideLocked = false): HTMLElement {
       if (all) {
         close();
         // The board and its button are gone: the keyboard goes to what is still there.
-        [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => !root.contains(b) && b.offsetParent)?.focus();
+        [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => !b.disabled && !root.contains(b) && b.offsetParent)?.focus();
       }
       root.replaceChildren(head, make('p', 'pg-dim', `🔒 Unlocks at level ${BOARD_LEVEL}.`));
       return;
