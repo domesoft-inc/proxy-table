@@ -275,3 +275,5 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 /* The casino menu's purse, held in the bottom left corner. */
 .cs-hall-purse { position: fixed; left: 14px; bottom: 14px; z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; border: 2px solid #e8b64a; border-radius: 14px; background: rgba(16, 6, 14, 0.92); color: #fff4d6; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6); }
 .cs-hall-purse b { font-size: 18px; color: #ffd23f; }
+/* Wide enough for four hands side by side. */
+.cs-blackjack-room .cs-stage:has(.cs-bj-friends) { flex-basis: 760px; }
