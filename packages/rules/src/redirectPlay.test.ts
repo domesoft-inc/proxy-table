@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { written, playTable } from './testing/play.js';
 
-const turn = written('Turn Aside', 'Instant', '{R}', 'As an additional cost to cast this spell, pay 5 life or pay {2}.\nChange the target of target spell or ability with a single target.');
+const turn = written('Test Swerve', 'Instant', '{R}', 'As an additional cost to cast this spell, pay 5 life or pay {2}.\nChange the target of target spell or ability with a single target.');
 const zap = written('Zap', 'Instant', '{R}', 'Zap deals 3 damage to any target.');
 
 describe('changing where a spell points, for life or mana (CR 115.7a)', () => {
@@ -14,7 +14,7 @@ describe('changing where a spell points, for life or mana (CR 115.7a)', () => {
       return undefined;
     };
     t.d.act(1, { t: 'pass' });
-    t.cast(0, 'Turn Aside', answer);
+    t.cast(0, 'Test Swerve', answer);
     t.settle(answer);
     expect(t.sc.state.players.map((p) => p.life).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(77);
     expect(t.sc.state.players[1]!.life).toBe(37);
