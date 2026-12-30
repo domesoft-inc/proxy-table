@@ -144,8 +144,9 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
-    return a === null || b === null ? null : a - b;
+    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
+  if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('total' in q) {
     // "the greatest power among creature cards in your graveyard": cards outside the battlefield
     // have their printed values (CR 208.2). On the battlefield the layers would have to run first.

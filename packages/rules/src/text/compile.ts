@@ -512,7 +512,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         const own = ownWords(s);
         // "Choose an opponent. That player ...": the player chosen as the effect resolves.
         if (s.op === 'choosePlayer') st.named = true;
-        if (!st.named && own.includes('"thatPlayer"')) {
+        // (Inside "for each opponent who ..." "that player" is each of those opponents in turn.)
+        if (!st.named && own.includes('"thatPlayer"') && JSON.stringify(JSON.parse(own), (k, v: unknown) => (k === 'opponentsWho' ? undefined : v)).includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
           // "Tap target creature an opponent controls. Creatures that player controls ...": the controller of that creature.

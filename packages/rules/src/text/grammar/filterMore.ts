@@ -5,10 +5,10 @@
 // ("with power greater than ~'s power"), CR 122.1, 120.3, 105.2, 509.1g, 208.
 //
 // filter.ts hooks these in; nothing here reads a noun, so this file depends on the kit alone.
-import type { Comparison, KeywordId, ObjectFilter, Ref } from '../../ir.js';
+import type { Comparison, KeywordId, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, seq, word } from './kit.js';
+import { alt, lazy, lit, map, number, opt, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { keywordName } from './vocab.js';
 
@@ -83,6 +83,9 @@ type Versus = NonNullable<ObjectFilter['powerVs']>;
 const versus = (s: 'power' | 'toughness', cmp: Comparison, of: Ref, ofStat: 'power' | 'toughness'): Versus =>
   ({ cmp, of, ...(s === 'power' ? {} : { stat: s }), ...(ofStat === s ? {} : { ofStat }) });
 
+/** quantity.ts reads descriptions, so it is loaded after this file and puts its reader here. */
+export const LATER: { quantity?: P<Quantity>; forEachOpponentWho?: P<Quantity> } = {};
+
 /** A suffix after the noun. */
 export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "of the chosen type", "of the chosen color", "with the chosen name": chosen as the source entered (CR 614.12; text/enterChoice.ts).
@@ -94,6 +97,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('with'), keywordName, word('or'), counterItem), ([, kw, , counters]): Part => ({ anyOf: [{ keyword: kw as KeywordId }, { counters }] })),
   map(seq(word('with'), counterItem), ([, counters]): Part => ({ counters })),
   // "with mana value X or less": the X announced for the spell or ability (CR 107.3a); settleMore.ts keeps it to those that have one.
+  // "with mana value less than or equal to ~'s power", "equal to that spell's mana value"; an amount with a target of its own is not read here.
+  map(seq(lit('with mana value'), alt<P<Comparison>[]>(than, map(alt(lit('equal to or less than')), (): Comparison => '<='), map(lit('equal to'), (): Comparison => '=')), alt<P<Quantity>[]>(map(lit('that damage'), (): Quantity => ({ bound: 'amount' })), map((t, i, c) => LATER.quantity?.(t, i, c) ?? null, (n: Quantity) => (JSON.stringify(n).includes('"bound"') ? null : n)))), ([, cmp, n]): Part | null => (JSON.stringify(n).includes('"t":"target"') || JSON.stringify(n).includes('"x":true') ? null : { manaValueVs: { cmp, n } })),
+  map(lit('with lesser mana value'), (): Part => ({ manaValueVs: { cmp: '<', n: { stat: 'manaValue', of: { t: 'it' } } } })),
   map(seq(lit('with mana value x'), opt(seq(word('or'), word('less', 'greater')))), ([, more]): Part => ({ manaValueX: more === undefined ? '=' : more[1] === 'less' ? '<=' : '>=' })),
   // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).
   map(seq(lit('that entered'), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ enteredThisTurn: true })),
@@ -109,6 +115,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('that (was|were) put there from the battlefield this turn'), (): Part => ({ diedThisTurn: true })),
   // "blocking or blocked by ~" (CR 509.1g).
   map(seq(lit('blocking or blocked by'), other), ([, ref]): Part => ({ inCombatWith: ref })),
+  // "for each creature blocking it" (CR 509.1g): blocking, and that one.
+  map(seq(word('blocking'), alt<P<Ref>[]>(map(lit('~'), (): Ref => ({ t: 'self' })), map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })))), ([, ref]): Part => ({ blocking: true, inCombatWith: ref })),
   // "with power greater than ~'s power", "with toughness less than its power".
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
   // "with greater power than its own", "with higher toughness than it": the same stat of both.

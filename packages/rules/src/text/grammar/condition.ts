@@ -8,6 +8,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { keywordName } from './vocab.js';
 import { cardName, namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
+import { againstStart } from './opponentsWho.js';
 import { chanceCondition } from './chanceWords.js';
 import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
@@ -285,6 +286,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('you cast it'), () => ({ c: 'youCast' as const })),
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
+  lazy(() => againstStart),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
 );
 

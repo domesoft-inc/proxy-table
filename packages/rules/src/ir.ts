@@ -817,6 +817,8 @@ export interface ObjectFilter {
   manaValue?: [Comparison, number];
   /** "with mana value X": compared with the X of the spell or ability that says it (CR 107.3); judged only as an effect resolves. */
   manaValueX?: Comparison;
+  /** "with mana value less than or equal to ~'s power": against an amount worked out as the targets are chosen, and again as the effect resolves (CR 601.2c, 608.2b). Only in what an effect names. */
+  manaValueVs?: { cmp: Comparison; n: Quantity };
   /** "whose controller was dealt combat damage by ~ this turn" (CR 510.2): by the source, to the player who controls it now. */
   controllerDamagedBy?: 'self';
   zone?: ZoneName;
@@ -912,7 +914,11 @@ export type Quantity =
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
-  | { minus: [Quantity, Quantity] }
+  | { minus: [Quantity, Quantity]; /** "The difference between A and B": never negative, whichever is greater. */ abs?: true }
+  /** "For each opponent who controls fewer creatures than you": the opponents of whom the condition, about 'thatPlayer', holds. */
+  | { opponentsWho: ConditionIR }
+  /** Your starting life total and so much more (CR 103.4). */
+  | { startingLife: number }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   | { players: 'attacked' | 'opponents' }
   /** "half X, rounded down" (up: rounded up). */

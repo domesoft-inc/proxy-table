@@ -21,7 +21,7 @@ import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, stamp, zoneList } from '../state.js';
 import { commanderCasts, devotion } from '../statics.js';
-import { syncTurnLog } from '../triggers.js';
+import { quantity as amountAround, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import { manaSpent } from '../spent.js';
 import { colorsAmong } from '../keywordEnters.js';
@@ -397,7 +397,7 @@ function lastSacrificed(state: GameState, seat: Seat): Derived | null {
 
 /** What a filter may ask about the game around an object while an instruction runs (filterMore.ts). */
 export function filterEnv(run: Run): FilterEnv {
-  return { lib: run.lib, look: (ref) => derivedOf(run, ref), ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
+  return { lib: run.lib, look: (ref) => derivedOf(run, ref), amount: (q) => quantity(run, q), ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
 }
 
 /** A number, worked out now (CR 608.2h); null when the engine cannot tell. */
@@ -465,8 +465,9 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('minus' in q) {
     const a = quantity(run, q.minus[0]);
     const b = quantity(run, q.minus[1]);
-    return a === null || b === null ? null : a - b;
+    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
+  if ('startingLife' in q || 'opponentsWho' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(run.state, run.you);
   if ('players' in q) {

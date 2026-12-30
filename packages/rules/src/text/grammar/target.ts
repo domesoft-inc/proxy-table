@@ -6,7 +6,7 @@ import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { RULES_WORDS } from './vocab.js';
+import { RULES_WORDS, subtypeWord } from './vocab.js';
 import { linkedRef } from './linked.js';
 
 const req = (what: TargetReq['what'], min: number, max: number, extra: Partial<TargetReq> = {}): TargetReq =>
@@ -80,6 +80,8 @@ export const target: P<Ref> = map(targetReq, (r) => ({ t: 'target' as const, i: 
 export const itRef: P<Ref> = alt<P<Ref>[]>(
   // "that creature": the noun is noted, and settleThat.ts decides which earlier thing it means.
   thatRef('creature', 'permanent', 'card', 'token', 'spell', 'land', 'artifact', 'enchantment'),
+  // "that Knight": the thing spoken of, by its subtype.
+  (t, i, c) => map(seq(word('that'), subtypeWord(c.ownSubtypes)), (): Ref => ({ t: 'it', noun: 'permanent' }))(t, i, c),
   map(alt(
     word('it', 'itself', 'them'),
     seq(word('that', 'those'), word('creatures', 'permanents', 'cards', 'tokens', 'player')),

@@ -38,8 +38,7 @@ export function settleDesignations(body: AbilityBody | null): AbilityBody | null
   if (body.when.player !== undefined && NAMED.test(JSON.stringify(body.when))) return null;
   if (body.when.ev !== 'state') return /"ev":"state"/.test(withoutNested(body.effect.steps)) ? null : body;
   if (body.optional || body.limit !== undefined || body.when.cond === undefined) return null;
-  const [said, ...others] = body.effect.steps;
-  // The reader joins "Sacrifice it. When you do, ..." into one instruction: taken apart again here.
+  const [said, ...others] = body.effect.steps;  // The reader joins "Sacrifice it. When you do, ..." into one instruction: taken apart again here.
   const joined = said?.op === 'may' && said.must && said.whenYouDo && said.body.steps.length === 1 ? said.whenYouDo.steps : null;
   if (joined && /"t":"target"|"op":"manual"|"c":"manual"/.test(JSON.stringify(joined))) return null;
   const first = joined && said?.op === 'may' ? said.body.steps[0] : said;

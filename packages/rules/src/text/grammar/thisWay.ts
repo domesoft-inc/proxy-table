@@ -131,6 +131,10 @@ const toHand = alt(lit("to its owner's hand"), lit("to their owners' hands"), li
 /** "Return up to three creatures sacrificed this way to the battlefield under your control"; hooked into effect.ts clause. */
 export const movesThisWay: P<Steps> = alt<P<Steps>[]>(
   // "Put a permanent card from among the cards milled this way into your hand": one of them (CR 701.17c).
+  map(seq(word('put'), lit('up to'), number, filterPhrase, alt(lit('from among the cards milled this way'), lit('from among the milled cards'), lit('from among them')), alt(map(lit('into your hand'), () => 'hand' as const), map(lit('onto the battlefield'), () => 'battlefield' as const))), ([, , n, f, , to]): Steps | null => {
+    const { zone: _z, controller, ...only } = f.f;
+    return !f.plural || controller !== undefined ? null : [{ op: 'move', what: { t: 'result', of: 'milled', only: sortFilter(only) }, to, pick: { n, upTo: true } }];
+  }),
   map(seq(word('put'), word('a', 'an'), filterPhrase, alt(lit('from among the cards milled this way'), lit('from among the milled cards'), lit('from among them'), lit('milled this way')), alt(map(lit('into your hand'), () => 'hand' as const), map(lit('onto the battlefield'), () => 'battlefield' as const))), ([, , f, , to]): Steps | null => {
     if (f.plural) return null;
     const { zone: _z, controller, ...only } = f.f;

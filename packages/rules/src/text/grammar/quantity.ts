@@ -4,6 +4,7 @@ import { thatRef, thatRefs } from './referents.js';
 import type { Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { LATER } from './filterMore.js';
 import { filterPhrase } from './filter.js';
 import { colorWord } from './vocab.js';
 import { forEachCounter } from './counterWords.js';
@@ -26,6 +27,8 @@ export const count: P<Quantity> = alt<P<Quantity>[]>(map(word('a', 'an'), () => 
 const statOwner: P<Ref> = alt<P<Ref>[]>(
   map(lit("~ 's"), () => ({ t: 'self' as const })),
   map(word('its'), () => ({ t: 'it' as const })),
+  // A card that calls itself "he" or "she".
+  map(word('his', 'her'), () => ({ t: 'self' as const })),
   thatRefs('creature', 'spell', 'card', 'permanent', 'land', 'artifact', 'token'),
   map(lit("enchanted creature's"), () => ({ t: 'enchanted' as const })),
   map(lit("equipped creature's"), () => ({ t: 'equipped' as const })),
@@ -60,6 +63,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   lazy(() => turnFactAmount),
   chanceAmount,
   // "the difference": between the two numbers the sentence compared (settleMore.ts says which).
+  map(seq(alt(lit('the amount of damage'), lit('the damage')), alt(lit('~'), word('it')), lit('dealt to that player')), () => ({ bound: 'amount' })),
+  map(seq(lit('the difference between'), lazy(() => plainQuantity), word('and'), lazy(() => plainQuantity)), ([, a, , b]) => ({ minus: [a, b] as [Quantity, Quantity], abs: true as const })),
   map(lit('the difference'), () => ({ bound: DIFFERENCE })),
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
   map(seq(lit('the number of'), counterKind, word('counter', 'counters'), word('on'), counterHolder), ([, kind, , , on]) => ({ countersOn: on, kind })),
@@ -98,6 +103,8 @@ export const quantityPhrase: P<Quantity> = longest<P<Quantity>[]>(
 );
 
 /** "equal to ~'s power", "equal to the number of Soldiers you control", "equal to your life total". */
+LATER.quantity = quantityPhrase;
+
 export const equalTo: P<Quantity> = map(seq(lit('equal to'), quantityPhrase), ([, q]) => q);
 
 /** ", where X is the number of lands you control": a letter defined after its use (CR 107.3); Y the same way. */
@@ -111,6 +118,7 @@ export const CAST_WORDS = 'castWords';
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each player being attacked" (CR 506.2).
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
+  (t, i, c) => LATER.forEachOpponentWho?.(t, i, c) ?? null,
   map(seq(lit('for each opponent'), opt(lit('you have'))), () => ({ players: 'opponents' as const })),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).

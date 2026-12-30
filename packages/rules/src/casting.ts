@@ -39,7 +39,7 @@ import {
   permanentsOf, playerOf, sameTarget, task,
 } from './state.js';
 import { costText, effectText } from './text/explain.js';
-import { collect, condition } from './triggers.js';
+import { collect, condition, itOf, quantity as amountOf } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
@@ -1132,6 +1132,13 @@ function targetEnv(state: GameState, lib: CardLibrary, obj: GameObject): FilterE
     lib,
     // "target Dragon card with mana value X or less": X is announced before targets are chosen (CR 601.2b-c).
     ...(typeof obj.stack?.x === 'number' ? { x: obj.stack.x } : {}),
+    // "with mana value less than or equal to ~'s power", "... to that damage": as things stand, with what the ability was put on the stack with.
+    amount: (q) => {
+      const st = obj.stack;
+      if (typeof q === 'object' && 'bound' in q) { const b = st?.bindings[q.bound]; return b && 'n' in b ? b.n : null; }
+      const last = st?.bindings.itLki;
+      return amountOf(state, lib, q, { controller: obj.controller, source: sourceOf(obj), lki: st?.sourceLki ?? null, lib, it: st ? itOf(state, lib, st.bindings) ?? (last && 'lki' in last ? last.lki : null) : null });
+    },
     look: (ref) => {
       if (ref.t === 'self') return sourceDerivedOf(state, lib, obj);
       if (ref.t === 'enchanted' || ref.t === 'equipped') {

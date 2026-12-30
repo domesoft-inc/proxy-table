@@ -194,7 +194,7 @@ function resultAmountText(of: string): string | null {
 let pendingX: Quantity | null = null;
 
 /** A quantity in words, as "where X is ..." and "equal to ..." name it. */
-function quantityText(q: Quantity): string {
+export function quantityText(q: Quantity): string {
   if (isNum(q)) return String(q);
   if ('x' in q) return 'X';
   if ('bound' in q) return chanceQuantity(q) ?? 'that many';
@@ -214,6 +214,8 @@ function quantityText(q: Quantity): string {
   if ('countersOn' in q) return 'the number of ' + (q.kind === '*' ? '' : q.kind + ' ') + 'counters on ' + (q.countersOn.t === 'self' ? '~' : 'it');
   if ('devotion' in q) return 'your devotion to ' + COLOR_NAMES[q.devotion];
   if ('artifactManaSpent' in q) return 'the amount of mana from artifact sources spent to cast it';
+  if ('startingLife' in q) return 'your starting life total' + (q.startingLife > 0 ? ' plus ' + q.startingLife : '');
+  if ('opponentsWho' in q) return 'the number of opponents who ' + opponentText(q.opponentsWho);
   if ('commanderCasts' in q) return "the number of times you've cast your commander from the command zone this game";
   if ('half' in q) return 'half ' + quantityText(q.half) + ', rounded ' + (q.up ? 'up' : 'down');
   if ('minus' in q && !isNum(q.minus[1]) && 'times' in q.minus[1] && q.minus[1].times === -1) return quantityText(q.minus[0]) + ' plus ' + quantityText(q.minus[1].of);
@@ -998,6 +1000,19 @@ function plainTriggerText(w: TriggerIR): string {
     case 'becomesMonarch': return 'Whenever ' + whoseP + (w.whose === 'your' ? ' become' : ' becomes') + ' the monarch';
     default: return 'Whenever ' + subject + ' ' + w.ev;
   }
+}
+
+/** "control fewer creatures than you", "have 2 or fewer cards in hand": what is said of the players of an opponentsWho. */
+function opponentText(c: ConditionIR): string {
+  if (c.c !== 'compare' || typeof c.a === 'number') return 'fit';
+  const versus = c.b;
+  if (typeof versus === 'number') {
+    const n = versus + (c.cmp === '<=' ? (('lifeOf' in c.a) ? ' or less ' : ' or fewer ') : c.cmp === '>=' ? ' or more ' : ' ');
+    return 'have ' + n + ('lifeOf' in c.a ? 'life' : 'cards in hand');
+  }
+  const amount = c.cmp === '>' ? 'more ' : 'count' in c.a ? 'fewer ' : 'less ';
+  if ('count' in c.a) { const { controller: _c, ...f } = c.a.count; return 'control ' + amount + filterText(f, true) + ' than you'; }
+  return 'have ' + ('lifeOf' in c.a ? amount + 'life' : (c.cmp === '>' ? 'more ' : 'fewer ') + 'cards in hand') + ' than you';
 }
 
 export function conditionText(c: ConditionIR): string {

@@ -104,6 +104,9 @@ const scry: P<Steps> = map(seq(opt(who), word('scry', 'scries', 'surveil', 'surv
 const life = (verbs: string[], op: 'gainLife' | 'loseLife'): P<Steps> => longest(
   map(seq(opt(who), word(...verbs), amountEach, word('life')), ([p, , n]) => one({ op, who: subjectOr(p), n })),
   map(seq(opt(who), word(...verbs), word('life'), equalTo), ([p, , , n]) => one({ op, who: subjectOr(p), n })),
+  // "You gain life and draw cards equal to its power", "draw cards and lose life equal to ...": one amount for both.
+  map(seq(opt(lit('you')), word(...verbs), lit('life and draw cards'), equalTo), ([, , , n]): Steps => [{ op, who: 'you', n }, { op: 'draw', who: 'you', n }]),
+  map(seq(opt(lit('you')), lit('draw cards and'), word(...verbs), word('life'), equalTo), ([, , , , n]): Steps => [{ op: 'draw', who: 'you', n }, { op, who: 'you', n }]),
   // "you gain life equal to the damage dealt": the amount the damage event carried (CR 120.3), as "that much" is.
   map(seq(opt(who), word(...verbs), word('life'), lit('equal to the damage dealt')), ([p]) => one({ op, who: subjectOr(p), n: { bound: 'amount' } })),
   map(seq(opt(who), word(...verbs), word('life'), lit('for each'), filterPhrase), ([p, , , , f]) => one({ op, who: subjectOr(p), n: { count: f.f } })),
@@ -172,6 +175,9 @@ const create: P<Steps> = alt(
   map(lit('flip a coin'), () => one({ op: 'flip' })),
   // "Its controller investigates": that player creates the Clue (CR 701.16a).
   map(seq(who, word('investigates')), ([p]) => (p === 'you' ? null : one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1, under: p }))),
+  // "Investigate twice", "investigate once for each opponent who ..." (CR 701.16a).
+  map(seq(word('investigate'), alt(map(word('twice'), () => 2 as Quantity), map(seq(count, word('times')), ([n]) => n), map(seq(word('once'), forEach), ([, n]) => n))), ([, n]) => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n })),
+  map(lit('proliferate twice'), (): Steps => [{ op: 'proliferate' }, { op: 'proliferate' }]),
   map(word('investigate'), () => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1 })),
 );
 
@@ -842,7 +848,8 @@ function defineX(steps: StepIR[], q: Quantity): StepIR[] {
     // "pay {X}, where X is ...": the {X} of the cost is that amount (StepIR pay x, CR 107.3c).
     const rec = v as Partial<Extract<StepIR, { op: 'pay' }>>;
     if (rec.op === 'pay' && rec.x === undefined && (rec.cost?.mana ?? []).some((s) => s.kind === 'x')) return { ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x, k)])), x: q };
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x, k)]));
+    // "with mana value X or less ..., where X is ~'s power": the description gets the amount.
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => (k === 'manaValueX' ? ['manaValueVs', { cmp: x, n: q }] : [k, put(x, k)])));
   };
   return put(steps) as StepIR[];
 }

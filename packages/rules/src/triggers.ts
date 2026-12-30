@@ -210,7 +210,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('minus' in q) {
     const [a, b] = q.minus.map((x) => quantity(state, lib, x, ctx));
-    return a === null || b === null || a === undefined || b === undefined ? null : a - b;
+    return a === null || b === null || a === undefined || b === undefined ? null : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('total' in q) {
     if (q.of.controller === 'defendingPlayer' || q.of.controller === 'thatPlayer' || q.of.controller === 'controllerOfIt') return null;
@@ -220,6 +220,11 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('happened' in q) return happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
+  if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
+  if ('opponentsWho' in q) {
+    const held = opponentsOf(state, ctx.controller).map((that) => condition(state, lib, q.opponentsWho, { ...ctx, that }));
+    return held.includes(null) ? null : held.filter((x) => x === true).length;
+  }
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(state, ctx.controller);
   if ('countersOn' in q) {

@@ -275,6 +275,11 @@ const chosenVerb: P<Steps> = alt<P<Steps>[]>(
     const c = chosen(f.f, n, ['graveyard']);
     return c === null ? null : [c, { op: 'returnToHand', what: { t: 'it' } }];
   }),
+  map(seq(word('return'), howMany, filterPhrase, lit('to the battlefield'), opt(word('tapped'))), ([, n, f, , tapped]): Steps | null => {
+    if (f.f.zone !== 'graveyard' || f.f.controller !== 'you') return null;
+    const c = chosen(f.f, n, ['graveyard']);
+    return c === null ? null : [c, { op: 'move', what: { t: 'it' }, to: 'battlefield', ...(tapped ? { tapped: true as const } : {}) }];
+  }),
 );
 
 /**
