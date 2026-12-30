@@ -1161,6 +1161,8 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
 
   return async () => {
     (document.activeElement as HTMLElement | null)?.blur();
+    // XML typed and not applied is asked about here as it is everywhere else.
+    await new Promise<void>((go) => leaving(go));
     timers.forEach(clearTimeout);
     await lastSave.catch(() => {});
     shut();
