@@ -125,3 +125,30 @@ describe('choosing a card of a kind from a hand: asked whatever fits (CR 400.2, 
     expect(told({ hands: [[order('Put a land card from your hand onto the battlefield.')], [], []] }, (t) => { t.cast(0, 'Test Order'); }).t.asked).toStrictEqual([]);
   });
 });
+
+describe('"unless you discard a land card": whether it could be paid is the payer\'s to know (CR 118.12, 400.2)', () => {
+  const pays = 'deciding whether to pay';
+  const which = 'choosing what to pay with';
+  const cases: [string, Seat, (k: number) => ScenarioOptions, (t: PlayTable, choose: Chooser) => void][] = [
+    ['sacrifice it unless you discard', 0, (k) => inHand(bear('When Test Bear enters, sacrifice it unless you discard a land card.'), land, k), (t, c) => { t.cast(0, 'Test Bear', c); }],
+    ['an opponent loses life unless they discard', 1, (k) => theirHand(order('Target opponent loses 3 life unless they discard a land card.'), land, k), (t, c) => { t.cast(0, 'Test Order', both(aimAt([1]), c)); }],
+    ['ward', 0, (k) => inHand(order('Destroy target creature.'), beast, k, { battlefield: [[], [readCard('Test Warded', 'Creature — Bear', '{1}', 'Ward—Discard a creature card.', '2/2')], []] }), (t, c) => { t.cast(0, 'Test Order', both(aimAt(['Test Warded']), c)); }],
+  ];
+  it.each(cases)('%s: a no looks the same', (_what, seat, opts, go) => {
+    const [none, one] = sameFor([0, 1, 2], (k) => told(opts(k), (t) => { go(t, decline); }, seat));
+    const said = (t?: PlayTable) => t?.asked.filter((p) => p.title === pays).map((p) => ({ seat: p.seat, private: p.private, k: p.body.k }));
+    expect(said(none)).toStrictEqual([{ seat, private: true, k: 'chooseObjects' }]);
+    expect(said(one)?.[0]).toMatchObject({ seat, k: 'yesNo' });
+  });
+  it('having said yes: one that fits is asked about like two, and is the one discarded', () => {
+    const run = (k: number) => told(inHand(bear('When Test Bear enters, sacrifice it unless you discard a land card.'), land, k), (t) => { t.put(0, 'Test Bear'); untilAsked(t, 0, which, say(true)); });
+    const [t] = sameFor([1, 2], run) as [PlayTable];
+    t.settle();
+    expect([t.sc.find('Hid Land0').zone, t.sc.find('Test Bear').zone]).toStrictEqual(['graveyard', 'battlefield']);
+  });
+  it('an empty hand is asked nothing, and what everybody can see is said as before', () => {
+    const alone = (text: string) => told({ hands: [[bear(text)], [], []] }, (t) => { t.cast(0, 'Test Bear'); }).t.asked;
+    expect(alone('When Test Bear enters, sacrifice it unless you discard a land card.')).toStrictEqual([]);
+    expect(alone('When Test Bear enters, sacrifice it unless you sacrifice an artifact.')).toStrictEqual([]);
+  });
+});

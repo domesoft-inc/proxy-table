@@ -9,11 +9,12 @@ import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
 import { planPayment } from '../payment.js';
 import { ruledUncounterable } from '../playerRules.js';
-import type { Answer } from '../prompts.js';
+import type { Answer, Prompt } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
 import { costText as wholeCost, payQuestion, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
-import { findObject, getObject, isPlaying, readTurnLog, turnLog } from '../state.js';
+import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from '../state.js';
+import { holdsSecret } from '../hidden.js';
 import { comesOfIt } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
 import { MANUAL, askFor, describe, objectsOf, players, quantity, whole } from './context.js';
@@ -55,10 +56,17 @@ function toPick(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): { par
   for (const part of cost.parts) {
     if (!namesObjects(part) || part.what.t === 'self' || typeof part.n !== 'number') continue;
     const from = costs.candidatesFor(run.state, run.lib, seat, part, source);
-    if (from.length > part.n) return { part, from, n: part.n };
+    // The only card of a hand that fits is shown too, unless it is the whole hand: how many fit is the payer's to know (CR 400.2, hidden.ts).
+    if (from.length > part.n || (from.length > 0 && costs.fromHand(run.state, from) && zoneList(run.state, 'hand', seat).length > from.length && holdsSecret(run.state, seat))) return { part, from, n: part.n };
   }
   return null;
 }
+
+/** The question of a payment that this player cannot make and nobody else can tell so: the same to the others, and one answer only (hidden.ts). */
+const cannotPay = (run: Run, seat: Seat, cost: CostIR, source: ObjId | null, about: ObjId, more = ''): Prompt | null => (!costs.secretlyShort(run.state, run.lib, seat, cost, source) ? null : makePrompt(run.state, {
+  seat, for: about, title: 'deciding whether to pay', private: true,
+  body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: 'You cannot pay this: ' + costText(cost) + '. No card in your hand fits.' + more }, default: { k: 'chooseObjects', objs: [] },
+}));
 
 function costText(cost: CostIR): string {
   const mana = (cost.mana ?? []).map((s) => {
@@ -92,6 +100,8 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
         body: { k: 'yesNo', text: payQuestion(costText(step.unless)) + ' Otherwise your spell or ability is countered.' }, default: { k: 'yesNo', yes: false },
       }));
     }
+    const short = !answers && isPlaying(state, payer) ? cannotPay(run, payer, step.unless, target.id, target.id, ' Your spell or ability is countered.') : null;
+    if (short) return askFor(run, short);
     const a = answers?.[0];
     // With more to pay it with than it takes, which is the payer's choice (CR 118.3): the creature to sacrifice, the card to discard.
     const which = a && a.k === 'yesNo' && a.yes ? toPick(run, payer, step.unless, target.id) : null;
@@ -103,7 +113,7 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     }
     const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, lib, payer, step.unless, target.id, run.obj.id) : null;
     if (spread) return askFor(run, spread);
-    if (a && (a.k === 'divide' ? payNow(run, payer, step.unless, target.id, undefined, a.amounts) : a.k === 'chooseObjects' ? payNow(run, payer, step.unless, target.id, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, payer, step.unless, target.id))) {
+    if (a && (a.k === 'divide' ? payNow(run, payer, step.unless, target.id, undefined, a.amounts) : a.k === 'chooseObjects' ? a.objs.length > 0 && payNow(run, payer, step.unless, target.id, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, payer, step.unless, target.id))) {
       memo.paid = true;
       return 'next';
     }
@@ -207,7 +217,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       // "You may remove three quest counters from among permanents you control": from which, once that is agreed.
       const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, run.lib, seat, cost, run.self, run.obj.id) : null;
       if (spread) { memo.scr = done; return askFor(run, spread); }
-      if (a && (a.k === 'divide' ? payNow(run, seat, cost, run.self, undefined, a.amounts) : a.k === 'chooseObjects' ? payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return paid();
+      if (a && (a.k === 'divide' ? payNow(run, seat, cost, run.self, undefined, a.amounts) : a.k === 'chooseObjects' ? a.objs.length > 0 && payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return paid();
     } else if (canPayNow(run, seat, cost, run.self)) {
       memo.scr = done;
       // "Target opponent may have you draw three cards" names no cost: a plain choice, not a payment of {0} (CR 118.5, 608.2d).
@@ -216,6 +226,9 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
         seat, for: run.obj.id, title: plain ? 'deciding whether to allow something' : 'deciding whether to pay',
         body: { k: 'yesNo', text: plain ? 'Have this happen: ' + comesOfIt(run, step.then as EffectIR, seat, step.who) + '?' + orElse(run, { ...step, then: undefined }, seat) : payQuestion(costText(cost)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
       }));
+    } else {
+      const short = cannotPay(run, seat, cost, run.self, run.obj.id, orElse(run, { ...step, then: undefined }, seat).replace(' If you do not: ', ' What follows: '));
+      if (short) { memo.scr = done; return askFor(run, short); }
     }
     done += 1;
     memo.scr = done;
@@ -270,8 +283,13 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
   for (;;) {
     const seat = seats[said.length];
     if (seat === undefined) break;
-    if (!free && !canPayNow(run, seat, cost, run.self)) { said.push(false); continue; }
     memo.scr = said;
+    if (!free && !canPayNow(run, seat, cost, run.self)) {
+      const short = cannotPay(run, seat, cost, run.self, run.obj.id);
+      if (short) return askFor(run, short);
+      said.push(false);
+      continue;
+    }
     const yes = step.then ? comesOfIt(run, step.then, seat, 'thatPlayer') : 'nothing more';
     const no = step.otherwise ? ' If you do not: ' + comesOfIt(run, step.otherwise, seat, 'thatPlayer') + '.' : '';
     return askFor(run, makePrompt(state, {

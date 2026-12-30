@@ -33,6 +33,7 @@ import { kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
 import { payableWith, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
+import { holdsSecret } from './hidden.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -777,6 +778,20 @@ export function partsProblem(state: GameState, lib: CardLibrary, seat: Seat, cos
 /** Whether seat could pay this cost for the spell or ability obj on the stack, with this X (casting.ts bounds X by it). */
 export function couldPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, obj: ObjId, x: number): boolean {
   return canPayFor(state, lib, seat, cost, sourceOf(state, obj), obj, x);
+}
+
+/**
+ * Whether seat cannot pay a cost only because of which cards are in their hand ("discard a land card"), so that the
+ * others could take it to be payable (CR 400.2, hidden.ts): the player is told so in private, where they would be asked.
+ */
+export function secretlyShort(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null): boolean {
+  let ofHand = false;
+  const parts = cost.parts.map((part): CostPart => {
+    if (!namesObjects(part) || part.what.t !== 'choose' || part.all || zoneOfPart(part) !== 'hand') return part;
+    ofHand = true;
+    return { ...part, what: { ...part.what, filter: { zone: 'hand' } } };
+  });
+  return ofHand && holdsSecret(state, seat) && !canPay(state, lib, seat, cost, source) && canPay(state, lib, seat, { ...cost, parts }, source);
 }
 
 export const canPay: CostsModule['canPay'] = (state, lib, seat, cost, source) => canPayFor(state, lib, seat, cost, source, null, null);
