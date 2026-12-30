@@ -219,6 +219,12 @@ const asleep: P<StaticRead> = map(
     cond,
   }));
 
+/** "As long as ~ is attached to a creature, ~ isn't a creature": reconfigure (CR 702.151b). */
+const attachedAsleep: P<StaticRead> = map(seq(lit('as long as ~ is attached to a creature'), punct(','), lit("~ isn't a creature")), (): StaticRead => ({
+  mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }],
+  cond: { c: 'is', what: { t: 'equipped' }, filter: { types: ['creature'] } },
+}));
+
 /** "As long as your devotion to white is less than five, ~ isn't a creature" (CR 700.5, 205.1b). */
 const littleDevotion: P<StaticRead> = map(
   seq(lit('as long as your devotion to'), word('white', 'blue', 'black', 'red', 'green'), lit('is less than'), number, punct(','), lit("~ isn't a creature")),
@@ -255,7 +261,7 @@ const noActivating: P<StaticRead> = map(
   seq(lit('activated abilities of'), filterPhrase, lit("can't be activated"), opt(lit("unless they're mana abilities"))),
   ([, f, , except]): StaticRead => ({ mods: [rule({ k: 'cantActivate', affected: { filter: f.f }, ...(except !== undefined ? { exceptMana: true as const } : {}) })] }));
 
-export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, asleep, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, asleep, littleDevotion, notCreature, attachedAsleep, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

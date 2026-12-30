@@ -320,7 +320,10 @@ const phasesOut: P<Steps> = alt(
   return until !== undefined && !yours ? null : one({ op: 'phaseOut', what });
 }));
 
-const unattachAll: P<Steps> = map(seq(lit('unattach all equipment from'), objectRef), ([, from]) => one({ op: 'unattach', from }));
+const unattachAll: P<Steps> = alt(
+  map(seq(lit('unattach all equipment from'), objectRef), ([, from]) => one({ op: 'unattach', from })),
+  map(lit('unattach ~'), () => one({ op: 'unattach', from: { t: 'self' }, itself: true })),
+);
 
 // "Exile target Equipment, or creatures ... get -3/-0": the one target is optional, and without it the other thing is done.
 // The other thing is read where it is a pump of its own, or any other one instruction.

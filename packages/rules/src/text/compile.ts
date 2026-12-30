@@ -1552,6 +1552,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b(search your library for an Aura card with) mana value less than or equal to that Aura and with a different name than (each Aura you control, put that card onto the battlefield attached to)/g, '$1 mana value no more than the entering permanent with a name unlike $2'],
   // What an ability put there does not set it off again.
   [/\bif it wasn't put onto the battlefield with this ability, (you may put a permanent card with )equal or lesser mana value( from your hand)/g, 'if this did not put it there, $1mana value no more than the entering permanent$2'],
+  // Reconfigure (CR 702.151): attach and unattach as a sorcery, and no creature while attached.
+  [/^Reconfigure ((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/gm, "$1: Attach ~ to another target creature you control. Activate only as a sorcery.\n$1: Unattach ~. Activate only as a sorcery.\nAs long as ~ is attached to a creature, ~ isn't a creature."],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

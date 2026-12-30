@@ -527,7 +527,7 @@ export type StepIR =
   | { op: 'keepOnly'; who: 'eachPlayer' | 'eachOpponent'; chooser: 'them' | 'you'; kinds: 'creature' | 'permanentTypes' }
   | { op: 'proliferate'; again?: true }                                                   // CR 701.34; again: added by an effect, not doubled again
   | { op: 'goad'; what: Ref }
-  | { op: 'unattach'; from: Ref }                                                       // CR 701.3d: all Equipment
+  | { op: 'unattach'; from: Ref; itself?: true }                                                       // CR 701.3d: all Equipment
   /** "Each opponent loses all counters" (CR 122.1). */
   | { op: 'loseCounters'; who: PlayerRef; whoRef?: Ref }
   /** "Each player discards all the cards in their hand, then draws that many cards minus one": each their own number. */
