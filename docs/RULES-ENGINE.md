@@ -968,6 +968,7 @@ engine and applied with fix, as before.
 - 701.15: goad forces the attack and, while there is another player to attack for nothing, keeps the
   creature off those who goaded it (`combat.ts openTargets`).
 - 701.20e, 701.22: after scry, surveil and `dig` the cards not moved keep their order.
+- 113.7, 115.2: "target spell" is never an ability; "target activated or triggered ability" (`ObjectFilter.onStack`) can be countered or copied (`copies.ts`), and an item put on the stack by hand counts as either. "Target spell or creature" is one target with two filters (`TargetReq.or`). "Destroy target artifact and target enchantment" is one instruction on several targets (`Ref` several), all destroyed at once.
 - 601.2c, 115.3: "another target" is checked across requirements where the requirement is marked
   `apart` (`TargetReq.apart`, `targetChoice.ts`): its targets are none of those chosen for the
   requirements before it, the default answer respects that, and a spell or ability with no such

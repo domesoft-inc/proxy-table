@@ -34,7 +34,10 @@ export const MAX_COPIES = 100;
 
 /** Why the engine does not copy this spell by itself, in words for the player; null when it does. */
 export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject | undefined): string | null {
-  if (!orig || orig.zone !== 'stack' || orig.stack === null || orig.stack.kind !== 'spell' || !orig.stack.complete) return 'that spell is not on the stack any more';
+  if (!orig || orig.zone !== 'stack' || orig.stack === null || !orig.stack.complete) return 'that spell is not on the stack any more';
+  // An ability is all on the stack object itself (CR 113.7a, 707.10); one put there by hand is only words.
+  if (orig.kind === 'ability') return orig.stack.ability !== null ? null : 'the game does not know what that ability does';
+  if (orig.stack.kind !== 'spell') return 'that spell is not on the stack any more';
   if (orig.kind !== 'card' && orig.kind !== 'spellCopy') return 'that is not a spell';
   if (orig.status.faceDown) return 'the spell is face down';
   if (printedValues(state, lib, orig) === null) return 'the game cannot tell what the spell is';
@@ -52,6 +55,13 @@ export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject
  */
 export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameObject, controller: Seat): ObjId {
   const st = orig.stack as StackData;
+  if (orig.kind === 'ability') {
+    // CR 707.10: the copy has the same source and every decision; nothing was paid for it.
+    const id = zones.createStackAbility(state, lib, { controller, kind: st.kind, text: st.text, confidence: st.confidence, source: st.source, sourceLki: st.sourceLki, ability: st.ability, abilityIndex: st.abilityIndex, bindings: st.bindings } as Parameters<typeof zones.createStackAbility>[2]);
+    const copy = findObject(state, id) as GameObject;
+    copy.stack = { ...clone(st), paid: { ...clone(st.paid), mana: [], life: 0, tax: 0 }, complete: true };
+    return id;
+  }
   const values = printedValues(state, lib, orig) as CopiableValues;
   const stack: StackData = {
     ...clone(st),

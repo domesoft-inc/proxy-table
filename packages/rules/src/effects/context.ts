@@ -174,6 +174,7 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
       return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(zone === 'battlefield' ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
     }
     // The driver asks which one before the instruction runs (effects/pick.ts); reached any other way, nobody was asked.
+    case 'several': return [...new Set(ref.of.flatMap((r) => objectsOf(run, r)))];
     case 'oneOf': run.blind = 'which one was meant'; return [];
     case 'enchanted': case 'equipped': {
       const src = run.self !== null ? findObject(state, run.self) : undefined;

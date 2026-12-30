@@ -44,6 +44,13 @@ export function hasMore(f: ObjectFilter): boolean {
     || f.goaded !== undefined || f.xCost !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
+/** A spell, or the ability a filter asks for (CR 112.1, 113.7). An item put there by hand may be either kind of ability: the players know. */
+export function kindOnStack(state: GameState, f: ObjectFilter, d: Derived): boolean {
+  if (d.kind !== 'ability') return f.onStack === undefined || f.onStack.includes('spell');
+  const kind = state.objects[d.id]?.stack?.kind;
+  return f.onStack !== undefined && (kind === 'manual' ? f.onStack.some((k) => k !== 'spell') : f.onStack.some((k) => k === kind));
+}
+
 /** The counters of a kind on an object; '*' is every kind together (CR 122.1). */
 export function countersOf(counters: Readonly<Record<string, number>>, kind: string): number {
   if (kind !== '*') return counters[kind] ?? 0;

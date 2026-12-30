@@ -163,6 +163,7 @@ function refText(r: Ref): string {
     case 'attackedBySelf': return "the player or planeswalker it's attacking";
     case 'bound': return r.name === 'player' ? 'that player' : r.name === 'targeter' ? 'that spell or ability' : r.name === 'tapped' || r.name === 'tappedForCost' ? 'the tapped creature' : 'it';
     case 'oneOf': return 'one of them';
+    case 'several': return list(r.of.map(refText), 'and');
     case 'result': return 'each ' + resultNoun(r.of, r.only, false) + ' this way' + (r.yours ? ' from your graveyard' : '');
     // "the exiled card", "a creature card with mana value X or less exiled with ~", "the chosen creature" (CR 607.2).
     case 'linked':

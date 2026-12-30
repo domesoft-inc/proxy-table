@@ -775,6 +775,8 @@ export type Ref =
   | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
   | { t: 'oneOf'; of: Ref }
+  /** "target artifact and target enchantment": each its own target (CR 115.1), all acted on at once (CR 608.2c). One object may be both (CR 115.3). */
+  | { t: 'several'; of: Ref[] }
   /** noun: of "that creature's controller", only while the text is read (text/settleThat.ts). */
   | { t: 'player'; p: PlayerRef; noun?: 'creature' | 'permanent' }
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
@@ -870,6 +872,8 @@ export interface ObjectFilter {
   nameIsSelf?: true;
   /** An exact card name. In a search, '~' is the name of the source itself ("cards named ~": the other cards of that name). */
   name?: string;
+  /** With zone 'stack', which kinds of things on it: "target activated or triggered ability" (CR 113.3b, 113.3c, 113.7). Without it a spell only (CR 112.1). */
+  onStack?: ('spell' | 'activated' | 'triggered')[];
   /** "that are equipped", "that's enchanted": an Equipment, or an Aura, is attached to it (CR 301.5, 303.4). */
   attached?: 'equipped' | 'enchanted';
   /** With attached: "by an Aura you control", or by one its own controller controls ("modified", CR 700.9). */
@@ -1564,6 +1568,8 @@ export interface ReplacementIR { event: ReplacedEvent; match: EventFilter; apply
 export interface TargetReq {
   what: 'object' | 'player' | 'any';
   filter?: ObjectFilter;
+  /** "target spell or creature": what fits this filter will do as well, in the zone this one names (CR 115.1a, 115.2). */
+  or?: ObjectFilter;
   players?: 'any' | 'opponent' | 'you';
   min: number;
   max: number;

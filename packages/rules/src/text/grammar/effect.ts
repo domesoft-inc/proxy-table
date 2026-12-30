@@ -21,7 +21,7 @@ import { addMana, restriction } from './mana.js';
 import { whenManaSpent } from './manaSpentOn.js';
 import { player } from './player.js';
 import { amount, count, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach } from './quantity.js';
-import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, target } from './target.js';
+import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target } from './target.js';
 import { carriedSubject, discardsHand, playerSacrifices, search, shuffle } from './thirdPerson.js';
 import { inTurn } from './inTurn.js';
 import { otherMay, toldTo } from './otherMay.js';
@@ -306,7 +306,7 @@ const pump: P<Steps> = longest(
 );
 
 const verbRef = (verb: string, op: 'destroy' | 'exile' | 'tap' | 'untap' | 'counter'): P<Steps> =>
-  map(seq(word(verb), objectRef), ([, what]) => one({ op, what }));
+  map(seq(word(verb), alt(severalTargets, objectRef)), ([, what]) => one({ op, what }));
 
 /** "sacrifice ~", "sacrifice it", "sacrifice equipped creature": only what you control leaves (CR 701.21a). */
 const sacrifice: P<Steps> = map(seq(word('sacrifice'), alt<P<Ref>[]>(

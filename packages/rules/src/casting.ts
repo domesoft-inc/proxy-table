@@ -10,7 +10,7 @@
 import type { CostSymbol } from '@proxytable/shared';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import type { FilterEnv } from './filterMore.js';
-import { hasMore, matchesMore } from './filterMore.js';
+import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer } from './agenda.js';
 import { chars, controlledBy, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
@@ -1233,6 +1233,7 @@ const compare = (a: number | null, [cmp, b]: [Comparison, number]): boolean => {
 /** Whether an object (as chars() gives it) fits a filter, for the player "you" and the source of the ability. */
 export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you: Seat, source: ObjId | null, env?: FilterEnv): boolean {
   const lower = (list: readonly string[]): string[] => list.map((s) => s.toLowerCase());
+  if (d.zone === 'stack' && !kindOnStack(state, f, d)) return false;
   if (f.types && !f.types.some((x) => d.types.includes(x))) return false;
   if (f.allTypes && !f.allTypes.every((x) => d.types.includes(x))) return false;
   if (f.allSubtypes && !f.allSubtypes.every((x) => isOfSubtype(d, x, askedTypes(f)))) return false;
@@ -1328,6 +1329,11 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   if (!it || it.id === obj.id) return false;
   if (req === null) return true;
   if (req.what === 'player') return false;
+  // "target spell or creature": whichever filter is about the zone it is in (CR 115.2).
+  if (req.or) {
+    const { or, ...plain } = req;
+    return isLegalTarget(state, lib, obj, plain, target) || isLegalTarget(state, lib, obj, { ...plain, filter: or }, target);
+  }
   const filter = req.filter ?? {};
   // Targets are chosen among public objects only (CR 115.1).
   if (it.zone === 'hand' || it.zone === 'library') return false;
@@ -1349,8 +1355,9 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
 export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] {
   const out: Target[] = [];
   if (req.what !== 'player') {
-    const zone = req.filter?.zone ?? 'battlefield';
-    if (zone !== 'hand' && zone !== 'library') {
+    const zones_ = new Set([req.filter?.zone ?? 'battlefield', ...(req.or ? [req.or.zone ?? 'battlefield'] : [])]);
+    for (const zone of zones_) {
+      if (zone === 'hand' || zone === 'library') continue;
       for (const it of objectsIn(state, zone)) {
         const target = { obj: it.id };
         if (isLegalTarget(state, lib, obj, req, target)) out.push(target);
