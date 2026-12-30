@@ -1284,7 +1284,7 @@ Chance, chosen values and divided amounts (`effects/chance.ts`, `division.ts`, `
 Simplified on purpose: a keyword counter's ability is added as layer 6 begins, so an effect
 that removes all abilities always removes it, also when the counter came later (by timestamp it
 would stay). A roll with a modifier ("roll a d20 and add ..."), several dice at once, rerolls,
-and "a card at random" from a zone other than a hand are by hand.
+and "a card at random" from a zone other than a hand or your own graveyard are by hand.
 
 **Wordings of preconstructed decks.**
 
@@ -1313,6 +1313,15 @@ and "a card at random" from a zone other than a hand are by hand.
   is one of its ways to cast it, judged as the 2/2 it would be; it lies face down on the stack until
   its caster has said which way, so the question tells nobody the card. `cloak.ts` turns it up. What
   was face down is revealed as it leaves the battlefield or the stack and as the game ends (CR 708.9).
+- Something from each player's own hand (`chooses` over `each` with a hand; `chooseFromHands` in
+  `effects/choices.ts`): every player is asked in private and at the same time, also one who holds
+  nothing that fits, and only then is anything moved (CR 101.4a).
+- An extra phase may come after a main phase counted from here (`ExtraPhase.mains`) and untap a group
+  as it begins (`untapEach`), worked out then (CR 500.8).
+- "Target player" said in two modes is two targets; "each mode must target a different player" marks
+  them `apart` (CR 601.2c, 700.2). `counters.byThem`: the player the group belongs to puts them.
+- A creature or a card in your graveyard "at random" (`chooses.random`) is drawn from the state's
+  generator without a prompt; `greatest` limits a choice or a sacrifice to the greatest power or mana value.
 
 ---
 

@@ -461,8 +461,14 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
       case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': return { ...s, what: ref(s.what) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
-      // Each mode is a text of its own: a phrase in one is no phrase of another.
-      case 'modal': { const faced = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...faced, modes: s.modes.map((m) => { phrases = new Map(); return steps(m); }) }); }
+      // Each mode is a text of its own: a phrase in one is no phrase of another, and "target player" said in two modes is two targets (CR 700.2, 601.2c).
+      case 'modal': {
+        const faced = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) };
+        const before = playerTarget;
+        const modes = s.modes.map((m) => { phrases = new Map(); playerTarget = null; groupTarget = null; return steps(m); });
+        playerTarget = before;
+        return drop({ ...faced, modes });
+      }
       case 'eachDoes': return { ...s, body: steps(s.body) };
       case 'eachOne': return { ...s, what: ref(s.what), body: steps(s.body) };
       case 'delayed': return { ...s, ...(s.on ? { on: ref(s.on) } : {}), body: later(s.body) as EffectIR };
@@ -1277,10 +1283,35 @@ const stationCreature = (n: number, span: Span): AbilityIR => ({
   kind: 'static', cond: charged(n), mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'addTypes', supertypes: [], types: ['creature'], subtypes: [] } }], conf: 'understood', span,
 });
 
+/**
+ * "Each mode must target a different player" (CR 700.2, 601.2c): each mode's one target is a player, and none
+ * of the players the modes chosen before it have. An ability with a mode that targets otherwise is not read.
+ */
+function apartByMode(a: AbilityIR, p: Piece): AbilityIR {
+  const effect = 'effect' in a ? (a.effect as EffectIR | undefined) : undefined;
+  const modals = effect?.steps.filter((s): s is Extract<StepIR, { op: 'modal' }> => s.op === 'modal') ?? [];
+  const mark = (v: unknown, seen: Set<number>): unknown => {
+    if (typeof v !== 'object' || v === null) return v;
+    if (Array.isArray(v)) return v.map((x) => mark(x, seen));
+    const rec = v as Record<string, unknown>;
+    if (rec.t !== 'target') return Object.fromEntries(Object.entries(rec).map(([k, x]) => [k, mark(x, seen)]));
+    const req = rec.req as TargetReq;
+    seen.add(req.what === 'player' && req.min === 1 && req.max === 1 ? rec.i as number : -1);
+    return { ...rec, req: { ...req, apart: true } };
+  };
+  const modal = modals[0];
+  if (!effect || !modal || modals.length !== 1) return unread(p.text, spanOf(p));
+  const modes = modal.modes.map((m) => { const seen = new Set<number>(); const steps = mark(m.steps, seen) as StepIR[]; return seen.size === 1 && !seen.has(-1) ? { ...m, steps } : null; });
+  if (modes.some((m) => m === null)) return unread(p.text, spanOf(p));
+  return { ...a, effect: { ...effect, steps: effect.steps.map((s) => (s === modal ? { ...modal, modes: modes as EffectIR[] } : s)) } } as AbilityIR;
+}
+
 function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[] {
   const span = spanOf(p);
   if (override && 'manual' in override) return [unread(p.text, span, 'marked by hand in the override file')];
   if (override && 'ir' in override) return override.ir.map((a) => ({ ...a, span }));
+  const different = p.modes.length > 0 ? /^(.*?)\.? Each mode must target a different player\.?$/i.exec(p.text) : null;
+  if (different) return compilePiece({ ...p, text: (different[1] as string) + ' —' }, f, override).map((a) => apartByMode(a, p));
   let piece = p;
   // "Choose one. If you control a commander as you cast this spell, you may choose both instead.": the second sentence of the header says what a line under the modes says.
   const inHeader = p.modes.length > 0 && !p.rider ? /^(.*?choose one)\.\s+(if .+, you may choose both(?: instead)?\.?)$/i.exec(p.text) : null;

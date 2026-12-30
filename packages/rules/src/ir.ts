@@ -530,7 +530,9 @@ export type StepIR =
       /** "distribute n counters among ...": as damage.divide (CR 601.2d); on is one target requirement. */
       divide?: true;
       /** "on each other creature you control equal to that creature's toughness": for each of them its own power or toughness as the instruction begins; n is then 0. */
-      own?: 'power' | 'toughness' }                                                       // CR 122
+      own?: 'power' | 'toughness';
+      /** "Target player puts a +1/+1 counter on each creature they control": the player on.of names puts them, for what asks who did (CR 122.6). */
+      byThem?: true }                                                                     // CR 122
   | { op: 'token'; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
       /** "attacking defending player": with attacking, the player the source attacks, never a planeswalker or battle it attacks (CR 508.4, 506.2). */
       attackingPlayer?: true;

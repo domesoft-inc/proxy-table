@@ -254,6 +254,12 @@ const counters: P<Steps> = alt(
   map(seq(lit('put your choice of'), count, counterKind, word('counter', 'counters'), word('or'), count, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , m, other, , , on]) =>
     (typeof n !== 'number' || typeof m !== 'number' || kind === other ? null : one({ op: 'counters', kind, n, on, kinds: [kind, other], amounts: [n, m] }))),
   // "Put a number of +1/+1 counters equal to ~'s power on up to one other target creature."
+  // "Target player puts a +1/+1 counter on each creature they control": theirs, and they put them.
+  map(seq(word('target'), word('player', 'opponent'), word('puts'), count, counterKind, word('counter', 'counters'), lit('on each'), filterPhrase, lit('they control')), ([, who, , n, kind, , , f]) => {
+    if (f.plural || f.f.controller !== undefined || f.f.zone !== undefined) return null;
+    const of = { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who === 'opponent' ? 'opponent' as const : 'any' as const, min: 1, max: 1, text: 'target ' + who } };
+    return one({ op: 'counters', kind, n, on: { t: 'each', filter: f.f, of }, byThem: true });
+  }),
   map(seq(lit('put a number of'), counterKind, word('counters'), equalTo, word('on'), objectRef), ([, kind, , n, , on]) => one({ op: 'counters', kind, n, on })),
   // "Put a number of +1/+1 counters on each other creature you control equal to that creature's toughness."
   map(seq(lit('put a number of'), counterKind, word('counters'), word('on'), objectRef, lit('equal to the damage dealt')), ([, kind, , , on]) => one({ op: 'counters', kind, n: { bound: 'amount' }, on })),

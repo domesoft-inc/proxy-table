@@ -80,6 +80,22 @@ const keepsSome: P<Steps> = map(
   },
 );
 
+/** "Each player may put a land card from their hand onto the battlefield", "each opponent exiles a card from their hand" (CR 101.4a): chosen in private by all of them, then done at once. */
+const fromHands: P<Steps> = map(
+  seq(player, opt(word('may')), word('put', 'puts', 'exile', 'exiles'), alt(map(lit('any number of'), () => ({ n: 99, upTo: true })), map(seq(lit('up to'), count), ([, n]) => ({ n, upTo: true })), map(count, (n) => ({ n, upTo: false }))), filterPhrase, lit('from their hand'),
+    opt(alt(map(lit('onto the battlefield tapped'), () => 'tapped' as const), map(lit('onto the battlefield'), () => 'play' as const), map(lit('on the bottom of their library'), () => 'bottom' as const)))),
+  ([who, may, verb, many_, f, , to]): Steps | null => {
+    if (!GROUPS.includes(who) || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined || verb.startsWith('exile') !== (to === undefined) || verb.endsWith('s') !== (may === undefined)) return null;
+    const filter = sortFilter({ ...f.f, zone: 'hand' });
+    const upTo = may !== undefined || many_.upTo;
+    // "Each player may put two cards": two or none, which is not "up to two".
+    if (may !== undefined && !many_.upTo && many_.n !== 1) return null;
+    const it = { t: 'it' as const };
+    return [{ op: 'chooses', who, filter, n: many_.n, ...(upTo ? { upTo: true as const } : {}) },
+      to === undefined ? { op: 'exile', what: it } : to === 'bottom' ? { op: 'move', what: it, to: 'library', pos: 'bottom' } : { op: 'move', what: it, to: 'battlefield', under: 'owner', ...(to === 'tapped' ? { tapped: true as const } : {}) }];
+  },
+);
+
 const oneOfKind: P<CardType> = map(seq(word('a', 'an'), tok((tk) => (tk.k === 'word' && (CARD_TYPES as readonly string[]).includes(tk.w) && tk.w !== 'instant' && tk.w !== 'sorcery' ? (tk.w as CardType) : null))), ([, k]) => k);
 const kindsKept: P<CardType[]> = map(seq(oneOfKind, many(map(seq(alt(seq(punct(','), word('and')), punct(','), word('and')), oneOfKind), ([, k]) => k))), ([k, rest]) => [k, ...rest]);
 
@@ -113,7 +129,7 @@ export const exileSacrificeReturn: P<Steps> = map(
   },
 );
 
-export const eachPlayerClauses: P<Steps>[] = [keepsSome, groupReturns, groupCounters, groupSacrificesMixed];
+export const eachPlayerClauses: P<Steps>[] = [fromHands, keepsSome, groupReturns, groupCounters, groupSacrificesMixed];
 
 /**
  * The step whose player a verb without a subject goes on with ("..., then draws a card"): the

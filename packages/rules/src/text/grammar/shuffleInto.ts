@@ -5,6 +5,7 @@
 //  - "they put it onto the battlefield" of a card a player revealed from their own library: it
 //    enters under its owner's control, who is that player.
 import type { StepIR } from '../../ir.js';
+import { SAME_AIM } from '../../ir.js';
 import { alt, lit, map, number, opt, punct, seq, word, type P } from './kit.js';
 import { target } from './target.js';
 
@@ -23,7 +24,7 @@ const into: P<Steps> = map(
 const drawsFirst: P<Steps> = map(
   seq(lit('the owner of'), target, word('draws'), alt(map(lit('a card'), () => 1), map(seq(number, word('cards')), ([n]) => n)), punct(','), word('then'), lit('shuffles that (creature|permanent) into their library')),
   ([, what, , n]): Steps | null => (what.t !== 'target' || what.req.max !== 1 || what.req.what !== 'object' ? null
-    : [{ op: 'aim', what }, { op: 'draw', who: 'ownerOfIt', n }, { op: 'shuffleInto', what }]));
+    : [{ op: 'aim', what }, { op: 'draw', who: 'ownerOfIt', n }, { op: 'shuffleInto', what: { ...what, i: SAME_AIM } }]));
 
 const revealedTheirs = lit('reveals the top card of their library');
 const theyPutWords: P<Steps> = map(seq(word('they'), word('put'), word('it'), lit('onto the battlefield'), opt(word('tapped'))),
