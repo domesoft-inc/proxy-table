@@ -1,6 +1,9 @@
 // Tic-tac-toe: the board, who has won, the computer's move, and the messages of an online game. Pure.
 
 export type Mark = 'X' | 'O';
+/** Pizza Rolls for a win, by who was beaten. Two on one screen pays nothing. */
+export const NOUGHTS_PAYS = { easy: 10, hard: 50, friend: 50 } as const;
+export type NoughtsFoe = keyof typeof NOUGHTS_PAYS;
 /** Nine places, row by row; '' where nobody has played. */
 export type Noughts = readonly (Mark | '')[];
 export const blankNoughts = (): Noughts => Array<''>(9).fill('');

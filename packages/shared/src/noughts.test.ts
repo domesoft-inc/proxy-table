@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { applyAction, freshProfile } from './progress/profile.js';
 import { blankNoughts, botMove, outcome, play, toMove, type Noughts } from './noughts.js';
 
 describe('tic-tac-toe', () => {
@@ -11,6 +12,11 @@ describe('tic-tac-toe', () => {
     expect(outcome(board)).toBe('X');
     expect(play(board, 8)).toBeNull();
     expect(outcome(['X', 'O', 'X', 'X', 'O', 'O', 'O', 'X', 'X'])).toBe('draw');
+  });
+  it('pays 10 for beating the easy computer and 50 for the hard one or a friend', () => {
+    const p = freshProfile();
+    for (const beat of ['easy', 'hard', 'friend'] as const) applyAction(p, { k: 'ttt', beat }, 0, () => 0.5);
+    expect(p.rolls).toBe(110);
   });
   it('never loses when the computer is not careless', () => {
     // Every line of play against it.

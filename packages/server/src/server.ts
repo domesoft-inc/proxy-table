@@ -4,6 +4,7 @@
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { isPlayerId, LIMITS, parseMirror, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { MarbleHall, type MarbleSocket } from './marbles.js';
 import { NoughtsHall, type NoughtsSocket } from './noughts.js';
 import { PoolHall, type PoolSocket } from './pool.js';
 import { compareVersions, outdatedText, versionFromProtocols } from '@proxytable/shared';
@@ -294,6 +295,14 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     return socket;
   };
 
+  const marbles = new MarbleHall<TimerId>(timers);
+  const marbleSockets = new WeakMap<Conn, MarbleSocket>();
+  const marbleSocket = (conn: Conn): MarbleSocket => {
+    let socket = marbleSockets.get(conn);
+    if (!socket) marbleSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
+
   // ---- messages --------------------------------------------------------------------------------
 
   /** A bad message: tell the sender, count a strike, and close the socket at the limit. */
@@ -337,6 +346,12 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       timers.clearTimeout(conn.joinTimer);
       conn.joinTimer = undefined;
       if (!noughts.handle(noughtsSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
+    if (type === 'marbles' && !oversize && !conn.room && !conn.listening) {
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!marbles.handle(marbleSocket(conn), msg)) abuse(conn, 'Malformed message.');
       return;
     }
     if (typeof type !== 'string' || !Object.hasOwn(CLIENT_TYPES, type)) return abuse(conn, 'Unknown message type.');
@@ -595,6 +610,8 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     if (sat) pool.close(sat);
     const played = noughtsSockets.get(conn);
     if (played) noughts.close(played);
+    const raced = marbleSockets.get(conn);
+    if (raced) marbles.close(raced);
     timers.clearTimeout(conn.joinTimer);
     const open = (socketsByAddress.get(conn.address) ?? 1) - 1;
     if (open > 0) socketsByAddress.set(conn.address, open);

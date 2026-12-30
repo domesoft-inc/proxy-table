@@ -4,6 +4,7 @@ import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, i
 import { deal, handOf, hit, stand, type Hand } from './blackjack.js';
 import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Spin } from './casino.js';
 import { dropBall, type Drop } from './plinko.js';
+import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
 import { MOST_MARBLES, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
@@ -304,6 +305,7 @@ export type ProfileAction =
   | { k: 'plinko'; bet: number }
   | { k: 'scratch'; card: string }
   | { k: 'mines'; size: string; won: boolean }
+  | { k: 'ttt'; beat: NoughtsFoe }
   | { k: 'marbleStart'; bet: number; marbles: number; length: MarbleLength }
   | { k: 'marbleEnd'; race: number; won: boolean }
   | { k: 'hilodeal'; bet: number }
@@ -534,6 +536,10 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return marbleStart(p, action);
     case 'marbleEnd':
       return marbleEnd(p, action);
+    case 'ttt':
+      if (!Object.hasOwn(NOUGHTS_PAYS, action.beat)) return no('That is not a game.');
+      p.rolls += NOUGHTS_PAYS[action.beat];
+      return { ok: true };
     case 'mines':
       return mines(p, action.size, action.won);
     case 'scratch':

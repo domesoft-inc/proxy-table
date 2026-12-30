@@ -211,3 +211,6 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-nought.x { color: #ff5a4a; }
 .cs-nought.o { color: #4fd1ff; }
 .cs-nought.won { background: #6b4d10; }
+.cs-marble-lobby { width: min(100%, 560px); }
+.cs-marble-lobby > * { margin: 4px 0; }
+.cs-ready { color: #7dff8a; }

@@ -1,8 +1,8 @@
 // Tic-tac-toe: against the computer, two on this screen, or a friend through the game server.
 import './casino.css';
-import { blankNoughts, botMove, outcome, play, toMove, versionProtocol, winningLine, type Mark, type Noughts, type NoughtsServerMsg } from '@proxytable/shared';
+import { NOUGHTS_PAYS, type NoughtsFoe, blankNoughts, botMove, outcome, play, toMove, versionProtocol, winningLine, type Mark, type Noughts, type NoughtsServerMsg } from '@proxytable/shared';
 import { findServer } from '../net/serverAddress.js';
-import { myPlayerId } from '../progress/profile.js';
+import { act, myPlayerId } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { jingle, thunk, tick } from './sound.js';
 
@@ -48,7 +48,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
     leave();
     const card = make('section', 'cs-board cs-pool-menu');
     card.append(
-      make('p', 'cs-said', 'Three in a row wins.'),
+      make('p', 'cs-said', `Three in a row wins. Beat the easy computer for ${NOUGHTS_PAYS.easy} Pizza Rolls, the unbeatable one or a friend for ${NOUGHTS_PAYS.friend}.`),
       button('cs-spin cs-online', 'Play a friend', () => void online()),
       button('cs-bet cs-all cs-bot-easy', 'Easy computer', () => local(0.6)),
       button('cs-bet cs-all cs-bot-hard', 'Unbeatable computer', () => local(0)),
@@ -56,6 +56,13 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
       make('p', 'pg-dim', 'Playing a friend needs you both connected to the same game server.'),
     );
     body.replaceChildren(card);
+  }
+
+  function pay(beat: NoughtsFoe, said: HTMLElement): void {
+    jingle(false);
+    void act({ k: 'ttt', beat }).then((came) => {
+      if (came.ok) said.textContent = `You win ${NOUGHTS_PAYS[beat]} Pizza Rolls!`;
+    });
   }
 
   /** The board on screen. `press` is a click on a place; `again` starts another game. */
@@ -121,11 +128,12 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
       const done = outcome(board);
       if (done === 'draw') score.draws += 1;
       else if (done) score[careless === null ? (done === 'X' ? 'mine' : 'theirs') : done === mine ? 'mine' : 'theirs'] += 1;
+      next();
       if (done && done !== 'draw') {
-        if (careless === null || done === mine) jingle(false);
+        if (careless === null) jingle(false);
+        else if (done === mine) pay(careless > 0 ? 'easy' : 'hard', table.said);
         else thunk(0);
       }
-      next();
     }
 
     function next(): void {
@@ -185,6 +193,8 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
     /** The table this screen sits at, to go back to after a dropped line. */
     let sitting: { id: string; name: string } | null = null;
     let table: ReturnType<typeof boardView> | null = null;
+    /** A game seen being played here, so that its end pays once and a finished one found again does not. */
+    let live = false;
     const getUp = (): void => {
       say({ a: 'leave' });
       sitting = null;
@@ -203,8 +213,9 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
       table.players.textContent = `You (${msg.mark}) against ${other ? `${other}${msg.here[1 - msg.seat] ? '' : ' (disconnected)'}` : 'nobody yet'}`;
       const words = done === 'draw' ? 'A draw.' : done ? (done === msg.mark ? 'You win!' : `${other || 'They'} wins.`)
         : !other ? 'Waiting for someone to play against.' : myTurn ? 'Your turn.' : `${other}'s turn.`;
-      if (done === msg.mark) jingle(false);
       table.show(msg.board, words, myTurn);
+      if (live && done === msg.mark) pay('friend', table.said);
+      live = !done && !!other;
     }
 
     function connect(): void {

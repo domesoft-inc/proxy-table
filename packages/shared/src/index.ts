@@ -64,6 +64,7 @@ export * from './progress/index.js';
 export * from './botLines.js';
 export * from './mirror.js';
 export { BALL_R, FRAME_S, MAX_SPEED, POCKETS, TABLE, freeSpot, groupFor, groupOf, rack, roll, shoot, type Ball, type Frame, type Group, type PoolState, type Shot } from './pool.js';
-export { blankNoughts, botMove, outcome, play, toMove, winningLine, type Mark, type Noughts, type NoughtsClientMsg, type NoughtsServerMsg } from './noughts.js';
+export { NOUGHTS_PAYS, type NoughtsFoe, blankNoughts, botMove, outcome, play, toMove, winningLine, type Mark, type Noughts, type NoughtsClientMsg, type NoughtsServerMsg } from './noughts.js';
+export { MARBLE_SEATS, seededRandom, type MarbleClientMsg, type MarblePlayer, type MarbleServerMsg } from './marbleProtocol.js';
 export { POOL_SEATS } from './poolProtocol.js';
 export type { PoolClientMsg, PoolServerMsg, PoolTableInfo } from './poolProtocol.js';
