@@ -199,6 +199,23 @@ describe('the exert question says what it costs and what it gives (CR 701.43a, 7
   });
 });
 
+describe('paying for a harmonize cast: the prompt says what the tapped creature took off (CR 702.180a, 601.2f)', () => {
+  const song = readCard('Test Song', 'Sorcery', '{G}', 'You gain 3 life.\nHarmonize {4}{G}');
+  const run = (helper: string | null, power = 2): string[] => {
+    const t = playTable({ libraries: lands(2), graveyards: [[song], []], battlefield: [[ox('Test Ox', power)], []] });
+    const changes: string[] = [];
+    t.cast(0, 'Test Song', (p, x) => { if (p.body.k === 'pay') changes.push(...(p.body.changes ?? [])); return p.body.k === 'chooseObjects' ? take(helper ?? '')(p, x) : undefined; });
+    expect(t.life(0)).toBe(43);
+    return changes.filter((c) => c.includes('less'));
+  };
+  it('with one tapped, and nothing with none', () => {
+    expect([run('Test Ox'), run(null)]).toStrictEqual([['{2} less (Test Ox tapped)'], []]);
+  });
+  it('no more than the generic mana there was', () => {
+    expect(run('Test Ox', 7)).toStrictEqual(['{4} less (Test Ox tapped)']);
+  });
+});
+
 describe('the words of an ability a token or another permanent was given name it (CR 201.5)', () => {
   /** Every text any seat or a spectator is sent now, and the log. */
   const raw = (t: PlayTable): string[] => JSON.stringify([

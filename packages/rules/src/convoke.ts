@@ -226,7 +226,9 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
       const one = chosen[0];
       const permanent = one ? findObject(state, one.id) : undefined;
       if (!permanent) return;
-      st.genericHelp = (st.genericHelp ?? 0) + mostPaid(mana, byPower(powerOf(state, lib, permanent.id))).length;
+      const off = mostPaid(mana, byPower(powerOf(state, lib, permanent.id))).length;
+      st.genericHelp = (st.genericHelp ?? 0) + off;
+      if (off > 0) st.harmonized = { obj: permanent.id, n: off };
       permanent.status.tapped = true;
       emit(state, 'public', { k: 'tap', obj: permanent.id });
       return;

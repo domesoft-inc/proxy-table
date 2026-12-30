@@ -452,6 +452,8 @@ export interface StackData {
   asCast?: Record<string, number>;
   /** How many artifacts were tapped to improvise it (CR 702.126) and cards exiled to delve (CR 702.66): each pays for {1}. */
   genericHelp?: number;
+  /** The creature tapped for its harmonize cost, and how much generic mana that took off (CR 702.180a; it is part of genericHelp). */
+  harmonized?: { obj: ObjId; n: number };
   /** Which of convoke, improvise and delve its caster has been asked about, so that each is asked once. */
   helpAsked?: string[];
   /**
