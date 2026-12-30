@@ -510,13 +510,18 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
   const taken = idTaken(state);
   // CR 614.12: replacement effects on how it enters, its own and other permanents'.
   const v = def.values;
-  const entering = enteringChanges(state, lib, { id: '', types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors, name: v.name, abilities: [], kind: 'token', owner: controller }, v.abilities, controller, null);
+  const entering = enteringChanges(state, lib, { id: '', types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors, name: v.name, abilities: [], kind: 'token', owner: controller }, v.abilities, controller, opts.spell ?? null,
+    makeObject({ id: 'entering', kind: 'token', owner: controller, controller, zone: 'battlefield', timestamp: state.nextTimestamp, tokenDef: def }));
+  // The copy of a spell has the choices made for the spell, and so has the token it becomes (CR 707.10, 107.3m, 702.33d).
+  const cast = opts.spell?.stack ?? null;
   for (let i = 0; i < opts.n; i++) {
     // CR 111.2: the player who creates a token is its owner; it enters under their control.
     const obj = makeObject({
       id: freshId(state, taken), kind: 'token', owner: controller, controller, zone: 'battlefield',
       timestamp: stamp(state), tokenDef: clone(def), controlSinceTurn: state.turn.number,
     });
+    if (cast?.times !== undefined && cast.times > 0) obj.paidTimes = cast.times;
+    if (typeof cast?.x === 'number') obj.announcedX = cast.x;
     // A token that "may enter as a copy" settles that first, like a card (enterCopy.ts).
     state.objects[obj.id] = obj;
     const copier = entersAsCopy(state, lib, obj, controller);
@@ -524,10 +529,10 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
     if (!copier) obj.counters = { ...entering.counters };
     // CR 306.5b: a planeswalker token enters with its loyalty too.
     const kind = startingCounter(v.types);
-    const loyalty = kind && obj.counters[kind] === undefined ? enteringLoyalty(v.loyalty, null) : null;
+    const loyalty = kind && obj.counters[kind] === undefined ? enteringLoyalty(v.loyalty, cast?.x ?? null) : null;
     if (!copier && kind && typeof loyalty === 'number' && loyalty > 0) obj.counters[kind] = loyalty;
     state.zones.battlefield.push(obj.id);
-    if (copier) askEnterCopy(state, obj.id, null, null);
+    if (copier) askEnterCopy(state, obj.id, cast === null ? null : clone(cast), null);
     else {
       if (loyalty === 'ask') askLoyalty(state, obj.id, 1);
       for (const l of entering.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.n);

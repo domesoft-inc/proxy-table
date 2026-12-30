@@ -7,7 +7,7 @@ import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
 import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
-import type { EffectIR, ResultOf, StepIR, TotalStat } from '../ir.js';
+import type { EffectIR, Quantity, ResultOf, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
@@ -116,8 +116,27 @@ export function inWords(run: Run, e: EffectIR): string {
   });
 }
 
+/**
+ * Amounts everyone at the table can work out: of permanents, graveyards, counters and what the event
+ * said. Never of a hand, a library or exile, whose cards the others may not know.
+ */
+const openAmount = (q: Quantity): boolean => typeof q === 'object' && ['count', 'countersOn', 'total', 'times', 'bound', 'turned'].some((k) => k in q) && !/"zone":"(?!battlefield|graveyard)/.test(JSON.stringify(q));
+
+/**
+ * The same offer with its number worked out: "put 4 +1/+1 counters on target creature" and not "X, where X
+ * is the number of counters on it", of which the player cannot tell who "it" is. As it stands when the engine cannot tell it yet.
+ */
+function numbered(run: Run, e: EffectIR): EffectIR {
+  const [s] = e.steps;
+  if (e.steps.length !== 1 || !s) return e;
+  const mine = s.op === 'draw' || s.op === 'mill' || s.op === 'gainLife' || s.op === 'loseLife' ? s.who === 'you' && !s.whoRef : s.op === 'counters' ? s.on.t !== 'each' && !s.like && !s.samePut && !s.own : s.op === 'token' && !s.every && !s.eachOpponent;
+  if (!mine || !('n' in s) || s.n === undefined || !openAmount(s.n as Quantity)) return e;
+  const n = whole(quantity(run, s.n as Quantity));
+  return n === null ? e : { ...e, steps: [{ ...s, n } as StepIR] };
+}
+
 /** What the player is asked. */
-export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' + offered(run, step, step.body) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '');
+export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' + offered(run, step, numbered(run, step.body)) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '');
 
 /** Instructions that bring something new to speak of: a card chosen, found or revealed, a token made. */
 const NAMES_NEW: ReadonlySet<string> = new Set(['chooses', 'search', 'token', 'revealUntil', 'dig', 'look', 'castNow']);

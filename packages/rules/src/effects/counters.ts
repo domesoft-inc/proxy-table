@@ -14,6 +14,8 @@ import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersOfRef
 import { began, resultLog } from './results.js';
 import { proliferations } from '../replace.js';
 import { putCounters } from '../replaceTasks.js';
+import { countText } from '../text/explain.js';
+import { counterChoices } from '../text/explainChance.js';
 
 /** As many again of each counter the object has, or of one kind (CR 701.10e). */
 export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
@@ -125,7 +127,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
     if (!answers && kinds.length > 1) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a kind of counter',
-        body: { k: 'chooseType', options: [...kinds], free: false, text: 'Choose the kind of counter.' }, default: { k: 'chooseType', type: kinds[0] as string },
+        body: { k: 'chooseType', options: [...kinds], free: false, text: 'Choose the kind of counter' + (asked.amounts ? ': ' + counterChoices(kinds, asked.amounts, countText) : '') + '.' }, default: { k: 'chooseType', type: kinds[0] as string },
       }));
     }
     const a = answers?.[0];

@@ -131,7 +131,7 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
   const target = d.subtypes.includes('Aura') ? obj.stack.targets[0]?.[0] ?? null : null;
   const kicked = wasKicked(obj);
   const gifted = wasGifted(obj);
-  const made = zones.createToken(state, lib, def, obj.controller, { n: 1, tapped: false, attacking: null, copied: true })[0];
+  const made = zones.createToken(state, lib, def, obj.controller, { n: 1, tapped: false, attacking: null, copied: true, spell: obj })[0];
   const token = made === undefined ? undefined : findObject(state, made);
   if (token && target !== null && ('player' in target || findObject(state, target.obj)?.zone === 'battlefield')) {
     token.attachedTo = clone(target);

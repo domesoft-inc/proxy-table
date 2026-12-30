@@ -16,6 +16,7 @@
 // permanent, so every order gives the same permanent.
 import { allChars, chars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
+import { clone } from './clone.js';
 import type { AbilityIR, ObjectFilter, Quantity, ReplacedEvent, ReplacementIR, TokenSpec } from './ir.js';
 import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
@@ -487,6 +488,28 @@ export function enteringLoyalty(printed: StatValue | null, x: number | null): nu
   return x === null ? 'ask' : Math.max(0, printed.n + x);
 }
 
+/** The state with the object taken out of the zone it is in and on the battlefield under that player: only to look at. */
+function thereAlready(state: GameState, obj: GameObject, controller: Seat): GameState {
+  const zones = clone(state.zones);
+  if (obj.zone !== 'battlefield' && zoneList({ ...state, zones }, obj.zone, obj.owner).includes(obj.id)) {
+    const list = zoneList({ ...state, zones }, obj.zone, obj.owner);
+    list.splice(list.indexOf(obj.id), 1);
+  }
+  if (!zones.battlefield.includes(obj.id)) zones.battlefield.push(obj.id);
+  return { ...state, zones, objects: { ...state.objects, [obj.id]: { ...obj, zone: 'battlefield', controller, stack: null } } };
+}
+
+/**
+ * What an object about to enter would be on the battlefield (CR 614.12): with what the permanents there make
+ * of it ("each creature you control is an Elf in addition to its other types") and with its own static
+ * abilities. By this, and not by what it is in a graveyard or on the stack, an effect on how permanents
+ * enter tells whether it is about this one.
+ */
+export const asEntering = (state: GameState, lib: CardLibrary, obj: GameObject, controller: Seat): Derived => chars(thereAlready(state, obj, controller), lib, obj.id);
+
+/** Whether a permanent's ability says how others enter: only then is it worth working out what this one will be. */
+const saysHowOthersEnter = (ir: AbilityIR): boolean => ir.kind === 'replacement' && ir.rep.event === 'enter' && ir.rep.match.what !== undefined && ir.rep.match.what !== 'self';
+
 /**
  * What the replacement effects make of a permanent entering the battlefield (CR 614.1c-d,
  * 614.12). d: the object as it is before it enters (on the stack, in a graveyard) or the
@@ -494,13 +517,13 @@ export function enteringLoyalty(printed: StatValue | null, x: number | null): nu
  */
 export function enteringChanges(
   state: GameState, lib: CardLibrary, d: Pick<Derived, 'id' | 'types' | 'subtypes' | 'supertypes' | 'colors' | 'name' | 'abilities'> & Partial<Derived>,
-  own: readonly AbilityIR[], controller: Seat, from: GameObject | null,
+  own: readonly AbilityIR[], controller: Seat, from: GameObject | null, entering?: GameObject,
 ): Entering {
   const out: Entering = { tapped: false, counters: {}, later: [], reveal: [] };
   let untapped = false;
   const applyOne = (rep: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
     if (excused(state, lib, rep, srcController, src)) return;
-    if (rep.escaped && from?.stack?.way?.tag !== 'escape') return;
+    if (rep.escaped && (from?.stack?.way?.tag !== 'escape' || from.kind !== 'card')) return;   // a copy was not cast (CR 702.138b)
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
     else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.reveal.push({ payLife: rep.unlessPayLife });
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
@@ -527,7 +550,7 @@ export function enteringChanges(
   }
   // Other permanents': "creatures your opponents control enter tapped".
   const board = allChars(state, lib, 'battlefield');
-  const as = { ...(d as Derived), controller, zone: 'battlefield' as const };
+  const as = entering && board.some((src) => src.abilities.some((a) => saysHowOthersEnter(a.ir))) ? asEntering(state, lib, entering, controller) : { ...(d as Derived), controller, zone: 'battlefield' as const };
   for (const src of board) {
     for (const entry of src.abilities) {
       const ir = entry.ir;
@@ -584,7 +607,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   const d = chars(state, lib, obj.id);
   if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters
   const controller = req.controller ?? obj.owner;
-  const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj);
+  const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj, req.faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj);
   if (changes.untapped && req.tapped) req = { ...req, tapped: false };
   if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal };
   const counters = { ...req.counters };

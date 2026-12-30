@@ -209,7 +209,7 @@ const RESULT_WORDS: Readonly<Record<string, string>> = {
 function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean): string {
   const bare = of === 'discarded' || of === 'milled' || of === 'revealed' || (of === 'exiled' && (exiledCards || f?.zone === 'graveyard')) ? 'card' : of === 'countered' || of === 'cast' ? 'spell' : 'permanent';
   const { zone: _z, ...rest } = f ?? {};
-  const noun = Object.keys(rest).length === 0 ? bare + (many ? 's' : '') : filterText(rest as ObjectFilter, many) + (bare === 'card' && !/\bcards?$/.test(filterText(rest as ObjectFilter, many)) ? (many ? ' cards' : ' card') : '');
+  const noun = Object.keys(rest).length === 0 ? bare + (many ? 's' : '') : bare === 'card' ? cardWords(rest, many) : filterText(rest as ObjectFilter, many);
   return noun + ' ' + (RESULT_WORDS[of] ?? of);
 }
 /** A result that is an amount, in words; null for one that counts objects. */
@@ -407,12 +407,19 @@ function oneFromHand(f: ObjectFilter): string {
   return article(filterText({ ...what, zone: 'stack' })) + ' from your hand';
 }
 
+/** "Creature card", "artifact cards", "land cards with mana value 2 or less": what a filter says, of cards that are not on the battlefield. */
+function cardWords(f: ObjectFilter, many: boolean): string {
+  // "Artifact cards", not "artifacts cards": of cards only that word is in the plural.
+  const one = filterText({ ...f, zone: 'hand' }, false);
+  const plain = /\bcard\b/.test(one) ? one : one.replace(/(?= with(?:out)? | that | named |$)/, ' card');
+  return many ? plain.replace(/\bcard\b/, 'cards') : plain;
+}
+
 /** "Up to one creature card", "a land card", "two cards": cards of a zone that is said after them. */
 function cardsOf(f: ObjectFilter, n: Quantity, upTo: boolean): string {
   const many = n !== 1;
   const { zone: _z, controller: _c, ...what } = f;
-  const plain = filterText({ ...what, zone: 'hand' }, many);
-  const words = /\bcards?\b/.test(plain) ? plain : plain.replace(/(?= with(?:out)? | that | named |$)/, many ? ' cards' : ' card');
+  const words = cardWords(what, many);
   return (upTo ? 'up to ' : '') + (many ? countText(n) + ' ' + words : upTo ? 'one ' + words : article(words));
 }
 
@@ -442,7 +449,7 @@ function oneFromYard(f: ObjectFilter): string {
   return article(filterText({ ...what, zone: 'stack' })) + ' from your graveyard';
 }
 
-function countText(q: Quantity): string {
+export function countText(q: Quantity): string {
   return isNum(q) && q >= 0 && q <= 10 ? (NUMBER_NAMES[q] as string) : amountText(q);
 }
 
@@ -883,6 +890,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // "Each player shuffles their hand and graveyard into their library" (grammar/zoneMove.ts).
       if (s.to === 'library' && s.what.t === 'each' && s.what.filter.zone === 'hand' && next?.op === 'move' && next.to === 'library') return { text: s.what.filter.controller === 'you' ? 'shuffle your hand and graveyard into your library' : 'each player shuffles their hand and graveyard into their library', used: 3 };
       if (s.to === 'command') return one((s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target' && s.what.req.max === 1 ? 'you may return ' : 'return ') + movedText(s) + ' to the command zone');
+      if (s.to === 'hand' && s.pick && s.what.t === 'result' && s.what.of === 'milled') return one('put ' + movedText(s) + ' into your hand');
       if (s.to === 'hand') return one((s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target' && s.what.req.max === 1 ? 'you may return ' : 'return ') + movedText(s) + (s.from === 'graveyard' ? ' from your graveyard to your hand' : " to its owner's hand"));
       if (s.to === 'battlefield') return one((s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target' && s.what.req.max === 1 ? 'you may return ' : 'return ') + movedText(s) + (s.from === 'graveyard' ? ' from your graveyard' : '') + ' to the battlefield' + (s.transformed ? ' transformed' : '') + (s.under === 'owner' ? " under its owner's control" : s.under === 'you' ? ' under your control' : s.under === 'thatPlayer' ? " under that player's control" : '') + (s.tapped && s.attacking ? ' tapped and attacking' : s.tapped ? ' tapped' : s.attacking ? ' attacking' : '')
         + (s.counters ? ' with ' + (s.counters.n === 1 ? article(s.counters.kind) : amountText(s.counters.n) + ' ' + s.counters.kind) + (s.counters.n === 1 ? ' counter' : ' counters') + ' on it' + (s.countersIf ? ' if it is ' + aFilter(s.countersIf) : '') : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : '')

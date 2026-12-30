@@ -18,7 +18,7 @@ import { findObject, getObject, hasKeyword, hasType, isToken, opponentsOf } from
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
-import { useRegeneration, useShieldCounter } from '../replace.js';
+import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
 import { moveNoted, vanished } from './results.js';
 import { auraHosts, auraMayGoOn } from './aside.js';
 import { attach, turnOver } from './permanents.js';
@@ -216,12 +216,14 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     }
     const only = step.countersIf;
     const first = ids[0];
-    const fits = only === undefined || (first !== undefined && matchBody(state, { ...only, controller: 'any' }, chars(state, run.lib, first), run.you, run.self, filterEnv(run)));
+    // What it will be there, with what the battlefield makes of it (CR 614.12), and not what it is in the graveyard.
+    const will = first !== undefined && (only !== undefined || step.entersWith?.some((x) => x.if)) ? asEntering(state, run.lib, getObject(state, first), over.controller ?? getObject(state, first).owner) : null;
+    const fits = only === undefined || (will !== null && matchBody(state, { ...only, controller: 'any' }, will, run.you, run.self, filterEnv(run)));
     if (step.counters && fits) over.counters = { [step.counters.kind]: step.counters.n };
     for (const x of step.entersWith ?? []) {
       const n = whole(quantity(run, x.n));
       if (n === null) return MANUAL('Put it onto the battlefield (the engine could not work out with how many counters).');
-      if (n <= 0 || first === undefined || (x.if && !matchBody(state, { ...x.if, controller: 'any' }, chars(state, run.lib, first), run.you, run.self, filterEnv(run)))) continue;
+      if (n <= 0 || first === undefined || (x.if && (will === null || !matchBody(state, { ...x.if, controller: 'any' }, will, run.you, run.self, filterEnv(run))))) continue;
       over.counters = { ...over.counters, [x.kind]: (over.counters?.[x.kind] ?? 0) + n };
     }
   }
