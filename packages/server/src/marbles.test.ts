@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { MarbleServerMsg } from '@proxytable/shared';
+import { MarbleHall } from './marbles.js';
+
+function hallWith(...names: string[]) {
+  const hall = new MarbleHall<number>({ setTimeout: () => 1, clearTimeout: () => {} });
+  const players = names.map((name) => {
+    const got: MarbleServerMsg[] = [];
+    const conn = { send: (m: MarbleServerMsg) => void got.push(m) };
+    const of = <K extends MarbleServerMsg['t']>(t: K) => got.filter((m): m is Extract<MarbleServerMsg, { t: K }> => m.t === t).at(-1)!;
+    return { conn, got, of, say: (m: object) => hall.handle(conn, { t: 'marbles', ...m }), name, playerId: `${name}-00000000` };
+  });
+  return { hall, players };
+}
+
+function table() {
+  const { hall, players } = hallWith('ann', 'bo');
+  const [ann, bo] = players as [(typeof players)[number], (typeof players)[number]];
+  ann.say({ a: 'open', name: 'Ann', playerId: ann.playerId });
+  bo.say({ a: 'sit', table: ann.of('marbleTable').id, name: 'Bo', playerId: bo.playerId });
+  return { hall, ann, bo };
+}
+
+describe('the marble race tables', () => {
+  it('starts only when everyone is ready, with one seed for all', () => {
+    const { ann, bo } = table();
+    expect(bo.of('marbleTable').players.map((p) => p?.marble)).toEqual([1, 2, undefined, undefined]);
+    ann.say({ a: 'ready', ready: true });
+    expect(ann.of('marbleGo')).toBeUndefined();
+    bo.say({ a: 'ready', ready: true });
+    expect(ann.of('marbleGo')).toEqual(bo.of('marbleGo'));
+    expect(ann.of('marbleGo').players).toHaveLength(2);
+    expect(ann.of('marbleTable').players.some((p) => p?.ready)).toBe(false);
+  });
+  it('takes back every ready when the race changes, and one when a pick does', () => {
+    const { ann, bo } = table();
+    ann.say({ a: 'ready', ready: true });
+    bo.say({ a: 'set', marbles: 100, length: 'long' });
+    expect(ann.of('marbleTable')).toMatchObject({ marbles: 100, length: 'long' });
+    expect(ann.of('marbleTable').players[0]!.ready).toBe(false);
+    ann.say({ a: 'ready', ready: true });
+    bo.say({ a: 'pick', marble: 7, bet: 50 });
+    expect(bo.of('marbleTable').players[0]!.ready).toBe(true);
+    bo.say({ a: 'pick', marble: 1, bet: 50 });
+    expect(bo.of('marbleError').text).toBe('Someone else has that marble.');
+  });
+  it('does not start alone, or while someone is disconnected', () => {
+    const { hall, ann, bo } = table();
+    hall.close(bo.conn);
+    ann.say({ a: 'ready', ready: true });
+    expect(ann.of('marbleGo')).toBeUndefined();
+  });
+});

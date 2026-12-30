@@ -220,3 +220,37 @@ describe('a finished game\'s room', () => {
     expect(server.roomCount()).toBe(0);
   });
 });
+
+describe('player ids', () => {
+  const ANN = 'a'.repeat(32);
+  const BOB = 'b'.repeat(32);
+
+  it('puts the ids sent on create and join in the finished game, also after a rejoin without one', async () => {
+    const server = await boot(fast());
+    const ann = await connect(server);
+    await ann.create('Ann', { mode: 'rules', playerId: ANN });
+    const first = await connect(server);
+    const seat = await first.join(ann.room, 'Bob', undefined, { playerId: BOB });
+    expect(seat.t).toBe('seat');
+    const bob = await connect(server);
+    await bob.join(ann.room, 'Bobby', (seat as { seatKey: string }).seatKey);
+    for (const [i, c] of [ann, bob].entries()) {
+      c.send({ t: 'rulesCards', cards: rulesCards('S' + i), reset: true });
+      c.send(rulesDeck('S' + i));
+    }
+    await ann.until(() => ann.of('rulesSummary').at(-1)!.seats.filter((s) => s.hasDeck).length === 2, 'both decks');
+    for (const p of [ann, bob]) p.send({ t: 'start' });
+    await bob.until(() => bob.of('rulesView').length > 0, 'the game');
+    await concede(bob, ann);
+    await ann.until(() => results(ann).length > 0, 'a result');
+    expect(results(ann)[0]!.table.map((p) => [p.name, p.playerId])).toEqual([['Ann', ANN], ['Bobby', BOB]]);
+  });
+
+  it('seats a player whose id is not one, and records none', async () => {
+    const server = await boot(fast());
+    const ann = await connect(server);
+    expect((await ann.create('Ann', { mode: 'rules', playerId: '<b>' })).t).toBe('seat');
+    const bob = await connect(server);
+    expect((await bob.join(ann.room, 'Bob', undefined, { playerId: 5 })).t).toBe('seat');
+  });
+});

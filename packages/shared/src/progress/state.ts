@@ -1,7 +1,7 @@
 // The player's progress: level, streak, chests waiting, the challenge board. Pure: every function
 // changes the profile it is given. The player's own app keeps the profile.
 import { CHESTS, CHEST_THEMES, type ChestTheme } from './catalog.js';
-import { BOARD_SIZE, advance, capFor, deal, fits, templateOf, textOf, type Challenge, type DeckProfile } from './challenges.js';
+import { advance, boardSize, capFor, deal, fits, templateOf, textOf, type Challenge, type DeckProfile } from './challenges.js';
 import { costOf } from './levels.js';
 import { baseXpFor, factorsOf, placementOf, rollsFor, scoreOf, type Factor, type MatchStats, type Placement } from './stats.js';
 
@@ -39,6 +39,9 @@ export function capBoard(p: Progress, random: () => number = Math.random): void 
 }
 /** The store opens at level 1. */
 export const hasStoreKey = (p: Progress): boolean => p.level >= 1;
+/** The casino is not shown before this level; reaching it drops a casino chip. */
+export const CASINO_LEVEL = 10;
+export const hasCasino = (p: Progress): boolean => p.level >= CASINO_LEVEL;
 
 const FIRST_CHEST = 'chest-universal';
 const DRAFT_THEMES: readonly ChestTheme[] = CHEST_THEMES.map((t) => t.id).filter((t) => t !== 'universal');
@@ -73,6 +76,7 @@ const chestId = (id: string): string => (CHESTS.some((c) => c.id === id) ? id : 
 export interface LevelUp {
   level: number;
   storeKey?: true;
+  casinoChip?: true;
   chest?: string;
   draft?: string[];
 }
@@ -80,7 +84,7 @@ export interface LevelUp {
 function fillBoard(p: Progress, random: () => number): void {
   if (p.level < BOARD_LEVEL) return;
   p.board = p.board.filter((c) => templateOf(c));
-  while (p.board.length < BOARD_SIZE) p.board.push(deal(p.board.length, p.board, p.deck, random, p.level));
+  while (p.board.length < boardSize(p.level)) p.board.push(deal(p.board.length, p.board, p.deck, random, p.level));
 }
 
 function addXp(p: Progress, amount: number, random: () => number): LevelUp[] {
@@ -99,6 +103,7 @@ function addXp(p: Progress, amount: number, random: () => number): LevelUp[] {
       up.draft = draft(random);
       p.drafts.push(up.draft);
     }
+    if (p.level === CASINO_LEVEL) up.casinoChip = true;
     ups.push(up);
   }
   fillBoard(p, random);
@@ -128,6 +133,8 @@ export interface Receipt {
   welcomeXp: number;
   totalXp: number;
   levels: LevelUp[];
+  /** Scratch cards dropped. */
+  cards?: number;
 }
 
 /** Pays out a finished game: rolls, XP, streak, challenges and any levels. */

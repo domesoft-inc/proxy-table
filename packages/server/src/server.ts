@@ -3,7 +3,12 @@
 // and fan-out of per-seat views.
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { LIMITS, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { isPlayerId, LIMITS, parseMirror, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { BlackjackHall, type BlackjackSocket } from './blackjack.js';
+import { DuelHall, type DuelSocket } from './duels.js';
+import { MarbleHall, type MarbleSocket } from './marbles.js';
+import { NoughtsHall, type NoughtsSocket } from './noughts.js';
+import { PoolHall, type PoolSocket } from './pool.js';
 import { compareVersions, outdatedText, versionFromProtocols } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import { Game } from './game.js';
@@ -275,6 +280,46 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const wss = new WebSocketServer({ server: httpServer, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, PLAYMAT_LIMITS.maxMessageBytes) });
   wss.on('error', () => {}); // listen failures reach the caller through httpServer below
   const conns = new Set<Conn>();
+  const pool = new PoolHall<TimerId>(timers);
+  /** A connection as the pool hall knows it: one object for as long as it lasts. */
+  const poolSockets = new WeakMap<Conn, PoolSocket>();
+  const poolSocket = (conn: Conn): PoolSocket => {
+    let socket = poolSockets.get(conn);
+    if (!socket) poolSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
+
+  const noughts = new NoughtsHall<TimerId>(timers);
+  const noughtsSockets = new WeakMap<Conn, NoughtsSocket>();
+  const noughtsSocket = (conn: Conn): NoughtsSocket => {
+    let socket = noughtsSockets.get(conn);
+    if (!socket) noughtsSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
+
+  const marbles = new MarbleHall<TimerId>(timers);
+  const marbleSockets = new WeakMap<Conn, MarbleSocket>();
+  const marbleSocket = (conn: Conn): MarbleSocket => {
+    let socket = marbleSockets.get(conn);
+    if (!socket) marbleSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
+
+  const blackjack = new BlackjackHall<TimerId>(timers);
+  const blackjackSockets = new WeakMap<Conn, BlackjackSocket>();
+  const blackjackSocket = (conn: Conn): BlackjackSocket => {
+    let socket = blackjackSockets.get(conn);
+    if (!socket) blackjackSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
+
+  const duels = new DuelHall<TimerId>(timers, now);
+  const duelSockets = new WeakMap<Conn, DuelSocket>();
+  const duelSocket = (conn: Conn): DuelSocket => {
+    let socket = duelSockets.get(conn);
+    if (!socket) duelSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
 
   // ---- messages --------------------------------------------------------------------------------
 
@@ -308,6 +353,37 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     }
     if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return abuse(conn, 'Malformed message.');
     const type = (msg as { t?: unknown }).t;
+    // Billiards has its own connection, apart from the card rooms.
+    if (type === 'pool' && !oversize && !conn.room && !conn.listening) {
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!pool.handle(poolSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
+    if (type === 'ttt' && !oversize && !conn.room && !conn.listening) {
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!noughts.handle(noughtsSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
+    if (type === 'marbles' && !oversize && !conn.room && !conn.listening) {
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!marbles.handle(marbleSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
+    if (type === 'blackjack' && !oversize && !conn.room && !conn.listening) {
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!blackjack.handle(blackjackSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
+    if (type === 'duel' && !oversize && !conn.room && !conn.listening) {
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!duels.handle(duelSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
     if (typeof type !== 'string' || !Object.hasOwn(CLIENT_TYPES, type)) return abuse(conn, 'Unknown message type.');
     if (oversize && type !== 'playmat') return abuse(conn, tooLarge); // a second `t` key later in the text
 
@@ -434,7 +510,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     const room = registry.create(registry.newId(), mode, v.cleanText(m.roomName, 1, LIMITS.maxRoomName));
     if (!room) return reply(conn, 'The server has too many rooms open right now; try again later.');
     roomCreates.record(conn.address);
-    seat(conn, room, typeof m.name === 'string' ? m.name : '', undefined, true);
+    seat(conn, room, typeof m.name === 'string' ? m.name : '', undefined, true, m.playerId);
   }
 
   function reply(conn: Conn, text: string): void {
@@ -464,12 +540,13 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (!room) return reply(conn, 'The server has too many rooms open right now; try again later.');
       roomCreates.record(conn.address);
     }
-    seat(conn, room, typeof m.name === 'string' ? m.name : '', seatKey as string | undefined, isNew);
+    seat(conn, room, typeof m.name === 'string' ? m.name : '', seatKey as string | undefined, isNew, m.playerId);
   }
 
   /** Seats the connection in the room, or tells it why not (dropping a room made just for it). */
-  function seat(conn: Conn, room: Room, name: string, seatKey: string | undefined, isNew: boolean): void {
-    const joined = room.game.join(name, seatKey);
+  function seat(conn: Conn, room: Room, name: string, seatKey: string | undefined, isNew: boolean, playerId: unknown): void {
+    // A malformed id is left out rather than refused: the player is still seated.
+    const joined = room.game.join(name, seatKey, isPlayerId(playerId) ? playerId : undefined);
     if ('error' in joined) {
       if (isNew) registry.discard(room);
       return reply(conn, joined.error);
@@ -504,6 +581,16 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   function onClose(conn: Conn): void {
     conns.delete(conn);
+    const sat = poolSockets.get(conn);
+    if (sat) pool.close(sat);
+    const played = noughtsSockets.get(conn);
+    if (played) noughts.close(played);
+    const raced = marbleSockets.get(conn);
+    if (raced) marbles.close(raced);
+    const dealt = blackjackSockets.get(conn);
+    if (dealt) blackjack.close(dealt);
+    const duelling = duelSockets.get(conn);
+    if (duelling) duels.close(duelling);
     timers.clearTimeout(conn.joinTimer);
     const open = (socketsByAddress.get(conn.address) ?? 1) - 1;
     if (open > 0) socketsByAddress.set(conn.address, open);
