@@ -1511,6 +1511,8 @@ export type ReplacementOutcome =
   /** countersOnIt: "put a +1/+1 counter on that creature for each 1 damage prevented this way". */
   | { k: 'prevent'; n: Quantity | 'all'; countersOnIt?: string }   // CR 615
   | { k: 'change'; by: Quantity; times?: number }      // "that much plus 1", "twice that many"
+  /** "All damage that would be dealt to you is dealt to enchanted creature instead" (CR 614.9). */
+  | { k: 'redirect' }
   | { k: 'skip' }                                      // CR 614.10
   /**
    * "As ~ enters, choose a color" (a creature type, a card name, a player, an opponent, one of the

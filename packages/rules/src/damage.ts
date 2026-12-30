@@ -10,7 +10,7 @@ import type { Answer, Prompt } from './prompts.js';
 import type { ShieldPlan } from './shields.js';
 import { amountShields, covers, plan } from './shields.js';
 import type { DamagePlan } from './replace.js';
-import { damagePlan, orderPrompt } from './replace.js';
+import { damagePlan, orderPrompt, redirected } from './replace.js';
 import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
@@ -116,7 +116,8 @@ function shieldPlan(state: GameState, board: readonly Derived[], byId: ReadonlyM
  * damage"; CR 614.1a), with what the affected players decided about their order (CR 616.1): the
  * hits with their new amounts, and the plan, whose 'after' is applied to what prevention leaves.
  */
-function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan } {
+function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, asked: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan } {
+  const hits = redirected(state, lib, board, byId, asked);
   const p = damagePlan(state, lib, board, byId, hits, combat, picks, (i) => {
     const hit = hits[i] as Hit;
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;

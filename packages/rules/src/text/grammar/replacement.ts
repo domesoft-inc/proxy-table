@@ -173,6 +173,8 @@ const lifeGained: P<Rep> = map(
 const gainIsLoss: P<Rep> = map(seq(lit('if an opponent would gain life'), comma, lit('that player loses that much life instead')), (): Rep =>
   ({ event: 'life', match: { player: 'eachOpponent', life: 'gain' }, apply: { k: 'loseInstead' } }));
 
+const toEnchanted: P<Rep> = map(seq(lit('all damage that would be dealt to you is dealt to enchanted creature instead')), (): Rep =>
+  ({ event: 'damage', match: { recipient: 'player', player: 'you' }, apply: { k: 'redirect' } }));
 const drawsTwo: P<Rep> = map(seq(lit('if you would draw a card except the first one you draw in each of your draw steps'), comma, lit('draw two cards instead')), (): Rep =>
   ({ event: 'draw', match: { player: 'you', notFirstOfDrawStep: true }, apply: { k: 'change', by: 0, times: 2 } }));
 const cardDrawn: P<Rep> = map(seq(lit('if you would draw a card'), comma, opt(word('you')), word('draw'), number, lit('cards instead')), ([, , , , n]): Rep | null =>
@@ -227,7 +229,7 @@ const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a trig
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(diesForLife, wouldDie, fromAnywhere, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, proliferatesTwice, takesCounters, preventAllToYou, wouldDeal, doubleAll, preventForCounters, lifeGained, gainIsLoss, drawsTwo, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(diesForLife, wouldDie, fromAnywhere, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, proliferatesTwice, takesCounters, preventAllToYou, wouldDeal, doubleAll, preventForCounters, lifeGained, gainIsLoss, toEnchanted, drawsTwo, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

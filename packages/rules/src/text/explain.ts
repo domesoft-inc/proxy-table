@@ -1416,6 +1416,7 @@ function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolea
 const REPLACE_WORDS: ReplaceWords = { a: (f) => aFilter(f), many: (f) => filterText(f, true), ref: (r) => refText(r), dur: (d) => durText(d), token: (spec, n) => tokenText(spec, n) };
 
 function replacementText(r: ReplacementIR): string {
+  if (r.apply.k === 'redirect') return 'All damage that would be dealt to you is dealt to enchanted creature instead';
   if (r.event === 'draw' && r.match.notFirstOfDrawStep) return 'If you would draw a card except the first one you draw in each of your draw steps, draw two cards instead';
   if (r.apply.k === 'moveInstead' && r.apply.life && typeof r.match.what === 'object') return 'If a ' + filterText(r.match.what, false) + ' would die, instead exile it and you gain ' + r.apply.life + ' life';
   // "Instead" in general (explainReplace.ts).
