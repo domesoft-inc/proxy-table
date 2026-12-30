@@ -114,3 +114,13 @@ describe('what a question offers a player, or threatens them with, is said to th
     expect(asks(t).slice(0, 1)).toStrictEqual([[1, 'Pay {1}? If you do not: Seat 1 may draw a card.']]);
   });
 });
+
+describe('questions that say what is chosen', () => {
+  const textsOf = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' || p.body.k === 'chooseObjects' ? [p.body.text] : []));
+  it('"up to X target creatures": the prompt says how much X is (CR 601.2c)', () => {
+    const horn = readCard('Test Horn', 'Enchantment', '{1}', 'Whenever you attack, put a +1/+1 counter on each of up to X target creatures you control, where X is the number of opponents you attacked this turn.');
+    const t = playTable({ players: 3, libraries: lands(3), battlefield: [[horn, creature('Test Ox', '{1}', 2, 2), creature('Test Yak', '{1}', 2, 2)], [], []] });
+    fight(t, [['Test Ox', 1], ['Test Yak', 2]]);
+    expect(t.asked.flatMap((p) => (p.body.k === 'targets' ? p.body.reqs.map((r) => [r.text, r.max]) : []))).toStrictEqual([['up to X (2) target creatures you control', 2]]);
+  });
+});
