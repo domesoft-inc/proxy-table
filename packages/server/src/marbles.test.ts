@@ -16,8 +16,8 @@ function hallWith(...names: string[]) {
 function table() {
   const { hall, players } = hallWith('ann', 'bo');
   const [ann, bo] = players as [(typeof players)[number], (typeof players)[number]];
-  ann.say({ a: 'open', name: 'Ann', playerId: ann.playerId });
-  bo.say({ a: 'sit', table: ann.of('marbleTable').id, name: 'Bo', playerId: bo.playerId });
+  ann.say({ a: 'open', name: 'Ann', key: 'k', playerId: ann.playerId });
+  bo.say({ a: 'sit', table: ann.of('marbleTable').id, name: 'Bo', key: 'k', playerId: bo.playerId });
   return { hall, ann, bo };
 }
 
@@ -53,11 +53,11 @@ describe('the marble race tables', () => {
   it('takes back the ready when a newcomer adds a marble', () => {
     const { hall, players } = hallWith('ann', 'bo', 'cy');
     const [ann, bo, cy] = players as [(typeof players)[number], (typeof players)[number], (typeof players)[number]];
-    ann.say({ a: 'open', name: 'Ann', playerId: ann.playerId });
-    bo.say({ a: 'sit', table: ann.of('marbleTable').id, name: 'Bo', playerId: bo.playerId });
+    ann.say({ a: 'open', name: 'Ann', key: 'k', playerId: ann.playerId });
+    bo.say({ a: 'sit', table: ann.of('marbleTable').id, name: 'Bo', key: 'k', playerId: bo.playerId });
     ann.say({ a: 'set', marbles: 2, length: 'short' });
     ann.say({ a: 'ready', ready: true });
-    cy.say({ a: 'sit', table: ann.of('marbleTable').id, name: 'Cy', playerId: cy.playerId });
+    cy.say({ a: 'sit', table: ann.of('marbleTable').id, name: 'Cy', key: 'k', playerId: cy.playerId });
     expect(ann.of('marbleTable')).toMatchObject({ marbles: 3 });
     expect(ann.of('marbleTable').players[0]!.ready).toBe(false);
     expect(hall).toBeDefined();
@@ -71,8 +71,8 @@ describe('the marble race tables', () => {
   it('starts when the only one not ready gets up', () => {
     const { hall, players } = hallWith('ann', 'bo', 'cy');
     const [ann, bo, cy] = players as [(typeof players)[number], (typeof players)[number], (typeof players)[number]];
-    ann.say({ a: 'open', name: 'Ann', playerId: ann.playerId });
-    for (const p of [bo, cy]) p.say({ a: 'sit', table: ann.of('marbleTable').id, name: p.name, playerId: p.playerId });
+    ann.say({ a: 'open', name: 'Ann', key: 'k', playerId: ann.playerId });
+    for (const p of [bo, cy]) p.say({ a: 'sit', table: ann.of('marbleTable').id, name: p.name, key: 'k', playerId: p.playerId });
     ann.say({ a: 'ready', ready: true });
     bo.say({ a: 'ready', ready: true });
     hall.close(cy.conn, true);

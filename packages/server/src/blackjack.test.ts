@@ -14,7 +14,7 @@ function table(...names: string[]) {
     const conn = { send: (m: BlackjackServerMsg) => void got.push(m) };
     const at = () => got.filter((m): m is Extract<BlackjackServerMsg, { t: 'blackjackTable' }> => m.t === 'blackjackTable').at(-1)!;
     const say = (m: object) => hall.handle(conn, { t: 'blackjack', ...m });
-    say(id ? { a: 'sit', table: id, name, playerId: `${name}-00000000` } : { a: 'open', name, playerId: `${name}-00000000` });
+    say(id ? { a: 'sit', table: id, name, key: 'k', playerId: `${name}-00000000` } : { a: 'open', name, key: 'k', playerId: `${name}-00000000` });
     id ||= at().id;
     return { conn, got, at, say };
   });
@@ -69,7 +69,7 @@ describe('the blackjack tables', () => {
     const got: BlackjackServerMsg[] = [];
     const conn = { send: (m: BlackjackServerMsg) => void got.push(m) };
     const say = (m: object) => hall.handle(conn, { t: 'blackjack', ...m });
-    say({ a: 'open', name: 'Ann', playerId: 'ann-00000000' });
+    say({ a: 'open', name: 'Ann', key: 'k', playerId: 'ann-00000000' });
     const at = () => got.at(-1) as Extract<BlackjackServerMsg, { t: 'blackjackTable' }>;
     for (let i = 0; i < 20; i++) {
       say({ a: 'bet', amount: 10 });
@@ -109,7 +109,7 @@ it('lets only the app that took a seat take it again, and tells it how its misse
     return { conn, got, say, at: () => got.filter((m) => m.t === 'blackjackTable').at(-1) as Extract<BlackjackServerMsg, { t: 'blackjackTable' }> };
   };
   const ann = join({ a: 'open', name: 'Ann', playerId: 'ann-00000000', key: 'mine' });
-  const sit = { a: 'sit', table: ann.at().id, name: 'Bo', playerId: 'bo-00000000' };
+  const sit = { a: 'sit', table: ann.at().id, name: 'Bo', key: 'k', playerId: 'bo-00000000' };
   const bo = join({ ...sit, key: 'his' });
   expect(join({ ...sit, key: 'not his' }).got.at(-1)).toEqual({ t: 'blackjackError', text: 'That seat is someone else’s.' });
   ann.say({ a: 'bet', amount: 5 });

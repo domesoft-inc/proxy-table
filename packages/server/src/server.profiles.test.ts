@@ -272,9 +272,9 @@ describe('a seat at a game table', () => {
     const bob = await connect(server);
     const send = (c: typeof ann, m: object) => c.send({ t: 'duel', ...m } as never);
     const frame = (c: typeof ann) => c.frames.filter((f) => f.includes('duelTable"')).at(-1);
-    send(ann, { a: 'open', game: 'battleship', name: 'Ann', playerId: 'a'.repeat(32) });
+    send(ann, { a: 'open', game: 'battleship', name: 'Ann', key: 'k', playerId: 'a'.repeat(32) });
     await ann.until(() => !!frame(ann), 'the table');
-    send(bob, { a: 'sit', table: JSON.parse(frame(ann)!).id, name: 'Bob', playerId: 'b'.repeat(32) });
+    send(bob, { a: 'sit', table: JSON.parse(frame(ann)!).id, name: 'Bob', key: 'k', playerId: 'b'.repeat(32) });
     await bob.until(() => !!frame(bob), 'the seat');
     expect(JSON.parse(frame(bob)!).players[0].here).toBe(true);
     ann.send({ t: 'rooms' });

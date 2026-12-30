@@ -14,7 +14,7 @@ function table(game: 'battleship' | 'airhockey') {
     const conn = { send: (m: DuelServerMsg) => void got.push(m) };
     const at = () => got.filter((m): m is Extract<DuelServerMsg, { t: 'duelTable' }> => m.t === 'duelTable').at(-1)!;
     const say = (m: object) => hall.handle(conn, { t: 'duel', ...m });
-    say(id ? { a: 'sit', table: id, name, playerId: `${name}-00000000` } : { a: 'open', game, name, playerId: `${name}-00000000` });
+    say(id ? { a: 'sit', table: id, name, key: 'k', playerId: `${name}-00000000` } : { a: 'open', game, name, key: 'k', playerId: `${name}-00000000` });
     id ||= at().id;
     return { conn, got, at, say, fleet: fleet() };
   });
@@ -76,7 +76,7 @@ it('keeps a rematch fleet from the other player until the game begins', () => {
   ann.say({ a: 'ready', ready: true, wager: 0, fleet: ann.fleet });
   bo.say({ a: 'ready', ready: true, wager: 0, fleet: bo.fleet });
   bo.say({ a: 'leave' });
-  bo.say({ a: 'sit', table: ann.at().id, name: 'bo', playerId: 'bo-00000000' });
+  bo.say({ a: 'sit', table: ann.at().id, name: 'bo', key: 'k', playerId: 'bo-00000000' });
   const again = table('battleship');
   again.ann.say({ a: 'ready', ready: true, wager: 0, fleet: again.ann.fleet });
   again.bo.say({ a: 'ready', ready: true, wager: 0, fleet: again.bo.fleet });

@@ -15,11 +15,11 @@ function hallWith(...names: string[]) {
 describe('the tic-tac-toe tables', () => {
   it('seats two, takes turns, plays to a win and swaps who starts', () => {
     const { players: [ann, bo] } = hallWith('ann', 'bo');
-    ann!.say({ a: 'open', name: 'Ann', playerId: ann!.playerId });
+    ann!.say({ a: 'open', name: 'Ann', key: 'k', playerId: ann!.playerId });
     ann!.say({ a: 'play', at: 0 });
     expect(ann!.last()).toMatchObject({ t: 'tttError' });
     const table = (bo!.say({ a: 'list' }), bo!.last() as Extract<NoughtsServerMsg, { t: 'tttTables' }>).tables[0]!.id;
-    bo!.say({ a: 'sit', table, name: 'Bo', playerId: bo!.playerId });
+    bo!.say({ a: 'sit', table, name: 'Bo', key: 'k', playerId: bo!.playerId });
     bo!.say({ a: 'play', at: 0 });
     expect(bo!.last()).toMatchObject({ t: 'tttError' });
     for (const [who, at] of [[ann, 0], [bo, 3], [ann, 1], [bo, 4], [ann, 2]] as const) who!.say({ a: 'play', at });
@@ -30,6 +30,6 @@ describe('the tic-tac-toe tables', () => {
   it('turns away what is not a message of its own', () => {
     const { players: [ann] } = hallWith('ann');
     expect(ann!.say({ a: 'nonsense' })).toBe(false);
-    expect(ann!.say({ a: 'open', name: '', playerId: ann!.playerId })).toBe(false);
+    expect(ann!.say({ a: 'open', name: '', key: 'k', playerId: ann!.playerId })).toBe(false);
   });
 });

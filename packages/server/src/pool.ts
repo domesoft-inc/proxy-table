@@ -58,7 +58,7 @@ export class PoolHall<T> {
       const name = typeof m.name === 'string' ? m.name.trim().slice(0, MAX_NAME) : '';
       const { playerId } = m;
       const key = typeof m.key === 'string' ? m.key.slice(0, 64) : undefined;
-      if (!name || !isPlayerId(playerId)) return false;
+      if (!name || !isPlayerId(playerId) || !key) return false;
       if (this.at.has(conn)) return refuse('You are already at a table.');
       if (m.a === 'open') {
         if (this.tables.size >= MAX_POOL_TABLES) return refuse('Every table is taken. Try again later.');
