@@ -319,3 +319,16 @@ describe('a mode chosen before says when (CR 700.2)', () => {
     expect([kit("that hasn't been chosen")[1], kit("that hasn't been chosen this turn")[1]]).toStrictEqual(['You gain 1 life. (already chosen)', 'You gain 1 life. (already chosen this turn)']);
   });
 });
+
+describe('"when you do" is called what it does while it waits on the stack (CR 603.12)', () => {
+  it('in the words of the card', () => {
+    const guard = being('Test Guard', 'Human', '2/2', 'When Test Guard enters, you may discard a card. When you do, draw two cards, then put a +1/+1 counter on target creature.');
+    const t = playTable({ libraries: lands(2), hands: [[guard, ox()], []], battlefield: [[], [ox('Test Elk')]] });
+    let called = '';
+    t.cast(0, 'Test Guard', (p, x) => {
+      if (p.body.k === 'targets') called = x.sc.state.objects[x.sc.state.zones.stack.at(-1) ?? '']?.stack?.text ?? '';
+      return both(say(true), aimAt(['Test Guard']))(p, x);
+    });
+    expect([called, counters(t, 'Test Guard')]).toStrictEqual(['draw two cards, then put a +1/+1 counter on target creature', [1]]);
+  });
+});
