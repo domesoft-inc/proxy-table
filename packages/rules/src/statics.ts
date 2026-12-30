@@ -25,7 +25,7 @@ import { chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
-import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep } from './state.js';
+import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
@@ -164,6 +164,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('devotion' in q) return devotionIn(all, you, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(state, you);
   if ('playerCounters' in q) return state.players[you]?.counters[q.playerCounters] ?? 0;
+  if ('yours' in q) return yourNumber(state, you, q.yours);
   if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you) : null;
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);

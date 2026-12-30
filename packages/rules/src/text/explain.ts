@@ -224,6 +224,7 @@ export function quantityText(q: Quantity): string {
   if ('asCast' in q) return quantityText(q.asCast) + ' as you cast ~';
   if ('startingLife' in q) return 'your starting life total' + (q.startingLife > 0 ? ' plus ' + q.startingLife : '');
   if ('playerCounters' in q) return 'the number of ' + q.playerCounters + ' counters you have';
+  if ('yours' in q) return q.yours === 'turnsTaken' ? 'the number of turns you have taken this game' : q.yours === 'attackedPower' ? 'the total power of the creatures you attacked with this combat' : 'the number of players who attacked you during their last turn';
   if ('commandersValue' in q) return 'the greatest mana value among your commanders';
   if ('totalOf' in q) return 'the total ' + (q.sum === 'manaValue' ? 'mana value' : q.sum) + ' of ' + (q.totalOf.t === 'it' ? 'those cards' : refText(q.totalOf));
   if ('commanderCasts' in q) return "the number of times you've cast your commander from the command zone this game";
@@ -1310,7 +1311,7 @@ function changeText(m: StaticIR, many: boolean): string {
         if (r.by.not && Object.keys(r.by).length === 1 && Object.keys(r.by.not).length > 1) return "can't be blocked except by " + filterText(r.by.not, true);
         return "can't be blocked by " + filterText(r.by, true);
       case 'mustAttack': return r.goad ? (many ? 'are goaded' : 'is goaded') : many ? 'attack each combat if able' : 'attacks each combat if able';
-      case 'ignoresDefender': return 'can attack as though ' + (many ? 'they' : 'it') + " didn't have defender";
+      case 'ignoresDefender': return r.defender === 'attackedYou' ? 'can attack players who attacked you during their last turn as though ' + (many ? 'they' : 'it') + " didn't have defender" : 'can attack as though ' + (many ? 'they' : 'it') + " didn't have defender";
       case 'mustBlock': return many ? 'block each combat if able' : 'blocks each combat if able';
       case 'doesntUntap': {
         // Whose untap step: the controller's of the thing itself, which is you only for your own permanent (CR 502.3).

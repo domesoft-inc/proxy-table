@@ -153,8 +153,8 @@ export const castSpellRules: P<StaticRead>[] = [
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond })] })),
   // The condition first, or none: "If you control a Swamp, you may pay 4 life rather than pay this
   // spell's mana cost", "If you control a commander, you may cast this spell without paying its mana cost" (CR 118.9).
-  map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may'), cost, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost"))), ([when, , c]) =>
-    (c.parts.some((p) => p.k === 'unread') || c.tap || c.untap ? null : { mods: [rule({ k: 'altCost', cost: c, ...(when ? { cond: when[1] } : {}) })] })),
+  map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may'), opt(seq(word('pay'), manaRun, word('and'))), cost, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost"))), ([when, , pay, c]) =>
+    (c.parts.some((p) => p.k === 'unread') || c.tap || c.untap || (pay && c.mana) ? null : { mods: [rule({ k: 'altCost', cost: pay ? { ...c, mana: pay[1] } : c, ...(when ? { cond: when[1] } : {}) })] })),
   map(seq(word('if'), altCondition, punct(','), lit('you may cast'), thisSpell, lit('without paying its mana cost')), ([, cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { parts: [] }, cond })] })),
   map(seq(lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost")), word('if'), altCondition), ([, mana, , , , cond]) =>

@@ -93,6 +93,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(lit("can't block"), () => [rule({ k: 'cantBlock', affected: who })]),
   map(seq(lit("can't attack you"), opt(alt(lit('or planeswalkers you control'), lit('or a planeswalker you control')))), ([, pw]) =>
     [rule({ k: 'cantAttack', affected: who, defender: 'you', ...(pw !== undefined ? { planeswalkers: true as const } : {}) })]),
+  map(lit("can attack players who attacked you during their last turn as though (it|they) (didn't|doesn't|don't) have defender"), () => [rule({ k: 'ignoresDefender', affected: who, defender: 'attackedYou' })]),
   map(asThoughNoDefender, () => [rule({ k: 'ignoresDefender', affected: who })]),
   map(lit("can't attack"), () => [rule({ k: 'cantAttack', affected: who })]),
   map(lit('(is|are) goaded'), () => [rule({ k: 'mustAttack', affected: who, goad: true })]),

@@ -34,7 +34,7 @@ import {
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
 import {
-  apnapOrder, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, sameTarget,
+  apnapOrder, attackersLastTurn, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget,
 } from './state.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -140,12 +140,16 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
   for (const id of ids) {
     const d = at(b, id);
     if (!d || d.controller !== active || !isCombatCreature(d) || d.tapped || already.has(id)) continue;
-    if (cantAttack(d.keywords) && !hasRule(state, rb, 'ignoresDefender', d) || hasRule(state, rb, 'cantAttack', d)) continue;                 // CR 702.3b, 508.1c
+    if (hasRule(state, rb, 'cantAttack', d)) continue;                 // CR 508.1c
+    // CR 702.3b: with defender it attacks nobody, or only the players a rule lets it attack all the same.
+    const held = cantAttack(d.keywords) && !hasRule(state, rb, 'ignoresDefender', d);
+    const freed = held ? staticRulesOn(state, rb, 'ignoresDefender', d).flatMap((m) => (m.rule.defender === 'attackedYou' ? attackersLastTurn(state, m.src.controller) : [])) : [];
+    if (held && freed.length === 0) continue;
     if (isSummoningSick(state, getObject(state, id)) && !ignoresSummoningSickness(d.keywords)) continue;   // CR 302.6, 702.10b
     // CR 508.1c: "can't attack unless <a state of the game>". What speaks of the declaration itself is checked with it.
     if (staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) === null
       && condition(state, lib, m.rule.cond, { controller: m.src.controller, source: m.src.id }) === false)) continue;
-    const open = openTargets(state, b, rb, d, targets);
+    const open = openTargets(state, b, rb, d, held ? targets.filter((t) => 'player' in t && freed.includes(t.player)) : targets);
     if (open.length === 0) continue;
     // CR 508.1g: what attacking each of them would cost.
     const costs = open.map((t) => attackCost(state, rb, d, t));
@@ -398,12 +402,20 @@ function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'att
       emit(state, 'public', { k: 'tap', obj: id });
     }
   }
+  // "You attacked with creatures with total power 6 or greater": as they are declared, whatever becomes of them later.
+  playerOf(state, state.turn.active).attackedPower = answer.attacks.reduce((n, { id }) => n + (at(b, id)?.power ?? 0), 0);
   // CR 508.1k: they become attacking creatures.
   for (const { id, target } of answer.attacks) {
     const defender = defenderFor(state, lib, target);
     if (defender === null) continue;
     combat.attackers.push({ id, target: { ...target }, defender, blockedBy: [], blocked: false });
     emit(state, 'public', { k: 'attack', obj: id, target: { ...target } });
+    if ('player' in target) {
+      const me = playerOf(state, state.turn.active);
+      const turn = state.turn.number;
+      const known = me.attackedPlayers ?? [];
+      if (!known.some((a) => a.seat === target.player && a.turn === turn)) me.attackedPlayers = [...known, { seat: target.player, turn }];
+    }
   }
   combat.attackersDeclared = true;
 }

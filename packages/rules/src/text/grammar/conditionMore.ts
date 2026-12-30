@@ -2,7 +2,7 @@
 // condition.ts lists them among what an effect may ask about "it".
 import type { ConditionIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, seq, word } from './kit.js';
 
 /**
  * "you have more life than each opponent", "you have less life than an opponent" (CR 119.1): your
@@ -20,7 +20,11 @@ export const lifeVersus: P<ConditionIR> = alt(map(
   // "that opponent has more life than another of your opponents", of the player attacked: one of your opponents has less.
   lit('defending player has more life than another of your opponents'),
   (): ConditionIR => ({ c: 'compare', a: { playersWho: { c: 'compare', a: { lifeOf: 'thatPlayer' }, cmp: '<', b: { lifeOf: 'defendingPlayer' } }, among: 'opponents' }, cmp: '>=', b: 1 }),
-));
+), map(
+  // CR 508.1: the creatures declared as attackers, with the power they had then.
+  seq(lit('you attacked with creatures with total power'), number, lit('or (greater|more) this combat')),
+  ([, n]): ConditionIR => ({ c: 'compare', a: { yours: 'attackedPower' }, cmp: '>=', b: n }),
+), map(lit('a player attacked you during their last turn'), (): ConditionIR => ({ c: 'compare', a: { yours: 'attackedYouLast' }, cmp: '>=', b: 1 })));
 
 /** "it has a counter on it", "that creature had counters on it": one or more counters, whatever their kind. */
 export const anyCounterOnIt: P<ConditionIR> = map(

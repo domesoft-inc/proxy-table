@@ -37,7 +37,7 @@ import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
+import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
 import { commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
@@ -213,6 +213,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
   if ('playerCounters' in q) return playerOf(state, ctx.controller).counters[q.playerCounters] ?? 0;
+  if ('yours' in q) return yourNumber(state, ctx.controller, q.yours);
   if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'defendingPlayer' && ctx.defender !== undefined ? playerOf(state, ctx.defender).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   if ('half' in q) {

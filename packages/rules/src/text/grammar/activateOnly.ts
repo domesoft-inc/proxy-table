@@ -76,14 +76,18 @@ export const mostX: P<{ mods: StaticIR[] }> = map(seq(lit("x can't be greater th
 /** "Activate only ..." with its restrictions joined by "and only" (CR 602.5b). */
 export const activateOnly: P<ActivationRead> = map(seq(alt(lit('activate this ability only'), lit('activate only')), parts), ([, r]) => r);
 
+/** "You can't cast ~ during your first, second, or third turns of the game" (CR 601.3): on another player's turn it may be. */
+const notEarly: P<{ mods: StaticIR[] }> = map(seq(lit("you can't cast"), alt(lit('~'), lit('this spell')), lit('during your first'), punct(','), lit('second'), punct(','), lit('or third (turn|turns) of the game')), () =>
+  ({ mods: [{ rule: { k: 'castOnlyIf' as const, cond: { c: 'any' as const, conds: [{ c: 'not' as const, cond: { c: 'yourTurn' as const } }, { c: 'compare' as const, a: { yours: 'turnsTaken' as const }, cmp: '>' as const, b: 3 }] } } }] }));
+
 /**
  * "Cast this spell only if ...", "Cast ~ only during combat" (CR 601.3): a rule of the card about
  * its own casting. Only a condition and steps make sense for a spell.
  */
-export const castOnly: P<{ mods: StaticIR[] }> = map(seq(word('cast'), alt(lit('~'), lit('this spell')), word('only'), parts), ([, , , r]) => {
+export const castOnly: P<{ mods: StaticIR[] }> = alt(notEarly, map(seq(word('cast'), alt(lit('~'), lit('this spell')), word('only'), parts), ([, , , r]) => {
   if (r.sorcery || r.oncePerTurn || r.perTurn !== undefined || (!r.cond && !r.during)) return null;
   return { mods: [{ rule: { k: 'castOnlyIf' as const, ...(r.cond ? { cond: r.cond } : {}), ...(r.during ? { during: r.during } : {}) } }] };
-});
+}));
 
 /**
  * Who else may activate it (CR 602.2). "Any opponent may activate this ability" adds the opponents

@@ -1053,6 +1053,12 @@ export type Quantity =
    * life gained this way" (CR 608.2c). paid: what was discarded or sacrificed to pay the ability's cost.
    */
   | { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true }
+  /**
+   * What the state keeps of your own turns and attacks (state.yourNumber): the turns you have taken this
+   * game, the total power of the creatures you declared as attackers this combat (CR 508.1), and how
+   * many players attacked you during their last turn.
+   */
+  | { yours: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' }
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
@@ -1388,7 +1394,9 @@ export type RuleModIR =
       /** "can attack as though it didn't have defender" (CR 702.3b, 609.4). */
       | 'ignoresDefender'; affected: { filter: ObjectFilter } | Ref;
       /** cantAttack only: it may attack, but not the controller of the source ("can't attack you"). */
-      defender?: 'you';
+      defender?: 'you'
+      /** ignoresDefender only: it may attack, but only players who attacked you during their last turn. */
+        | 'attackedYou';
       /** With defender: "or planeswalkers you control" (CR 508.1c). */
       planeswalkers?: true;
       /** mustAttack only: goaded by the controller of the source (CR 701.15b). */

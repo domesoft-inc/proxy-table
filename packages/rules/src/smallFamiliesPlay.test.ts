@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Seat } from './state.js';
 import { chars } from './characteristics.js';
+import { attackOptions } from './combat.js';
+import { attackersLastTurn, countTurn } from './state.js';
 import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { artifact, basic, commander, creature, sorcery } from './testing/scenario.js';
@@ -266,5 +268,99 @@ describe('two piles (CR 701.33)', () => {
   it('near misses', () => {
     unread('Reveal the top five cards of your library. An opponent separates those cards into three piles. Put one pile into your hand and the other into your graveyard.');
     unread('An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.');
+  });
+});
+
+describe('what is kept of the turns and attacks of a player (CR 500.1, 508.1)', () => {
+  it('"you can\'t cast ~ during your first, second, or third turns of the game" (CR 601.3)', () => {
+    const late = readCard('Test Late Angel', 'Creature — Angel', '{W}{W}', "Flash\nYou can't cast Test Late Angel during your first, second, or third turns of the game.", '3/3');
+    const start = (turns: number, active: Seat): PlayTable => { const t = playTable({ hands: [[late], []], turn: { active, priority: 0 } }); t.sc.state.players[0]!.turnsTaken = turns; return t; };
+    expect(() => start(3, 0).cast(0, 'Test Late Angel')).toThrow();
+    const fourth = start(4, 0);
+    fourth.cast(0, 'Test Late Angel');
+    expect(countNamed(fourth, 'Test Late Angel')).toBe(1);
+    // Another player's turn is none of your turns.
+    const theirs = start(2, 1);
+    theirs.cast(0, 'Test Late Angel');
+    expect(countNamed(theirs, 'Test Late Angel')).toBe(1);
+    unread("You can't cast Test Odd during your first or last turns of the game.", 'Creature — Angel');
+  });
+
+  it('turns are counted as they begin', () => {
+    const { state } = playTable().sc;
+    const p = state.players[0]!;
+    const before = p.turnsTaken ?? 0;
+    countTurn(state, 0, 11);
+    countTurn(state, 0, 11);
+    countTurn(state, 0, 13);
+    expect([(p.turnsTaken ?? 0) - before, p.prevTurn, p.lastTurn]).toStrictEqual([2, 11, 13]);
+  });
+
+  it('"a player attacked you during their last turn", and who may be attacked for it', () => {
+    const vow = readCard('Test Vow', 'Sorcery', '{1}{W}', 'This spell costs {1} less to cast if a player attacked you during their last turn.\nYou gain 1 life.');
+    const watch = readCard('Test Watch', 'Artifact Creature — Wall', '{3}', "Defender\nThis creature can attack players who attacked you during their last turn as though it didn't have defender.", '2/5');
+    const t = playTable({ players: 3, hands: [[], [vow], []], battlefield: [[bear('Test Ant')], [watch], []] });
+    fight(t, [['Test Ant', 1]]);
+    const { state, lib } = t.sc;
+    // While that turn goes on it is not their last one yet.
+    expect(attackersLastTurn(state, 1)).toStrictEqual([]);
+    state.turn.active = 1;
+    state.turn.number += 1;
+    state.turn.combat = null;
+    countTurn(state, 1, state.turn.number);
+    expect([attackersLastTurn(state, 1), attackersLastTurn(state, 2)]).toStrictEqual([[0], []]);
+    expect(attackOptions(state, lib)).toMatchObject([{ id: t.sc.id('Test Watch'), targets: [{ player: 0 }] }]);
+    // After a turn of theirs without an attack it is over.
+    countTurn(t.sc.state, 0, t.sc.state.turn.number + 1);
+    countTurn(t.sc.state, 1, t.sc.state.turn.number + 3);
+    expect(attackersLastTurn(t.sc.state, 1)).toStrictEqual([]);
+    expect(attackOptions(t.sc.state, lib)).toStrictEqual([]);
+    // The spell: two mana of the pool, or one.
+    for (const [attacked, left] of [[false, 13], [true, 14]] as const) {
+      const c = playTable({ hands: [[vow], []] });
+      const them = c.sc.state.players[1]!;
+      if (attacked) them.attackedPlayers = [{ seat: 0, turn: them.lastTurn }];
+      c.cast(0, 'Test Vow');
+      expect(c.sc.state.players[0]!.pool).toHaveLength(left);
+    }
+  });
+
+  it('"if you attacked with creatures with total power 6 or greater this combat": as they were declared', () => {
+    const pup = readCard('Test Pup', 'Creature — Kobold', '{R}', 'Pack tactics — Whenever this creature attacks, if you attacked with creatures with total power 6 or greater this combat, you may put a Dragon creature card from your hand onto the battlefield tapped and attacking.', '1/1');
+    const drake = readCard('Test Wyrm', 'Creature — Dragon', '{5}{R}', '', '5/5');
+    const run = (names: string[]): PlayTable => {
+      const t = playTable({ hands: [[drake, bear('Test Bee')], []], battlefield: [[pup, bear('Test Ant'), creature('Test Ox', '{3}', 3, 3)]] });
+      fight(t, names.map((n) => [n, 1] as [string, Seat]), undefined, both(say(true), pick('Test Wyrm')));
+      return t;
+    };
+    const all = run(['Test Pup', 'Test Ant', 'Test Ox']);
+    expect([countNamed(all, 'Test Wyrm'), all.life(1)]).toStrictEqual([1, 29]);
+    expect(countNamed(run(['Test Pup', 'Test Ox']), 'Test Wyrm')).toBe(0);
+  });
+});
+
+describe('two numbers compared, and a second part of another cost', () => {
+  it('"draw cards equal to the difference" (CR 107.1b)', () => {
+    const slime = readCard('Test Slime', 'Creature — Shapeshifter', '{2}', 'When this creature leaves the battlefield, choose an opponent. If that player has more cards in hand than you, draw cards equal to the difference.', '3/3');
+    const end = readCard('Test End', 'Sorcery', '{B}', 'Destroy target creature.');
+    const [a, b, c, d] = ['Test A', 'Test B', 'Test C', 'Test D'].map((n) => bear(n)) as [CardSpec, CardSpec, CardSpec, CardSpec];
+    for (const [seat, hand] of [[1, 4], [2, 1]] as const) {
+      const t = playTable({ players: 3, hands: [[end, a], [a, b, c, d], []], battlefield: [[slime]], libraries: [[a, b, c, d, a], [], []] });
+      t.cast(0, 'Test End', both(aimAt(['Test Slime']), (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat } : undefined)));
+      expect(t.hand(0)).toHaveLength(hand);
+    }
+    unread('Draw a card. Then draw cards equal to the difference.');
+    unread('If an opponent has more cards in hand than you, draw cards equal to the difference.');
+  });
+
+  it('"you may pay {W} and tap four untapped creatures you control with flying rather than pay this spell\'s mana cost" (CR 118.9)', () => {
+    const host = readCard('Test Host', 'Creature — Angel', '{4}{W}{W}{W}', "You may pay {W} and tap two untapped creatures you control with flying rather than pay this spell's mana cost.", '7/7');
+    const bird = (n: string): CardSpec => readCard(n, 'Creature — Bird', '{W}', 'Flying', '1/1');
+    const table = (second: CardSpec): PlayTable => playTable({ hands: [[host], []], battlefield: [[bird('Test Jay'), second]], pools: ['W', ''] });
+    const t = table(bird('Test Jackdaw'));
+    t.cast(0, 'Test Host', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [1] } : undefined));
+    expect(countNamed(t, 'Test Host')).toBe(1);
+    expect([t.sc.find('Test Jay').status.tapped, t.sc.find('Test Jackdaw').status.tapped]).toStrictEqual([true, true]);
+    expect(() => table(bear('Test Ant')).cast(0, 'Test Host')).toThrow();
   });
 });

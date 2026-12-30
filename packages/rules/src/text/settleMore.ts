@@ -119,6 +119,8 @@ interface Around {
   sacrificed: boolean;
   /** One of the ability's trigger events is its subject leaving the battlefield. */
   gone?: boolean;
+  /** The two numbers the "if" this instruction hangs on compared. */
+  compared?: Quantity | null;
   /** The instruction before made several objects "it" (it spoke of each of a kind). */
   eachIt?: boolean;
 }
@@ -130,6 +132,12 @@ const byHand = (s: StepIR): StepIR => ({ op: 'manual', text: cap(effectText({ st
 function oneSacrifice(e: EffectIR | undefined): boolean {
   const s = e?.steps.length === 1 ? e.steps[0] : undefined;
   return s !== undefined && s.op === 'playerSacrifices' && s.who === 'you' && s.n === 1 && !s.all;
+}
+
+/** "If that player has more cards in hand than you, draw cards equal to the difference": between the two (CR 107.1b). Of one player only: "an opponent" could be several. */
+function comparedIn(cond: ConditionIR): Quantity | null {
+  const of = cond.c === 'forPlayer' && cond.who === 'thatPlayer' ? cond.cond : cond;
+  return of.c === 'compare' && of.cmp !== '=' && of.cmp !== '!=' ? { minus: [of.a, of.b], abs: true } : null;
 }
 
 /** "the difference" after "blocked by a creature with toughness less than its power": the greater number less the smaller (CR 107.1b). */
@@ -172,7 +180,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
       out = JSON.parse(JSON.stringify(out).split('{"t":"bound","name":"' + TAPPED + '"}').join('{"t":"it"}')) as StepIR;
     }
     if (own.includes('"bound":"' + DIFFERENCE + '"')) {
-      const q = differenceOf(around.when);
+      const q = around.compared ?? differenceOf(around.when);
       if (q === null) return byHand(step);
       out = replaceDifference(out, q);
     }
@@ -189,7 +197,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
       const e = next[k];
       if (!isRec(e) || !Array.isArray(e.steps)) continue;
       const after = k === 'ifYouDo' && step.op === 'may' && oneSacrifice(step.body);
-      next[k] = { ...e, steps: settleSteps(e.steps as StepIR[], k === 'whenYouDo' ? { sacrificed: false } : { ...around, sacrificed: around.sacrificed || after }) };
+      next[k] = { ...e, steps: settleSteps(e.steps as StepIR[], k === 'whenYouDo' ? { sacrificed: false } : { ...around, sacrificed: around.sacrificed || after, ...(k === 'then' && step.op === 'if' ? { compared: comparedIn(step.cond) } : {}) }) };
     }
     if (Array.isArray(next.modes)) next.modes = (next.modes as EffectIR[]).map((m) => ({ ...m, steps: settleSteps(m.steps, around) }));
     return next as unknown as StepIR;

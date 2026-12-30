@@ -36,7 +36,7 @@ import { phaseIn } from './phasing.js';
 import { givePriority } from './priority.js';
 import type {
   ContinuousEffect, EffectDuration, GameObject, GameState, Layer, ManaType, Modification, ObjId, Seat, Step, Target, TokenDef, ZoneName } from './state.js';
-import { COLORS, MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
+import { COLORS, MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
 import { canSee } from './view.js';
 import { completeTokenDef } from './tokenDefs.js';
 import { createStackAbility, createToken, draw, loyaltyAfterTransform, moveObject, moveObjects, shuffleLibrary } from './zones.js';
@@ -467,8 +467,7 @@ function setStep(state: GameState, lib: CardLibrary, seat: Seat, op: FixOf<'setS
     }
     turn.active = op.active;
     // CR 302.6: this is that player's turn now, so what they already control can attack and tap.
-    const p = state.players[op.active];
-    if (p) p.lastTurn = turn.number;
+    if (state.players[op.active]) countTurn(state, op.active, turn.number);
   }
   // The step begins again: its turn-based actions run, then priority (CR 500.2, 703.4).
   turn.tbaDone = false;
