@@ -53,7 +53,9 @@ export function playOut(rows: readonly ReportRow[], identity?: readonly Color[])
     const land = isLand(card);
     const spell = /\b(?:Instant|Sorcery)\b/.test(front);
     const source = spell ? null : parseManaSource(card, identity);
-    const made = source?.kind === 'known' ? Math.max(0, ...source.choices.map((c) => c.length)) : 0;
+    // Sacrificed for its mana: that is mana once, not every turn. Left out unless it is a land.
+    const once = !land && /sacrifice [^:\n]*:[^\n]*\badd\b/i.test(card.text);
+    const made = source?.kind === 'known' && !once ? Math.max(0, ...source.choices.map((c) => c.length)) : 0;
     const kind = land ? tappedKind(card) : null;
     if (kind) tapped[kind].set(card.name, (tapped[kind].get(card.name) ?? 0) + count);
     const power = Number((card.pt ?? '').split('/')[0]);

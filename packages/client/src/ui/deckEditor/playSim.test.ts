@@ -61,3 +61,10 @@ describe('a rock that enters tapped', () => {
     expect(stones('Stone enters tapped.\n{T}: Add {C}.')).toBeLessThan(stones('{T}: Add {C}.'));
   });
 });
+
+describe('a source that sacrifices itself', () => {
+  it('adds nothing to the mana of each turn', () => {
+    const p = playOut([plains(60), row('Petal', 'Artifact', 0, 39, '{T}, Sacrifice this artifact: Add {C}{C}{C}.')]);
+    expect(p.mana).toEqual(p.landMana);
+  });
+});
