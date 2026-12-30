@@ -71,14 +71,16 @@ body.pt-motion-off .cs-card, body.pt-motion-minimal .cs-card { animation: none; 
 /* Each screen is a room that fills the window. */
 .cs-scene { background-color: #12060f; background-size: cover; background-position: center; }
 .cs-hall { background-image: url('./art/hall.svg'); }
+/* Room underneath for the purse in the corner. */
+.pg-page.cs-hall { padding-bottom: 92px; }
 .cs-slots-room { background-image: url('./art/slots-room.svg'); }
 .cs-blackjack-room { background-image: url('./art/blackjack-room.svg'); }
 .cs-neon { font-size: clamp(26px, 5vw, 52px); font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #fff6d8; text-shadow: 0 0 6px #ffd23f, 0 0 18px #ff8a00, 0 0 40px #ff3d6e; }
 /* The hall: the games stand on its floor, in rows. */
-.cs-hall > .cs-games { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-end; gap: clamp(8px, 2vh, 22px) clamp(10px, 3vw, 56px); }
+.cs-hall > .cs-games { flex: 1 0 auto; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-end; gap: clamp(8px, 2vh, 22px) clamp(10px, 2vw, 48px); }
 .cs-game { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: #fff4d6; font: inherit; cursor: pointer; }
 .cs-art { min-height: 0; max-width: 100%; object-fit: contain; object-position: bottom; transform-origin: bottom; transition: transform 0.2s ease-out, filter 0.2s ease-out; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.7)) brightness(0.9); }
-.cs-game { width: clamp(140px, 19vw, 300px); height: clamp(170px, 34vh, 340px); }
+.cs-game { width: clamp(140px, 14vw, 270px); height: clamp(150px, 25vh, 320px); }
 .cs-art { height: calc(100% - 62px); width: 100%; }
 .cs-game:hover .cs-art, .cs-game:focus-visible .cs-art { transform: scale(1.06); filter: drop-shadow(0 0 10px #fff1a8) drop-shadow(0 0 32px #ffb000) brightness(1.15); }
 .cs-game:focus-visible { outline: none; }
@@ -268,3 +270,7 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-sea-cell.miss::after, .cs-sea-cell.hit::after { content: ''; position: absolute; inset: 28%; border-radius: 50%; background: #cfe8ff; }
 .cs-sea-cell.hit::after { inset: 18%; background: radial-gradient(circle, #fff2a8, #ff7a1f 55%, #c01818); }
 .cs-rink { width: min(100%, 400px, calc(64vh * 4 / 7)); aspect-ratio: 4 / 7; border: 6px solid #e8b64a; border-radius: 26px; touch-action: none; cursor: none; }
+
+/* The casino menu's purse, held in the bottom left corner. */
+.cs-hall-purse { position: fixed; left: 14px; bottom: 14px; z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; border: 2px solid #e8b64a; border-radius: 14px; background: rgba(16, 6, 14, 0.92); color: #fff4d6; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6); }
+.cs-hall-purse b { font-size: 18px; color: #ffd23f; }

@@ -1,5 +1,6 @@
 // The casino, opened from the main menu: a choice of games, each taking the screen until Back.
 import './casino.css';
+import { onProfile, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { openAirHockey } from './airHockey.js';
 import { openBattleship } from './battleship.js';
@@ -44,9 +45,19 @@ const GAMES = [
 export function openCasino(root: HTMLElement, onClose: () => void): void {
   const menu = (): void => {
     const page = make('div', 'pg-page cs-scene cs-hall');
+    // What you have to play with, in the bottom corner.
+    const purse = make('div', 'cs-hall-purse');
+    const say = (): void => {
+      const { rolls, scratchCards } = profile();
+      const cards = scratchCards?.length ?? 0;
+      purse.replaceChildren(make('b', '', `${rolls.toLocaleString('en-US')} Pizza Rolls`), make('span', '', `${cards.toLocaleString('en-US')} scratch card${cards === 1 ? '' : 's'}`));
+    };
+    say();
+    const off = onProfile(say);
     const head = make('div', 'pg-head');
     head.append(
       button('st-btn', '← Back', () => {
+        off();
         page.remove();
         onClose();
       }),
@@ -57,6 +68,7 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
     const floor = make('div', 'cs-games');
     for (const game of GAMES) {
       const card = button(`cs-game cs-game-${game.kind}`, '', () => {
+        off();
         page.remove();
         game.open(root, menu);
       });
@@ -68,7 +80,7 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
       card.append(art, plate);
       floor.append(card);
     }
-    page.append(head, floor);
+    page.append(head, floor, purse);
     root.append(page);
   };
   menu();
