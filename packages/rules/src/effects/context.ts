@@ -348,6 +348,9 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
         const left = who === 'controllerOfIt' && o.zone !== 'battlefield' && o.zone !== 'stack' ? leftAs(state, id) : null;
         return alive([who === 'ownerOfIt' ? o.owner : left ? left.controller : controllerOf(state, run.lib, o)]);
       }
+      // A token this effect took off the battlefield is no object any more (CR 111.7): its controller is who last controlled it (CR 608.2h).
+      const gone = goneToken(run);
+      if (gone) return alive([who === 'ownerOfIt' ? gone.owner : gone.controller]);
       const lki = run.st.bindings.itLki;
       // The owner of what was just shuffled into a library, where it is a new object (effects/shuffleInto.ts).
       const owner = run.st.bindings[IT_OWNER];
@@ -358,6 +361,13 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return was ? alive([who === 'ownerOfIt' ? was.owner : was.controller]) : [];
     }
   }
+}
+
+/** "It", when that is a token which has left the battlefield, as it last was there (CR 111.7, 608.2h). */
+function goneToken(run: Run): Derived | null {
+  const id = run.memo.them.find((x) => findObject(run.state, x) === undefined);
+  const was = id === undefined ? null : leftAs(run.state, id);
+  return was?.kind === 'token' ? was : null;
 }
 
 /** The characteristics a reference speaks of, also for an object that is gone (CR 608.2h). */
@@ -395,6 +405,8 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
     const was = since === null ? null : leftAs(run.state, id, since);
     if (was) return was;
   }
+  const token = ref.t === 'it' && id === undefined ? goneToken(run) : null;
+  if (token) return token;
   // What left the battlefield is spoken of as it last was there (CR 603.10a, 608.2h), not as the card it is now.
   const itLki = run.st.bindings.itLki;
   const past = ref.t === 'self' ? run.st.sourceLki : ((ref.t === 'it' && !run.memo.aimed) || (ref.t === 'bound' && ref.name === 'itLki')) && itLki && 'lki' in itLki ? itLki.lki : null;

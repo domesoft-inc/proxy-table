@@ -1,0 +1,45 @@
+// Readings that played as if right and were not, found by playing what real cards print, each with
+// invented cards: the fourth list of the audit by play.
+import { describe, expect, it } from 'vitest';
+import { aimAt, both, playTable, readCard, type PlayTable } from './testing/play.js';
+import { basic, creature, token, type CardSpec } from './testing/scenario.js';
+
+const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
+const being = (name: string, type: string, pt: string, text: string): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
+const spell = (name: string, text: string): CardSpec => readCard(name, 'Instant', '{1}', text);
+const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
+const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
+const lives = (t: PlayTable): number[] => [t.life(0), t.life(1)];
+
+describe('"its controller" and "its power" of a token that has left (CR 111.7, 608.2h)', () => {
+  const theirs = { token: token('Test Calf', 3, 3), card: ox('Test Calf', 3, 3) };
+  const table = (text: string, kind: 'token' | 'card'): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Fall', text)], []], battlefield: [[], [theirs[kind]]] });
+    t.cast(0, 'Test Fall', aimAt(['Test Calf']));
+    expect(board(t).includes('Test Calf')).toBe(false);
+    return t;
+  };
+  for (const kind of ['token', 'card'] as const) {
+    it('destroyed: its controller draws, its owner draws (a ' + kind + ')', () => {
+      expect(table('Destroy target creature. Its controller draws a card.', kind).hand(1).length).toBe(1);
+      expect(table('Destroy target creature. Its owner draws a card.', kind).hand(1).length).toBe(1);
+      expect(table('Destroy target creature. If that creature is destroyed this way, its controller draws a card.', kind).hand(1).length).toBe(1);
+    });
+    it('exiled and returned to a hand: the same player (a ' + kind + ')', () => {
+      expect(lives(table('Exile target creature. Its controller gains life equal to its power.', kind))).toStrictEqual([40, 43]);
+      expect(lives(table("Return target creature to its owner's hand. Its controller loses 2 life.", kind))).toStrictEqual([40, 38]);
+      expect(lives(table('Destroy target creature. You gain life equal to its toughness.', kind))).toStrictEqual([43, 40]);
+    });
+  }
+  it('sacrificed: its toughness is the one it had', () => {
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Rite', 'Sacrifice a creature. You gain life equal to its toughness.')], []], battlefield: [[theirs.token], []] });
+    t.cast(0, 'Test Rite');
+    expect([board(t), lives(t), t.asked.some((p) => p.body.k === 'resolveByHand')]).toStrictEqual([[], [43, 40], false]);
+  });
+  it('one that was not destroyed is destroyed for nobody', () => {
+    const steel = being('Test Slab', 'Golem', '1/1', 'Indestructible');
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Fall', 'Destroy target creature. If that creature is destroyed this way, its controller draws a card.')], []], battlefield: [[], [steel]] });
+    t.cast(0, 'Test Fall', aimAt(['Test Slab']));
+    expect([board(t), t.hand(1).length]).toStrictEqual([['Test Slab'], 0]);
+  });
+});

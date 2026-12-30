@@ -11,7 +11,7 @@ import { canSee } from '../view.js';
 import { findObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, filterEnv, moveAll, objectsOf, sourceDerived } from './context.js';
-import { began, moveNoted, resultItems } from './results.js';
+import { began, moveNoted, resultItems, vanished } from './results.js';
 
 const compare = (a: number, cmp: Comparison, b: number): boolean =>
   cmp === '<' ? a < b : cmp === '<=' ? a <= b : cmp === '=' ? a === b : cmp === '>=' ? a >= b : cmp === '>' ? a > b : a !== b;
@@ -46,7 +46,7 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
   }
   const what = objectsOf(run, step.what);
   const arrived = moveNoted(run, 'exiled', what, 'exile', 'effect', step.faceDown ? { faceDown: true, ...lookers(run, what) } : {});
-  memo.them = arrived;
+  memo.them = [...arrived, ...vanished(run)];
   if (arrived.length === 0 || before === null) return 'next';
   // Where each came from, as the record of what this instruction did has it (results.ts).
   const from = new Map<ObjId, ZoneName>();

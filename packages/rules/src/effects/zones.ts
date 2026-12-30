@@ -19,7 +19,7 @@ import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
 import { useRegeneration, useShieldCounter } from '../replace.js';
-import { moveNoted } from './results.js';
+import { moveNoted, vanished } from './results.js';
 import { auraHosts, auraMayGoOn } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
@@ -40,7 +40,7 @@ export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const destroyed = moveNoted(run, 'destroyed', ids, 'graveyard', 'destroy');
   // What was not destroyed (indestructible, regenerated, replaced) is still what the text
   // goes on about: "Destroy target permanent. Its controller creates ..." (CR 608.2c).
-  memo.them = [...destroyed, ...all.filter((id) => findObject(state, id)?.zone === 'battlefield')];
+  memo.them = [...destroyed, ...all.filter((id) => findObject(state, id)?.zone === 'battlefield'), ...vanished(run)];
   return 'next';
 }
 
@@ -67,6 +67,7 @@ export function exile(run: Run, step: StepOf<'exile'>): Out {
     for (const d of allChars(run.state, run.lib, 'battlefield')) if (isToken(getObject(run.state, d.id)) && !ids.includes(d.id) && like.some((x) => x.name === d.name && x.controller === d.controller)) ids.push(d.id);
   }
   memo.them = moveNoted(run, 'exiled', ids, 'exile', 'effect');
+  memo.them.push(...vanished(run));
   return 'next';
 }
 
@@ -78,6 +79,7 @@ export function sacrifice(run: Run, step: StepOf<'sacrifice'>): Out {
     return o.zone === 'battlefield' && (step.byController === true || controllerOf(state, lib, o) === run.you) && !cantBeSacrificed(state, lib, id);   // CR 101.2
   });
   memo.them = moveNoted(run, 'sacrificed', ids, 'graveyard', 'sacrifice');
+  memo.them.push(...vanished(run));
   return 'next';
 }
 
@@ -139,7 +141,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   // Told before the creature goes, so that one that exploits itself still sees it (CR 702.110b).
   if (step.exploits && all.length > 0 && run.self !== null && findObject(state, run.self)?.zone === 'battlefield') noteActed(state, run.self, 'exploits');
   const gone = moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice');
-  if (!step.rest) memo.them = gone;
+  if (!step.rest) memo.them = [...gone, ...vanished(run)];
   if (without.length === 0) return 'next';
   return without.map((seat) => {
     run.st.bindings['cant' + seat] = { player: seat };
@@ -170,6 +172,7 @@ function enterAttacking(run: Run, ids: readonly ObjId[], asked?: Target): void {
 export function returnToHand(run: Run, step: StepOf<'returnToHand'>): Out {
   const { state, memo } = run;
   memo.them = moveNoted(run, 'returned', objectsOf(run, step.what).filter((id) => getObject(state, id).zone !== 'stack' || id !== run.obj.id), 'hand', 'effect');
+  memo.them.push(...vanished(run));
   return 'next';
 }
 

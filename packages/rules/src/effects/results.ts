@@ -121,6 +121,15 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
 }
 
 /**
+ * The tokens the latest instruction moved, by the ids they had: they exist no more (CR 111.7), but
+ * "its controller" and "its power" still speak of them, as they last were (CR 608.2h).
+ */
+export function vanished(run: Run): ObjId[] {
+  const log = resultLog(run);
+  return log.objs.filter((x) => x.at === log.seq && x.now === null && x.card === undefined).map((x) => x.was);
+}
+
+/**
  * "Discard a card or sacrifice a permanent", done by several players at once: one instruction, and what
  * "put into a graveyard this way" says of cards is said of all of it but the tokens (CR 111.8, 608.2c).
  */
