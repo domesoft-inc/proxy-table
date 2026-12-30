@@ -1245,7 +1245,8 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   doesn't". The whole body is done for one player after another in turn order, each being "that player";
   who they are is settled before the first. "Who does" is read only after such an instruction. When the
   body begins with "may", all of them decide first, in turn order, before anybody does anything (CR
-  101.4), and who could only do nothing is not asked; what they choose while doing it (which creature to
+  101.4), and who could only do nothing is not asked (a whole hand can be discarded also when it is
+  empty, CR 118.5: `wholeHand` in `ir.ts`); what they choose while doing it (which creature to
   sacrifice) is still chosen in each one's own turn, so a later player sees what an earlier one did. A
   search of the library and a discard are the exceptions: those who do it are asked at the same time and
   in private, then all the cards move together (`_searchTogether`, `_discardTogether`, CR 101.4a). Only

@@ -577,6 +577,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       if (life && lifeOf(t, t.me) - Number(life[1] ?? life[2]) < 8) return { k: 'yesNo', yes: false };
       // ("The sacrificed creature", "the discarded card" are what was given up before.)
       if (/\bsacrifices?\b/.test(price)) return { k: 'yesNo', yes: gainIn(s) > 3 };
+      // His hand, when there is nothing in it, costs him nothing.
+      if (/\bdiscard your hand\b/.test(price) && v.hand.length === 0) return { k: 'yesNo', yes: true };
       if (/\bdiscards?\b/.test(price) && !/opponent|that player/.test(price)) return { k: 'yesNo', yes: v.hand.length > 0 && Math.min(...v.hand.map((c) => keepWorth(t, c))) < 3 };
       return { k: 'yesNo', yes: true };
     }

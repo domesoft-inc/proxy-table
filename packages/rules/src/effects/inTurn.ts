@@ -7,7 +7,7 @@
 // for a later eachDoes. What all of them did together is one "this way" afterwards (results.ts).
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
-import type { EffectIR, ResultOf, StepIR } from '../ir.js';
+import type { EffectIR, StepIR } from '../ir.js';
 import type { Answer } from '../prompts.js';
 import type { Seat } from '../state.js';
 import { findObject } from '../state.js';
@@ -17,10 +17,7 @@ import { offerText } from './choices.js';
 import { discardedTogether, searchedTogether } from './cards.js';
 import { doesNothing } from './idle.js';
 import { askFor, leftAs, objectsOf, players } from './context.js';
-import { resultLog } from './results.js';
-
-/** What an instruction must really have done for a player to have "done" it (CR 118.12, 608.2c). */
-const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed' };
+import { doneAs, resultLog } from './results.js';
 
 const DID: QStep = { op: '_inTurn', at: 'did' };
 /** The instructions with a note, once they are done, that this player did it. */
@@ -28,7 +25,7 @@ function noted(steps: readonly StepIR[]): QStep[] {
   const [first, ...rest] = steps;
   if (!first) return [];
   if (first.op === 'may') return [{ ...first, ifYouDo: { steps: [DID as unknown as StepIR, ...(first.ifYouDo?.steps ?? [])] } }, ...rest];
-  const of = DONE_AS[first.op];
+  const of = doneAs(first);
   return [first, ...(of === undefined ? [DID] : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: [DID as unknown as StepIR] } }]), ...rest];
 }
 
@@ -61,7 +58,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   const first = offer?.op === 'may' && offer.who === 'thatPlayer' && !offer.must && !offer.once && offer.again === undefined && seats.length > 1 ? offer : null;
   if (first) {
     if (answers) said.push(answers[0]?.k === 'yesNo' && answers[0].yes);
-    // Who could only do nothing (an empty hand, no creature to sacrifice) cannot choose it and is not asked (CR 608.2d, 609.3).
+    // Who could only do nothing (no card to discard, no creature to sacrifice) cannot choose it and is not asked (CR 608.2d, 609.3).
     for (let s = seats[said.length]; s !== undefined && speakingOf(run, s, () => doesNothing(run, first.body)); s = seats[said.length]) said.push(false);
     const seat = seats[said.length];
     if (seat !== undefined) {

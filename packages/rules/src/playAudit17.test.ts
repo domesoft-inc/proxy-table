@@ -1,0 +1,50 @@
+// Readings that played as if right and were not, found by playing forty more cards of the precons one by
+// one, each with an invented card of the same wording: the seventeenth list of the audit by play.
+import { describe, expect, it } from 'vitest';
+import { aimAt, both, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, creature, type CardSpec } from './testing/scenario.js';
+
+const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
+const being = (name: string, type: string, pt: string, text = ''): CardSpec => readCard('Test ' + name, 'Creature — ' + type, '{1}', text, pt);
+const thing = (name: string, type: string, text: string): CardSpec => readCard('Test ' + name, type, '{1}', text);
+const spell = (name: string, text: string): CardSpec => readCard('Test ' + name, 'Instant', '{0}', text);
+const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
+const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+const questions = (t: PlayTable): [number, string][] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text] as [number, string]] : []));
+const doom = spell('Doom', 'Destroy target permanent.');
+
+describe('a whole hand can be discarded also when it holds no card (CR 118.5, 608.2d)', () => {
+  const cast = (words: string, more: { hands?: CardSpec[][]; choose?: Chooser } = {}): PlayTable => {
+    const hands = more.hands ?? [[], [], []];
+    const t = playTable({ players: 3, libraries: [lands(), lands(), lands()], hands: [[spell('Order', words), ...hands[0] ?? []], hands[1] ?? [], hands[2] ?? []] });
+    t.cast(0, 'Test Order', more.choose ?? say(true));
+    return t;
+  };
+  const wheel = 'Each player may discard their hand and draw five cards. Then ~ deals 5 damage to each opponent who discarded their hand this way.';
+  it('each player is asked, and who said yes counts as having discarded it', () => {
+    const t = cast(wheel, { hands: [[], [], [ox('Ox')]] });
+    expect(questions(t).map(([seat]) => seat)).toStrictEqual([0, 1, 2]);
+    expect([lives(t), [0, 1, 2].map((s) => t.hand(s).length)]).toStrictEqual([[40, 35, 35], [5, 5, 5]]);
+  });
+  it('and who said no does not', () => {
+    const t = cast(wheel, { choose: (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat === 2 } : undefined) });
+    expect([lives(t), [0, 1, 2].map((s) => t.hand(s).length)]).toStrictEqual([[40, 40, 35], [0, 0, 5]]);
+  });
+  it('"if you do", "when you do" and "if you don\'t" follow the answer', () => {
+    expect(cast('You may discard your hand. If you do, draw three cards.').hand(0)).toHaveLength(3);
+    expect(cast('You may discard your hand. If you do, draw three cards.', { choose: say(false) }).hand(0)).toHaveLength(0);
+    expect(lives(cast('You may discard your hand. When you do, ~ deals 3 damage to any target.', { choose: both(say(true), aimAt([1])) }))).toStrictEqual([40, 37, 40]);
+    const dont = "Each opponent may discard their hand. Each opponent who doesn't loses 5 life.";
+    expect([lives(cast(dont)), lives(cast(dont, { choose: say(false) }))]).toStrictEqual([[40, 40, 40], [40, 35, 35]]);
+  });
+  it('told to, a player does it and "if you do" holds', () => {
+    expect(cast('Discard your hand. If you do, draw three cards.').hand(0)).toHaveLength(3);
+  });
+  it('a card of an empty hand still cannot be discarded (CR 609.3)', () => {
+    const t = cast('You may discard a card. If you do, draw three cards.');
+    expect([questions(t), t.hand(0).length]).toStrictEqual([[], 0]);
+    const each = cast("Each opponent may discard a card. Each opponent who doesn't loses 5 life.", { hands: [[], [ox('Ox')], []] });
+    expect([questions(each).map(([seat]) => seat), lives(each)]).toStrictEqual([[1], [40, 40, 35]]);
+    expect(cast('Discard a card. If you do, draw three cards.').hand(0)).toHaveLength(0);
+  });
+});

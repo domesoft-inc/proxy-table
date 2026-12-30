@@ -38,8 +38,9 @@ describe('"you may" of something that cannot be done is not asked, and "if you d
       expect(after(words, ox(), { board: [rock] })).toMatchObject({ life: 45, asked: [expect.any(String)] });
     }
   });
-  it('an empty hand is not discarded; what follows with "and" is still offered', () => {
-    expect(after('discard your hand. If you do, you gain 5 life.', ox())).toMatchObject({ life: 40, asked: [] });
+  it('a card of an empty hand is not discarded; a whole hand is, however few cards it holds (CR 118.5)', () => {
+    expect(after('discard a card. If you do, you gain 5 life.', ox())).toMatchObject({ life: 40, asked: [] });
+    expect(after('discard your hand. If you do, you gain 5 life.', ox())).toMatchObject({ life: 45, asked: [expect.any(String)] });
     expect(after('discard your hand. If you do, you gain 5 life.', ox(), { hand: [ox('Test Elk')] })).toMatchObject({ life: 45, hand: 0 });
     expect(after('discard your hand and draw three cards.', ox())).toMatchObject({ asked: [expect.any(String)], hand: 3 });
   });

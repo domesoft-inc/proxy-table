@@ -284,6 +284,10 @@ describe('"you may" offers that quote an ability', () => {
     expect([yes("You may: draw cards equal to the sacrificed creature's power"), yes('You may: gain life equal to the mana value of the discarded card')]).toStrictEqual([true, true]);
     expect([yes('You may: sacrifice ~'), yes('You may: discard a card')]).toStrictEqual([false, false]);
   });
+  it('an empty hand costs him nothing to discard, a good one does', () => {
+    const offerOf = (hand: CardSpec[]): number => offer('You may discard your hand. If you do, draw two cards.', { hand }).state.zones.hand[0]!.length;
+    expect([offerOf([]), offerOf([beast()])]).toStrictEqual([2, 1]);
+  });
   it('a quoted ability that quotes another goes whole', () => {
     expect(askedOf('create a token with "When ~ dies, create a token with "Sacrifice ~: Draw a card." and discard a card.", then scry 1')).toBe('create a token with , then scry 1');
     expect(askedOf('sacrifice a creature')).toBe('sacrifice a creature');

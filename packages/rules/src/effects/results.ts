@@ -5,10 +5,11 @@
 // not countered (CR 101.2), a commander its owner put into the command zone was not returned to a
 // hand (CR 903.9b), a token that left the battlefield was sacrificed but is no card anywhere
 // (CR 111.8). The record is plain JSON in the resolution's memo (Memo.res).
+import { wholeHand } from '../ir.js';
 import { goesTo } from '../castWays.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
-import type { ObjectFilter, ResultAmount, ResultOf } from '../ir.js';
+import type { ObjectFilter, ResultAmount, ResultOf, StepIR } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } from '../state.js';
 import { findObject, getObject, makeMoveRequest, turnLog } from '../state.js';
@@ -19,6 +20,10 @@ import { syncTurnLog } from '../triggers.js';
 
 /** The kinds an executor records; 'died' is worked out from them (CR 700.4). */
 export type Recorded = Exclude<ResultOf, 'died'>;
+
+const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
+/** What an optional instruction must really have done to something for "if you do" to hold (CR 118.12, 608.2c); nothing for one that is done once it is chosen. */
+export const doneAs = (s: StepIR | undefined): ResultOf | undefined => (s === undefined || wholeHand(s) ? undefined : DONE_AS[s.op]);
 
 /** One object an instruction did something to. */
 export interface ResultItem {

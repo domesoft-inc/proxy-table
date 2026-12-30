@@ -206,6 +206,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     case 'unpaid': return typeof run.memo.paid === 'boolean' ? !run.memo.paid : null;
     // What an earlier instruction of this effect really did (results.ts, CR 608.2c).
     case 'result': {
+      if (cond.hand) return true;
       const items = resultItems(run, cond.of, cond.filter, cond.paid, cond.was);
       if (items === null) return null;
       const [cmp, n] = cond.n ?? ['>=', 1];

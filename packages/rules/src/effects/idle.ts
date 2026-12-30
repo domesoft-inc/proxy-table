@@ -1,6 +1,7 @@
 // Whether an optional instruction could only do nothing (CR 608.2d: a player can't choose what is impossible; CR 118.3, 118.12: nor pay with what is not there).
 import { allChars, chars } from '../characteristics.js';
 import type { EffectIR, Ref, StepIR } from '../ir.js';
+import { wholeHand } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
 import { cantBeSacrificed, countersForbidden } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
@@ -8,7 +9,6 @@ import { findObject, hasType, zoneList } from '../state.js';
 import { choiceAmong, forSacrifice, openAmount, openStat } from './choices.js';
 import type { Run } from './context.js';
 import { filterEnv, objectsOf, players, quantity, whole } from './context.js';
-
 /** Instructions that act on objects they name, and on nothing else: none there, nothing done. */
 const ACTS: ReadonlySet<string> = new Set(['exile', 'move', 'returnToHand', 'sacrifice', 'destroy', 'tap', 'untap', 'counters']);
 /** Of those, the ones for permanents only. */
@@ -67,7 +67,8 @@ function attachable(run: Run, ref: Ref, nothing: boolean): ObjId[] | null {
 function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
   const { state, lib } = run;
   if (s.op === 'discard') {
-    const seat = one(run, s);
+    // A whole hand can be discarded also when it holds no card (CR 118.5); one card of it cannot.
+    const seat = wholeHand(s) ? null : one(run, s);
     return seat !== null && zoneList(state, 'hand', seat).length === 0;
   }
   if (s.op === 'playerSacrifices') {

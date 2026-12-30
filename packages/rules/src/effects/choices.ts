@@ -7,7 +7,7 @@ import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
 import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
-import type { EffectIR, PlayerRef, Quantity, ResultOf, StepIR, TotalStat } from '../ir.js';
+import type { EffectIR, PlayerRef, Quantity, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { cantBeSacrificed, countersForbidden, rulesInForce } from '../playerRules.js';
@@ -18,6 +18,7 @@ import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
 import { doesNothing } from './idle.js';
+import { doneAs } from './results.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole } from './context.js';
@@ -104,9 +105,6 @@ function askModes(run: Run, step: Modal, open: number | undefined, answers: Answ
 
 /** A list of modes chosen before (CR 700.2): the instructions of the modes chosen take its place. */
 export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.steps;
-
-/** What an optional instruction must really have done for "if you do" to hold (effects/results.ts). */
-const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
 
 /** What a player does alone, said in full by a verb and a number. */
 const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil', 'playerSacrifices', 'search']);
@@ -329,7 +327,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const [choice, act] = step.body.steps;
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
-    const of = last === undefined ? undefined : DONE_AS[last.op];
+    const of = doneAs(last);
     return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];
   }
   // What can only do nothing (the token to exile has ceased to exist, no artifact to sacrifice) cannot be chosen: nobody
@@ -361,7 +359,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const only = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
   // "Sacrifice one of them" is a choice and the instruction itself: that one counts.
   const act = only ?? (step.body.steps.length === 2 && step.body.steps[0]?.op === 'chooses' ? step.body.steps[1] : undefined);
-  const done = act === undefined ? undefined : DONE_AS[act.op];
+  const done = doneAs(act);
   const gate = (steps: QStep[]): QStep[] => (done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done }, then: { steps: steps as StepIR[] } }]);
   // "You may discard a card. If you do, it deals 1 damage": a discarded card deals no damage, so "it" is
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
