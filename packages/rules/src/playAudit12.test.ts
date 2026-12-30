@@ -1,0 +1,55 @@
+// Readings that played as if right and were not, found by playing what real cards print, each with
+// invented cards: the twelfth list of the audit by play.
+import { describe, expect, it } from 'vitest';
+import { eventsFor, viewFor } from './view.js';
+import { advance } from './testing/advance.js';
+import { aimAt, both, countersOf, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { artifact, basic, creature, placed, type CardSpec } from './testing/scenario.js';
+
+const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
+const being = (name: string, type: string, pt: string, text = '', cost = '{0}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
+const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec => readCard(name, type, cost, text);
+const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard(name, 'Instant', cost, text);
+const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
+const doom = spell('Test Doom', 'Destroy target permanent.');
+const hand = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.hand[seat] ?? []);
+const yard = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
+const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
+const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
+const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+/** Answers what is asked while something is announced, and stops once it is on the stack. */
+const announce = (t: PlayTable, choose: Chooser): void => {
+  for (let p = t.sc.state.pending?.prompts[0]; p; p = t.sc.state.pending?.prompts[0]) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: choose(p, t) ?? p.default });
+};
+
+describe('the next top card of a library is not seen until the spell or ability is on the stack (CR 401.5)', () => {
+  const orb = thing('Test Orb', 'Artifact — Equipment', 'You may look at the top card of your library any time.\nAs long as this Equipment is attached to a creature, you may cast creature spells from the top of your library.\nEquip {2}');
+  const table = (own: ReturnType<typeof placed>[] | CardSpec[]): PlayTable => playTable({ pools: ['C', ''], battlefield: [[...own], []], libraries: [[ox('First Card'), ox('Second Card'), ox('Third Card')], [basic('Plains')]] });
+  /** The seats (null: a spectator) whose view, or whose events, name the card. */
+  const seen = (t: PlayTable, name: string): (number | null)[] => [0, 1, null].filter((seat) => JSON.stringify([viewFor(t.sc.state, t.sc.lib, seat), eventsFor(t.sc.state, t.sc.lib, seat, t.sc.state.events)]).includes(name));
+  it('by the player who may look at it any time', () => {
+    const t = table([placed(orb, { attachedTo: 'Test Ox' }), ox()] as CardSpec[]);
+    expect([seen(t, 'First Card'), seen(t, 'Second Card')]).toStrictEqual([[0], []]);
+    t.d.act(0, { t: 'cast', obj: t.sc.id('First Card'), face: 'front' });
+    expect([t.sc.state.pending?.prompts[0]?.body.k, seen(t, 'Second Card')]).toStrictEqual(['pay', []]);
+    // Taken back, nothing was learned; cast, the next one is there to look at.
+    t.d.act(0, { t: 'cancel' });
+    expect(seen(t, 'Second Card')).toStrictEqual([]);
+    t.put(0, 'First Card');
+    expect([seen(t, 'Second Card'), seen(t, 'Third Card')]).toStrictEqual([[0], []]);
+  });
+  it('by anybody, when the top card is played with revealed', () => {
+    const t = table([thing('Test Window', 'Enchantment', 'Play with the top card of your library revealed.\nYou may play lands and cast spells from the top of your library.')]);
+    t.d.act(0, { t: 'cast', obj: t.sc.id('First Card'), face: 'front' });
+    expect([t.sc.state.pending?.prompts[0]?.body.k, seen(t, 'Second Card')]).toStrictEqual(['pay', []]);
+    t.d.act(0, { t: 'cancel' });
+    t.put(0, 'First Card');
+    expect(seen(t, 'Second Card')).toStrictEqual([0, 1, null]);
+  });
+  it('a spell cast from the hand changes nothing: the same card stays in sight', () => {
+    const t = playTable({ pools: ['C', ''], hands: [[ox('Held Card')], []], battlefield: [[orb], []], libraries: [[ox('First Card'), ox('Second Card')], []] });
+    t.d.act(0, { t: 'cast', obj: t.sc.id('Held Card'), face: 'front' });
+    expect([t.sc.state.pending?.prompts[0]?.body.k, seen(t, 'First Card')]).toStrictEqual(['pay', [0]]);
+  });
+});

@@ -77,10 +77,15 @@ function topCard(state: GameState, seat: Seat): ObjId | null {
 export function seenTopCards(state: GameState, lib: CardLibrary, seat: Seat | null): ObjId[] {
   if ((seat !== null && (seat < 0 || seat >= state.seats)) || nowhere(state)) return [];
   const out: ObjId[] = [];
+  // While a spell is being cast or an ability activated, a card that came to the top on the way is not seen yet (CR 401.5):
+  // the announcement can still be taken back (CR 601.2, 734.1).
+  const before = state.casting?.checkpoint.zones.library;
   for (const m of ruleBoard(state, lib).mods) {
     const shown = m.rule.k === 'revealTop';
     if (!shown && (m.rule.k !== 'lookAtTop' || m.src.controller !== seat || m.rule.who !== 'you')) continue;
-    const top = topCard(state, shown || seat === null ? m.src.controller : seat);
+    const whose = shown || seat === null ? m.src.controller : seat;
+    const top = topCard(state, whose);
+    if (before && before[whose]?.at(-1) !== top) continue;
     if (top !== null && !out.includes(top)) out.push(top);
   }
   return out;
