@@ -178,6 +178,10 @@ export function openName(run: Run, id: ObjId): string {
 /** Which one "it" is, after an offer that begins with it ("exile it (Test Ox)"): several such questions follow each other when several creatures die together. */
 function whichIt(run: Run, e: EffectIR): string {
   const first = e.steps[0];
+  // "Destroy target artifact": the one that was chosen, as several such abilities may each have their own.
+  const aimed = first !== undefined && 'what' in first && typeof first.what === 'object' && first.what.t === 'target' && first.what.req.what === 'object' ? announcedTargets(run, first.what.i) : [];
+  const names = aimed.flatMap((x) => ('obj' in x && x.obj !== run.self ? [openName(run, x.obj)] : [])).filter((x) => x !== '');
+  if (names.length > 0) return ' (' + names.join(', ') + ')';
   const it = first === undefined || NAMES_NEW.has(first.op) || !JSON.stringify(first).includes('"t":"it"') ? [] : objectsOf(run, { t: 'it' });
   const name = it.length === 1 && it[0] !== run.self ? openName(run, it[0] as ObjId) : '';
   return name === '' ? '' : ' (' + name + ')';

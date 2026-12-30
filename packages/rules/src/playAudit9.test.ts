@@ -129,3 +129,18 @@ describe('"you may pay {1}. If you do, ...": the question says what it buys (CR 
     expect([questions(t), countNamed(t, 'Robot Villain')]).toStrictEqual([[], 0]);
   });
 });
+
+describe('"you may destroy target artifact" says which was chosen (CR 608.2d)', () => {
+  const breaker = being('Test Breaker', 'Elemental', '2/2', 'When this creature enters, you may destroy target artifact or enchantment.');
+  const enter = (yes: boolean): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[breaker], []], battlefield: [[], [rock(), rock('Test Stone')]] });
+    t.put(0, 'Test Breaker');
+    t.settle(both(aimAt(['Test Stone']), say(yes)));
+    return t;
+  };
+  it('by name; yes destroys that one, no neither', () => {
+    const yes = enter(true);
+    expect([questions(yes), countNamed(yes, 'Test Stone'), countNamed(yes, 'Test Rock')]).toStrictEqual([['You may: destroy target artifact or enchantment (Test Stone)'], 0, 1]);
+    expect(countNamed(enter(false), 'Test Stone')).toBe(1);
+  });
+});
