@@ -124,8 +124,30 @@ const lastWithArticle: P<unknown> = (t, i, c) => {
 };
 const nounJoin = alt(lastWithArticle, orJoin);
 
+/**
+ * The nouns of a list. A list never ends on a bare comma: "artifacts, creatures you control
+ * get ..." after "if you control three or more" is the condition's noun and then the next clause.
+ */
+const nounList: P<Noun[]> = (t, i, c) => {
+  const first = noun(t, i, c);
+  if (!first) return null;
+  const all = [first.v as Noun];
+  let end = first.i;
+  let whole = { n: 1, i: end };
+  for (;;) {
+    const join = nounJoin(t, end, c);
+    const next = join && noun(t, join.i, c);
+    if (!join || !next) break;
+    all.push(next.v as Noun);
+    const bare = join.i === end + 1 && t[end]?.k === 'punct';
+    end = next.i;
+    if (!bare) whole = { n: all.length, i: end };
+  }
+  return { v: all.slice(0, whole.n), i: whole.i };
+};
+
 /** Nouns joined by "or" and commas: alternatives within one field only. */
-const nounGroup: P<Noun> = map(many(noun, nounJoin, 1), (input) => {
+const nounGroup: P<Noun> = map(nounList, (input) => {
   let ns = input;
   if (ns.length === 1) return ns[0] as Noun;
   // "instant or sorcery spell", "artifact or creature card": the last noun's kind is everyone's.
