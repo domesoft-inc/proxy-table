@@ -38,7 +38,10 @@
 // do"), counters removed from among your permanents as a cost, life totals exchanged with each other or a toughness, what
 // was sacrificed told to a "When you do", land cards put into your graveyard for the first time each turn, any amount
 // of mana paid inside an effect, mana not lost as steps end, excess damage dealt to the controller instead, behold as an
-// instruction (not as a cost), "put those counters on", any number of counters moved, a creature watched for the combat.
+// instruction (not as a cost), "put those counters on", any number of counters moved, a creature watched for the combat;
+// "attacks and isn't blocked", exile until an opponent becomes the monarch, goaded while ~ is controlled, a duration or a
+// count said before the instructions, counters of any kind removed (not a number spread over several permanents), a
+// creature's first time tapped in a turn, "enter untapped", mana for costs with {X} or for spells from your graveyard.
 // Closed in Stage 4: payments inside an effect, enters tapped unless a condition, activation
 // conditions and limits, trigger limits, looking at the top cards, playing exiled cards, one-shot
 // rule changes on objects, the attached creature as a trigger's subject, two types at once in a
