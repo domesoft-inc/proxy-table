@@ -59,7 +59,7 @@ import { COMPILED_TEMPLATES } from './templates/table.js';
 import { betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
-import { halvesOf } from './halves.js';
+import { halvesOf } from '../halves.js';
 
 /**
  * Bumped whenever the same text may compile differently. fixtures.node.test.ts pins this number

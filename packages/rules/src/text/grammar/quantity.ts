@@ -12,7 +12,7 @@ import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
 import { turnFactAmount } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
-import { saidOfPlayer } from './condition.js';
+import { saidOfPlayer } from './otherPlayers.js';
 import { target } from './target.js';
 
 /** "opponents who control more creatures than you", "opponent who has more cards in hand than you": the players a condition holds for, counted. */

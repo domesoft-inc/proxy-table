@@ -7,8 +7,8 @@ import { parseManaCost } from '@proxytable/shared';
 import type { Card, Color, CostSymbol } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard } from './ir.js';
 import type { CardType, CopiableValues, GameObject, GameState, InsetSpell, Seat, StatValue, Supertype } from './state.js';
-import type { TwoPart } from './text/halves.js';
-import { halvesOf } from './text/halves.js';
+import type { TwoPart } from './halves.js';
+import { halvesOf } from './halves.js';
 import { parseLoyalty, parsePT, parseTypeLine } from './typeLine.js';
 
 /**
@@ -75,7 +75,7 @@ export interface CardDef {
   isToken: boolean;
   /** Front first; a second entry is the back face of a double-faced card (CR 712; layout says which kind, isModalDfc) or the second part of a two-part card (two). */
   faces: FaceDef[];
-  /** A card written in two parts (text/halves.ts): its second face is the other half or the inset spell, never the back of the card. */
+  /** A card written in two parts (halves.ts): its second face is the other half or the inset spell, never the back of the card. */
   two?: TwoPart;
   /** Of a split card, the two halves combined: its characteristics everywhere but on the stack (CR 709.4). */
   whole?: FaceDef;

@@ -20,7 +20,7 @@ const take = (...names: string[]): Chooser => (p, t) => (p.body.k === 'chooseObj
 const automatic = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood');
 const derived = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const endOf = (turn: number) => (s: GameState): boolean => s.turn.number > turn && !s.pending;
-const nextTurn = (t: PlayTable): void => advance(t, endOf(t.sc.state.turn.number));
+const nextTurn = (t: PlayTable): void => { advance(t, endOf(t.sc.state.turn.number)); };
 
 describe('the lines are read, and what is close to them and means something else is not', () => {
   it.each([
@@ -60,7 +60,7 @@ describe('costs', () => {
   });
   it('is not offered with nothing left to mill (CR 118.3)', () => {
     const t = playTable({ battlefield: [[relic('{T}, Mill a card: You gain 1 life.')], []], libraries: [[], deck()] });
-    expect(playableActions(t.sc.state, t.sc.lib, 0).some((a) => a.k === 'activate')).toBe(false);
+    expect(playableActions(t.sc.state, t.sc.lib, 0).some((a) => a.obj === t.sc.id('Test Relic'))).toBe(false);
   });
   it('the whole hand is discarded, however many cards it holds', () => {
     const t = playTable({ hands: [[bear('Bear A'), bear('Bear B'), bear('Bear C')], []], battlefield: [[relic('{T}, Discard your hand: You gain 5 life.')], []] });

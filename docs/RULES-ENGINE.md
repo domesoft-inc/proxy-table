@@ -1257,7 +1257,7 @@ and "a card at random" from a zone other than a hand are by hand.
 - Facts of the turn: `cardLeftGraveyard` and `counterOnCreature` (CR 603.4). `altCost` may have a
   condition and any cost, or none ("without paying its mana cost", CR 118.9).
 - A card written in two parts (split cards, Adventures, Omens, prepare spells) is taken apart in
-  `text/halves.ts`, and `castWays.ts` offers which part to cast among the ways to cast it.
+  `halves.ts`, and `castWays.ts` offers which part to cast among the ways to cast it.
 - Escalate, devour, dredge, impending, harmonize and flanking (CR 702.120, 702.82, 702.52, 702.176,
   702.180, 702.25): `casting.ts`, `keywordEnters.ts`, `replaceTasks.ts`, `keywordAbilities.ts`.
 - Costs may discard a whole hand (`all`), mill (`mill`) or put counters on the source

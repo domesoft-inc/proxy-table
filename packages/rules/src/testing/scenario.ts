@@ -31,7 +31,7 @@ import { defaultSettings, invariants, makeObject, makeState, objectsIn, stamp, t
 export interface CardSpec {
   card: WireCard;
   extra: AbilityIR[];
-  /** The abilities of the second part of a card written in two (text/halves.ts). */
+  /** The abilities of the second part of a card written in two (halves.ts). */
   extraBack?: AbilityIR[];
   commander: boolean;
   /** The other face of a transforming card (CR 712). */

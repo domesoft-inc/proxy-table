@@ -6,6 +6,7 @@ import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { keywordName } from './vocab.js';
+import { counted, moreFewer, others, saidOfPlayer, versus, withoutZone } from './otherPlayers.js';
 import { cardName, namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
 import { chanceCondition } from './chanceWords.js';
@@ -71,7 +72,6 @@ const attachedWords: P<Ref> = alt<P<Ref>[]>(
   map(lit('enchanted (creature|permanent|land|artifact)'), () => ({ t: 'enchanted' as const })),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
 );
-const withoutZone = (f: ObjectFilter): ObjectFilter => { const { zone: _z, ...rest } = f; return sortFilter(rest); };
 
 /**
  * "enchanted creature is a Warrior", "equipped creature has flying", "equipped creature didn't
@@ -180,41 +180,11 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 export { ordinal };
 
-type Others = Extract<ConditionIR, { c: 'forPlayer' }>['who'];
-/** The player or players a condition compares with or looks at. */
-const others: P<Others> = alt<P<Others>[]>(
-  map(alt(lit('each opponent'), lit('each other player')), () => 'eachOpponent' as const),
-  map(alt(lit('an opponent'), lit('any opponent')), () => 'anOpponent' as const),
-  map(seq(opt(word('the')), lit('defending player')), () => 'defendingPlayer' as const),
-  map(lit('each player'), () => 'eachPlayer' as const),
-  map(alt(lit('a player'), lit('any player')), () => 'aPlayer' as const),
-  map(lit('that player'), () => 'thatPlayer' as const),
-);
-const moreFewer: P<'>' | '<'> = alt(map(word('more'), () => '>' as const), map(word('fewer', 'less'), () => '<' as const));
-/** The permanents both sides are counted by: no controller of their own, on the battlefield. */
-const counted: P<ObjectFilter> = map(filterPhrase, (f) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : withoutZone(f.f)));
-const versus = (who: Others, f: ObjectFilter, cmp: '>' | '<'): ConditionIR => ({
-  c: 'forPlayer', who,
-  cond: { c: 'compare', a: { count: sortFilter({ ...f, controller: 'you' }) }, cmp, b: { count: sortFilter({ ...f, controller: 'thatPlayer' }) } },
-});
 const theirZone: P<'graveyard' | 'hand'> = alt(
   map(lit('in (their|his|that) (graveyard|graveyards)'), () => 'graveyard' as const), map(lit("in that player's graveyard"), () => 'graveyard' as const),
   map(lit('in (their|his) (hand|hands)'), () => 'hand' as const), map(lit("in that player's hand"), () => 'hand' as const), map(lit('in hand'), () => 'hand' as const),
 );
 
-/**
- * What is said of one player of several, as a condition about 'thatPlayer': "(an opponent who) controls
- * more creatures than you", "has more cards in hand than you", "lost 4 or more life this turn".
- */
-export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  map(seq(word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([, cmp, f]) => (versus('thatPlayer', f, cmp === '>' ? '<' : '>') as Extract<ConditionIR, { c: 'forPlayer' }>).cond),
-  map(seq(word('controls', 'control'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null : { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) })),
-  map(seq(word('has', 'have'), moreFewer, lit('cards in hand than you'), opt(word('do'))), ([, cmp]) =>
-    ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { cards: 'hand' as const, of: 'thatPlayer' as const } })),
-  map(seq(word('has', 'have'), moreFewer, lit('life than you'), opt(word('do'))), ([, cmp]) =>
-    ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { lifeOf: 'thatPlayer' as const } })),
-  map(seq(word('lost'), opt(seq(number, lit('or more'))), lit('life this turn')), ([, n]) => ({ c: 'happened' as const, what: 'lifeLost' as const, who: 'thatPlayer' as const, ...(n ? { n: ['>=', n[0]] as [Comparison, number] } : {}) })),
-);
 /** The players a whole sentence is about: only ones a comparison with "you" can be true of. */
 const playerSaid: P<ConditionIR> = map(seq(others, saidOfPlayer), ([who, cond]) => (who === 'eachPlayer' ? null : { c: 'forPlayer' as const, who, cond }));
 

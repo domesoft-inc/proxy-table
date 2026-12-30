@@ -27,7 +27,7 @@ import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, Ke
 import { minConfidence, namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf } from './library.js';
-import type { TwoPart } from './text/halves.js';
+import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
 import { manaSources, xManaSources } from './mana.js';
 import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects, playLandForbidden, reductionAims, rulesInForce, targetForbidden } from './playerRules.js';
@@ -145,7 +145,7 @@ function faceProblem(state: GameState, lib: CardLibrary, obj: GameObject, face: 
   return null;
 }
 
-/** Whether the card is cast as one of its two parts (text/halves.ts); with kind, whether it is that kind of card. */
+/** Whether the card is cast as one of its two parts (halves.ts); with kind, whether it is that kind of card. */
 function castAsPart(state: GameState, lib: CardLibrary, card: GameObject, kind?: TwoPart): boolean {
   const own = cardOf(state, card);
   const two = own ? getDef(lib, own.def).two : undefined;

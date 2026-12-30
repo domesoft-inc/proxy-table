@@ -7,7 +7,7 @@ import type { ActionHint } from './contracts.js';
 import { legalActions } from './engine.js';
 import { aimAt, both, countNamed, playTable, read, written, type PlayTable } from './testing/play.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
-import { halvesOf } from './text/halves.js';
+import { halvesOf } from './halves.js';
 import { viewFor } from './view.js';
 
 const deck = (n = 8): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));

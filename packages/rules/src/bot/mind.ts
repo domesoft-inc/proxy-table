@@ -12,7 +12,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { halvesOf } from '../text/halves.js';
+import { halvesOf } from '../halves.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
@@ -290,7 +290,7 @@ function prey(t: Table, text: string, phrase = text): number {
 function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boolean, o: BotOptions): number {
   const v = t.view;
   const printed = card.def ? t.own(card.def.name) : undefined;
-  // Of a card written in two parts, the one it would be cast as (text/halves.ts).
+  // Of a card written in two parts, the one it would be cast as (halves.ts).
   const two = printed ? halvesOf({ mainType: '', colors: [], layout: 'normal', ...printed, name: '' }) : null;
   const own = two ? two.halves[face === 'back' ? 1 : 0] : printed;
   // The prepare spell of something that is not his own card: he cannot tell what it does.
