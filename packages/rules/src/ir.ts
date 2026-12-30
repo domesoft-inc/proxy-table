@@ -382,6 +382,8 @@ export type StepIR =
    * the source ("the exiled card"), and whoever controls the source may look at it.
    */
   | { op: 'hideaway'; n: Quantity }
+  /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
+  | { op: 'vault' }
   /**
    * "Copy target instant or sorcery spell", "copy that spell", "copy it for each ..." (CR 707.10):
    * n copies (one when absent) of the spell what names are put onto the stack. A copy is not cast.

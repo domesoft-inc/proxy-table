@@ -546,7 +546,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
 };
 
 /** Pays life (CR 118.3b): lowers the total and tells everyone. Returns the amount. */
-function pay(state: GameState, seat: Seat, n: number): number {
+export function pay(state: GameState, seat: Seat, n: number): number {
   if (n <= 0) return 0;
   playerOf(state, seat).life -= n;
   emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'payment' });

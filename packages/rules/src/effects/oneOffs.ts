@@ -10,7 +10,9 @@ import type { ObjId, Seat } from '../state.js';
 import { COLORS, hasType, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, chosenOf, moveAll, objectsOf, players, showTo } from './context.js';
+import { askFor, chosenOf, moveAll, objectsOf, players, showTo, topOf } from './context.js';
+import { pay } from '../costs.js';
+import { getObject, playerOf } from '../state.js';
 
 const memoOf = <T extends object>(run: Run, start: T): T => {
   const kept = run.memo.scr;
@@ -27,6 +29,40 @@ const pick = (run: Run, seat: Seat, from: ObjId[], min: number, max: number, tex
   }));
 
 const COLOR_WORD: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+
+export function vault(run: Run, _step: StepOf<'vault'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const kept = memoOf<{ last: ObjId[] | null }>(run, { last: null });
+  for (;;) {
+    const top = kept.last ?? topOf(state, run.you, 5);
+    if (top.length === 0) return 'next';
+    if (!kept.last) {
+      // CR 119.4: life can only be paid while there is that much.
+      const again = playerOf(state, run.you).life >= 1;
+      if (!answers) {
+        showTo(state, top, [run.you]);
+        return pick(run, run.you, top, 0, again ? top.length : 0, again ? 'To pay 1 life and look at the next cards, choose all of these in the order they go to the bottom. To keep these, choose none.' : 'These are the cards you keep.', []);
+      }
+      const chosen = [...new Set(chosenOf(answers, 0))].filter((id) => top.includes(id));
+      answers = null;
+      if (again && chosen.length === top.length) {
+        pay(state, run.you, 1);
+        moveAll(run, chosen, 'library', 'effect', { pos: 'bottom' });
+        continue;
+      }
+      kept.last = top;
+    }
+    if (!answers && top.length > 1) return pick(run, run.you, top, top.length, top.length, 'Choose the cards in the order they go on top of your library: the first chosen is the top card.', top);
+    const order = answers ? [...new Set(chosenOf(answers, 0))].filter((id) => top.includes(id)) : top;
+    const cards = [...order, ...top.filter((id) => !order.includes(id))].map((id) => getObject(state, id).card);
+    zones.shuffleLibrary(state, lib, run.you);
+    for (const card of cards.reverse()) {
+      const now = zoneList(state, 'library', run.you).find((id) => getObject(state, id).card === card);
+      if (now) moveAll(run, [now], 'library', 'effect', { pos: 'top' });
+    }
+    return 'next';
+  }
+}
 
 /** The X of the cost was fixed as the ability was activated (casting.ts): nothing left to do. */
 export function xOfExiled(_run: Run, _step: StepOf<'xOfExiled'>): Out {
