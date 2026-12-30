@@ -1416,31 +1416,38 @@ const shiftTargets = (steps: StepIR[], n: number): StepIR[] => JSON.parse(JSON.s
 /**
  * A split card with fuse (CR 702.102, 709), as one spell that chooses one or both of its halves,
  * each with its own cost. Null when either half was not read whole: the card is then read as it
- * stands, and played by hand.
+ * stands, and played by hand. Each half is read with the lines of the other left empty, so that a
+ * line has the number it has on the card: the override file speaks of lines by it, and so do the notes.
  */
-function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): AbilityIR[] | null {
+function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): { abilities: AbilityIR[]; notes: string[] } | null {
   if (card.layout !== 'split' || !/^fuse\b/im.test(card.text)) return null;
-  const texts = card.text.split(/^-{3,}\s*$/m).map((t) => t.replace(/^fuse\b.*$/gim, '').trim());
+  const printed = card.text.split(/\r?\n/);
+  let half = 0;
+  const halfOf = printed.map((l) => (/^-{3,}\s*$/.test(l) ? (half++, null) : /^fuse\b/i.test(l) ? null : half));
+  const texts = Array.from({ length: half + 1 }, (_, h) => printed.map((l, k) => (halfOf[k] === h ? l : '')).join('\n'));
   const costs = card.manaCost.split('//').map((c) => parseManaCost(c.trim()));
   if (texts.length !== 2 || costs.length !== 2) return null;
   const modes: EffectIR[] = [];
+  const notes: string[] = [];
   for (const text of texts) {
-    const read = compileFace({ ...card, layout: 'normal', text }, file, opts).abilities;
+    const { abilities: read, notes: said } = compileFace({ ...card, layout: 'normal', text }, file, opts);
     if (read.length === 0 || read.some((a) => a.kind !== 'spell' || a.conf !== 'understood')) return null;
     const steps = read.flatMap((a) => (a.kind === 'spell' ? a.effect.steps : []));
     modes.push({ steps: shiftTargets(steps, targetsIn(modes[0]?.steps ?? [])) });
+    notes.push(...said);
   }
-  return [{
+  const abilities: AbilityIR[] = [{
     kind: 'spell', conf: 'understood', span: { line: 0, from: 0, to: card.text.length, text: card.text },
     effect: { steps: [{ op: 'modal', min: 1, max: 2, modes, costs: costs.map((mana) => (mana ? { mana, parts: [] } : null)), halves: true }] },
   }];
+  return { abilities, notes: [...new Set(notes)] };
 }
 
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
   // A corrected type line changes how the text reads (a spell's text is its effect), CR 205.
   const card = applyCharOverrides(printed, file);
   const halves = fused(card, file, opts);
-  if (halves) return { abilities: halves, summary: 'understood', notes: [] };
+  if (halves) return { ...halves, summary: 'understood' };
   const tl = parseTypeLine(card.typeLine, card.mainType);
   const book: KeywordBook = { ...lowerKeys(file?.keywords ?? {}), ...(opts.keywords ?? {}) };
   const f: FaceCtx = {
