@@ -7,11 +7,18 @@ import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
 
 const n = (x: number): string => x.toLocaleString('en-US');
-/** How long the first reel turns, how much longer each next one does, and how often a face changes. */
-const FIRST_STOP_MS = 700;
-const NEXT_STOP_MS = 450;
-const FACE_MS = 80;
+/** How long the first reel rolls and how much longer each next one does; how many symbols go past it. */
+const FIRST_STOP_MS = 1400;
+const NEXT_STOP_MS = 500;
+const FIRST_PASSING = 18;
+const NEXT_PASSING = 6;
 
+/** A reel's symbols follow one another in SYMBOLS' order, round and round. */
+const round = (at: number): number => ((at % SYMBOLS.length) + SYMBOLS.length) % SYMBOLS.length;
+/** What the window shows with `at` on the pay line: the one above it, it, and the one below. */
+const around = (at: number): number[] => [round(at - 1), at, round(at + 1)];
+
+const face = (at: number): HTMLElement => make('div', 'cs-face', SYMBOLS[at]!.icon);
 
 function wonWords({ reels, win, stake }: Spin): string {
   if (win === 0) return 'No win this time.';
@@ -32,13 +39,23 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
   const note = make('p', 'pg-dim');
   const said = make('p', 'cs-said', 'Pick a bet and spin.');
   said.setAttribute('aria-live', 'polite');
-  const reels = [0, 1, 2].map(() => make('div', 'cs-reel'));
-  const show = (reel: HTMLElement, at: number): void => {
-    reel.textContent = SYMBOLS[at]!.icon;
-    reel.setAttribute('role', 'img');
-    reel.setAttribute('aria-label', SYMBOLS[at]!.name);
+  /** Each reel: a window three symbols high, on a strip that rolls down behind it. */
+  const reels = [0, 1, 2].map(() => {
+    const window = make('div', 'cs-reel');
+    const strip = make('div', 'cs-strip');
+    window.setAttribute('role', 'img');
+    window.append(strip);
+    return { window, strip, at: 0 };
+  });
+  type Reel = (typeof reels)[number];
+  const rest = (reel: Reel, at: number): void => {
+    reel.at = at;
+    reel.strip.style.transition = 'none';
+    reel.strip.style.transform = '';
+    reel.strip.replaceChildren(...around(at).map(face));
+    reel.window.setAttribute('aria-label', SYMBOLS[at]!.name);
   };
-  [0, 3, 0].forEach((at, i) => show(reels[i]!, at));
+  [0, 3, 1].forEach((at, i) => rest(reels[i]!, at));
 
   const bets = BETS.map((amount) => button('st-btn cs-bet', String(amount), () => {
     bet = amount;
@@ -60,32 +77,46 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
     note.hidden = !problem;
   }
 
-  /** Turns the reels and stops them one by one on the spin. */
+  /** Rolls the reels and stops them one by one on the spin. */
   function roll(result: Spin, done: () => void): void {
     const still = motionLevel() !== 'full';
     let turning = reels.length;
     reels.forEach((reel, i) => {
-      let at = i;
-      const faces = still ? undefined : setInterval(() => show(reel, (at = (at + 1) % SYMBOLS.length)), FACE_MS);
+      const stopAt = result.reels[i]!;
       const stop = (): void => {
-        clearInterval(faces);
-        show(reel, result.reels[i]!);
+        rest(reel, stopAt);
+        reel.window.classList.remove('turning');
         if (--turning === 0) done();
       };
-      if (faces === undefined) return stop();
-      timers.push(faces, setTimeout(stop, FIRST_STOP_MS + i * NEXT_STOP_MS));
+      if (still) return stop();
+      const passing = Array.from({ length: FIRST_PASSING + NEXT_PASSING * i }, (_, k) => round(reel.at + i + k));
+      // Where it ends up on top, where it was at the bottom: moved from there to the top, it rolls down.
+      const all = [...around(stopAt), ...passing, ...around(reel.at)];
+      const ms = FIRST_STOP_MS + NEXT_STOP_MS * i;
+      reel.strip.replaceChildren(...all.map(face));
+      reel.strip.style.transition = 'none';
+      reel.strip.style.transform = `translateY(calc(var(--cs-cell) * -${all.length - 3}))`;
+      // Laid out where it starts, or there is nothing to move from.
+      void reel.strip.offsetHeight;
+      reel.window.classList.add('turning');
+      reel.strip.style.transition = `transform ${ms}ms cubic-bezier(0.2, 0.7, 0.3, 1.06)`;
+      reel.strip.style.transform = 'translateY(0)';
+      timers.push(setTimeout(stop, ms));
     });
   }
 
   async function spin(): Promise<void> {
     if (spinning) return;
     spinning = true;
-    for (const reel of reels) reel.classList.remove('hit');
+    for (const reel of reels) reel.window.classList.remove('hit');
+    cabinet.classList.remove('won');
+    cabinet.classList.add('spinning');
     said.textContent = 'Spinning…';
     const came = await act({ k: 'spin', bet });
     const result = came.spin;
     if (!result) {
       spinning = false;
+      cabinet.classList.remove('spinning');
       said.textContent = came.reason ?? 'That spin did not go through.';
       return draw();
     }
@@ -93,8 +124,10 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
     purse.textContent = `${n(profile().rolls - result.win)} Pizza Rolls`;
     roll(result, () => {
       spinning = false;
+      cabinet.classList.remove('spinning');
+      cabinet.classList.toggle('won', result.win > result.stake);
       said.textContent = wonWords(result);
-      if (result.win > 0) reels.forEach((reel, i) => reel.classList.toggle('hit', result.reels.filter((x) => x === result.reels[i]).length > 1));
+      if (result.win > 0) reels.forEach((reel, i) => reel.window.classList.toggle('hit', result.reels.filter((x) => x === result.reels[i]).length > 1));
       draw();
     });
   }
@@ -111,14 +144,30 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
     make('span'),
   );
 
-  const machine = make('section', 'pg-card cs-machine');
-  const top = make('div', 'pg-head');
-  top.append(purse, free);
+  const cabinet = make('div', 'cs-cabinet');
+  const bulbs = (): HTMLElement => {
+    const row = make('div', 'cs-bulbs');
+    row.setAttribute('aria-hidden', 'true');
+    row.append(...Array.from({ length: 11 }, () => make('i')));
+    return row;
+  };
+  const marquee = make('div', 'cs-marquee');
+  marquee.append(bulbs(), make('b', 'cs-title', 'PIZZA ROLL SLOTS'), bulbs());
+  const meters = make('div', 'cs-meters');
+  meters.append(purse, free);
   const windows = make('div', 'cs-reels');
-  windows.append(...reels);
+  windows.append(...reels.map((reel) => reel.window));
   const controls = make('div', 'cs-controls');
-  controls.append(make('span', 'pg-dim', 'Bet'), ...bets, spinButton);
-  machine.append(top, windows, said, controls, note);
+  controls.append(make('span', 'cs-label', 'BET'), ...bets, spinButton);
+  const tray = make('div', 'cs-tray');
+  tray.setAttribute('aria-hidden', 'true');
+  cabinet.append(marquee, meters, windows, said, controls, tray);
+
+  const lever = button('cs-lever', '', () => void spin());
+  lever.setAttribute('aria-label', 'Pull the lever');
+  lever.append(make('span', 'cs-arm'), make('span', 'cs-knob'), make('span', 'cs-base'));
+  const machine = make('div', 'cs-machine');
+  machine.append(cabinet, lever);
 
   const pays = make('section', 'pg-card cs-pays');
   for (const s of SYMBOLS) {
@@ -129,6 +178,6 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
   pays.append(make('p', 'pg-dim', 'Any two alike give your bet back.'));
 
   draw();
-  page.append(head, machine, pays);
+  page.append(head, machine, note, pays);
   root.append(page);
 }

@@ -1,9 +1,43 @@
-/* The casino: the slot machine and its pay table, in one column. */
-.cs-machine, .cs-pays { width: 100%; max-width: 560px; margin: 0 auto; box-sizing: border-box; }
-.cs-reels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
-.cs-reel { display: flex; align-items: center; justify-content: center; height: 130px; font-size: 64px; line-height: 1; border-radius: 14px; border: 2px solid var(--pt-border); background: var(--pt-surface-2); }
-.cs-reel.hit { border-color: var(--pt-gold, #ffd23f); box-shadow: 0 0 18px var(--pt-gold, #ffd23f); }
-.cs-said { min-height: 1.4em; text-align: center; font-weight: 700; }
+/* The casino: a slot machine (its cabinet, reels and lever) and the pay table under it. The cabinet
+   has its own colours in every theme, as a machine would. */
+.cs-machine { display: flex; justify-content: center; align-items: center; width: 100%; }
+.cs-cabinet { --cs-cell: 78px; width: 100%; max-width: 480px; box-sizing: border-box; padding: 14px 18px 18px; border: 6px solid #e8b64a; border-radius: 120px 120px 22px 22px / 70px 70px 22px 22px; background: linear-gradient(90deg, #7c0f16, #c8232c 18%, #a3161f 55%, #c8232c 82%, #6d0c12); box-shadow: inset 0 0 0 3px #7a5312, 0 18px 40px rgba(0, 0, 0, 0.55); color: #fff4d6; }
+.cs-marquee { display: grid; gap: 6px; margin: 6px auto 12px; max-width: 330px; padding: 8px 10px; border-radius: 40px; background: #2a0508; border: 3px solid #e8b64a; text-align: center; }
+.cs-title { font-size: 22px; font-weight: 900; letter-spacing: 0.08em; color: #ffd23f; text-shadow: 0 0 10px #ff8a00; }
+.cs-bulbs { display: flex; justify-content: space-between; padding: 0 14px; }
+.cs-bulbs i { width: 8px; height: 8px; border-radius: 50%; background: #fff3b0; box-shadow: 0 0 8px 2px #ffb000; animation: cs-blink 1.2s steps(1) infinite; }
+.cs-bulbs i:nth-child(even) { animation-delay: -0.6s; }
+.spinning .cs-bulbs i { animation-duration: 0.4s; }
+.spinning .cs-bulbs i:nth-child(even) { animation-delay: -0.2s; }
+.won .cs-bulbs i { animation-duration: 0.25s; background: #fff; }
+.cs-meters { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 12px; border-radius: 8px; background: #12070a; color: #ffd23f; font-variant-numeric: tabular-nums; }
+.cs-meters .pg-dim { margin: 0; color: #ffb9a8; }
+.cs-reels { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; padding: 10px; border-radius: 14px; background: linear-gradient(#f6d98a, #a8741d 50%, #f6d98a); }
+/* The pay line, with its arrows. */
+.cs-reels::after { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; height: 3px; margin-top: -1px; background: #ff2d3d; box-shadow: 0 0 8px #ff2d3d; opacity: 0.65; pointer-events: none; }
+.cs-reel { position: relative; height: calc(var(--cs-cell) * 3); overflow: hidden; border-radius: 8px; background: #fbf7ee; }
+/* The drum's curve: darker towards its top and bottom. */
+.cs-reel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(20, 8, 0, 0.7), rgba(20, 8, 0, 0) 32%, rgba(20, 8, 0, 0) 68%, rgba(20, 8, 0, 0.7)); pointer-events: none; }
+.cs-reel.hit { box-shadow: 0 0 0 4px #ffd23f, 0 0 22px 4px #ffd23f; }
+.cs-strip { will-change: transform; }
+.cs-face { display: flex; align-items: center; justify-content: center; height: var(--cs-cell); font-size: 52px; line-height: 1; border-bottom: 1px solid #ddd2bb; box-sizing: border-box; color: #111; }
+.cs-reel.turning .cs-face { filter: blur(0.6px); }
+.cs-said { min-height: 1.4em; margin: 8px 0; text-align: center; font-weight: 800; color: #fff4d6; }
+.won .cs-said { color: #ffd23f; font-size: 17px; }
 .cs-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
-.cs-bet[aria-pressed='true'] { border-color: var(--pt-accent); box-shadow: inset 0 0 0 1px var(--pt-accent); }
-.cs-spin { min-width: 140px; font-weight: 800; }
+.cs-label { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; }
+.cs-bet { min-width: 44px; height: 40px; border-radius: 10px; border: 2px solid #7a5312; background: #f6d98a; color: #3a2400; font: inherit; font-weight: 800; cursor: pointer; }
+.cs-bet[aria-pressed='true'] { background: #fff; box-shadow: 0 0 10px 3px #ffd23f; }
+.cs-spin { min-width: 130px; height: 48px; border: 3px solid #fff4d6; border-radius: 26px; background: radial-gradient(circle at 50% 30%, #6dff8a, #0f8a2c 75%); color: #04220c; font: inherit; font-size: 17px; font-weight: 900; cursor: pointer; box-shadow: 0 5px 0 #06571a; }
+.cs-spin:active { transform: translateY(4px); box-shadow: 0 1px 0 #06571a; }
+.cs-tray { width: 55%; height: 16px; margin: 16px auto 0; border-radius: 6px 6px 18px 18px; background: #1a0506; border: 3px solid #e8b64a; }
+.cs-lever { position: relative; flex: none; width: 46px; height: 190px; padding: 0; border: 0; background: none; cursor: pointer; }
+.cs-arm { position: absolute; left: 19px; bottom: 34px; width: 8px; height: 126px; border-radius: 4px; background: linear-gradient(90deg, #777, #eee, #777); transform-origin: bottom; transition: height 0.25s; }
+.cs-knob { position: absolute; left: 6px; bottom: 148px; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8d8d, #c3101c 70%); transition: bottom 0.25s; }
+.cs-base { position: absolute; left: 0; bottom: 14px; width: 30px; height: 40px; border-radius: 0 14px 14px 0; background: linear-gradient(#f6d98a, #a8741d); }
+.spinning .cs-arm { height: 40px; }
+.spinning .cs-knob { bottom: 60px; }
+.cs-pays { width: 100%; max-width: 526px; margin: 0 auto; box-sizing: border-box; }
+@keyframes cs-blink { 50% { opacity: 0.25; box-shadow: none; } }
+body.pt-motion-off .cs-bulbs i, body.pt-motion-minimal .cs-bulbs i { animation: none; }
+body.pt-motion-off .cs-arm, body.pt-motion-off .cs-knob, body.pt-motion-minimal .cs-arm, body.pt-motion-minimal .cs-knob { transition: none; }
