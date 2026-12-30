@@ -449,7 +449,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }
       case 'exchangeLife': { const w = who(s); return { ...w, with: 'stat' in w.with ? { ...w.with, of: ref(w.with.of) } : who(w.with) }; }
       case 'exchangeControl': { const a = ref(s.a); return s.b === undefined ? { ...s, a } : { ...s, a, b: ref(s.b) }; }
-      case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
+      case 'shareKeywords': case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
       case 'counters': return { ...s, on: ref(s.on) };
       case 'impulse': return s.of ? { ...who(s), of: ref(s.of) } : who(s);
       case 'fight': { const a = ref(s.a); return { ...s, a, b: ref(s.b) }; }

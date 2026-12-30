@@ -36,7 +36,7 @@ const becomes: P<Copy> = map(
     // One permanent, or each of a kind, and one thing to copy.
     const each = what.t === 'each' && (what.filter.zone ?? 'battlefield') === 'battlefield' && what.of === undefined && !('saidIt' in what);
     const one = (r: Ref): boolean => r.t === 'self' || r.t === 'it' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1 && r.req.what === 'object');
-    if (!(each || one(what)) || !one(of) || (what.t === of.t && what.t !== 'target')) return null;
+    if (!(each || one(what)) || !(one(of) || of.t === 'oneOf') || (what.t === of.t && what.t !== 'target')) return null;
     if (lead !== undefined && tail !== undefined) return null;
     const said = except ? except[2] : [];
     if (said.filter((x) => x === 'name').length > 1) return null;

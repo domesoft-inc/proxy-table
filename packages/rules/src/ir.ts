@@ -584,6 +584,8 @@ export type StepIR =
   | { op: 'grant'; what: Ref; abilities: AbilityIR[]; dur: Duration;
       /** "gains your choice of flying, vigilance, or lifelink": one of abilities, chosen by the controller as the instruction runs (CR 608.2d). */
       oneOf?: true }
+  /** "Creatures you control gain flying until end of turn if a creature you control has flying. The same is true for ...": each ability of these kinds that one of among has. */
+  | { op: 'shareKeywords'; what: Ref; among: ObjectFilter; kinds: SharedKind[]; dur: Duration }
   /** "That creature enters with two additional +1/+1 counters on it", said of a spell on the stack: the permanent it becomes enters with them (CR 614.12, 400.7a). */
   | { op: 'enterWith'; what: Ref; kind: string; n: Quantity }
   | { op: 'control'; what: Ref; dur: Duration;
@@ -953,7 +955,7 @@ export type Ref =
   /** "Each creature that convoked this spell": those still there (CR 702.51c). */
   | { t: 'convoked' }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
-  | { t: 'oneOf'; of: Ref }
+  | { t: 'oneOf'; of: Ref; /** "An artifact or creature card from among those cards": only one that fits; with a zone, only one that is there now. */ only?: ObjectFilter }
   /** "target artifact and target enchantment": each its own target (CR 115.1), all acted on at once (CR 608.2c). One object may be both (CR 115.3). */
   | { t: 'several'; of: Ref[] }
   /** noun: of "that creature's controller", only while the text is read (text/settleThat.ts). */
@@ -971,6 +973,9 @@ export type Ref =
   | { t: 'top'; n: Quantity; who: PlayerRef }
   /** The cards an earlier instruction of this effect looked at, revealed or exiled from a library, that are still where it left them. */
   | { t: 'aside' };
+
+/** A keyword handed on by its kind: landwalk and protection stand for each of them there is, with its quality (CR 702.14a, 702.16a). */
+export type SharedKind = KeywordId | 'landwalk' | 'protection';
 
 /** What a total is counted in, of a choice under a limit. */
 export type TotalStat = 'power' | 'toughness' | 'manaValue';

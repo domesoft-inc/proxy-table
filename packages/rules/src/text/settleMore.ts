@@ -106,6 +106,8 @@ const seenFromSource = (v: unknown): boolean => comparedWith(v).every((r) => r.t
 const only = (v: unknown, ...allowed: string[]): boolean => [...moreFields(v)].every((k) => allowed.includes(k));
 
 /** Trigger events that say which player "that player" is (triggers.ts binds it), as compile.ts has them. */
+/** Events of one or more cards that move together, which effects/pick.ts finds again. */
+const KEEPS_TOGETHER: readonly string[] = ['mills', 'discards', 'leavesGraveyard', 'putIntoGraveyard'];
 const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step', 'mills'];
 const namesPlayer = (w: TriggerIR | undefined): boolean =>
   w !== undefined && (NAMES_A_PLAYER.includes(w.ev) || (w.ev === 'dealsDamage' && !w.victim && w.whose !== undefined));
@@ -174,9 +176,9 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(NESTED as readonly string[]).includes(k) && k !== 'modes')));
     let out: StepIR = step;
     if (own.includes('"eachOtherOpponent"') && !namesPlayer(around.when)) return byHand(step);
-    // "One of them" is one of the cards of the event (effects/pick.ts finds them): only a mill event keeps them together.
+    // "One of them" is one of the cards of the event (effects/pick.ts finds them): only an event of cards that move keeps them together.
     // Or one of the cards a search just put into a hand. One of a described group ("populate") needs no such thing.
-    if (own.includes('"t":"oneOf","of":{"t":"it"') && !around.found && !(around.when?.ev === 'mills' && around.when.oneOrMore)) return byHand(step);
+    if (own.includes('"t":"oneOf","of":{"t":"it"') && !around.found && !(around.when !== undefined && KEEPS_TOGETHER.includes(around.when.ev) && around.when.oneOrMore && !around.when.or)) return byHand(step);
     if (own.includes('"name":"' + SACRIFICED + '"') && !around.sacrificed) return byHand(step);
     // "Tap target creature. ..., where X is the tapped creature's power": what the instruction before tapped.
     if (own.includes('"name":"' + TAPPED + '"')) {
