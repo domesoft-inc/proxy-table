@@ -10,7 +10,7 @@ import type { P, ParseCtx } from './kit.js';
 import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, seq, tok, whole, word } from './kit.js';
 import { landPermission, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
-import { delayedThisTurn, nextCastThisTurn, watchedThisTurn } from './triggerEvents.js';
+import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
 import { condition, effectIf } from './condition.js';
 import { cost } from './cost.js';
 import { duration } from './duration.js';
@@ -205,6 +205,7 @@ const create: P<Steps> = alt(
     const n = r.spec.copyOf || r.attachTo || r.attackingPlayer ? null : withForEach(r.n, each);
     return n === null ? null : one({ op: 'token', spec: r.spec, n, ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}) });
   }),
+  lazy(() => aimAtTwo),
   lazy(() => aimAtTarget),
   map(seq(opt(who), word('create', 'creates'), alt(tokenPhrase, poolToken)), ([p, , r]) => {
     const s: StepIR = { op: 'token', spec: r.spec, n: r.n, ...(p !== undefined && p !== 'you' ? { under: p } : {}), ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}),
@@ -398,6 +399,8 @@ const tokensFight: P<Steps> = map(
 const fight: P<Steps> = alt<P<Steps>[]>(
   // "~ and target creature fight each other", "target creature you control and target creature an opponent controls fight each other" (CR 701.14a).
   map(seq(alt(severalTargets, objectRef), lit('fight each other')), ([both]) => (both.t === 'several' && both.of.length === 2 ? one({ op: 'fight', a: both.of[0] as Ref, b: both.of[1] as Ref }) : null)),
+  // "Choose target creature you control and target creature an opponent controls. ... the chosen creatures fight each other."
+  map(lit('(the|those) chosen creatures fight each other'), () => one({ op: 'fight', a: { t: 'it' }, b: { t: 'it' }, pair: true })),
   map(seq(objectRef, word('fights', 'fight'), objectRef), ([a, , b]) => one({ op: 'fight', a, b })),
 );
 
@@ -621,6 +624,7 @@ function villainous(text: string, t: readonly Token[], s: number, e: number, c: 
 
 /** Instructions that run over a full stop; effectBody tries them at the start of each sentence. */
 /** "Choose target creature." (CR 115.1): what follows speaks of it. */
+const aimAtTwo: P<Steps> = map(seq(opt(word('you')), word('choose'), severalTargets, ahead(alt(punct('.'), end))), ([, , what]) => (what.t === 'several' && what.of.length === 2 ? one({ op: 'aim', what }) : null));
 const aimAtTarget: P<Steps> = map(seq(opt(word('you')), word('choose'), target, ahead(alt(punct('.'), end))), ([, , what]) => one({ op: 'aim', what }));
 
 /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them. You may play the exiled card this turn." */
@@ -1442,6 +1446,16 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "When that creature dies this turn, ...": said of what an instruction before named (CR 603.7c).
     const watched = out.steps.length > 0 ? seq(watchedThisTurn, opt(punct(',')))(t, s, c) : null;
     if (watched && watched.i < e) { out.steps.push({ op: 'delayed', when: watched.v[0].when, on: watched.v[0].on, watch: 'object', body: body(watched.i), dur: 'untilEOT' }); return; }
+    const those = out.steps.length > 0 ? seq(watchedFor, opt(punct(',')))(t, s, c) : null;
+    if (those && those.i < e) {
+      const { when, on, dur, fought } = those.v[0];
+      const step: StepIR = { op: 'delayed', when, on, watch: 'object', body: body(those.i), dur };
+      if (!fought) { out.steps.push(step); return; }
+      // "Whenever a creature that fought this way dies this turn": only where they did fight.
+      const did = last?.op === 'may' ? last.body.steps : out.steps;
+      const f = did[did.length - 1];
+      if (f?.op === 'fight' && f.pair) { did.push(step); return; }
+    }
     // "When you next cast an instant or sorcery spell this turn, ...": once, and only this turn (CR 603.7b).
     const next = seq(nextCastThisTurn, opt(punct(',')))(t, s, c);
     if (next && next.i < e) { out.steps.push({ op: 'delayed', when: next.v[0], body: body(next.i), dur: 'untilEOT', once: true }); return; }

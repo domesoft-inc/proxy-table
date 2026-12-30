@@ -234,8 +234,10 @@ export function fight(run: Run, step: StepOf<'fight'>, answers: Answer[] | null 
   const { state, lib } = run;
   if (step.each) return fightEach(run, step, answers);
   // CR 701.14a: each deals damage equal to its power to the other.
-  const a = objectsOf(run, step.a)[0];
-  const b = objectsOf(run, step.b)[0];
+  const named = objectsOf(run, step.a);
+  const a = named[0];
+  const b = step.pair ? named[1] : objectsOf(run, step.b)[0];
+  if (step.pair) run.memo.them = [];
   if (a === undefined || b === undefined || a === b) return 'next';   // CR 701.14b
   const da = chars(state, lib, a);
   const db = chars(state, lib, b);
@@ -243,8 +245,9 @@ export function fight(run: Run, step: StepOf<'fight'>, answers: Answer[] | null 
   const hits: Hit[] = [{ src: da, to: { obj: b }, n: Math.max(0, da.power ?? 0) }, { src: db, to: { obj: a }, n: Math.max(0, db.power ?? 0) }];
   const picks = shieldPicks(run, answers);
   const asked = askShields(run, hits, picks);
-  if (asked) return asked;
+  if (asked) { if (step.pair) run.memo.them = named; return asked; }
   dealDamage(state, lib, hits, false, picks);
+  if (step.pair) run.memo.them = [a, b];
   return 'next';
 }
 

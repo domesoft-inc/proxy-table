@@ -580,7 +580,7 @@ export type StepIR =
    * them last for dur and are about the same objects, fixed as the instruction runs (CR 611.2c).
    */
   | { op: 'become'; what: Ref; mods: BecomeMod[]; dur: Duration }
-  | { op: 'fight'; a: Ref; b: Ref;
+  | { op: 'fight'; a: Ref; b: Ref; /** a names both of them, and "it" is afterwards what did fight. */ pair?: true;
       /** "Each of those tokens fights a different one of those creatures": paired off by the controller, all at the same time (CR 701.14). */
       each?: true }                                                       // CR 701.14
   /**
@@ -817,7 +817,7 @@ export type StepIR =
       /** With watch 'object': "when that creature dies this turn", "when it becomes tapped this turn": only that permanent is watched (CR 603.7c). */
       on?: Ref;
       /** How long it waits: this turn, or ('check') only until state-based actions are next checked, which is when damage destroys (CR 704.5g, 120.6). Absent: until it triggers once. */
-      dur?: 'untilEOT' | 'check';
+      dur?: 'untilEOT' | 'untilYourNextTurn' | 'check';
       /** With dur: "when you next cast a spell this turn" triggers once, if it does before the turn ends. */
       once?: true }                                    // CR 603.7
   /** pick: one of what the each there names: "an Equipment you control", "to a creature you control", chosen as it is carried out (CR 608.2d). */
