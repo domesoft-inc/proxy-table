@@ -65,7 +65,7 @@ import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 24;
+export const COMPILER_VERSION = 25;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -1129,6 +1129,25 @@ function atLevel(a: AbilityIR, level: number): AbilityIR {
   return a.kind === 'unread' ? a : unread(a.span.text, a.span, 'a Class level ability the engine cannot hold back until that level');
 }
 
+/** "8+ | Flying": a station symbol, N or more charge counters, and the first ability of its part of the text box (CR 722.2). */
+const STATION_SYMBOL = /^(\d+)\+\s*\|\s*(\S.*)$/s;
+const charged = (n: number): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'self' }, kind: 'charge' }, cmp: '>=', b: n });
+
+/** An ability beside a station symbol: the permanent has it as long as it has that many charge counters (CR 722.2a). */
+function stationed(a: AbilityIR, n: number): AbilityIR {
+  if (a.kind === 'unread') return a;
+  if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [charged(n), a.cond] } : charged(n) };
+  if (a.kind === 'keyword' || a.kind === 'triggered' || a.kind === 'activated') {
+    return a.conf === 'understood' ? { kind: 'static', cond: charged(n), mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
+  }
+  return unread(a.span.text, a.span, 'an ability beside a station symbol the engine cannot hold back until then');
+}
+
+/** The power and toughness box of a station card (CR 722.2b): a creature with the printed numbers from that many counters on. */
+const stationCreature = (n: number, span: Span): AbilityIR => ({
+  kind: 'static', cond: charged(n), mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'addTypes', supertypes: [], types: ['creature'], subtypes: [] } }], conf: 'understood', span,
+});
+
 function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[] {
   const span = spanOf(p);
   if (override && 'manual' in override) return [unread(p.text, span, 'marked by hand in the override file')];
@@ -1498,7 +1517,20 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   let openSpell: Piece | null = null;
   /** A Class (CR 716): the level whose abilities the lines now read belong to. */
   let level = 1;
-  for (const p of pieces) {
+  /** A station card (CR 722): the number of the station symbol the lines now read stand beside, and from how many counters it is a creature. */
+  let station: number | null = null;
+  const symbols = pieces.flatMap((p) => { const m = STATION_SYMBOL.exec(p.text); return m ? [Number(m[1])] : []; });
+  // The power and toughness box is beside the symbol the reminder text names; without reminder text, beside the last.
+  const said = pieces.flatMap((p) => p.reminders).map((r) => /artifact creature at (\d+)\+/i.exec(r)?.[1]).find((n) => n !== undefined);
+  const creatureAt = card.pt === undefined || card.pt === '' || tl.types.includes('creature') || symbols.length === 0 ? null : said !== undefined ? Number(said) : Math.max(...symbols);
+  for (const printedPiece of pieces) {
+    const symbol = f.isSpell ? null : STATION_SYMBOL.exec(printedPiece.text);
+    const p: Piece = symbol ? { ...printedPiece, text: symbol[2] as string } : printedPiece;
+    if (symbol) {
+      station = Number(symbol[1]);
+      open = null;
+      if (station === creatureAt) abilities.push(stationCreature(station, spanOf(p)));
+    }
     const lo = over?.lines?.[String(p.line)];
     const next = !lo && f.subtypes.includes('Class') ? /^((?:\{[^}]+\})+): level ([23])\.?$/i.exec(p.text) : null;
     if (next && Number(next[2]) === level + 1) {
@@ -1550,6 +1582,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
           continue;
         }
       }
+      if (station !== null) { const n = station; abilities.push(...made.map((x) => stationed(x, n))); continue; }
       abilities.push(...(level === 1 ? made : made.map((x) => atLevel(x, level))));
       const only = made.length === 1 ? made[0] : undefined;
       openSpell = f.isSpell && !lo && only && only.kind === 'spell' && only.conf === 'understood' && p.modes.length === 0 ? p : null;

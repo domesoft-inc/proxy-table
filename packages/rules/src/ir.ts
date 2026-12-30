@@ -79,6 +79,8 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'mayhem',
   // Returned from the graveyard for a turn (keywordAbilities.ts, CR 702.84): takes a cost. A Germ for an Equipment (CR 702.92).
   'unearth', 'livingWeapon',
+  // Another creature tapped for charge counters equal to its power (keywordAbilities.ts, CR 702.184).
+  'station',
   // Counters for the colors of mana spent (keywordEnters.ts, CR 702.44).
   'sunburst',
   // Creatures tapped to help pay (convoke.ts, CR 702.51).

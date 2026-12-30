@@ -12,7 +12,7 @@ import { CASCADE, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, suspendAbilities } from './keywordCrewSuspend.js';
 
 type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
-const made = (text: string, body: Triggered): AbilityIR => freeze({ ...body, conf: 'understood' as const, span: dataSpan(text) });
+const made = (text: string, body: Triggered | Omit<AbilityOf<'activated'>, 'conf' | 'span'>): AbilityIR => freeze({ ...body, conf: 'understood' as const, span: dataSpan(text) });
 
 function freeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
@@ -145,6 +145,15 @@ const LIVING_WEAPON: AbilityIR[] = [made('Living weapon (when it enters, create 
   ] },
 })];
 
+/**
+ * CR 702.184a: another untapped creature you control is tapped (not the {T} of that creature, so one that came this
+ * turn will do, CR 302.6), and its power is counted as the ability resolves, or as it last was.
+ */
+const STATION: AbilityIR[] = [made('Station (tap another untapped creature you control: put charge counters equal to its power on this permanent; only as a sorcery)', {
+  kind: 'activated', cost: { parts: [{ k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], tapped: false, other: true } }, n: 1 }] }, mana: false, timing: 'sorcery',
+  effect: { steps: [{ op: 'counters', kind: 'charge', n: { stat: 'power', of: { t: 'bound', name: 'tappedForCost' } }, on: ME }] },
+})];
+
 /** CR 702.84a: back from the graveyard with haste, for this turn; whatever would take it from the battlefield exiles it. */
 function unearth(a: AbilityOf<'keyword'>): AbilityIR[] {
   if (!a.cost) return NONE;
@@ -165,7 +174,7 @@ const BY_N = new Map<string, AbilityIR[]>();
 const NONE: AbilityIR[] = [];
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'livingWeapon', 'unearth'];
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'livingWeapon', 'unearth', 'station'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -182,6 +191,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'vanishing': return VANISHING;
     case 'livingWeapon': return LIVING_WEAPON;
     case 'unearth': return unearth(a);
+    case 'station': return STATION;
     case 'crew': return crewAbilities(a);
     case 'suspend': return suspendAbilities(a);
     case 'rampage': case 'renown': case 'mobilize': case 'hideaway': case 'fabricate': {

@@ -292,6 +292,14 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
     if (!was) run.blind = 'what was sacrificed';
     return was;
   }
+  // The creature tapped to pay for the ability (station, CR 702.184a): as it is, or as it last was on the battlefield (CR 608.2h).
+  if (ref.t === 'bound' && ref.name === TAPPED_FOR_COST) {
+    const paid = run.st.paid.tapped.find((x) => x !== run.st.source);
+    const now = paid === undefined ? undefined : findObject(run.state, paid);
+    const was = paid === undefined ? null : now && now.zone === 'battlefield' ? chars(run.state, run.lib, paid) : leftAs(run.state, paid);
+    if (!was) run.blind = 'what was tapped';
+    return was;
+  }
   const id = objectsOf(run, ref)[0];
   const here = id === undefined ? undefined : findObject(run.state, id);
   // What an instruction just took off the battlefield is spoken of as it last was there (CR 608.2h).
@@ -318,6 +326,8 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
 
 /** The binding name of what was sacrificed as a cost (the reader's "the sacrificed creature's power"). */
 export const SACRIFICED = 'sacrificed';
+/** The permanent tapped as a cost of the ability, besides its source. */
+export const TAPPED_FOR_COST = 'tappedForCost';
 
 /** The bindings of what "it" or "them" means beyond the first object: also1, also2, ... */
 const ALSO = /^also\d+$/;
