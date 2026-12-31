@@ -28,6 +28,28 @@ describe('F77: a mana ability that takes a card from the library', () => {
   });
 });
 
+describe('F82: "exile the top three cards of your library instead"', () => {
+  it('is of your library, whosever the first words were about', () => {
+    const [a] = compileText("Exile the top two cards of each opponent's library. If this spell's additional cost was paid, exile the top three cards of your library instead. Until the end of your next turn, you may play those cards.", { isSpell: true });
+    expect(a).toMatchObject({ conf: 'understood', effect: { steps: [{ op: 'if', otherwise: { steps: [{ n: 2, of: { p: 'eachOpponent' } }] } }] } });
+    expect(JSON.stringify(a?.kind === 'spell' && a.effect.steps[0]?.op === 'if' && a.effect.steps[0].then)).not.toContain('eachOpponent');
+  });
+});
+
+describe('F88: damage to the creature an Equipment is on, prevented for counters', () => {
+  const words = (on: string): string => says('If equipped creature would be dealt damage, prevent that damage and put that many +1/+1 counters on ' + on + '.', false);
+  it('puts them on the creature; on the Equipment is left to the players', () => {
+    expect(words('it')).toContain('counters on it');
+    expect(words('~')).toBe('none');
+  });
+});
+
+describe('F89: "they scry 2" of a villainous choice', () => {
+  it('is read (CR 701.55a)', () => {
+    expect(says('Target opponent faces a villainous choice — They scry 2, or they lose 2 life.')).toContain('scries 2');
+  });
+});
+
 describe('F96: a quoted trigger with "it enters with an additional counter"', () => {
   it('is judged by itself', () => {
     expect(says('Target creature gains "Whenever you cast a creature spell, it enters with an additional +1/+1 counter on it." until end of turn.')).toContain('additional +1/+1 counter');
@@ -52,5 +74,11 @@ describe('F100: "that creature connives" of a creature blocked', () => {
   it('is not yours to draw and discard for (CR 701.50a)', () => {
     expect(says('Whenever ~ blocks, it connives.', false)).toContain('connives');
     expect(says('Whenever ~ blocks a creature, that creature connives.', false)).toBe('none');
+  });
+});
+
+describe('F113: "a creature with a Badge attached to it"', () => {
+  it('is read like the plural (CR 301.5)', () => {
+    expect(says('Draw a card for each creature you control with a Badge attached to it.')).toBe('Draw a card for each creature you control with a Badge attached to it.');
   });
 });

@@ -89,10 +89,17 @@ const versus = (s: 'power' | 'toughness', cmp: Comparison, of: Ref, ofStat: 'pow
 /** quantity.ts reads descriptions, so it is loaded after this file and puts its reader here. */
 export const LATER: { quantity?: P<Quantity>; filter?: P<{ f: ObjectFilter; plural: boolean }> } = {};
 
+/** The description before "attached to it", which would otherwise take those words as its own ("an Aura attached to it"). */
+const upToAttached: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
+  const at = t.findIndex((tk, k) => k > i && tk.k === 'word' && tk.w === 'attached');
+  const read = at < 0 ? null : LATER.filter?.(t.slice(0, at), i, c) ?? null;
+  return read !== null && read.i === at ? read : null;
+};
+
 /** A suffix after the noun. */
 export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "with a Communicator attached to them": the subtype of what is attached (CR 301.5, 303.4).
-  map(seq(word('with'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null, lit('attached to (it|them)')), ([, , g]): Part | null =>
+  map(seq(word('with'), word('a', 'an'), upToAttached, lit('attached to (it|them)')), ([, , g]): Part | null =>
     (Object.keys(g.f).join() === 'subtypes' && g.f.subtypes?.length === 1 && !g.plural ? { attached: 'equipped', attachedKind: g.f.subtypes[0] as string } : null)),
   // "attached to it", "that are attached to ~", "that's attached to a creature" (CR 301.5, 303.4).
   map(seq(opt(alt(word("that's"), lit('that is'), lit('that are'))), lit('attached to'), alt<P<NonNullable<ObjectFilter['attachedTo']>>[]>(

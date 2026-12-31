@@ -245,6 +245,15 @@ describe('F87: "attach it to target creature" of an Aura that enchants something
   });
 });
 
+describe('F81: "if that creature has greater power than ~"', () => {
+  it('speaks of the creature, not of the artifact exiled since (CR 608.2c)', () => {
+    const judge = being('Judge', 'Elf', '2/3', 'Whenever another creature enters, exile target noncreature artifact. If that creature has greater power than ~, draw a card.');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[ox('Ox', 3, 3)], []], battlefield: [[judge], [thing('Relic', 'Artifact', '')]] });
+    t.cast(0, 'Test Ox');
+    expect([t.sc.find('Test Relic').zone, t.hand(0).length]).toStrictEqual(['exile', 1]);
+  });
+});
+
 describe('F83: "that creature explores" after cards were milled', () => {
   it('is the creature, not a card milled (CR 701.44a)', () => {
     const scout = being('Scout', 'Elf', '1/1', 'When ~ enters, mill two cards. That creature explores.');
