@@ -87,7 +87,8 @@ export function pick(run: Run, step: StepOf<'_pick'>, answers: Answer[] | null):
   const chosen = chosenOf(answers, 0).find((id) => from.includes(id)) ?? from[0];
   memo.them = chosen === undefined ? [] : [chosen];
   // "Populate" with no creature token (CR 701.36b): the instruction that would speak of the one chosen does nothing.
-  if (chosen === undefined && step.of.t === 'each') memo.q.shift();
+  // Nothing is exiled with it: the same.
+  if (chosen === undefined && (step.of.t === 'each' || step.of.t === 'linked')) memo.q.shift();
   return 'next';
 }
 

@@ -2280,7 +2280,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "Exile target card. If you do, ...": after an instruction that is no choice, whether it happened (namedTokens.ts).
     const happened = ifYouDo === null ? null : ifYouDid(last);
     // "Put a +1/+1 counter on it. If you do, ...": whether any counter was put there (CR 608.2c), by what the instruction changed.
-    if (ifYouDo !== null && last && last.op === 'counters') { out.steps.push({ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: body(ifYouDo) }); return; }
+    if (ifYouDo !== null && last && (last.op === 'counters' || (last.op === 'move' && last.what.t === 'linked' && last.pick))) { out.steps.push({ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: body(ifYouDo) }); return; }
     if (ifYouDo !== null && happened) { out.steps.push({ op: 'if', cond: happened, then: later(ifYouDo) }); return; }
     // "Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker": two instructions, each with its own "if".
     const twice = eachWithItsIf(s, e, c);

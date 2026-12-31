@@ -31,7 +31,9 @@ function writtenOut(text: string, card: Card): string {
   text = text.replace(/^Forecast [—-] ([^:\n]+, Reveal (?:this (?:card|creature|spell)|~) from your hand: [^(\n]+?)[ \t]*(\([^)\n]*\))?$/gim, (_line, ability: string) => ability + ' Activate only during your upkeep and only once each turn.');   // CR 702.57
   // "Sacrifice this unless you pay its mana cost" (CR 202.1): what it is, a copy of the card has too. An {X} there is no plain cost.
   const ownCost = /^(?:\{[^}]+\}|\d+|[WUBRGC])+$/.test(card.manaCost) && !/x/i.test(card.manaCost) ? (card.manaCost.match(/\{[^}]+\}|\d+|[WUBRGC]/g) ?? []).map((m) => (m.startsWith('{') ? m : '{' + m + '}')).join('') : '';
-  if (ownCost !== '') text = text.replace(/\bunless you pay (?:its|~'s) mana cost\b/g, 'unless you pay ' + ownCost);
+  if (ownCost !== '') text = text.replace(/\bunless you pay (?:its|~'s) mana cost\b/g, (whole, at: number, all: string) =>
+    // In an ability given to something else it is the cost of that.
+    ((all.slice(0, at).match(/"/g) ?? []).length % 2 === 1 ? whole : 'unless you pay ' + ownCost));
   const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
   return text.replace(own, (line: string, word: string, rest: string) => {
     const cost = rest.replace(/\.$/, '').trim();
@@ -301,6 +303,16 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b([Pp]rotection|[Hh]exproof) from ([A-Z][a-z]+) and from ([A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3'],
   // "Has base power and toughness 4/5 until end of turn and gains wither until end of turn": both for the turn (CR 611.2a).
   [/\b((?:has|have) base power and toughness \d+\/\d+) until end of turn and (gains? [a-z ,]+ until end of turn)\b/g, '$1 and $2'],
+  // What the permanent itself exiled (CR 607.2a), said of "it" where nothing else could have exiled anything.
+  [/^((?![^\n]*\btarget (?:permanent|artifact|enchantment|creature)\b)[^\n]*?\bexiled with )(?:it|this (?:creature|artifact|enchantment|land|permanent))\b/gm, '$1~'],
+  [/\beach player returns to the battlefield all cards they own exiled with ~/g, "return all cards exiled with ~ to the battlefield under their owners' control"],
+  [/\bput each permanent card exiled with ~ onto the battlefield under the control of that card's owner/g, "return all cards exiled with ~ to the battlefield under their owners' control"],
+  [/\beach player returns to their hand all cards they own exiled with ~/g, "return all cards exiled with ~ to their owners' hands"],
+  [/\bput each card exiled with ~ into its owner's hand/g, "return all cards exiled with ~ to their owners' hands"],
+  [/\bchoose a card at random exiled with ~ and put (?:that card|it)\b/g, 'put a card exiled with ~ at random'],
+  // ("... one of them", "put them": of the cards, which nothing else in the sentence would say.)
+  [/\bif (?:a card is|there are cards) exiled with ~(?![^\n]*\b(?:them|those|it|they)\b)/g, 'if there are one or more cards exiled with ~'],
+  [/\bput a card you own exiled with ~ into your hand/g, "return a card you own exiled with ~ to its owner's hand"],
   // Said in a longer way.
   [/\b([Dd])iscard all the cards in your hand\b/g, '$1iscard your hand'],
   [/\bTarget ((?:nonland |noncreature |nonartifact |attacking |tapped )?[a-z]+(?: or [a-z]+)?)'s owner (puts|shuffles) it\b/g, 'The owner of target $1 $2 it'],

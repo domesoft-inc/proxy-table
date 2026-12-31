@@ -646,6 +646,12 @@ export function filterEnv(run: Run): FilterEnv {
 export function quantity(run: Run, q: Quantity): number | null {
   if (typeof q === 'number') return q;
   if ('x' in q) return run.st.x ?? 0;
+  // "The number of creature cards exiled with ~" (CR 607.2a): also for a source that has left (CR 113.7a). Nobody controls a card in exile (CR 109.4).
+  if ('count' in q && q.count.linkedTo !== undefined) {
+    const { linkedTo: key, zone: _z, ...only } = q.count;
+    const ids = linkedObjects(run, { t: 'linked', key, ...(Object.keys(only).length > 0 ? { only } : {}) });
+    return q.distinct || q.sameName || q.counters || q.of ? null : ids.length;
+  }
   if ('count' in q) {
     const seen = spokenOf(run, q.count);
     if (seen === null) return null;
