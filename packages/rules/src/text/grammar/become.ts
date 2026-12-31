@@ -190,7 +190,7 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
 const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abilities')), () => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: 'all' as const } }]);
 const losesKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList), ([, ks]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks } }]);
 /** "lose hexproof and shroud and can't have hexproof or shroud" (CR 113.11): the same keywords twice, or it is not read. */
-const barsKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList, lit("and can't have"), alt(map(seq(keywordList, word('or'), keywordList), ([a, , b]) => [...a, ...b]), keywordList)), ([, ks, , no]) =>
+const barsKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList, lit("and can't have"), opt(lit('or gain')), alt(map(seq(keywordList, word('or'), keywordList), ([a, , b]) => [...a, ...b]), keywordList)), ([, ks, , , no]) =>
   (ks.length === no.length && ks.every((k) => no.includes(k)) ? [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks, barred: true as const } }] : null));
 const setPT = (power: Quantity | null, toughness: Quantity | null): BecomeMod[] => [{ layer: '7b', modify: { k: 'setPT', power, toughness } }];
 const hasBase: P<BecomeMod[]> = alt(
@@ -389,6 +389,6 @@ export const replacesAll = (verb: P<string>): P<BecomeMod[]> => map(
 
 /** One change of a static ability: "lose haste", "loses all abilities", "have base power and toughness 1/1", "is a 4/4 Giant creature". */
 export const becomeChange = (who: Affected): P<StaticIR[]> => map(
-  longest(losesAll, losesKeywords, hasBase, isSpec, replacesAll(word('is', 'are')), setColor(word('is', 'are'))),
+  longest(losesAll, losesKeywords, barsKeywords, hasBase, isSpec, replacesAll(word('is', 'are')), setColor(word('is', 'are'))),
   (mods): StaticIR[] => mods.map((m) => ({ layer: m.layer, affected: who, modify: m.modify })),
 );

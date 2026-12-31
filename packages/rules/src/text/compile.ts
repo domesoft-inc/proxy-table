@@ -906,7 +906,9 @@ function bindMeld<T>(x: T, names: readonly string[] | null): T | null {
  * (CR 712.4a), and the words of power of the spell whose cast triggered it. Anywhere else the words stay by hand.
  */
 function settleOwnWords(body: AbilityBody): AbilityBody {
-  if (body.kind === 'static' && body.cond && /"c":"ownAll"|"who":"thatPlayer"/.test(JSON.stringify(body.cond).replace(/"playersWho":.*/, ''))) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
+  // (Inside "an opponent ..." that player is the one looked at.)
+  const inOne = body.kind === 'static' && body.cond?.c === 'forPlayer' && body.cond.who !== 'thatPlayer' && body.cond.cond.c === 'happened';
+  if (body.kind === 'static' && body.cond && !inOne && /"c":"ownAll"|"who":"thatPlayer"/.test(JSON.stringify(body.cond).replace(/"playersWho":.*/, ''))) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const owned = body.kind === 'triggered' && body.ifCond?.c === 'ownAll' ? body.ifCond.names : null;
   const cast = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or;

@@ -209,7 +209,7 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('a creature you (control|controlled) died this turn'), () => once('creatureDied', 'you')),
   map(seq(youHave, word('attacked'), opt(lit('with a creature')), lit('this turn')), () => once('attack', 'you')),
   map(seq(youHave, lit('attacked with'), atLeast, lit('creatures this turn')), ([, , n]) => ({ ...once('attack', 'you'), n })),
-  map(lit('a card left your graveyard this turn'), () => once('cardLeftGraveyard', 'you')),
+  map(alt(lit('a card left your graveyard this turn'), lit('one or more cards left your graveyard this turn')), () => once('cardLeftGraveyard', 'you')),
   map(seq(youHave, word('put'), alt(lit('a counter'), lit('one or more counters')), lit('on a creature this turn')), () => once('counterOnCreature', 'you')),
   map(seq(lit('an opponent has cast'), word('a', 'an'), spellKind, lit('this turn')), ([, , what]) => once(what, 'opponent')),
   map(lit('no creatures attacked this turn'), () => ({ c: 'not' as const, cond: once('attack', 'anyone') })),
@@ -238,6 +238,12 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp, b: n } })),
   map(seq(others, word('has', 'have'), atLeast, word('cards'), theirZone), ([who, , n, , zone]) =>
     ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { cards: zone, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
+  // "an opponent controls no basic lands": one of them controls none (CR 608.2c).
+  map(seq(others, word('controls', 'control'), word('no'), filterPhrase), ([who, , , f]) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null
+    : { c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { count: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' as const }) }, cmp: '=' as const, b: 0 } })),
+  // "an opponent has drawn four or more cards this turn", "an opponent cast two or more spells this turn": one of them did all of it.
+  map(seq(others, opt(word('has', 'have')), alt(map(seq(word('drawn', 'drew'), atLeast, word('cards')), ([, n]) => ({ n, what: 'cardDrawn' as const })), map(seq(word('cast'), atLeast, word('spells')), ([, n]) => ({ n, what: 'spell' as const }))), lit('this turn')), ([who, , { n, what }]) =>
+    ({ c: 'forPlayer' as const, who, cond: { c: 'happened' as const, what, who: 'thatPlayer' as const, n } })),
   // Corrupted (an ability word, CR 207.2c): "an opponent has three or more poison counters" (CR 122.1f).
   map(seq(others, word('has', 'have'), atLeast, lit('poison counters')), ([who, , n]) => ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { poison: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
   map(seq(lit('a graveyard has'), alt(map(seq(atLeast, word('cards')), ([n]) => n), map(seq(number, word('cards'), lit('or more')), ([n]) => ['>=', n] as [Comparison, number]))), ([, n]) =>
@@ -293,6 +299,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('you control your commander'), () => ({ c: 'controls' as const, filter: { commander: true, owner: 'you' as const } })),
   // "you control both a legendary Elf and a legendary Druid": one of each (one permanent may be both).
   map(seq(lit('you control both'), aOrN, word('and'), aOrN), ([, a, , b]) => ({ c: 'all' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
+  // "you control an artifact and an enchantment", "a Human creature and a non-Human creature": one of each, likewise.
+  map(seq(lit('you control'), word('a', 'an'), filterPhrase, word('and'), word('a', 'an'), filterPhrase), ([, , a, , , b]) => (a.plural || b.plural || a.f.controller !== undefined ? null : { c: 'all' as const, conds: [controls(a.f, undefined), controls(b.f, undefined)] })),
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).
   map(seq(lit('you control'), aOrN, word('or'), aOrN), ([, a, , b]) => ({ c: 'any' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   // Coven (an ability word, CR 207.2c).

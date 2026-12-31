@@ -18,7 +18,7 @@ import { wasKicked } from './kicker.js';
 import { allChars, chars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
 import { clone } from './clone.js';
-import type { AbilityIR, ObjectFilter, Quantity, ReplacedEvent, ReplacementIR, TokenSpec } from './ir.js';
+import type { AbilityIR, ConditionIR, ObjectFilter, Quantity, ReplacedEvent, ReplacementIR, TokenSpec } from './ir.js';
 import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
@@ -665,6 +665,16 @@ export const without = (state: GameState, ids: readonly ObjId[]): GameState => (
 /** What entered in the moves of that number (events.ts), those of one moment. */
 export const enteredTogether = (state: GameState, batch: number): ObjId[] => state.events.flatMap(({ e }) => (e.k === 'zone' && e.to === 'battlefield' && e.batch === batch && e.new !== null ? [e.new] : []));
 
+/** "If at least three blue mana was spent to cast it", of a spell that is entering: with the amounts it was paid with (CR 106.4, 601.2h). A copy, or what was not cast, was paid with none. */
+function paidAs(cond: ConditionIR, from: GameObject | null): ConditionIR {
+  if (cond.c === 'not') return { ...cond, cond: paidAs(cond.cond, from) };
+  if (cond.c === 'all' || cond.c === 'any') return { ...cond, conds: cond.conds.map((c) => paidAs(c, from)) };
+  if (cond.c !== 'compare' || typeof cond.a !== 'object' || !('spent' in cond.a)) return cond;
+  const { spent } = cond.a;
+  const mana = from?.kind === 'card' && from.stack?.kind === 'spell' ? from.stack.paid.mana : [];
+  return { ...cond, a: spent === 'colors' ? colorsAmong(mana) : mana.filter((u) => spent === 'any' || u.type === spent).length };
+}
+
 /**
  * What the replacement effects make of a permanent entering the battlefield (CR 614.1c-d,
  * 614.12). d: the object as it is before it enters (on the stack, in a graveyard) or the
@@ -684,7 +694,7 @@ export function enteringChanges(
     if (rep.unless?.c === 'not' && rep.unless.cond.c === 'youCast') {
       const cast = from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === srcController;
       if (!cast || (rep.unless.cond.fromHand && from?.stack?.castFrom !== 'hand')) return;
-    } else if (excused(state, lib, rep, srcController, src)) return;
+    } else if (excused(state, lib, rep.unless ? { ...rep, unless: paidAs(rep.unless, from) } : rep, srcController, src)) return;
     if (rep.kicked !== undefined && !wasKicked(from ?? undefined, rep.kicked === '' ? undefined : rep.kicked)) return;
     if (rep.escaped && (from?.stack?.way?.tag !== 'escape' || from.kind !== 'card')) return;   // a copy was not cast (CR 702.138b)
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);

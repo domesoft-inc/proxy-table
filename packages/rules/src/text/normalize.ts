@@ -298,7 +298,8 @@ export function replaceSelf(s: string, names: SelfNames): string {
   // A title the file name leaves out, between the name and its verb: "~, Keeper of Keys attacks".
   if (out.includes('~')) out = out.replace(TITLE_AFTER_SELF, '~');
   // "the ~" and "~ ~" from a name used with its article or twice over.
-  out = out.replace(/\bthe ~/gi, '~').replace(/~(?:\s*,?\s+~)+/g, '~');
+  // (But "if ... was spent to cast ~, ~ enters with ..." says it twice: the comma ends the condition.)
+  out = out.replace(/\bthe ~/gi, '~').replace(/(\bto cast )?~(?:\s*,?\s+~)+/g, (all, cast: string | undefined) => (cast !== undefined && /^to cast ~, ~$/i.test(all) ? all : (cast ?? '') + '~'));
   // A card of two ("Ash and Ember deal combat damage"): one object all the same (CR 201.5).
   out = out.replace(/\b(when(?:ever)? ~) (deal|attack|enter|die|block|become)\b(?=[ ,])/gi, '$1 $2s');
   if (!/\b(?:he|she|him|his|her)/i.test(out)) return out;

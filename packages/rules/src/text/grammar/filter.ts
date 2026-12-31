@@ -34,6 +34,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
   if (w === 'blocking') return { blocking: true };
   if (w === 'unblocked') return { more: { attacking: true, blocked: false } };   // CR 509.1h: only an attacking creature is unblocked
   if (w === 'nontoken') return { token: false };
+  if (w === 'non-outlaw') return { more: { not: { subtypes: [...OUTLAWS] } } };
   if ((SUPERTYPES as readonly string[]).includes(w)) return { supertype: w as Supertype };
   const color = COLOR_WORDS[w];
   if (color) return { color };
@@ -73,11 +74,22 @@ const kindWord: P<{ kind: 'permanent' | 'spell' | 'card' | 'token'; plural: bool
 
 const commanderNoun = word('commander', 'commanders');
 const subtypes = many(subtype);
+const OUTLAWS: readonly string[] = ['Assassin', 'Mercenary', 'Pirate', 'Rogue', 'Warlock'];
+const outlaw = word('outlaw', 'outlaws');
 /** A noun: subtypes, at most one card type, then permanent/spell/card/token words; or "commander" alone. */
 const noun: P<Noun> = (t, i, c) => {
   // "Target commander": on the battlefield, where nothing else is said (CR 903.3, 109.2).
   const chief = commanderNoun(t, i, c);
   if (chief) return typeWord(t, chief.i, c) || kindWord(t, chief.i, c) ? null : { v: { types: [], subtypes: [], commander: true, zone: 'battlefield', plural: chief.v === 'commanders' }, i: chief.i };
+  // "Outlaw": an Assassin, Mercenary, Pirate, Rogue or Warlock (CR 700.12).
+  const band = outlaw(t, i, c);
+  if (band) {
+    const after = typeWord(t, band.i, c);
+    const kind = kindWord(t, after?.i ?? band.i, c);
+    if (kind && kind.v.kind !== 'permanent' && kind.v.kind !== 'token') return null;
+    if (after && typeWord(t, after.i, c)) return null;
+    return { v: { types: after ? [after.v.type] : [], subtypes: [...OUTLAWS], ...(kind?.v.kind === 'token' ? { token: true as const } : {}), plural: band.v === 'outlaws' || after?.v.plural === true || kind?.v.plural === true }, i: kind?.i ?? after?.i ?? band.i };
+  }
   const subs = subtypes(t, i, c) as { v: { subtype: string; plural: boolean }[]; i: number };
   let at = subs.i;
   const out: Noun = { types: [], subtypes: subs.v.map((s) => s.subtype), plural: subs.v.some((s) => s.plural) };

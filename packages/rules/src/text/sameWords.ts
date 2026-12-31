@@ -219,6 +219,11 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Without teams "your team" is you (CR 102.4): Commander is played so.
   [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
   [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
+  // Creature types whose plural is the same word, as what a sentence is about: permanents of that type (CR 109.2).
+  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
+  // "~ enters tapped and with three charge counters on it", "enters with a counter on ~" (CR 614.1c).
+  [/^(This (?:land|creature|artifact|enchantment)|~) enters tapped and with /gm, '$1 enters tapped with '],
+  [/^(~ enters with [^.]*?\bcounters? )on ~(?=\.| equal | for )/gm, '$1on it'],
   // Cost changes said in another order (CR 601.2f).
   [/^(White|Blue|Black|Red|Green) spells and (white|blue|black|red|green) spells you cast cost /gm, '$1 or $2 spells you cast cost '],
   [/^Each spell you cast that's (white|blue|black|red|green) or (white|blue|black|red|green) costs /gm, 'Spells you cast that are $1 or $2 cost '],
