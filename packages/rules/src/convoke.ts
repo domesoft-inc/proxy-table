@@ -6,6 +6,7 @@
 //
 // casting.ts queues the question just before the total cost is paid, so the creatures tapped here
 // cannot also be tapped for mana; cancelling the cast untaps them with everything else (CR 734.1).
+import { giftsIn, giftsToSpell } from './spellKeywords.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
@@ -210,7 +211,9 @@ const HELP: readonly HelpKind[] = ['convoke', 'improvise', 'delve', 'harmonize']
 const HARMONIZE_TAG = 'harmonize';
 /** The keywords a spell is cast with: its own, and those a static ability says spells like it have ("nonartifact spells you cast have improvise", CR 611.3a). */
 export function helpWords(state: GameState, lib: CardLibrary, seat: Seat, spell: Derived): string[] {
-  const more = ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'spellsHelped' && m.src.controller === seat && matchBody(state, m.rule.spells, spell, seat, m.src.id) ? [m.rule.by] : []));
+  const more: string[] = ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'spellsHelped' && m.src.controller === seat && matchBody(state, m.rule.spells, spell, seat, m.src.id) ? [m.rule.by] : []));
+  // (A spell on the stack has what it was given among its keywords; a card about to be cast has not yet.)
+  if (spell.zone !== 'stack') more.push(...giftsToSpell(state, lib, spell, seat, giftsIn(state, lib)).flatMap((a) => (a.kind === 'keyword' && (a.kw === 'convoke' || a.kw === 'improvise' || a.kw === 'delve') ? [a.kw] : [])));
   return more.length === 0 ? [...spell.keywords] : [...new Set([...spell.keywords, ...more])];
 }
 

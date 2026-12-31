@@ -21,6 +21,7 @@
 // Hidden information (CR 401.2, 401.5): the top card of a library is offered only to a player who
 // may see it, by a reveal or by "you may look at the top card of your library any time"
 // (seenTopCards, which view.ts uses for what that seat is shown, and nobody else).
+import { giftsIn, giftsToCard, isYardWay, lentToCard } from './spellKeywords.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
@@ -212,10 +213,10 @@ function grantedYardKeywords(state: GameState, lib: CardLibrary, obj: GameObject
       if (fits(state, m.rule.cards, chars(state, lib, obj.id), obj.owner, m.src.id)) { out.push(keywordAbility('flashback', { ownManaCost: true })); break; }
     }
   }
-  for (const e of state.effects) {
-    if (e.modify.k !== 'addAbilities' || !('locked' in e.affected) || !e.affected.locked.includes(obj.id)) continue;
-    for (const a of e.modify.abilities) if (a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape')) out.push(a);
-  }
+  out.push(...lentToCard(state, obj.id).filter(isYardWay));
+  // The same said by a rule ("each enchantment card in your graveyard has escape", spellKeywords.ts).
+  const gifts = giftsIn(state, lib);
+  if (gifts().length > 0) out.push(...giftsToCard(state, lib, chars(state, lib, obj.id), gifts).filter(isYardWay));
   return out;
 }
 
@@ -233,9 +234,9 @@ export function evokeGiven(state: GameState, lib: CardLibrary, seat: Seat, d: De
  */
 function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: readonly CostSymbol[] | null): CostIR | null {
   if (a.kind !== 'keyword') return null;
-  if (a.kw === 'flashback' && a.ownManaCost) return manaCost === null ? null : { mana: [...manaCost], parts: [] };
-  if (a.kw === 'flashback' || a.kw === 'escape' || a.kw === 'harmonize') return a.cost ?? null;
-  if (a.kw === 'mayhem') return (readTurnLog(state)?.discardedCards ?? []).includes(obj.id) ? a.cost ?? null : null;
+  const own: CostIR | null = a.ownManaCost ? (manaCost === null ? null : { mana: [...manaCost], parts: a.cost?.parts ?? [] }) : a.cost ?? null;
+  if (a.kw === 'flashback' || a.kw === 'escape' || a.kw === 'harmonize') return own;
+  if (a.kw === 'mayhem') return (readTurnLog(state)?.discardedCards ?? []).includes(obj.id) ? own : null;
   // CR 702.133a: its own costs, and a card discarded.
   if (a.kw === 'jumpStart') return manaCost === null ? null : { mana: [...manaCost], parts: [{ k: 'discard', what: { t: 'choose', filter: { zone: 'hand' } }, n: 1 }] };
   if (a.kw === 'retrace') return manaCost === null ? null : { mana: [...manaCost], parts: [{ k: 'discard', what: { t: 'choose', filter: { types: ['land'], zone: 'hand' } }, n: 1 }] };

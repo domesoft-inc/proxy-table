@@ -555,11 +555,13 @@ export function grantedStaticEffects(
  * nothing entered, left, turned over or was fixed: every one of those takes a timestamp
  * (state.stamp) or emits an event. Only the list of sources is remembered, never an effect.
  */
-const SOURCES = new WeakMap<GameState, { ts: number; seq: number; n: number; ids: ObjId[] }>();
-function sourcesOf(state: GameState, lib: CardLibrary): ObjId[] {
+interface Sources { ts: number; seq: number; n: number; ids: ObjId[]; lends: boolean }
+const SOURCES = new WeakMap<GameState, Sources>();
+const sourcesOf = (state: GameState, lib: CardLibrary): ObjId[] => sources(state, lib).ids;
+function sources(state: GameState, lib: CardLibrary): Sources {
   const known = SOURCES.get(state);
   const n = state.zones.battlefield.length;
-  if (known && known.ts === state.nextTimestamp && known.seq === state.eventSeq && known.n === n) return known.ids;
+  if (known && known.ts === state.nextTimestamp && known.seq === state.eventSeq && known.n === n) return known;
   // (And the emblems, whose abilities work from the command zone, CR 114.4.)
   const ids = [...state.zones.battlefield, ...emblemIds(state)].filter((id) => {
     const o = state.objects[id];
@@ -570,8 +572,30 @@ function sourcesOf(state: GameState, lib: CardLibrary): ObjId[] {
     const o = state.objects[id];
     if (o !== undefined && o.kind === 'card' && abilitiesOf(state, lib, o).some((a) => a.kind === 'static' && worksIn(a, o.zone) && a.mods.some((m) => !('rule' in m)))) ids.push(id);
   }
-  SOURCES.set(state, { ts: state.nextTimestamp, seq: state.eventSeq, n, ids });
-  return ids;
+  const lends = [...state.zones.battlefield, ...emblemIds(state), ...state.zones.command, ...state.zones.graveyard.flat()].some((id) => {
+    const o = state.objects[id];
+    return o !== undefined && lendsKeywords(abilitiesOf(state, lib, o));
+  });
+  const found = { ts: state.nextTimestamp, seq: state.eventSeq, n, ids, lends };
+  SOURCES.set(state, found);
+  return found;
+}
+
+/** Whether there may be a rule that gives abilities to spells or to cards in a hand or graveyard (spellKeywords.ts): asked for each such object, so without looking at the board where there is none. */
+export const mayLend = (state: GameState, lib: CardLibrary): boolean =>
+  sources(state, lib).lends || state.effects.some((e) => e.modify.k === 'addAbilities' && lendsKeywords(e.modify.abilities));
+
+/** Remembered as makesEffects is. An ability that gives a permanent such an ability counts too. */
+const LENDS = new WeakMap<readonly AbilityIR[], boolean>();
+function lendsKeywords(abilities: readonly AbilityIR[]): boolean {
+  if (abilities.length === 0) return false;
+  let known = LENDS.get(abilities);
+  if (known === undefined) {
+    known = abilities.some((a) => a.kind === 'static' && a.mods.some((m) => ('rule' in m ? m.rule.k === 'spellsHave' || m.rule.k === 'cardsHave' : m.modify.k === 'addAbilities' && lendsKeywords(m.modify.abilities))));
+    // (What an effect gives is in the state of a game, which may be changed: that is read each time.)
+    if (Object.isFrozen(abilities)) LENDS.set(abilities, known);
+  }
+  return known;
 }
 
 /** The abilities among an object's copiable values, without building anything. */

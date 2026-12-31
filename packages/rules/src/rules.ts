@@ -5,6 +5,7 @@
 // Static rule changes are read from the permanents on the battlefield each time (CR 604), with
 // their computed abilities, so one that an Aura or an Equipment grants counts; rule changes made
 // by resolved effects are in GameState.ruleEffects.
+import { readingGifts } from './spellKeywords.js';
 import { allChars, chars } from './characteristics.js';
 import type { Comparison, CostIR, ObjectFilter, RuleModIR } from './ir.js';
 import { worksIn } from './ir.js';
@@ -60,7 +61,7 @@ const SHARED: readonly ZoneName[] = ['battlefield', 'graveyard', 'exile', 'comma
 export function charsOnBoard(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   const zone = findObject(state, id)?.zone;
   // Of a library at most the top card is ever asked for, and of the stack each object once: nothing to share.
-  if (zone === undefined || !SHARED.includes(zone) || asking?.state !== state || asking.lib !== lib) return chars(state, lib, id);
+  if (zone === undefined || !SHARED.includes(zone) || asking?.state !== state || asking.lib !== lib || readingGifts()) return chars(state, lib, id);
   if (zone === 'battlefield') return ruleBoard(state, lib).byId.get(id) ?? chars(state, lib, id);
   let known = asking.zones.get(zone);
   if (!known) asking.zones.set(zone, known = new Map(allChars(state, lib, zone).map((d) => [d.id, d])));

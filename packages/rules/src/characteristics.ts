@@ -13,7 +13,7 @@ import type { AbilityIR, Quantity } from './ir.js';
 import { expandKeywords } from './builtin.js';
 import { cloakAbilities } from './cloak.js';
 import { gainedSuspend } from './suspend.js';
-import { givenToSpell } from './spellKeywords.js';
+import { givenAbilities, giftsIn } from './spellKeywords.js';
 import { applyChosen } from './chosen.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
@@ -153,7 +153,7 @@ export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   applyLayersAmong(state, lib, { [id]: d }, () => objectsIn(state, 'battlefield').filter((o) => o.id !== id).map((o) => baseDerived(state, lib, o)));
   // CR 702: the abilities keywords stand for (ward, prowess, equip, ...), after the layers.
   cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x));   // CR 701.58
-  givenToSpell(state, lib, d, (x) => chars(state, lib, x));
+  givenAbilities(state, lib, d, (x) => chars(state, lib, x), giftsIn(state, lib));
   expandKeywords(d);
   const from = elsewhere(state, lib);
   everyTypeElsewhere(state, id, d, from);
@@ -187,6 +187,7 @@ export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = '
   applyLayers(state, lib, base);
   // What the battlefield says of cards elsewhere is read once for all of them, and only when one asks.
   const from = elsewhere(state, lib);
-  for (const d of out) { cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x)); givenToSpell(state, lib, d, (x) => chars(state, lib, x)); expandKeywords(d); everyTypeElsewhere(state, d.id, d, from); definedSizeElsewhere(state, d.id, d, from); gainedSuspend(state, d); }
+  const gifts = giftsIn(state, lib);
+  for (const d of out) { cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x)); givenAbilities(state, lib, d, (x) => chars(state, lib, x), gifts); expandKeywords(d); everyTypeElsewhere(state, d.id, d, from); definedSizeElsewhere(state, d.id, d, from); gainedSuspend(state, d); }
   return out;
 };

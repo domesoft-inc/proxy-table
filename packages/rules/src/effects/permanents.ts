@@ -8,7 +8,8 @@ import { chosenFor } from '../chosen.js';
 import { clone } from '../clone.js';
 import { removeFromCombat } from '../combat.js';
 import { emit } from '../events.js';
-import type { AbilityIR, Ref, Duration, ObjectFilter } from '../ir.js';
+import type { AbilityIR, Ref, Duration, KeywordId, ObjectFilter } from '../ir.js';
+import { YARD_WAYS } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
@@ -100,8 +101,9 @@ export function pump(run: Run, step: StepOf<'pump'>): Out {
 export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   // Permanents; and cards in a graveyard for the keywords that work there ("each creature card in
-  // your graveyard gains escape", "gains flashback": CR 702.34a, 702.138a; castWays.ts reads them).
-  const castFromYard = step.abilities.length > 0 && step.abilities.every((a) => a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape'));
+  // your graveyard gains escape", "gains flashback": CR 702.34a, 702.138a; castWays.ts and spellKeywords.ts read them).
+  const inYard: readonly KeywordId[] = [...YARD_WAYS, 'unearth', 'encore', 'embalm', 'eternalize', 'dredge'];
+  const castFromYard = step.abilities.length > 0 && step.abilities.every((a) => a.kind === 'keyword' && inYard.includes(a.kw));
   // And a permanent spell on the stack: the permanent it becomes keeps what it was given (CR 400.7a; spellEffects.ts).
   const ids = objectsOf(run, step.what).filter((id) => { const zone = getObject(state, id).zone; return zone === 'battlefield' || (castFromYard && zone === 'graveyard') || isSpellOnStack(state, id); });
   let abilities = step.abilities;

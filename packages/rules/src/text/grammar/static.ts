@@ -9,6 +9,7 @@ import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P } from './kit.js';
+import { givenStatics } from './givenKeywords.js';
 import { castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.js';
 import { yardPlays } from './yardPlay.js';
 import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word } from './kit.js';
@@ -305,6 +306,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
     return { mods: [rule({ k: 'castFrom', zone: 'library', cards: sortFilter(cards), who: 'you', ...(then ? thenOfCards(cards, then) : {}) })], ...(cond ? { cond } : {}) };
   }),
   ...yardPlays,   // "you may play a land and cast a permanent spell of each permanent type from your graveyard" (grammar/yardPlay.ts)
+  ...givenStatics,   // "spells you cast have cascade", "each creature card in your graveyard has unearth {2}" (givenKeywords.ts)
   ...castStatics,   // "as though they had flash", "look at the top card of your library any time" (grammar/casts.ts)
 );
 

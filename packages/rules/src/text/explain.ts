@@ -6,9 +6,9 @@ import type { ReplaceWords } from './explainReplace.js';
 import { replaceStep, damageTo, replacementMore, sourceText } from './explainReplace.js';
 import type { Color, CostSymbol, ManaChoice } from '@proxytable/shared';
 import { triggerWords } from './explainTrigger.js';
-import { dealtByText, happenedMoreAmount, happenedMoreText, lastTurnText, boardFactText, notDoneText, limitSentence, statCompareText, turnFactText } from './explainTurn.js';
+import { dealtByText, happenedMoreAmount, happenedMoreText, lastTurnText, boardFactText, notDoneText, limitSentence, ordinalWord, statCompareText, turnFactText } from './explainTurn.js';
 import type {
-  SpendRestrictionIR,
+  OwnCost, SpendRestrictionIR,
   AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ReplacementIR, RuleModIR, StaticIR, StepIR, TokenSpec, TriggerIR, TargetReq,
 } from '../ir.js';
 import { GIFTS } from '../ir.js';
@@ -2082,7 +2082,16 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'activateLess': return (r.first ? 'The first activated ability you activate' : 'Activated abilities you activate') + (r.yourTurn ? ' during your turn' : '') + (r.first ? ' that targets ' : ' that target ') + aFilter(r.targets) + (r.first ? ' costs {' : ' cost {') + r.n + '} less to activate';
     case 'abilitiesLess': return (r.sources ? 'Activated abilities of ' + filterText(r.sources, true) : "Abilities you activate that aren't mana abilities") + ' cost {' + (isNum(r.n) ? r.n : 'X') + '} less to activate' + (isNum(r.n) ? '' : ', where X is ' + quantityText(r.n)) + (r.floor ? ". This effect can't reduce the mana in that cost to less than one mana" : '');
     case 'equipLess': return 'Equip abilities you activate' + (r.self ? ' that target ~' : '') + ' cost {' + r.n + '} less to activate';
-    case 'spellsHave': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast have ' + (r.ability.kind === 'keyword' ? KEYWORDS[r.ability.kw].name.toLowerCase() + (r.ability.cost ? ' ' + costText(r.ability.cost) : '') : 'an ability');
+    case 'spellsHave': {
+      const one = r.nth !== undefined || r.next === true;
+      const { manaValue: mv, commander, ...kinds } = r.spells;
+      const least = !one && mv?.[0] === '>=' && typeof mv[1] === 'number' ? ' with mana value ' + mv[1] + ' or greater' : null;
+      const spells = (commander ? 'commander ' : '') + filterText({ ...kinds, ...(mv && least === null ? { manaValue: mv } : {}), zone: 'stack' }, !one);
+      const from = r.from === undefined ? '' : r.from === 'hand' ? ' from your hand' : ' from ' + r.from;
+      if (r.next) return 'the next ' + spells + ' you cast this turn has ' + givenText(r.ability, r.own);
+      return (one ? 'The ' + ordinalWord(r.nth as number) + ' ' + spells : spells.replace(/^./, (ch) => ch.toUpperCase())) + ' you cast' + from + (least ?? '') + (one ? ' each turn has ' : ' have ') + givenText(r.ability, r.own);
+    }
+    case 'cardsHave': return 'Each ' + filterText({ ...r.cards, zone: r.zone, controller: 'you' }, false).replace(/^(?!.*\bcards? )(.*?)(?= in your )/, '$1 card') + ' has ' + givenText(r.ability, r.own);
     case 'spellsEvoke': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast from your hand have evoke ' + costText(r.cost);
     case 'yardFlashback': return 'Each of the ' + filterText(r.cards, true) + " in your graveyard has flashback, for that card's mana cost";
     case 'flashFor': return 'You may cast ' + filterText({ ...r.spells, zone: 'stack' }, true) + ' as though they had flash';
@@ -2381,4 +2390,14 @@ function abilityText(a: AbilityIR): string {
 /** Every ability of a face, one per line. */
 export function explainAbilities(abilities: readonly AbilityIR[]): string {
   return abilities.map(explainAbility).join('\n');
+}
+
+/** A keyword given to spells or to cards ("unearth {2}{B}"), with its cost where that is the object's own mana cost. */
+function givenText(a: AbilityIR, own: OwnCost | undefined): string {
+  const name = a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : 'scavenge';
+  const more = own?.plus ?? (a.kind === 'keyword' && a.ownManaCost ? a.cost?.parts : undefined);
+  if (own?.value) return name + ' {X}, where X is its mana value';
+  if (own || (a.kind === 'keyword' && a.ownManaCost)) return name + '. The ' + name + ' cost is equal to its mana cost' + (own?.less ? ' reduced by {' + own.less + '}' : '') + (more?.length ? ' plus ' + costText({ parts: more }).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
+  if (a.kind !== 'keyword') return name;
+  return name + (a.n === undefined ? '' : ' ' + a.n) + (a.cost ? ' ' + costText(a.cost) : '');
 }
