@@ -328,6 +328,8 @@ export function replaceSelf(s: string, names: SelfNames): string {
       const lineStart = at === 0 || src[at - 1] === '\n';
       if (lineStart && src[at + hit.length] === ':') return hit;
       // "For each creature you control, ..." on For the Keep: a word this short is the card only inside a sentence.
+      // "Your Ring-bearer" (CR 701.54a) on a card named Song of the Ring.
+      if (hit === 'Ring' && src.startsWith('-bearer', at + hit.length)) return hit;
       if (/^[A-Z][a-z]{2}$/.test(hit) && !/[a-z] $/.test(src.slice(0, at))) return hit;
       if (keywordThere(src, at, hit) || saysOther(src, at, hit, names, false)) return hit;
       // "Enchanted permanent is a Sol Ring" on Ember Ring: another card's name.

@@ -84,6 +84,8 @@ export interface Memo {
   q: QStep[];
   /** The effect's own lists of modes are '_chosen' and '_list' in q, so that a 'modal' there is one inside another instruction. Absent in a resolution begun in a game saved before that. */
   listed?: true;
+  /** Explore: whether the card revealed was a land card. */
+  saw?: boolean;
   sub: number;
   scr: Json;
   /** What the card whose name this effect had chosen must be (StepIR chooseValue kind, CR 201.4a). */

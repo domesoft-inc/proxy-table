@@ -8,7 +8,7 @@
 import type { Comparison, KeywordId, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { chanceAmount } from './chanceWords.js';
 import { colorWord, keywordName } from './vocab.js';
@@ -118,7 +118,8 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
   map(seq(lit('with one or more'), colorWord, lit('mana symbols in (its|their) mana (cost|costs)')), ([, c]): Part => ({ trait: { symbol: c } })),
-  map(lit('with power greater than (its|their) base power'), (): Part => ({ trait: { own: { stat: 'power', cmp: '>', than: 'basePower' } } })),
+  map(seq(lit('with base power and toughness'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as [number, number] : null))), ([, base]): Part => ({ trait: { base } })),
+  map(seq(opt(word('each')), lit('with power greater than (its|their) base power')), (): Part => ({ trait: { own: { stat: 'power', cmp: '>', than: 'basePower' } } })),
   map(seq(word('with'), stat, lit('equal to (its|their)'), stat), ([, a, , b]): Part | null => (a === b ? null : { trait: { own: { stat: a, cmp: '=', than: b } } })),
   map(seq(lit('with power or toughness'), number, orLess), ([, n, cmp]): Part => ({ anyOf: [{ power: [cmp, n] }, { toughness: [cmp, n] }] })),
   map(seq(alt(word('with'), lit('that (has|have)')), keywordList), ([, ks]): Part => ({ anyOf: ks.map((k) => ({ keyword: k as KeywordId })) })),

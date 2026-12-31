@@ -1474,6 +1474,8 @@ export interface Trait {
   symbol?: Color;
   /** "That has an Adventure" (CR 716.1): an adventurer card, or a copy of one, wherever it is; it need not have been on one. */
   adventure?: true;
+  /** "With base power and toughness 1/1" (CR 208.4b). */
+  base?: [number, number];
 }
 
 export interface ObjectFilter {
@@ -2020,6 +2022,12 @@ export interface TriggerMore {
    * of them there are (CR 603.2c). How many is the binding 'players'; who they are, 'player' and 'alsoPlayer1' on.
    */
   players?: true;
+  /** For tapped: "you tap an untapped creature an opponent controls": by an effect of the ability's controller (CR 701.26a). */
+  byYou?: true;
+  /** For explores: what card was revealed ("explores a land card", CR 701.44a); none was of an empty library. */
+  explored?: 'land' | 'nonland';
+  /** For attacks: "with creatures with total power 6 or greater": of all the creatures that player declared (CR 508.1). */
+  totalPower?: [Comparison, number];
   /** Which time this turn it is: "for the first time each turn", "your third die each turn", "other than your first spell each turn" (CR 603.2h). */
   time?: [Comparison, number];
 }

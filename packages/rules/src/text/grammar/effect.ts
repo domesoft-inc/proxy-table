@@ -750,8 +750,8 @@ const theyAdd: P<Steps> = (t, i, c) => {
   return r && s?.op === 'addMana' && Array.isArray(s.choices) && s.choices.length === 1 && !s.combination && !s.restriction ? { v: [{ ...s, who: 'thatPlayer' }], i: r.i } : null;
 };
 /** "You and target opponent each create a Treasure token", "you and that player each gain that much life": yours first, then theirs (CR 608.2c). */
-const EACH_OF_BOTH: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'mill', 'token'];
-const bothOfYou: P<Steps> = map(seq(lit('you and'), alt(map(lit('that player'), () => 'thatPlayer' as const), map(alt(lit('the controller of those creatures'), lit("that creature's controller")), () => 'controllerOfIt' as const), map(lit('target opponent'), () => 'targetOpponent' as const), map(lit('defending player'), () => 'defendingPlayer' as const)), word('each'), lazy(() => clause), opt(seq(word('and'), lazy(() => clause)))), ([, other, , steps, more]): Steps | null => {
+const EACH_OF_BOTH: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'mill', 'token', 'discard'];
+const bothOfYou: P<Steps> = map(seq(lit('you and'), alt(map(lit('that player'), () => 'thatPlayer' as const), map(lit('those players'), () => 'thosePlayers' as const), map(alt(lit('the controller of those creatures'), lit("that creature's controller")), () => 'controllerOfIt' as const), map(lit('target opponent'), () => 'targetOpponent' as const), map(lit('defending player'), () => 'defendingPlayer' as const)), word('each'), lazy(() => clause), opt(seq(alt(word('and'), seq(punct(','), word('then'))), lazy(() => clause)))), ([, other, , steps, more]): Steps | null => {
   // "... each draw a card and lose 1 life": both do the one, then both the other.
   if (more) { const [a, b] = [forBoth(steps, other), forBoth(more[1], other)]; return a && b && [...a, ...b]; }
   return forBoth(steps, other);

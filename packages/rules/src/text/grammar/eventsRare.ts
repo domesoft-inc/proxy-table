@@ -4,7 +4,7 @@
 import type { ObjectFilter, TriggerIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, not, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { attachedSubject, groupSubject, kindOf, knownEvent, opposingEvent, subject, whoseWord } from './trigger.js';
 import { ORDINAL_WORDS } from './vocab.js';
@@ -89,8 +89,19 @@ const ownMove: P<TriggerIR> = map(lit('~ is put into your graveyard from your li
 /** "A creature with a coin counter on it dies or is put into exile": a permanent is put there only from the battlefield. */
 const gone: P<TriggerIR> = map(seq(subject, lit('dies or is put into exile')), ([f]): TriggerIR | null => f.nameIsSelf ? null : ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] }));
 
+/** Things done to a permanent or with creatures, as few cards say them. */
+const seldom: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(seq(lit('you tap an untapped'), filterPhrase), ([, f]) => { const what = f.plural ? null : onField(f.f); return what?.controller === 'opponent' ? { ev: 'tapped' as const, filter: what, more: { byYou: true as const } } : null; }),
+  map(seq(subject, word('explores'), alt(map(lit('a land card'), () => 'land' as const), map(lit('a nonland card'), () => 'nonland' as const))), ([f, , explored]) => ({ ev: 'explores' as const, filter: f, more: { explored } })),
+  map(seq(alt(lit('a player attacks'), lit('any player attacks')), ahead(punct(','))), () => ({ ev: 'attacks' as const, whose: 'each' as const, oneOrMore: true as const, filter: ATTACKERS })),
+  map(seq(whoseWord, lit('(attack|attacks) with creatures with total power'), number, lit('or (greater|more)')), ([w, , n]) => ({ ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: w === 'each' ? ATTACKERS : { ...ATTACKERS, controller: w === 'your' ? 'you' as const : 'opponent' as const }, more: { totalPower: ['>=', n] as ['>=', number] } })),
+  map(seq(lit('one or more'), filterPhrase, lit('attack one or more players')), ([, f]) => { const what = f.plural ? onField(f.f) : null; return what && { ev: 'attacks' as const, filter: what, oneOrMore: true as const, defender: 'player' as const, more: { players: true as const } }; }),
+  map(seq(attachedSubject, lit('becomes untapped')), ([a]) => ({ ev: 'untapped' as const, ...a })),
+  map(seq(attachedSubject, word('transforms')), ([a]) => ({ ev: 'transforms' as const, ...a })),
+);
+
 /** Every event of this file that is about one description. */
-export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, spellOfTurn, creatureDeed, attackPlayer, opposingEvent(manyOpposed), anyPlayers, manyOpponents, ownMove, gone);
+export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, spellOfTurn, creatureDeed, attackPlayer, opposingEvent(manyOpposed), anyPlayers, manyOpponents, seldom, ownMove, gone);
 
 /** The words an event of either description may be about. */
 const EITHER_EVENTS: readonly TriggerIR['ev'][] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'dealsDamage', 'tapped', 'untapped', 'becomesTarget', 'transforms', 'sacrificed'];

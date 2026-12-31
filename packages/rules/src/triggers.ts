@@ -552,6 +552,8 @@ interface Fact {
   cycled?: true;
   /** Whose spell or ability caused a discard. */
   by?: Seat;
+  /** For explores: what was revealed. */
+  explored?: 'land' | 'nonland';
   /** For scries: which it was. For damage: dealt to a player. For a Class: the level it became. */
   looked?: 'scry' | 'surveil';
   toPlayer?: true;
@@ -881,12 +883,12 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'ringTempts': return [{ ...base, ev: 'ringTempts', subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.bearer === null ? {} : { it: { obj: b.bearer } }) } }];
     case 'acted': {
       const f = objFact(b.act, b.obj) ?? leftFact(b.act, b.obj);
-      return f ? [b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
+      return f ? [b.act === 'explores' && b.land !== undefined ? { ...f, explored: b.land ? 'land' : 'nonland' } : b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
       if (b.k === 'transform' && b.flipped) return [];
       const f = objFact(b.k === 'monstrous' ? 'becomesMonstrous' : b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
-      return f ? [b.k === 'monstrous' && b.x !== undefined ? { ...f, x: b.x } : f] : [];
+      return f ? [b.k === 'monstrous' && b.x !== undefined ? { ...f, x: b.x } : b.k === 'tap' && b.by !== undefined ? { ...f, by: b.by } : f] : [];
     }
     case 'target': {
       // CR 603.2, 702.21a: each permanent that becomes a target, with what targets it.
@@ -1174,6 +1176,7 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
   if ((when.cycled || when.cycling) && !fact.cycled) return false;
   // The discard of the source itself: collect has looked at where the card came from.
   if (when.itself && fact.ev !== 'discards') return false;
+  if (when.more?.byYou && fact.by !== ctx.controller) return false;
   if (when.causedBy && (fact.by === undefined || fact.by === fact.player || fact.by === ctx.controller)) return false;
   // "Is put into exile from the battlefield": only when it left for one of those zones (CR 603.6c).
   if (when.undying && (fact.to === undefined || fact.to === 'graveyard')) return false;
@@ -1536,6 +1539,11 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
 
   /** The players one event of several was about (TriggerMore.players), and all that they were dealt (CR 603.2c). */
   const playersOf = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx): Record<string, Binding> => {
+    if (e.e.k === 'attack') {
+      const at = new Set<Seat>();
+      for (const x of events) if (x.e.k === 'attack') for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && typeof f.attacked === 'number' && triggerMatches(state, when, f, ctx, lib)) at.add(f.attacked);
+      return when.whose !== undefined ? {} : Object.fromEntries([...at].map((player, i) => [i === 0 ? 'player' : 'alsoPlayer' + i, { player }]));
+    }
     if (e.e.k !== 'damage') return {};
     const seats = new Set<Seat>();
     let n = 0;

@@ -35,7 +35,11 @@ export function wideText(w: TriggerIR, h: Words): string | null {
       const plain = f !== undefined && !f.nameIsSelf && Object.keys(f).every((k) => ['controller', 'colors', 'colorless', 'types', 'not', 'other'].includes(k));
       return 'Whenever ' + (f === undefined && !w.subject ? 'a source' : plain && !f.types ? thing.replace(/\bpermanents?\b/, 'source') : thing) + ' ' + verb('deal') + ' ' + how + (w.whose === undefined ? '' : ' to ' + who);
     }
+    case 'tapped': return m.byYou ? 'Whenever you tap an untapped ' + h.filterText(f ?? {}) : null;
+    case 'explores': return m.explored ? 'Whenever ' + one + ' explores a ' + m.explored + ' card' : null;
     case 'attacks':
+      if (m.totalPower) return 'Whenever ' + who + ' attack' + s + ' with creatures with total power ' + orMore(m.totalPower).replace(/more$/, 'greater');
+      if (m.players && w.defender === 'player') return 'Whenever ' + thing + ' attack one or more players';
       if (m.withOthers) { const { other: _o, ...rest } = m.withOthers[2]; return 'Whenever ' + one + ' and at least ' + m.withOthers[1] + ' other ' + h.filterText(rest, true) + ' attack'; }
       return m.atBattle ? 'Whenever ' + one + ' attacks a battle' : null;
     case 'becomesTarget': {

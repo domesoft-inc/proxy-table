@@ -18,6 +18,7 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     const holds = t.own.cmp === '>' ? a > b : t.own.cmp === '<' ? a < b : t.own.cmp === '>=' ? a >= b : t.own.cmp === '<=' ? a <= b : t.own.cmp === '=' ? a === b : a !== b;
     if (!holds) return false;
   }
+  if (t.base && (d.basePower !== t.base[0] || d.baseToughness !== t.base[1])) return false;
   // Its name is that of an adventurer card's own half: also a copy's (CR 707.2), and never a face-down permanent's (708.2).
   if (t.adventure && !(lib && d.name && Object.values(lib.defs).some((def) => def.two === 'adventure' && faceOf(def, 'front').name === d.name))) return false;
   const symbol = t.symbol;
