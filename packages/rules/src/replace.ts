@@ -582,7 +582,7 @@ export function enteringChanges(
   };
   // CR 715.3a: a Saga enters with a lore counter.
   // CR 702.155b: with read ahead the chapter is chosen as it enters, and the counters follow (keywordEnters.ts).
-  if (d.subtypes.includes('Saga') && !own.some((a) => a.kind === 'keyword' && a.kw === 'readAhead')) out.counters.lore = 1;
+  if (d.subtypes.includes('Saga') && !own.some((a) => a.kind === 'keyword' && a.kw === 'readAhead')) out.counters.lore = (out.counters.lore ?? 0) + 1;
   // CR 702.63a: vanishing N is, among other things, "enters with N time counters".
   // CR 702.176a: so is impending N, for a spell cast for that cost.
   const time = vanishingCounters(own) + (from?.stack?.way?.tag === IMPENDING_TAG ? impendingCounters(own) : 0);
