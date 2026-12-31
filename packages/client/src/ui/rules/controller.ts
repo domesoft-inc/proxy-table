@@ -11,7 +11,7 @@ import { PromptDraft } from './draft.js';
 import { STEP, STEP_WORDS } from './logLines.js';
 import { loadTokenReader, withTokenReader } from './tokenText.js';
 import { translateManual, type TranslateContext } from './translate.js';
-import { answerText, type Names } from './words.js';
+import { answerText, passStopText, type Names } from './words.js';
 
 /** The part of the room client the controller uses. */
 export interface RulesLink {
@@ -199,7 +199,7 @@ export class RulesController {
    * mine: the server's word that the newest action on the table is this seat's own and can be
    * taken back, when it says.
    */
-  private follow: { afterV: number; accepted: (view: SeatView, mine: boolean | undefined) => boolean; next: (view: SeatView) => Action | null; rest?: Action[]; /** Another seat's action may come first: it is no answer, and the wait goes on. */ patient?: true } | null = null;
+  private follow: { afterV: number; accepted: (mine: boolean | undefined) => boolean; next: (view: SeatView) => Action | null; rest?: Action[] } | null = null;
   /** Since when the game has been waiting on the viewer without them acting; null when it is not. */
   private waitSince: number | null = null;
   /** The permanent the viewer last tapped for mana, while that can still be taken back with undo. */
@@ -478,7 +478,7 @@ export class RulesController {
     const next = rest[0];
     if (sent && next) {
       const wanted = JSON.stringify(next);
-      this.follow = { afterV: view.v, accepted: (_v, mine) => mine !== false, next: (v) => (next.t === 'fix' || v.myActions.some((h) => JSON.stringify(h.action) === wanted) ? next : null), rest: rest.slice(1) };
+      this.follow = { afterV: view.v, accepted: (mine) => mine !== false, next: (v) => (next.t === 'fix' || v.myActions.some((h) => JSON.stringify(h.action) === wanted) ? next : null), rest: rest.slice(1) };
     }
     return sent;
   }
@@ -506,10 +506,8 @@ export class RulesController {
   }
 
   /**
-   * Passes now and keeps passing until this turn ends, or the player's own next turn begins, or
-   * something happens. Works without priority too: the setting then waits for the player's next chance
-   * to act. The engine passes by itself from there on (priority.ts); only an opponent's spell the
-   * player is being asked about needs the pass sent, and only if it is still the one they saw.
+   * Passes now and keeps passing: to the end of this turn, until the viewer's next one, or until
+   * something happens. One setting is all it takes: the engine does the passing (rules passing.ts).
    */
   passUntil(kind: 'endOfTurn' | 'myTurn' | 'change', anchor: Anchor = null): boolean {
     const view = this.view;
@@ -517,22 +515,17 @@ export class RulesController {
     if (!view || me === null) return false;
     const stops = view.players[me]?.stops;
     if (!stops) return false;
-    const passUntil: NonNullable<StopPrefs['passUntil']> = kind !== 'change' ? { k: kind, turn: view.turn.number } : { k: 'change', sinceSeq: Math.max(0, this.lastSeq + 1) };
-    const sent = this.act({ t: 'setStops', stops: { ...stops, passUntil } }, anchor);
-    // The pass waits for the view that shows this setting taken, since it needs the new version.
-    const asked = (v: SeatView): string | null => (v.turn.priority === me ? v.turn.number + v.turn.step + (v.stack[0]?.id ?? '') : null);
-    const was = asked(view);
-    // The room may put its own event number for one this client could not know.
-    const same = (p: StopPrefs['passUntil'] | undefined): boolean => p?.k === passUntil.k && (p.k === 'change' || passUntil.k === 'change' || p.turn === passUntil.turn);
-    if (sent) {
-      this.follow = {
-        afterV: view.v,
-        accepted: (next, mine) => mine !== false && same(next.players[me]?.stops?.passUntil),
-        next: (next) => (was !== null && asked(next) === was ? (next.myActions.find((h) => h.action.t === 'pass')?.action ?? null) : null),
-        patient: true,
-      };
-    }
-    return sent;
+    const passUntil: StopPrefs['passUntil'] = kind !== 'change' ? { k: kind, turn: view.turn.number } : { k: 'change', sinceSeq: Math.max(0, this.lastSeq + 1) };
+    return this.act({ t: 'setStops', stops: { ...stops, passUntil } }, anchor);
+  }
+
+  /** Why the viewer's "pass until" stopped, or what it waits at; null when it did not. */
+  get passStopped(): string | null {
+    const view = this.view;
+    const me = this.seat;
+    const why = me === null ? undefined : view?.players[me]?.passStop;
+    if (!view || !why) return null;
+    return passStopText(this.names, why, view.combat?.attackers.some((a) => a.defender === me && a.target !== null && 'player' in a.target) ?? true);
   }
 
   stopPassing(): boolean {
@@ -711,11 +704,9 @@ export class RulesController {
     if (this.refusal && !this.refusal.stale) this.refusal = null;
     const follow = this.follow;
     if (follow && view.v > follow.afterV) {
-      const accepted = follow.accepted(view, mine);
-      if (!accepted && follow.patient) return;
       this.follow = null;
       // Not the answer to the action it hangs on: the table changed under it, so nothing more is sent.
-      if (!accepted) return;
+      if (!follow.accepted(mine)) return;
       const next = follow.next(view);
       const rest = follow.rest ?? [];
       if (next) queueMicrotask(() => void (rest.length > 0 ? this.actEach([next, ...rest]) : this.act(next)));

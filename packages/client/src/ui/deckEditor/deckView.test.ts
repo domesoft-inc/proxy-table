@@ -8,10 +8,13 @@ import { BORDERS } from '../../set/index.js';
 import { fakeCanvas } from '../../testing/fakeCanvas.js';
 import { asFake, FakeElement } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
+import { loadKeywordHelp } from '../keywordPanel.js';
 import { openDeckEditor } from './index.js';
 import { flush, manualTimers, testIndex } from './testKit.js';
 
 useFakeDom();
+// The card panel explains keywords once their dictionary is there; not after a test's page is gone.
+beforeEach(async () => void (await loadKeywordHelp()));
 
 let frames: ((now: number) => void)[];
 let now: number;

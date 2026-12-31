@@ -94,6 +94,7 @@
 //     with its default at once [agenda.ask].
 // 25. payCost names the stack object it pays for (forObj): spending restrictions are checked
 //     against it (CR 106.6). There is no hidden "the cast in progress" default.
+import type { Glimpse } from './passing.js';
 import type { Chosen } from './chosen.js';
 import type { Color } from '@proxytable/shared';
 import type { Action, FixOp } from './actions.js';
@@ -104,7 +105,7 @@ import type { LoopOffer } from './loops.js';
 import type { Answer, AttackOption, BlockOption, PaymentPlan, Prompt, PromptKind } from './prompts.js';
 import type { RngState } from './rng.js';
 import type {
-  GameObject, CardKey, CombatState, Derived, GameResult, GameState, LossReason, ManaType, ManaUnit, MoveRequest, ObjId,
+  GameObject, CardKey, CombatState, Derived, GameResult, GameState, LossReason, ManaType, ManaUnit, MoveRequest, ObjId, PassStop,
   ObjectKind, PaidRecord, PlayerState, RulesSettings, Seat, StackKind, Step, StopPrefs, Target, TaskKind,
   TaskOf, TokenDef, ZoneName, Binding,
 } from './state.js';
@@ -348,6 +349,8 @@ export interface PlayerView {
   emblems?: { id: ObjId; text: string[] }[];
   /** The viewer's own stops; null for other seats. */
   stops: StopPrefs | null;
+  /** Why the viewer's "pass until" stopped or waits; absent for other seats, and when it did not. */
+  passStop?: PassStop;
 }
 
 export interface ObjectView {
@@ -527,8 +530,9 @@ export interface EngineModule {
    * whatever happens. final: the action cannot be undone, because it showed someone a hidden
    * card or was random: a draw, a shuffle, a reveal or look, a mulligan. (Do not derive this
    * from the RNG state: ids and prompt ids use the generator on almost every action.)
+   * seen: passing.glimpse of version v, for a "pass until" that arrives late (engine.takesLate).
    */
-  apply(state: GameState, lib: CardLibrary, seat: Seat, action: Action, v: number): ApplyResult;
+  apply(state: GameState, lib: CardLibrary, seat: Seat, action: Action, v: number, seen?: Glimpse): ApplyResult;
   /**
    * What seat can do right now: pass, lands to play, spells to cast, abilities to activate,
    * cancel. Not listed: answers to prompts, fix, concede, setStops (always available). Uses

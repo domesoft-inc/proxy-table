@@ -5,7 +5,6 @@ import type { Card, CardRef, CardView, Zone } from '@proxytable/shared';
 import { cardArt, cardBack } from './cardFace.js';
 import { setCardInfo } from './cards.js';
 import { h, manaCostEl, setChildren, setText } from './dom.js';
-import { keywordsIn } from './keywords.js';
 import { faceOf } from './rules/adapter.js';
 import { getPref, setPref } from '../prefs.js';
 import { loadPrefs, savePrefs } from './layout/sizes.js';
@@ -31,8 +30,6 @@ export class ZoomPanel {
   /** The bar between the art and the text: dragged down, the art grows. */
   private readonly split = h('div.zoom-split', { title: 'Drag to make the card bigger or smaller; double-click to reset' });
   private artWidth = 0;
-  /** The keyword whose explanation is showing under the card's text. */
-  private word: string | null = null;
 
   constructor(private readonly ui: () => Ui) {
     this.element = h('section.zoom', null, h('div.zoom-empty', null, 'Point at a card to see it here.'));
@@ -100,22 +97,6 @@ export class ZoomPanel {
     if (this.element.clientWidth > 0 && need > this.element.clientWidth) savePrefs({ ...loadPrefs(), side: need });
   }
 
-  /** The card's keywords, each a button that opens what it means. */
-  private keywordList(text: string): HTMLElement[] {
-    const found = keywordsIn(text);
-    if (found.length === 0) return [];
-    const open = found.find((k) => k.name === this.word);
-    const chips = found.map((k) => {
-      const chip = h('button.kw-chip', { type: 'button', title: 'What it means', onclick: () => {
-        this.word = this.word === k.name ? null : k.name;
-        this.draw();
-      } }, k.name);
-      chip.setAttribute('aria-expanded', String(k === open));
-      return chip;
-    });
-    return [h('div.kw-chips', null, ...chips), ...(open ? [h('p.kw-said', null, open.text)] : [])];
-  }
-
   show(card: CardView, zone: Zone): void {
     const same = this.shown?.iid === card.iid && this.last?.card.ref?.name === card.ref?.name;
     const flipped = same ? (this.shown?.flipped ?? false) : false;
@@ -123,7 +104,6 @@ export class ZoomPanel {
     this.stale = false;
     this.last = { card, zone };
     this.shown = { iid: card.iid, flipped };
-    if (!same) this.word = null;
     this.draw();
   }
 
@@ -202,7 +182,6 @@ export class ZoomPanel {
       h('div.zoom-type', null, data?.typeLine ?? 'Not in your card database'),
       ...(data?.text ? [h('div.zoom-text', null, data.text)] : []),
       ...(stats ? [h('div.zoom-stats', null, stats)] : []),
-      ...this.keywordList(`${data?.typeLine ?? ''}\n${data?.text ?? ''}`),
       ...(card.faceDown ? [h('div.zoom-note', null, 'Face-down: others see only the back.')] : []),
       ...(card.tapped ? [h('div.zoom-note', null, 'Tapped')] : []),
       ...(counters.length > 0 ? [h('div.zoom-note', null, counters.map(([k, n]) => `${k}: ${n}`).join(' · '))] : []),

@@ -21,6 +21,8 @@ import {
   newGame,
   seedFrom,
   setupEvents,
+  takesLate,
+  glimpse,
   validateOverrides,
   viewFor, whyNot,
   waitingOn,
@@ -32,6 +34,7 @@ import {
   type DefKey,
   type GameEvent,
   type GameState as EngineState,
+  type Glimpse,
   type OverrideFile,
   type Seat,
   type SeatView,
@@ -64,6 +67,8 @@ interface Running {
   undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[] } | null;
   /** A loop being agreed on or played: the table before it was proposed, which its player's undo goes back to. null: hidden cards were shown since. */
   loop?: { undo: Running['undo'] };
+  /** The versions before this one, newest last, for a "pass until" pressed on one of them: at most PAST_KEPT. */
+  past: Glimpse[];
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
   /** The printing each seat chose for its tokens. */
@@ -108,6 +113,8 @@ export function printedMvp(mvp: Mvp | null, deck: { cards: CardRef[]; commanders
 /** Defaults the timers may give in a row with nobody acting; then they wait for a player. */
 const MAX_AUTOMATIC_IN_A_ROW = 200;
 const MAX_REPORTED_PROBLEMS = 20;
+/** How many versions back a press may come from: far more than go by while a message is on its way. */
+const PAST_KEPT = 32;
 
 const emptySeat = (): SeatCards => ({ cards: new Map(), read: null, report: null });
 
@@ -270,7 +277,7 @@ export class RulesRoom implements RulesHost {
     g.table.started = true;
     g.table.turn = null;
     g.undoSlot = null;
-    this.game = { lib, state, undo: null, counts: g.seats.map(newCount), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []) };
+    this.game = { lib, state, undo: null, past: [], counts: g.seats.map(newCount), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []) };
     this.automaticInARow = 0;
     log(g, 'The game starts with the rules engine. ' + name(g, viewFor(state, lib, null).turn.active) + ' goes first.');
     // The setup's shuffles and opening draws, once, to every seat as the first events (a reconnect does not get them again).
@@ -283,12 +290,12 @@ export class RulesRoom implements RulesHost {
       send(this.g, seat, { t: 'rulesRefused', reason, v: game.state.v, ...extra });
     if (typeof m.v !== 'number' || !Number.isInteger(m.v)) return refuse('An action must carry the v of the view it was chosen from.');
     if (!v.isObject(m.action) || typeof m.action.t !== 'string') return refuse('That is not an action.');
-    // A player's own stops are the same on any table: they never come too late.
-    if (m.v !== game.state.v && m.action.t !== 'setStops') {
+    const action = m.action as unknown as Action;
+    const from = game.past.find((p) => p.v === m.v);
+    if (m.v !== game.state.v && !takesLate(game.state, seat, action, from ?? null)) {
       return refuse('The table changed before that arrived. This is how it is now.', { stale: true, view: viewFor(game.state, game.lib, seat) });
     }
-    const action = m.action as unknown as Action;
-    const r = apply(game.state, game.lib, seat, action, game.state.v);
+    const r = apply(game.state, game.lib, seat, action, m.v, from);
     if (!r.ok) return refuse(r.reason, r.fix ? { fix: { t: 'fix', op: r.fix } satisfies Action } : {});
     // Leaving is for good; anything that showed a hidden card or was random is final (CR 701.24).
     if (action.t === 'fix' || action.t === 'concede') delete game.loop;
@@ -305,7 +312,10 @@ export class RulesRoom implements RulesHost {
     }
     // The table goes back, but its version keeps counting up, so a click made on the undone
     // table is stale rather than applied to the one that replaces it.
+    const undone = game.undo.state.v;
     game.state = { ...game.undo.state, v: game.state.v + 1 };
+    // A press on the undone table says nothing of this one.
+    game.past = game.past.filter((p) => p.v <= undone);
     // What was undone is not counted, or doing it again would count it twice.
     game.counts = game.undo.counts;
     // Back in the middle of a cast, that cast's own start is the one a cancel puts back.
@@ -393,6 +403,7 @@ export class RulesRoom implements RulesHost {
     const before = game.beforeCast;
     if (!game.state.casting && r.state.casting) game.beforeCast = structuredClone(game.counts);
     game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, counts: structuredClone(game.counts), ...(before ? { beforeCast: before } : {}) };
+    game.past = [...game.past, glimpse(game.state)].slice(-PAST_KEPT);
     game.state = r.state;
     if (game.loop) {
       // The others agreeing and the rounds played are all part of what the proposer may take back.

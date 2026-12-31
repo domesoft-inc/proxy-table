@@ -368,6 +368,7 @@ const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
     ...(hasBlessing(state, p.seat) ? { blessing: true as const } : {}),
     ...(emblemsOf(state, p.seat).length > 0 ? { emblems: emblemsOf(state, p.seat).map((o) => ({ id: o.id, text: emblemText(o) })) } : {}),
     stops: p.seat === viewer ? clone(p.stops) : null,
+    ...(p.seat === viewer && p.passStop ? { passStop: clone(p.passStop) } : {}),
   }));
 
   const revealed: ObjectView[] = [];

@@ -73,6 +73,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `asking.ts` | What is worked out once while a question that changes nothing is answered: the characteristics, the rules in force and the mana sources behind one view or one list of legal actions | |
 | `swarm.ts` | One token that stands for many alike (section 2.7): taking one out, dividing | 111 |
 | `loops.ts` | The loop shortcut (section 2.7): notices a loop played three times, asks the others, repeats it as often as its player said. |
+| `passing.ts` | "Pass until" (`StopPrefs.passUntil`): what each of the three means, what interrupts it (an opponent's object on the stack or an attack the player has not passed yet, a question), what the player has passed already (`PlayerState.passing`), and why it stopped (`PlayerState.passStop`, sent to that player only). A player passing their own turn declares no attack unless a creature must (`combat.ts`) | 117, 508.1a, 733 |
 | `stack.ts` | Stack objects, resolve top, target recheck on resolution (fizzle, 608.2b), intervening "if" recheck, countering, Auras entering attached, flashback exile, manual items; effects are carried out by `effects.ts` | 405, 608, 701.6 |
 | `casting.ts` | 601.2a-i as a resumable sequence; 602 activation; play land (116.2a); cancel (734) | 601, 602, 116, 305, 734 |
 | `costs.ts` | Cost model and payment: mana, {T}/{Q}, sacrifice, discard, life, counters, exile | 118, 107.3 (X) |
@@ -370,8 +371,8 @@ apply(state: GameState, lib: CardLibrary, seat: Seat, a: Action, v: number):
 2. `draft` is a deep copy of `state` (its events are shared, not copied: they never change). Validate the action for `seat` against `draft`. The actor must be one of these:
    - the priority holder, for cast/activate/pass/playLand;
    - the seat of the head prompt (or of any parallel prompt), for `answer`;
-   - anyone, for `fix`, `concede` and `setStops`;
    - the player whose loop was noticed, for `loop` (section 2.7);
+   - anyone, for `fix`, `concede` and `setStops` (one that only starts or stops a "pass until" is also taken with an older `v`: `takesLate`);
    - mana abilities follow 605.3a.
 3. Mutate `draft`, then call `advance(draft)`, refresh a waiting `pay` prompt's proposal (`costs.refreshPayPrompt`: the payer may have made mana), and return. Any exception throws `draft` away and comes back as a refusal; this is the same pattern as `Game.applyMessage`.
 4. `final` is true when the action drew, shuffled, revealed, looked, mulliganed or showed a hidden card. It plays the role of `showedHidden` and `FINAL` in `game/undo.ts`. It is decided from the events, not from the generator's state: new object ids and prompt ids use the generator on almost every action.
@@ -400,7 +401,7 @@ advance(s):
 
 A seat is never passed for while its own spell or ability is on top of the stack, unless it set "pass until" or yields to that ability (CR 117.3c). Automatic passes emit nothing; a player's own `pass` emits `pass`.
 
-**"Pass until"** (`StopPrefs.passUntil`): `myTurn` lasts until the player's own next turn begins, `endOfTurn` until that turn ends. Both outlast opponents' spells: the player is still asked about one if `onOpponentStack` is on, and the wait goes on after the pass. Prompts (blocks, choices) are always asked. They also end when the player plays a land, casts or activates something, or clears the setting. `change` passes by what is already on the stack and ends at the first visible event after it was set: something on the stack resolving, or a new spell or ability, anyone's. The server takes `setStops` on any version of the table, so a wait is never lost to somebody faster.
+**"Pass until"** (`StopPrefs.passUntil`, `passing.ts`): `myTurn` lasts until the player's own next turn begins, `endOfTurn` until that turn ends. Both wait at an opponent's spell or ability (if `onOpponentStack` is on), at an attack on the player and at every question, and go on once that is passed or answered. `change` ends at the first such thing, or at a trigger of the player's own. What was on the stack when the button was pressed is passed by. A loop that never ends still asks whoever could stop it (`loops.mustBeAsked`).
 
 **A guard on every loop.** At most 500 rounds run within one step (a new step starts the count again, so a table that passes for many turns never trips it). If the cap is hit, or the same state hash repeats in rounds 25 to 56 (a do-nothing mandatory loop, 104.4b), automation stops. The active player then gets a `resolveByHand` prompt: "The engine stopped a loop. Fix the board or declare the game a draw."
 
@@ -825,7 +826,7 @@ The manual table's game messages (`draw`, `move`, `tap`, `passTurn`, ...) are re
 - *Refusal:* only the sender: `rulesRefused`. A stale `v` is a refusal too, with `stale` and `view`.
 - *Undo:* everyone: `log` ("Ann undoes their last action"), `rulesUndone`, `state`, `rulesView`. A refused undo is an `error` to the sender: "Nothing to undo: ...".
 
-**Versions.** `v` goes up by one with every accepted action, and also with an undo: the restored table gets a new, higher `v`, so a click made on the undone table is refused as stale instead of landing on the table that replaced it. Event `seq`s come from the engine and do go back with an undo: after `rulesUndone` a client that keeps "the last seq seen" must reset it.
+**Versions.** `v` goes up by one with every accepted action, and also with an undo: the restored table gets a new, higher `v`, so a click made on the undone table is refused as stale instead of landing on the table that replaced it. The one action taken with an older `v` is a `setStops` that only starts or stops a "pass until" (`takesLate`), from one of the last versions (the room keeps a `glimpse` of each: the turn, the stack, the attackers): what the player saw there is passed, and what came since still stops for them. Event `seq`s come from the engine and do go back with an undo: after `rulesUndone` a client that keeps "the last seq seen" must reset it.
 
 **What the client does with a view.**
 - `view.myPrompt` is the question the seat must answer now (it is `null` for everyone else; other seats see its public `title` in `waiting`). Answer with `{ t: 'rules', v, action: { t: 'answer', prompt: myPrompt.id, answer } }`, where `answer.k === myPrompt.body.k` and its shape is the `Answer` for that kind (`prompts.ts`). `myPrompt.default` is always a legal answer: offer it as the obvious button. A `pay` prompt with `body.plan === null` cannot be paid as things stand: its way on is `{ t: 'cancel' }` (or making mana first: while a `pay` prompt is up, `manaAbility` actions and `cancel` are allowed).

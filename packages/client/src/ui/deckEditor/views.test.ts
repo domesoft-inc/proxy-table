@@ -2,12 +2,13 @@
 // worked by keyboard; the deck panel shows groups and counts and takes typed counts, buttons, keys
 // and drops; the analytics and the sample hand show the right numbers; the editor mounts and unmounts.
 import type { DeckList } from '@proxytable/shared';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { IndexCard } from '../../data/cardIndex.js';
 import { createMemoryStore } from '../../data/kvStore.js';
 import { createMyDecks } from '../../data/myDecks.js';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
 import { indexCard, useFakeDom } from '../../testing/tableKit.js';
+import { loadKeywordHelp } from '../keywordPanel.js';
 import { AnalyticsView } from './analyticsView.js';
 import { CardInfo } from './cardInfo.js';
 import { DbView } from './dbView.js';
@@ -22,6 +23,8 @@ import { AUTOSAVE_MS } from './state.js';
 import { cardNamed, flush, makeCtx, manualTimers, testIndex } from './testKit.js';
 
 useFakeDom();
+// The card panel explains keywords once their dictionary is there; not after a test's page is gone.
+beforeEach(async () => void (await loadKeywordHelp()));
 
 const key = (k: string, extra: Record<string, unknown> = {}) => ({ key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...extra });
 const rowsOf = (root: FakeElement, cls: string): FakeElement[] => root.elements().filter((el) => el.classList.contains(cls));

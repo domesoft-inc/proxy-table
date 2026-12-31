@@ -23,6 +23,7 @@ The app shows these to players after an update. Add a note with one command, not
 - **Floating mana:** In rules games, the mana you have made but not spent yet shows under your life total.
 - **Your decks as files:** Every deck is also kept as a .cod file. In the deck editor, press Open…, then Open folder.
 - **What's new:** You see these notes once after each update. The home screen has a button to read them again.
+- **Keyword help:** Point at a card to read what its keywords mean, beside the enlarged card and in the deck editor.
 
 ### Better
 
@@ -34,7 +35,7 @@ The app shows these to players after an update. Add a note with one command, not
 
 ### Fixed
 
-- **Passing:** Pass until your turn and Pass to end of turn no longer give up when an opponent casts a spell.
+- **Passing:** The pass buttons no longer give up at an opponent's spell: they wait for you, say why, and go on. Your own attack is skipped.
 - **Top of a library:** Cards you look at or reveal are shown with the top card first.
 - **Export all:** It no longer hangs when two decks have the same very long name.
 - **Casino:** The featured prize moves again.

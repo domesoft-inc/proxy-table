@@ -2,16 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { rulesGame } from '../game/rules/testkit.js';
 import { newCount } from './counter.js';
 
+/** What the room notes of every state it leaves behind (rules glimpse), with nothing going on. */
+const quiet = { turn: { number: 1, step: 'main1', combat: null }, zones: { stack: [] } };
+
 describe('a cancelled cast', () => {
   it('counts nothing, however often it is tried', () => {
     const g = rulesGame();
     const host = (g as unknown as { g: { rules: unknown } }).g.rules as { game: unknown; commit(r: unknown, undoBy: null): void; send(e: unknown): void };
-    const state = { casting: null, v: 1 };
-    host.game = { state, lib: {}, undo: null, counts: [newCount()], result: 'taken' };
+    const state = { ...quiet, casting: null, v: 1 };
+    host.game = { state, lib: {}, undo: null, past: [], counts: [newCount()], result: 'taken' };
     // Only the bookkeeping around the counts is under test, not the sending.
     host.send = () => void (host.game as { counts: ReturnType<typeof newCount>[] }).counts[0]!.stats.spells++;
     for (let i = 0; i < 3; i++) {
-      host.commit({ state: { casting: { seat: 0 }, v: 2 }, events: [] }, null);
+      host.commit({ state: { ...quiet, casting: { seat: 0 }, v: 2 }, events: [] }, null);
       host.commit({ state, events: [{ e: { k: 'cancelled' } }] }, null);
     }
     expect((host.game as { counts: ReturnType<typeof newCount>[] }).counts[0]!.stats.spells).toBe(0);
@@ -20,12 +23,12 @@ describe('a cancelled cast', () => {
   it('puts back nothing from an earlier cast when one begins and is cancelled inside a single action', () => {
     const g = rulesGame();
     const host = (g as unknown as { g: { rules: unknown } }).g.rules as { game: unknown; commit(r: unknown, undoBy: null): void; send(e: unknown): void };
-    const state = { casting: null, v: 1 };
-    host.game = { state, lib: {}, undo: null, counts: [newCount()], result: 'taken' };
+    const state = { ...quiet, casting: null, v: 1 };
+    host.game = { state, lib: {}, undo: null, past: [], counts: [newCount()], result: 'taken' };
     const game = host.game as { counts: ReturnType<typeof newCount>[]; beforeCast?: unknown };
     host.send = () => void game.counts[0]!.stats.spells++;
     // A cast that is made: what it counted stays, and its snapshot goes with it.
-    host.commit({ state: { casting: { seat: 0 }, v: 2 }, events: [] }, null);
+    host.commit({ state: { ...quiet, casting: { seat: 0 }, v: 2 }, events: [] }, null);
     expect(game.beforeCast).toBeDefined();
     host.commit({ state, events: [] }, null);
     expect(game.beforeCast).toBeUndefined();
@@ -39,14 +42,14 @@ describe('a cancelled cast', () => {
   it('keeps the start of a cast with the step an undo goes back to', () => {
     const g = rulesGame();
     const host = (g as unknown as { g: { rules: unknown } }).g.rules as { game: unknown; commit(r: unknown, undoBy: number | null): void; send(e: unknown): void; undo(seat: number): void };
-    const state = { casting: null, v: 1 };
-    const paying = { casting: { seat: 0 }, v: 2 };
-    host.game = { state, lib: {}, undo: null, counts: [newCount(), newCount()], result: 'taken' };
+    const state = { ...quiet, casting: null, v: 1 };
+    const paying = { ...quiet, casting: { seat: 0 }, v: 2 };
+    host.game = { state, lib: {}, undo: null, past: [], counts: [newCount(), newCount()], result: 'taken' };
     const game = host.game as { state: { casting: unknown }; counts: ReturnType<typeof newCount>[]; beforeCast?: unknown };
     host.send = () => void game.counts[0]!.stats.spells++;
     host.commit({ state: paying, events: [] }, 0);
     // The cast is made, then its last step is undone: the cast is in progress again.
-    host.commit({ state: { casting: null, v: 3 }, events: [] }, 0);
+    host.commit({ state: { ...quiet, casting: null, v: 3 }, events: [] }, 0);
     expect(game.beforeCast).toBeUndefined();
     host.undo(0);
     expect(game.state.casting).toEqual({ seat: 0 });

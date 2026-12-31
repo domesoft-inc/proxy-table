@@ -36,22 +36,43 @@ describe('a rules room from the lobby to the first turns', () => {
     expect(w.view(a).turn.priority).not.toBe(a);
   });
 
-  it('passes until the end of the turn even when another seat acted first: the setting is taken on the newer table', async () => {
+  it('takes "pass to end of turn" also when another seat acted first: the press is not lost', async () => {
     const { w, a, me } = await firstMain();
     const other = w.seats[1 - a]!;
-    const before = rulesSent(me.sent).length;
-    const v = w.view(a).v;
+    const turn = w.view(a).turn.number;
     // Both choose on the same table; the other seat's change of its own settings arrives first.
     const theirs = w.view(1 - a).players[1 - a]!.stops!;
     expect(other.rules.setStops({ ...theirs, whenAttacked: !theirs.whenAttacked })).toBe(true);
     expect(me.rules.passUntil('endOfTurn')).toBe(true);
     await flush();
-    await flush();
-    expect(rulesSent(me.sent).slice(before).map((m) => [m.action.t, m.v])).toEqual([['setStops', v]]);
     expect(me.rules.refusal).toBeNull();
-    // The engine passes for them from the setting alone: no second pass that could meet something new.
-    expect(w.view(a).turn.priority).not.toBe(a);
-    expect(w.view(a).v).toBe(v + 2);
+    expect(w.view(a).turn).toMatchObject({ number: turn, step: 'end', priority: 1 - a });
+  });
+
+  it('passes a whole round of four until the player\'s next turn, with a word on every halt', async () => {
+    const w = await rulesWorld(4);
+    await w.start();
+    await w.playUntil((v) => v.stage === 'playing' && v.turn.step === 'main1' && v.turn.priority === v.turn.active);
+    const a = w.view(0).turn.active;
+    const from = w.view(a).turn.number;
+    const me = w.seats[a]!;
+    me.rules.passUntil('myTurn');
+    await flush();
+    let halts = 0;
+    await w.playUntil((v) => {
+      if (v.turn.active === a && v.turn.number > from) return true;
+      if (w.waited() === a) {
+        halts += 1;
+        expect(me.rules.passStopped).toMatch(/^Stopped: /);
+        expect(w.view(a).players[a]!.stops!.passUntil).toEqual({ k: 'myTurn', turn: from });
+      }
+      return false;
+    });
+    expect(w.view(a).turn.number).toBe(from + 4);
+    expect(w.view(a).players[a]!.stops!.passUntil).toBeNull();
+    expect(me.rules.passStopped).toBe('Stopped: your turn has begun');
+    // Nobody but the player's own questions (a discard) held it up: the others only pass here.
+    expect(halts).toBeLessThanOrEqual(1);
   });
 
   it('sends the card data before the deck, and each player gets their own report', async () => {

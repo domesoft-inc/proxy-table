@@ -14,6 +14,7 @@ import { evilLabel, titleOfCard } from '../../data/evil.js';
 import { evilOf } from '../../data/evilList.js';
 import { h, manaCostEl, setChildren } from '../dom.js';
 import { flipRef, flipTarget, relatedTokenNames } from '../viewModel.js';
+import { fillKeywordList } from '../keywordPanel.js';
 import { onProfile } from '../../progress/profile.js';
 import { cosmeticsPanel } from './cosmeticsTab.js';
 import { cardBox, colorPips, type EditorCtx, plural } from './kit.js';
@@ -36,6 +37,8 @@ export class CardInfo {
   private readonly text = h('div.de-info-text');
   /** Shown whichever tab is open. */
   private readonly evil = h('div.de-evil-card', { hidden: true });
+  /** What the card's keywords mean, as beside the enlarged card on the table. */
+  private readonly keywords = h('div.de-info-keywords');
   private readonly cosmetics = h('div');
   private readonly printings = h('section.de-printings', { 'aria-label': 'Printings' });
   private readonly offs: (() => void)[] = [];
@@ -50,7 +53,7 @@ export class CardInfo {
     private readonly grip: HTMLElement | null = null,
   ) {
     this.panel = this.shelf();
-    this.element = h('section.de-info', { 'aria-label': 'Card' }, h('div.de-panel-head', null, h('h2', null, 'Card Info'), this.tabs), h('div.de-info-scroll', null, this.cosmetics, this.picture, this.evil, this.text, this.printings));
+    this.element = h('section.de-info', { 'aria-label': 'Card' }, h('div.de-panel-head', null, h('h2', null, 'Card Info'), this.tabs), h('div.de-info-scroll', null, this.cosmetics, this.picture, this.evil, this.text, this.keywords, this.printings));
     this.offs.push(ctx.state.onShown(() => this.draw()), ctx.state.onDeck(() => this.drawPrintings()), onProfile(() => this.draw()));
     this.draw();
   }
@@ -73,6 +76,7 @@ export class CardInfo {
     this.cosmetics.hidden = view !== 'Cosmetics';
     this.picture.hidden = view === 'Description' || view === 'Cosmetics';
     this.text.hidden = view === 'Image' || view === 'Cosmetics';
+    this.keywords.hidden = view === 'Cosmetics';
   }
 
   draw(): void {
@@ -82,6 +86,7 @@ export class CardInfo {
     const card = this.card();
     const dressing = this.ctx.state.prefs.infoView === 'Cosmetics';
     setChildren(this.cosmetics, dressing && ref ? [cosmeticsPanel(this.ctx, ref, card)] : dressing ? [h('p.de-dim', null, 'Select a card to dress it.')] : []);
+    fillKeywordList(this.keywords, this.ctx.state.index, card ?? null);
     if (!ref) {
       setChildren(this.picture, []);
       setChildren(this.text, [h('p.de-dim', null, 'Select a card to see it here.')]);
@@ -299,6 +304,7 @@ export class CardInfo {
 
   dispose(): void {
     this.closeGallery();
+    fillKeywordList(this.keywords, this.ctx.state.index, null);
     for (const off of this.offs) off();
   }
 }
