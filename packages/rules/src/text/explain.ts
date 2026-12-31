@@ -414,6 +414,7 @@ function amountText(q: Quantity): string {
   if ('bound' in q && q.bound === 'timesMutated') { pendingX = q; return 'X'; }
   if ('bound' in q) return q.bound === 'castWords' || q.bound === 'players' ? '1' : 'that many';
   if ('count' in q || 'players' in q || 'playersWho' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'commanderColors' in q || 'opponentsWhoCouldNot' in q || 'distinctNames' in q || 'kindsAmong' in q || 'party' in q || 'spent' in q || 'colorsOf' in q || 'colorsAmong' in q || 'stillExiled' in q || 'turned' in q) return '1';
+  if (twiceThat(q)) return 'twice that many';
   if ('times' in q && perCastWord(q) && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'stillExiled' in q.of && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'count' in q.of && q.times > 0) return String(q.times);
@@ -422,6 +423,12 @@ function amountText(q: Quantity): string {
   pendingX = q;
   return 'X';
 }
+
+/** The X of an ability that is how many times a cost was paid, said as the card says it: "that many". */
+const thatOften = (steps: readonly StepIR[]): StepIR[] => JSON.parse(JSON.stringify(steps).split('{"x":true}').join('{"bound":"amount"}')) as StepIR[];
+
+/** "Twice that many", of the number the event or the instruction before gave. */
+const twiceThat = (q: Quantity): boolean => !isNum(q) && 'times' in q && q.times === 2 && !isNum(q.of) && 'bound' in q.of && q.of.bound === 'amount';
 
 /** An amount for each word of power of the spell that was cast, one or several (quantity.ts CAST_WORDS). */
 function perCastWord(q: Quantity): boolean {
@@ -438,7 +445,7 @@ function amountTail(q: Quantity): string {
   if (flips) return flips.tail;
   if (perCastWord(q)) return ' for each word of power used to cast it';
   if (typeof q === 'object' && 'bound' in q && q.bound === 'players') return ' for each opponent dealt damage this way';
-  if (isNum(q) || 'x' in q || 'bound' in q) return '';
+  if (isNum(q) || 'x' in q || 'bound' in q || twiceThat(q)) return '';
   if ('timesAttacked' in q) return ' for each time it has attacked this turn';
   if ('ofEach' in q) return ' for each ' + eachOwnText(q, false);
   if ('turned' in q) return ' for each ' + turnedText(q, false);
@@ -888,7 +895,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // Several targets of one phrase each get the whole amount unless it is divided (CR 120.1).
       const to = (s.to.t === 'target' && s.to.req.max > 1 && !s.divide && !/^each of /.test(refText(s.to)) ? 'each of ' : '') + refText(s.to);
       if (s.random) return one(src + ' damage ' + (eq ?? 'equal to ' + amountText(s.n)) + ' to another creature chosen at random');
-      return one((eq ? src + ' damage ' + eq + ' to ' + to : src + ' ' + amountText(s.n).replace(/^that many$/, 'that much') + ' damage to ' + to + amountTail(s.n)) + fixed);
+      return one((eq ? src + ' damage ' + eq + ' to ' + to : src + ' ' + amountText(s.n).replace(/that many$/, 'that much') + ' damage to ' + to + amountTail(s.n)) + fixed);
     }
     case 'regenerate': return one(s.cant ? refText(s.what) + " can't be regenerated this turn" : 'regenerate ' + refText(s.what));
     case 'keepOnly': return one(s.kinds === 'permanentTypes' ? 'each opponent chooses a permanent they control of each permanent type and sacrifices the rest'
@@ -967,6 +974,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const several = s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each ' + v[0] : null;
       const base = several ?? (s.who === 'you' ? 'you ' + v[0] : PLAYER_WORDS[s.who] + ' ' + v[1]);
       if (eq) return one(base + ' life ' + eq);
+      if (twiceThat(s.n)) return one(base + ' twice that much life');
       if (!isNum(s.n) && 'bound' in s.n && s.n.bound !== 'timesMutated' && !perCastWord(s.n)) return one(base + ' that much life');
       return one(base + ' ' + amountText(s.n) + ' life' + amountTail(s.n));
     }
@@ -1358,7 +1366,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         + (s.times ? (s.times.max === undefined ? ' any number of times' : ' up to ' + (NUMBER_NAMES[s.times.max] ?? s.times.max) + ' times') : '')
         + (s.per !== undefined && typeof s.per === 'object' && 'countersOn' in s.per ? ' for each ' + s.per.kind + ' counter on it' : s.per !== undefined ? amountTail(s.per) : '');
       const own = s.then?.steps.length === 1 ? s.then.steps[0] : undefined;
-      const then = own?.op === 'may' && own.must && own.body.steps.length === 0 && own.whenYouDo ? '. When ' + (s.times ? 'you pay this cost one or more times' : s.who === 'you' ? 'you do' : 'they do') + ', ' + (s.times ? chainText(own.whenYouDo.steps).replace(/\bX\b/g, 'that many') : chainText(own.whenYouDo.steps)) : s.then ? '. If ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.then.steps) : '';
+      const then = own?.op === 'may' && own.must && own.body.steps.length === 0 && own.whenYouDo ? '. When ' + (s.times ? 'you pay this cost one or more times' : s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.times ? thatOften(own.whenYouDo.steps) : own.whenYouDo.steps) : s.then ? '. If ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.then.steps) : '';
       const otherwise = s.otherwise ? '. If ' + (s.who === 'you' ? "you don't" : "they don't") + ', ' + chainText(s.otherwise.steps) : '';
       if (s.x !== undefined && !(then + otherwise).includes('where X is')) pendingX = s.x;
       return one(head + then + otherwise + (s.once ? '. Do this only once each turn' : ''));

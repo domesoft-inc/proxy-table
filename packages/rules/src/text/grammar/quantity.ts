@@ -323,7 +323,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 /** "that many", "that much": the amount the trigger or previous instruction carried. */
-export const thatMany: P<Quantity> = map(alt(seq(word('that'), word('many', 'much')), lit('that number of')), () => ({ bound: 'amount' }));
+export const thatMany: P<Quantity> = map(seq(opt(word('twice')), alt(seq(word('that'), word('many', 'much')), lit('that number of'))), ([twice]) => (twice ? { times: 2, of: { bound: 'amount' } } : { bound: 'amount' }));
 
 /**
  * An amount and an optional "for each" after it: "a +1/+1 counter ... for each" is
