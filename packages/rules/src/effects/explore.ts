@@ -4,7 +4,7 @@
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import type { Answer } from '../prompts.js';
-import { explorations } from '../replace.js';
+import { chooseNext, exploreEffects, markUsed, orderPrompt } from '../replace.js';
 import { putCounters } from '../replaceTasks.js';
 import { findObject, hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -19,12 +19,20 @@ export function explore(run: Run, step: StepOf<'explore'>, answers: Answer[] | n
   const seat = it.controller;
   const id = objectsOf(run, step.what)[0];
   const here = id !== undefined && findObject(state, id)?.zone === 'battlefield' ? id : null;
-  if (!answers && !step.settled) {
-    const { times, scries } = explorations(state, lib, it);
-    if (times > 1 || scries > 0) {
-      const first = Array.from({ length: scries }, () => ({ op: 'scry' as const, who: seat === run.you ? 'you' as const : 'controllerOfIt' as const, n: 1 }));
-      return Array.from({ length: times }, () => [...first, { op: 'explore' as const, what: step.what, settled: true as const }]).flat();
+  // One effect at a time (CR 616.1): its controller says which where two or more could apply, and whatever exploring comes
+  // of it is asked again about the rest (CR 614.5, 616.1f). settled: those that have applied; no more than six double it.
+  const used = step.settled ?? [];
+  const picked = answers?.[0]?.k === 'replacement' ? answers[0].choice : null;
+  if (!answers || picked !== null) {
+    const next = chooseNext(used.length < 6 ? exploreEffects(state, lib, it, used) : [], { picks: picked === null ? [] : [picked], used: 0 });
+    if (next && 'ask' in next) return askFor(run, orderPrompt(state, { seat, options: next.ask }));
+    if (next) {
+      markUsed(state, next.one);
+      const again = { op: 'explore' as const, what: step.what, settled: [...used, next.one.key] };
+      const a = next.one.rep.apply;
+      return a.k === 'change' ? Array.from({ length: a.times ?? 1 }, () => again) : [{ op: 'scry' as const, who: seat === run.you ? 'you' as const : 'controllerOfIt' as const, n: 1 }, again];
     }
+    answers = null;
   }
   if (!answers) {
     const card = topOf(state, seat, 1)[0];

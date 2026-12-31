@@ -1,8 +1,8 @@
 // Drawing, discarding, milling, looking at and searching a library (CR 121, 701.9, 701.13, 701.16,
 // 701.22-701.25).
 import { controllersOfEach } from './context.js';
-import { amountPlan, lookedMore, markUsed, millEffects, orderPrompt } from '../replace.js';
-import { insteadOfScry } from './replace.js';
+import { amountPlan, markUsed, millEffects, orderPrompt, surveilsMore } from '../replace.js';
+import { scryBecomes } from './replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { laterDuration } from '../later.js';
@@ -17,11 +17,12 @@ import { emit } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
 import { cantBeMadeToSacrifice, cantWin, drawCards, searchedCards, searchForbidden } from '../playerRules.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, turnLog, zoneList } from '../state.js';
 import { eliminatePlayers } from '../multiplayer.js';
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
 import { noteSearch } from './acted.js';
+import { narrow } from './casts.js';
 import type { Out, Run, StepOf } from './context.js';
 import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
@@ -35,7 +36,18 @@ import { holdsSecret } from '../hidden.js';
 /** Each discards their whole hand, then draws as many as that was, less so many (CR 101.4: all discard before any draws). */
 export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
-  const held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
+  let held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
+  if (step.any) {
+    // CR 101.4a: each chooses in secret, all at once; nobody sees how many another discards first.
+    const asked = held.filter(([, ids]) => ids.length > 0);
+    if (!answers && asked.length > 0) {
+      return askFor(run, asked.map(([seat, ids]) => makePrompt(state, {
+        seat, title: 'choosing what to discard', private: true,
+        body: { k: 'chooseObjects', from: [...ids], min: 0, max: ids.length, text: 'Discard any number of cards, then draw that many.' }, default: { k: 'chooseObjects', objs: [] },
+      })), 'parallel');
+    }
+    held = held.map(([seat, ids]) => { const k = asked.findIndex(([s]) => s === seat); return [seat, k < 0 ? [] : ids.filter((id) => chosenOf(answers, k).includes(id))] as const; });
+  }
   if (step.away === 'bottom') {
     // CR 401.4: whose library it is says in which order they lie; asked of each before any is moved (CR 101.4).
     const asked = held.filter(([, ids]) => ids.length > 1);
@@ -154,7 +166,12 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
     : moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {});
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
-  if (step.now) return 'next';
+  if (step.linked && run.st.source !== null) noteLinks(state, run.st.source, 'exiled', moved);
+  if (step.now) {
+    // "Cards you exiled that have fetch counters on them" (castWays.ts poolFits).
+    for (const id of moved) { const card = findObject(state, id); if (card) card.exiledBy = run.you; }
+    return 'next';
+  }
   // "Until you exile another card with ~": what the same permanent let be played before is over now (CR 611.2a), and it remembers the new one (CR 607.2a). An empty library had no other card.
   if (step.untilNext && moved.length > 0) {
     state.ruleEffects = state.ruleEffects.filter((e) => !(e.cast?.untilNext && e.cast.source !== undefined && e.cast.source === run.st.source));
@@ -164,7 +181,7 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   // "Until your next end step": this turn's while it is still to come (later.ts, CR 611.2a).
   // "For as long as you control ~": over already when ~ has gone, and then nothing may be played (CR 611.2b).
   const lasts = tiedDur(step.dur);
-  if (!lasts || !sourceOver(run, step.dur)) grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : durationOf(run, step.dur), { ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.only ? { only: step.only } : {}), ...(step.once ? { once: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
+  if (!lasts || !sourceOver(run, step.dur)) grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : durationOf(run, step.dur), { ...narrow(step), ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
   memo.them = moved;
   memo.impulsed = true;
   return 'next';
@@ -302,25 +319,29 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
   const said = whole(quantity(run, step.n));
   if (said === null) return MANUAL('Look at the cards (the engine could not work out how many).');
   const seats = players(run, step.who, step.whoRef);
-  // One player at a time (CR 101.4): scr is how many have finished.
-  let done = typeof memo.scr === 'number' ? memo.scr : 0;
+  // One player at a time (CR 101.4): how many have finished, and what the one now asked said about the effects on their scry.
+  const at = (memo.scr ?? { done: 0, picks: [] }) as { done: number; picks: number[] };
+  let { done } = at;
+  let picks = [...at.picks];
+  if (answers?.[0]?.k === 'replacement') { picks.push(answers[0].choice); answers = null; }
   for (;;) {
     const seat = seats[done];
     if (seat === undefined) return 'next';
-    // "Scry that many cards plus one instead": a scry of nothing is none to replace (CR 701.22c).
-    const n = said > 0 ? said + lookedMore(state, run.lib, seat, step.op === 'surveil' ? 'surveil' : 'scry') : said;
-    // "If you would scry, instead ..." (CR 614.1a): the scry does not happen for that player.
-    if (step.op === 'scry' && n > 0 && !(answers && answers[0]?.k === 'chooseObjects')) {
-      const other = insteadOfScry(run, seat, answers, n);
-      if (other === 'asked') { memo.scr = done; return 'asked'; }
-      if (other) { answers = null; done += 1; memo.scr = done; continue; }
+    memo.scr = { done, picks };
+    let n = said;
+    // A scry of nothing is none to replace (CR 701.22c).
+    if (said > 0 && step.op === 'surveil') n += surveilsMore(state, run.lib, seat);
+    else if (said > 0) {
+      const becomes = scryBecomes(run, seat, said, picks);
+      if (becomes === 'asked') return 'asked';
+      if (becomes === null) { answers = null; done += 1; picks = []; continue; }
+      n = becomes;
     }
     const top = topOf(state, seat, n);
     if (top.length > 0) {
       if (!answers) {
         // CR 701.22a, 701.25a: look at them, then choose which leave the top.
         showTo(state, top, [seat]);
-        memo.scr = done;
         const where = step.op === 'scry' ? 'on the bottom of your library' : 'into your graveyard';
         return askFor(run, makePrompt(state, {
           seat, title: step.op === 'scry' ? 'scrying' : 'surveilling', private: true,
@@ -331,12 +352,12 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
       const chosen = [...new Set(chosenOf(answers, 0))].filter((id) => top.includes(id));
       answers = null;
       if (step.op === 'scry') moveAll(run, chosen, 'library', 'effect', { pos: 'bottom' });
-      else moveAll(run, chosen, 'graveyard', 'effect');
+      else for (const id of moveAll(run, chosen, 'graveyard', 'effect')) if (findObject(state, id)?.zone === 'graveyard') (turnLog(state).cameBy ??= {})[id] = 'surveil';
     }
     // CR 701.22c: a scry or surveil of nothing is no event.
     if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}), n: top.length });
     done += 1;
-    memo.scr = done;
+    picks = [];
   }
 }
 

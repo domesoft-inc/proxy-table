@@ -65,6 +65,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   else if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
   if (f.attachedTo) out.push('attached to ' + (f.attachedTo === 'self' ? '~' : f.attachedTo === 'it' || f.attachedTo === 'host' || f.attachedTo === 'that' ? 'it' : many ? 'creatures' : 'a creature'));
   if (f.counters) out.push(countersText(f.counters));
+  if (f.plain) out.push('with no abilities');
+  if (f.not?.plain) out.push('with abilities');
   if (f.colorCount && !moreAdjectives({ colorCount: f.colorCount }).length) {
     out.push(f.colorCount[0] === '>=' ? 'with ' + f.colorCount[1] + ' or more colors' : "that's exactly " + f.colorCount[1] + ' colors');
   }
@@ -83,7 +85,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.wasDealtDamage) out.push('that was dealt damage this turn');
   if (f.manaValueYard) out.push("with mana value less than or equal to the number of cards in its controller's graveyard");
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');
-  if (f.diedThisTurn) out.push('that was put there ' + (f.diedThisTurn === true ? 'from the battlefield ' : f.diedThisTurn === 'library' ? 'from a library ' : f.diedThisTurn === 'elsewhere' ? 'from anywhere other than the battlefield ' : '') + 'this turn');
+  if (f.diedThisTurn) out.push(f.diedThisTurn === 'milled' ? 'that was milled this turn' : 'that was put there ' + (f.diedThisTurn === true ? 'from the battlefield ' : f.diedThisTurn === 'library' ? 'from a library ' : f.diedThisTurn === 'elsewhere' ? 'from anywhere other than the battlefield ' : '') + 'this turn');
   if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'player' ? 'you' : f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
   if (f.powerVs) {
     const stat = f.powerVs.stat ?? 'power';

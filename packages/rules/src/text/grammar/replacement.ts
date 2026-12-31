@@ -28,7 +28,7 @@ import { condition } from './condition.js';
 import type { Changed, Recipient } from './damageInstead.js';
 import { aSource, damageReplacements, dealsInstead, preventsAll, recipient } from './damageInstead.js';
 import { predefinedList, tokenPhrase } from './token.js';
-import { insteadDo } from './insteadDo.js';
+import { insteadDo, nextDraw } from './insteadDo.js';
 import { moreFirst, moreReplacements } from './replacementMore.js';
 
 type Rep = ReplacementIR;
@@ -305,6 +305,10 @@ const anyDiesThisTurn: P<Steps> = map(seq(word('if'), aThing, alt(lit('would die
   // ("Return it to the battlefield ..." after this speaks of what was exiled, which nothing keeps: effects/automatic.ts leaves those by hand.)
   forNow({ event: 'zoneChange', match: { what, from: ['battlefield'], to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'untilEOT'));
 
+/** "If a card would be put into your graveyard from anywhere this turn, exile that card instead" (CR 614.1a): each card of one's own, tokens aside; this very spell as well. */
+const yardThisTurn: P<Steps> = map(seq(lit('if a card would be put into your graveyard from anywhere this turn'), comma, insteadOf(map(lit('exile that card'), () => true))), (): Steps =>
+  forNow({ event: 'zoneChange', match: { anywhere: 'yours', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'untilEOT'));
+
 /** "If it would leave the battlefield, exile it instead of putting it anywhere else" (CR 614.1a), of what was just returned: for as long as it stays. */
 const leavesForExile: P<Steps> = map(seq(word('if'), objectRef, lit('would leave the battlefield'), comma, lit('exile it instead'), opt(lit('of putting it anywhere else'))), ([, what]): Steps | null =>
   (!ONE.includes(what.t) ? null : forNow({ event: 'zoneChange', match: {}, apply: { k: 'moveInstead', to: 'exile' } }, 'permanent', { what })));
@@ -324,4 +328,4 @@ const dealsThisTurn: P<Steps> = alt<P<Steps>[]>(
 /** "Until end of turn, if one or more tokens would be created under your control, twice that many ... instead." */
 const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() => tokensCreated)), ([, , rep]): Steps => forNow(rep, 'untilEOT'));
 
-export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, leavesForExile, leavesInstead, dealsThisTurn];
+export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), leavesForExile, leavesInstead, dealsThisTurn];

@@ -131,6 +131,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   squad: info('squad', 'Squad', '702.157', 4, 'cost'),
   replicate: info('replicate', 'Replicate', '702.56', 4, 'cost'),
   rebound: info('rebound', 'Rebound', '702.88', 4),
+  beamMeUp: info('beamMeUp', 'Beam me up', '702.196', 4, 'cost'),
   harmonize: info('harmonize', 'Harmonize', '702.180', 4, 'cost'),
   impending: info('impending', 'Impending', '702.176', 4, 'cost'),
   escalate: info('escalate', 'Escalate', '702.120', 4, 'cost'),

@@ -10,7 +10,7 @@ import { filterPhrase } from './filter.js';
  * What can be told of the spell from its own values as it is cast (spentRiders.ts). Anything else,
  * "of the chosen type" among it, is not read here.
  */
-const TOLD = new Set(['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'name']);
+const TOLD = new Set(['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'commander', 'keyword', 'plain', 'power', 'toughness', 'manaValue', 'name']);
 const told = (f: ObjectFilter): boolean => Object.entries(f).every(([key, value]) => value === undefined || TOLD.has(key)) && (f.not === undefined || told(f.not));
 
 /** "Spend this mana only to cast a legendary spell, and that spell can't be countered": what follows the restriction (CR 101.2, 106.6). */

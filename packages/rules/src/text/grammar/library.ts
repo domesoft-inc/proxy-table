@@ -59,6 +59,8 @@ const fields = (who: PlayerRef, zone: Look['zone'], n: Quantity, more: Pick<Look
   ({ op: 'look', who, zone, n, ...(more.by ? { by: more.by } : {}), ...(more.reveal ? { reveal: true as const } : {}), ...(more.reorder ? { reorder: true as const } : {}) });
 
 const looks: P<Steps> = alt<P<Steps>[]>(
+  // "Look at the top X cards of your library, where X is ..., then put them back in any order."
+  map(seq(lit('look at the top x cards of your library'), whereX, backInAnyOrder), ([, n]): Steps => [fields('you', 'library', n, { reorder: true })]),
   // Your own library.
   map(seq(lit('look at'), topN, lit('your library'), opt(backInAnyOrder)), ([, n, , back]): Steps => [fields('you', 'library', n, back ? { reorder: true } : {})]),
   map(seq(word('reveal'), topN, lit('your library'), opt(backInAnyOrder)), ([, n, , back]): Steps => [fields('you', 'library', n, { reveal: true, ...(back ? { reorder: true as const } : {}) })]),
@@ -465,6 +467,24 @@ const shownHand: P<Steps> = map(
   },
 );
 
+/** "... and choose two cards from it. That player discards those cards", "... put them on top of that player's library in any order" (CR 401.4, 608.2d): so many of a hand that is seen; as many as there are when it holds fewer (CR 609.3). */
+const severalShown: P<Steps> = map(
+  seq(looks, stop, opt(word('you')), word('choose'), alt(map(word('a', 'an'), () => ({ n: 1 as Quantity, one: true as const })), map(seq(lit('up to'), amount), ([, n]) => ({ n, upTo: true as const })), map(amount, (n) => ({ n }))), filterPhrase, lit('from it'), opt(whereX), stop, alt(
+    map(seq(alt(lit('that player discards'), lit('they discard')), alt(lit('those cards'), word('them'))), () => 'discard' as const),
+    map(seq(word('put'), alt(lit('that card'), lit('those cards'), word('it', 'them')), lit("on top of that player's library"), opt(lit('in any order'))), () => 'top' as const),
+  )),
+  ([shown, , , , many, f, , x, , done]): Steps | null => {
+    const hand = shown[0];
+    const filter = cardOnly(f.f);
+    const one = 'one' in many;
+    if (shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || filter === null || f.plural === one || (one && done === 'discard')) return null;
+    const byX = typeof many.n === 'object' && 'x' in many.n;
+    if (x !== undefined && !byX) return null;
+    return [hand, { op: 'chooses', who: 'you', filter, n: x ?? many.n, ...('upTo' in many ? { upTo: true as const } : {}), among: true },
+      done === 'discard' ? { op: 'discard', who: hand.who, n: 1, what: { t: 'it' } } : { op: 'move', what: { t: 'it' }, to: 'library', pos: 'top' }];
+  },
+);
+
 /** "If it's a land card, that player discards it.": the card spoken of, if it is in their hand. */
 const thenDiscards: P<Steps> = map(seq(lazy(() => effectIf), punct(','), discardsIt), ([cond]): Steps | null => (cond.c === 'is' && cond.what.t === 'it' ? [{ op: 'if', cond, then: { steps: [{ op: 'discard', who: 'thatPlayer', n: 1, what: { t: 'it' } }] } }] : null));
 
@@ -505,4 +525,4 @@ const oneBackOnTop: P<Steps> = map(
     lit('put that card on top of your library and the rest on the bottom'), opt(lit('of your library')), alt(map(lit('in a random order'), () => ({ random: true as const })), map(lit('in any order'), () => ({ order: true as const })))),
   ([, n, , , , , , f, , , , , , how]): Steps | null => ((f.f.zone !== undefined && f.f.zone !== 'library') || f.f.controller !== undefined ? null
     : [{ op: 'may', who: 'you', body: { steps: [{ op: 'dig', who: 'you', n, take: 1, filter: f.f, to: 'library', rest: 'bottom', revealTaken: true, ...how }] } }]));
-export const libraryAcross: P<Steps> = alt(topShown, oneBackOnTop, sharedKeywords, lazy(() => castTheirs), revealUntil, showsAndDiscards, thenDiscards, fromShownHand, choiceFirst, foundThenPlaced);
+export const libraryAcross: P<Steps> = alt(topShown, oneBackOnTop, sharedKeywords, lazy(() => castTheirs), revealUntil, showsAndDiscards, thenDiscards, fromShownHand, severalShown, choiceFirst, foundThenPlaced);

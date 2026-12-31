@@ -110,6 +110,21 @@ const causedAgain: P<Rep> = map(seq(word('if'), eitherKind, happened, lit('cause
   ({ event: 'triggerFires', match: { source, cause: { ...how, what } }, apply: { k: 'change', by: 1 } }));
 const gainAgain: P<Rep> = map(seq(lit('if you gaining life causes a triggered ability of'), oneOrKinds, lit('to trigger'), comma, again), ([, source]): Rep =>
   ({ event: 'triggerFires', match: { source, cause: { ev: 'youGainLife', what: {} } }, apply: { k: 'change', by: 1 } }));
+/** "Turning a face-down permanent face up causes ..." (CR 708.8). */
+const turnedAgain: P<Rep> = map(seq(lit('if turning a face-down permanent face up causes a triggered ability of'), oneOrKinds, lit('to trigger'), comma, again), ([, source]): Rep =>
+  ({ event: 'triggerFires', match: { source, cause: { ev: 'turnedFaceUp', what: {} } }, apply: { k: 'change', by: 1 } }));
+/** "A triggered ability of a colorless spell you control or another colorless permanent you control": the abilities a spell has as it is cast, too. */
+const spellsAgain: P<Rep> = map(seq(lit('if a triggered ability of'), word('a', 'an'), filterPhrase, word('or'), word('another'), filterPhrase, word('triggers'), comma, again), ([, , a, , , b]): Rep | null => {
+  const { zone, ...spell } = a.f;
+  return a.plural || b.plural || zone !== 'stack' || spell.controller !== 'you' || b.f.controller !== 'you' || (b.f.zone ?? 'battlefield') !== 'battlefield' ? null
+    : { event: 'triggerFires', match: { source: { ...b.f, other: true }, sourceSpell: spell }, apply: { k: 'change', by: 1 } };
+});
+/** "Ward abilities of creatures your opponents control don't trigger" (CR 702.21a, 101.2). */
+const wardStopped: P<Rep> = map(seq(lit('ward abilities of'), filterPhrase, alt(lit("don't trigger"), lit('do not trigger'))), ([, f]): Rep | null =>
+  (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { event: 'triggerFires', match: { source: f.f, ward: true }, apply: { k: 'change', by: 0, times: 0 } }));
+/** "A triggered ability of ~ or an emblem you own". */
+const emblemsAgain: P<Rep> = map(seq(word('if'), eitherKind, happened, lit('causes a triggered ability of ~ or an emblem you own to trigger'), comma, again), ([, what, how]): Rep =>
+  ({ event: 'triggerFires', match: { source: 'self', sourceEmblem: true, cause: { ...how, what } }, apply: { k: 'change', by: 1 } }));
 /** "... triggers while you control six or more Shrines, that ability triggers an additional time". */
 const againWhile: P<Rep> = map(seq(lit('if a triggered ability of'), oneOrKinds, lit('triggers while'), condition, comma, again), ([, source, , cond]): Rep =>
   ({ event: 'triggerFires', match: { source }, apply: { k: 'change', by: 1 }, unless: { c: 'not', cond } }));
@@ -202,4 +217,4 @@ const wouldEnter: P<Rep> = alt<P<Rep>[]>(
 
 /** Those that begin like an older form and go on: tried before it. */
 export const moreFirst: P<Rep> = alt<P<Rep>[]>(diesThen, preventMore);
-export const moreReplacements: P<Rep> = alt<P<Rep>[]>(anyKind, oneFewer, moreTokens, causedAgain, gainAgain, againWhile, wouldEnter, wouldDie, cardFromAnywhere, lifeMore, millMore, drawWhile, doubled);
+export const moreReplacements: P<Rep> = alt<P<Rep>[]>(anyKind, oneFewer, moreTokens, causedAgain, gainAgain, turnedAgain, spellsAgain, emblemsAgain, wardStopped, againWhile, wouldEnter, wouldDie, cardFromAnywhere, lifeMore, millMore, drawWhile, doubled);

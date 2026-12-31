@@ -50,12 +50,12 @@ export function ownerTucks(run: Run, step: StepOf<'ownerTucks'>, answers: Answer
   const { owner } = chars(state, lib, id);
   if (!answers) return askFor(run, makePrompt(state, {
     seat: step.by === 'you' ? run.you : owner, for: run.obj.id, title: step.by === 'you' ? 'putting a card into a library' : 'putting a card into your library',
-    body: { k: 'modes', min: 1, max: 1, texts: step.by === 'you' ? ["Put it on the top of its owner's library.", "Put it on the bottom of its owner's library."] : ['Put it on the top of your library.', 'Put it on the bottom of your library.'] }, default: { k: 'modes', modes: [0] },
+    body: { k: 'modes', min: 1, max: 1, texts: step.by === 'you' ? ["Put it on the top of its owner's library.", "Put it on the bottom of its owner's library."] : [step.second ? 'Put it into your library second from the top.' : 'Put it on the top of your library.', 'Put it on the bottom of your library.'] }, default: { k: 'modes', modes: [0] },
   }));
   run.st.bindings[IT_OWNER] = { player: owner };
   const a = answers[0];
   const there = onBattlefield(state, [id]);
-  memo.them = moveAll(run, [id], 'library', 'effect', { pos: a?.k === 'modes' && a.modes[0] === 1 ? 'bottom' : 'top' });
+  memo.them = moveAll(run, [id], 'library', 'effect', { pos: a?.k === 'modes' && a.modes[0] === 1 ? 'bottom' : step.second ? 1 : 'top' });
   memo.them.push(...withoutObject(state, there));
   return 'next';
 }

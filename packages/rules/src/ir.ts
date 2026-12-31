@@ -116,6 +116,8 @@ export const MORE_KEYWORDS = [
   'splitSecond',
   // Cast from the graveyard for its cost with a creature's power taken off it (castWays.ts, convoke.ts, CR 702.180): takes a cost.
   'harmonize',
+  // Cast from the graveyard for its cost and a creature returned to its owner's hand (castWays.ts, CR 702.196): takes a cost.
+  'beamMeUp',
   // An alternative cost after which it is no creature while it has time counters (castWays.ts, keywordEnters.ts, CR 702.176): takes n and a cost.
   'impending',
   // A cost for each mode beyond the first (casting.ts, CR 702.120): takes a cost.
@@ -156,7 +158,7 @@ export type KeywordId = Stage1Keyword | Stage4Keyword | (typeof MORE_KEYWORDS)[n
 /** A cost that is the object's own mana cost, less so much generic mana, with more to pay on top, or {X} for its mana value (RuleModIR spellsHave, cardsHave). */
 export interface OwnCost { less?: number; plus?: CostPart[]; value?: true }
 /** Keywords that let a card be cast from its owner's graveyard (castWays.ts yardCost). */
-export const YARD_WAYS = ['flashback', 'escape', 'harmonize', 'jumpStart', 'mayhem', 'retrace'] as const satisfies readonly KeywordId[];
+export const YARD_WAYS = ['beamMeUp', 'flashback', 'escape', 'harmonize', 'jumpStart', 'mayhem', 'retrace'] as const satisfies readonly KeywordId[];
 /** Alternative costs a rule may give to spells as they are cast (castWays.ts waysGiven). */
 export const GIVEN_WAYS = ['blitz', 'emerge', 'prowl', 'freerunning', 'dash'] as const satisfies readonly KeywordId[];
 
@@ -289,7 +291,12 @@ export interface CostIR {
    * artifact or creature may be tapped instead. Once some have been tapped, what is left of it.
    */
   waterbend?: CostSymbol[];
+  /** Paid as an effect resolves, to attack or block, or for a special action: what bars costs of casting and activating (payBan) does not touch it (costs.ts freed). */
+  free?: true;
 }
+/** What cards or permanents given together have in common: a card type (CR 205.2a), a color (CR 105.2), one name, or each a name of its own (CR 201.2b). */
+export type Alike = 'cardType' | 'color' | 'name' | 'names';
+
 export type CostPart =
   /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */
   /** toLibrary: "Put a card from your hand on top of your library" (CR 118.1, 401.4). */
@@ -297,11 +304,15 @@ export type CostPart =
   /** reveal: "reveal an Elf card from your hand" (CR 701.20); with orYours "behold an Elf" (CR 701.4a), which a permanent the payer controls also pays. */
   | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' | 'untapOther' | 'reveal' | 'toLibrary'; what: Selection; n: Quantity;
       orYours?: true;
-      counter?: { kind: string; n: number };
+      /** On exile only, "behold an Elf and exile it" as a spell is cast (CR 701.4a, 607.2a): the permanent the spell becomes has exiled it. */
+      linked?: true;
+      counter?: { kind: string; n: number | /** "Blight X". */ { x: true } };
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
       /** On exile only, "the top creature card of your graveyard": the topmost one that fits; nothing is chosen (CR 404.2). */
       top?: true;
+      /** On sacrifice only: of a cost that is free (CostIR). */
+      free?: true;
       /** On toLibrary only: on the bottom, not on top. */
       bottom?: true;
       /** On toGraveyard only: a card in exile that an opponent owns, into that player's graveyard (CR 400.3). */
@@ -314,8 +325,8 @@ export type CostPart =
       orYard?: true;
       /** With orYard, "one or more": n is the least, and any number more may go. */
       orMore?: true;
-      /** With orYard, "two that share a card type" (CR 205.2a): those exiled have a card type in common. */
-      shareCardType?: true;
+      /** "Two that share a card type", "three cards with different names": what those given together must have in common (landTypes.ts goTogether). */
+      alike?: Alike;
       /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
       all?: true;
       /** On discard only, "discard a card at random" (CR 701.9b): the game's generator picks as the cost is paid. */
@@ -328,7 +339,9 @@ export type CostPart =
        */
       totalPower?: number;
       /** With totalPower: it is saddle (CR 702.171a), and the source itself is none of them. */
-      saddle?: true }
+      saddle?: true;
+      /** With totalPower: it is teamwork (CR 702.194a), an additional cost of a spell; nothing is crewed. */
+      team?: true }
   | { k: 'life'; n: Quantity }
   /** "Pay {E}{E}", "pay X {E}": energy counters taken from the payer (CR 107.14, 122.1). */
   | { k: 'removeCounters'; kind: string; n: Quantity;
@@ -345,6 +358,8 @@ export type CostPart =
   /** "Mill a card" as a cost (CR 701.17): not payable with fewer cards in the library (CR 118.3, 701.17b). */
   /** exile: "exile the top card of your library", which is no milling (CR 406.1). */
   | { k: 'mill'; n: Quantity; exile?: true }
+  /** "Unattach ~" (CR 701.3d): payable only while the source is attached to something. */
+  | { k: 'unattach'; n: Quantity; /** Of the Equipment that gives the ability (Ref giver). */ giver?: true | string }
   /** "Exert ~" (CR 701.43a): it won't untap during the payer's next untap step. */
   | { k: 'exert'; n: Quantity }
   /** "Pay {E}{E}": that many energy counters off the payer (CR 107.14). */
@@ -352,7 +367,7 @@ export type CostPart =
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */
   | { k: 'unread'; text: string };
 /** What a cost part is paid with: this very object, or the payer's choice among matching objects. */
-export type Selection = { t: 'self' } | { t: 'choose'; filter: ObjectFilter; /** Chosen before as the cost was: only this object (emerge, CR 702.119c). */ only?: string };
+export type Selection = { t: 'self' } | { t: 'giver'; id?: string } | { t: 'choose'; filter: ObjectFilter; /** Chosen before as the cost was: only this object (emerge, CR 702.119c). */ only?: string };
 
 /** The parts that name objects to pay with. */
 export type ObjectCostPart = Extract<CostPart, { what: Selection }>;
@@ -516,6 +531,8 @@ export type StepIR =
       x?: Quantity;
       /** "Do this only once each turn": paying, not being asked (CR 603.2h). */
       once?: true;
+      /** "... unless its controller has ~ deal 4 damage to them": in then, "that player" is the one who agreed. */
+      named?: true;
       /** "Tap target creature unless its controller pays {1}": with who 'controllerOfIt', of the one target of otherwise, not of anything named before (CR 118.12a). */
       ofAimed?: true;
       /** "unless all players pay a combined cost of {5}": the players of who pay it between them, each what they offer in turn order (CR 101.4). */
@@ -565,8 +582,6 @@ export type StepIR =
       of?: Ref;
       /** "Mana of any type can be spent to cast it"; 'color': "as though it were mana of any color", so not for {C} (CR 609.4b). castOnly: "cast", so no lands. */
       anyMana?: true | 'color'; castOnly?: true;
-      /** With castOnly, "you may cast noncreature spells from among those cards": what the spell must be. once: "an artifact spell", one of them (with 'untilEOT'). */
-      only?: ObjectFilter; once?: true;
       /** "During any turn you attacked with a commander, you may play those cards". */
       commanderTurns?: true;
       /** Exiled face down; whoever may play them may look at them (CR 406.3). */
@@ -575,10 +590,14 @@ export type StepIR =
       poisoned?: number;
       /** No permission for a while: the cards are played as this effect resolves (a castNow follows, CR 608.2g). */
       now?: true;
+      /** With now: the source remembers them as "exiled with ~" (CR 607.2a). */
+      linked?: true;
       /** "You may play that card without paying its mana cost" (CR 118.9). */
       free?: true;
       /** "You may play that card until you exile another card with ~": with dur 'permanent', until this permanent's ability exiles again. */
       untilNext?: true;
+      /** "You may cast red spells from among them": only spells of this description. uses: only so many of the cards ("one of those cards", "up to two of those cards"). */
+      only?: ObjectFilter; uses?: number;
       /** "Spells you cast this way cost {2} less to cast" (CR 601.2f). */
       less?: CostSymbol[] }
   /**
@@ -593,6 +612,7 @@ export type StepIR =
       anyMana?: true | 'color';
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
       after?: 'exile' | 'bottom';
+      only?: ObjectFilter; uses?: number;
       /** With what linked: "spells you cast this way cost {2} less to cast" (CR 601.2f). */
       less?: CostSymbol[] }
   /**
@@ -718,7 +738,7 @@ export type StepIR =
    */
   | { op: 'discover'; n: Quantity }
   /** "It explores" (CR 701.44a): the permanent's controller reveals the top card of their library (effects/explore.ts). */
-  | { op: 'explore'; what: Ref; /** What replaces it is settled (CR 614.5). Never in a text. */ settled?: true }
+  | { op: 'explore'; what: Ref; /** The effects that have already applied to it (CR 614.5). Never in a text. */ settled?: string[] }
   /** The keyword action before it is done, for "whenever a creature you control connives" (CR 701.50): nothing happens to the permanent. */
   | { op: 'acted'; what: Ref; act: Exclude<KeywordAct, 'enlists'> }
   /** A rule change made by a resolving effect for a while (CR 611.2): "can't block this turn". */
@@ -864,7 +884,7 @@ export type StepIR =
    * control would deal damage, it deals that much plus 1 instead". what: the objects the event must
    * be about, fixed as the effect begins (CR 611.2c); from: the same for the source of damage.
    */
-  | { op: 'replace'; rep: ReplacementIR; dur: Duration; what?: Ref; from?: Ref }
+  | { op: 'replace'; rep: ReplacementIR; dur: Duration; what?: Ref; from?: Ref; /** "The next time you would ... this turn": good for one event (replace.ts markUsed). */ once?: true }
   /**
    * "Prevent all (combat) damage that would be dealt this turn" (CR 615.1): to what, by what, or
    * to and by what (side 'both'); to and by everything when what is absent.
@@ -903,8 +923,14 @@ export type StepIR =
        * that much (n) or all of the next time, and then no more; without next, everything of its controller's until the turn ends.
        */
       next?: Pick<Extract<StepIR, { op: 'prevent' }>, 'n' | 'what' | 'player' | 'andPermanents' | 'chosenSource' | 'combat'> }
+  /** "For each player, choose friend or foe" (CR 608.2d): the controller says which of the players are friends; the others are foes. */
+  | { op: 'friendOrFoe' }
+  /** "Each friend ...", "each foe ...": until the next of these, "each player" is each of the players so chosen; without of, everyone again. */
+  | { op: 'side'; of?: 'friend' | 'foe' }
   /** "Its owner puts it on their choice of the top or bottom of their library" (CR 401.4): that player chooses as it is carried out. */
-  | { op: 'ownerTucks'; what: Ref; /** "on your choice of the top or bottom of its owner's library": the controller of the ability chooses. */ by?: 'you' }
+  | { op: 'ownerTucks'; what: Ref; /** "on your choice of the top or bottom of its owner's library": the controller of the ability chooses. */ by?: 'you';
+      /** "Puts it into their library second from the top or on the bottom." */
+      second?: true }
   /**
    * "Flip a coin. If you win the flip, ... If you lose the flip, ...": the controller flips (CR 705).
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding
@@ -948,11 +974,19 @@ export type StepIR =
   | { op: 'xOfExiled' }
   | { op: 'exiledToGrave' }  // "Otherwise, you may put a face-up exiled card they own into their graveyard"
   | { op: 'unattach'; from: Ref; itself?: true }                                                       // CR 701.3d: all Equipment
+  /**
+   * "Each player chooses a creature type", "each player chooses a color" (CR 101.4), and what those choices single out, which
+   * the next instruction is about ("it"): the creature cards in graveyards that are of a type chosen, the creatures that are
+   * of none, or the permanents that are colored but not only the color their controller chose.
+   */
+  | { op: 'eachNames'; of: 'creatureType' | 'color'; take: 'cardsOfThem' | 'creaturesOfNone' | 'notOnlyTheirs' }
   /** "Each opponent loses all counters" (CR 122.1). */
   /** "Each player discards all the cards in their hand, then draws that many cards minus one": each their own number. */
   | { op: 'wheel'; who: PlayerRef; whoRef?: Ref; less: number;
       /** Where the hand goes instead of being discarded: shuffled into the library, or under it in an order its owner chooses (CR 401.4, 701.24). */
       away?: 'shuffle' | 'bottom';
+      /** "Discards any number of cards, then draws that many": not the whole hand but what each chooses of it. */
+      any?: true;
       /** "... then creates that many ...": tokens in place of the cards. */
       token?: TokenSpec }
   /** "For as long as that card remains exiled, its owner may cast it": each card by its own owner. */
@@ -1062,7 +1096,7 @@ export type StepIR =
       /** "n mana in any combination of colors": each of the n is chosen on its own among the choices (CR 106.1). */
       combination?: true;
       /** "That player adds {G}{G}": into the pool of the player the ability is about. */
-      who?: 'thatPlayer';
+      who?: 'thatPlayer' | 'targetPlayer'; whoRef?: Ref;
       /** "A player of your choice adds {C}": who gets it is asked, except while a cost is being paid. */
       toChosen?: true;
       /** "You don't lose this mana as steps and phases end" for the rest of the turn (CR 500.5). */
@@ -1328,6 +1362,8 @@ export const SAID_BEFORE = -3;
 /** Which object or player an instruction acts on. */
 export type Ref =
   | { t: 'self' }                              // the source of the ability ("~")
+  /** The permanent that gives this ability to the one that has it, when the ability calls it by name (CR 201.5a; text/settleGiver.ts). id: which one, filled in as it is given (statics.ts). */
+  | { t: 'giver'; id?: string }
   /** alike: "target creature and all other creatures with the same name as that creature": the target, and every permanent of that description that has its name (CR 201.2). */
   | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter; /** With alike: those that share a color with the target instead ("each other creature that shares a color with it", CR 105.2). */ share?: 'color' } // the i-th target requirement of the ability
   /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
@@ -1612,6 +1648,8 @@ export interface ObjectFilter {
   wasDealtDamage?: true;
   /** "that dealt damage this turn", "... to you", "... combat damage": by the turn's log, as this object (CR 120.3, 510.2). */
   hasDealtDamage?: { to?: 'you'; combat?: true };
+  /** "With no abilities": neither printed nor given, whether or not the engine can read them (CR 113.3). "With abilities" is not: {plain}. */
+  plain?: true;
   /** "multicolored", "with three or more colors": how many colours it has (CR 105.2). */
   colorCount?: [Comparison, number];
   /** "blocking or blocked by ~": in combat against what the reference names (CR 509.1g). */
@@ -1622,7 +1660,7 @@ export interface ObjectFilter {
    */
   powerVs?: { cmp: Comparison; of: Ref; stat?: 'power' | 'toughness'; ofStat?: 'power' | 'toughness' };
   /** "a creature that dealt damage to it this turn": by the turn's log, to the permanent the reference names, as it last was (CR 120.3, 608.2h). */
-  dealtDamageTo?: Ref; // {t: 'player', p: 'you'}: "that dealt damage to you this turn"; no other player.
+  dealtDamageTo?: Ref; // Never a player: "that dealt damage to you this turn" is hasDealtDamage.
   /** "that shares a creature type with it" (CR 205.3m, 702.73a). */
   sharesTypeWith?: Ref;
   /** "with the same name as that spell" (CR 201.2a): what has no name shares none (708.2). */
@@ -1641,8 +1679,8 @@ export interface ObjectFilter {
   baseEither?: number;
   /** "with base power 0" (CR 208.4b). */
   basePower?: number;
-  /** A graveyard card that was put there this turn: from the battlefield, from anywhere, from a library, from anywhere other than the battlefield (CR 400.7). */
-  diedThisTurn?: true | 'anywhere' | 'library' | 'elsewhere';
+  /** A graveyard card that was put there this turn: from the battlefield, from anywhere, from a library, from anywhere other than the battlefield (CR 400.7); 'milled': by being milled (CR 701.17). */
+  diedThisTurn?: true | 'anywhere' | 'library' | 'elsewhere' | 'milled';
   /** "With mana value less than or equal to the number of counters among permanents you control". */
   manaValueAmong?: true;
   /** "With mana value less than or equal to the number of cards in its controller's graveyard": of the player who controls the object asked about. */
@@ -1795,7 +1833,8 @@ export type Quantity =
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   | { players: 'attacked' | 'opponents' }
   /** "half X, rounded down" (up: rounded up). */
-  | { half: Quantity; up?: true }
+  /** parts: 3 for "a third of" (CR 107.1a). */
+  | { half: Quantity; up?: true; parts?: 3 }
   /** "your devotion to black": that colour's symbols among the mana costs of your permanents (CR 700.5). */
   /** also: "your devotion to red and green": symbols that are either colour or both, each once (CR 700.5a). */
   | { devotion: Color; also?: Color }
@@ -1822,6 +1861,8 @@ export type Quantity =
 export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
+  /** artifactOrCreatureSacrificed: artifacts and creatures the player sacrificed, one that is both once (CR 701.21). */
+  | 'artifactOrCreatureSacrificed'
   /** creatureAttacked: the creatures that attacked, each of them once however often it did (CR 508.1), whoever controlled them. */
   | 'creatureAttacked'
   /** creatureCardBuried: creature cards put into graveyards from anywhere, tokens not among them (CR 404.1, 111.7). */
@@ -2416,6 +2457,8 @@ export type RuleModIR =
   | { k: 'keepsDamage'; affected: { filter: ObjectFilter } | Ref }
   /** "Spells and abilities your opponents control can't cause you to sacrifice permanents" (CR 101.2, 701.21): what: of which permanents. Paying a cost is the player's own doing. */
   | { k: 'cantCauseSacrifice'; what: ObjectFilter }
+  /** "Players can't pay life or sacrifice creatures to cast spells or activate abilities" (CR 118.3, 601.2h, 602.2b): mana abilities too; effects, special actions and costs to attack or block are not touched. */
+  | { k: 'payBan'; sacrifice: ObjectFilter }
   /** "If an opponent would search a library, that player searches the top four cards of that library instead" (CR 701.23, 614.1a): a player who searches sees and finds only those; what is shuffled after stays the whole library. */
   | { k: 'searchTop'; n: number }
   /** "Spells and abilities your opponents control can't cause their controller to search their library" (CR 701.23, 101.2). */
@@ -2470,13 +2513,13 @@ export type RuleModIR =
         | 'becomeMonarch'
         /** "You don't lose the game for having 0 or less life" (CR 704.5a, 101.2): poison, an empty library and the rest still lose. */
         | 'loseToLife'
-        /** "... with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof" (CR 702.11): a permission, held here with the other rules about a player. */
+        /** "... with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof" (CR 702.11): a permission, held here with the other rules about a player: of permanents like filter (any when it says none), and of players too with players. */
         | 'ignoreHexproof'
         /** "If you would lose the game, instead shuffle your hand, your graveyard and all permanents you own into your library, draw seven and your life becomes 20." */
         | 'startOver'
         /** "You gain protection from everything": can't be targeted, damaged or enchanted (CR 702.16b-e, 702.16j). */
         | 'protected';
-      filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[];
+      filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[]; players?: true;
       /** For a cast: only of a spell with mana value greater than the number of lands the caster controls. */
       overLands?: true; by?: 'opponents' | 'anyone'; owned?: true;
       /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
@@ -2577,6 +2620,12 @@ export type RuleModIR =
       mine?: true;
       /** With counter: "cards you don't own" (CR 108.3). */
       notOwned?: true;
+      /** "Cards you own exiled with ~", "cards you own in exile with croak counters on them": a rule about those otherwise lets anybody's be cast (CR 607.2a). */
+      own?: true;
+      /** "From among cards in your graveyard that were milled this turn": only cards that came to where they are this turn, in this way ('library': from there, however; 'elsewhere': from anywhere but the battlefield). */
+      came?: 'milled' | 'surveilled' | 'library' | 'elsewhere' | 'thisTurn';
+      /** "Without paying its mana cost" (CR 118.9). */
+      free?: true;
       /** "Mana of any type can be spent to cast it" (CR 609.4b); 'color': of any color, so colorless stays. */
       anyMana?: true | 'color' }
   /**
@@ -2678,6 +2727,8 @@ export type RuleModIR =
   /** On the spell itself: "As an additional cost to cast this spell, ..." (CR 601.2b, 601.2f). optional: "you may ..." (CR 118.8), asked as the spell is cast. */
   /** or: "discard a card or pay 3 life": the caster pays one of the two (CR 601.2b, 601.2h). */
   | { k: 'additionalCost'; cost: CostIR; optional?: true; or?: CostIR;
+      /** With or: a third cost to choose among ("sacrifice a creature, discard a card, or pay 4 life"). */
+      orToo?: CostIR;
       /** "As though it had flash if you pay ... more": owed only when a sorcery could not be cast now (CR 601.3c). */
       forFlash?: true }
   /** "As though it had flash if it targets a commander": cast early, it may target only those (CR 601.3c). */
@@ -2723,7 +2774,7 @@ export type RuleModIR =
 export type SkipWhat = 'turn' | 'untap' | 'upkeep' | 'draw' | 'combat';
 
 /** The rule changes that are about players; a resolving effect can make one for a while (StepIR playerRule). */
-export type PlayerRuleIR = Extract<RuleModIR, { k: 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'extraLandDrops' | 'costChange' | 'flashFor' | 'nextSpell' | 'spellsHave' | 'tapMade' | 'tapBonus' | 'maxHandSize' }>;
+export type PlayerRuleIR = Extract<RuleModIR, { k: 'castFrom' | 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'extraLandDrops' | 'costChange' | 'flashFor' | 'nextSpell' | 'spellsHave' | 'tapMade' | 'tapBonus' | 'maxHandSize' }>;
 /**
  * The combat rules a resolving effect can make for a while (StepIR combatRule), said of the
  * objects the instruction names:
@@ -2813,7 +2864,7 @@ export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' 
 
 /** Which events of that kind it applies to. Every field given must hold. */
 /** What made an ability trigger, for "causes a triggered ability to trigger" (CR 603.2d). cast: casting or copying; combatDamage: dealing it to a player; youGainLife: this effect's controller gaining life, whatever the filter says. */
-export type CauseEv = 'enters' | 'leaves' | 'attacks' | 'dies' | 'cast' | 'combatDamage' | 'youGainLife';
+export type CauseEv = 'enters' | 'leaves' | 'attacks' | 'dies' | 'cast' | 'combatDamage' | 'youGainLife' | 'turnedFaceUp';
 
 export interface EventFilter {
   /** Zone changes, with anywhere 'self': only as a spell or ability of an opponent of its owner makes them discard it (CR 701.9). */
@@ -2846,6 +2897,11 @@ export interface EventFilter {
   effect?: true;
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */
   source?: ObjectFilter | 'self';
+  /** Trigger doubling, besides source: "of a colorless spell you control or ...", "or an emblem you own". */
+  sourceSpell?: ObjectFilter;
+  sourceEmblem?: true;
+  /** Trigger doubling: of ward abilities alone (CR 702.21). */
+  ward?: true;
   /** Damage: only when that much or more, or that much or less, would be dealt ("4 or more damage"). */
   least?: number;
   most?: number;
@@ -3090,7 +3146,9 @@ export type Duration = 'untilEOT' | 'untilYourNextTurn' | 'whileSource' | 'perma
    */
   | 'whileYouControlSource'
   /** "For as long as ~ remains tapped", and with "you control ~ and" (CR 611.2b): it ends for good as the source untaps or leaves. */
-  | 'whileSourceTapped' | 'whileYouControlSourceTapped';
+  | 'whileSourceTapped' | 'whileYouControlSourceTapped'
+  /** "Until this card is cast from exile" (CR 611.2a), of the card its cost exiled: for good if it never is (ContinuousEffect.untilCast). */
+  | 'untilSelfCast';
 
 // ---------------------------------------------------------------------------------------------
 // Small builders for IR supplied as data (Stage 1 cards, intrinsic abilities, tests)

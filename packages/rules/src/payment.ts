@@ -37,6 +37,7 @@
 import type { CostSymbol } from '@proxytable/shared';
 import { manaSourcesDetailed, maySpend, payTargetOf, type ManaSourceDetail, type PayTarget } from './mana.js';
 import { asPaid } from './anyMana.js';
+import { lifeBarred } from './playerRules.js';
 import type { CostIR } from './ir.js';
 import type { PaymentModule } from './contracts.js';
 import type { CardLibrary } from './library.js';
@@ -285,6 +286,8 @@ export interface PlanExtra {
   reserveLife?: number;
   /** The colors of mana spent count for what is paid for: as many as the plan can have without costing more. */
   colors?: boolean;
+  /** Not a cost of casting or activating (CostIR free). */
+  free?: boolean;
   /** Filled in with how many search states the planner visited (for tests of the bound). */
   stats?: { nodes: number };
   /** What is being paid for, when it is not on the stack yet: an ability somebody could activate (CR 106.6). */
@@ -395,7 +398,9 @@ function plan(
   const life = Math.max(0, playerOf(state, seat).life - (extra.reserveLife ?? 0));
   const target = extra.target ?? payTargetOf(state, lib, opts.forObj);
   const symbols = asPaid(state, lib, seat, target, printed);
-  const reqs = requirementsOf(symbols, x);
+  // Where no life may be paid for spells and abilities, a Phyrexian symbol takes its mana (CR 107.4f, 601.2h).
+  const every = requirementsOf(symbols, x);
+  const reqs = !extra.free && every.some((r) => r.life > 0) && lifeBarred(state, lib) ? every.filter((r) => r.life === 0) : every;
   const all = buildSources(state, lib, seat, target, extra);
   const pool = playerOf(state, seat).pool;
   const poolOrder = all.filter((s) => s.pool >= 0).map((s) => s.pool);
@@ -527,7 +532,7 @@ export const planPayment: PaymentModule['planPayment'] = (state, lib, seat, cost
 export function planPaymentWith(
   state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, opts: { x: number | null; forObj: ObjId | null }, extra: PlanExtra,
 ): PaymentPlan | null {
-  return plan(state, lib, seat, cost.mana ?? [], opts, extra);
+  return plan(state, lib, seat, cost.mana ?? [], opts, cost.free ? { ...extra, free: true } : extra);
 }
 
 /** The largest X the seat could pay for this mana cost, or null when the cost has no X. */

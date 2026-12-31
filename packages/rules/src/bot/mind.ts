@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PICK_TITLE, PILE_TITLE, RESELECT_TITLE, ASSIST_AMOUNT_TITLE, ASSIST_TITLE, SEPARATE_TITLE, SHOW_FOR_COUNTERS_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, MUTATE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE, PILE_ORDER_TITLE } from '../promptTitles.js';
+import { CIPHER_TITLE, ENLIST_TITLE, FRIEND_TITLE, NO_TARGET_NOTE, PICK_TITLE, PILE_TITLE, RESELECT_TITLE, ASSIST_AMOUNT_TITLE, ASSIST_TITLE, SEPARATE_TITLE, SHOW_FOR_COUNTERS_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, MUTATE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE, PILE_ORDER_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -577,6 +577,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
       // The engine proposes the pile with more in it (effects/piles.ts).
       if (p.title === PILE_TITLE) return null;
+      // Himself alone is a friend, as the engine proposes.
+      if (p.title === FRIEND_TITLE) return null;
       const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).filter((x) => !b.texts[x.i]?.endsWith(NO_TARGET_NOTE)).sort((x, y) => y.score - x.score);
       const taken = chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y);
       // "You may choose two": none, when what he would have to take together does him no good, or draws him out of the game.
@@ -584,7 +586,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       return { k: 'modes', modes: taken };
     }
     // All he can pay (the engine says how much that is). An X of nothing is not worth the card: think again.
-    case 'x': return b.max !== null && b.max > 0 ? { k: 'x', x: b.max } : 'back';
+    case 'x': if (b.only) return { k: 'x', x: b.only[0] as number };   // The cheapest thing it can give.
+      return b.max !== null && b.max > 0 ? { k: 'x', x: b.max } : 'back';
     // Not for a quarter of the life he has left ("Pay 1 life: Add {C}", over and over).
     case 'pay': return b.plan === null || lifeIn(b.takes) * 4 > Math.max(16, v.players.find((x) => x.seat === t.me)?.life ?? 0) ? 'back' : { k: 'pay', plan: b.plan };
     case 'attackers': {
@@ -843,8 +846,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     for (const id of [...given]) if (sum(given.filter((x) => x !== id)) >= need) given = given.filter((x) => x !== id);
     return sum(given) >= need ? { k: 'chooseObjects', objs: given } : null;
   }
-  // "Two that share a card type": the pair the question suggests.
-  if (b.shareCardType) return null;
+  // "Two that share a card type": those the question suggests.
+  if (b.alike) return null;
   if (b.atMost) {
     // "With total mana value 4 or less" (CR 608.2d): the best first, as long as it still fits under the limit.
     // What costs the most is what is most worth getting without paying for it.

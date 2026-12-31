@@ -15,7 +15,7 @@ import { printedValues } from './library.js';
 import { chars, controllerOf } from './characteristics.js';
 import { linkedIds } from './linked.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
-import { opponentsOf, readTurnLog } from './state.js';
+import { cameThisTurn, opponentsOf, readTurnLog } from './state.js';
 import { eventsSince } from './events.js';
 import { dealtAny, foughtTheGone } from './turnFacts.js';
 import { isLinked } from './linked.js';
@@ -154,10 +154,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
   if (f.manaValueYard && d.manaValue > (state.zones.graveyard[d.controller]?.length ?? 0)) return false;
   if (f.diedThisTurn === true && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
-  if (f.diedThisTurn && f.diedThisTurn !== true) {
-    const from = d.zone === 'graveyard' ? readTurnLog(state)?.buriedFrom?.[d.id] : undefined;
-    if (from === undefined || (f.diedThisTurn === 'library' ? from !== 'library' : f.diedThisTurn === 'elsewhere' && from === 'battlefield')) return false;
-  }
+  if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && cameThisTurn(state, d.id, f.diedThisTurn))) return false;
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.basePower !== undefined && d.basePower !== f.basePower) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;
@@ -305,10 +302,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const log = readTurnLog(state);
     if (to === 'you' ? you === undefined || !((combat ? log?.combatDealtToPlayers : log?.dealtToPlayers)?.[d.id] ?? []).includes(you) : !dealtAny(state, d.id, combat === true)) return false;
   }
-  // "That dealt damage to you this turn" (CR 120.3).
-  if (f.dealtDamageTo?.t === 'player') {
-    if (you === undefined || !(readTurnLog(state)?.dealtToPlayers?.[d.id] ?? []).includes(you)) return false;
-  } else if (f.dealtDamageTo) {
+  if (f.dealtDamageTo) {
     // The log has both by the ids they had on the battlefield (CR 120.3, 608.2h).
     const hurt = look(f.dealtDamageTo)?.id;
     if (hurt === undefined || !(readTurnLog(state)?.damagedBy[hurt] ?? []).includes(d.id)) return false;
