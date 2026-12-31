@@ -917,7 +917,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'damage': {
       const src = s.from ? refText(s.from) + ' deals' : '~ deals';
       const eq = equalTo(s.n);
-      const fixed = (s.unpreventable ? ". This damage can't be prevented" : '') + (s.spill ? (s.spill === 'trample' ? '. If the creature you control has trample, excess' : '. Excess') + " damage is dealt to that creature's controller instead" : '');
+      const fixed = (s.unpreventable ? ". This damage can't be prevented" : s.unpreventableIf ? '. If ' + conditionText(s.unpreventableIf) + ", the damage can't be prevented" : '') + (s.spill ? (s.spill === 'trample' ? '. If the creature you control has trample, excess' : '. Excess') + " damage is dealt to that creature's controller instead" : '');
       // Several targets of one phrase each get the whole amount unless it is divided (CR 120.1).
       const to = (s.to.t === 'target' && s.to.req.max > 1 && !s.divide && !/^each of /.test(refText(s.to)) ? 'each of ' : '') + refText(s.to);
       if (s.random) return one(src + ' damage ' + (eq ?? 'equal to ' + amountText(s.n)) + ' to another creature chosen at random');
@@ -1992,7 +1992,7 @@ export function conditionText(c: ConditionIR): string {
     case 'playerChosen': return 'a player was chosen this way';
     case 'extraPaid': return "this spell's additional cost was paid";
     case 'gifted': return 'the gift was promised';
-    case 'castHow': return 'paid' in c ? (c.paid === 'own' ? "~'s alternative cost was paid" : "~'s " + c.paid + ' cost was paid') : 'yourMain' in c ? 'you cast ~ during your main phase' : 'foretold' in c ? '~ was foretold' : '~ was cast from ' + (c.from === 'exile' ? 'exile' : c.from === 'command' ? 'the command zone' : 'your ' + c.from);
+    case 'castHow': return 'controlled' in c ? 'you controlled ' + aFilter(c.controlled) + ' as you cast ~' : 'paid' in c ? (c.paid === 'own' ? "~'s alternative cost was paid" : "~'s " + c.paid + ' cost was paid') : 'yourMain' in c ? 'you cast ~ during your main phase' : 'foretold' in c ? '~ was foretold' : '~ was cast from ' + (c.from === 'exile' ? 'exile' : c.from === 'command' ? 'the command zone' : 'your ' + c.from);
     case 'completedDungeon': return "you've completed " + (c.name ?? 'a dungeon');
     case 'playerIs': return c.as === 'initiative' ? 'you have the initiative' : c.as === 'monarch' ? "you're the monarch" : 'you have the most life or are tied for most life';
     case 'attackingPlayer': return "it's attacking " + (c.as === 'initiative' ? 'the player who has the initiative' : c.as === 'monarch' ? 'the monarch' : 'the player with the most life or tied for most life');

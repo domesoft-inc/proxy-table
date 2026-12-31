@@ -3,7 +3,7 @@
 // an opponent draws a card" and "whenever you scry" are about no object, so there "it" is what the sentence
 // itself spoke of: this permanent ("deals damage equal to the number of counters on it"), what it is
 // attached to ("put a counter on equipped creature if it's red"), or, as "them", the player of the event.
-import type { EffectIR, Quantity, Ref, StepIR, TriggerIR } from '../ir.js';
+import type { ConditionIR, EffectIR, Quantity, Ref, StepIR, TriggerIR } from '../ir.js';
 import type { AbilityBody } from './templates/table.js';
 
 /** Trigger events whose facts name no object (triggers.ts factsOf: subject null, no "it" bound). */
@@ -143,6 +143,12 @@ function declined(e: EffectIR): EffectIR {
 const notTheToken = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR =>
   ((s.op === 'exile' || s.op === 'move') && e.steps[i - 1]?.op === 'token' && s.what.t === 'it' && s.what.noun === 'card' ? { ...s, what: { t: 'bound', name: 'it' } } : s)) });
 
+/** Whether a condition is said of this permanent and of nothing the event was about. */
+function ofSelfAlone(cond: ConditionIR | undefined): boolean {
+  const said = cond === undefined ? '' : JSON.stringify(cond);
+  return said.includes('"t":"self"') && !/"t":"(?:it|bound)"|"(?:who|of|controller)":"(?:thatPlayer|controllerOfIt)"/.test(said);
+}
+
 /** words: the ability as it is written. */
 export function settleItself(body: AbilityBody, words: string): AbilityBody {
   if (body.kind !== 'triggered' && body.kind !== 'activated') return body;
@@ -152,6 +158,8 @@ export function settleItself(body: AbilityBody, words: string): AbilityBody {
     const about = events(body.when).every((w) => w.filter?.nameIsSelf === true);
     const [first, ...rest] = body.effect.steps;
     if (first === undefined) return body;
+    // "Whenever a creature dies, if ~ isn't a creature, put a charge counter on it": the sentence spoke of ~ last ("that creature" is said of the other).
+    if (!about && ofSelfAlone(body.ifCond)) return { ...body, effect: byItself(own(body.effect, false).e) };
     const later = about ? { ...body.effect, steps: [first, ...byItself({ steps: rest }).steps] } : byItself(body.effect);
     const them = /\bdamage to them\b/i.test(words) && events(body.when).every((w) => OF_A_PLAYER.has(w.ev) && w.oneOrMore !== true);
     const out = them ? toThem(later) : later;

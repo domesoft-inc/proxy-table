@@ -591,6 +591,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // An effect with no end said lasts as long as the thing is there (CR 611.2a).
   // "It" and "those tokens" only where the line names such a thing before.
   [/((?<=\b(?:creature|artifact|permanent|token)s?\b[^\n]*)[.] (?=It |That |Those )|(?:^|[.] )(?=Creatures ))(It|That creature|That artifact|Those tokens|Creatures you control) (gains?) (haste|indestructible|flying|trample|hexproof|lifelink|vigilance|menace|deathtouch)\.(?= |$)/gm, '$1$2 $3 $4 for the rest of the game.'],
+  // Two things said of the spell and its damage at once (CR 101.2, 615.12).
+  [/^([^\n]*\bdeals? [^\n]*\bdamage\b[^\n]*\.)\n(?:[A-Z][a-z ]+ — )?(If [^,\n]+), this spell can't be countered and the damage can't be prevented\.$/gm, "$1 $2, the damage can't be prevented.\n$2, this spell can't be countered."],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

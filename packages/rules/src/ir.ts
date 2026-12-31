@@ -393,6 +393,8 @@ export type StepIR =
   | { op: 'damage'; n: Quantity; to: Ref; from?: Ref;                                   // CR 120
       /** "This damage can't be prevented" (CR 615.12): prevention effects and protection do not stop it. */
       unpreventable?: true;
+      /** "If X is 5 or more, the damage can't be prevented": only then. */
+      unpreventableIf?: ConditionIR;
       /** "Excess damage is dealt to that creature's controller instead" (CR 120.4a): always, or only when the source has trample. */
       spill?: 'always' | 'trample';
       /**
@@ -1378,7 +1380,8 @@ export type StepOp = StepIR['op'];
 export interface BecomeMod { layer: Layer; modify: Modification;
   /** "Becomes the color / creature type / basic land type of your choice", "becomes a Plains or an Island" (from): chosen as the instruction runs (CR 608.2d), and put into modify, which is empty until then. */
   /** other: "a creature type other than Wall". */
-  choice?: { k: 'color' | 'creatureType' | 'landType'; from?: string[]; other?: string } }
+  /** some: "the color or colors of your choice", one of them or more. */
+  choice?: { k: 'color' | 'creatureType' | 'landType'; from?: string[]; other?: string; some?: true } }
 
 /** The number a reader gives a whoRef that means the players the step before it chose, not new targets (CR 115.1); numberTargets (text/compile.ts) puts theirs in its place. */
 export const SAME_PLAYERS = -1;
@@ -2097,6 +2100,8 @@ export type ConditionIR =
   | { c: 'castHow'; yourMain: true }
   /** "~'s surge cost was paid": the way it was cast (StackData.way.tag). */
   | { c: 'castHow'; paid: string }
+  /** "You controlled a Dragon as you cast ~" (CR 601.2i, 608.2h): noted as it became cast, whatever is controlled later. */
+  | { c: 'castHow'; controlled: ObjectFilter }
   /** Inside forPlayer, of that player; else of "you": has the most life or is tied for it, or is the monarch. */
   | { c: 'playerIs'; as: 'mostLife' | 'monarch' | 'initiative' }
   /** "It's attacking the player with the most life or tied for most life": the source attacks that player, not something they control (CR 506.2, 508.5). */

@@ -59,7 +59,7 @@ import { choiceSpares } from './choiceSpares.js';
 import { eachNames, eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
 import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, unlessBurned, firstDecides, groupOffer, happensOnce, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
-import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
+import { combatClause, combatSentences, noPrevention, noPreventionIf, unpreventable } from './combatRules.js';
 import { conditionThisWay, whenDamagedDies, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
@@ -1982,6 +1982,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "This damage can't be prevented" (CR 615.12): said of the damage just before.
     const fixed = whole(noPrevention) ? unpreventable(out.steps) : null;
     if (fixed) { out.steps = fixed; return; }
+    // "If X is 5 or more, the damage can't be prevented": the damage just before, one way or the other.
+    const plainDamage = out.steps[out.steps.length - 1];
+    const fixedIf = plainDamage?.op === 'damage' ? noPreventionIf(t, s, c) : null;
+    if (plainDamage && fixedIf?.i === e) {
+      if (plainDamage.op === 'damage' && unpreventable(out.steps)) { out.steps = [...out.steps.slice(0, -1), { ...plainDamage, unpreventableIf: fixedIf.v }]; return; }
+    }
     // "If that spell is countered this way, exile it instead of putting it into its owner's graveyard, then you may cast it ..." (CR 614.1a).
     const lastOne = out.steps[out.steps.length - 1];
     const outOfGame = lastOne?.op === 'counter' && !lastOne.exiles ? seq(lit('if that spell is countered this way'), opt(punct(',')), lit("exile it instead of putting it into its owner's graveyard"), opt(seq(opt(punct(',')), word('then'))))(t, s, c) : null;

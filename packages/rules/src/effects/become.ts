@@ -29,13 +29,15 @@ export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | nul
   const { fallback, prompt } = asked ? askWhich(run, asked) : { fallback: '', prompt: null };
   if (prompt && !answers) return askFor(run, prompt);
   const a = answers?.[0];
+  // "The color or colors of your choice" (CR 105.3): at least one.
+  const some = asked?.some ? (a?.k === 'modes' && a.modes.length > 0 ? a.modes : [0]).map((i) => COLORS[i] as Color) : null;
   const picked = a?.k === 'chooseColor' ? a.color : a?.k === 'chooseType' && a.type.trim() !== '' && a.type.trim().toLowerCase() !== asked?.other?.toLowerCase() ? a.type : fallback;
-  if (asked) emit(state, 'public', { k: 'choice', seat: run.you, text: asked.k === 'color' ? COLOR_NAMES[picked as Color] : picked });
+  if (asked) emit(state, 'public', { k: 'choice', seat: run.you, text: some ? some.map((c) => COLOR_NAMES[c]).join(' and ') : asked.k === 'color' ? COLOR_NAMES[picked as Color] : picked });
   // CR 608.2h: a number the text counts is worked out once, as the instruction runs.
   const mods: { layer: (typeof step.mods)[number]['layer']; modify: Modification }[] = [];
   for (const m of step.mods) {
     let modify = m.modify;
-    if (m.choice && modify.k === 'setColors') modify = { ...modify, colors: [picked as Color] };
+    if (m.choice && modify.k === 'setColors') modify = { ...modify, colors: some ?? [picked as Color] };
     else if (m.choice && (modify.k === 'setTypes' || modify.k === 'addTypes')) modify = { ...modify, subtypes: [m.choice.k === 'creatureType' ? typeWord(picked) : picked] };
     // "Each equal to its mana value" is the affected permanent's own, read by layers.ts for each of them, not that of the source.
     const own = modify.k === 'setPT' && JSON.stringify(modify.power) === '{"stat":"manaValue","of":{"t":"self"}}';
@@ -66,6 +68,7 @@ const COLOR_NAMES: Readonly<Record<Color, string>> = { W: 'white', U: 'blue', B:
 /** The question "which color / creature type / basic land type?" (CR 105.4, 205.3m, 305.6), and what is taken when nobody answers. */
 function askWhich(run: Run, choice: NonNullable<BecomeMod['choice']>): { fallback: string; prompt: Prompt } {
   const base = { seat: run.you, for: run.obj.id, title: 'choosing what it becomes' };
+  if (choice.some) return { fallback: 'W', prompt: makePrompt(run.state, { ...base, body: { k: 'modes', min: 1, max: COLORS.length, texts: COLORS.map((c) => 'It is ' + COLOR_NAMES[c] + '.') }, default: { k: 'modes', modes: [0] } }) };
   if (choice.k === 'color') return { fallback: 'W', prompt: makePrompt(run.state, { ...base, body: { k: 'chooseColor', options: [...COLORS], text: 'Choose the color it becomes.' }, default: { k: 'chooseColor', color: 'W' } }) };
   if (choice.k === 'creatureType') {
     const offered = typesToOffer(run.state, run.lib);

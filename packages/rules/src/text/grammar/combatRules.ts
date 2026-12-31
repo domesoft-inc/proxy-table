@@ -1,7 +1,7 @@
 // Combat restrictions, requirements, costs and damage rules, as static abilities and as what a
 // resolving effect says for a turn (CR 508.1c-h, 509.1a-h, 510.1a, 611.2, 615.12). Every wording
 // is read whole or not at all: a restriction half read would refuse plays the card allows.
-import type { CombatRuleIR, Comparison, CostIR, Duration, KeywordId, ObjectFilter, Ref, RuleModIR, StaticIR, StepIR } from '../../ir.js';
+import type { CombatRuleIR, Comparison, ConditionIR, CostIR, Duration, KeywordId, ObjectFilter, Ref, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { manaRun } from './cost.js';
@@ -9,6 +9,7 @@ import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { itRef, objectRef, target } from './target.js';
+import { effectIf } from './condition.js';
 import { keywordName } from './vocab.js';
 
 type Affected = { filter: ObjectFilter } | { t: 'self' } | { t: 'enchanted' } | { t: 'equipped' };
@@ -287,6 +288,9 @@ export const combatSentences: P<Steps> = alt<P<Steps>[]>(
 
 /** "This damage can't be prevented" (CR 615.12), said of the damage of the sentence before. */
 export const noPrevention: P<unknown> = lit("(this|the) damage can't be prevented");
+
+/** "If X is 5 or more, the damage can't be prevented". */
+export const noPreventionIf: P<ConditionIR> = map(seq(effectIf, opt(punct(',')), noPrevention), ([cond]) => cond);
 
 /** Marks the damage instruction a "can't be prevented" sentence follows; null when it is not clear which damage is meant. */
 export function unpreventable(steps: readonly StepIR[]): StepIR[] | null {

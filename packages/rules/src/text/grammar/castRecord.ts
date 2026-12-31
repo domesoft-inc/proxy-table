@@ -9,6 +9,12 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { countedNow } from './quantity.js';
 
 const thisCard = alt(lit('~'), lit('this spell'));
+/** "you controlled a Dragon as you cast this spell" (CR 608.2h): of permanents, one or more of them. */
+const controlledLoose: P<ConditionIR> = map(seq(word('controlled'), word('a', 'an'), filterPhrase, lit('as you cast'), thisCard), ([, , f]) => {
+  const { zone, ...of } = f.f;
+  return f.plural || of.controller !== undefined || of.other || (zone !== undefined && zone !== 'battlefield') ? null : { c: 'castHow' as const, controlled: sortFilter(of) };
+});
+const controlledAsCast: P<ConditionIR> = map(seq(word('you'), controlledLoose), ([, c]) => c);
 /** "the player with the most life or tied for most life", "the monarch". */
 export const which: P<'mostLife' | 'monarch' | 'initiative'> = alt(
   map(seq(lit('the player with the most life or tied for'), opt(word('the')), lit('most life')), () => 'mostLife' as const),
@@ -17,6 +23,10 @@ export const which: P<'mostLife' | 'monarch' | 'initiative'> = alt(
 );
 
 export const castRecordCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  controlledAsCast,
+  // "If you revealed a Dragon card or controlled a Dragon as you cast this spell": the card's additional cost is that it may be revealed (compile.ts sees to it).
+  map(seq(lit('you revealed'), word('a', 'an'), filterPhrase, word('or'), controlledLoose), ([, , f, , c]) => (!f.plural && c.c === 'castHow' && 'controlled' in c && JSON.stringify(sortFilter((({ zone: _z, ...rest }) => rest)(f.f))) === JSON.stringify(c.controlled)
+    ? { c: 'any' as const, conds: [{ c: 'extraPaid' as const }, c] } : null)),
   map(seq(thisCard, lit('was cast from exile')), () => ({ c: 'castHow' as const, from: 'exile' as const })),
   map(seq(thisCard, lit('was cast from anywhere other than your hand')), () => ({ c: 'any' as const, conds: (['graveyard', 'exile', 'command', 'library'] as const).map((from) => ({ c: 'castHow' as const, from })) })),
   map(seq(thisCard, lit("wasn't cast from your hand")), () => ({ c: 'not' as const, cond: { c: 'castHow' as const, from: 'hand' as const } })),
