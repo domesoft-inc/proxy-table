@@ -270,7 +270,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
         foot(c),
       ];
     case 'x':
-      return [h('label.r-field', null, 'X = ', stepper(c, draft.n, 0, b.max, (n) => (draft.n = n)), b.max === null ? null : h('span.muted', null, ' (at most ' + b.max + ')')), foot(c)];
+      return [h('label.r-field', null, 'X = ', stepper(c, draft.n, b.min ?? 0, b.max, (n) => (draft.n = n)), b.max === null ? null : h('span.muted', null, ' (at most ' + b.max + ')')), foot(c)];
     case 'divide': {
       const left = b.total - draft.amounts.reduce((a, n) => a + n, 0);
       return [

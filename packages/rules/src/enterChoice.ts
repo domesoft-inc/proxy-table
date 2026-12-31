@@ -11,6 +11,7 @@
 // sets its choice (fix.ts 'choice').
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
+import { isCreatureType } from './creatureTypes.js';
 import { chosenOf, chosenWords, typeWord, writeChosen } from './chosen.js';
 import type { Chosen } from './chosen.js';
 import { emit } from './events.js';
@@ -90,7 +91,7 @@ function seen(state: GameState, lib: CardLibrary, what: 'types' | 'names'): stri
     for (const d of allChars(state, lib, zone)) {
       if (d.faceDown || d.kind === 'ability' || d.kind === 'emblem') continue;
       if (what === 'names') add(d.name);
-      else if ((d.types as string[]).some((t) => t === 'creature' || t === 'kindred' || t === 'tribal')) for (const s of d.subtypes) add(s);
+      else if ((d.types as string[]).some((t) => t === 'creature' || t === 'kindred' || t === 'tribal')) for (const s of d.subtypes.filter(isCreatureType)) add(s);   // a type of its other card types is none (CR 205.3m)
     }
   }
   return out.sort((a, b) => a.localeCompare(b)).slice(0, 60);

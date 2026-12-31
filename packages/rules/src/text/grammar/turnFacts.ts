@@ -130,7 +130,7 @@ const inCombat: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 /** "this is the second time this ability has resolved this turn" (CR 608.2h). Without "this turn" the words are left unread: over which time is the card's author's to say. */
-const resolved: P<ConditionIR> = map(seq(lit('this is the'), ordinal, lit('time this ability'), alt(lit('has resolved'), word('resolved', 'resolves')), thisTurn), ([, nth]) => fact({ k: 'resolved', nth }));
+const resolved: P<ConditionIR> = map(seq(lit('this is the'), ordinal, opt(seq(word('or'), ordinal)), lit('time this ability'), alt(lit('has resolved'), word('resolved', 'resolves')), thisTurn), ([, nth, second]) => fact({ k: 'resolved', nth, ...(second ? { also: second[1] } : {}) }));
 
 /** "it entered the battlefield this turn", "~ entered this turn" (CR 400.7). */
 const entered: P<ConditionIR> = map(
@@ -161,8 +161,14 @@ const excess: P<ConditionIR> = map(
     return fact({ k: 'excessDamage', ...(types ? { types } : {}), ...(who ? { controller: who } : {}) });
   });
 
+/** "it has mana value less than the sacrificed permanent's mana value": against what was given up to cast (CR 608.2h). */
+const cheaperThanSacrificed: P<ConditionIR> = map(
+  alt(lit("it has mana value less than the sacrificed permanent's mana value"), lit("its mana value is less than the sacrificed permanent's mana value")),
+  () => ({ c: 'compare' as const, a: { stat: 'manaValue' as const, of: { t: 'it' as const } }, cmp: '<' as const, b: { stat: 'manaValue' as const, of: { t: 'bound' as const, name: 'sacrificed' } } }));
+
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition);
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition, cheaperThanSacrificed,
+  map(lit('this did not put it there'), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { notPutByMe: true as const } })));
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */
 export const turnFactAmount: P<Quantity> = map(seq(lit('the number of cards'), youHave, word('drew', 'drawn'), thisTurn), () => ({ happened: 'cardDrawn' as const, who: 'you' as const }));

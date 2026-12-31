@@ -116,6 +116,12 @@ export interface StatValue { n: number; star: boolean }
  * continuous effect. characteristics.chars() starts from these and applies the layers.
  */
 export interface CopiableValues {
+  /** Exceptions of the copy effects on a Room, applied again when its doors are chosen (CR 707.9). */
+  except?: Modification[];
+  /** The card these are a Room's values of (CR 709.5): a copy unlocks its own doors. */
+  room?: string;
+  /** With room: the name a copy effect says it keeps, whatever doors are unlocked (CR 707.9b). */
+  ownName?: string;
   name: string;
   manaCost: CostSymbol[];
   colors: Color[];
@@ -255,8 +261,8 @@ export type ObjectKind = 'card' | 'token' | 'spellCopy' | 'ability' | 'emblem';
 /** Status of a permanent (CR 110.5). Flipped is not supported; phasedOut goes with the zone 'phased' (phasing.ts). */
 export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: boolean }
 
-/** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). */
-export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId }
+/** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). held: it stays so until what holds it says otherwise, not until an untap step. */
+export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true }
 
 /** An object in a zone (CR 109.1). Everything in every zone is one of these. */
 export interface GameObject {
@@ -278,6 +284,18 @@ export interface GameObject {
    * what summoning sickness compares with. Absent: controller.
    */
   heldBy?: Seat;
+  /** Who exiled it with a counter, for "exiled by an ability you controlled". */
+  exiledBy?: Seat;
+  /** The permanent whose ability put this one onto the battlefield, where that ability asks (Kodama's). */
+  putBy?: ObjId;
+  /** The unlocked doors of a Room permanent: 0 its left half, 1 its right (CR 709.5). */
+  unlocked?: number[];
+  /** An Aura that entered on a card in a graveyard, which alone may be attached off the battlefield (CR 303.4a). */
+  onGraveyard?: true;
+  /** An Aura that now enchants only the permanent it put onto the battlefield, by that permanent's id (CR 303.4). */
+  enchantsPut?: ObjId;
+  /** Soulbond: the creature this one is paired with, and who controlled both as they paired (CR 702.95). */
+  paired?: { with: ObjId; seat: Seat };
   /** For a battle on the battlefield: who protects it (CR 310.9). Absent on anything else. */
   protector?: Seat;
   /** The zone the object is in; always consistent with GameState.zones (checked by invariants). */
@@ -326,6 +344,8 @@ export interface GameObject {
   commanderStays: boolean;
   /** Indexes (into Derived.abilities) of once-per-turn abilities already activated this turn (CR 606.3, 602.5b). */
   usedAbilities: number[];
+  /** Indexes of exhaust abilities already activated: never again for this object (CR 702.177a). */
+  exhausted?: number[];
   /** The mana the spell this permanent was had been cast with, kept only when its own text asks about it (spent.ts, CR 106.4); absent otherwise. */
   castMana?: ManaUnit[];
   /**
@@ -359,7 +379,7 @@ export interface GameObject {
 export interface LinkedObjects {
   exiled?: ObjId[];
   chosen?: ObjId[];
-  held?: { id: ObjId; to: ZoneName }[];
+  held?: { id: ObjId; to: ZoneName; tapped?: true }[];
   /** Of the exiled ones, those that lie face down and the controller of this permanent may look at (hideaway, CR 702.75a). */
   hidden?: ObjId[];
 }
@@ -393,12 +413,16 @@ export interface StackData {
   kind: StackKind;
   /** Counters an effect said the permanent this spell becomes enters with (CR 614.12). */
   enterWith?: Record<string, number>;
+  /** Given rebound while on the stack (CR 702.88a). */
+  rebound?: true;
   /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */
   lostTargets?: ObjId[];
   /** The object the ability came from. null for a spell (it is its own source) and for rule-made items. */
   source: ObjId | null;
   /** The source as it was when the ability was put on the stack: it exists independently (CR 113.7a). */
   sourceLki: Derived | null;
+  /** The card an Aura became in the graveyard, for its ability that triggered as the enchanted permanent left (CR 400.7f, auraYard.ts). */
+  auraCard?: ObjId;
   /**
    * The ability itself, copied here so resolution never depends on the source or on a later
    * re-reading of the card. null for a spell (its effect comes from its characteristics) and
@@ -438,6 +462,8 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
+  /** The index in kicked that is the buyback cost (CR 702.27a), when it was paid. */
+  buybackAt?: number;
   /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
   times?: number;
   /** The same for each instance of such a keyword in the order it has them, where it has several (CR 702.56b, 702.157b). */
@@ -458,6 +484,8 @@ export interface StackData {
   harmonized?: { obj: ObjId; n: number };
   /** Which of convoke, improvise and delve its caster has been asked about, so that each is asked once. */
   helpAsked?: string[];
+  /** The artifacts and creatures tapped to waterbend for it (CR 701.67); absent before its caster has said. */
+  waterbent?: ObjId[];
   /**
    * How the spell is cast when it is not simply for its mana cost from where a card is normally
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.
@@ -490,6 +518,8 @@ export interface CastWay {
   exile?: true;
   /** "... put it on the bottom of its owner's library instead" (CR 614.1a). */
   bottom?: true;
+  /** With anyMana: of any color only, so a colorless symbol still needs colorless. */
+  anyColor?: true;
   /** The object whose ability or effect lets the card be cast from where it was ("a spell cast this way"). */
   via?: ObjId;
   /** What the permission has its caster pay on top (CR 118.8), and what becomes of the permanent the spell is (RuleModIR castFrom extra, then). */
@@ -519,7 +549,8 @@ export interface ManaUnit {
   artifact?: true;
   restriction: SpendRestrictionIR | null;
   /** Stays in the pool as steps and phases end, until the turn does (CR 500.5). */
-  keep?: true;
+  /** Mana a player keeps: true until the turn ends, 'combat' until the combat phase ends (CR 500.5). */
+  keep?: true | 'combat';
   /** "When that mana is spent to cast ...": the delayed trigger this unit carries (spentRiders.ts). */
   whenSpent?: ManaSpentIR;
 }
@@ -581,6 +612,8 @@ export interface PlayerState {
   landDrops: number;
   /** Tried to draw from an empty library since SBAs were last checked (CR 704.5b). */
   drewFromEmpty: boolean;
+  /** Such a draw that won them the game instead, by a rule there was as they would have drawn (CR 614.1a); it has not been acted on yet. */
+  wonByDraw?: true;
   /** Combat damage taken from each commander, by physical card (CR 903.10a, 704.6c). */
   commanderDamage: Record<CardKey, number>;
   /** Mulligans taken (CR 103.5) and whether the opening hand is kept. */
@@ -765,6 +798,10 @@ export interface TurnLog {
   lifeGained: number[];
   /** Creatures of each seat that died (CR 700.4). */
   creaturesDied: number[];
+  /** The same by owner; absent before the first. */
+  buried?: number[];
+  /** The total toughness of the creatures of each seat that died, as they last were (CR 608.2h). */
+  toughnessDied?: number[];
   /** Creatures each seat attacked with (CR 508.1), and the attackers themselves. */
   attackedWith: number[];
   attacked: ObjId[];
@@ -772,6 +809,8 @@ export interface TurnLog {
   attackedAgain?: Record<ObjId, number>;
   /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
   commanderAttacked?: Seat[];
+  /** The creatures that crewed each Vehicle this turn, by the Vehicle's id (CR 702.122c). */
+  crewedBy?: Record<ObjId, ObjId[]>;
   /** For each object dealt damage this turn, the objects that dealt it (CR 120). */
   damagedBy: Record<ObjId, ObjId[]>;
   /** The same for combat damage only (CR 510.2); absent until combat damage is dealt to an object. */
@@ -872,11 +911,17 @@ export function mostOfAName(names: readonly string[]): number {
   return Math.max(0, ...by.values());
 }
 
+/** How many different names there are among these; what has no name has no different one either (CR 201.2b). */
+export const differentNames = (names: readonly string[]): number => new Set(names.filter((n) => n !== '')).size;
+
 /** How much of something happened this turn, for a seat or for everyone. */
 function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: CardType | 'nontoken'): number {
+  if (what === 'landPlayed') return seats.reduce((n, s) => n + (state.players[s]?.landsPlayed ?? 0), 0);
   const log = readTurnLog(state);
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
+  if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
+  if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
@@ -897,10 +942,11 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
 }
 
 /** What happened this turn, as a number: for one player, or the most among the opponents, or for all. */
-export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'anyone', you: Seat, of?: CardType | 'nontoken'): number {
+export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'opponents' | 'anyone', you: Seat, of?: CardType | 'nontoken'): number {
   const all = Array.from({ length: state.seats }, (_, s) => s);
   if (who === 'you') return happenedCount(state, what, [you], of);
   if (who === 'anyone') return happenedCount(state, what, all, of);
+  if (who === 'opponents') return happenedCount(state, what, all.filter((s) => s !== you), of);
   // "an opponent cast two or more spells": one of them did.
   return Math.max(0, ...all.filter((s) => s !== you).map((s) => happenedCount(state, what, [s], of)));
 }
@@ -954,8 +1000,9 @@ export type Modification =
   | { k: 'setColors'; colors: Color[] }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5
   | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
+  | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
   /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
-  | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true }              // 6
+  | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true }                                         // 6
   | { k: 'setPT'; power: Quantity | null; toughness: Quantity | null }               // 7a when from a CDA, else 7b
   | { k: 'addPT'; power: Quantity; toughness: Quantity }                             // 7c
   /** "can't have its power or toughness increased": what 7c would add from then on is left out; counters: those it had as the effect began. */
@@ -1062,16 +1109,17 @@ export interface RuleEffect {
    * paying its mana cost" (CR 118.9); less, a cost reduction for spells cast by it; source, the
    * object whose ability gave it; spellsOnly, "you may cast" (a land is not cast, CR 305.1).
    */
-  cast?: { free?: true; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
-    /** "Mana of any type can be spent to cast it" (CR 609.4b). */
-    anyMana?: true;
+  cast?: { free?: true; /** Cast for this cost rather than the mana cost, and no other way (CR 118.9a). */ cost?: CostSymbol[]; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
+    /** "Mana of any type can be spent to cast it" (CR 609.4b). anyColor: of any color only. */
+    anyMana?: true; anyColor?: true;
     /** Where the spell goes instead of a graveyard (CR 614.1a). */
     after?: 'exile' | 'bottom';
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
     untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
-    linked?: true };
+    linked?: true;
+    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true };
 }
 
 /**
@@ -1087,6 +1135,8 @@ export interface PlayerRuleEffect {
   source: ObjId | null;
   sourceName: string;
   duration: EffectDuration;
+  /** Applies only during the turn the duration ends with, not while waiting for it. */
+  thatTurnOnly?: true;
   createdTurn: number;
 }
 
@@ -1155,7 +1205,7 @@ export interface PreventionShield {
   side: 'to' | 'by' | 'both';
   /** A shield that is used up (CR 615.7): how much damage it still prevents. Absent: all of it. */
   left?: number;
-  /** With left: what the shield is called by the delayed trigger that waits on it and in the 'prevented' event. */
+  /** What the shield is called by the delayed trigger that waits on it and in the 'prevented' event. */
   id?: string;
   /** With left: damage that would be dealt to these players is prevented too. */
   seats?: Seat[];
@@ -1167,6 +1217,8 @@ export interface PreventionShield {
   thisCombat?: true;
   /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */
   after?: ({ counters: string } | { tokens: import('./ir.js').TokenSpec }) & { you: Seat; source: ObjId | null };
+  /** With seats: their planeswalkers too, and the damage prevented is dealt back by this source (CR 615.5). */
+  avenge?: Derived;
 }
 
 /** Damage to a player and the creatures they control that is dealt to one creature instead (CR 614.9), for one turn. */
@@ -1247,9 +1299,15 @@ export interface MoveRequest {
   bestowed?: true;
   /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
   face?: 'back';
+  /** On the battlefield: the door of a Room that is unlocked as it enters (CR 709.5e). */
+  door?: 0 | 1;
   /** Counters it enters with. */
   counters: Record<string, number>;
+  /** An effect that is part of putting it onto the battlefield ("return it. It's an enchantment"): in force as it enters (CR 614.12). */
+  effect?: Omit<ContinuousEffect, 'id' | 'timestamp' | 'affected'>;
   attachTo: Target | null;
+  /** The source of the ability putting it onto the battlefield (GameObject.putBy). */
+  putBy?: ObjId;
   /** The commander zone-change choice was already made (CR 903.9b): do not ask again. */
   commanderChoiceMade: boolean;
   /** Where it was going before its owner chose the command zone: the other cards of a melded permanent still go there (CR 712.21). */
@@ -1914,7 +1972,8 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
       targetOk(obj.attachedTo, 'object ' + id + ' attachedTo');
       if ('obj' in obj.attachedTo) {
         if (obj.attachedTo.obj === id) say('object ' + id + ' is attached to itself');
-        else if (findObject(state, obj.attachedTo.obj)?.zone !== 'battlefield') say('object ' + id + ' is attached to something off the battlefield');
+        // An Aura may sit on a card in a graveyard ("enchant creature card in a graveyard", CR 303.4a).
+        else if (findObject(state, obj.attachedTo.obj)?.zone !== obj.zone && !(obj.onGraveyard && findObject(state, obj.attachedTo.obj)?.zone === 'graveyard')) say('object ' + id + ' is attached to something off the battlefield');
       }
     }
     if (obj.revealedTo !== 'all' && !obj.revealedTo.every(seatOk)) say('object ' + id + ' is revealed to a seat out of range');

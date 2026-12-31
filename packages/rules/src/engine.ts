@@ -5,6 +5,7 @@
 import { dropPending, isWaiting, openPrompts, pushTask, recordAnswer } from './agenda.js';
 import { validateAnswer } from './answers.js';
 import * as casting from './casting.js';
+import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import * as commander from './commander.js';
 import { refreshPayPrompt } from './costs.js';
@@ -98,6 +99,8 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
       // CR 601.2c, 601.2e: it turned out it could not be cast, and casting.ts went back to
       // before it began (CR 734.1). Saying no, with the original state kept (the draft and its
       // 'cancelled' event are dropped), tells the player why and lets them choose again.
+      const least = action.t === 'activate' ? chars(state, lib, action.obj).abilities[action.ability]?.ir : undefined;
+      if (least?.kind === 'activated' && (least.xMin ?? 0) > 0) return no("X can't be 0 here, and there is not enough to pay for more, or there is no legal target.");
       return no(action.t === 'answer' ? 'With that choice there is no legal target, so it cannot be cast.' : 'There is no legal target for that.');
     }
     const final = events.some(isFinal);

@@ -18,6 +18,7 @@ export function numberOthers(r: Ref, next: () => number): Ref {
   if (r.t === 'several') return { ...r, of: r.of.map((x): Ref => (x.t === 'target' ? { ...x, i: next() } : x)) };
   // "target player's graveyard": the player is the target, and takes its own number.
   if (r.t === 'each' && r.of?.t === 'target') return { ...r, of: { ...r.of, i: next() } };
+  if (r.t === 'each' && r.by?.t === 'target') return { ...r, by: { ...r.by, i: next() } };
   if (r.t !== 'each' || r.filter.notRef?.t !== 'target') return r;
   return { ...r, filter: { ...r.filter, notRef: { ...r.filter.notRef, i: next() } } };
 }
@@ -215,7 +216,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
 }
 
 /** Rule changes rules.ts judges with the whole battlefield at hand, so what is attached can be asked. */
-const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender'];
+const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender', 'cantActivate', 'crewBonus', 'winOnEmptyDraw', 'drawInOthers', 'attackLimit'];
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (_k, x: unknown) => (isRec(x) && x.op === 'eachOne' ? undefined : x)));
 const OWN_POWER = '{"stat":"power","of":{"t":"self"}}';
@@ -225,6 +226,9 @@ const WORDS = /"a":\{"stat":"power"|"act":"connives"|"k":"inCombat"|"(?:manaValu
  * The ability with those fields settled; null when it has one the engine could not judge where it
  * stands, and the whole ability is then left unread.
  */
+/** "Each opponent sacrifices a creature. ... the sacrificed creature": theirs, which no field names yet, so it is not the one paid. */
+const otherSacrifices = /\b(?:each|target|that) (?:other )?(?:opponent|player)s? sacrifices?\b/i;
+
 export function settleMore<T extends { kind: string }>(body: T, text = ''): T | null {
   const settled = settleFields(body, text);
   if (settled === null || settled.kind !== 'triggered') return settled;
@@ -310,7 +314,7 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
     case 'activated': {
       const cost = b.cost as { mana?: { kind?: string }[]; parts?: { k?: string; n?: unknown }[] } | undefined;
       // "with mana value X or less": only with an X in the cost, announced before the targets are chosen (CR 107.3a, 601.2b-c).
-      if (moreFields(unquoted(b)).has('manaValueX') && !(cost?.mana ?? []).some((s) => s.kind === 'x')) return null;
+      if (moreFields(unquoted(b)).has('manaValueX') && !(b.kind === 'activated' && b.loyaltyX) && !(cost?.mana ?? []).some((s) => s.kind === 'x')) return null;
       // costs.ts judges what may be paid with mana.ts' small matcher.
       if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf', 'attached') || !seenFromSource({ cond: b.cond })) return null;
       const sacs = (cost?.parts ?? []).filter((p) => p.k === 'sacrifice');
@@ -319,7 +323,9 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
     }
     case 'spell': {
       const effect = b.effect as EffectIR;
-      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: false }) } } as unknown as T;
+      // A spell that speaks of "the sacrificed creature" with no instruction to sacrifice one means
+      // the one given up as an additional cost to cast it (CR 601.2b, 608.2h).
+      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: !otherSacrifices.test(text) }) } } as unknown as T;
     }
     case 'replacement': {
       // The source of damage is matched against the permanent as it is (replace.ts, matchBody), counters included.

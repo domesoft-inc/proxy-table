@@ -6,7 +6,7 @@ import type { StepIR } from '../../ir.js';
 export const notItsOwn = (k: string, v: unknown): boolean => k === 'abilities' || (typeof v === 'object' && v !== null && (v as { op?: string }).op === 'delayed');
 
 /** Instructions that move cards to or from a library. */
-const OF_LIBRARY = /"op":"(?:draw|mill|search|impulse|surveil|shuffleInto|revealUntil|dig|discover|cascade|explore|hideaway|cloak|manifest\w*|connives?)"|"op":"(?:move|putRest)"[^{}]*"to":"(?:library|bottom)|"act":"connives"/;
+const OF_LIBRARY = /"op":"(?:draw|mill|search|impulse|surveil|shuffleInto|revealUntil|dig|discover|cascade|explore|hideaway|cloak|manifest\w*|connives?|collectTops|opponentSplits|temptingLands|threeOffers|threeGifts)"|"op":"wheel"(?![^{}]*"token":)|"op":"(?:move|putRest)"[^{}]*"to":"(?:library|bottom)|"act":"connives"/;
 
 /** Whether an instruction moves a card to or from a library: the ability is then no mana ability (CR 605.1a). A trigger set up by the mana's being spent is another ability. */
 export const movesLibrary = (s: StepIR): boolean => OF_LIBRARY.test(JSON.stringify(s, (k, v: unknown) => (k === 'whenSpent' || notItsOwn(k, v) ? undefined : k === 'what' && typeof v === 'object' ? undefined : v)) ?? '');

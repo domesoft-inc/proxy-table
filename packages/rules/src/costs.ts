@@ -4,11 +4,13 @@
 // in full or not at all (CR 601.2h, 118.3): everything is checked first, so a refusal leaves the
 // state untouched, and only then is anything done. The 'pay' task asks the player to accept the
 // planner's proposal (payment.ts) or to pay from the pool after tapping by hand (CR 605.3a).
+import { millCount } from './replace.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, openPrompts, takeAnswer, takeAnswers, pushTask } from './agenda.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
 import { commanderColors, tax } from './commander.js';
+import { waterbendReduce, waterbenders } from './convoke.js';
 import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contracts.js';
 import { emit } from './events.js';
 import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
@@ -17,6 +19,7 @@ import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
   type PayTarget, activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, tappedForAttack, TAPPED_FOR_ATTACK, unitsOf,
+  manaSources,
 } from './mana.js';
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
@@ -27,11 +30,11 @@ import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, zoneList } from './state.js';
+import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
-import { kickerNotes } from './kicker.js';
+import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
-import { payableWith, wayCost, wayNotes } from './castWays.js';
+import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { holdsSecret } from './hidden.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
@@ -168,8 +171,15 @@ function reduceColored(cost: { generic: number; rest: CostSymbol[] }, deltas: re
 function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChanges {
   // Conditions, amounts that count, "the first spell each turn", the spell's own and those made for a turn: playerRules.ts.
   const obj = getObject(state, spell);
-  return spellCostChanges(state, lib, chars(state, lib, spell), obj.controller, (obj.stack?.targets ?? []).reduce((n, ts) => n + ts.length, 0));
+  const d = chars(state, lib, spell);
+  const changes = spellCostChanges(state, lib, d, obj.controller, (obj.stack?.targets ?? []).reduce((n, ts) => n + ts.length, 0));
+  // CR 601.2f: {1} less, or as much as the card says, for each permanent the caster said they will sacrifice.
+  const times = sacrificesForLess(d) * givenForLess(obj.stack);
+  return times > 0 ? { ...changes, reduce: [...changes.reduce, { kind: 'generic', n: times }] } : changes;
 }
+
+/** How much less each permanent sacrificed for it makes a spell cost; 0 for a spell that offers no such thing. */
+const sacrificesForLess = (d: Derived): number => d.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods : [])).reduce((n, m) => ('rule' in m && m.rule.k === 'sacrificeForLess' ? m.rule.n ?? 1 : n), 0);
 
 /** Applies cost changes to mana symbols: increases, then reductions (CR 601.2f). One result for each way a colored-only reduction may come off (reduceColored). */
 function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[][] {
@@ -195,6 +205,11 @@ export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: D
   // less: what the way it is cast takes off ("spells you cast this way cost {2} less", castWays.ts).
   const changes = d === null ? { add: [], reduce: [], notes: [] } : spellCostChanges(state, lib, d, seat, 0);
   const reduce = [...changes.reduce, ...less];
+  // What could be sacrificed to make it cheaper counts toward whether it can be paid.
+  if (d && sacrificesForLess(d)) {
+    const spare = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land')).length;
+    if (spare > 0) reduce.push({ kind: 'generic', n: spare * sacrificesForLess(d) });
+  }
   return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 ? [mana] : applyChanges(mana, 0, { ...changes, reduce });
 }
 
@@ -270,6 +285,12 @@ function costOf(mana: CostSymbol[] | null, tap: boolean, untap: boolean, parts: 
   return cost;
 }
 
+/** Whether seat could cast a sorcery now, not counting the spell being cast (CR 307.1). */
+export function sorceryNow(state: GameState, seat: Seat, except: ObjId): boolean {
+  const t = state.turn;
+  return t.active === seat && (t.step === 'main1' || t.step === 'main2') && state.zones.stack.every((id) => id === except);
+}
+
 export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) => {
   const obj = getObject(state, id);
   const sd = obj.stack;
@@ -277,7 +298,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const x = sd.x ?? 0;
   let base: CostIR = { parts: [] };
   if (sd.kind === 'spell') {
-    if (obj.kind !== 'spellCopy' || sd.castCopy) {
+    if (obj.kind !== 'spellCopy' || sd.castCopy || state.casting?.obj === id) {
       const d = chars(state, lib, id);
       // CR 601.2b, 118.9: the way it is cast says what is paid: the mana cost, another cost
       // (flashback, escape, spectacle), or nothing in its place (castWays.ts).
@@ -292,9 +313,10 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
         if (a.ir.kind !== 'static') continue;
         for (const m of a.ir.mods) {
           if (!('rule' in m) || m.rule.k !== 'additionalCost') continue;
+          if (m.rule.forFlash && timelyAnyway(state, lib, obj.controller, d)) continue;
           if (m.rule.optional && !(sd.extras ?? []).includes(optional++)) continue;
           const extra = m.rule.or && sd.either === 1 ? m.rule.or : m.rule.cost;
-          base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)] };
+          base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)], ...(extra.waterbend ? { waterbend: [...(base.waterbend ?? []), ...clone(extra.waterbend)] } : {}) };
         }
       }
     }
@@ -339,20 +361,22 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
   if (off > 0) reduceBy(sum, { kind: 'generic', n: off });
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
-  return costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
+  const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
+  if (base.waterbend) total.waterbend = clone(base.waterbend);
+  return total;
 };
 
 // ---------------------------------------------------------------------------------------------
 // Non-mana parts
 // ---------------------------------------------------------------------------------------------
 
-type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' }>;
+type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'untapOther' | 'toGraveyard' | 'counterOn' }>;
 
 const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: CardLibrary; seat: Seat }): number | null =>
   typeof q === 'object' && 'commanderColors' in q ? (who ? commanderColors(who.state, who.lib, who.seat) : null) :
   typeof q === 'number' ? (Number.isInteger(q) && q >= 0 ? q : null) : typeof q === 'object' && 'x' in q ? x : null;
 
-const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', toGraveyard: 'put into its owner\'s graveyard', counterOn: 'put counters on' };
+const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', untapOther: 'untap', toGraveyard: 'put into its owner\'s graveyard', counterOn: 'put counters on' };
 
 /** The zone the objects of a part come from. */
 function zoneOfPart(part: ObjectPart): ZoneName {
@@ -376,6 +400,7 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   if (part.k === 'returnToHand' && part.what.t === 'choose' && part.what.filter.blocked === false
     && (state.turn.combat?.blockersDeclared !== true || state.turn.combat.attackers.find((a) => a.id === id)?.blocked !== false)) return false;
   if (part.k === 'counterOn' && !canPutOn(state, lib, id, part.counter?.kind ?? '')) return false;   // CR 701.68b
+  if (part.k === 'untapOther' && !obj.status.tapped) return false;
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
   if (filter === null) return true;
   return fitsPart(state, lib, seat, filter, chars(state, lib, id), source);
@@ -680,7 +705,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const tap of plan.taps) {
     const info = checkActivation(state, lib, seat, tap.source, tap.ability);
     if (!info.ok) throw new Error('payCost: a checked tap became illegal: ' + info.reason);
-    const out = activateNow(state, lib, seat, tap.source, tap.ability, optionFor(info.info, tap.produce));
+    const out = activateNow(state, lib, seat, tap.source, tap.ability, optionFor(info.info, tap.produce), true);
     if (!out.ok) throw new Error('payCost: a checked tap was refused: ' + out.reason);
   }
   const pool = playerOf(state, seat).pool;
@@ -699,11 +724,11 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
   }
   for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat);
-  const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-parts.mill).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
+  const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-millCount(state, lib, seat, parts.mill)).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
   for (const { part, objs } of parts.objects) {
     if (part.k === 'tapOther') {
       // Only crew asks for a total power (CR 702.122a); its own line says who tapped for what.
-      if (part.totalPower !== undefined && source !== null) emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs] });
+      if (part.totalPower !== undefined && source !== null) { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs] }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
       for (const id of objs) { getObject(state, id).status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); paid.tapped.push(id); }
       continue;
     }
@@ -711,6 +736,10 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     if (part.k === 'returnToHand') {
       const was = state.turn.combat?.attackers.find((a) => objs.includes(a.id))?.target;
       if (was) paid.attacked = clone(was);
+    }
+    if (part.k === 'untapOther') {
+      for (const id of objs) { getObject(state, id).status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }
+      continue;
     }
     const to: ZoneName = part.k === 'returnToHand' ? 'hand' : part.k === 'exile' ? 'exile' : 'graveyard';
     const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? (part.cycling ? 'cycle' : 'discard') : 'cost';
@@ -727,7 +756,7 @@ export const canPayLife = (state: GameState, lib: CardLibrary, seat: Seat, n: nu
 export const payLife = (state: GameState, seat: Seat, n: number): void => { pay(state, seat, n); };
 
 /** Pays life (CR 118.3b): lowers the total and tells everyone. Returns the amount. */
-function pay(state: GameState, seat: Seat, n: number): number {
+export function pay(state: GameState, seat: Seat, n: number): number {
   if (n <= 0) return 0;
   playerOf(state, seat).life -= n;
   emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'payment' });
@@ -739,7 +768,19 @@ function pay(state: GameState, seat: Seat, n: number): number {
 // ---------------------------------------------------------------------------------------------
 
 /** canPay for a payment made for the stack object forObj, with X announced as x. */
-export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null, target?: PayTarget): boolean {
+export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null, target?: PayTarget, bent: readonly ObjId[] = []): boolean {
+  // CR 701.67a: untapped artifacts and creatures may pay the generic mana of a waterbend cost.
+  if (cost.waterbend) {
+    // What is tapped for that makes no mana for the rest: those that make none come first, and of the others as few as will do.
+    const makers = new Set(manaSources(state, lib, seat).map((s) => s.source));
+    const able = waterbenders(state, lib, seat, cost.tap ? source : null).sort((a, b) => Number(makers.has(a)) - Number(makers.has(b)));
+    const most = waterbendReduce(cost, able.length, x ?? 0).used;
+    for (let n = Math.min(most, able.filter((id) => !makers.has(id)).length); n <= most; n++) {
+      const { waterbend: _w, ...less } = waterbendReduce(cost, n, x ?? 0).cost;
+      if (canPayFor(state, lib, seat, less, source, forObj, x, target, able.slice(0, n))) return true;
+    }
+    return false;
+  }
   if (cost.tap || cost.untap) {
     const obj = source === null ? undefined : findObject(state, source);
     if (!obj || obj.zone !== 'battlefield' || controllerOf(state, lib, obj) !== seat) return false;
@@ -777,7 +818,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
   if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
   if (life > 0 && life > playerOf(state, seat).life) return false;
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
-  const extra: PlanExtra = { exclude: cost.tap && source !== null ? [source] : [], reserveLife: life, ...(target ? { target } : {}) };
+  const extra: PlanExtra = { exclude: [...(cost.tap && source !== null ? [source] : []), ...bent], reserveLife: life, ...(target ? { target } : {}) };
   return planPaymentWith(state, lib, seat, cost, { x, forObj }, extra) !== null;
 }
 
@@ -915,7 +956,7 @@ function countsColors(state: GameState, lib: CardLibrary, ctx: PayContext): bool
 
 const SAY: Record<ObjectPart['k'], string> = {
   sacrifice: 'Choose what to sacrifice', discard: 'Choose what to discard', exile: 'Choose what to exile',
-  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard', counterOn: 'Choose what to put the counters on',
+  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard', counterOn: 'Choose what to put the counters on', untapOther: 'Choose what to untap',
 };
 /** What is being paid for, by name: a spell, or the source of an ability. */
 function payingFor(state: GameState, lib: CardLibrary, ctx: PayContext): string {
@@ -926,7 +967,7 @@ function payingFor(state: GameState, lib: CardLibrary, ctx: PayContext): string 
 /** Prompt titles: what the player is doing, as the table reads it after their name (prompts.ts). */
 const DOING: Record<ObjectPart['k'], string> = {
   sacrifice: 'choosing what to sacrifice', discard: 'choosing what to discard', exile: 'choosing what to exile',
-  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on',
+  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on', untapOther: 'choosing what to untap',
 };
 
 /** Whether anything among these is in a hand, which the others may not know (CR 400.2). */

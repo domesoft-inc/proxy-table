@@ -1,5 +1,7 @@
 // Drawing, discarding, milling, looking at and searching a library (CR 121, 701.9, 701.13, 701.16,
 // 701.22-701.25).
+import { controllersOfEach } from './context.js';
+import { millCount } from '../replace.js';
 import { insteadOfScry } from './replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
@@ -14,20 +16,50 @@ import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
-import { cantBeSacrificed, drawCards, searchForbidden } from '../playerRules.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, zoneList } from '../state.js';
+import { cantBeSacrificed, cantWin, drawCards, searchForbidden } from '../playerRules.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, zoneList } from '../state.js';
+import { eliminatePlayers } from '../multiplayer.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
+import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, resultLog, setAside } from './results.js';
 import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 import { holdsSecret } from '../hidden.js';
 
+/** Each discards their whole hand, then draws as many as that was, less so many (CR 101.4: all discard before any draws). */
+export function wheel(run: Run, step: StepOf<'wheel'>): Out {
+  const { state, lib, memo } = run;
+  const held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
+  memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
+  const { token } = step;
+  if (token) {
+    return held.flatMap(([seat, ids]) => {
+      if (ids.length === 0) return [];
+      run.st.bindings['wheelSeat' + seat] = { player: seat };
+      return [{ op: 'token' as const, spec: token, n: ids.length, under: 'thatPlayer' as const, underRef: { t: 'bound' as const, name: 'wheelSeat' + seat } }];
+    });
+  }
+  for (const [seat, ids] of held) {
+    drawCards(state, lib, seat, Math.max(0, ids.length - step.less));
+    winInstead(run, seat);
+  }
+  return 'next';
+}
+
+/** A draw from an empty library that an effect turns into winning the game: they win at once, not at the next check (CR 614.1a, 104.2b). */
+function winInstead(run: Run, seat: Seat): void {
+  const { state, lib } = run;
+  if (!isPlaying(state, seat) || !playerOf(state, seat).wonByDraw) return;
+  delete playerOf(state, seat).wonByDraw;
+  if (cantWin(state, lib, seat)) return;
+  eliminatePlayers(state, lib, opponentsOf(state, seat).map((o) => ({ seat: o, why: 'effect' as const })));
+}
+
 export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = null): Out {
   const { state, lib } = run;
-  const n = whole(quantity(run, step.n));
+  let n = whole(quantity(run, step.n));
   if (n === null) return MANUAL('Draw the cards (the engine could not work out how many).');
   if (step.upTo && n > 0) {
     // "Its controller may draw up to two cards": each says how many, in turn order (CR 608.2d, 101.4).
@@ -43,11 +75,15 @@ export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = 
     seats.forEach((seat, i) => {
       const a = answers[i];
       drawCards(state, lib, seat, a?.k === 'chooseNumber' ? Math.max(0, Math.min(n, Math.floor(a.n))) : n);
+      winInstead(run, seat);
     });
     return 'next';
   }
   began(run, 'drew');
-  for (const seat of players(run, step.who, step.whoRef)) drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
+  for (const seat of players(run, step.who, step.whoRef)) {
+    drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
+    winInstead(run, seat);
+  }
   return 'next';
 }
 
@@ -57,7 +93,7 @@ export function mill(run: Run, step: StepOf<'mill'>): Out {
   if (n === null) return MANUAL('Mill the cards (the engine could not work out how many).');
   // CR 701.13a.
   // One instruction, whoever mills (CR 608.2c): "the cards milled this way" are all of them.
-  memo.them = moveNoted(run, 'milled', players(run, step.who, step.whoRef).flatMap((seat) => topOf(state, seat, n)), 'graveyard', 'mill');
+  memo.them = moveNoted(run, 'milled', players(run, step.who, step.whoRef).flatMap((seat) => topOf(state, seat, millCount(state, run.lib, seat, n))), 'graveyard', 'mill');
   return 'next';
 }
 
@@ -72,10 +108,12 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   const n = whole(quantity(run, step.n));
   const seat = players(run, step.who)[0];
   if (n === null || seat === undefined) return MANUAL('Exile the cards from the top of the library; they may be played for the time the card says.');
-  const from = step.of ? playersOfRef(run, step.of) : [seat];
+  // "The top card of each opponent's library": from each of them, all at once (CR 608.2c).
+  const poisoned = step.poisoned;
+  const from = (step.of ? playersOfRef(run, step.of) : [seat]).filter((s) => poisoned === undefined || playerOf(state, s).poison >= poisoned);
   if (from.length === 0) return 'next';
-  // "The top card of each player's library": all of them at once (CR 608.2c).
-  const moved = moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect');
+  // Face down: only whoever may play it gets to look at it (CR 406.3).
+  const moved = moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {});
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.now) return 'next';
@@ -86,7 +124,7 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   }
   // What the permission says beyond "play them", and whose ability gave it ("a spell cast this way"): castWays.ts.
   // "Until your next end step": this turn's while it is still to come (later.ts, CR 611.2a).
-  grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
+  grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
   memo.them = moved;
   memo.impulsed = true;
   return 'next';
@@ -109,6 +147,13 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
   const only = step.op === 'discard' ? step.filter : undefined;
   const handOf = (seat: Seat): ObjId[] => (only === undefined ? [...zoneList(state, 'hand', seat)]
     : allChars(state, run.lib, 'hand').filter((d) => d.owner === seat && matchBody(state, { ...only, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
+  if (step.op === 'discard') memo.missed = seats.filter((seat) => handOf(seat).length === 0);
+  // "That player discards that card": the cards chosen before, if they are still in the hand.
+  if (step.op === 'discard' && step.what) {
+    const held = new Set(seats.flatMap((seat) => zoneList(state, 'hand', seat)));
+    memo.them = moveNoted(run, 'discarded', objectsOf(run, step.what).filter((id) => held.has(id)), 'graveyard', 'discard');
+    return 'next';
+  }
   if (step.op === 'discard' && step.random) {
     // CR 701.9b: at random. The generator picks among the cards that could be discarded; the
     // cards are seen only as they reach the graveyard, like any discard.
@@ -246,6 +291,8 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
       if (step.op === 'scry') moveAll(run, chosen, 'library', 'effect', { pos: 'bottom' });
       else moveAll(run, chosen, 'graveyard', 'effect');
     }
+    // CR 701.22c: a scry or surveil of nothing is no event.
+    if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}) });
     done += 1;
     memo.scr = done;
   }
@@ -263,8 +310,29 @@ function foundFor(s: Extract<StepIR, { op: 'search' }>): string {
 }
 
 export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answers: Answer[] | null): Out {
+  // The search asks once for each of those creatures, not once for each player.
+  const seats = step.who === 'controllerOfEach' ? controllersOfEach(run) : players(run, step.who);
+  // Read before the first search: what is found takes the place of what "each" spoke of.
+  if (seats.length <= 1 && !step.shuffle) return searchBy(run, step, seats[0], answers);
+  // "Each player searches their library": one after another in turn order (CR 101.4), what was found by all of them kept as "them".
+  const kept = typeof run.memo.scr === 'object' && run.memo.scr !== null && !Array.isArray(run.memo.scr) ? (run.memo.scr as { at?: number; all?: ObjId[]; seats?: Seat[] }) : {};
+  const turns = kept.seats ?? seats;
+  let at = kept.at ?? 0;
+  const all = kept.all ?? [];
+  for (; at < turns.length; at++) {
+    const out = searchBy(run, step, turns[at], answers);
+    Object.assign(run.memo.scr as object, { at, all, seats: turns });
+    if (out !== 'next') return out;
+    all.push(...run.memo.them);
+    run.memo.scr = { at: at + 1, all, seats: turns };
+    answers = null;
+  }
+  run.memo.them = all;
+  return 'next';
+}
+
+function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat | undefined, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
-  const seat = players(run, step.who)[0];
   const n = step.anyNumber ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
   if (seat === undefined) return 'next';
   if (n === null) return MANUAL('Search the library (the engine could not work out for how many cards).');
@@ -387,7 +455,10 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   }
   const placed = scr.placed;
   const rest = found.filter((id) => !placed.flat().includes(id));
-  const arrive = (to: ZoneName, tapped: boolean | undefined): Partial<MoveRequest> => (to === 'battlefield' ? { tapped: tapped === true, controller: seat } : {});
+  const host = step.attachTo ? objectsOf(run, step.attachTo)[0] : undefined;
+  // With nothing left to attach it to, it stays where it is (CR 303.4g).
+  if (step.attachTo && host === undefined) { if (scr.lib) shuffles(); memo.them = []; return 'next'; }
+  const arrive = (to: ZoneName, tapped: boolean | undefined): Partial<MoveRequest> => (to === 'battlefield' ? { tapped: tapped === true, controller: seat, ...(host !== undefined ? { attachTo: { obj: host } } : {}) } : {});
   if (step.to === 'library') {
     // "Search, then shuffle and put that card on top" (CR 701.23, 701.24): the card goes back
     // after the shuffle. A shuffle gives every card a new id, so the card is followed by its key.
@@ -485,10 +556,11 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
 export function dropShuffle(run: Run, seat: Seat): void {
   const next = run.memo.q[1];
   // "Search ... If you do, ~ becomes a copy of that card until end of turn. Then shuffle.": that shuffle too.
-  const at = next && next.op === 'shuffle' ? 1 : next && next.op === 'becomeCopy' && run.memo.q[2]?.op === 'shuffle' ? 2 : -1;
+  const shuffle = (op: string | undefined): boolean => op === 'shuffle' || op === '_shuffleLibraries';
+  const at = shuffle(next?.op) ? 1 : next?.op === 'becomeCopy' && shuffle(run.memo.q[2]?.op) ? 2 : -1;
   const step = run.memo.q[at];
-  if (!step || step.op !== 'shuffle') return;
-  const all = players(run, step.who);
+  if (!step || (step.op !== 'shuffle' && step.op !== '_shuffleLibraries')) return;
+  const all = step.op === 'shuffle' ? players(run, step.who) : step.seats;
   if (!all.includes(seat)) return;
   const others = all.filter((s) => s !== seat);
   if (others.length === 0) run.memo.q.splice(at, 1);
@@ -503,7 +575,11 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   if (seat === undefined) return 'next';
   if (n === null || take === null) return MANUAL('Look at the top cards of the library and do what the card says with them.');
   const top = topOf(state, seat, n);
-  if (top.length === 0) return 'next';
+  if (top.length === 0) {
+    // Nothing is looked at, so nothing is taken: what follows speaks of no card, and all of "for each card fewer" is short.
+    memo.them = [];
+    return step.shortProliferates && take > 0 ? Array.from({ length: take }, () => ({ op: 'proliferate' as const })) : 'next';
+  }
   const fitting = (): ObjId[] => (step.filter
     ? allChars(state, lib, 'library').filter((d) => top.includes(d.id) && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)
     : top);
@@ -563,5 +639,7 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
     if (step.random) randomizeBottom(state, seat, under);
   } else if (step.rest === 'graveyard' || step.rest === 'hand') moveAll(run, rest, step.rest, 'effect');
   memo.them = moved;
+  const short = step.shortProliferates ? Math.max(0, (whole(quantity(run, step.take)) ?? 0) - moved.length) : 0;
+  if (short > 0) return Array.from({ length: short }, () => ({ op: 'proliferate' as const }));
   return thenEnchant(run, moved);
 }

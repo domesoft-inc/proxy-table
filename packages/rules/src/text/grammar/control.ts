@@ -50,7 +50,12 @@ const exchangeLives: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('exchange'), lifeOf, word('with'), alt(seq(lit('~'), word("'s")), word('its')), word('power', 'toughness')), ([, who, , , stat]) => [{ op: 'exchangeLife', who, with: { stat: stat as 'power' | 'toughness', of: { t: 'self' } } }]),
 );
 
-export const controlClauses: P<Steps>[] = [theyGain, exchange, exchangeLives];
+/** "Each player gains control of all creatures they own." */
+const backToOwners: P<Steps> = map(lit('each player gains control of all creatures they own'),
+  (): Steps => [{ op: 'control', what: { t: 'each', filter: { types: ['creature'] } }, dur: 'permanent', toOwner: true }]);
+
+export const controlClauses: P<Steps>[] = [backToOwners, theyGain, exchange, exchangeLives];
+
 
 /**
  * "You control enchanted creature." (CR 613.1b, 303.4e): a static ability in layer 2, as long as

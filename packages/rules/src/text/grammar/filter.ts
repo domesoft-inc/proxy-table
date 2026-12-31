@@ -246,7 +246,6 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
   map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c)), ([, s]) => s.subtype), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
-  map(lit("that aren't enchanted"), () => ({ not: { attached: 'enchanted' as const } })),
   map(lit("that isn't enchanted"), () => ({ not: { attached: 'enchanted' as const } })),
   map(lit("that isn't equipped"), () => ({ not: { attached: 'equipped' as const } })),
   map(lit("that aren't equipped"), () => ({ not: { attached: 'equipped' as const } })),
@@ -264,10 +263,22 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('that player controls'), () => ({ controller: 'thatPlayer' as const })),
   map(lit('that opponent controls'), () => ({ controller: 'thatPlayer' as const })),
   statSuffix('power', 'power'), statSuffix('toughness', 'toughness'), statSuffix('manaValue', 'mana value'),
+  map(lit("with mana value no more than its own power"), (): Suffix => ({ mvWithinSourcePower: true })),
+  map(lit('with mana value no more than the entering permanent'), (): Suffix => ({ mvWithinIt: true })),
+  map(lit('with a name unlike each Aura you control'), (): Suffix => ({ unlikeYourAuras: true })),
+  map(lit('that share a card type with the exiled card'), (): Suffix => ({ typeOfExiled: true })),
   map(seq(word('with'), keywordName), ([, kw]) => ({ keyword: kw as KeywordId })),
   map(seq(word('without'), keywordName), ([, kw]) => ({ not: { keyword: kw as KeywordId } })),
   // "without a +1/+1 counter on it" (CR 122.1).
   map(seq(lit('without a'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counter on (it|them)')), ([, kind]) => ({ not: { counters: { kind } } })),
+  map(lit('attacking you'), (): Suffix => ({ attackingYou: true })),
+  map(lit('paired by ~'), (): Suffix => ({ pairedWithSource: true })),
+  map(lit('that crewed ~ this turn'), (): Suffix => ({ crewedSource: true })),
+  map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
+  map(lit('that targets you'), (): Suffix => ({ targetsYou: true })),
+  map(lit('that no mana was spent to cast'), (): Suffix => ({ noManaSpent: true })),
+  map(lit("that wasn't cast from its owner's hand"), (): Suffix => ({ notFromHand: true })),
+  map(lit("that aren't enchanted"), (): Suffix => ({ not: { attached: 'enchanted' } })),
   map(lit('(in|from) your graveyard'), () => ({ zone: 'graveyard' as const, controller: 'you' as const })),
   map(lit('(in|from) a graveyard'), () => ({ zone: 'graveyard' as const })),
   map(lit('(in|from) all graveyards'), () => ({ zone: 'graveyard' as const })),
@@ -290,7 +301,8 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   linkedSuffix,
 );
 
-function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
+/** The description with one more exclusion: "nonlegendary, nonland" is none of either. */
+export function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
   const prev = f.not ?? {};
   // Exclusions of two kinds ("non-Saga, nonland"): it is none of either.
   const kinds = prev.anyOf ?? Object.entries(prev).map(([k, v]) => ({ [k]: v }) as ObjectFilter);
@@ -329,6 +341,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   adjectiveWord,
   // "Whenever an enchanted creature dies": any of them. Without the article it is the one the source is on (Ref enchanted).
   (t, i, c) => (i > 0 && word('an')(t, i - 1, c) ? map(word('enchanted', 'equipped'), (w): Adj => ({ more: { attached: w as 'enchanted' | 'equipped' } }))(t, i, c) : null),
+  // "a 1/1 creature": that power and that toughness.
+  tok((tk): Adj | null => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? { more: { power: ['=', Number(tk.p)], toughness: ['=', Number(tk.t)] } } : null)),
 );
 
 /** The comma of "non-Saga, nonland permanent": only between two exclusions. */
@@ -407,7 +421,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'name',
-    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.
   if (f.sharesTypeWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesTypeWith }); }

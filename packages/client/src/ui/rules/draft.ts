@@ -372,7 +372,7 @@ export class PromptDraft {
         if (b.orNone && this.modes.length === 0) return null;
         return this.modes.length >= b.min && this.modes.length <= b.max ? null : 'Choose ' + rangeText(b.min, b.max) + ' modes' + (b.orNone ? ', or none.' : '.');
       case 'x':
-        return this.n >= 0 && (b.max === null || this.n <= b.max) ? null : 'X must be 0 to ' + (b.max ?? 'any') + '.';
+        return this.n >= (b.min ?? 0) && (b.max === null || this.n <= b.max) ? null : 'X must be ' + (b.min ?? 0) + ' to ' + (b.max ?? 'any') + '.';
       case 'chooseNumber':
         return this.n >= b.min && this.n <= b.max ? null : 'Choose a number from ' + b.min + ' to ' + b.max + '.';
       case 'divide': {

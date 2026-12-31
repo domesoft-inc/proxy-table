@@ -69,7 +69,7 @@ export function becomeCopy(run: Run, step: Extract<StepIR, { op: 'becomeCopy' }>
       // "Except its name is ~": the name it has by itself (CR 707.9b).
       const own = printedName(state, lib, findObject(state, target) as GameObject);
       if (own === null) return MANUAL('It becomes a copy, but keeps its own name.');
-      values = { ...values, name: own };
+      values = { ...values, name: own, ...(values.room === undefined ? {} : { ownName: own }) };
     }
     addEffect(run, '1', [target], { k: 'copy', values }, step.dur);
   }

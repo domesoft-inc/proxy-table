@@ -170,7 +170,9 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   // The cards that were shown and are still there (a fix may have moved one meanwhile).
   const said = memo.scr !== null && typeof memo.scr === 'object' && !Array.isArray(memo.scr) && Array.isArray(memo.scr.under) ? (memo.scr.under as ObjId[]) : null;
   const revealed = (said ?? (Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : [])).filter((id) => top.includes(id));
-  const hit = revealed.filter((id) => fits.has(id)).slice(0, memo.want ?? 1);
+  const found = revealed.filter((id) => fits.has(id)).slice(0, memo.want ?? 1);
+  // An Aura with nothing to enchant can't be put onto the battlefield (CR 303.4g): it goes where the rest go.
+  const hit = step.to === 'battlefield' ? ableToEnter(run, found, seat) : found;
   let rest = revealed.filter((id) => !hit.includes(id));
   // CR 401.4: the player whose library it is puts them there in the order they like. Asked before anything moves.
   if (step.rest === 'bottom' && step.to !== 'aside' && !step.exiles && rest.length > 1) {
@@ -194,7 +196,7 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     memo.them = found;
     return 'next';
   }
-  const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, step.to === 'battlefield' ? ableToEnter(run, hit, seat) : hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
+  const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
   if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
   else if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
   else {

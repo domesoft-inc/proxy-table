@@ -11,11 +11,13 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit('each player other than its controller'), () => 'eachButControllerOfIt' as const),
   map(lit('each player other than its owner'), () => 'eachButOwnerOfIt' as const),
   map(lit('each player other than that player'), () => 'eachButThatPlayer' as const),
+  map(lit("each opponent who can't"), () => 'opponentsWhoCouldNot' as const),
   map(lit('each opponent'), () => 'eachOpponent' as const),
   // Every opponent but the player the event was about (text/settleMore.ts keeps it to events that name one).
   map(lit('each other opponent'), () => 'eachOtherOpponent' as const),
   // In a game where nobody is on your side every other player is an opponent (CR 102.2, 903.2).
   map(lit('each other player'), () => 'eachOpponent' as const),
+  map(lit('each of those controllers'), () => 'controllerOfEach' as const),
   map(lit('each of your opponents'), () => 'eachOpponent' as const),
   map(lit('your opponents'), () => 'eachOpponent' as const),
   map(lit('each player'), () => 'eachPlayer' as const),
@@ -31,6 +33,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit("its controller"), () => 'controllerOfIt' as const),
   // The controller of the card itself, who is not "you" in an ability another player may activate (CR 602.2).
   map(seq(self, word("'s"), word('controller')), () => 'sourceController' as const),
+  map(lit("that source's controller"), () => 'controllerOfSource' as const),
   map(lit("that creature's controller"), () => 'controllerOfIt' as const),
   // (Without its "'s": a slip the group makes.)
   map(lit('that creature controller'), () => 'controllerOfIt' as const),
@@ -52,9 +55,9 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
 /** The canonical words for a player (explain.ts). */
 export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   you: 'you', eachOpponent: 'each opponent', eachPlayer: 'each player', targetPlayer: 'target player',
-  defendingPlayer: 'defending player', controllerOfIt: 'its controller', ownerOfIt: 'its owner', ownersOfExiled: "the exiled card's owner",
+  defendingPlayer: 'defending player', controllerOfIt: 'its controller', controllerOfEach: 'each of those controllers', ownerOfIt: 'its owner', ownersOfExiled: "the exiled card's owner",
   thatPlayer: 'that player', targetOpponent: 'target opponent',
-  eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
+  controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
   enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent', attackingOpponent: 'each opponent attacking that player',
 };
 

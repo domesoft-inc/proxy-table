@@ -93,6 +93,10 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(alt(lit('the amount of damage'), lit('the damage')), alt(lit('~'), word('it')), lit('dealt to that player')), () => ({ bound: 'amount' })),
   map(seq(lit('the difference between'), lazy(() => plainQuantity), word('and'), lazy(() => plainQuantity)), ([, a, , b]) => ({ minus: [a, b] as [Quantity, Quantity], abs: true as const })),
   map(lit('the difference'), () => ({ bound: DIFFERENCE })),
+  map(lit('the number of card types among cards in your graveyard'), () => ({ cardTypesIn: 'you' as const })),
+  map(lit("the number of card types among cards in your opponents' graveyards"), () => ({ cardTypesIn: 'opponents' as const })),
+  map(lit('the number of card types among cards in all graveyards'), () => ({ cardTypesIn: 'all' as const })),
+  map(seq(lit('the number of'), counterKind, word('counter', 'counters'), word('on'), filterPhrase), ([, kind, , , f]) => (f.f.zone === undefined && f.f.controller !== undefined ? { countersAmong: f.f, kind } : null)),
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
   // Counters of a player (CR 122.1).
   map(seq(lit('the number of'), counterKind, lit('counters you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
@@ -144,6 +148,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
   // What happened this turn (state.ts TurnLog).
   map(seq(lit('the number of'), playersWho), ([, q]) => q),
+  // Each phrase chooses its own players (compile.ts counted).
+  (t, i, c) => map(alt(lit('the number of creatures controlled by any number of target opponents'), lit('for each creature controlled by any number of target opponents')), () => ({ count: { types: ['creature' as const] }, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'opponent' as const, min: 0, max: 20, text: 'any number of target opponents' } } }))(t, i, c),
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
   map(seq(lit('your devotion to'), colorWord), ([, c]) => ({ devotion: c })),
   map(lit('the number of opponents you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
@@ -151,6 +157,11 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit("the number of times it's been cast from the command zone this game"), () => ({ commanderCasts: 'it' as const })),
   map(lit("the number of times you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   map(lit('the number of tokens you created this turn'), () => ({ happened: 'tokenCreated' as const, who: 'you' as const })),
+  map(lit('the number of poison counters that player has'), () => ({ poisonOf: 'thatPlayer' as const })),
+  map(seq(lit('the number of opponents who have'), number, lit('or more poison counters')), ([, n]) => ({ playersPoisoned: n })),
+  map(alt(lit("the number of colors in your commanders' color identity"), lit("the number of colors in your commander's color identity")), () => ({ commanderColors: true as const })),
+  map(lit('the total toughness of creatures that died this turn'), () => ({ happened: 'toughnessDied' as const, who: 'anyone' as const })),
+  map(lit('the number of creatures put into your graveyard from the battlefield this turn'), () => ({ happened: 'toYourYard' as const, who: 'you' as const })),
   map(lit('the number of creatures that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'anyone' as const })),
   map(lit('the number of permanents put into a graveyard from the battlefield this turn'), () => ({ happened: 'permanentDied' as const, who: 'anyone' as const })),
   map(lit('the number of creatures you controlled that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'you' as const })),
@@ -167,6 +178,7 @@ export const quantityPhrase: P<Quantity> = longest<P<Quantity>[]>(
     (more === undefined ? q : { minus: [q, more[0] === 'plus' ? 0 - more[1] : more[1]] })),
   // "one plus the number of instant and sorcery spells you've cast this turn".
   map(seq(number, word('plus'), plainQuantity), ([n, , q]): Quantity => ({ minus: [q, 0 - n] })),
+  map(seq(word('twice'), plainQuantity), ([, q]): Quantity => ({ times: 2, of: q })),
   // "... plus the number of Zombie cards in all graveyards": a sum, as a difference with the second turned about.
   map(seq(plainQuantity, word('plus'), plainQuantity), ([a, , b]): Quantity => ({ minus: [a, { times: -1, of: b }] })),
 );
@@ -194,6 +206,9 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   lazy(() => forEachTurned),
   // Of each permanent a static ability changes (static.ts): "for each time it has attacked this turn" (CR 508.1).
   map(lit('for each time (it|they) (has|have) attacked this turn'), () => ({ timesAttacked: 'each' as const })),
+  map(lit("for each opponent who can't"), () => ({ opponentsWhoCouldNot: true as const })),
+  map(alt(lit('for each poison counter they have'), lit('for each poison counter that player has')), () => ({ poisonOf: 'thatPlayer' as const })),
+  map(lit('for each poison counter your opponents have'), () => ({ poisonOnOpponents: true as const })),
   map(seq(lit('for each opponent'), opt(lit('you have'))), () => ({ players: 'opponents' as const })),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   // "for each color among permanents you control" (CR 105.2); "for each kind of counter on it" (CR 122.1).
@@ -221,6 +236,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), filterPhrase, lit('its controller controls')), ([, f]) => (f.f.controller !== undefined || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null : { count: f.f, of: { t: 'it' as const } })),
   // "for each Aura you controlled that was attached to it" (settleCounterMoves.ts keeps it to what the ability saw leave).
   map(seq(lit('for each'), word('aura', 'equipment'), opt(lit('you controlled')), lit('that was attached to it')), ([, w, mine]) => ({ wore: w === 'aura' ? 'Aura' : 'Equipment', ...(mine !== undefined ? { by: 'you' as const } : {}) })),
+  map(seq(lit('for each'), filterPhrase, lit('attached to ~')), ([, f]) => ({ count: { ...f.f, onSource: true as const } })),
   map(seq(lit('for each'), filterPhrase), ([, f]) => ({ count: f.f })),
   // "for each equipped creature you control", "for each enchanted permanent" (CR 301.5, 303.4): any of them, not the one the source is on.
   map(seq(lit('for each'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),

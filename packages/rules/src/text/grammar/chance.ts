@@ -183,6 +183,9 @@ export const chanceSentences: P<Steps> = chooseToken;
 const plainKeyword: P<AbilityIR> = map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) ? kwAbility({ kw }) : null));
 /** "target creature you control gains your choice of flying, vigilance, or lifelink until end of turn". */
 const gainsChoice: P<Steps> = alt<P<Steps>[]>(
+  // "Protection from the color of your choice": one of the five, chosen as the instruction runs (CR 702.16a, 608.2d).
+  map(seq(objectRef, word('gain', 'gains'), lit('protection from the color of your choice'), duration), ([what, , , dur]): Steps =>
+    [{ op: 'grant', what, dur, oneOf: true, abilities: (['W', 'U', 'B', 'R', 'G'] as const).map((c) => kwAbility({ kw: 'protection', filter: { colors: [c] } })) }]),
   map(seq(objectRef, opt(word('each')), word('gain', 'gains'), lit('your choice of'), many(plainKeyword, listSep, 2), duration), ([what, , , , abilities, dur]): Steps =>
     [{ op: 'grant', what, abilities, dur, oneOf: true }]),
   map(seq(duration, punct(','), objectRef, opt(word('each')), word('gain', 'gains'), lit('your choice of'), many(plainKeyword, listSep, 2)), ([dur, , what, , , , abilities]): Steps =>
@@ -203,6 +206,7 @@ const kindInList: P<string> = alt<P<string>[]>(
   tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && tk.n === undefined && !RULES_WORDS.has(tk.w) ? tk.w : null)),
 );
 /** "put a +1/+1 counter and your choice of a flying, lifelink, or indestructible counter on ~": one counter of the kind chosen. */
+const chooseCreatureType: P<Steps> = map(seq(opt(word('you')), word('choose'), lit('a creature type')), (): Steps => [{ op: 'chooseValue', of: 'creatureType' }]);
 const counterChoice: P<Steps> = map(
   seq(word('put'), opt(seq(count, counterKind, word('counter', 'counters'), word('and'))), lit('your choice of'), word('a', 'an'), many(kindInList, listSep, 2), word('counter'), word('on'), objectRef),
   ([, first, , , kinds, , , on]): Steps | null => {
@@ -212,6 +216,23 @@ const counterChoice: P<Steps> = map(
     const chosen: StepIR = { op: 'counters', kind: kinds[0] as string, n: 1, on: again, kinds };
     return first ? [{ op: 'counters', kind: first[1], n: first[0], on }, chosen] : [chosen];
   },
+);
+
+/** "Put a flying counter, a deathtouch counter, and a lifelink counter on target creature": one of each, on the same object. */
+const severalKinds: P<Steps> = map(
+  seq(word('put'), many(map(seq(word('a', 'an'), kindInList, word('counter')), ([, k]) => k), alt(seq(punct(','), word('and')), punct(','), word('and')), 2), word('on'), objectRef),
+  ([, kinds, , on]): Steps | null => {
+    if (new Set(kinds).size !== kinds.length) return null;
+    const again: Ref = on.t === 'target' || on.t === 'each' || on.t === 'oneOf' ? { t: 'it' } : on;
+    return kinds.map((kind, i): StepIR => ({ op: 'counters', kind, n: 1, on: i === 0 ? on : again }));
+  },
+);
+
+/** "Put a +1/+1 counter on each creature you control and a loyalty counter on each planeswalker you control": two instructions under one verb. */
+const twoPuts: P<Steps> = map(
+  seq(word('put'), word('a', 'an'), counterKind, word('counter'), word('on'), objectRef, word('and'), word('a', 'an'), counterKind, word('counter'), word('on'), objectRef),
+  ([, , k1, , , on1, , , k2, , , on2]): Steps | null =>
+    (on1.t !== 'each' || on2.t !== 'each' ? null : [{ op: 'counters', kind: k1, n: 1, on: on1 }, { op: 'counters', kind: k2, n: 1, on: on2 }]),
 );
 
 // ---------------------------------------------------------------------------------------------
@@ -253,6 +274,12 @@ const dividedCounters: P<Steps> = map(
   ([, n, kind, , , on]): Steps => [{ op: 'counters', kind, n, on, divide: true }],
 );
 
+/** Among permanents that are not targeted: the split is asked as the effect resolves. */
+const spreadAmongTheirs: P<Steps> = map(
+  seq(word('distribute'), amount, counterKind, word('counters'), word('among'), lit('any number of tapped creatures your opponents control')),
+  ([, n, kind]): Steps | null => (typeof n !== 'number' ? null : [{ op: 'shareCounters', kind, n, filter: { types: ['creature'], tapped: true, controller: 'opponent' } }]),
+);
+
 // ---------------------------------------------------------------------------------------------
 // A wording the rows of a table use
 // ---------------------------------------------------------------------------------------------
@@ -264,4 +291,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, gainsChoice, gainsProtection, counterChoice, dividedDamage, dividedCounters, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, gainsProtection, counterChoice, severalKinds, twoPuts, dividedDamage, dividedCounters, spreadAmongTheirs, getsCommaGains];

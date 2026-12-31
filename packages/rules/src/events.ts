@@ -62,7 +62,7 @@ function detailOf(state: GameState, body: EventBody): EventDetail | null {
         ...(st.x !== null ? { x: st.x } : {}),
         ...(st.castFrom !== null ? { from: st.castFrom } : {}),
         ...(st.way && st.way.label !== '' ? { way: st.way.label } : {}),
-        ...(st.kicked && st.kicked.length > 0 ? { kicked: true as const } : {}),
+        ...(st.kicked?.some((i) => i !== st.buybackAt) ? { kicked: true as const } : {}),
       };
     }
     case 'life': {
@@ -109,18 +109,28 @@ export type EventBody =
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
   | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
-  | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat }
+  /** x: on a cast, the value announced for the spell's X (CR 601.2b). */
+  | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat; x?: number }
   /** A stack object resolved (CR 608), was countered (CR 701.6), or was removed for having no legal target (CR 608.2b). */
   | { k: 'resolve' | 'countered' | 'fizzled'; obj: ObjId }
   /** The last chapter ability of a Saga has resolved (CR 715.2e). */
   | { k: 'chapterResolved'; saga: ObjId }
-  /** Damage dealt (CR 120.3). commander: the card key when it is combat damage from a commander to a player (CR 903.10a). */
-  | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null }
+  /**
+   * Damage dealt (CR 120.3). commander: the card key when it is combat damage from a commander to a player (CR 903.10a).
+   * with: on all but the first of what one source deals at the same time (CR 510.2, 608.2f), the seq of that first event.
+   */
+  | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null; with?: number }
   | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix';
       /** Paid as this permanent entered: it was not there yet (CR 614.12). */
       asEnters?: ObjId }
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
   | { k: 'draw'; seat: Seat; n: number }
+  /** A player proliferated (CR 701.34), with or without choosing anything. */
+  | { k: 'proliferated'; seat: Seat }
+  /** A player scried or surveilled (CR 701.22, 701.25). */
+  | { k: 'scried'; seat: Seat; surveil?: true }
+  /** A player waterbent, earthbent, firebent or airbent (CR 701.65-701.67, 702.189). */
+  | { k: 'bent'; seat: Seat; kind: 'water' | 'earth' | 'fire' | 'air' }
   | { k: 'tap' | 'untap'; obj: ObjId }
   /** A permanent phased out, or in again (CR 702.26): no zone change, and nothing triggers on it. */
   | { k: 'phase'; obj: ObjId; out: boolean }
@@ -128,6 +138,8 @@ export type EventBody =
       /** The player who put them on or took them off, when a player did (CR 122.1, 122.6); absent for state-based actions, damage and fixes. */
       by?: Seat }
   | { k: 'mana'; seat: Seat; source: ObjId | null; added: string[];
+      /** The player whose ability it was, when that is not seat: "a player of your choice adds {C}". */
+      by?: Seat;
       /** The mana came from activating a mana ability of source (CR 605.1a, 605.3b), which is an activation though it never uses the stack. */
       activated?: true;
       /** With {T} in the cost of that ability: the permanent was tapped for mana (CR 106.12). */
@@ -136,7 +148,8 @@ export type EventBody =
   | { k: 'block'; obj: ObjId; attacker: ObjId }
   /** No creature was declared as a blocker for this attacker (CR 509.3g); said only while an ability on the battlefield asks. */
   | { k: 'unblocked'; obj: ObjId; target: Target }
-  | { k: 'attach'; obj: ObjId; to: Target | null }
+  /** from: the permanent it was on until now, when it was on one (CR 701.3d). */
+  | { k: 'attach'; obj: ObjId; to: Target | null; from?: ObjId }
   /** A shield that is used up prevented n damage to something (CR 615.7, 615.13); shield is PreventionShield.id. */
   | { k: 'prevented'; shield: string; to: Target; n: number }
   | { k: 'control'; obj: ObjId; from: Seat; to: Seat }
@@ -224,6 +237,12 @@ export type EventBody =
   | { k: 'becameBlocked'; obj: ObjId }
   /** A seat tapped creatures to crew a Vehicle (CR 702.122a). */
   | { k: 'crew'; seat: Seat; obj: ObjId; crew: ObjId[] }
+  /** A triggered ability of an attacking creature that its attacking set off is on the stack. */
+  | { k: 'attackTriggered'; obj: ObjId; source: ObjId }
+  /** A door of a Room was unlocked (CR 709.5). */
+  | { k: 'unlocked'; obj: ObjId; door: number }
+  /** A crew ability of this permanent resolved. */
+  | { k: 'crewed'; obj: ObjId }
   /** A manual correction (docs section 5.4); always public. */
   | { k: 'fix'; seat: Seat; op: FixOp };
 

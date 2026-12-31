@@ -35,19 +35,19 @@ const exceptions = map(seq(opt(punct(',')), word('except'), many(one, alt(seq(pu
 const model: P<ObjectFilter> = map(seq(word('any', 'a', 'an'), filterPhrase), ([, f]) =>
   (!f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield' || f.f.zone === 'graveyard') ? f.f : null));
 
-const rule = (of: ObjectFilter, said: readonly Except[] | undefined, dur: boolean): ReplacementIR[] | null => {
+const rule = (of: ObjectFilter, said: readonly Except[] | undefined, dur: boolean, tapped = false): ReplacementIR[] | null => {
   const list = said ?? [];
   const mods = list.flatMap((x) => ('mod' in x ? [x.mod] : []));
   const counters = list.flatMap((x) => ('counters' in x ? [x.counters] : []));
   const names = list.filter((x) => 'name' in x).length;
   if (names > 1) return null;
   return [{ event: 'enter', match: { what: 'self' }, apply: {
-    k: 'entersAsCopy', of, may: true, ...(mods.length > 0 ? { except: mods } : {}), ...(names > 0 ? { keepName: true as const } : {}),
+    k: 'entersAsCopy', of, may: true, ...(tapped ? { tapped: true as const } : {}), ...(mods.length > 0 ? { except: mods } : {}), ...(names > 0 ? { keepName: true as const } : {}),
     ...(counters.length > 0 ? { counters } : {}), ...(dur ? { dur: 'untilEOT' as const } : {}),
   } }];
 };
 
 export const enterCopy: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
-  map(seq(lit('you may have ~ enter as a copy of'), model, opt(exceptions)), ([, of, except]) => rule(of, except, false)),
+  map(seq(lit('you may have ~ enter'), opt(word('tapped')), lit('as a copy of'), model, opt(exceptions)), ([, tapped, , of, except]) => rule(of, except, false, tapped !== undefined)),
   map(seq(lit('as ~ enters'), opt(punct(',')), lit('you may have it become a copy of'), model, lit('until end of turn'), opt(exceptions)), ([, , , of, , except]) => rule(of, except, true)),
 );

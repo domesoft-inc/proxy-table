@@ -20,7 +20,7 @@ export const manaSymbol: P<CostSymbol> = tok((tk) => {
 /** A run of mana symbols, "{2}{R}{R}"; {0} reads as an empty cost. */
 export const manaRun: P<CostSymbol[]> = map(many(manaSymbol, undefined, 1), (s) => s.filter((x) => !(x.kind === 'generic' && x.n === 0)));
 
-type Piece = { mana: CostSymbol[] } | { tap: true } | { untap: true } | { part: CostPart; also?: CostPart };
+type Piece = { mana: CostSymbol[]; waterbend?: true } | { tap: true } | { untap: true } | { part: CostPart; also?: CostPart };
 
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) ? tk.w : null));
 
@@ -29,6 +29,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(lit('{T}'), () => ({ tap: true as const })),
   map(lit('{Q}'), () => ({ untap: true as const })),
   map(manaRun, (mana) => ({ mana })),
+  // "Waterbend {3}" (CR 701.67): mana that tapped artifacts and creatures may pay.
+  map(seq(word('waterbend'), manaRun), ([, mana]) => ({ mana, waterbend: true as const })),
   // "Remove three quest counters from ~ and sacrifice it": "it" is the card whose cost this is.
   map(lit('sacrifice it'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
   map(lit('sacrifice ~'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
@@ -36,12 +38,15 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('sacrifice'), word('a', 'an'), filterPhrase, word('and'), word('a', 'an'), filterPhrase), ([, , a, , , b]) => (a.plural || b.plural ? null : {
     part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: a.f }, n: 1 }, also: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: b.f }, n: 1 },
   })),
+  // What bargain takes (CR 702.166a): a token is not a card type, so the three are said together.
+  map(seq(lit('sacrifice an artifact'), punct(','), lit('enchantment'), punct(','), lit('or token')), () => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: { anyOf: [{ types: ['artifact' as const] }, { types: ['enchantment' as const] }, { token: true as const }] } }, n: 1 } })),
   map(seq(word('sacrifice'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('sacrifice'), word('another'), filterPhrase),
     ([, , f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
   // "Discard your hand": also with no card in it.
   map(lit('discard your hand'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 0, all: true as const } })),
   // "Discard this card": the ability of a card in hand (CR 113.6).
+  map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),
   map(lit('discard ~'), () => ({ part: { k: 'discard' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(word('discard'), count, filterPhrase), ([, n, f]) =>
     (f.f.zone === undefined || f.f.zone === 'hand'
@@ -50,6 +55,9 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   // The one amount costs.ts can work out as the cost is paid (CR 903.4).
   map(seq(lit('pay life'), equalTo), ([, n]) => (typeof n === 'object' && 'commanderColors' in n ? { part: { k: 'life' as const, n } } : null)),
   map(seq(word('pay'), amount, word('life')), ([, n]) => ({ part: { k: 'life' as const, n } })),
+  map(lit("pay life equal to the number of colors in your commanders' color identity"), () => ({ part: { k: 'life' as const, n: { commanderColors: true as const } } })),
+  map(seq(word('remove'), count, lit('counters from among other artifacts creatures and planeswalkers you control')),
+    ([, n]) => ({ part: { k: 'removeCounters' as const, kind: '*', n, among: { types: ['artifact' as const, 'creature' as const, 'planeswalker' as const], other: true } } })),
   map(seq(word('remove'), count, counterKind, word('counter', 'counters'), word('from'), alt(lit('~'), word('it'))),
     ([, n, kind]) => ({ part: { k: 'removeCounters' as const, kind, n } })),
   // "Remove a counter from ~": of whatever kind (costs.ts asks when there are several).
@@ -66,12 +74,17 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),
   map(seq(lit('exile ~ from your'), word('graveyard', 'hand')), ([, z]) => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1, from: z as 'graveyard' | 'hand' } })),
   map(lit('exile ~'), () => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1 } })),
+  // "four other artifact creatures and/or Vehicles you control": either kind counts.
+  map(seq(word('exile'), count, opt(word('other')), lit('artifact creatures'), opt(word('and')), opt(punct('/')), opt(word('or')), lit('vehicles you control')), ([, n, other]) =>
+    ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { anyOf: [{ allTypes: ['artifact' as const, 'creature' as const] }, { subtypes: ['Vehicle'] }], controller: 'you' as const, ...(other !== undefined ? { other: true as const } : {}) } }, n } })),
   map(seq(word('exile'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   // "Put a creature card exiled with ~ into its owner's graveyard" (CR 607.2a).
   map(seq(word('put'), count, filterPhrase, lit("into its owner's graveyard")), ([, n, f]) => (n !== 1 || f.plural || f.f.linkedTo !== 'exiled' ? null : { part: { k: 'toGraveyard' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(lit("return ~ to its owner's hand"), () => ({ part: { k: 'returnToHand' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(word('return'), count, filterPhrase, alt(lit("to its owner's hand"), lit("to their owner's hand"))),
     ([, n, f]) => ({ part: { k: 'returnToHand' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
+  map(seq(word('untap'), count, filterPhrase), ([, n, f]) =>
+    ({ part: { k: 'untapOther' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('tap'), count, filterPhrase), ([, n, f]) =>
     ({ part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, tapped: false }) }, n } })),
 );
@@ -83,14 +96,16 @@ export function buildCost(pieces: readonly Piece[]): CostIR {
   let untap = false;
   const parts: CostPart[] = [];
   let sawMana = false;
+  const waterbend: CostSymbol[] = [];
   for (const p of pieces) {
-    if ('mana' in p) { mana.push(...p.mana); sawMana = true; }
+    if ('mana' in p) { mana.push(...p.mana); sawMana = true; if ('waterbend' in p) waterbend.push(...p.mana); }
     else if ('tap' in p) tap = true;
     else if ('untap' in p) untap = true;
     else parts.push(p.part, ...(p.also ? [p.also] : []));
   }
   const out: CostIR = { parts };
   const ordered: CostIR = { ...(sawMana ? { mana } : {}), ...(tap ? { tap: true as const } : {}), ...(untap ? { untap: true as const } : {}), parts: out.parts };
+  if (waterbend.length > 0) ordered.waterbend = waterbend;
   return ordered;
 }
 

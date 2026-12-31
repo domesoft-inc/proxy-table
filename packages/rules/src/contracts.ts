@@ -237,7 +237,7 @@ export interface ZonesModule {
    * with def cloned into tokenDef; emits 'created' events. Refuses nothing: the caller checks
    * LIMITS.maxBattlefield. Returns the new ids.
    */
-  createToken(state: GameState, lib: CardLibrary, def: TokenDef, controller: Seat, opts: { n: number; tapped: boolean; attacking: Target | null; copied?: true; /** The copy of a permanent spell the token is as it resolves (CR 608.3f): how it enters may ask for the X and the times it was kicked. */ spell?: GameObject; /** What the same instruction created before these: they enter together (CR 614.12). */ beside?: readonly ObjId[]; /** Counters each of them enters with (CR 122.6). */ counters?: { kind: string; n: number } }): ObjId[];
+  createToken(state: GameState, lib: CardLibrary, def: TokenDef, controller: Seat, opts: { n: number; tapped: boolean; attacking: Target | null; copied?: true; /** The copy of a permanent spell the token is as it resolves (CR 608.3f): how it enters may ask for the X and the times it was kicked. */ spell?: GameObject; /** What the same instruction created before these: they enter together (CR 614.12). */ beside?: readonly ObjId[]; /** The door of a Room that is unlocked as it enters (CR 709.5e). */ door?: 0 | 1; /** Counters each of them enters with (CR 122.6). */ counters?: { kind: string; n: number } }): ObjId[];
   /**
    * Creates an 'ability' object on top of the stack (CR 113.3b-c, 405.1, 603.3, 602.2a) with
    * the given stack data and a fresh timestamp. No event: the caller emits 'activate' or 'trigger'.

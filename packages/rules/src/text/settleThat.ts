@@ -6,6 +6,7 @@
 // event's object the noun fits is put in its place. With none or several, nobody can tell, and the
 // line is not understood.
 import type { AbilityIR, CostIR, EffectIR, Ref, StepIR } from '../ir.js';
+import { dealsAny } from '../ir.js';
 import type { Kinds, ThatNoun } from './grammar/referents.js';
 import { fits, kindsOfFilter, kindsOfRef } from './grammar/referents.js';
 
@@ -107,7 +108,7 @@ export interface Settled { body: Body; unclear: string | null }
 
 /** Decides every "that <noun>" of an effect whose targets are numbered, and takes the nouns off. */
 export function settleThat(body: Body): Settled {
-  const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
+  const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; whose?: string; victim?: unknown; oneOrMore?: true; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
   if (!b.effect) return { body, unclear: null };
   // "Target creature gets +X/+0 until end of turn, where X is its power", of a spell or an ability with no event and no cost that "it" could mean.
   const [first] = b.effect.steps;
@@ -115,6 +116,8 @@ export function settleThat(body: Body): Settled {
   if (!/"noun":|"saidIt":/.test(JSON.stringify(b.effect))) return { body: b, unclear: null };
   let unclear: string | null = null;
   let recalled = false;
+  /** "Whenever ~ deals damage, ... that creature": said of what it damaged (TriggerIR.damagedIt). */
+  let damagedIt = false;
 
   const resolve = (noun: ThatNoun, st: State, later: boolean, each: boolean): Ref => {
     const plain: Ref = { t: 'it' };
@@ -134,6 +137,7 @@ export function settleThat(body: Body): Settled {
       unclear ??= 'whether it is still a ' + noun + ' after the types it lost';
       return plain;
     }
+    if (st.cur === null && b.when && dealsAny(b.when) && b.when.filter?.nameIsSelf) damagedIt = true;
     if (st.cur === null || (!st.cur.self && fits(noun, st.cur.kinds) !== 'no')) return plain;
     const named = st.seen.filter((a) => a !== st.cur && a.ref !== null && !a.self && !(later && a.ref.t === 'target'));
     const distinct = (list: Ante[]): Ante[] => list.filter((a, i) => list.findIndex((x) => JSON.stringify(x.ref) === JSON.stringify(a.ref)) === i);
@@ -239,7 +243,7 @@ export function settleThat(body: Body): Settled {
     start.seen.push(event);
   }
   const effect = strip(runEffect(b.effect, start, false)) as EffectIR;
-  return { body: { ...body, effect: recalled ? { ...effect, steps: [{ op: 'recall' }, ...effect.steps] } : effect } as Body, unclear };
+  return { body: { ...body, ...(damagedIt ? { when: { ...b.when, damagedIt: true } } : {}), effect: recalled ? { ...effect, steps: [{ op: 'recall' }, ...effect.steps] } : effect } as Body, unclear };
 }
 
 /** Every noun note taken off: for what settleThat does not look into (a quoted ability) and for readings that never reach it. */

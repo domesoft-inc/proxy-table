@@ -19,7 +19,7 @@ import { BASIC_LAND_MANA, keywordAbility, OTHER_SUBTYPES, tapForMana } from './i
 import { clone } from './clone.js';
 import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
-import { manaValueOf } from './library.js';
+import { manaValueOf, ownDoors } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, DerivedAbility, GameState, Layer, Modification, ObjId, Seat } from './state.js';
 import { findObject, hasSubtype, LAYERS, STEPS } from './state.js';
 import type { StaticInfo } from './statics.js';
@@ -240,6 +240,7 @@ function writesOf(m: Modification): number {
     case 'addLinkedActivated':
     case 'addAbilities':
     case 'removeAbilities': return ABILITIES;
+    case 'noManaCost': return 0;
     case 'setPT': return (m.power !== null ? POWER : 0) | (m.toughness !== null ? TOUGHNESS : 0);
     case 'addPT':
     case 'noIncrease':
@@ -290,7 +291,7 @@ const grantedStaticApplies = (a: AbilityIR): boolean => a.kind !== 'static' || a
  * there. Only in such a layer is dependency looked for (orderLayer); elsewhere timestamp order
  * is the order.
  */
-function planEffects(state: GameState, derived: readonly ContinuousEffect[]): Plan {
+function planEffects(state: GameState, lib: CardLibrary, derived: readonly ContinuousEffect[]): Plan {
   const lists: Prepared[][] = LAYERS.map(() => []);
   let grants = false;
   let removes = false;
@@ -301,7 +302,10 @@ function planEffects(state: GameState, derived: readonly ContinuousEffect[]): Pl
     const list = lists[LAYERS.indexOf(layer)];
     if (!list) continue;
     const from = e.origin === 'static' ? staticInfo(e) : null;
-    list.push({ e, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from });
+    // A copy of a Room has the doors it has unlocked itself (CR 709.5, 707.2).
+    const target = e.modify.k === 'copy' && e.modify.values.room !== undefined && 'locked' in e.affected ? findObject(state, e.affected.locked[0]!) : undefined;
+    const shown = target && e.modify.k === 'copy' ? { ...e, modify: { k: 'copy' as const, values: ownDoors(lib, target, e.modify.values) } } : e;
+    list.push({ e: shown, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from });
     if (e.modify.k === 'addAbilities' && e.modify.abilities.some(changesCharacteristics)) grants = true;
     if (removesAll(e.modify)) removes = true;
     if (from !== null && from.first >= LAYER_6) statics = true;
@@ -375,6 +379,7 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       break;
     case 'setColors': d.colors = sortColors(m.colors); break;
     case 'addColors': d.colors = sortColors([...d.colors, ...m.colors]); break;
+    case 'noManaCost': d.manaCost = []; d.manaValue = 0; break;
     case 'addAbilities':
       d.abilities = [...d.abilities, ...m.abilities.map((ir: AbilityIR): DerivedAbility => ({ ir, origin: { k: 'effect', effect: e.id } }))];
       d.keywords = keywordsOf(d.abilities);
@@ -440,7 +445,7 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
 
   // CR 611.3: the effects of static abilities are read from the battlefield now, never stored.
   const derived = staticEffects(state, lib);
-  const plan = state.effects.length === 0 && derived.length === 0 ? null : planEffects(state, derived);
+  const plan = state.effects.length === 0 && derived.length === 0 ? null : planEffects(state, lib, derived);
   let among: Record<ObjId, Derived | undefined> = base;
   if (plan && plan.whole && rest) {
     const more = rest().filter((d) => d.zone === 'battlefield' && base[d.id] === undefined);

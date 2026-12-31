@@ -5,7 +5,7 @@ import { controllerOf } from '../characteristics.js';
 import { giveControl, mayTake } from '../control.js';
 import type { ControlChange } from '../control.js';
 import { emit } from '../events.js';
-import { getObject, isPlaying } from '../state.js';
+import { getObject, isPlaying, type Seat } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { durationOf, objectsOf, players, sourceOver } from './context.js';
 
@@ -24,7 +24,7 @@ export function control(run: Run, step: StepOf<'control'>): Out {
   }
   const to = step.who === undefined ? run.you : players(run, step.who, step.whoRef)[0];
   // Nobody to give it to (the player left, or was a target that is no longer legal, CR 608.2b).
-  if (to === undefined) return 'next';
+  if (to === undefined && !step.toOwner) return 'next';
   // CR 611.2b: "until ~ leaves the battlefield" and "for as long as you control ~" do nothing when
   // that time is already over as the effect would begin: it neither starts nor lasts forever.
   const tied = step.dur === 'whileSource' || step.dur === 'whileYouControlSource';
@@ -37,9 +37,10 @@ export function control(run: Run, step: StepOf<'control'>): Out {
   const changes: ControlChange[] = [];
   for (const id of ids) {
     const o = getObject(state, id);
-    if (controllerOf(state, lib, o) === to) continue;
-    if (!mayTake(state, lib, o, to)) continue;   // CR 101.2: "opponents can't gain control of permanents you own"
-    changes.push({ obj: id, to });
+    const seat = step.toOwner ? o.owner : to as Seat;
+    if (!step.toOwner && controllerOf(state, lib, o) === seat) continue;   // "owners gain control" lasts past a temporary effect
+    if (!mayTake(state, lib, o, seat)) continue;   // CR 101.2: "opponents can't gain control of permanents you own"
+    changes.push({ obj: id, to: seat });
   }
   if (changes.length > 0) giveControl(state, lib, changes, { source: run.self, controller: run.you, duration: durationOf(run, step.dur), youControl: step.dur === 'whileYouControlSource' });
   // "When they do": only of what really changed hands (CR 603.12).

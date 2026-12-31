@@ -5,6 +5,8 @@
 // split is kept on the stack object (StackData.division, parallel to its targets written out in
 // one list) and is not changed afterwards: a target that is illegal on resolution gets nothing,
 // and its share goes to nobody (CR 608.2b).
+import { creatureTypesOf, everyCreatureType } from './creatureTypes.js';
+import { timelyAnyway } from './castWays.js';
 import { makePrompt } from './agenda.js';
 import { effectSteps, isLegalTarget, targetSlots } from './casting.js';
 import { emit } from './events.js';
@@ -12,7 +14,7 @@ import { clone } from './clone.js';
 import type { Quantity, Ref, StepIR, TargetReq, TotalStat } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
-import { allChars } from './characteristics.js';
+import { allChars, chars } from './characteristics.js';
 import type { ModeLists } from './modes.js';
 import { chosenSteps, modeLists } from './modes.js';
 import type { GameObject, GameState, Seat, StackData, Target } from './state.js';
@@ -59,7 +61,14 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   const total = d && st ? totalOf(state, lib, obj, st, d.step.n) : null;
   // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one the engine can't tell is left to the player.
   const itLki = st?.bindings.itLki;
-  const upTo = (req: TargetReq): TargetReq => {
+  // Cast as though it had flash because of what it targets: it may target only that (CR 601.3c).
+  // Only while being cast (not new targets for it later, or for a copy), and only when nothing else gives the timing.
+  const d0 = st?.kind === 'spell' && st.castFrom !== null && !st.complete ? chars(state, lib, obj.id) : null;
+  const early = d0 && !timelyAnyway(state, lib, obj.controller, d0)
+    ? d0.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'flashIfTargets' ? [m.rule.filter] : [])) : []))[0]
+    : undefined;
+  const upTo = (req: TargetReq, i: number): TargetReq => {
+    if (early) req = { ...req, filter: { ...req.filter, ...early } };
     if (req.onePer) {
       const seats = req.onePer === 'opponent' ? opponentsOf(state, obj.controller) : state.players.map((_p, i) => i as Seat);
       // "Counter up to one target spell that player controls": the groups are of the zone the targets come from.
@@ -69,6 +78,16 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       // who has a legal target (CR 601.2c); at most one each (targetChoice.ts), so that many in all.
       const needed = req.min === 0 ? 0 : groups.filter((ids) => ids.some((id) => isLegalTarget(state, lib, obj, req, { obj: id }))).length;
       return { ...req, min: needed, max: seats.length, groups };
+    }
+    if (req.share) {
+      // Of the target before it as well, which may lie in another zone ("a card from your graveyard that shares a card type with it").
+      const zones = new Set([req, ...(req.shareWithPrevious ? slots.slice(i - 1, i).map((s) => s.req) : [])].map((r) => r.filter?.zone ?? 'battlefield'));
+      const board = [...zones].flatMap((zone) => allChars(state, lib, zone));
+      // A changeling (CR 702.73a) has every type there is here, and '*' for another changeling.
+      const every = [...new Set(board.flatMap((c) => creatureTypesOf(c))), '*'];
+      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share !== 'creatureType' ? [...c.types]
+        : everyCreatureType(c) && (c.types.includes('creature') || c.types.includes('kindred')) ? every : creatureTypesOf(c)]));
+      return { ...req, kinds };
     }
     const board = req.apartPlayers || req.atMost || req.equal ? allChars(state, lib, req.filter?.zone ?? 'battlefield') : [];
     const valuesOf = (stat: TotalStat): Record<string, number> => Object.fromEntries(board.map((c) => [c.id, c[stat] ?? 0]));
@@ -84,7 +103,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
     const text = n === null ? req.text : req.text.replace(/\bup to x\b/i, () => 'up to X (' + max + ')');
     return { ...rest, text, max, ...(exactly && n !== null ? { min: max } : {}) };
   };
-  return slots.map((s) => ({ ...s, req: upTo(s.req) })).map((slot) => (d && total !== null && slot.i === d.i ? { ...slot.req, min: Math.min(slot.req.min, total), max: Math.min(slot.req.max, total) } : slot.req));
+  return slots.map((s, i) => ({ ...s, req: upTo(s.req, i) })).map((slot) => (d && total !== null && slot.i === d.i ? { ...slot.req, min: Math.min(slot.req.min, total), max: Math.min(slot.req.max, total) } : slot.req));
 }
 
 /** Where the divided requirement's targets sit in the stack object's targets written out in one list. */

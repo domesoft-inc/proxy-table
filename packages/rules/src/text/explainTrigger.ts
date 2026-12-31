@@ -23,12 +23,17 @@ function fromText(w: TriggerIR): string {
 
 const count = (n: [string, number]): string => (n[0] === '=' ? 'exactly ' + n[1] : n[1] + (n[0] === '<=' ? ' or fewer' : ' or more'));
 
+const besidesController = ({ controller: _c, ...f }: ObjectFilter = {}): ObjectFilter => f;
+/** "You create or sacrifice a token" is two events of one description. */
+const createdOrGiven = (made: TriggerIR, next: TriggerIR | undefined): boolean => made.made === true && next?.ev === 'sacrificed' && next.whose === 'your' && !next.oneOrMore
+  && made.turn === next.turn && JSON.stringify(besidesController(made.filter)) === JSON.stringify(besidesController(next.filter));
+
 /** One event in words, or null when explain.ts has the words itself. */
 function eventText(w: TriggerIR, h: Words): string | null {
   const f = w.filter;
   const who = w.whose === 'opponent' ? 'an opponent' : w.whose === 'each' ? 'a player' : 'you';
   const s = w.whose === 'your' || w.whose === undefined ? '' : 's';
-  const thing = f?.nameIsSelf ? '~' : f ? h.aFilter(f) : 'a permanent';
+  const thing = w.subject === 'attached' ? 'the permanent this is attached to' : f?.nameIsSelf ? '~' : f ? h.aFilter(f) : 'a permanent';
   const card = (many: boolean): string => {
     const { token: _t, zone: _z, ...kind } = f ?? {};
     const noun = many ? 'cards' : 'card';
@@ -40,6 +45,8 @@ function eventText(w: TriggerIR, h: Words): string | null {
   // "you draw your first card each turn", "loses life for the first time each turn" (explainTurn.ts).
   const nth = nthEventText(w);
   if (nth !== null) return nth;
+  // "You create a token" (grammar/triggerEvents.ts made).
+  if (w.made) return 'Whenever you create ' + h.aFilter(besidesController(f));
   switch (w.ev) {
     // (What is sacrificed is a permanent, CR 701.21a.)
     case 'sacrificed': return 'Whenever ' + who + ' sacrifice' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true).replace(/\bcards$/, 'permanents') : thing.replace(/\bcard$/, 'permanent'));
@@ -101,7 +108,7 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
       if (e.ev === 'enters' || e.ev === 'cast') out += fromText(e);
     }
     if (e.nth !== undefined && e.ev === 'losesLife') return out;
-    return out + (e.turn === 'your' ? ' during your turn' : e.turn === 'notYours' ? " during an opponent's turn" : '');
+    return out + (e.turn === 'your' ? ' during your turn' : e.turn === 'notYours' ? " during an opponent's turn" : e.turn === 'notTheirs' ? " during a turn that isn't theirs" : '');
   };
   const { or, ...first } = w;
   const [land] = or ?? [];
@@ -114,5 +121,7 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
     const other = one(land);
     if (other.includes(' another ')) return other.replace(' another ', ' ~ or another ');
   }
-  return [one(first), ...(or ?? []).map((e) => one(e).replace(/^When(?:ever)? /, ''))].join(' or ');
+  const events = [first, ...(or ?? [])];
+  return events.flatMap((e, i) => (i > 0 && createdOrGiven(events[i - 1] as TriggerIR, e) ? []
+    : [createdOrGiven(e, events[i + 1]) ? one(e).replace(' create ', ' create or sacrifice ') : one(e)])).map((words, i) => (i === 0 ? words : words.replace(/^When(?:ever)? /, ''))).join(' or ');
 }

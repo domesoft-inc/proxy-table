@@ -43,7 +43,7 @@ function count(n: number, one: string, many: string = one + 's'): string {
 const FACE_DOWN = 'a face-down card';
 const HIDDEN = 'a card';
 /** The zones whose objects everyone sees: only these are asked whether a name could mean another seat's card. */
-const OPEN_ZONES: readonly ZoneName[] = ['battlefield', 'stack', 'graveyard', 'exile', 'command'];
+const OPEN_ZONES: readonly ZoneName[] = ['battlefield', 'stack', 'graveyard', 'exile', 'command', 'phased'];
 
 /**
  * An object as the log speaks of it: its name as everyone may know it ("a face-down card", "a
@@ -214,7 +214,11 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
   };
   const list = (items: readonly string[]): string => (items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1]);
   switch (e.k) {
+    case 'crewed': return null;
     case 'crew': return who(e.seat) + ' crews ' + obj(e.obj, e.seat) + ' with ' + list(e.crew.map((id) => obj(id, e.seat))) + '.';
+    // The trigger's own line says it.
+    case 'attackTriggered': return null;
+    case 'unlocked': return obj(e.obj) + ': a door is unlocked.';
     case 'zone': {
       // These have their own, better line (cast, play, resolve, countered, the draw count).
       if (e.cause === 'cast' || e.cause === 'play' || e.cause === 'countered' || (e.cause === 'draw' && e.to === 'hand')) return null;
@@ -277,6 +281,9 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       const left = event.was?.hand === undefined ? '' : ' (hand: ' + event.was.hand + ', library: ' + event.was.library + ')';
       return who(e.seat) + ' draws ' + count(e.n, 'card') + left + '.';
     }
+    case 'bent': return who(e.seat) + ' ' + e.kind + 'bends.';
+    case 'scried': return who(e.seat) + (e.surveil ? ' surveils.' : ' scries.');
+    case 'proliferated': return who(e.seat) + ' proliferates.';
     case 'tap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes tapped.' : by + ' taps ' + obj(e.obj) + '.'; }
     case 'untap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes untapped.' : by + ' untaps ' + obj(e.obj) + '.'; }
     case 'phase': return capital(obj(e.obj)) + (e.out ? ' phases out.' : ' phases in.');

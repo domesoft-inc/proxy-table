@@ -26,14 +26,14 @@ const verb: P<{ castOnly?: true }> = alt<P<{ castOnly?: true }>[]>(
 );
 const spell = alt(lit('(those|that) (spells|spell)'), lit('spells cast this way'), word('it', 'them'));
 /** CR 609.4b. */
-const anyMana = seq(opt(punct(',')), word('and'), alt(
-  seq(opt(word('you')), lit('may spend mana as though it were mana of any (color|type) to cast'), spell),
-  seq(lit('mana of any type can be spent to cast'), spell),
-));
+const anyMana = map(seq(opt(punct(',')), word('and'), alt(
+  map(seq(opt(word('you')), lit('may spend mana as though it were mana of any'), word('color', 'type'), lit('to cast'), spell), ([, , kind]) => (kind === 'color' ? 'color' as const : true as const)),
+  map(seq(lit('mana of any type can be spent to cast'), spell), () => true as const),
+)), ([, , kind]) => kind);
 const leave: P<Pick<Impulse, 'dur' | 'castOnly' | 'anyMana'>> = map(seq(alt(
   map(seq(dur, opt(punct(',')), lit('you may'), verb), ([d, , , v]) => ({ dur: d, ...v })),
   map(seq(lit('you may'), verb, dur), ([, v, d]) => ({ dur: d, ...v })),
-), opt(anyMana)), ([said, any]) => ({ ...said, ...(any ? { anyMana: true as const } : {}) }));
+), opt(anyMana)), ([said, any]) => ({ ...said, ...(any ? { anyMana: any } : {}) }));
 
 /** Whose library: yours when of is absent. */
 const library: P<{ of?: Ref }> = alt<P<{ of?: Ref }>[]>(

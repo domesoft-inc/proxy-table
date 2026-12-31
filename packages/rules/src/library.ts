@@ -3,6 +3,8 @@
 // A CardLibrary is built once per game from the card data the players' clients send, and is
 // immutable from then on. It lives OUTSIDE GameState, so it is never cloned, hashed or sent to
 // anyone; state refers to it by DefKey. Every engine function takes (state, lib, ...).
+import { withExceptions } from './exceptions.js';
+import { dataSpan } from './ir.js';
 import { parseManaCost } from '@proxytable/shared';
 import type { Card, Color, CostSymbol } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard } from './ir.js';
@@ -77,7 +79,7 @@ export interface CardDef {
   faces: FaceDef[];
   /** A card written in two parts (halves.ts): its second face is the other half or the inset spell, never the back of the card. */
   two?: TwoPart;
-  /** Of a split card, the two halves combined: its characteristics everywhere but on the stack (CR 709.4). */
+  /** Of a split card or a Room, the two halves combined: its characteristics everywhere but on the stack (CR 709.4). */
   whole?: FaceDef;
   /** CR 903.4: both faces count (903.4d). */
   colorIdentity: Color[];
@@ -236,7 +238,7 @@ export function makeDef(input: DefInput): CardDef {
     compiled: null,
     warnings,
     ...(two ? { two: two.kind } : {}),
-    ...(two?.kind === 'split' ? { whole: bothHalves(input.card, faces as [FaceDef, FaceDef]) } : {}),
+    ...(two?.kind === 'split' || two?.kind === 'room' ? { whole: bothHalves(input.card, faces as [FaceDef, FaceDef]) } : {}),
   };
 }
 
@@ -289,6 +291,34 @@ export function isModalDfc(def: Pick<CardDef, 'layout' | 'faces'>): boolean {
   return def.faces.length > 1 && /^modal/i.test(def.layout.trim());
 }
 
+/** A Room: a split permanent card whose halves are doors (CR 709.5; halves.ts). */
+export const isRoom = (def: Pick<CardDef, 'two'>): boolean => def.two === 'room';
+
+/**
+ * A Room's values outside the stack (CR 709.4, 709.5): a permanent has the name, cost and abilities
+ * of its unlocked doors, and for each locked one the special action that unlocks it; a card that
+ * is not a permanent has both halves (CardDef.whole).
+ */
+export function roomValues(def: CardDef, unlocked: readonly number[]): CopiableValues {
+  const names = def.faces.map((f) => f.name);
+  const doors = [0, 1].filter((i) => unlocked.includes(i));
+  const base = faceValues(def.faces[0] as FaceDef);
+  const abilities = doors.flatMap((i) => (def.faces[i] as FaceDef).abilities.map((a): AbilityIR => (a.kind === 'triggered' && a.when.ev === 'unlocks' ? { ...a, when: { ...a.when, door: i as 0 | 1 } } : a)));
+  for (const i of [0, 1] as const) {
+    if (unlocked.includes(i)) continue;
+    const text = 'Unlock ' + (names[i] ?? 'the door');
+    abilities.push({ kind: 'activated', conf: 'understood', span: dataSpan(text), cost: { parts: [], mana: [...(def.faces[i] as FaceDef).manaCost] }, mana: false, timing: 'sorcery', special: { k: 'unlock', door: i }, effect: { steps: [] } });
+  }
+  return {
+    ...base,
+    room: def.key,
+    name: doors.map((i) => names[i] ?? '').join(' // '),
+    manaCost: doors.flatMap((i) => (def.faces[i] as FaceDef).manaCost),
+    colors: sortColors(doors.flatMap((i) => (def.faces[i] as FaceDef).colors)),
+    abilities,
+  };
+}
+
 /**
  * Whether the second face may be chosen as the card is cast: the other face of a modal double-faced
  * card, the other half of a split card (CR 709.3), an Adventure (CR 716.3) or an Omen (CR 721.3). A
@@ -312,6 +342,15 @@ export function faceValues(face: FaceDef): CopiableValues {
   };
 }
 
+/** A copy of a Room has the doors it has unlocked itself, not those of what it copied (CR 709.5, 707.2). */
+export function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues): CopiableValues {
+  if (kept.room === undefined || obj.zone !== 'battlefield') return kept;
+  const doors: CopiableValues = { ...roomValues(getDef(lib, kept.room), obj.unlocked ?? []), supertypes: kept.supertypes, types: kept.types, subtypes: kept.subtypes };
+  if (kept.ownName !== undefined) { doors.name = kept.ownName; doors.ownName = kept.ownName; }
+  if (!kept.except) return doors;
+  return { ...(withExceptions(doors, kept.except) ?? doors), except: kept.except };
+}
+
 /**
  * The copiable values of an object before any layer (CR 707.2): its copy values if it is a
  * copy, else its token definition, else the face of its card that is up. null for an ability
@@ -319,12 +358,13 @@ export function faceValues(face: FaceDef): CopiableValues {
  * characteristics.chars() builds on this; the view and tests use it for names.
  */
 export function printedValues(state: GameState, lib: CardLibrary, obj: GameObject): CopiableValues | null {
-  if (obj.copyOf) return obj.copyOf;
-  if (obj.tokenDef) return obj.tokenDef.values;
+  if (obj.copyOf) return ownDoors(lib, obj, obj.copyOf);
+  if (obj.tokenDef) return ownDoors(lib, obj, obj.tokenDef.values);
   if (obj.card === null) return null;
   const card = state.cards[obj.card];
   if (!card) return null;
   const def = getDef(lib, card.def);
+  if (isRoom(def) && (obj.zone === 'battlefield' || obj.zone === 'phased')) return roomValues(def, obj.unlocked ?? []);
   // CR 709.3b, 709.4: one half as it is cast, both combined anywhere else.
   return faceValues(def.whole && !obj.half ? def.whole : faceOf(def, obj.face));
 }
@@ -335,4 +375,24 @@ export const sideless = (name: string): string => name.trim().replace(/\s+[12]$/
 /** The printed name of an object, or null for an ability or emblem. */
 export function printedName(state: GameState, lib: CardLibrary, obj: GameObject): string | null {
   return printedValues(state, lib, obj)?.name ?? null;
+}
+
+/**
+ * What any card of the game has at all, found in one pass over the library: the battlefield is only
+ * searched for such a thing when some card could make it. A library is frozen when it is made, so
+ * this is a constant of it, worked out once and never from the state of a game.
+ */
+const facts = new WeakMap<CardLibrary, { cantActivate: boolean; tapBonus: boolean }>();
+export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; tapBonus: boolean } {
+  let found = facts.get(lib);
+  if (found === undefined) {
+    found = { cantActivate: false, tapBonus: false };
+    for (const def of Object.values(lib.defs)) {
+      const words = JSON.stringify(def);
+      if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
+      if (def.faces.some((f) => f.abilities.some((x) => x.kind === 'static' && x.mods.some((m) => 'rule' in m && m.rule.k === 'tapBonus')))) found.tapBonus = true;
+    }
+    facts.set(lib, found);
+  }
+  return found;
 }

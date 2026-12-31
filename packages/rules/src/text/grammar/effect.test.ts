@@ -93,7 +93,7 @@ describe('effect wordings: zone moves, counters by name, other players (CR 110.2
       { op: 'playerSacrifices', who: 'thatPlayer', filter: { types: ['land'] }, n: 1 },
       { op: 'playerSacrifices', who: 'thatPlayer', filter: { not: { types: ['land'] }, zone: 'battlefield' }, n: 1 },
     ]],
-    ["~ deals 4 damage to each creature you don't control and each opponent", [{ op: 'damage', n: 4, to: each }, { op: 'damage', n: 4, to: { t: 'player', p: 'eachOpponent' } }]],
+    ["~ deals 4 damage to each creature you don't control and each opponent", [{ op: 'damage', n: 4, to: each, withNext: true }, { op: 'damage', n: 4, to: { t: 'player', p: 'eachOpponent' } }]],
     // "and" after a target may mean other things: not read.
     ['~ deals 3 damage to target creature and each opponent', null],
   ])('%s', (text, expected) => expect(parseWith(clause, text)).toStrictEqual(expected));

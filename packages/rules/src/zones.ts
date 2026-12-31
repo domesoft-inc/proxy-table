@@ -6,6 +6,7 @@
 // every move, so nobody can link a card entering a hidden zone with what it was (rng.newObjId).
 // Each move emits one 'zone' event carrying the old object's last known information (CR 603.10)
 // and a visibility that only names seats who could see the object at one end of the move.
+import { winsOnEmptyDraw } from './rules.js';
 import { BESTOWED, unattach, isBestowed } from './bestow.js';
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
@@ -15,8 +16,8 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
-import { askUntapInstead, deferDraw, drawCount, drawsLater, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
+import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
 import { preparedAfterEntering } from './prepared.js';
@@ -38,7 +39,7 @@ import type { CardLibrary } from './library.js';
 import { printedName, printedValues } from './library.js';
 import { canSee } from './view.js';
 import { afterMove } from './linked.js';
-import { drawsAllowed, enterForbidden } from './playerRules.js';
+import { drawsAllowed, enterForbidden, lifeLocked } from './playerRules.js';
 
 // ---------------------------------------------------------------------------------------------
 // Ids
@@ -205,12 +206,12 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
   const held: ObjId[] = [];
   if (from === 'battlefield') {
     removeFromCombat(state, old.id);
-    for (const other of objectsIn(state, 'battlefield')) {
+    for (const other of [...objectsIn(state, 'battlefield'), ...objectsIn(state, 'phased')]) {
       if (other.id === old.id || batch.has(other.id) || other.attachedTo === null) continue;
       if ('obj' in other.attachedTo && other.attachedTo.obj === old.id) {
         unattach(other);
         held.push(other.id);
-        emit(state, 'public', { k: 'attach', obj: other.id, to: null });
+        emit(state, 'public', { k: 'attach', obj: other.id, to: null, from: old.id });
       }
     }
   }
@@ -236,14 +237,18 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     if (onBattlefield) {
       created.status.tapped = req.tapped;
       if (req.face) created.face = req.face;
+      if (req.door !== undefined) created.unlocked = [req.door];
+      if (req.effect) state.effects.push({ ...clone(req.effect), id: freshId(state), timestamp: stamp(state), affected: { locked: [created.id] } });
       created.counters = cleanCounters(req.counters);
       if (req.bestowed) created.designations = [BESTOWED];
       const target = req.attachTo;
       if (target !== null) {
         const ok = 'obj' in target
-          ? findObject(state, target.obj)?.zone === 'battlefield'
+          // A graveyard card too ("enchant creature card in a graveyard", CR 303.4a); the state-based check removes any other Aura put there.
+          ? ['battlefield', 'graveyard'].includes(findObject(state, target.obj)?.zone ?? '')
           : Number.isInteger(target.player) && target.player >= 0 && target.player < state.seats;
         if (ok) created.attachedTo = clone(target);
+        if (ok && 'obj' in target && findObject(state, target.obj)?.zone === 'graveyard') created.onGraveyard = true;
       }
     }
     // "Exile it with a void counter on it" (CR 122.1: a card in exile can have counters).
@@ -251,6 +256,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     // Face down is a status of permanents and spells, and the way of exiling face down (CR 406.3, 708).
     if (req.faceDown && (to === 'battlefield' || to === 'stack' || to === 'exile')) created.status.faceDown = true;
     if (req.faceDown && req.onlyFor && to === 'exile') created.onlyFor = [...req.onlyFor];
+    if (req.putBy !== undefined && to === 'battlefield') created.putBy = req.putBy;
     // Casting fills the stack data (casting.ts); until then the object is a spell nobody has read.
     if (to === 'stack') created.stack = makeStackData({ kind: 'spell', text: '', confidence: 'none', castFrom: from });
     state.objects[created.id] = created;
@@ -357,31 +363,41 @@ function moveOne(
   // "You may have ~ enter as a copy of ...": nothing about how it enters is applied before that is settled (enterCopy.ts).
   const copier = leaving.req.to === 'battlefield' && leaving.req.cause !== 'fix' && !leaving.req.faceDown && (obj.zone !== 'battlefield' || leaving.returned)
     && entersAsCopy(state, lib, obj, leaving.req.controller ?? obj.owner);
-  const entering = copier ? { req: leaving.req, later: [], reveal: [] } : replaceEntering(state, lib, obj, leaving.req, leaving.returned, enteredTogether(state, batchNo));
-  // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
-  const instead = leaving.token;
-  if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, 1);
-  req = entering.req;
-  const enters = req.to === 'battlefield' && (obj.zone !== 'battlefield' || leaving.returned);
+  const enters = leaving.req.to === 'battlefield' && (obj.zone !== 'battlefield' || leaving.returned);
   // CR 306.5b: a planeswalker enters with loyalty counters equal to its printed loyalty. This is
   // what a planeswalker is, not an effect a fix would be overriding, so a fix move gets it too.
   // CR 310.4b: a battle likewise enters with defense counters, from the number the file gives as loyalty.
+  // They are among the counters that "twice that many" and its kind change (CR 122.6a, 614.1a).
   let loyalty: number | 'ask' | null = null;
   // A card that enters face down is a creature and nothing else (CR 708.2a).
-  const before = enters && !req.faceDown && !copier ? chars(state, lib, obj.id) : null;
+  const before = enters && !leaving.req.faceDown && !copier ? chars(state, lib, obj.id) : null;
   const kind = before ? startingCounter(before.types) : null;
   if (kind) {
     loyalty = enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, obj.stack?.x ?? null);
     // CR 702.150a compleated: two fewer for each Phyrexian mana symbol its caster paid life for.
     const byLife = obj.zone === 'stack' ? obj.stack?.paid.phyrexian ?? 0 : 0;
     if (kind === 'loyalty' && typeof loyalty === 'number' && byLife > 0 && before?.keywords.includes('compleated')) loyalty = Math.max(0, loyalty - 2 * byLife);
-    if (typeof loyalty === 'number' && loyalty > 0) req = { ...req, counters: { ...req.counters, [kind]: (req.counters[kind] ?? 0) + loyalty } };   // Besides any an effect adds.
+    if (typeof loyalty === 'number' && loyalty > 0) leaving.req = { ...leaving.req, counters: { ...leaving.req.counters, [kind]: (leaving.req.counters[kind] ?? 0) + loyalty } };   // Besides any an effect adds.
   }
+  const entering = copier ? { req: leaving.req, later: [], reveal: [] } : replaceEntering(state, lib, obj, leaving.req, leaving.returned, enteredTogether(state, batchNo));
+  // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
+  if (leaving.life && !lifeLocked(state, lib, leaving.life.seat, 'gain')) gainLife(state, lib, leaving.life.seat, leaving.life.n);
+  const instead = leaving.token;
+  if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, 1);
+  req = entering.req;
   const battleTypes = before?.types.includes('battle') ? [...before.subtypes] : null;
   const spell = obj.zone === 'stack' ? obj.stack : null;
   const was = obj.zone === 'battlefield' && req.to !== 'battlefield' ? copiableValuesOf(state, lib, obj) : null;
   if (was !== null) rememberValues(state, obj, was);
-  const result: MoveResult = carryOut(state, lib, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
+  const last = lki ?? lastKnown(state, lib, obj.id);
+  // CR 608.2h: an ability whose source leaves remembers it as it was then, not as it was when activated.
+  if (obj.zone === 'battlefield' && req.to !== 'battlefield') {
+    for (const id of state.zones.stack) {
+      const waiting = findObject(state, id)?.stack;
+      if (waiting && waiting.kind !== 'spell' && waiting.source === obj.id) waiting.sourceLki = clone(last);
+    }
+  }
+  const result: MoveResult = carryOut(state, lib, req, last, batch, batchNo);
   // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
   // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
   if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {
@@ -456,17 +472,16 @@ function enterAsItIs(state: GameState, lib: CardLibrary, obj: GameObject, stack:
   const d = chars(state, lib, obj.id);
   const own: AbilityIR[] = d.abilities.map((a) => a.ir);
   for (const rep of more) own.push({ kind: 'replacement', rep, id: '', conf: 'understood', span: { line: 0, start: 0, end: 0, text: '' } } as unknown as AbilityIR);
-  const changes = enteringChanges(state, lib, d, own, d.controller, { ...obj, stack }, undefined, beside, obj.counters);
+  // CR 306.5b: its printed loyalty, besides any counters another effect adds, and changed as they are (CR 122.6a).
+  const kind = startingCounter(d.types);
+  const loyalty = kind ? enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, stack?.x ?? null) : null;
+  const put = kind && typeof loyalty === 'number' && loyalty > 0 ? { ...obj.counters, [kind]: (obj.counters[kind] ?? 0) + loyalty } : obj.counters;
+  const changes = enteringChanges(state, lib, d, own, d.controller, { ...obj, stack }, undefined, beside, put);
+  if (changes.strip) stripCounters(state, d.controller, [obj.id, ...beside]);
   if (changes.tapped) obj.status.tapped = true;
   if (changes.untapped) obj.status.tapped = false;
   obj.counters = changes.counters;
-  const kind = startingCounter(d.types);
-  if (kind) {
-    // CR 306.5b: its printed loyalty, besides any counters another effect adds.
-    const loyalty = enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, stack?.x ?? null);
-    if (loyalty === 'ask') askLoyalty(state, obj.id, 1);
-    else if (typeof loyalty === 'number' && loyalty > 0) obj.counters[kind] = (obj.counters[kind] ?? 0) + loyalty;
-  }
+  if (loyalty === 'ask') askLoyalty(state, obj.id, 1);
   if (d.types.includes('battle')) chooseProtector(state, lib, obj.id, [...d.subtypes]);
   riotAfterEntering(state, lib, obj.id);
   entersUnderAfterEntering(state, lib, obj.id);
@@ -537,10 +552,13 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
   // CR 614.12: replacement effects on how it enters, its own and other permanents'.
   const v = def.values;
   const own = opts.counters ? [...v.abilities, entersWithCounters(opts.counters)] : v.abilities;
+  // CR 306.5b: a planeswalker token enters with its loyalty too, unless what makes it says how much.
+  const kind = startingCounter(v.types);
+  const loyalty = kind && opts.counters?.kind !== kind ? enteringLoyalty(v.loyalty, opts.spell?.stack?.x ?? null) : null;
   const entering = enteringChanges(state, lib, { id: '', types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors, name: v.name, abilities: [], kind: 'token', owner: controller }, own, controller, opts.spell ?? null,
     { ...makeObject({ id: 'entering', kind: 'token', owner: controller, controller, zone: 'battlefield', timestamp: state.nextTimestamp, tokenDef: def }),
       // The copy of a spell cast bestowed enters as an Aura too (CR 702.103b).
-      ...(opts.spell && isBestowed(opts.spell) ? { designations: [BESTOWED], attachedTo: opts.spell.stack?.targets[0]?.[0] ?? null } : {}) }, opts.beside);
+      ...(opts.spell && isBestowed(opts.spell) ? { designations: [BESTOWED], attachedTo: opts.spell.stack?.targets[0]?.[0] ?? null } : {}) }, opts.beside, kind && typeof loyalty === 'number' && loyalty > 0 ? { [kind]: loyalty } : {});
   // The copy of a spell has the choices made for the spell, and so has the token it becomes (CR 707.10, 107.3m, 702.33d).
   const cast = opts.spell?.stack ?? null;
   for (let i = 0; i < opts.n; i++) {
@@ -549,18 +567,16 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       id: freshId(state, taken), kind: 'token', owner: controller, controller, zone: 'battlefield',
       timestamp: stamp(state), tokenDef: clone(def), controlSinceTurn: state.turn.number,
     });
+    if (opts.door !== undefined) obj.unlocked = [opts.door];
     if (cast?.times !== undefined && cast.times > 0) obj.paidTimes = cast.times;
     if (cast?.timesEach !== undefined) obj.paidEach = clone(cast.timesEach);
     if (typeof cast?.x === 'number') obj.announcedX = cast.x;
     // A token that "may enter as a copy" settles that first, like a card (enterCopy.ts).
     state.objects[obj.id] = obj;
     const copier = entersAsCopy(state, lib, obj, controller);
-    obj.status.tapped = opts.tapped || (!copier && entering.tapped);
+    if (!copier && entering.strip && i === 0) stripCounters(state, controller, opts.beside ?? []);
+    obj.status.tapped = copier ? opts.tapped : !entering.untapped && (opts.tapped || entering.tapped);
     if (!copier) obj.counters = { ...entering.counters };
-    // CR 306.5b: a planeswalker token enters with its loyalty too.
-    const kind = startingCounter(v.types);
-    const loyalty = kind && obj.counters[kind] === undefined ? enteringLoyalty(v.loyalty, cast?.x ?? null) : null;
-    if (!copier && kind && typeof loyalty === 'number' && loyalty > 0) obj.counters[kind] = loyalty;
     state.zones.battlefield.push(obj.id);
     if (copier) askEnterCopy(state, obj.id, cast === null ? null : clone(cast), null);
     else {
@@ -699,7 +715,8 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
     const top = library[library.length - 1];
     if (top === undefined) {
       // CR 121.4, 704.5b: the attempt is what counts; nothing is drawn.
-      player.drewFromEmpty = true;
+      // "You win the game instead" is asked now: what comes or goes later has no say in it (CR 614.4).
+      if (winsOnEmptyDraw(state, lib, seat)) player.wonByDraw = true; else player.drewFromEmpty = true;
       break;
     }
     owed -= 1;

@@ -17,7 +17,13 @@ import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
 
 type ObjectRule = RuleEffect['rule'];
+
 type AffectingRule = Extract<RuleModIR, { affected: unknown }>;
+
+/** How much more than its power an object counts for when it crews (CR 702.122a). */
+export function crewBonus(state: GameState, rb: RuleBoard, d: Derived): number {
+  return rb.mods.reduce((n, m) => (m.rule.k === 'crewBonus' && affects(state, m.rule as AffectingRule, m.src, d, rb.all) ? n + m.rule.n : n), 0);
+}
 
 /** The rule changes in force, gathered once for a decision. */
 export interface RuleBoard {
@@ -68,7 +74,7 @@ function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoar
   return { all, byId: new Map(all.map((d) => [d.id, d])), mods };
 }
 
-function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
+export function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
   const a = rule.affected;
   // (all: the battlefield, so that "enchanted by an Aura you control" can be judged.)
   if ('filter' in a) return matchesObjectFilter(state, a.filter, d, src.controller, src.id, { all });
@@ -79,10 +85,16 @@ function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived
 
 /** Whether a rule about objects applies to d right now: from a static ability or from a resolved effect. */
 export function hasRule(state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): boolean {
-  if (state.ruleEffects.some((e) => e.rule === k && (e.untapOf === undefined || e.untapOf === state.turn.active) && (e.objs.includes(d.id)
-    || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))))) return true;
-  return rb.mods.some((m) => m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
+  return state.ruleEffects.some(effectSays(state, rb, k, d)) || rb.mods.some(staticSays(state, rb, k, d));
 }
+
+/** How many effects say so: each is a requirement of its own (CR 508.1d). */
+export const timesRuled = (state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): number =>
+  state.ruleEffects.filter(effectSays(state, rb, k, d)).length + rb.mods.filter(staticSays(state, rb, k, d)).length;
+
+const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (e: RuleEffect): boolean => ( e.rule === k && (e.untapOf === undefined || e.untapOf === state.turn.active) && (e.objs.includes(d.id)
+    || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
+const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 
 /** Whether a static ability under the same control as d says this of it ("... you control"). */
 export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'untapsWithOthers' | 'noLegendRule', d: Derived): boolean {
@@ -125,8 +137,15 @@ export function extraLandDrops(state: GameState, lib: CardLibrary, seat: Seat): 
   return n;
 }
 
+/** Whether drawing from an empty library wins this player the game instead of losing it. */
+export function winsOnEmptyDraw(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'winOnEmptyDraw' && playerMatches(m.rule.who, m.src.controller, seat));
+}
+
 /** A seat's maximum hand size (CR 402.2) after static abilities; null is no maximum. */
 export function maxHandSize(state: GameState, lib: CardLibrary, seat: Seat): number | null {
+  // One a resolving spell made for a while ("until your next turn").
+  if ((state.playerRules ?? []).some((e) => e.rule.k === 'maxHandSize' && e.rule.n === null && e.seats.includes(seat))) return null;
   let size = state.players[seat]?.maxHandSize ?? null;
   for (const m of ruleBoard(state, lib).mods) {
     if (m.rule.k !== 'maxHandSize' || !playerMatches(m.rule.who, m.src.controller, seat)) continue;

@@ -29,12 +29,12 @@ import type { CardLibrary } from './library.js';
 import { givePriority } from './priority.js';
 import type { Answer } from './prompts.js';
 import type { GameState, Json, ObjId, StackData, TaskOf } from './state.js';
-import { findObject } from './state.js';
+import { findObject, readTurnLog } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
-import { describe, handedOn, objectsOf, sourceOver } from './effects/context.js';
+import { describe, goneHost, handedOn, objectsOf, sourceOver } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
-import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig } from './effects/cards.js';
+import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
 import { ownerTucks, shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
@@ -42,7 +42,7 @@ import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
 import { destroy, regenerate, exile, sacrifice, playerSacrifices, sacrificeTogether, returnToHand, move } from './effects/zones.js';
 import { exileEach, keepOut, revealSwap } from './effects/raceExile.js';
 import { again, clash, process } from './effects/clash.js';
-import { tapOrUntap, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, attachStep } from './effects/permanents.js';
+import { tapOrUntap, tapByControl, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, attachStep, unattachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { behold } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
@@ -51,11 +51,12 @@ import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } f
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
-import { life, damage, fight, prevent, redirect } from './effects/damage.js';
+import { life, lifeToCreatures, damage, fight, prevent, redirect } from './effects/damage.js';
+import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
-import { ifStep, flip, reflexive, delayed } from './effects/flow.js';
+import { ifStep, flip, reflexive, delayed, grantRebound } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
-import { pick, splitOneOf } from './effects/pick.js';
+import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
 import { chooseValue, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
@@ -69,16 +70,18 @@ import { acted } from './effects/acted.js';
 import { explore } from './effects/explore.js';
 import { reselect } from './effects/reselect.js';
 import { ringTempts } from './effects/ring.js';
-import { castNow, mayCast } from './effects/casts.js';
+import { castNow, mayCast, ownerMayCast } from './effects/casts.js';
 import { aim, auraTokens, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
-import { cascade, copySpell } from './effects/copies.js';
+import { cascade, changeTarget, copySpell } from './effects/copies.js';
+import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, setPlayer, shareCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
 import { vote } from './effects/vote.js';
+import { auraInYard } from './auraYard.js';
 import { cloak } from './cloak.js';
 import { enterWith } from './spellEffects.js';
 import { meld } from './meld.js';
@@ -89,21 +92,6 @@ import { meld } from './meld.js';
 
 /** The questions of the zones module that a permanent's controller answers as it enters (enterChoice.ts, enterReveal.ts, keywordEnters.ts). */
 const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', ENTER_REVEAL, 'riot']);
-
-/**
- * CR 400.7f: an ability that triggered as the enchanted permanent left the battlefield finds the card its
- * Aura became in the graveyard, put there with that permanent or afterwards for being attached to nothing
- * (CR 704.5m). null: it is not there (any more), or this is no such ability.
- */
-function auraInYard(state: GameState, st: StackData): ObjId | null {
-  const was = st.sourceLki;
-  if (st.ability?.kind !== 'triggered' || !was || was.card === null || !was.subtypes.includes('Aura')) return null;
-  if (![st.ability.when, ...(st.ability.when.or ?? [])].some((w) => w.subject === 'attached' && (w.ev === 'dies' || w.ev === 'leaves' || w.ev === 'putIntoGraveyard'))) return null;
-  // The object it became as it left the battlefield, not one that came of it later (CR 400.7).
-  const left = state.events.find((x) => x.e.k === 'zone' && x.e.old === was.id && x.e.from === 'battlefield')?.e;
-  const now = left?.k === 'zone' && left.to === 'graveyard' && left.new !== null ? findObject(state, left.new) : undefined;
-  return now?.zone === 'graveyard' && now.card === was.card ? now.id : null;
-}
 
 /** What "~" is while a spell or ability resolves: the spell, the ability's source, or null when that is gone (CR 400.7). */
 function ownObject(state: GameState, id: ObjId, st: StackData): ObjId | null {
@@ -160,7 +148,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     const step = memo.q[0];
     if (!step) break;
     // "One of them": the pick first, then the instruction about what was picked (effects/pick.ts).
-    const split = answers === null ? splitOneOf(step) : null;
+    const split = answers === null ? splitOneOf(step) ?? splitToken(run, step) : null;
     if (split) { memo.q.splice(0, 1, ...split); continue; }
     if (step.op === 'if' && step.cond.c === 'couldNot' && typeof memo.pre === 'number') {
       memo.did = fingerprint(state, obj.id) !== memo.pre;
@@ -173,8 +161,10 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     const watched = next !== undefined && next.op === 'if' && next.cond.c === 'couldNot';
     if (watched && typeof memo.pre !== 'number') memo.pre = fingerprint(state, obj.id);
     const before = state.eventSeq;
+    const host = goneHost(run, step);
     let out = exec(run, step, answers);
     answers = null;
+    if (host !== null && out === 'next') memo.them = [host];
     // Whatever this instruction did, this spell or ability's card did it.
     const source = st.kind === 'spell' ? obj.id : st.source;
     if (source !== null) for (const ev of eventsSince(state, before)) ev.source ??= source;
@@ -267,6 +257,8 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   surveil: scry,
   gainLife: life,
   loseLife: life,
+  lifeToCreatures: (run) => lifeToCreatures(run),
+  keepOnly: (run, step, answers) => keepOnly(run, step, answers),
   damage,
   doubleCounters,
   moveCounters,
@@ -285,6 +277,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   returnToHand,
   move,
   tap: tapOrUntap,
+  tapByControl,
   untap: tapOrUntap,
   counters,
   token: makeTokens,
@@ -304,7 +297,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   again,
   exileEach,
   keepOut,
-  phaseOut: phaseOutStep,
+  phaseOut: phaseOutStep, ownerMayCast, wheel, unattach: unattachStep,
   search, _searchTogether: searchTogether, _discardTogether: discardTogether, _sacrificeTogether: sacrificeTogether,
   shuffle,
   shuffleInto,
@@ -323,9 +316,11 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   may,
   _reflexive: reflexive,
   _pick: pick,
+  _whichToken: whichToken,
   _player: bindPlayer,
   eachDoes, _inTurn: inTurn, eachOne, _it: setIt,
   delayed,
+  grantRebound,
   attach: attachStep,
   counter,
   pay,
@@ -347,6 +342,8 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   hideaway, dealOut,
   replace,
   copySpell,
+  changeTarget,
+  keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, shareCounters, _setPlayer: setPlayer,
   cascade,
   suspend, castSuspended,
   cloak, meld,

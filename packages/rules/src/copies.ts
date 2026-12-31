@@ -21,10 +21,10 @@ import { clone } from './clone.js';
 import { announcedReqs } from './division.js';
 import { emit } from './events.js';
 import type { AbilityIR, TargetReq } from './ir.js';
-import { OTHER_SUBTYPES } from './ir.js';
+import { withExceptions } from './exceptions.js';
 import { markGifted, markKicked, wasGifted, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
-import { findDef, hasBack, printedValues } from './library.js';
+import { findDef, hasBack, isRoom, printedValues } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { CopiableValues, GameObject, GameState, Modification, ObjId, Seat, StackData, Target, TokenDef } from './state.js';
 import { cardOf, findObject, makeMoveRequest } from './state.js';
@@ -131,10 +131,15 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
   const d = chars(state, lib, obj.id);
   if (!isPermanentSpell(d)) return false;
   const def: TokenDef = { values: clone(obj.copyOf), def: obj.stack.copy?.def ?? null };
+  // CR 709.5e, 608.3f: the copy of a Room spell is a Room with both doors, the one of the half that was cast unlocked.
+  const card = def.def === null ? undefined : findDef(lib, def.def);
+  const door: 0 | 1 | null = card && isRoom(card) ? (obj.face === 'back' ? 1 : 0) : null;
+  if (card && door !== null) def.values.room = card.key;
   const target = d.subtypes.includes('Aura') ? obj.stack.targets[0]?.[0] ?? null : null;
   const kicked = wasKicked(obj);
   const gifted = wasGifted(obj);
-  const made = zones.createToken(state, lib, def, obj.controller, { n: 1, tapped: false, attacking: null, copied: true, spell: obj })[0];
+  const made = zones.createToken(state, lib, def, obj.controller, { n: 1, tapped: false, attacking: null, copied: true, spell: obj, ...(door === null ? {} : { door }) })[0];
+  if (made !== undefined && door !== null) emit(state, 'public', { k: 'unlocked', obj: made, door });
   const token = made === undefined ? undefined : findObject(state, made);
   if (token && target !== null && ('player' in target || findObject(state, target.obj)?.zone === 'battlefield')) {
     token.attachedTo = clone(target);
@@ -151,48 +156,4 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
 // Exceptions (CR 707.9)
 // ---------------------------------------------------------------------------------------------
 
-/** A static ability that defines its own object's power and toughness (CR 604.3), which a copy given other numbers does not get (CR 707.9d). */
-const definesPT = (a: AbilityIR): boolean =>
-  a.kind === 'static' && a.mods.some((m) => !('rule' in m) && m.layer === '7a' && m.modify.k === 'setPT' && 't' in m.affected && m.affected.t === 'self');
-
-/**
- * Copiable values with the exceptions of a copy effect applied in order (CR 707.9a-b): the result
- * is what the copy is. null when an exception is one this cannot apply without working something
- * out (an amount that is not a plain number): the caller leaves the copy to the players.
- */
-export function withExceptions(values: CopiableValues, mods: readonly Modification[]): CopiableValues | null {
-  const v = clone(values) as CopiableValues;
-  const lower = (s: string): string => s.toLowerCase();
-  const add = <T extends string>(list: T[], more: readonly T[], eq: (a: string) => string = (a) => a): T[] => [...list, ...more.filter((m) => !list.some((x) => eq(x) === eq(m)))];
-  for (const m of mods) {
-    switch (m.k) {
-      case 'removeTypes':
-        v.supertypes = v.supertypes.filter((s) => !m.supertypes.includes(s));
-        v.types = v.types.filter((s) => !m.types.includes(s));
-        v.subtypes = v.subtypes.filter((s) => !m.subtypes.map(lower).includes(lower(s)));
-        break;
-      case 'addTypes':
-        v.supertypes = add(v.supertypes, m.supertypes);
-        v.types = add(v.types, m.types);
-        v.subtypes = add(v.subtypes, m.subtypes, lower);
-        break;
-      case 'setTypes':
-        if (m.supertypes !== null) v.supertypes = [...m.supertypes];
-        if (m.types !== null) v.types = [...m.types];
-        // CR 205.1a: a creature type takes the place of the creature types only.
-        if (m.subtypes !== null) v.subtypes = m.creatureTypes ? [...v.subtypes.filter((s) => OTHER_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : [...m.subtypes];
-        break;
-      case 'setPT':
-        if ((m.power !== null && typeof m.power !== 'number') || (m.toughness !== null && typeof m.toughness !== 'number')) return null;
-        if (m.power !== null) v.power = { n: m.power, star: false };
-        if (m.toughness !== null) v.toughness = { n: m.toughness, star: false };
-        v.abilities = v.abilities.filter((a) => !definesPT(a));
-        break;
-      case 'setColors': v.colors = [...m.colors]; break;
-      case 'addColors': v.colors = add(v.colors, m.colors); break;
-      case 'addAbilities': v.abilities = [...v.abilities, ...(clone(m.abilities) as AbilityIR[])]; break;
-      default: return null;
-    }
-  }
-  return v;
-}
+export { withExceptions };

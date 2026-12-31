@@ -19,6 +19,7 @@ import * as costs from './costs.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import * as mana from './mana.js';
+import * as multiplayer from './multiplayer.js';
 import * as mulligan from './mulligan.js';
 import * as sba from './sba.js';
 import * as stack from './stack.js';
@@ -167,6 +168,8 @@ function dispatch(state: GameState, lib: CardLibrary, t: Task): void {
     case 'priority': return runTask(state, lib, t as TaskOf<'loopStopped'>);
     // The custom task is a mana ability with X in its cost asking for X (mana.ts).
     case 'mana': return mana.runTask(state, lib, t);
+    // A player who starts over instead of losing, once it is known where their commander goes.
+    case 'multiplayer': return multiplayer.runTask(state, lib, t);
     default: throw new Error('no module runs the task ' + t.k + (t.k === 'custom' ? ' of ' + t.module : ''));
   }
 }

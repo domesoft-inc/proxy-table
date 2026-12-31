@@ -6,6 +6,7 @@ import { allChars, chars } from '../characteristics.js';
 import type { TotalStat } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
 import { makePrompt } from '../agenda.js';
+import { enterForbidden } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { protectedFrom } from '../rules.js';
 import type { ObjId, Seat, Target, TokenDef } from '../state.js';
@@ -78,9 +79,10 @@ export function tokenHasHost(run: Run, def: TokenDef, seat: Seat): boolean {
   return hostsFor({ ...run, state: { ...run.state, objects: { ...run.state.objects, [id]: as } } }, id, seat)?.length !== 0;
 }
 
-/** Of cards an instruction is about to put onto the battlefield, those that can go there: not an Aura with nothing to enchant, which stays where it is (CR 303.4g). One that is attached by what follows is not judged here. */
+/** Of cards an instruction is about to put onto the battlefield, those that can go there: not one that a rule keeps from entering (CR 614.17a), nor an Aura with nothing to enchant, which stays where it is (CR 303.4g) or goes where the instruction puts the rest. One that is attached by what follows is not judged here. */
 export function ableToEnter(run: Run, ids: readonly ObjId[], seat: Seat): ObjId[] {
-  return attachedNext(run) ? [...ids] : ids.filter((id) => hostsFor(run, id, seat)?.length !== 0);
+  const next = attachedNext(run);
+  return ids.filter((id) => !enterForbidden(run.state, run.lib, getObject(run.state, id), seat) && (next || hostsFor(run, id, seat)?.length !== 0));
 }
 
 /** "Put it onto the battlefield, then attach it to ...": what an Aura enchants is said by a later instruction. */
@@ -111,7 +113,7 @@ export function auraTokens(run: Run, step: StepOf<'_auraTokens'>, answers: Answe
  * (null; CR 303.4g). An Aura whose enchant ability the engine cannot judge has no entry. 'asked':
  * a question is open, and the answers so far are kept in the memo.
  */
-export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null, beside: readonly ObjId[] = []): Map<ObjId, Target | null> | 'asked' {
+export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null, beside: readonly ObjId[] = [], creaturesOnly = false): Map<ObjId, Target | null> | 'asked' {
   const { state, memo } = run;
   const kept = memo.scr as { hosts?: [ObjId, Target | null][] } | null;
   const done = new Map<ObjId, Target | null>(kept && Array.isArray(kept.hosts) ? kept.hosts : []);
@@ -119,8 +121,9 @@ export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) =
   for (const id of ids) {
     if (done.has(id)) continue;
     const seat = seatOf(id);
-    const hosts = hostsFor(run, id, seat, beside);
-    if (hosts === null) continue;
+    const all = hostsFor(run, id, seat, beside);
+    if (all === null) continue;
+    const hosts = creaturesOnly ? all.filter((h) => 'obj' in h && chars(state, run.lib, h.obj).types.includes('creature')) : all;
     const a = given?.[0];
     given = null;
     const said: Target | undefined = a?.k === 'chooseObjects' && a.objs[0] !== undefined ? { obj: a.objs[0] } : a?.k === 'choosePlayer' ? { player: a.seat } : undefined;

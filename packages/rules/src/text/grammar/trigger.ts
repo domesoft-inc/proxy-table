@@ -179,6 +179,8 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('enlists a creature')), ([f]) => ({ ev: 'enlists' as const, filter: f })),   // CR 702.154
   map(seq(subject, lit('becomes monstrous')), ([f]) => ({ ev: 'becomesMonstrous' as const, filter: f })),   // CR 701.37b
   map(seq(subject, lit('is turned face up')), ([f]) => ({ ev: 'turnedFaceUp' as const, filter: f })),   // CR 708.8
+  map(seq(subject, lit('becomes unattached from a permanent')), ([f]) => ({ ev: 'unattached' as const, filter: f })),
+  map(seq(subject, word('transforms'), lit('to its back face')), ([f]) => ({ ev: 'transforms' as const, filter: f, toBack: true as const })),
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
   map(seq(subject, word('enters'), theBattlefield, tappedOrNot, underYourControl), ([f, , , how, y]) => ({ ev: 'enters' as const, filter: withController(f, y), ...how })),
   map(seq(subject, lit('dies or is put into exile from the battlefield')), ([f]): TriggerIR => ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] })),
@@ -193,6 +195,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('is put into a graveyard from the battlefield')), ([f]) => ({ ev: 'dies' as const, filter: f })),
   // "your graveyard": only a card, or a token, you own (CR 404.2), whoever controlled it. Not "dies": that is any graveyard.
   map(seq(subject, lit('is put into your graveyard from the battlefield')), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f, whose: 'your' as const, from: ['battlefield' as const] })),
+  map(seq(subject, lit("is put into an opponent's graveyard from the battlefield")), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f, whose: 'opponent' as const, from: ['battlefield' as const] })),
   map(seq(subject, lit('leaves the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f })),
   // "attacks the player with the most life or tied for most life", "attacks the monarch" (CR 702.105a, 726.1).
   map(seq(subject, word('attacks'), alt(lit('a player'), lit('an opponent')), lit('who has more life than you')), ([f]) => ({ ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderIs: 'moreLife' as const })),
@@ -223,12 +226,16 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "You become the target", "you or a creature you control becomes the target" (CR 115.1).
   map(seq(word('you'), opt(seq(word('or'), subject)), word('become', 'becomes'), lit('the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([, or, , , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, you: or ? 'also' as const : 'only' as const, ...(or ? { filter: or[1] } : {}), ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
+  map(lit('you unlock this door'), () => ({ ev: 'unlocks' as const, filter: SELF })),
+  map(lit('an attacking ability of a creature you control triggers'), () => ({ ev: 'attackTriggers' as const, filter: { types: ['creature' as const], controller: 'you' as const } })),
+  map(seq(subject, lit('becomes crewed')), ([f]) => ({ ev: 'crewed' as const, filter: f })),
   map(seq(subject, lit('becomes tapped')), ([f]) => ({ ev: 'tapped' as const, filter: f })),
 );
 
 export const whoseWord: P<'your' | 'opponent' | 'each'> = alt(
   map(word('you'), () => 'your' as const),
   map(lit('an opponent'), () => 'opponent' as const),
+  map(lit('another player'), () => 'opponent' as const),
   map(lit('a player'), () => 'each' as const),
 );
 
@@ -258,6 +265,16 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     return { ev: 'createsToken' as const, whose: w, ...(many ? { oneOrMore: true as const } : {}), ...(Object.keys(rest).length === 0 ? {} : { filter: rest }) };
   }),
   map(seq(whoseWord, alt(lit('commit a crime'), lit('commits a crime'))), ([w]) => ({ ev: 'crime' as const, whose: w })),
+  map(seq(whoseWord, word('cast', 'casts'), lit("a spell they don't own")), ([w]) => ({ ev: 'cast' as const, whose: w, notOwned: true as const })),
+  map(lit('a nonland permanent an opponent owns enters under your control'), () => ({ ev: 'enters' as const, filter: { controller: 'you' as const, not: { types: ['land' as const] } }, notOwned: true as const })),
+  // "casts a spell from anywhere other than their hand" (CR 601.2a).
+  map(seq(whoseWord, word('cast', 'casts'), lit('a spell from anywhere other than'), word('your', 'their'), word('hand')), ([w]) => ({ ev: 'cast' as const, whose: w, notFromHand: true as const })),
+  // "you cast a spell that targets this creature" (heroic), "... an Aura spell that targets a modified creature you control".
+  map(seq(whoseWord, word('cast', 'casts'), word('a', 'an'), filterPhrase, lit('that targets'), alt(map(alt(lit('~'), lit('this creature')), () => ({ nameIsSelf: true as const })), map(seq(word('a', 'an'), filterPhrase), ([, t]) => t.f))), ([w, , , f, , aim]) => {
+    const { zone, ...filter } = f.f;
+    if (zone !== 'stack') return null;
+    return { ev: 'cast' as const, whose: w, targets: aim, ...(Object.keys(filter).length === 0 ? {} : { filter: sortFilter(filter) }) };
+  }),
   map(seq(whoseWord, word('cast', 'casts'), word('a', 'an'), filterPhrase), ([w, , , f]) => {
     const filter: ObjectFilter = { ...f.f };
     // ("an instant or sorcery" without "spell": what is cast is a spell, and only a spell is either, CR 304.1, 307.1.)
@@ -270,6 +287,9 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, word('cast', 'casts', 'play', 'plays'), word('your', 'their'), ordinal, word('spell'), alt(lit('each turn'), lit('in a turn'), lit('of a turn'), lit('of the turn'), lit('this turn'))),
     ([w, , , nth]) => ({ ev: 'cast' as const, whose: w, nth })),
   map(seq(whoseWord, word('draw', 'draws'), lit('a card')), ([w]) => ({ ev: 'draws' as const, whose: w })),
+  map(seq(whoseWord, lit('waterbend'), punct(','), lit('earthbend'), punct(','), lit('firebend'), punct(','), lit('or airbend')), ([w]) => ({ ev: 'bends' as const, whose: w })),
+  map(seq(whoseWord, lit('scry or surveil')), ([w]) => ({ ev: 'scries' as const, whose: w })),
+  map(seq(whoseWord, word('proliferate', 'proliferates')), ([w]) => ({ ev: 'proliferates' as const, whose: w })),
   // "you mill one or more land cards": once for the cards milled together (CR 603.2c, 701.17).
   map(seq(whoseWord, word('mill', 'mills'), lit('one or more'), filterPhrase), ([w, , , f]) => {
     if (!f.plural) return null;

@@ -22,7 +22,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
@@ -42,6 +42,8 @@ export type QStep = StepIR
   | { op: '_reflexive'; effect: EffectIR; text: string; /** Only when the instruction before really acted on something: what it left as "it". */ ifThem?: true; /** "That many" in it: how many of these were done (StepIR may). */ tally?: ResultOf }
   /** The controller picks one of what of names; it becomes "it" for the instruction that follows (Ref oneOf, effects/pick.ts). */
   | { op: '_pick'; of: Ref; only?: ObjectFilter }
+  /** "That token", where the instruction before made several (effects/pick.ts splitToken): which one it is for the instruction that follows, which the words what are of. handed: of what a "when you do" was handed. */
+  | { op: '_whichToken'; ids: ObjId[]; what: string; handed?: true }
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
@@ -82,6 +84,8 @@ export interface Memo {
   them: ObjId[];
   /** The last instruction that finds, moves or takes something found nothing (effects.ts FINDS): a number asked of "it" is 0 (CR 107.2). */
   none?: boolean;
+  /** The players who had no card to discard at the last discard: "each opponent who can't". */
+  missed?: Seat[];
   /** While the next instruction asks "if you can't": the game as it was before this one (fingerprint). */
   pre?: number | null;
   /** Whether the instruction just carried out changed anything; null or absent when nobody watched. */
@@ -90,6 +94,8 @@ export interface Memo {
   paid?: boolean | null;
   /** The shield the last "prevent the next N damage" made (PreventionShield.id), for "when damage is prevented this way". */
   shield?: string | null;
+  /** The seq of the event the first half of a damage instruction began at, for its second half (StepIR damage.withNext). */
+  struckAt?: number | null;
   /** What the instructions so far really did, for "this way" (results.ts). */
   res?: ResultLog;
   /** Whom each source of the damage instruction now running hits, picked at random (StepIR damage.random), while a question about shields is open. */
@@ -187,7 +193,7 @@ export function announcedTargets(run: Run, i: number): readonly Target[] {
 /** The same by place in the list of chosen targets, for code that looks through all of them. */
 export function chosenAt(run: Run, at: number): Target[] {
   const req = slotsOf(run)[at]?.req ?? null;
-  return (run.st.targets[at] ?? []).filter((target) => isLegalTarget(run.state, run.lib, run.obj, req, target));
+  return (run.st.targets[at] ?? []).filter((target) => !('obj' in target && run.st.lostTargets?.includes(target.obj)) && isLegalTarget(run.state, run.lib, run.obj, req, target));
 }
 
 /** The objects a reference names right now, in a stable order. */
@@ -266,6 +272,23 @@ export function speakOf(run: Run, ref: Ref, ids: readonly ObjId[]): void {
   else if (ref.t === 'self' && run.st.source !== null) run.memo.them = [run.st.source];
 }
 
+/**
+ * What the source of this ability was attached to, when an instruction is about that ("tap enchanted
+ * creature") and it is no longer there: nothing is done to it, but "its controller" after that is who
+ * last controlled it (CR 608.2h). Null in every other case.
+ */
+export function goneHost(run: Run, step: object): ObjId | null {
+  const s = step as { what?: unknown; on?: unknown; to?: unknown };
+  const ref = [s.what, s.on, s.to].find((r): r is Ref => typeof r === 'object' && r !== null && ((r as Ref).t === 'enchanted' || (r as Ref).t === 'equipped'));
+  if (!ref || objectsOf(run, ref).length > 0) return null;
+  // It fell off as what it was on left ('attach' with nothing to be on), or both left together.
+  const was = run.st.source ?? run.self;
+  const off = was === null ? undefined : [...run.state.events].reverse().find((e) => e.e.k === 'attach' && e.e.obj === was)?.e;
+  const lki = run.st.sourceLki?.attachedTo ?? null;
+  const host = off?.k === 'attach' && off.to === null ? off.from ?? null : lki && 'obj' in lki ? lki.obj : null;
+  return host !== null && findObject(run.state, host) === undefined && leftAs(run.state, host) !== null ? host : null;
+}
+
 /** The players a reference names: a player target, a bound player, a PlayerRef. */
 /** What the source of this ability is attacking; null when it attacks nothing. */
 const attackedBy = (run: Run): Target | null => run.state.turn.combat?.attackers.find((x) => x.id === run.self)?.target ?? null;
@@ -292,6 +315,12 @@ export function playersOfRef(run: Run, ref: Ref): Seat[] {
  * damage dealt to, damage prevented for): "it" is the object only, never whoever controls it.
  */
 export const playersMeant = (run: Run, ref: Ref): Seat[] => (ref.t === 'it' ? [] : playersOfRef(run, ref));
+
+/** The controller of each object spoken of, once for each object; of one that has left, who last controlled it (CR 608.2h). */
+export function controllersOfEach(run: Run): Seat[] {
+  const { state } = run;
+  return run.memo.them.flatMap((id) => { const o = findObject(state, id); const was = leftAs(state, id)?.controller ?? o?.controller; return was === undefined || !isPlaying(state, was) ? [] : [was]; });
+}
 
 /** The players a who names, in APNAP order; only players still in the game (CR 800.4a). */
 export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
@@ -364,6 +393,14 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
     // CR 303.4m: the player the source is attached to; CR 726.1: the monarch. Nobody when there is none.
     case 'enchantedPlayer': { const seat = enchantedPlayer(state, run.self ?? run.st.source, run.st.sourceLki); return seat === null ? [] : [seat]; }
     case 'monarch': { const seat = monarchOf(state); return seat === null ? [] : [seat]; }
+    case 'opponentsWhoCouldNot': return opponentsOf(state, run.you).filter((s) => run.memo.missed?.includes(s));
+    case 'controllerOfSource': {
+      // Recorded as the trigger happened: a spell that dealt the damage is gone by now (CR 608.2h).
+      const b = run.st.bindings.sourcePlayer;
+      return b && 'player' in b ? alive([b.player]) : [];
+    }
+    case 'controllerOfEach':
+      return [...new Set(alive(controllersOfEach(run)))];
     case 'controllerOfIt': case 'ownerOfIt': {
       const id = run.memo.them.find((x) => findObject(state, x) !== undefined);
       if (id !== undefined) {
@@ -553,7 +590,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const theirs = q.of ? playersOfRef(run, q.of) : null;
     const found = allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
     if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
-    return q.distinct ? new Set(found.map((d) => d.name)).size : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
+    return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
   }
   if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }
   if ('half' in q) {
@@ -630,6 +667,9 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seat = players(run, q.lifeOf)[0];
     return seat === undefined ? null : run.state.players[seat]?.life ?? null;
   }
+  if ('distinctNames' in q) return differentNames(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name));
+  if ('cardTypesIn' in q) return new Set(allChars(run.state, run.lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === run.you) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
+  if ('countersAmong' in q) return allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).reduce((n, d) => n + countersOf(d.counters, q.kind), 0);
   if ('countersOn' in q) {
     const d = derivedOf(run, q.countersOn);
     return d ? countersOf(d.counters, q.kind) : null;
@@ -646,6 +686,11 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderColors' in q) return commanderColors(run.state, run.lib, run.you);
   if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(run.state, objectsOf(run, { t: 'it' })[0]) : q.commanderCasts === 'targetPlayer' ? players(run, 'targetPlayer').map((seat) => commanderCasts(run.state, seat))[0] ?? null : commanderCasts(run.state, run.you);
+  if ('opponentsWhoCouldNot' in q) return players(run, 'opponentsWhoCouldNot').length;
+  if ('poisonOf' in q) { const s = players(run, q.poisonOf)[0]; return s === undefined ? null : run.state.players[s]?.poison ?? 0; }
+  if ('playersPoisoned' in q) return opponentsOf(run.state, run.you).filter((s) => (run.state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
+  if ('poisonShortOf' in q) { const s = run.st.targets.flat().flatMap((t) => ('player' in t ? [t.player] : []))[0]; return s === undefined ? 0 : Math.max(0, q.poisonShortOf - (run.state.players[s]?.poison ?? 0)); }
+  if ('poisonOnOpponents' in q) return opponentsOf(run.state, run.you).reduce((n, s) => n + (run.state.players[s]?.poison ?? 0), 0);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.
@@ -732,11 +777,11 @@ export const chosenOf = (answers: Answer[] | null, k: number): ObjId[] => {
 /** A few words for a prompt about a group of instructions. */
 export function describe(e: EffectIR): string {
   const words: Record<string, string> = {
-    draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life',
+    draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life', keepOnly: 'choose what each player keeps and sacrifice the rest', lifeToCreatures: "make each life total the number of that player's creatures",
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
-    redirect: 'damage is dealt to that creature instead', ownerTucks: 'put it on the top or bottom of its owner\'s library', grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', exchangeLife: 'exchange life totals', behold: 'behold something', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
-    modal: 'choose a mode', choosePlayer: 'choose a player', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
+    redirect: 'damage is dealt to that creature instead', ownerTucks: 'put it on the top or bottom of its owner\'s library', grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', exchangeLife: 'exchange life totals', behold: 'behold something', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', ownerMayCast: 'let its owner cast it', wheel: 'discard and draw', unattach: 'unattach', exiledToGrave: 'put an exiled card into a graveyard', collectTops: 'exile the top cards', colorShield: 'choose a color to guard with', grantRebound: 'give that spell rebound', splitCopy: 'leave a smaller copy behind', blightToll: 'take a toll for each blight counter', transformIfAllBent: 'transform after all four bendings', returnPaidWith: 'return the cards exiled to make it when it leaves', warpExile: 'exile it until it is cast again', pair: 'pair creatures', animate: 'return the enchanted card', vault: 'look through the top of your library', xOfExiled: 'fix X', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
+    modal: 'choose a mode', choosePlayer: 'choose a player', changeTarget: 'change a target', keepOnePerColor: 'keep a card of each color', opponentSplits: 'search for lands', temptingLands: 'search for lands', threeOffers: 'each opponent makes a choice', threeGifts: 'choose three players', spreadCounters: 'share out counters', tapByControl: 'tap or untap permanents', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
     dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', putRest: 'put the rest away', piles: 'separate cards into piles', hideaway: 'hide a card away', dealOut: 'look at the top cards of a library', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', reselect: 'choose what a creature attacks', ringTempts: 'the Ring tempts you', meld: 'meld cards', if: 'check a condition',

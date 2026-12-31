@@ -11,11 +11,12 @@ import { objectRef, target } from './target.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
-type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'under' | 'counters' | 'attachTo'>;
+type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
 
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
   map(lit('tapped and attacking'), () => ({ tapped: true as const, attacking: true as const })),
+  map(lit('tapped and transformed'), () => ({ tapped: true as const, transformed: true as const })),
   map(word('tapped'), () => ({ tapped: true as const })),
   map(word('transformed'), () => ({ transformed: true as const })),
   map(word('attacking'), () => ({ attacking: true as const })),
@@ -26,7 +27,7 @@ const howPart: P<How> = alt<P<How>[]>(
   // "attached to that creature" (CR 303.4i, 301.5).
   map(seq(lit('attached to'), objectRef), ([, r]) => (r.t === 'each' || r.t === 'several' ? null : { attachTo: r })),
   // "with a +1/+1 counter on it", "with two charge counters on it" (CR 122.6).
-  map(seq(word('with'), count, counterKind, word('counter', 'counters'), lit('on (it|them)')), ([, n, kind]) => (typeof n === 'number' ? { counters: { kind, n } } : null)),
+  map(seq(word('with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on (it|them)'), opt(alt(lit("if it's a creature"), lit('if it is a creature')))), ([, n, , kind, , , only]) => (typeof n === 'number' ? { counters: { kind, n }, ...(only !== undefined ? { countersIf: { types: ['creature' as const] } } : {}) } : null)),
 );
 
 /** Everything said about the arrival; saying one thing twice is not read. */
@@ -45,7 +46,7 @@ export const how: P<How> = map(many(howPart), (parts) => {
 export const arrive = (what: Move['what'], h: How): Move => ({
   op: 'move', what, to: 'battlefield',
   ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}),
-  ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.attacking ? { attacking: true as const } : {}),
+  ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.countersIf ? { countersIf: h.countersIf } : {}), ...(h.attacking ? { attacking: true as const } : {}),
   ...(h.attachTo ? { attachTo: h.attachTo } : {}),
 });
 
@@ -87,6 +88,10 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('put'), objectRef, lit("into its owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
   // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).
   map(seq(word('put'), objectRef, lit("into ~ owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what: what.t === 'self' ? { t: 'it' } : what, to: 'library', pos: 2 }]),
+  map(seq(word('put'), objectRef, lit("into its owner's library beneath the rolled number of cards")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'rolled' }]),
+  map(lit('x is the mana value of that card'), (): Steps => [{ op: 'xOfExiled' }]),
+  map(lit("exile the top card of each player's library with a collection counter on it"), (): Steps => [{ op: 'collectTops', counter: 'collection' }]),
+  map(seq(lit('otherwise'), punct(','), lit('you may put a face-up exiled card they own into their graveyard')), (): Steps => [{ op: 'exiledToGrave' }]),
   map(seq(word('shuffle'), objectRef, lit("into its owner's library")), ([, what]): Steps => [{ op: 'shuffleInto', what }]),
   // "Put your commander into your hand from the command zone" (CR 903.3): with two of them, one is chosen.
   map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'returnToHand', what: { t: 'it' } }]),
@@ -116,6 +121,12 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     if (f.f.zone !== 'hand' || f.f.controller !== 'you' || f.plural) return null;
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n, upTo: true }, arrive({ t: 'it' }, h)];
+  }),
+  // "put any number of creature cards from your hand onto the battlefield": as many as there are (99).
+  map(seq(word('put'), lit('any number of'), filterPhrase, lit('onto the battlefield'), how), ([, , f, , h]): Steps | null => {
+    if (f.f.zone !== 'hand' || f.f.controller !== 'you') return null;
+    const { controller: _c, ...filter } = f.f;
+    return [{ op: 'chooses', who: 'you', filter, n: 99, upTo: true }, arrive({ t: 'it' }, h)];
   }),
   // "put a land card from your hand onto the battlefield": chosen as the effect resolves, not a
   // target (CR 608.2d, 115.1). Only from the zones of the player the effect speaks to.
@@ -159,6 +170,8 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n }, { op: 'move', what: { t: 'it' }, to: 'library', pos }];
   }),
+  // "Put your commander into your hand from the command zone" (CR 903.6): which one is chosen when there are two.
+  map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'move', what: { t: 'it' }, to: 'hand' }]),
   map(seq(word('put'), objectRef, lit('into your hand')), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   map(seq(word('put'), objectRef, lit("on top of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'top' }]),
   map(seq(word('put'), objectRef, lit('on top of your library')), ([, what]): Steps | null => (what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you' ? [{ op: 'move', what, to: 'library', pos: 'top' }] : null)),

@@ -131,6 +131,14 @@ function laterText(run: Run, body: EffectIR, bindings: Run['st']['bindings']): s
   return inWords(run, body) + (seen === '' ? '' : ' (' + seen + ')');
 }
 
+export function grantRebound(run: Run, step: StepOf<'grantRebound'>): Out {
+  for (const id of objectsOf(run, step.what)) {
+    const spell = findObject(run.state, id);
+    if (spell?.zone === 'stack' && spell.stack) spell.stack.rebound = true;
+  }
+  return 'next';
+}
+
 export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   const { state, memo } = run;
   // CR 603.7: it triggers once, at the next such moment; with "this turn", every time until the turn ends (603.7b).
@@ -145,6 +153,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     // "When that creature dies this turn", "when it becomes tapped this turn": that permanent as it is now (CR 603.7c, 400.7).
     when.objs = objectsOf(run, step.on).filter((id) => state.objects[id]?.zone === 'battlefield');
     if (when.objs.length === 0) return run.blind === null ? 'next' : MANUAL(describe(step.body) + ' (later; the engine could not tell what to watch)');
+    for (const other of when.or ?? []) other.objs = when.objs;
   }
   if (step.watch === 'shield') {
     // "When damage is prevented this way": only the shield the instruction before made (CR 615.13); none made, nothing to wait for.
@@ -190,6 +199,11 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
   // What this very effect has done so far this turn counts (CR 608.2h): the log is brought up to date first.
   if (JSON.stringify(cond).includes('"turned"') || cond.c === 'happened' || cond.c === 'turnFact' || (cond.c === 'is' && cond.filter.enteredThisTurn)) syncTurnLog(run.state, run.lib);
   switch (cond.c) {
+    case 'controllerPoisoned': {
+      const id = objectsOf(run, cond.what)[0];
+      return id === undefined ? false : (run.state.players[run.state.objects[id]?.controller ?? -1]?.poison ?? 0) > 0;
+    }
+    case 'targeted': return (run.obj.stack?.targets[cond.i]?.length ?? 0) > 0;
     case 'is': {
       // What the instruction speaks of, as it is now or last was (CR 608.2h); nothing there, nothing true.
       const d = derivedOf(run, cond.what);
@@ -254,7 +268,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     case 'turnFact': {
       if (cond.fact.k === 'resolved') {
         const n = resolvedTimes(run.state, run.st);
-        return n === null ? null : n === cond.fact.nth;
+        return n === null ? null : n === cond.fact.nth || n === cond.fact.also;
       }
       return turnFact(run.state, cond.fact, {
         controller: run.you,

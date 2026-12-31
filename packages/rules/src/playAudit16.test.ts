@@ -84,6 +84,8 @@ describe('an Aura put onto the battlefield without being cast: its controller sa
     it(how + ': with nothing to enchant it does not enter', () => {
       const t = run(text, [], take);
       expect([board(t).includes('Test Halo'), choices(t).includes('Choose what Test Halo is attached to.')]).toStrictEqual([false, false]);
+      // "Until you reveal": with the rest, on the bottom (issue 189, decision 7); a search shuffles.
+      if (how === 'revealed until') expect(t.names([t.sc.state.zones.library[0]?.[0] ?? ''])).toStrictEqual(['Test Halo']);
       expect(t.sc.find('Test Halo').zone).toBe(how === 'taken from the top cards' ? 'hand' : how === 'picked from what was milled' ? 'graveyard' : 'library');
     });
   }

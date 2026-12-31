@@ -72,6 +72,13 @@ const sacrificeEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, word('sacrifice', 'sacrifices'), onePermanent), ([w, , f]) => ({ ev: 'sacrificed' as const, whose: w, ...some(f) })),
 );
 
+/** "You create a token", "you create or sacrifice a Blood token" (CR 111.1): only tokens of your own making. */
+const made = (f: ObjectFilter): TriggerIR => ({ ev: 'enters', made: true, filter: sortFilter({ ...f, token: true, controller: 'you' }) });
+const createEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(seq(lit('you create or sacrifice'), onePermanent), ([, f]): TriggerIR | null => (f.token ? { ...made(f), or: [{ ev: 'sacrificed', whose: 'your', ...some(f) }] } : null)),
+  map(seq(lit('you create'), onePermanent), ([, f]): TriggerIR | null => (f.token ? made(f) : null)),
+);
+
 /** CR 701.9: "an opponent discards a card", once for each card; "one or more cards", once for those discarded together. */
 const discardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "When you cycle ~" (CR 702.29c).
@@ -246,7 +253,7 @@ const noncombatEvent: P<TriggerIR> = map(
   ([a, , w]) => ({ ev: 'dealsDamage' as const, ...a, noncombat: true as const, ...(w ? { whose: w } : {}) }),
 );
 
-const allMore: P<TriggerIR> = alt(sacrificeEvent, discardEvent, counterEvent, exileEvent, attachedExile, graveyardEvent, lifeEvent, activateEvent, playEvent, combatEvent, noncombatEvent);
+const allMore: P<TriggerIR> = alt(createEvent, sacrificeEvent, discardEvent, counterEvent, exileEvent, attachedExile, graveyardEvent, lifeEvent, activateEvent, playEvent, combatEvent, noncombatEvent);
 
 const CARDS_MOVED: readonly string[] = ['discards', 'leavesGraveyard', 'putIntoGraveyard'];
 /** Words that speak of the things of a group event ("sacrifice one or more Foods ... exile them"). */

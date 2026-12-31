@@ -21,6 +21,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, longest, many, map, not, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount } from './quantity.js';
+import { counterKind } from './counterWords.js';
 import { forEachFirst } from './forEachFirst.js';
 import { objectRef, target } from './target.js';
 import { besidesTypes, colorWord, subtypeWord } from './vocab.js';
@@ -36,6 +37,7 @@ type Steps = StepIR[];
 const spellRef: P<Ref> = alt<P<Ref>[]>(
   map(target, (r) => (r.t === 'target' && r.req.what === 'object' && r.req.filter?.zone === 'stack' && r.req.min === 1 && r.req.max === 1 ? r : null)),
   map(alt(lit('that spell'), word('it')), () => ({ t: 'it' as const })),
+  map(lit('that ability'), () => ({ t: 'bound' as const, name: 'setOff' })),
   map(alt(lit('this spell'), lit('~')), () => ({ t: 'self' as const })),
 );
 
@@ -93,6 +95,8 @@ function amendCopy(steps: readonly StepIR[], f: (s: Extract<StepIR, { op: 'copyS
   if (!last) return null;
   const put = (s: StepIR): StepIR[] => [...steps.slice(0, -1), s];
   if (last.op === 'copySpell') return put(f(last));
+  // "Copy target spell, then return it to its owner's hand. You may choose new targets for the copy."
+  if (last.op === 'returnToHand' && steps[steps.length - 2]?.op === 'copySpell') { const before = amendCopy(steps.slice(0, -1), f); return before ? [...before, last] : null; }
   if (last.op === 'may' && !last.ifYouDo && !last.whenYouDo && !last.ifYouDont) { const inner = amendCopy(last.body.steps, f); return inner ? put({ ...last, body: { steps: inner } }) : null; }
   if (last.op === 'delayed' && last.when.ev === 'cast') { const inner = amendCopy(last.body.steps, f); return inner ? put({ ...last, body: { steps: inner } }) : null; }
   if (last.op === 'if' && !last.otherwise) { const inner = amendCopy(last.then.steps, f); return inner ? put({ ...last, then: { steps: inner } }) : null; }
@@ -189,6 +193,7 @@ export const exception: P<Modification> = alt<P<Modification>[]>(
   // "it's a legendary Elf in addition to its other types"
   map(seq(is, opt(word('a', 'an')), opt(word('legendary')), moreTypes, besidesTypes), ([, , legendary, ts]): Modification =>
     ({ k: 'addTypes', supertypes: legendary === undefined ? [] : ['legendary'], types: ts.types, subtypes: ts.subtypes })),
+  map(alt(lit('it has no mana cost'), lit('they have no mana cost')), (): Modification => ({ k: 'noManaCost' })),
   map(seq(opt(word('it', 'they')), word('has', 'have', 'gains', 'gain'), lazy(() => granted)), ([, , abilities]): Modification => ({ k: 'addAbilities', abilities: abilities as AbilityIR[] })),
 );
 
@@ -270,15 +275,22 @@ export const copiesAcross: P<Steps> = alt(entersLater, lazy(() => forEachFirst(e
 
 /** "create a token that's a copy of target creature, except it isn't legendary and it's a 1/1". */
 const entersHow: P<{ tapped: true; attacking?: true }> = map(seq(word('tapped'), opt(lit('and attacking'))), ([, a]) => ({ tapped: true as const, ...(a ? { attacking: true as const } : {}) }));
+/** "It enters with an additional +1/+1 counter on it": said of the token as it is created, after any other exception (CR 122.6, 707.9). */
+const oneMore: P<{ kind: string; n: number }> = map(seq(lit('it enters with an additional'), counterKind, lit('counter on it')), ([, kind]) => ({ kind, n: 1 }));
+const copyExceptions: P<{ mods?: Modification[]; enters?: { kind: string; n: number } }> = alt<P<{ mods?: Modification[]; enters?: { kind: string; n: number } }>[]>(
+  map(oneMore, (enters) => ({ enters })),
+  map(seq(exceptions, opt(punct(',')), word('and'), oneMore), ([mods, , , enters]) => ({ mods, enters })),
+  map(exceptions, (mods) => ({ mods })),
+);
 const tokenCopy: P<Steps> = map(
   seq(word('create', 'creates'), alt(
     map(copyHead, (n) => ({ n, how: {} })),
     // "a tapped and attacking token that's a copy of another target creature" (CR 508.4).
     map(seq(word('a'), entersHow, lit("token that's a copy of")), ([, how]) => ({ n: 1 as Quantity, how })),
-  ), objectRef, opt(seq(opt(punct(',')), word('except'), exceptions)), opt(seq(punct('.'), lit('the (token|tokens) (enters|enter)'), entersHow))),
+  ), objectRef, opt(seq(opt(punct(',')), word('except'), copyExceptions)), opt(seq(punct('.'), lit('the (token|tokens) (enters|enter)'), entersHow))),
   ([, { n, how }, of, except, after]): Steps => [{
-    op: 'token', n, ...how, ...(after ? after[2] : {}),
-    spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: of, ...(except ? { except: { mods: except[2] } } : {}) },
+    op: 'token', n, ...how, ...(after ? after[2] : {}), ...(except?.[2].enters ? { enters: except[2].enters } : {}),
+    spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: of, ...(except?.[2].mods ? { except: { mods: except[2].mods } } : {}) },
   }],
 );
 

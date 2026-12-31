@@ -19,7 +19,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
-import { filterPhrase, sortFilter } from './filter.js';
+import { addNot, filterPhrase, sortFilter } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { amount, equalTo } from './quantity.js';
 import { counterKind } from './counterWords.js';
@@ -38,6 +38,7 @@ const thisSpell = alt(lit('~'), lit('this spell'), lit('this card'));
 export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(word('spectacle'), dash, cost), ([, , c]) => ({ kw: 'spectacle' as const, cost: c })),
   map(seq(word('escape'), dash, cost), ([, , c]) => ({ kw: 'escape' as const, cost: c })),
+  map(seq(word('warp'), cost), ([, c]) => ({ kw: 'warp' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
   map(seq(word('blitz', 'foretell'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell', cost: c })),
   map(seq(word('morph', 'megamorph', 'disguise', 'bestow'), dash, cost), ([kw, , c]) => ({ kw: kw as 'morph' | 'megamorph' | 'disguise' | 'bestow', cost: c })),
@@ -167,6 +168,11 @@ export const castStatics: P<StaticRead>[] = [
     const cards = f.plural ? spellsFromYard(f.f) : null;
     return cards === null ? null : { mods: [rule({ k: 'castFrom', zone: 'graveyard', cards, who: 'you' })] };
   }),
+  // Cards other effects put aside with a counter (CR 122.2, 601.2a).
+  map(seq(lit('during your turn'), punct(','), lit("you may play cards you don't own with stash counters on them from exile"), punct(','), lit('and mana of any type can be spent to cast those spells')), () =>
+    ({ mods: [rule({ k: 'castFrom', zone: 'exile', cards: {}, who: 'you', play: true, yourTurn: true, counter: 'stash', notOwned: true, anyMana: true })] })),
+  map(seq(lit('once each turn'), punct(','), lit('you may play a card from exile with a collection counter on it if it was exiled by an ability you controlled'), punct(','), lit('and you may spend mana as though it were mana of any color to cast it')), () =>
+    ({ mods: [rule({ k: 'castFrom', zone: 'exile', cards: {}, who: 'you', play: true, oncePerTurn: true, counter: 'collection', mine: true, anyMana: 'color' })] })),
   // "You may play cards exiled with ~", also only while something holds: "During your turn, as long as ..., you may play cards exiled with ~" (CR 607.2a, 611.3a).
   map(seq(many(lazy(() => whileFirst)), alt(
     map(alt(lit('you may play cards exiled with ~'), lit('you may play lands and cast spells from among cards exiled with ~')), () => true), map(lit('you may cast spells from among cards exiled with ~'), () => false))), ([conds, play]) =>
@@ -196,6 +202,7 @@ export const castSpellRules: P<StaticRead>[] = [
   map(seq(lit('you may cast'), thisSpell, lit('from your graveyard by'), gerundCost, lit('in addition to paying its other costs')), ([, , , c]) =>
     (c.mana || c.tap || c.untap || c.parts.some((p) => p.k === 'unread') ? null : { mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', extra: c.parts })], zone: 'graveyard' as const })),
   // CR 118.8: an additional cost its caster may leave unpaid. The cost is read whole or not at all.
+  map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may pay'), manaRun), ([, , , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, optional: true })] })),
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) => ({ mods: [rule({ k: 'additionalCost', cost: c, optional: true })] })),
   // CR 118.9: another cost of mana for the card, on a condition; the condition is read or the line is not.
   map(seq(lit('you may cast'), thisSpell, lit('from your hand for'), manaRun, word('if'), altCondition), ([, , , mana, , cond]) =>
@@ -262,6 +269,7 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   }),
   lazy(() => castFromZone),
   lazy(() => castMilled),
+  map(seq(lit('for as long as'), thoseCards, lit('remains exiled'), opt(punct(',')), lit('its owner may cast'), thoseCards), (): Steps => [{ op: 'ownerMayCast', what: IT }]),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
   // "You may cast an instant or sorcery card exiled with ~, and mana of any type can be spent to cast that spell" (CR 607.2a, 608.2g, 609.4b).
   map(seq(lit('you may cast'), word('a', 'an'), filterPhrase, opt(unpaid), opt(anyMana)), ([, , f, free, any]): Steps | null => {
@@ -273,6 +281,14 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('you may cast any number of spells from among'), opt(word('the')), lit('cards exiled this way'), unpaid), (): Steps => [{ op: 'castNow', what: { t: 'result', of: 'exiled' }, optional: true, free: true, any: true }]),
   map(lit('each player who owns a spell you cast this way loses life equal to its mana value'), (): Steps =>
     [{ op: 'eachOne', what: { t: 'result', of: 'cast' }, body: { steps: [{ op: 'loseLife', who: 'ownerOfIt', n: { stat: 'manaValue', of: IT } }] } }]),
+  // "You may cast a spell with mana value 3 or less from your hand without paying its mana cost": chosen as this resolves, and cast during it (CR 608.2g).
+  map(seq(opt(lit('you may')), word('cast'), word('a', 'an'), filterPhrase, unpaid), ([, , , f]): Steps | null => {
+    if (f.f.zone !== 'hand') return null;
+    const { zone: _stack, ...said } = f.f;
+    // A land is no spell (CR 305.1).
+    const filter = addNot({ ...said, zone: 'hand' }, { types: ['land'] });
+    return filter && [{ op: 'chooses', who: 'you', filter, n: 1, upTo: true }, { op: 'castNow', what: IT, free: true, optional: true }];
+  }),
   // Hideaway's other ability (CR 702.75, 607.2a): a land may be played only where one could be.
   map(seq(lit('you may'), word('cast', 'play'), lit('the exiled card'), unpaid), ([, verb]): Steps =>
     [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, free: true, optional: true, ...(verb === 'play' ? { play: true as const } : {}) }]),
@@ -288,7 +304,10 @@ const othersLibrary: P<Ref> = alt<P<Ref>[]>(
   map(lit("that player's"), (): Ref => ({ t: 'player', p: 'thatPlayer' })),
   map(lit("target opponent's"), (): Ref => ({ t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'target opponent' } })),
 );
-const spendAny = seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), word('it')));
+const spendAny = alt(
+  map(seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), word('it'))), () => 'color' as const),
+  map(anyMana, () => true as const),
+);
 
 /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), after the leave to cast it. */
 export const ifYardExile = seq(lit('if that (spell|card) would be put into'), alt(word('a', 'your'), lit("its owner's")), word('graveyard'), opt(lit('this turn')), opt(punct(',')), lit('exile it instead'));
@@ -361,12 +380,21 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
   // "Choose target creature with a counter on it. When that creature dies this turn, return that card to its owner's hand."
   map(seq(word('choose'), target, punct('.'), lit('when that creature dies this turn'), opt(punct(',')), lit("return that card to its owner's hand")), ([, on]): Steps =>
     [{ op: 'delayed', when: { ev: 'dies' }, on, watch: 'object', body: { steps: [{ op: 'move', what: IT, to: 'hand' }] }, dur: 'untilEOT' }]),
+  map(seq(lit("exile the top card of each opponent's library"), breakWord, lit('you may play those cards for as long as they remain exiled'), breakWord, lit('if you cast a spell this way'), opt(punct(',')), lit('you may spend mana as though it were mana of any color to cast it')), (): Steps =>
+    [{ op: 'impulse', who: 'you', n: 1, of: { t: 'player', p: 'eachOpponent' }, dur: 'permanent', anyMana: 'color' }]),
+  // "Target opponent exiles the top three cards of their library. Until the end of your next turn, you may play those cards. If you cast a spell this way, ...".
+  map(seq(alt(map(seq(lit('target opponent exiles the top'), amount, lit('cards of their library')), ([, n]) => ({ of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: 'opponent' as const, min: 1, max: 1, text: 'target opponent' } } as Ref, n })), map(seq(lit('exile the top'), amount, lit('cards of'), othersLibrary, word('library')), ([, n, , of]) => ({ of, n }))), breakWord, lit('until the end of your next turn'), opt(punct(',')), lit('you may play those cards'), punct('.'), lit('if you cast a spell this way'), opt(punct(',')), lit('mana of any type can be spent to cast it')), ([{ of, n }]): Steps =>
+    [{ op: 'impulse', who: 'you', n, of, dur: 'untilEndOfYourNextTurn', anyMana: true }]),
   // "Exile the top card of that player's library. Until end of turn, you may cast that card and you may spend mana as though ..."
-  map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('until end of turn'), opt(punct(',')), lit('you may cast that card'), spendAny), ([, of]): Steps =>
-    [{ op: 'impulse', who: 'you', n: 1, of, dur: 'untilEOT', castOnly: true, anyMana: true }]),
+  map(seq(alt(map(lit('its controller exiles the top card of'), () => 'controllerOfIt' as const), map(lit('exile the top card of'), () => 'you' as const)), othersLibrary, word('library'), lit('face down'), breakWord, alt(lit('you may play that card'), lit('they may play that card')), lit('for as long as it remains exiled'), opt(punct(',')), lit('and mana of any type can be spent to cast it')), ([who, of]): Steps =>
+    [{ op: 'impulse', who, n: 1, of, dur: 'permanent', anyMana: true, faceDown: true }]),
+  map(seq(lit('each opponent who has'), amount, lit('or more poison counters exiles the top card of their library face down'), breakWord, lit('you may play those cards for as long as they remain exiled'), opt(punct(',')), alt(map(lit('and mana of any type can be spent to cast them'), () => true as const), map(lit('and you may spend mana as though it were mana of any color to cast them'), () => 'color' as const))), ([, n, , , , , any]): Steps | null =>
+    (typeof n !== 'number' ? null : [{ op: 'impulse', who: 'you', n: 1, of: { t: 'player', p: 'eachOpponent' }, poisoned: n, dur: 'permanent', anyMana: any, faceDown: true }])),
+  map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('until end of turn'), opt(punct(',')), lit('you may cast that card'), spendAny), ([, of, , , , , , any]): Steps =>
+    [{ op: 'impulse', who: 'you', n: 1, of, dur: 'untilEOT', castOnly: true, anyMana: any }]),
   // "... You may play that card for as long as it remains exiled, and you may spend mana as though ..."
-  map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('you may'), word('cast', 'play'), lit('that card for as long as it remains exiled'), spendAny), ([, of, , , , verb]): Steps =>
-    [{ op: 'impulse', who: 'you', n: 1, of, dur: 'permanent', anyMana: true, ...(verb === 'cast' ? { castOnly: true as const } : {}) }]),
+  map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('you may'), word('cast', 'play'), lit('that card for as long as it remains exiled'), spendAny), ([, of, , , , verb, , any]): Steps =>
+    [{ op: 'impulse', who: 'you', n: 1, of, dur: 'permanent', anyMana: any, ...(verb === 'cast' ? { castOnly: true as const } : {}) }]),
   // "Exile the top X cards of target opponent's library. You may play lands and cast spells from among cards exiled this way ...": as it resolves.
   map(seq(lit('exile the top x cards of'), othersLibrary, word('library'), breakWord, lit('you may play lands and cast spells from among cards exiled this way without paying their mana costs')), ([, of]): Steps =>
     [{ op: 'impulse', who: 'you', n: { x: true }, of, dur: 'untilEOT', now: true }, { op: 'castNow', what: IT, free: true, optional: true, play: true, any: true }]),
@@ -404,6 +432,7 @@ export const castClauses: P<Steps>[] = [
 /** "~ escaped", "it escaped" (CR 702.138c), of the permanent itself. */
 export const escapedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit('~'), word('it'), lit('this creature'), lit('this permanent')), word('escaped')), () => ({ c: 'escaped' as const })),
+  map(seq(alt(lit('~'), lit('this spell')), lit('was cast from a graveyard')), () => ({ c: 'castFromZone' as const, zone: 'graveyard' as const })),
 );
 
 /**
