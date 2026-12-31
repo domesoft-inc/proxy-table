@@ -2,7 +2,7 @@
 // (issue 189), each played with invented cards.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, countersOf, fight, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, commander, creature, placed, token, type CardSpec, type Placed } from './testing/scenario.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
@@ -250,5 +250,55 @@ describe('decision 5: "that token" where several were created is the one its pla
   it('what can be done to every one of them still is, unasked', () => {
     const t = cast('Create a 1/1 white Inkling creature token. That token gains haste until end of turn. Put a +1/+1 counter on it.', last);
     expect([tokens(t).map((id) => { const d = chars(t.sc.state, t.sc.lib, id); return [d.power, d.keywords.includes('haste')]; }), asks(t)]).toStrictEqual([[[2, true], [2, true]], []]);
+  });
+});
+
+describe('decision 7: a card revealed for the battlefield that cannot enter goes where the rest go (CR 303.4g, 614.17a)', () => {
+  const halo = thing('Halo', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +2/+2.');
+  const UNTIL = 'Reveal cards from the top of your library until you reveal an enchantment card. Put that card onto the battlefield and the rest ';
+  // From the top: two cards, the Aura, two cards that are never revealed.
+  const deck = (): CardSpec[] => [basic('Plains', 'Deep One'), basic('Plains', 'Deep Two'), halo, basic('Island', 'Shown Two'), basic('Island', 'Shown One')].reverse();
+  const cast = (text: string, mine: CardSpec[] = [], foes: CardSpec[] = [], choose: Chooser = (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined)): PlayTable => {
+    const t = playTable({ hands: [[spell('Call', text)], []], libraries: [deck(), lands()], battlefield: [mine, foes] });
+    t.cast(0, 'Test Call', both(say(true), choose));
+    return t;
+  };
+  const library = (t: PlayTable): string[] => t.names([...(t.sc.state.zones.library[0] ?? [])]).reverse();
+  const undermost = (t: PlayTable, n: number): string[] => library(t).slice(-n).sort();
+  const three = ['Shown One', 'Shown Two', 'Test Halo'];
+
+  it('"the rest on the bottom": the Aura is one of them, in a random order or in the one its player says', () => {
+    for (const order of ['on the bottom of your library in a random order.', 'on the bottom of your library in any order.']) {
+      const t = cast(UNTIL + order);
+      expect([library(t).slice(0, 2).sort(), undermost(t, 3)]).toStrictEqual([['Deep One', 'Deep Two'], three]);
+    }
+    const t = cast(UNTIL + 'on the bottom of your library in any order.');
+    const asked = t.asked.find((p) => p.body.k === 'chooseObjects' && p.body.max === 3);
+    expect(asked).toBeDefined();
+  });
+  it('"the rest into your graveyard" and into the hand', () => {
+    expect(cast(UNTIL + 'into your graveyard.').sc.find('Test Halo').zone).toBe('graveyard');
+    expect(cast('Look at the top three cards of your library. You may put any number of permanent cards from among them onto the battlefield. Put the rest into your hand.', [], [], (p, t) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => t.names([id])[0] === 'Test Halo') } : undefined)).sc.find('Test Halo').zone).toBe('hand');
+  });
+  it('"you may put that card onto the battlefield", and taken from the top cards', () => {
+    const until = cast('Reveal cards from the top of your library until you reveal an enchantment card. You may put that card onto the battlefield. Then put the rest on the bottom of your library in a random order.');
+    const top = cast('Look at the top three cards of your library. You may put an enchantment card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.');
+    expect([undermost(until, 3), undermost(top, 3)]).toStrictEqual([three, three]);
+  });
+  it('with a creature to enchant it enters, and only the others go under', () => {
+    const t = cast(UNTIL + 'on the bottom of your library in a random order.', [ox('Ox')]);
+    expect([t.sc.find('Test Halo').zone, undermost(t, 2)]).toStrictEqual(['battlefield', ['Shown One', 'Shown Two']]);
+  });
+  it('a card that a rule keeps from entering goes with the rest too', () => {
+    const lock = thing('Lock', 'Enchantment', "Enchantments your opponents control can't enter the battlefield from their libraries.");
+    const t = cast(UNTIL + 'on the bottom of your library in a random order.', [ox('Ox')], [lock]);
+    expect(undermost(t, 3)).toStrictEqual(three);
+  });
+  it('where the words give the rest no place, it stays where it was', () => {
+    const t = cast('Reveal the top card of your library. If it is an enchantment card, put it onto the battlefield.', [], []);
+    expect(library(t).length).toBe(5);
+    const u = playTable({ hands: [[spell('Call', 'Reveal the top card of your library. If it is an enchantment card, put it onto the battlefield. Otherwise, put it on the bottom of your library.')], []], libraries: [[halo, ...lands(3)], lands()], battlefield: [[], []] });
+    u.cast(0, 'Test Call');
+    expect(library(u)[0]).toBe('Test Halo');
   });
 });
