@@ -5,6 +5,7 @@
 // phrase that was not understood makes it 'none' (targets are never guessed); a line nothing
 // reads is an 'unread' ability with its words kept.
 import { ofGiver } from './settleGiver.js';
+import { thoseOfNothing } from './those.js';
 import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
@@ -860,6 +861,8 @@ const enlistAbilities = (span: Span): AbilityIR[] => [
 ];
 
 function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
+  const nothing = thoseOfNothing(asRead, span.text);
+  if (nothing !== null) return byHand(asRead, span, ['not clear: what "' + nothing + '" means: nothing is named before it'], loose);
   const unsettled = otherThanAttached(asRead, span.text);
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const either = settleThatOrController(unsettled);
