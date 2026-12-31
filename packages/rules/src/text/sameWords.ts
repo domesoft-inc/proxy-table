@@ -201,6 +201,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
   [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked,/gm, '$1, if ~ was kicked,'],
+  // Keywords that are other lines in short: ravenous (CR 702.156a) and offspring (CR 702.175a).
+  [/^Ravenous(?: \([^\n]*\))?$/gm, 'This creature enters with X +1/+1 counters on it.\nWhen this creature enters, if X is 5 or more, draw a card.'],
+  [/^Offspring ((?:\{[^}\n]+\})+)(?: \([^\n]*\))?$/gm, "As an additional cost to cast this spell, you may pay $1.\nWhen this creature enters, if ~'s additional cost was paid, create a token that's a copy of it, except it's 1/1."],
   // What is asked of X as it enters is asked by an ability of its own (CR 603.4, 107.3m).
   [/^((?:This creature|~) enters with X \+1\/\+1 counters on it\.) If X is (\d+) or more, draw a card when it enters\./gm, '$1\nWhen this creature enters, if X is $2 or more, draw a card.'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],

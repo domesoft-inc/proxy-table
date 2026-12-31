@@ -1451,7 +1451,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (ir.ifCond) {
             const def = fact.bindings.defender;
             const about = fact.player ?? playerOfEvent(fact.bindings, fact.subject ?? undefined);
-            const seen: Ctx = { ...ctx, ...(fact.x === undefined ? {} : { x: fact.x }), it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) };
+            const seen: Ctx = { ...ctx, /* A permanent that was not cast has X = 0 (CR 107.3m). */ ...(fact.x === undefined && fact.ev !== 'enters' ? {} : { x: fact.x ?? 0 }), it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
               if (limited && ir.spentByEvent) limited.usedAbilities.push(index);

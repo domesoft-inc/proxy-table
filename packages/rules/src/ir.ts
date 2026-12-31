@@ -1914,6 +1914,10 @@ export type RuleModIR =
   /** "~ crews Vehicles as though its power were N greater" (CR 702.122a): counted when its power is added up. */
   | { k: 'crewBonus'; affected: { filter: ObjectFilter } | Ref; n: number }
   | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'
+      /** mustBeBlocked: "~ must be blocked if able", by any one creature (CR 509.1c). cantBlockAlone: another of its controller's creatures blocks too (CR 509.1b, 506.5). */
+      | 'mustBeBlocked' | 'cantBlockAlone'
+      /** "You may have ~ assign its combat damage as though it weren't blocked" (CR 510.1c): asked each time it assigns damage. */
+      | 'asUnblocked'
       /** "can attack as though it didn't have defender" (CR 702.3b, 609.4). */
       | 'ignoresDefender'; affected: { filter: ObjectFilter } | Ref;
       /** doesntUntap only: "unless that player is the monarch" (CR 726.1), of the permanent's controller. */
@@ -2193,6 +2197,8 @@ export type CombatRuleIR =
   | { k: 'damageByToughness' }
   | { k: 'cantBeBlockedBy'; by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison }
   | { k: 'mustBlock'; whom?: Ref }
+  /** Some creature blocks it if able (CR 509.1c). */
+  | { k: 'mustBeBlocked' }
   | { k: 'lure' }
   | { k: 'attackCost' | 'blockCost'; cost: CostIR; /** Only for attacking the player who made the effect ('yours': or a planeswalker of theirs). */ defender?: 'you' | 'yours'; /** "can't attack or block unless ...": the same cost to block as well. */ alsoBlock?: true }
   | { k: 'extraBlocks'; n: number | null }

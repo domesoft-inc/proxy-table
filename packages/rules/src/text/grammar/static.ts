@@ -84,6 +84,9 @@ const pumpMod = (who: Affected, [p, t]: [Quantity, Quantity]): StaticIR => ({ la
 const grantMod = (who: Affected, abilities: AbilityIR[]): StaticIR => ({ layer: '6', affected: who, modify: { k: 'addAbilities', abilities } });
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 
+/** "Creatures" alone leaves nobody out; Walls, artifact creatures and creatures with flying do. */
+const saysMore = (f: ObjectFilter): boolean => Object.keys(f).length > 1 || f.subtypes !== undefined || f.allTypes !== undefined;
+
 /** One change: "gets +1/+1", "has flying and ward {2}", "can't block", "attacks each combat if able". */
 const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   combatChange(who),
@@ -111,7 +114,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(lit('(is|are) goaded'), () => [rule({ k: 'mustAttack', affected: who, goad: true })]),
   map(seq(lit("can't be blocked by"), filterPhrase), ([, f]) => (f.plural ? [rule({ k: 'cantBeBlockedBy', affected: who, by: f.f })] : null)),
   // "except by creatures with flying": whatever is not one of those can't block it (CR 509.1b).
-  map(seq(lit("can't be blocked except by"), filterPhrase), ([, f]) => (f.plural && !f.f.not && Object.keys(f.f).length > 1 ? [rule({ k: 'cantBeBlockedBy', affected: who, by: { not: f.f } })] : null)),
+  map(seq(lit("can't be blocked except by"), filterPhrase), ([, f]) => (f.plural && !f.f.not && saysMore(f.f) ? [rule({ k: 'cantBeBlockedBy', affected: who, by: { not: f.f } })] : null)),
   map(lit('(is|are) every basic land type in addition to (its|their) other types'), () =>
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] } }]),
   map(seq(lit('(has|have) all activated abilities of all'), word('creature', 'land', 'artifact'), lit('cards exiled with'), alt(lit('~'), word('it'))), ([, w]) => [{ layer: '6' as const, affected: who, modify: { k: 'addLinkedActivated' as const, ...(w === 'creature' ? {} : { cards: w as 'land' | 'artifact' }) } }]),
@@ -266,6 +269,9 @@ const cantBlockThem: P<StaticRead> = (t, i, c) => {
   // "~ can block only creatures with flying": it is kept from every other creature.
   const only = seq(lit('~ can block only creatures with'), keywordName)(t, i, c);
   if (only) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: { types: ['creature'], not: { keyword: only.v[1] as KeywordId } } }, by: { nameIsSelf: true } })] }, i: only.i };
+  // "~ can't block creatures with power 2 or greater": of those creatures, it is what can't block them.
+  const some = seq(lit("~ can't block"), filterPhrase)(t, i, c);
+  if (some?.v[1].plural && some.v[1].f.zone === undefined) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: some.v[1].f }, by: { nameIsSelf: true } })] }, i: some.i };
   const weak = seq(lit("creatures with power less than ~ 's power can't block"), alt<P<Affected>[]>(map(word('it'), () => ({ t: 'self' as const })), map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null))))(t, i, c);
   if (weak) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: weak.v[1], by: {}, byPower: '<', ...('filter' in weak.v[1] ? { ofSource: true as const } : {}) })] }, i: weak.i };
   // "without flying or reach": the description takes "without flying" with it.
@@ -332,6 +338,10 @@ const definedSize: P<StaticRead> = map(
   ([which, q]) => (staticAmount(q)
     ? { mods: [{ layer: '7a' as const, affected: { t: 'self' as const }, modify: { k: 'setPT' as const, power: which === 'toughness' ? null : q, toughness: which === 'power' ? null : q } }] }
     : null));
+
+/** "~'s power is equal to the number of creature cards in all graveyards and its toughness is equal to that number plus 1" (CR 604.3). */
+const sizeAndMore: P<StaticRead> = map(seq(lit("~ 's power is"), equalTo, lit('and its toughness is equal to that number plus'), number), ([, q, , n]) => (staticAmount(q)
+  ? { mods: [{ layer: '7a' as const, affected: { t: 'self' as const }, modify: { k: 'setPT' as const, power: q, toughness: { minus: [q, 0 - n] } } }] } : null));
 
 /** "As long as ~ has a slumber counter on it, it's a land": a land while the counter is there, and no creature (CR 205.1b). */
 const asleep: P<StaticRead> = map(
@@ -412,7 +422,7 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(everyLandIs, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(everyLandIs, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

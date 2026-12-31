@@ -114,7 +114,7 @@ const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) 
 const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 
 /** Whether a static ability under the same control as d says this of it ("... you control"). */
-export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'untapsWithOthers' | 'noLegendRule', d: Derived): boolean {
+export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'untapsWithOthers' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
   return rb.mods.some((m) => m.rule.k === k && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 
@@ -304,6 +304,11 @@ export function staticRulesOn<K extends AffectingRule['k']>(state: GameState, rb
 /** Whether a creature blocks each combat if able, whatever it blocks (CR 509.1c): a static ability or a resolved effect. */
 export function mustBlockSomething(state: GameState, rb: RuleBoard, d: Derived): boolean {
   return staticRulesOn(state, rb, 'mustBlock', d).length > 0 || combatRulesOn(state, 'mustBlock', d.id).some((e) => e.rule.whom === null);
+}
+
+/** Whether some creature must block this attacker if able (CR 509.1c). */
+export function mustBeBlocked(state: GameState, rb: RuleBoard, attacker: Derived): boolean {
+  return staticRulesOn(state, rb, 'mustBeBlocked', attacker).length > 0 || combatRulesFor(state, rb, 'mustBeBlocked', attacker).length > 0;
 }
 
 /** Whether every creature able to block this attacker must do so (CR 509.1c). */
