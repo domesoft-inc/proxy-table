@@ -865,7 +865,7 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   const aimed00 = settleTargeter(either);
   const aimed0 = aimed00 === null ? null : settleOthers(aimed00, span.text);
   const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(aimed0));
-  if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : 'who the other players are');
+  if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : aimed0 === null ? 'who the other players are' : 'other than which of them it counts');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || xOfItself(aimed) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   if (aimed.kind === 'triggered' && strayX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);

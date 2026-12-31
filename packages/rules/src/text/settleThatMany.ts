@@ -15,7 +15,8 @@ const MANY = '{"bound":"amount"}';
  * or sorcery, which is no creature itself, "other" is other than what was just spoken of: tokens just
  * created, a creature chosen, targeted or given something, a whole group (CR 608.2c).
  */
-export function settleOtherThanTokens(body: AbilityBody): AbilityBody {
+export function settleOtherThanTokens(body: AbilityBody): AbilityBody | null {
+  if (body.kind === 'spell' && countsOthers(body.effect.steps)) return null;
   if (body.kind === 'spell') return { ...body, effect: { steps: othersOf(body.effect.steps, false).map(besidesSacrificed) } };
   // An ability of a permanent: only after a choice, which "other" then leaves out ("Choose up to three Elves. You may exile all other creatures"), or of
   // tokens after one that was just created ("Create a token ... Then exile all other Spirit tokens you control").
@@ -31,6 +32,18 @@ const names = (s: StepIR | undefined, before: boolean): boolean => {
   const r = actsOn(s);
   return r !== undefined && (r.t === 'each' || (r.t === 'target' && r.req.what === 'object') || (r.t === 'it' && before));
 };
+/**
+ * "Attacking creatures you control get +1/+0 for each other attacking creature", "Destroy target creature. If another creature died this
+ * turn, draw a card": other than each of them, or than the target, which a count made by a spell cannot leave out. Left to the players.
+ */
+function countsOthers(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  // An ability it gives counts for what has the ability.
+  if ('abilities' in o) return false;
+  const f = (o.count ?? (o.turned !== undefined ? o.filter : undefined)) as { other?: true; notRef?: unknown } | undefined;
+  return (f?.other === true && f.notRef === undefined) || Object.values(o).some(countsOthers);
+}
 /** "You may sacrifice an Elf. If you do, return all other Elf cards from your graveyard to the battlefield": other than the one just sacrificed (CR 608.2c). */
 function besidesSacrificed(s: StepIR): StepIR {
   if (s.op !== 'may' || !s.ifYouDo || !s.body.steps.some((x) => x.op === 'playerSacrifices')) return s;
