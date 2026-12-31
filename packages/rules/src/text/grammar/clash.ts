@@ -3,7 +3,7 @@
 import type { StepIR } from '../../ir.js';
 import { CHOSEN_VALUE, CLASH_WON } from './chanceWords.js';
 import type { P } from './kit.js';
-import { ahead, alt, end, lit, map, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, end, lit, map, number, opt, punct, seq, word } from './kit.js';
 
 /**
  * "Clash with an opponent", and what follows if you win. "Repeat this process" is everything the effect says:
@@ -20,7 +20,30 @@ export const clashes = (clause: P<StepIR[]>): P<StepIR[]> => map(
   });
 
 /** An effect with "repeat this process" in it, as the process it is. */
-export const processOf = (steps: StepIR[]): StepIR[] => (JSON.stringify(steps).includes('"op":"again"') ? [{ op: 'process', body: { steps } }] : steps);
+export const processOf = (steps: StepIR[]): StepIR[] => {
+  // "Repeat the following process X times. ...": all that is said after it (CR 608.2c).
+  const at = steps.findIndex((s) => s.op === 'process' && s.times !== undefined && s.body.steps.length === 0);
+  const head = steps[at];
+  if (head?.op === 'process') return at === steps.length - 1 || /"op":"(?:again|process)"/.test(JSON.stringify(steps.slice(at + 1))) ? [{ op: 'manual', text: 'Repeat the process.' }] : [...steps.slice(0, at), { ...head, body: { steps: steps.slice(at + 1) } }];
+  // "Repeat this process six more times": all that is said before it, once and then that many times; anything after it is not part of it.
+  const last = steps.findIndex((s) => s.op === 'again' && s.more !== undefined);
+  const more = steps[last];
+  if (more?.op === 'again' && more.more !== undefined) {
+    const body = steps.slice(0, last);
+    return last === 0 || /"op":"(?:again|process)"/.test(JSON.stringify([body, steps.slice(last + 1)])) ? [{ op: 'manual', text: 'Repeat the process.' }]
+      : [{ op: 'process', body: { steps: body }, times: typeof more.more === 'number' ? more.more + 1 : { minus: [more.more, -1] } }, ...steps.slice(last + 1)];
+  }
+  return wrapped(steps);
+};
+const REPEATS = alt(map(seq(lit('repeat the following process'), number, word('times')), ([, n]): StepIR => ({ op: 'process', body: { steps: [] }, times: n })),
+  map(lit('repeat the following process x times'), (): StepIR => ({ op: 'process', body: { steps: [] }, times: { x: true } })),
+  map(seq(opt(word('then')), lit('repeat this process'), number, lit('more times')), ([, , n]): StepIR => ({ op: 'again', more: n })),
+  map(seq(opt(word('then')), lit('repeat this process x more times')), (): StepIR => ({ op: 'again', more: { x: true } })),
+  // Whether to go on is asked each time round (CR 608.2d).
+  map(lit('you may repeat this process any number of times'), (): StepIR => ({ op: 'may', who: 'you', body: { steps: [{ op: 'again' }] } })));
+/** A sentence that says how often the process is carried out. */
+export const repeats: P<StepIR> = REPEATS;
+const wrapped = (steps: StepIR[]): StepIR[] => (JSON.stringify(steps).includes('"op":"again"') ? [{ op: 'process', body: { steps } }] : steps);
 
 /** "Choose odd or even. Return each creature with power of the chosen quality ...": the quality is said only there. */
 export const oddOrEven = (clause: P<StepIR[]>): P<StepIR[]> => map(seq(opt(seq(word('then'), opt(punct(',')))), lit('choose odd or even'), punct('.'), clause), ([, , , then]): StepIR[] | null =>

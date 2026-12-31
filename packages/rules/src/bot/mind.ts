@@ -596,6 +596,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       // Tribute (CR 702.104): a few counters are better than what comes when he refuses, many are not.
       if (p.title === TRIBUTE_TITLE) return { k: 'yesNo', yes: Number(/tribute (\d+)/i.exec(b.text)?.[1] ?? 9) <= 3 };
       if (endsGame(s)) return null;
+      // Going on is worth something only from a good place: life, a library and a hand to spare (each round costs one of them).
+      if (/^repeat this process/.test(s)) return { k: 'yesNo', yes: lifeOf(t, t.me) > 15 && libraryOf(t) > 10 && v.hand.length > 1 && v.hand.length < 12 };
       // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
       if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };
       // Nor is what comes of a yes ("Pay {1}? If you do: each opponent sacrifices a creature.").

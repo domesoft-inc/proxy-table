@@ -115,7 +115,7 @@ export interface Memo {
   nobody?: true;
   hits?: ObjId[];
   /** The process "repeat this process" speaks of, and how often it was repeated (effects/clash.ts). */
-  process?: { body: EffectIR; times: number };
+  process?: { body: EffectIR; times: number; /** How often it is still to be repeated, when that was said beforehand. */ left?: number };
   /** What got the most votes (effects/vote.ts). */
   voted?: ObjId[];
   /** How many cards a reveal goes on until (effects/looks.ts). */

@@ -626,6 +626,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           else out = { op: 'manual', text: cap(effectText({ steps: [s] })) };
         }
         if ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) st.named = true;
+        // "Exile target player's graveyard. That player ...": the one player whose cards those were.
+        if ('what' in s && typeof s.what === 'object' && s.what.t === 'each' && s.what.of?.t === 'target' && s.what.of.req.what === 'player' && s.what.of.req.max === 1) st.named = true;
         // "~ deals 2 damage to target player. Then that player ...": the one player the first instruction targeted (CR 608.2c).
         if (s.op === 'damage' && st.prev === undefined && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1) st.named = true;
       }

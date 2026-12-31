@@ -313,6 +313,12 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bthis emblem deals\b/g, '~ deals'],
   // Affinity (CR 702.41a) of a spell that is still to come.
   [/\b(The next [^\n.]*you cast this turn) has affinity for artifacts\./g, '$1 costs {1} less to cast for each artifact you control.'],
+  // Which of two boosts is chosen as it resolves (CR 608.2d): the one, or if you don't, the other.
+  [/^(.*?)([Tt]arget [^.:,]*|~|[Tt]his creature) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. If you don't, it gets $4 until end of turn$5."],
+  // "It" in an activated ability of ~ that speaks of nothing else is ~ (CR 509.1g).
+  [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature it's blocking\./gm, '$1~ deals $2 damage to target creature blocked by ~.'],
+  [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature that's blocking it\./gm, '$1~ deals $2 damage to target creature blocking ~.'],
+  [/\bEach player may draw a card, then each player who drew a card this way gains\b/g, 'Each player may draw a card. Each player who does gains'],
   [/\bartifact creature and\/or Vehicle you control/g, 'artifact creature or Vehicle you control'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];

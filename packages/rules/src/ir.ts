@@ -783,8 +783,8 @@ export type StepIR =
   /** "Clash with an opponent" (CR 701.30): that one and the controller; whether the controller won is the 'clashWon' binding (1 or 0) for the condition after it. */
   | { op: 'clash'; who: PlayerRef }
   /** An effect that says "repeat this process" (CR 608.2c): body is the process, and 'again' in it carries it out once more. */
-  | { op: 'process'; body: EffectIR }
-  | { op: 'again' }
+  | { op: 'process'; body: EffectIR; /** "Repeat the following process X times": how often in all, with no 'again' in it. */ times?: Quantity }
+  | { op: 'again'; /** Only as the reader works (grammar/clash.ts processOf): "repeat this process six more times". */ more?: Quantity }
   /** "Each player exiles cards from the top of their library until they exile ...": all set aside for what follows, the ones looked for as its hits (Ref aside). */
   | { op: 'exileEach'; until: ObjectFilter; /** Absent: each player. reveals: they are shown and stay on top. */ who?: PlayerRef; reveals?: true }
   /** "An opponent chooses a nonland card exiled this way. ... the other cards": that one is set aside no more. */
@@ -977,7 +977,7 @@ export type StepIR =
    */
   | { op: 'shuffleInto'; what: Ref }
   /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
-  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true;
+  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** What it puts into a library is counted as 'tucked' (ResultOf). */ tally?: true; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */
@@ -1343,7 +1343,9 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
   /** Chosen or revealed by behold (CR 701.4a). */
   | 'beheld'
   /** Cards of a library or hand shown to everyone (CR 701.20). */
-  | 'revealed';
+  | 'revealed'
+  /** Put into a library by a move that keeps count (StepIR move tally): "then draw that many cards". */
+  | 'tucked';
 /** Amounts an instruction of the resolving effect really caused (CR 119, 120.10, 122). */
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged'
   /** Counters put on creatures (CR 122.6); the players who drew a card (CR 121.1). */
@@ -1562,6 +1564,8 @@ export interface ObjectFilter {
   diedThisTurn?: true;
   /** "With mana value less than or equal to the number of counters among permanents you control". */
   manaValueAmong?: true;
+  /** "With mana value less than or equal to the number of cards in its controller's graveyard": of the player who controls the object asked about. */
+  manaValueYard?: true;
   /** "exiled with ~", "the chosen creature": only what a linked ability of the source exiled or chose (CR 607.2a, 607.2d; linked.ts). */
   linkedTo?: 'exiled' | 'chosen';
   /**
