@@ -17,8 +17,9 @@ const MANY = '{"bound":"amount"}';
  */
 export function settleOtherThanTokens(body: AbilityBody): AbilityBody {
   if (body.kind === 'spell') return { ...body, effect: { steps: othersOf(body.effect.steps, false) } };
-  // An ability of a permanent: only after a choice, which "other" then leaves out ("Choose up to three Doctors. You may exile all other creatures").
-  return body.kind === 'keyword' || !('effect' in body) || !body.effect.steps.some(isChoice) ? body : { ...body, effect: { ...body.effect, steps: othersOf(body.effect.steps, false, true) } };
+  // An ability of a permanent: only after a choice, which "other" then leaves out ("Choose up to three Elves. You may exile all other creatures"), or of
+  // tokens after one that was just created ("Create a token ... Then exile all other Spirit tokens you control").
+  return body.kind === 'keyword' || !('effect' in body) || !body.effect.steps.some((s) => isChoice(s) || s.op === 'token') ? body : { ...body, effect: { ...body.effect, steps: othersOf(body.effect.steps, false, true) } };
 }
 
 /** What an instruction acts on, where that is said of permanents: what "other" may leave out in the next one. */
@@ -33,10 +34,10 @@ const names = (s: StepIR | undefined, before: boolean): boolean => {
 const isChoice = (s: StepIR): boolean => s.op === 'chooses' || (s.op === 'eachDoes' && s.body.steps.some(isChoice));
 function othersOf(steps: readonly StepIR[], named: boolean, choices = false): StepIR[] {
   let before = named;
-  return steps.map((s) => {
+  return steps.map((s, at) => {
     const r = actsOn(s);
     let out = s;
-    if (before && r?.t === 'each' && r.filter.other === true && r.filter.notRef === undefined && (r.filter.zone ?? 'battlefield') === 'battlefield') {
+    if ((before || (choices && r?.t === 'each' && r.filter.token === true && steps[at - 1]?.op === 'token')) && r?.t === 'each' && r.filter.other === true && r.filter.notRef === undefined && (r.filter.zone ?? 'battlefield') === 'battlefield') {
       const { other: _other, ...rest } = r.filter;
       const now: Ref = { ...r, filter: { ...rest, notRef: { t: 'it' } } };
       out = { ...s, ['what' in s ? 'what' : s.op === 'counters' ? 'on' : 'to']: now } as StepIR;

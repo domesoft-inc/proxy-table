@@ -44,3 +44,10 @@ it('"you may exile all other": the chosen ones stay', () => {
 it.each(['Each player chooses a creature they control. Destroy all lands not chosen this way.', 'Each player chooses a card in their hand. Destroy the rest.'])('not: %s', (text) => {
   expect(readings(written('Test Odd', 'Sorcery', '{1}', text))).not.toEqual(['understood']);
 });
+it('all other tokens of a kind, after one was created: the new one stays', () => {
+  const spirits = readCard('Test Summoner', 'Creature — Spirit', '{1}', '{0}: Create a 1/1 white Spirit creature token. Then exile all other Spirit tokens you control.', '2/2');
+  const t = playTable({ battlefield: [[spirits], []] });
+  t.activate(0, 'Test Summoner', 0);
+  t.activate(0, 'Test Summoner', 0);
+  expect(left(t)).toEqual(['Spirit', 'Test Summoner']);
+});
