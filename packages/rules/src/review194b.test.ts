@@ -150,6 +150,33 @@ describe('F36: "attach target Equipment to a creature you control"', () => {
   });
 });
 
+describe('F40: a player leaves the game during a vote', () => {
+  it('the others all vote, each for themselves (CR 701.38a, 800.4a)', () => {
+    const words = 'Starting with you, each player votes for grace or sorrow. You gain 1 life for each grace vote.';
+    const seats = [0, 1, 2, 3];
+    const t = playTable({ players: 4, libraries: seats.map(() => lands()), hands: [[spell('Order', words)], [], [], []] });
+    const votes: number[] = [];
+    t.cast(0, 'Test Order', (p) => {
+      if (p.title !== 'voting') return undefined;
+      votes.push(p.seat);
+      return { k: 'chooseType', type: 'grace' };
+    });
+    expect([votes, t.life(0)]).toStrictEqual([seats, 44]);
+    const u = playTable({ players: 4, libraries: seats.map(() => lands()), hands: [[spell('Order', words)], [], [], []] });
+    const asked: number[] = [];
+    let left = false;
+    u.d.act(0, { t: 'cast', obj: u.sc.id('Test Order'), face: 'front' });
+    for (let i = 0; i < 60 && u.sc.state.zones.stack.length > 0; i++) {
+      const prompt = u.sc.state.pending?.prompts[0];
+      if (!prompt) { u.d.pass(u.sc.state.turn.priority as number); continue; }
+      if (prompt.seat === 2 && !left) { left = true; u.d.act(1, { t: 'concede' }); continue; }
+      asked.push(prompt.seat);
+      u.d.act(prompt.seat, { t: 'answer', prompt: prompt.id, answer: { k: 'chooseType', type: prompt.seat === 1 ? 'sorrow' : 'grace' } });
+    }
+    expect([asked, u.life(0)]).toStrictEqual([seats, 43]);
+  });
+});
+
 describe('F87: "attach it to target creature" of an Aura that enchants something else', () => {
   it('leaves the Aura where it is (CR 303.4j)', () => {
     const plate = readCard('Test Plate', 'Enchantment — Aura', '{0}', 'Enchant artifact');
