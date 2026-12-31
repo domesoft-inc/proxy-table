@@ -91,6 +91,9 @@ describe('Madness (CR 702.35)', () => {
     u.cast(0, 'Test Rummage');
     expect(u.sc.find('Test Plain Bear').zone).toBe('graveyard');
   });
+  it('on a land it stays by hand', () => {
+    expect(readings(written('Test Mad Moor', 'Land', '', '{T}: Add {B}.\nMadness {0}'))).toStrictEqual(['understood', 'none']);
+  });
   it('a card put into the graveyard from hand without being discarded is not exiled', () => {
     const t = table({ libraries: [[imp, ...deck()], deck()], hands: [[readCard('Test Milling', 'Sorcery', '{U}', 'You mill a card.')]] });
     t.cast(0, 'Test Milling');
@@ -221,5 +224,29 @@ describe('"would be put into a graveyard from anywhere, exile it instead" (CR 61
     const t = table({ hands: [[mill]], battlefield: [[lantern]] });
     t.cast(0, 'Test Milling');
     expect([t.sc.state.zones.graveyard[0]?.length, t.sc.state.zones.graveyard[1]?.length]).toStrictEqual([0, 1]);
+  });
+});
+
+describe('Level up and leveler cards (CR 702.87, 711)', () => {
+  const TEXT = 'Level up {1} ({1}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 2-3\n3/3\nFirst strike\nLEVEL 4+\n5/5\nFlying\n{T}: You gain 2 life.';
+  const squire = readCard('Test Squire', 'Creature — Knight', '{W}', TEXT, '1/1');
+  const at = (level: number) => {
+    const t = table({ battlefield: [[level === 0 ? squire : { spec: squire, counters: { level } }]] });
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Squire'));
+    return [d.power, d.toughness, d.keywords.filter((k) => k !== 'levelUp')];
+  };
+  it('has the size and the abilities of the level its counters say', () => {
+    expect([0, 1, 2, 3, 4, 9].map(at)).toStrictEqual([[1, 1, []], [1, 1, []], [3, 3, ['firstStrike']], [3, 3, ['firstStrike']], [5, 5, ['flying']], [5, 5, ['flying']]]);
+  });
+  it('level up puts one counter on it, and only as a sorcery', () => {
+    const t = table({ battlefield: [[squire]] });
+    use(t, 0, 'Test Squire');
+    use(t, 0, 'Test Squire');
+    expect([t.sc.find('Test Squire').counters.level, spent(t, 0)]).toStrictEqual([2, 2]);
+    const u = table({ battlefield: [[squire]], turn: { active: 1, number: 4, priority: 0 } });
+    expect(offers(u, 0, 'Test Squire', 'activate')).toBe(false);
+  });
+  it('level lines on a card without level up stay by hand', () => {
+    expect(readings(written('Test Odd Squire', 'Creature — Knight', '{W}', 'LEVEL 2-3\n3/3\nFirst strike', { pt: '1/1' }))).toContain('none');
   });
 });

@@ -80,6 +80,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   surge: info('surge', 'Surge', '702.117', 4, 'cost'),
   freerunning: info('freerunning', 'Freerunning', '702.173', 4, 'cost'),
   emerge: info('emerge', 'Emerge', '702.119', 4, 'cost'),
+  levelUp: info('levelUp', 'Level up', '702.87', 4, 'cost'),
   plot: info('plot', 'Plot', '702.170', 4, 'cost'),
   dethrone: info('dethrone', 'Dethrone', '702.105', 4),
   annihilator: info('annihilator', 'Annihilator', '702.86', 4, 'number'),

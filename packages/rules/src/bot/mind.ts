@@ -419,6 +419,11 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
   const crew = Number(/^crew (\d+)/.exec(words)?.[1] ?? 0);
   if (crew > creaturesOf(t, t.me).filter((c) => !c.tapped && c.id !== obj.id).reduce((n, c) => n + power(c), 0)) return 0;
   if (/^crew\b/.test(words)) return main && v.turn.step === 'main1' && times === 0 && !obj.tapped && !is(obj, 'creature') ? 2 : 0;
+  // Level up (CR 702.87): until the last level its text names is reached.
+  if (/^level up\b/.test(words)) {
+    const steps = [...(obj.def ? t.own(obj.def.name)?.text ?? '' : '').matchAll(/^level (\d+)/gim)].map((m) => Number(m[1]));
+    return main && (obj.counters.level ?? 0) < Math.max(0, ...steps) ? 2.2 : 0;
+  }
   // Plotting (CR 702.170): with the mana nothing else of the turn wanted; the card is cast for nothing on a later one.
   if (/^plot\b/.test(words)) return main && v.turn.step === 'main2' ? 1.4 : 0;
   if (/^cycling\b|cycling \{/.test(words)) return !main && v.turn.step === 'end' ? (boardOf(t, t.me).filter((l) => is(l, 'land')).length < 5 ? 1.2 : 0.6) : 0;

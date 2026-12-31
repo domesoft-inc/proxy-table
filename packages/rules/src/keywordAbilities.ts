@@ -343,9 +343,18 @@ function madnessAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   }];
 }
 
+/** "Level up [cost]" (CR 702.87a). What the counters give is read beside the level symbols (text/compile.ts). */
+function levelUpAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  if (!a.cost) return [];
+  return [{
+    kind: 'activated', conf: 'understood', span: dataSpan(a.span.text), cost: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost,
+    effect: { steps: [{ op: 'counters', on: { t: 'self' }, kind: 'level', n: 1 }] }, mana: false, timing: 'sorcery',
+  }];
+}
+
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'madness', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'madness', 'levelUp', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -361,6 +370,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'impending': return IMPENDING;
     case 'foretell': return foretellAbilities(a);
     case 'plot': return plotAbilities(a);
+    case 'levelUp': return levelUpAbilities(a);
     case 'madness': return madnessAbilities(a);
     case 'dethrone': return DETHRONE;
     case 'battleCry': return BATTLE_CRY;

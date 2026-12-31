@@ -238,7 +238,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge',
   'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'craft', 'daybound',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
-  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
+  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 
 ];
 
@@ -1494,14 +1494,26 @@ function atLevel(a: AbilityIR, level: number): AbilityIR {
 const STATION_SYMBOL = /^(\d+)\+\s*\|\s*(\S.*)$/s;
 const charged = (n: number): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'self' }, kind: 'charge' }, cmp: '>=', b: n });
 
-/** An ability beside a station symbol: the permanent has it as long as it has that many charge counters (CR 722.2a). */
-function stationed(a: AbilityIR, n: number): AbilityIR {
+/** A level symbol of a leveler card (CR 711.2), alone on its line, and the power and toughness box printed under it. */
+const LEVEL_SYMBOL = /^level (\d+)(?:-(\d+)|\+)$/i;
+const SIZE_BOX = /^(\d+)\/(\d+)$/;
+const levelled = (from: number, to: number | null): ConditionIR => {
+  const at: ConditionIR = { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'level' }, cmp: '>=', b: from };
+  return to === null ? at : { c: 'all', conds: [at, { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'level' }, cmp: '<=', b: to }] };
+};
+/** The size box beside a level symbol: base power and toughness while the counters say so (CR 711.2a-b). */
+const levelSize = (held: ConditionIR, power: number, toughness: number, span: Span): AbilityIR => ({
+  kind: 'static', cond: held, mods: [{ layer: '7b', affected: { t: 'self' }, modify: { k: 'setPT', power, toughness } }], conf: 'understood', span,
+});
+
+/** An ability the permanent has only while held is true: beside a station symbol, that many charge counters (CR 722.2a); beside a level symbol, that many level counters (CR 711.2). */
+function stationed(a: AbilityIR, held: ConditionIR): AbilityIR {
   if (a.kind === 'unread') return a;
-  if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [charged(n), a.cond] } : charged(n) };
+  if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [held, a.cond] } : held };
   if (a.kind === 'keyword' || a.kind === 'triggered' || a.kind === 'activated') {
-    return a.conf === 'understood' ? { kind: 'static', cond: charged(n), mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
+    return a.conf === 'understood' ? { kind: 'static', cond: held, mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
   }
-  return unread(a.span.text, a.span, 'an ability beside a station symbol the engine cannot hold back until then');
+  return unread(a.span.text, a.span, 'an ability beside a station or level symbol the engine cannot hold back until then');
 }
 
 /** The power and toughness box of a station card (CR 722.2b): a creature with the printed numbers from that many counters on. */
@@ -1922,6 +1934,13 @@ function withEntwine<F extends CompiledFace>(face: F): F {
   return { ...face, abilities: face.abilities.map((a) => (a.kind === 'spell' && fits(a.effect.steps[0]) ? { ...a, effect: { ...a.effect, steps: a.effect.steps.map((s, i) => (i === 0 && s.op === 'modal' ? { ...s, entwine: cost } : s)) } } : a)) };
 }
 
+/** Madness on a land: it would be played, not cast (CR 305.9), and what the players mean by that is theirs to do. */
+function landsHaveNoMadness<F extends CompiledFace>(face: F, typeLine: string): F {
+  const mad = (a: AbilityIR): boolean => a.kind === 'keyword' && a.kw === 'madness';
+  if (!/\bland\b/i.test(typeLine) || !face.abilities.some(mad)) return face;
+  return { ...face, abilities: face.abilities.map((a) => (mad(a) ? unread(a.span.text, a.span, 'madness on a land') : a)), summary: 'none' as Confidence };
+}
+
 const OVERLOAD_LINE = /^overload\b/i;
 
 /**
@@ -1977,7 +1996,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const card = applyCharOverrides(printed, file);
   const twice = opts.asWay ? null : castTwoWays(card, file, opts);
   if (twice) return twice;
-  const face = withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts));
+  const face = landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine);
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
 }
 
@@ -2065,7 +2084,8 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   /** A Class (CR 716): the level whose abilities the lines now read belong to. */
   let level = 1;
   /** A station card (CR 722): the number of the station symbol the lines now read stand beside, and from how many counters it is a creature. */
-  let station: number | null = null;
+  let station: ConditionIR | null = null;
+  const leveler = !f.isSpell && over === undefined && pieces.some((p) => /^level up\b/i.test(p.text));
   const symbols = pieces.flatMap((p) => { const m = STATION_SYMBOL.exec(p.text); return m ? [Number(m[1])] : []; });
   // The power and toughness box is beside the symbol the reminder text names; without reminder text, beside the last.
   const said = pieces.flatMap((p) => p.reminders).map((r) => /artifact creature at (\d+)\+/i.exec(r)?.[1]).find((n) => n !== undefined);
@@ -2074,10 +2094,15 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     const symbol = f.isSpell ? null : STATION_SYMBOL.exec(printedPiece.text);
     const p: Piece = symbol ? { ...printedPiece, text: symbol[2] as string } : printedPiece;
     if (symbol) {
-      station = Number(symbol[1]);
+      station = charged(Number(symbol[1]));
       open = null;
-      if (station === creatureAt) abilities.push(stationCreature(station, spanOf(p)));
+      if (Number(symbol[1]) === creatureAt) abilities.push(stationCreature(creatureAt, spanOf(p)));
     }
+    // A leveler card (CR 711): what is printed under a level symbol is had only with that many level counters.
+    const symbolLine: RegExpExecArray | null = leveler ? LEVEL_SYMBOL.exec(printedPiece.text) : null;
+    if (symbolLine) { station = levelled(Number(symbolLine[1]), symbolLine[2] === undefined ? null : Number(symbolLine[2])); open = null; continue; }
+    const box: RegExpExecArray | null = leveler && station !== null ? SIZE_BOX.exec(printedPiece.text) : null;
+    if (box && station !== null) { abilities.push(levelSize(station, Number(box[1]), Number(box[2]), spanOf(p))); continue; }
     const lo = over?.lines?.[String(p.line)];
     const next = !lo && f.subtypes.includes('Class') ? /^((?:\{[^}]+\})+): level ([23])\.?$/i.exec(p.text) : null;
     if (next && Number(next[2]) === level + 1) {
