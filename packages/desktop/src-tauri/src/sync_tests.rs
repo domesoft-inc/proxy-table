@@ -567,6 +567,13 @@ fn a_broken_record_is_made_again_from_the_files() {
   assert_eq!(look(&temp, &both()).index, good);
 }
 
+/// Sets when a file was last changed, in milliseconds from now.
+fn date(temp: &Temp, path: &str, from_now: i64) {
+  let (now, by) = (std::time::SystemTime::now(), Duration::from_millis(from_now.unsigned_abs()));
+  let at = if from_now < 0 { now - by } else { now + by };
+  OpenOptions::new().write(true).open(temp.0.join(path)).unwrap().set_modified(at).unwrap();
+}
+
 #[test]
 fn the_pages_record_is_taken_over_without_reading_the_files() {
   let (temp, server) = (Temp::new(), drive());
@@ -574,6 +581,8 @@ fn the_pages_record_is_taken_over_without_reading_the_files() {
   let good = temp.index();
   let pages: BTreeMap<_, _> = good.iter().map(|(path, entry)| (path, serde_json::json!({ "md5": entry.md5 }))).collect();
   temp.put(STATE_FILE, &serde_json::to_vec(&pages).unwrap());
+  // The files land one by one and the record after them; here all may be of one millisecond.
+  date(&temp, STATE_FILE, 60_000);
   let found = look(&temp, &both());
   assert_eq!((found.read, found.download.len()), (0, 0));
   assert_eq!(found.index, good);
@@ -587,11 +596,31 @@ fn a_file_damaged_since_the_page_wrote_its_record_is_read_and_fetched_again() {
   temp.put(STATE_FILE, &serde_json::to_vec(&pages).unwrap());
   // As long as it was.
   temp.put(WOLF_AT, b"picture of a w0lf");
-  OpenOptions::new().write(true).open(temp.0.join(WOLF_AT)).unwrap().set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
+  date(&temp, STATE_FILE, 60_000);
+  date(&temp, WOLF_AT, 120_000);
   let found = look(&temp, &both());
   assert_eq!((found.read, paths(&found.download)), (1, vec![WOLF_AT]));
   sync(&temp, &both(), &server).unwrap();
   assert_eq!(temp.get(WOLF_AT).unwrap(), WOLF);
+}
+
+#[test]
+fn a_file_of_the_same_millisecond_as_the_pages_record_is_read_once() {
+  let (temp, server) = (Temp::new(), drive());
+  sync(&temp, &both(), &server).unwrap();
+  let pages: BTreeMap<_, _> = temp.index().iter().map(|(path, entry)| (path.clone(), serde_json::json!({ "md5": entry.md5 }))).collect();
+  temp.put(STATE_FILE, &serde_json::to_vec(&pages).unwrap());
+  temp.put(WOLF_AT, b"picture of a w0lf");
+  // Within one millisecond, the damage after the record.
+  let at = UNIX_EPOCH + Duration::from_millis(4_000_000_000_000);
+  for (path, at) in [(STATE_FILE, at + Duration::from_micros(200)), (WOLF_AT, at + Duration::from_micros(700))] {
+    OpenOptions::new().write(true).open(temp.0.join(path)).unwrap().set_modified(at).unwrap();
+  }
+  let found = look(&temp, &both());
+  assert_eq!((found.read, paths(&found.download)), (1, vec![WOLF_AT]));
+  // From then on the record has its size and time.
+  tauri::async_runtime::block_on(check(temp.0.clone(), both(), Cancel::new())).unwrap();
+  assert_eq!(look(&temp, &both()).read, 0);
 }
 
 #[test]

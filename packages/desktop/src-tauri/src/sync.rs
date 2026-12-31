@@ -448,9 +448,10 @@ fn compare(folder: &Folder, manifest: &Manifest, old: &Index, cancel: &Cancel) -
       (None, _) => None,
       (Some(at), Some(was)) if was.size == Some(at.size) && was.modified == Some(at.modified) => Some(was.clone()),
       // The page's record has no size or time: right by the list's own size, or out of date anyway. A
-      // file changed since that record was written is read.
+      // file changed since that record was written is read, and so is one of the same millisecond: it
+      // cannot be told which came first.
       (Some(_), Some(was)) if was.size.is_none() && was.md5 != want.md5 => Some(was.clone()),
-      (Some(at), Some(was)) if was.size.is_none() && want.size > 0 && want.size == at.size && at.modified <= written => Some(entry(&was.md5, at)),
+      (Some(at), Some(was)) if was.size.is_none() && want.size > 0 && want.size == at.size && at.modified < written => Some(entry(&was.md5, at)),
       // Not from the sync as far as is known, and not what it would bring: replaced when that is fetched.
       (Some(at), None) if want.size > 0 && want.size != at.size => None,
       (Some(at), known) => {
