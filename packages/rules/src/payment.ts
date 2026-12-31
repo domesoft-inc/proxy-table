@@ -36,6 +36,7 @@
 //    among the plans that tap no more and cost no more, one that spends the most colors.
 import type { CostSymbol } from '@proxytable/shared';
 import { manaSourcesDetailed, maySpend, payTargetOf, type ManaSourceDetail, type PayTarget } from './mana.js';
+import { asPaid } from './anyMana.js';
 import type { CostIR } from './ir.js';
 import type { PaymentModule } from './contracts.js';
 import type { CardLibrary } from './library.js';
@@ -388,11 +389,12 @@ function fewerDear(srcs: Src[], found: Pick[], req: Requirement, life: number): 
 
 /** What one try of planning returns. */
 function plan(
-  state: GameState, lib: CardLibrary, seat: Seat, symbols: readonly CostSymbol[], opts: { x: number | null; forObj: ObjId | null }, extra: PlanExtra,
+  state: GameState, lib: CardLibrary, seat: Seat, printed: readonly CostSymbol[], opts: { x: number | null; forObj: ObjId | null }, extra: PlanExtra,
 ): PaymentPlan | null {
   const x = opts.x ?? 0;
   const life = Math.max(0, playerOf(state, seat).life - (extra.reserveLife ?? 0));
   const target = extra.target ?? payTargetOf(state, lib, opts.forObj);
+  const symbols = asPaid(state, lib, seat, target, printed);
   const reqs = requirementsOf(symbols, x);
   const all = buildSources(state, lib, seat, target, extra);
   const pool = playerOf(state, seat).pool;

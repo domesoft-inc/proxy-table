@@ -2548,6 +2548,8 @@ export type RuleModIR =
    * On the spell itself: "Cast this spell only if ...", "only during combat" (CR 601.3, 101.2). It
    * can't be cast while cond does not hold, or outside the steps of during (in your own turn with yourTurn).
    */
+  /** "You may spend mana as though it were mana of any color" (color), "you can spend mana of any type to cast creature spells" (CR 609.4b, anyMana.ts); only: what it may be spent on that way. */
+  | { k: 'anyMana'; who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR }
   /** Assist (CR 702.132a): another player may pay up to so much of the spell's generic mana, or up to X (assist.ts). */
   | { k: 'assist'; n: number | 'x' }
   | { k: 'castOnlyIf'; cond?: ConditionIR; during?: Step[] }

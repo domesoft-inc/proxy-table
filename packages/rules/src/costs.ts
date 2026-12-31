@@ -36,6 +36,7 @@ import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLo
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
+import { asPaid } from './anyMana.js';
 import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
@@ -747,7 +748,7 @@ function checkPlan(
     if (!maySpend(unit, target)) return refuse('That mana is restricted and cannot be spent here.');
   }
   const spent = plan.fromPool.map((i) => virtual[i] as ManaUnit);
-  if (!exactlyPays(symbols, x ?? 0, spent, plan.life)) {
+  if (!exactlyPays(asPaid(state, lib, seat, target, symbols), x ?? 0, spent, plan.life)) {
     return refuse(plan.fromPool.length === 0 && symbols.length > 0 ? 'The plan does not pay the cost.' : 'The mana in the plan does not exactly pay the cost.');
   }
   return { ok: true, virtual, spend: [...plan.fromPool], life: plan.life, tapLife, tapEnergy, hurt };
