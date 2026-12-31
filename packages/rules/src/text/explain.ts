@@ -1262,7 +1262,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.among) {
         const what = aFilter({ ...s.filter, zone: 'hand' }) + ' from it';
         const exiled = next?.op === 'exile' && next.what.t === 'it' && !next.thenDraw;
-        return { text: (s.upTo ? 'you may ' : '') + (exiled ? 'exile ' : 'choose ') + what, used: exiled ? 2 : 1 };
+        return { text: (s.upTo ? 'you may ' : '') + (exiled ? 'exile ' : 'choose ') + what + (exiled && next.until === 'sourceLeaves' ? ' until ~ leaves the battlefield' : ''), used: exiled ? 2 : 1 };
       }
       if (s.any && (s.filter.zone === 'graveyard' || s.filter.zone === 'exile') && next?.op === 'move' && next.to === 'battlefield' && next.what.t === 'it' && !next.from && !next.pick) {
         const lead = 'return it to the battlefield';
