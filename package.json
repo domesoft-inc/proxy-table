@@ -9,19 +9,23 @@
     "node": ">=22"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "tools/lint"
   ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "node scripts/typecheck.mjs",
+    "lint": "eslint .",
     "server": "tsx packages/server/src/main.ts",
     "client": "npm run dev -w @proxytable/client",
     "package": "npm run build -w @proxytable/client && node scripts/build-server.mjs",
     "demo": "node scripts/build-demo.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

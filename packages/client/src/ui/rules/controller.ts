@@ -6,7 +6,7 @@ import type { Card, ClientMsg, PlayerView, Print } from '@proxytable/shared';
 import type { Action, ActionHint, Answer, FixOp, GameEvent, ObjectView, Prompt, SeatView, StopPrefs, Target } from '@proxytable/rules';
 import type { ClientOut, RulesIn } from '../../net/rulesTypes.js';
 import type { RulesRoomState } from '../../net/roomClient.js';
-import { commanderSeatsOf, objectsById, shownName } from './adapter.js';
+import { commanderSeatsOf, objectsById } from './adapter.js';
 import { PromptDraft } from './draft.js';
 import { STEP, STEP_WORDS } from './logLines.js';
 import { loadTokenReader, withTokenReader } from './tokenText.js';

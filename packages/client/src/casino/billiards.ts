@@ -6,7 +6,7 @@ import { findServer } from '../net/serverAddress.js';
 import { myPlayerId } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
-import { clack, jingle, pocket, strike, womp } from './sound.js';
+import { clack, jingle, pocket, strike } from './sound.js';
 import { keepKey, seatKey } from './tableKey.js';
 
 /** Canvas pixels for one table unit, and the rail round the cloth. */
