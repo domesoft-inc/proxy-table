@@ -164,8 +164,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "that dealt damage to it this turn" (CR 120.3).
   map(seq(lit('that dealt damage to'), other, lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
   map(lit('with {X} in (its|their) mana (cost|costs)'), (): Part => ({ xCost: true })),
-  // "creatures you control named ~"; "a card named ~" is a search's own (library.ts).
-  (t, i, c) => { const b = t[i - 1]; return b?.k === 'word' && /^cards?$/.test(b.w) ? null : map(lit('named ~'), (): Part => ({ namedAsSelf: true }))(t, i, c); },
+  // "creatures you control named ~"; "a card named ~" is a search's own (library.ts), but not "a card named ~ from your graveyard".
+  (t, i, c) => { const b = t[i - 1]; const a = t[i + 2]; return b?.k === 'word' && /^cards?$/.test(b.w) && !(a?.k === 'word' && a.w === 'from') ? null : map(lit('named ~'), (): Part => ({ namedAsSelf: true }))(t, i, c); },
   map(lit("(that's|that is|that are) attacking one of your opponents"), (): Part => ({ attackingFoe: true })),
   map(lit('attacking (one of your|your) opponents'), (): Part => ({ attackingFoe: true })),
   map(lit('attacking that player'), (): Part => ({ attackingThat: true })),

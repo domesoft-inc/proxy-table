@@ -275,11 +275,12 @@ export function definitionLine(text: string): { name: string; def: string } | nu
 export function learnKeywords(cards: readonly Card[], base: KeywordBook = {}): KeywordBook {
   const book: KeywordBook = { ...base };
   const seen = new Set<string>([...poolSubtypes(base), ...learnSubtypes(cards)]);
+  const pool = [...seen];
   for (const card of cards) {
     // A keyword is explained in parentheses or after a colon: a text with neither teaches nothing.
     if (!/[(:]/.test(card.text)) continue;
     const tl = parseTypeLine(card.typeLine, card.mainType);
-    const ctx: NormContext = { name: card.name, subtypes: tl.subtypes };
+    const ctx: NormContext = { name: card.name, subtypes: tl.subtypes, pool };
     for (const piece of splitAbilities(normalizeText(card.text, ctx)).pieces) {
       const dl = definitionLine(piece.text);
       if (dl && !Object.hasOwn(book, dl.name)) { book[dl.name] = dl.def; continue; }
@@ -1729,7 +1730,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   const inHeader = p.modes.length > 0 && !p.rider ? /^(.*?choose one)\.\s+(if .+, you may choose both(?: instead)?\.?)$/i.exec(p.text) : null;
   if (inHeader) piece = { ...p, text: (inHeader[1] as string) + ' —', rider: inHeader[2] as string };
   if (override && 'as' in override) {
-    const norm = normalizeLine(override.as, { name: f.name, subtypes: f.subtypes, typos: f.typos }, p.line);
+    const norm = normalizeLine(override.as, { name: f.name, subtypes: f.subtypes, pool: f.pool, typos: f.typos }, p.line);
     piece = { ...p, text: norm.text, reminders: norm.reminders, modes: [] };
     const split = splitAbilities([norm]).pieces;
     if (split.length > 1) return split.flatMap((q) => compilePiece({ ...q, raw: p.raw, line: p.line }, f));
@@ -1962,7 +1963,7 @@ function compileDefinition(name: string, def: string, span: Span, f: FaceCtx, mo
   if (f.depth > 2) return [unread(name, span, 'keyword definitions refer to each other')];
   f.notes.push('read the keyword "' + name + '" from its explanation');
   const inner: FaceCtx = { ...f, depth: f.depth + 1 };
-  const lines = normalizeText(def, { name: f.name, subtypes: f.subtypes, typos: f.typos });
+  const lines = normalizeText(def, { name: f.name, subtypes: f.subtypes, pool: f.pool, typos: f.typos });
   const pieces = splitAbilities(lines).pieces;
   // Bullet lines under the keyword are the modes its definition speaks of ("Choose one ...").
   const out = pieces.flatMap((p, k) => compilePiece({ ...p, reminders: [], modes: k === 0 && modes.length > 0 ? [...modes] : p.modes }, inner));
@@ -2018,7 +2019,7 @@ function parseCtxFor(f: FaceCtx): ParseCtx {
       const inner: FaceCtx = { ...f, depth: f.depth + 1, isSpell: false };
       // A quotation within the quotation stands in single marks ("a token with flying and '{R}: ...'").
       const inside = text.replace(/(^|\s)'(?=[A-Z{])([^']*(?:'[a-z][^']*)*)'(?=$|[\s.,])/g, '$1"$2"');
-      const lines = normalizeText(inside, { name: f.name, subtypes: f.subtypes, typos: f.typos });
+      const lines = normalizeText(inside, { name: f.name, subtypes: f.subtypes, pool: f.pool, typos: f.typos });
       return splitAbilities(lines).pieces.flatMap((p) => compilePiece(p, inner)).map((a) => ({ ...a, span: { line: 0, from: 0, to: text.length, text } }));
     },
   };
@@ -2199,7 +2200,7 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     book, typos: typosFrom(file), notes: [], depth: 0, links: linkWords(card.text),
   };
   const over: CardOverride | undefined = cardOverride(file, opts.as ?? card.name);
-  const lines = normalizeText(card.text, { name: card.name, subtypes: tl.subtypes, typos: f.typos });
+  const lines = normalizeText(card.text, { name: card.name, subtypes: tl.subtypes, pool, typos: f.typos });
   const ignored = new Set(over?.ignore ?? []);
   // A line that asks for a choice of modes is never left out: without it every mode under it would
   // read as an instruction of its own and all of them would be carried out (CR 700.2).
