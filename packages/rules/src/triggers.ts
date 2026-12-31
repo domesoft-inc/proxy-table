@@ -337,9 +337,14 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
 }
 
 /** How many objects of a kind died or entered this turn, as they were then (turnFacts.ts). */
-export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx): number {
+export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx, it?: ObjId): number {
   const log = readTurnLog(state);
   const all = ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => q.who === 'thatPlayer' ? d.controller === ctx.that : whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
+  // "Each other instant and sorcery spell you've cast before it": the log has them in the order they were cast.
+  if (q.butIt) {
+    const at = (log?.asCast ?? []).findIndex((d) => d.id === it);
+    return all.filter((d) => d.id !== it && (q.butIt !== 'before' || (log?.asCast ?? []).indexOf(d) < at)).length;
+  }
   return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : all.length;
 }
 

@@ -10,6 +10,7 @@ const times = (n: Quantity | undefined, say: (q: Quantity) => string): string =>
   if (typeof n === 'number') return ' ' + n + ' times';
   if ('bound' in n && n.bound === 'castBefore') return ' for each spell cast before it this turn';
   if ('bound' in n) return ' that many times';
+  if ('turned' in n) return ' for each other ' + say({ ...n, butIt: true }).replace(/^the number of (.*?) spells\b/, '$1 spell').replace(/ this turn$/, (n.butIt === 'before' ? ' before it' : '') + ' this turn');
   return ' a number of times equal to ' + say(n);
 };
 

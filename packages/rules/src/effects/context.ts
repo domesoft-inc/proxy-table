@@ -696,7 +696,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
     return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
   }
-  if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }
+  if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }, bindingObj(run.st.bindings.it) ?? run.st.source ?? undefined); }
   if ('half' in q) {
     const v = quantity(run, q.half);
     return v === null ? null : partOf(q, v);
