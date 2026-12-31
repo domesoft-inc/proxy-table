@@ -55,6 +55,16 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
     const left = state.combatRules.filter((e) => !e.youControl || stillControlled(state, lib, { source: e.source ?? null, controller: e.controller }));
     if (left.length > 0) state.combatRules = left; else delete state.combatRules;
   }
+  // "For as long as it has a vow counter on it" ends with the counter, for that creature alone; another counter does not bring it back.
+  if (state.combatRules?.some((e) => e.whileCounter !== undefined)) {
+    const lasting = state.combatRules.flatMap((e) => {
+      const kind = e.whileCounter;
+      if (kind === undefined) return [e];
+      const objs = e.objs.filter((id) => (findObject(state, id)?.counters[kind] ?? 0) > 0);
+      return objs.length === e.objs.length ? [e] : objs.length > 0 || e.match !== undefined ? [{ ...e, objs }] : [];
+    });
+    if (lasting.length > 0) state.combatRules = lasting; else delete state.combatRules;
+  }
   // And for goad (CR 701.15), "can't attack or block" and "doesn't untap"; "for as long as ~ remains on the battlefield" ends with the permanent alone.
   const left = (e: RuleEffect): boolean => e.duration === 'whileSource' && e.source !== undefined && findObject(state, e.source)?.zone !== 'battlefield';
   if (state.ruleEffects.some(left)) state.ruleEffects = state.ruleEffects.filter((e) => !left(e));

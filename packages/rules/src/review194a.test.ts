@@ -365,3 +365,18 @@ describe('the one Ring-bearer (CR 701.54a)', () => {
     expect(bearers()).toStrictEqual(['Test Second']);
   });
 });
+
+describe('"for as long as it has a vow counter on it" (CR 611.2b)', () => {
+  it('ends with the counter, and does not come back with another one', () => {
+    const vow = readCard('Test Vow', 'Sorcery', '{0}', "Each player puts a vow counter on a creature they control and sacrifices the rest. Each of those creatures can't attack you or planeswalkers you control for as long as it has a vow counter on it.");
+    const t = playTable({ battlefield: [[ox('Mine')], [ox('Sworn')]], hands: [[vow, spell('Scour', 'Remove a vow counter from target creature.'), spell('Swear', 'Put a vow counter on target creature.')], []] });
+    const held = (): number => combatRulesOn(t.sc.state, 'cantAttackYou', t.sc.id('Test Sworn')).length;
+    t.cast(0, 'Test Vow');
+    expect(held()).toBe(1);
+    t.cast(0, 'Test Scour', aimAt(['Test Sworn']));
+    expect(held()).toBe(0);
+    t.cast(0, 'Test Swear', aimAt(['Test Sworn']));
+    expect(countersOf(t, 'Test Sworn', 'vow')).toBe(1);
+    expect(held()).toBe(0);
+  });
+});
