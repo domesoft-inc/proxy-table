@@ -16,7 +16,7 @@ import { MAY_TITLE, inWords, lookingAt, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
 import type { GameState, ObjId, Target } from '../state.js';
-import { findObject, isPlaying } from '../state.js';
+import { findObject, isPlaying, tally } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
@@ -106,7 +106,7 @@ export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
   const many = step.tally ? resultItems(run, step.tally) : null;
-  if (many !== null) bindings.amount = { n: many.length };
+  if (many !== null) bindings.amount = { n: tally(many.map((x) => x.lki)) };
   // "Sacrifice a creature. When you do, ... the sacrificed creature's power": the one just sacrificed, as it last was (CR 603.12, 608.2h).
   if (JSON.stringify(step.effect).includes('"name":"' + SACRIFICED + '"')) {
     const was = derivedOf(run, { t: 'bound', name: SACRIFICED });
@@ -249,7 +249,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       const items = resultItems(run, cond.of, cond.filter, cond.paid, cond.was);
       if (items === null) return null;
       const [cmp, n] = cond.n ?? ['>=', 1];
-      const have = items.length;
+      const have = tally(items.map((x) => x.lki));
       return { '<': have < n, '<=': have <= n, '=': have === n, '>=': have >= n, '>': have > n, '!=': have !== n }[cmp];
     }
     case 'spentFrom': {

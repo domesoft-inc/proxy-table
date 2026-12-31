@@ -16,7 +16,7 @@ import { nextInt } from '../rng.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeSacrificed } from '../playerRules.js';
 import { grantCast } from '../castWays.js';
-import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
+import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf, tally } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
@@ -25,7 +25,7 @@ import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
-import { loosen } from '../swarm.js';
+import { readyToChoose } from '../swarm.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const { state, lib, memo } = run;
@@ -137,19 +137,25 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     return ofGreatest(all, step.greatest, step.greatestOf ? theirs(step.greatestOf) : all);
   };
   // "A tenth of the creatures they control, rounded up": of all of them, also one that can't be sacrificed (CR 107.1a).
-  const count = (seat: Seat): number => (step.share ? Math[step.share.up ? 'ceil' : 'floor'](fitting(seat).length / step.share.of) : each);
+  const count = (seat: Seat): number => (step.share ? Math[step.share.up ? 'ceil' : 'floor'](tally(fitting(seat)) / step.share.of) : each);
   const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
     .filter((id) => !cantBeSacrificed(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
+  const size = (ids: readonly ObjId[]): number => tally(ids.map((id) => getObject(state, id)));
+  const held = memo.scr as { asked: Seat[]; lots: Record<Seat, ObjId[]> } | null;
+  /** What goes without being asked about: parts of a swarm (swarm.ts). */
+  const lots: Record<Seat, ObjId[]> = answers ? held?.lots ?? {} : {};
   if (!answers) {
     // CR 701.21a, 101.4: each player chooses, in APNAP order, then all are sacrificed at once.
     const prompts: Prompt[] = [];
     const asked: Seat[] = [];
     for (const seat of seats) {
-      const n = count(seat);
+      const most = count(seat);
+      if (most === 0 || size(options(seat)) <= most) continue;
       // One out of a swarm is one creature sacrificed, not all of it (swarm.ts).
-      if (!step.all && !step.rest) loosen(state, options(seat), n);
-      const from = options(seat);
-      if (from.length <= n || n === 0) continue;
+      const lot = lots[seat] = readyToChoose(state, options(seat), most);
+      const n = most - size(lot);
+      const from = options(seat).filter((id) => !lot.includes(id));
+      if (n === 0) continue;
       asked.push(seat);
       prompts.push(makePrompt(state, {
         seat, title: 'choosing what to sacrifice',
@@ -158,15 +164,19 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
       }));
     }
     if (prompts.length > 0) {
-      memo.scr = asked;
+      memo.scr = { asked, lots };
       return askFor(run, prompts);
     }
   }
-  const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
+  const asked = answers ? held?.asked ?? [] : [];
   const all: ObjId[] = [];
   for (const seat of seats) {
-    const from = options(seat);
-    const n = count(seat);
+    const most = count(seat);
+    if (size(options(seat)) <= most) { all.push(...options(seat)); continue; }
+    const lot = (lots[seat] ?? []).filter((id) => options(seat).includes(id));
+    all.push(...lot);
+    const from = options(seat).filter((id) => !lot.includes(id));
+    const n = most - size(lot);
     const k = asked.indexOf(seat);
     let chosen = k >= 0 ? [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)) : [];
     if (chosen.length < Math.min(n, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, from.length));

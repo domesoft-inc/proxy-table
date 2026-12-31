@@ -3,6 +3,7 @@
 // A CardLibrary is built once per game from the card data the players' clients send, and is
 // immutable from then on. It lives OUTSIDE GameState, so it is never cloned, hashed or sent to
 // anyone; state refers to it by DefKey. Every engine function takes (state, lib, ...).
+import { once } from './asking.js';
 import { withExceptions } from './exceptions.js';
 import { dataSpan } from './ir.js';
 import { parseManaCost } from '@proxytable/shared';
@@ -382,17 +383,40 @@ export function printedName(state: GameState, lib: CardLibrary, obj: GameObject)
  * searched for such a thing when some card could make it. A library is frozen when it is made, so
  * this is a constant of it, worked out once and never from the state of a game.
  */
-const facts = new WeakMap<CardLibrary, { cantActivate: boolean; tapBonus: boolean }>();
-export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; tapBonus: boolean } {
+interface LibraryFacts { cantActivate: boolean; tapBonus: boolean; ascend: boolean; playerCantActivate: boolean }
+const facts = new WeakMap<CardLibrary, LibraryFacts>();
+
+/** How abilities written as JSON show that they may say a thing. Finding too much only costs time. */
+const SAYS = {
+  ascend: (words: string): boolean => words.includes('"ascend"'),
+  playerCantActivate: (words: string): boolean => words.includes('"playerCant"') && words.includes('"what":"activate"'),
+};
+
+export function libraryFacts(lib: CardLibrary): LibraryFacts {
   let found = facts.get(lib);
   if (found === undefined) {
-    found = { cantActivate: false, tapBonus: false };
+    found = { cantActivate: false, tapBonus: false, ascend: false, playerCantActivate: false };
     for (const def of Object.values(lib.defs)) {
       const words = JSON.stringify(def);
       if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
+      if (SAYS.ascend(words)) found.ascend = true;
+      if (SAYS.playerCantActivate(words)) found.playerCantActivate = true;
       if (def.faces.some((f) => f.abilities.some((x) => x.kind === 'static' && x.mods.some((m) => 'rule' in m && m.rule.k === 'tapBonus')))) found.tapBonus = true;
     }
     facts.set(lib, found);
   }
   return found;
+}
+
+/**
+ * Whether any ability in this game could say it, to spare working the whole battlefield out for what
+ * hardly any game has. Besides the cards that is an effect in force, and a token or copy whose
+ * abilities a player's fix wrote (CR 111.4), which no card need have. true is only "perhaps".
+ */
+export function couldSay(state: GameState, lib: CardLibrary, what: keyof typeof SAYS): boolean {
+  if (libraryFacts(lib)[what]) return true;
+  const says = (x: unknown): boolean => SAYS[what](JSON.stringify(x));
+  const written = (v: CopiableValues | undefined | null): boolean => !!v && v.abilities.length > 0 && says(v.abilities);
+  return once(state, lib, 'couldSay ' + what, () => state.effects.some((e) => says(e.modify))
+    || Object.values(state.objects).some((o) => written(o.copyOf) || written(o.tokenDef?.values)));
 }

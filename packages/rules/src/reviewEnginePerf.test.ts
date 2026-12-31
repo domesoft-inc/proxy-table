@@ -10,7 +10,9 @@ import { ruleBoard, withOneBoard } from './rules.js';
 import { bindingsRead } from './triggers.js';
 import { eventsFor, viewFor } from './view.js';
 import type { EffectIR } from './ir.js';
+import { activateForbidden } from './playerRules.js';
 import { playTable, written } from './testing/play.js';
+import { token, tokenDefOf } from './testing/scenario.js';
 import { describe, expect, it } from 'vitest';
 
 /** The library, counting how often all of its definitions are listed (Object.values and the like). */
@@ -79,6 +81,34 @@ describe('the characteristics of cards off the battlefield', () => {
     const [plain, defined] = [lookups(cards('Creature — Beast', '', '3/3')), lookups(sized)];
     // Before: 7380 lookups against 2580 (two readings of the battlefield for each card). Now 260 against 220.
     expect(defined).toBeLessThan(plain * 1.5);
+  });
+});
+
+describe('a tap for mana', () => {
+  it('does not work the whole battlefield out for rules that no card of the game has', () => {
+    const ban = () => written('Test Ban', 'Enchantment', '{1}', "Players can't activate abilities.");
+    const idle = () => written('Test Idle', 'Enchantment', '{1}', '');
+    const guards = (n: number) => Array.from({ length: n }, (_, i) => written('Test Guard ' + i, 'Creature — Soldier', '{1}', '', { pt: '2/2' }));
+    const ask = (extra: ReturnType<typeof written>) => {
+      const t = playTable({ battlefield: [[forest('Test Grove'), extra, ...guards(40)], []] });
+      const counted = countingLookups(t.sc.state);
+      const source = allChars(t.sc.state, t.sc.lib).find((d) => d.name === 'Test Grove')!;
+      return { why: activateForbidden(counted.state, t.sc.lib, 0, source, true), lookups: counted.lookups() };
+    };
+    const [free, banned] = [ask(idle()), ask(ban())];
+    expect(free.why).toBeNull();
+    expect(banned.why).toContain('Test Ban');
+    // Each permanent is looked at once to see whether a fix wrote abilities on it, and never derived.
+    expect(free.lookups).toBeLessThan(banned.lookups);
+  });
+  it('sees a rule that a fix wrote on a token', () => {
+    const t = playTable({ battlefield: [[forest('Test Grove')], []] });
+    const ban = written('Test Ban', 'Enchantment', '{1}', "Players can't activate abilities.");
+    const def = tokenDefOf(token('Test Imp', 1, 1));
+    const source = () => allChars(t.sc.state, t.sc.lib).find((d) => d.name === 'Test Grove')!;
+    expect(activateForbidden(t.sc.state, t.sc.lib, 0, source(), true)).toBeNull();
+    t.d.act(0, { t: 'fix', op: { op: 'token', def: { ...def, values: { ...def.values, abilities: [...ban.extra] } }, controller: 1, n: 1, tapped: false } });
+    expect(activateForbidden(t.sc.state, t.sc.lib, 0, source(), true)).toContain('Test Imp');
   });
 });
 

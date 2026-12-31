@@ -27,8 +27,8 @@ import type { CardLibrary } from './library.js';
 import { printedName } from './library.js';
 import { describe } from './log.js';
 import type { Answer, Prompt } from './prompts.js';
-import type { GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ObjId, Seat, TaskOf } from './state.js';
-import { howMany, isPlaying, livingSeats, MAX_BATTLEFIELD, MAX_POOL, tally, stackTop, stamp, task, yieldKey } from './state.js';
+import type { GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ManaUnit, ObjId, Seat, TaskOf } from './state.js';
+import { attachmentsOf, howMany, isPlaying, livingSeats, MAX_BATTLEFIELD, MAX_POOL, tally, stackTop, stamp, task, yieldKey } from './state.js';
 import { finishGame } from './ending.js';
 import { freshId, idTaken } from './freshIds.js';
 import { canSwarm, LOOSE, MAX_SWARM, setMany, speakAlso, spokenOf } from './swarm.js';
@@ -80,31 +80,45 @@ function role(state: GameState, obj: GameObject): string {
 const SEP = ' / ';
 const stackRoles = (state: GameState): string => state.zones.stack.map((id) => role(state, state.objects[id] as GameObject)).join(SEP);
 
-/** An object id in a remembered action: the id it had, what it was, and which of those alike. */
-interface Ref { $id: ObjId; $role: string; $n: number }
+/** An object id in a remembered action: the id it had, what it was, which of those that look alike, and the time stamp then. */
+interface Ref { $id: ObjId; $role: string; $n: number; $look: string; $at: number }
 const isRef = (v: unknown): v is Ref => typeof v === 'object' && v !== null && Object.hasOwn(v, '$role');
 
 const alike = (state: GameState, r: string): ObjId[] => Object.values(state.objects).filter((o) => role(state, o) === r).map((o) => o.id);
+
+/** What tells two objects of one role apart: how big a token was made, and what has happened to it. */
+function lookOf(state: GameState, id: ObjId): string {
+  const o = state.objects[id] as GameObject;
+  if (o.zone !== 'battlefield') return '';
+  return hashString(JSON.stringify([o.tokenDef?.values ?? null, Object.entries(o.counters).filter(([, n]) => n !== 0).sort(), o.damage, attachmentsOf(state, { obj: id }).length, spokenOf(state, id)]));
+}
 
 function toRefs(state: GameState, v: unknown): Json {
   if (typeof v === 'string') {
     const obj = Object.hasOwn(state.objects, v) ? state.objects[v] : undefined;
     if (!obj) return v;
     const r = role(state, obj);
-    return { $id: v, $role: r, $n: alike(state, r).indexOf(v) };
+    const look = lookOf(state, v);
+    return { $id: v, $role: r, $n: alike(state, r).filter((x) => lookOf(state, x) === look).indexOf(v), $look: look, $at: state.nextTimestamp };
   }
   if (Array.isArray(v)) return v.map((x) => toRefs(state, x));
   if (typeof v === 'object' && v !== null) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toRefs(state, x)]));
   return v as Json;
 }
 
-/** The action with the objects of now: the very one if it is still what it was, else one just like it. */
+/**
+ * The action with the objects of now: the very one if it is still what it was, else one just like it, else
+ * one the loop itself made since. Never another that only has the same name: a creature with counters on it is
+ * not fodder because the last plain one is gone. Then the id stays as it was, and the action is refused.
+ */
 function fromRefs(state: GameState, v: Json, used: Set<ObjId>): unknown {
   if (isRef(v)) {
     const same = Object.hasOwn(state.objects, v.$id) ? state.objects[v.$id] : undefined;
     let id = same && role(state, same) === v.$role ? same.id : undefined;
     if (id === undefined) {
-      const all = alike(state, v.$role).filter((x) => !used.has(x));
+      const free = alike(state, v.$role).filter((x) => !used.has(x));
+      const same = free.filter((x) => lookOf(state, x) === v.$look);
+      const all = same.length > 0 ? same : free.filter((x) => (state.objects[x] as GameObject).timestamp >= v.$at);
       id = all[Math.min(v.$n, all.length - 1)] ?? v.$id;
     }
     used.add(id);
@@ -134,9 +148,12 @@ function questionOf(state: GameState, p: Prompt): string {
  */
 type Board = { fixed: string; stack: string; n: Record<string, number> };
 
-const tokenKey = (state: GameState, obj: GameObject, name: string): string => '+token|' + obj.controller + '|' + name + '|' + role(state, obj);
+const tokenKey = (state: GameState, obj: GameObject, name: string, exact = false): string =>
+  '+token|' + obj.controller + '|' + name + '|' + role(state, obj) + (exact ? '|' + hashString(JSON.stringify(obj.tokenDef ?? null)) : '');
+const manaKey = (seat: Seat, u: ManaUnit, exact = false): string => '+mana|' + seat + '|' + u.type + (exact ? '|' + JSON.stringify({ ...u, source: null }) : '');
 
-function boardOf(state: GameState, lib: CardLibrary): string {
+/** exact: tokens of one name but not made alike, and mana that may not be spent alike, are counted apart. Needed where things are made without playing for them (leap). */
+function boardOf(state: GameState, lib: CardLibrary, exact = false): string {
   const n: Record<string, number> = {};
   const add = (key: string, by = 1): void => void (n[key] = (n[key] ?? 0) + by);
   const t = state.turn;
@@ -145,7 +162,7 @@ function boardOf(state: GameState, lib: CardLibrary): string {
     add('~life|' + s, p.life);
     add('+poison|' + s, p.poison);
     for (const [kind, k] of Object.entries(p.counters)) add('+pcounter|' + s + '|' + kind, k);
-    for (const u of p.pool) add('+mana|' + s + '|' + u.type);
+    for (const u of p.pool) add(manaKey(s, u, exact));
     add('+hand|' + s, (state.zones.hand[s] ?? []).length);
     add('-library|' + s, (state.zones.library[s] ?? []).length);
     add('+graveyard|' + s, (state.zones.graveyard[s] ?? []).length);
@@ -154,7 +171,7 @@ function boardOf(state: GameState, lib: CardLibrary): string {
     const obj = state.objects[id] as GameObject;
     // A name that can be shown: that of a token, or of a card everyone sees.
     const name = (obj.status.faceDown || !canSee(state, obj, null) ? null : printedName(state, lib, obj)) ?? 'a face-down card';
-    add(obj.kind === 'token' ? tokenKey(state, obj, name) : '=' + role(state, obj), howMany(obj));
+    add(obj.kind === 'token' ? tokenKey(state, obj, name, exact) : '=' + role(state, obj), howMany(obj));
     for (const [kind, k] of Object.entries(obj.counters)) add('+counter|' + obj.controller + '|' + kind + '|' + name, k);
     if (obj.damage > 0) add('+damage|' + obj.controller + '|' + name, obj.damage);
   }
@@ -584,22 +601,22 @@ function mostTimes(state: GameState, delta: Record<string, number>): number {
 }
 
 /**
- * Makes the tokens and mana of so many rounds, each like the newest of its kind, which the last round
+ * Makes the tokens and mana of so many rounds (delta: of two exact boards), each like the newest of its kind, which the last round
  * made. More than MIN_LEAP tokens become a swarm, with a few left on their own beside it. False when a token
  * cannot simply be made again: it is attached to or paired with something, or there is no room.
  */
 function makeMore(state: GameState, lib: CardLibrary, delta: Record<string, number>, rounds: number): boolean {
   const log = state.turn.log;
   for (const [key, d] of Object.entries(delta)) {
-    const [what, seat, type] = key.slice(1).split('|');
+    const [what, seat] = key.slice(1).split('|');
     if (what === 'mana') {
       const pool = state.players[Number(seat)]?.pool ?? [];
-      // The last d of that type are what one round made.
-      const units = pool.filter((u) => u.type === type).slice(-d);
+      // The last d of that kind are what one round made.
+      const units = pool.filter((u) => manaKey(Number(seat), u, true) === key).slice(-d);
       for (let i = 0; i < rounds; i++) pool.push(...clone(units));
     } else if (what === 'token') {
       const like = state.zones.battlefield.map((id) => state.objects[id] as GameObject).reverse()
-        .find((o) => o.kind === 'token' && o.many === undefined && tokenKey(state, o, (o.status.faceDown || !canSee(state, o, null) ? null : printedName(state, lib, o)) ?? 'a face-down card') === key);
+        .find((o) => o.kind === 'token' && o.many === undefined && tokenKey(state, o, (o.status.faceDown || !canSee(state, o, null) ? null : printedName(state, lib, o)) ?? 'a face-down card', true) === key);
       if (!like || like.attachedTo !== null || like.paired || like.linked) return false;
       const wanted = rounds * d;
       const swarms = wanted > MIN_LEAP && canSwarm(like);
@@ -685,24 +702,30 @@ function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun
   const making = makes(run.delta);
   const least = making ? MIN_MAKING : MIN_LEAP;
   if (!canLeap(run.delta) || want < least) return null;
-  const board = (s: GameState): Board => JSON.parse(boardOf(s, lib)) as Board;
+  const board = (s: GameState, exact = false): Board => JSON.parse(boardOf(s, lib, exact)) as Board;
+  /** What each round changes, told apart exactly: known after the first. A loop whose tokens grow has a different one each round, and is played. */
+  let exactly: Record<string, number> | null = null;
   /** The table one ordinary round later, or null when the round was not like the ones before. */
   const next = (s: GameState): GameState | null => {
     const after = copyOf(s);
-    return playRound(after, lib, perform, run, null) === null && sameDelta(run.delta, deltaOf(board(s), board(after))) ? after : null;
+    if (playRound(after, lib, perform, run, null) !== null || !sameDelta(run.delta, deltaOf(board(s), board(after)))) return null;
+    const change = deltaOf(board(s, true), board(after, true));
+    exactly ??= change;
+    return change !== null && sameDelta(change, exactly) ? after : null;
   };
   const b = next(start);
   const c = b && next(b);
-  if (!b || !c) return null;
+  if (!b || !c || !exactly) return null;
+  const made: Record<string, number> = exactly;
   /** The table so many rounds after c. */
   const goTo = (rounds: number): GameState | null => {
     const far = copyOf(c);
     for (const m of climbsOf(start, b, c, far)) m.on[m.key] = m.from + m.by * rounds;
-    return making && !makeMore(far, lib, run.delta, rounds) ? null : far;
+    return making && !makeMore(far, lib, made, rounds) ? null : far;
   };
   // All that a round changes has to be among what was found, or counting would leave it out.
   const one = goTo(1);
-  if (!one || !sameDelta(run.delta, deltaOf(board(c), board(one)))) return null;
+  if (!one || !sameDelta(made, deltaOf(board(c, true), board(one, true)))) return null;
   let most = want - 2 - LANDING;
   let exact = Infinity;
   for (const m of climbsOf(start, b, c, copyOf(c))) {

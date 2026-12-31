@@ -192,7 +192,7 @@
      | Ash casts Moss Stone 0 from their hand: “{T}: Add {C}.”
      events 6/6/6/6/6, seq 242; views b3d15dcd12267d41 65f912408ed56902 7d951b9bc66d179d 636e69cc473e59d4 f6aca573c26c319d
 
-==== after 50 accepted actions: state 2f00d3e29fadf3cc ====
+==== after 50 accepted actions: state b209594bda4db58b ====
 Ash sees
   turn 5 (Ash), main1, priority Ash; waiting on Ash has priority
   stack (top first): Ash: Moss Stone 0 "{T}: Add {C}."
@@ -485,7 +485,7 @@ a spectator sees
      | Elm fixes the game: gives Elm priority.
      events 2/2/2/2/2, seq 388; views 24a4ffa60415656b c15a7447571398dc 6688a7e1dbc01e23 c11099f339fb5de8 40eed5a4e2862f5f
 
-==== after 100 accepted actions: state 8cafe0801d7aab46 ====
+==== after 100 accepted actions: state 994658eb77406f7d ====
 Ash sees
   turn 9 (Ash), main2, priority Elm; waiting on Ash paying a cost
   stack (top first): Ash: Moss Scout 0 "flying"
@@ -1054,7 +1054,7 @@ a spectator sees
      | Bog plays Mountain.
      events 2/2/2/2/2, seq 651; views 893836b494fa824c e82f196bd9106031 b13c5368d217d70f 3525f061b9d609e4 255711c7417c5cef
 
-==== after 200 accepted actions: state bc3e3a214c69bfac ====
+==== after 200 accepted actions: state 84d0faecb715ca35 ====
 Ash sees
   turn 14 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): -
@@ -1356,7 +1356,7 @@ a spectator sees
      | Bog casts Slag Chief 1 from the command zone: “trample”
      events 8/8/8/8/8, seq 810; views 0b10a7900556f1d5 2e7698a4ffad135f 8493de19989cd3e5 a0a3a48fd2a344ae 3665e69f19e59c03
 
-==== after 250 accepted actions: state 909f910acfbf749a ====
+==== after 250 accepted actions: state 2901d860b651f9d7 ====
 Ash sees
   turn 18 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): Bog: Slag Chief 1 "trample"
@@ -1637,4 +1637,4 @@ a spectator sees
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 927; views 87e9dda63b9d958f 4ad1f461ed99db23 33a3c1ed329e1d16 c0f052e649c349b4 46af19dc2ea960d4
 
-final state 9370d0c6e0a7dfeb, v 298, turn 20
+final state 15097a88ba895998, v 298, turn 20

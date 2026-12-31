@@ -11,7 +11,7 @@ import { clone } from './clone.js';
 import { freshId } from './freshIds.js';
 import { newId } from './rng.js';
 import type { ContinuousEffect, DelayedTrigger, GameObject, GameState, ObjId } from './state.js';
-import { findObject, howMany, isSummoningSick } from './state.js';
+import { findObject, howMany, isSummoningSick, tally } from './state.js';
 
 /** The most tokens a table holds, all swarms together: 2^31 - 1. */
 export const MAX_SWARM = 2_147_483_647;
@@ -117,6 +117,29 @@ export function loosen(state: GameState, ids: readonly ObjId[], n: number): bool
     }
   }
   return any;
+}
+
+/**
+ * Makes ready the permanents a player must choose n of. Up to MAX_SWARM_TRIGGERS of them are chosen one
+ * by one, so that many are taken out of each swarm. Of more than that the rest is not asked about: it
+ * comes off the biggest swarms, whose tokens are all alike. Returns those parts, which are chosen already.
+ */
+export function readyToChoose(state: GameState, ids: readonly ObjId[], n: number): ObjId[] {
+  const swarms = ids.map((id) => findObject(state, id)).filter((o): o is GameObject => howMany(o) > 1).sort((a, b) => howMany(b) - howMany(a));
+  // Every one of them has to be chosen: there is nothing to divide.
+  if (swarms.length === 0 || tally(ids.map((id) => findObject(state, id) ?? {})) <= n) return [];
+  const lots: ObjId[] = [];
+  const left: ObjId[] = [];
+  let over = n - MAX_SWARM_TRIGGERS;
+  for (const { id, many } of swarms) {
+    if (over <= 0) { left.push(id); continue; }
+    const rest = separate(state, id, over);
+    lots.push(id);
+    if (rest !== null) left.push(rest);
+    over -= Math.min(over, many ?? 1);
+  }
+  loosen(state, left, Math.min(n, MAX_SWARM_TRIGGERS));
+  return lots;
 }
 
 /** The swarms an answer or an action names, wherever in it. */

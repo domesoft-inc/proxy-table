@@ -7,6 +7,7 @@
 import { allChars, chars } from './characteristics.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
+import { couldSay } from './library.js';
 import type { GameObject, GameState, Seat } from './state.js';
 import { hasKeyword, isPlaying, tally } from './state.js';
 
@@ -33,6 +34,7 @@ export function setBlessing(state: GameState, seat: Seat, on: boolean): void {
 export function checkAscend(state: GameState, lib: CardLibrary): void {
   if (tally(state.zones.battlefield.map((id) => state.objects[id] ?? {})) < ASCEND_PERMANENTS) return;
   if (state.players.every((p) => p.status !== 'playing' || hasBlessing(state, p.seat))) return;
+  if (!couldSay(state, lib, 'ascend')) return;
   const all = allChars(state, lib, 'battlefield');
   for (const p of state.players) {
     if (!isPlaying(state, p.seat) || hasBlessing(state, p.seat)) continue;

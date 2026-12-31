@@ -9,7 +9,8 @@ import type { Answer, Prompt } from '../prompts.js';
 import type { GameState, ObjId, Seat, Target } from '../state.js';
 import { matchesObjectFilter } from '../layers.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
-import { countersOn, findObject, getObject, isPlaying } from '../state.js';
+import { countersOn, findObject, getObject, howMany, isPlaying } from '../state.js';
+import { forEach } from '../swarm.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
@@ -199,7 +200,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       const had = on(id);
       putCounters(state, run.lib, id, step.kind, n, run.you);
       // Only +1/+1 counters are ever asked after ("if you put two or more +1/+1 counters on creatures this way").
-      if (step.kind === '+1/+1' && chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
+      if (step.kind === '+1/+1' && chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + forEach(Math.max(0, on(id) - had), findObject(state, id));
     }
   }
   for (const seat of playersMeant(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : playerCounterAmount(state, run.lib, step.kind, all, run.you), run.you);
@@ -267,7 +268,8 @@ export function proliferate(run: Run, step: StepOf<'proliferate'>, answers: read
     if (from.length > 0) {
       prompts.push(makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'proliferating',
-        body: { k: 'chooseObjects', from, min: 0, max: from.length, text: 'Choose the permanents that get one more of each kind of counter they have.' },
+        // Any number may be chosen, so a swarm is chosen as a whole (swarm.ts).
+        body: { k: 'chooseObjects', from, min: 0, max: from.length, whole: true, text: 'Choose the permanents that get one more of each kind of counter they have.' + (from.some((id) => howMany(getObject(state, id)) > 1) ? ' A stack of tokens is chosen whole.' : '') },
         default: { k: 'chooseObjects', objs: [] },
       }));
     }

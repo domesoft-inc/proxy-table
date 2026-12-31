@@ -27,6 +27,7 @@ import { linkedCount, linkedIds } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
 import { paidExtra } from './kicker.js';
+import { forEach } from './swarm.js';
 import { LAYERS, apnapOrder, happened, howMany, tally, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
@@ -202,11 +203,11 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     // have their printed values (CR 208.2). On the battlefield the layers would have to run first.
     const zone = q.of.zone;
     // Counters are the permanent's own: no layer has to run first.
-    if (q.total === 'counters') return all.filter((p) => matchesPrinted(q.of, p, you, source, that, all)).reduce((n, p) => n + countersOf(p.obj.counters, '*'), 0);
+    if (q.total === 'counters') return all.filter((p) => matchesPrinted(q.of, p, you, source, that, all)).reduce((n, p) => n + forEach(countersOf(p.obj.counters, '*'), p.obj), 0);
     // Mana value is no layer's either (CR 202.3).
     if (q.total === 'manaValue' && (zone === undefined || zone === 'battlefield')) {
-      const each = all.filter((p) => matchesPrinted(q.of, p, you, source, that, all)).map((p) => manaValueOf(p.v.manaCost));
-      return q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
+      const those = all.filter((p) => matchesPrinted(q.of, p, you, source, that, all));
+      return q.greatest ? Math.max(0, ...those.map((p) => manaValueOf(p.v.manaCost))) : those.reduce((n, p) => n + forEach(manaValueOf(p.v.manaCost), p.obj), 0);
     }
     if (!lib || (zone !== 'graveyard' && zone !== 'hand') || (q.of.controller !== 'you' && q.of.controller !== undefined)) return null;
     const { zone: _z, controller: _c, ...rest } = q.of;
@@ -236,7 +237,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     }
     return types.size;
   }
-  if ('countersAmong' in q) return all.filter((p) => matchesPrinted(q.countersAmong, p, you, source, that, all)).reduce((n, p) => n + countersOf(p.obj.counters, q.kind), 0);
+  if ('countersAmong' in q) return all.filter((p) => matchesPrinted(q.countersAmong, p, you, source, that, all)).reduce((n, p) => n + forEach(countersOf(p.obj.counters, q.kind), p.obj), 0);
   if ('countersOn' in q && q.countersOn.t === 'self') return countersOf(state.objects[source]?.counters ?? {}, q.kind);
   if ('times' in q) {
     const n = quantityPrinted(state, q.of, all, you, source, that, lib);

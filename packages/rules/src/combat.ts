@@ -41,7 +41,7 @@ import {
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
 import { apnapOrder, attackersLastTurn, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget, howMany, tally, MAX_POOL } from './state.js';
-import { forEach } from './swarm.js';
+import { forEach, loosen, MAX_SWARM_TRIGGERS } from './swarm.js';
 
 // ---------------------------------------------------------------------------------------------
 // Small helpers
@@ -786,6 +786,27 @@ function recordBlocks(state: GameState, blocks: AnswerOf<'blockers'>['blocks']):
   }
 }
 
+/**
+ * A creature blocks one token of a swarm (swarm.ts), and another creature may want a different one: as many
+ * stand on their own as there are creatures on the other side, up to a bound. Those that already do are
+ * counted, so that asking again takes out no more.
+ */
+function loosenForBlocks(state: GameState, lib: CardLibrary, seat: Seat): void {
+  const options = blockOptions(state, lib, seat);
+  if (options.length === 0) return;
+  const b = board(state, lib);
+  const groups = [[...new Set(options.flatMap((o) => o.canBlock))], options.map((o) => o.id)];
+  const many = groups.map((ids) => tally(ids.map((id) => at(b, id) ?? {})));
+  groups.forEach((ids, side) => {
+    const like = (id: ObjId): string => { const d = at(b, id); return [d?.name, d?.controller, d?.power, d?.toughness].join('|'); };
+    for (const id of ids) {
+      if (howMany(at(b, id)) < 2) continue;
+      const alone = ids.filter((x) => howMany(at(b, x)) < 2 && like(x) === like(id)).length;
+      loosen(state, [id], Math.min(many[1 - side] ?? 0, MAX_SWARM_TRIGGERS) - alone);
+    }
+  });
+}
+
 export const declareBlockers: CombatModule['declareBlockers'] = (state, lib, task) => {
   const combat = ensureCombat(state);
   // A declaration with a cost (CR 509.1d) is held in the memo while the pay prompt is up: asked
@@ -849,6 +870,7 @@ export const declareBlockers: CombatModule['declareBlockers'] = (state, lib, tas
   }
   while (remaining.length > 0) {
     const seat = remaining[0] as Seat;
+    loosenForBlocks(state, lib, seat);
     const options = blockOptions(state, lib, seat);
     if (options.length === 0) {
       remaining.shift();

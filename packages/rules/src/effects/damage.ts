@@ -1,8 +1,9 @@
 // Life, damage, fights and prevention (CR 119, 120, 615, 701.14).
-import { tally } from '../state.js';
+import { howMany, tally } from '../state.js';
 import { chars } from '../characteristics.js';
 import { nextInt } from '../rng.js';
 import { clone } from '../clone.js';
+import { forEach } from '../swarm.js';
 import type { Hit } from '../damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from '../damage.js';
 import type { Answer } from '../prompts.js';
@@ -37,7 +38,7 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
   const seats = players(run, step.who, step.whoRef).filter((seat) => state.players[seat] && !lifeLocked(state, run.lib, seat, step.op === 'gainLife' ? 'gain' : 'lose'));
   // "If you would gain life, you gain that much plus 1 instead" (CR 614.1a): each player's amount,
   // in the order that player chose when two or more effects change it (CR 616.1; picks in memo.scr).
-  const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).length;
+  const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).reduce((sum, a) => sum + howMany(findObject(state, a.id)), 0);
   const amounts = seats.map((seat) => (step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n));
   if (step.op === 'gainLife') {
     const picks = Array.isArray(run.memo.scr) ? [...(run.memo.scr as number[])] : [];
@@ -134,6 +135,8 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     n = each.get(group[0]?.id ?? '') ?? 0;
   }
   const amountOf = (from: Derived): number => (own !== null ? ownOf(from) : each !== null ? each.get(from.id) ?? 0 : n ?? 0);
+  // Each of a swarm among several sources deals it (swarm.ts); to itself each deals its own only.
+  const ofAll = (from: Derived): number => (group === null ? amountOf(from) : forEach(amountOf(from), from));
   // "Divided as you choose among ...": the shares announced with the targets (CR 601.2d, division.ts).
   const shares = step.divide ? dividedShares(state, lib, run.obj, step.to) : undefined;
   if (shares === null) return MANUAL('Deal the damage, divided as the card says (the engine could not tell how it was divided).');
@@ -168,14 +171,14 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const struck = memo.random ?? null;
   const hits: Hit[] = step.random ? sources.flatMap((from) => {
     const id = struck?.[from.id];
-    return id === undefined ? [] : [{ src: from, to: { obj: id }, n: amountOf(from), ...fixed }];
+    return id === undefined ? [] : [{ src: from, to: { obj: id }, n: ofAll(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
-    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: amountOf(from), ...fixed })),
-    ...playersMeant(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: amountOf(from), ...fixed })),
+    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: itself ? amountOf(from) : ofAll(from), ...fixed })),
+    ...playersMeant(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: ofAll(from), ...fixed })),
   ]);
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
   // for a creature, the loyalty of a planeswalker, the defense of a battle.
-  const pre = new Map<ObjId, { left: number | null; creature: boolean; walker: number | null }>();
+  const pre = new Map<ObjId, { left: number | null; creature: boolean; walker: number | null; many: number }>();
   for (const h of hits) {
     const o = 'obj' in h.to && !pre.has(h.to.obj) ? findObject(state, h.to.obj) : undefined;
     if (!o) continue;
@@ -183,6 +186,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     pre.set(o.id, {
       left: hasType(d, 'creature') ? Math.max(0, (d.toughness ?? 0) - o.damage) : null,
       creature: hasType(d, 'creature'),
+      many: howMany(o),
       walker: hasType(d, 'planeswalker') ? countersOn(o, 'loyalty') : hasType(d, 'battle') ? countersOn(o, 'defense') : null,
     });
   }
@@ -207,6 +211,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     if (n1 <= 0) return;
     const was = 'obj' in h.to ? pre.get(h.to.obj) : undefined;
     let excess = 0;
+    const many = was?.many ?? 1;
     if (was && 'obj' in h.to) {
       const sum = sums.get(h.to.obj) ?? { n: 0, deathtouch: false, excess: 0 };
       sum.n += n1;
@@ -217,7 +222,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
       sum.excess = over;
       sums.set(h.to.obj, sum);
     }
-    resultLog(run).damage.push({ to: h.to, n: n1, excess, ...('obj' in h.to && pre.get(h.to.obj)?.creature ? { creature: true as const } : {}) });
+    resultLog(run).damage.push({ to: h.to, n: n1, excess, ...('obj' in h.to && pre.get(h.to.obj)?.creature ? { creature: true as const } : {}), ...(many > 1 ? { many } : {}) });
   });
   // (Not between the two halves of one sentence whose source is "it": the second half speaks of the same source.)
   if (step.keepIt && step.from?.t === 'target') memo.them = [src.id];

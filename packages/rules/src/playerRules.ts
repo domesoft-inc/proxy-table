@@ -11,7 +11,7 @@
 // The rules in force come from three places: static abilities of permanents (rules.ruleBoard,
 // with their conditions), static abilities of spells that work on the stack (CR 113.6), and
 // rules a resolved effect made for a while (GameState.playerRules).
-import { libraryFacts } from './library.js';
+import { couldSay, libraryFacts } from './library.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { allChars, chars } from './characteristics.js';
 import { chosenFor } from './chosen.js';
@@ -169,6 +169,8 @@ export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat
   const board = someCardForbids(lib) ? ruleBoard(state, lib) : null;
   if (board?.mods.some((m) => m.rule.k === 'cantActivate' && !(mana && m.rule.exceptMana) && affectedBy(state, m.rule, m.src, source, board.all))) return 'Something says the activated abilities of ' + source.name + " can't be activated.";
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
+  // A rule a resolved effect made is in state.playerRules; any other is some ability's.
+  if ((state.playerRules ?? []).length === 0 && !couldSay(state, lib, 'playerCantActivate')) return null;
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
     if (rule.loyalty && !loyalty) continue;   // CR 606.1

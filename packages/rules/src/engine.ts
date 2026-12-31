@@ -236,7 +236,7 @@ function isFinal(event: GameEvent): boolean {
 function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action): Outcome {
   // What a player names is one permanent: one out of a swarm (swarm.ts). Attackers are declared by the whole swarm.
   if (action.t === 'activate' || action.t === 'manaAbility') single(draft, action.obj);
-  else if (action.t === 'answer' && action.answer.k !== 'attackers') singleAll(draft, action.answer);
+  else if (action.t === 'answer' && action.answer.k !== 'attackers' && !openPrompts(draft, seat).some((p) => p.id === action.prompt && p.body.k === 'chooseObjects' && p.body.whole)) singleAll(draft, action.answer);
   switch (action.t) {
     case 'pass': {
       // CR 117.3d.
