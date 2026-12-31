@@ -7,6 +7,7 @@
 // as expensive to compute as the result. (statics.ts remembers which permanents have static
 // abilities, nothing more.) The cost is one pass over the effects per call; use allChars to
 // compute many objects with one pass.
+import { once } from './asking.js';
 import { applyBestow, isBestowed } from './bestow.js';
 import type { CharacteristicsModule } from './contracts.js';
 import type { AbilityIR, Quantity } from './ir.js';
@@ -18,7 +19,7 @@ import { applyChosen } from './chosen.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { colorsOfCost, halfCosts, manaValueOf, printedValues } from './library.js';
-import type { CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
+import type { CopiableValues, Derived, GameObject, GameState, ObjId, Seat, ZoneName } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
 import { quantitiesAsEntering, staticControl } from './statics.js';
 
@@ -118,7 +119,7 @@ function elsewhere(state: GameState, lib: CardLibrary): Elsewhere {
   let seats: Seat[] | null = null;
   let size: ReturnType<typeof quantitiesAsEntering> | null = null;
   return {
-    everyType: () => (seats ??= everyTypeSeats(state, lib)),
+    everyType: () => (seats ??= once(state, lib, 'everyTypeSeats', () => everyTypeSeats(state, lib))),
     size: (q, you, self) => (size ??= quantitiesAsEntering(state, lib))(q, you, self),
   };
 }
@@ -146,7 +147,10 @@ function definedSizeElsewhere(state: GameState, id: ObjId, d: Derived, from: Els
   }
 }
 
-export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
+// (Within one question that changes nothing, each is worked out once: asking.ts.)
+export const chars: CharacteristicsModule['chars'] = (state, lib, id) => once(state, lib, 'chars ' + id, () => charsNow(state, lib, id));
+
+const charsNow: CharacteristicsModule['chars'] = (state, lib, id) => {
   const d = baseDerived(state, lib, getObject(state, id));
   // The other permanents are worked out too only when the answer depends on them (CR 613.8, layers.ts).
   applyLayersAmong(state, lib, { [id]: d }, () => objectsIn(state, 'battlefield').filter((o) => o.id !== id).map((o) => baseDerived(state, lib, o)));
@@ -179,7 +183,11 @@ export function controlledBy(state: GameState, lib: CardLibrary, seat: Seat): Ga
   return all.filter((o) => chars(state, lib, o.id).controller === seat);
 }
 
-export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = 'battlefield') => {
+export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = 'battlefield') =>
+  // The list is the caller's own, what is in it is shared.
+  [...once(state, lib, 'allChars ' + zone, () => allCharsNow(state, lib, zone))];
+
+const allCharsNow = (state: GameState, lib: CardLibrary, zone: ZoneName): Derived[] => {
   const objects = objectsIn(state, zone);
   const base: Record<ObjId, Derived> = {};
   const out = objects.map((obj) => (base[obj.id] = baseDerived(state, lib, obj)));

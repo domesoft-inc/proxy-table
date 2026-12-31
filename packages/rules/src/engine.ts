@@ -22,7 +22,7 @@ import * as priority from './priority.js';
 import { isAnswerShape } from './prompts.js';
 import type { GameState, Seat, StopPrefs } from './state.js';
 import { defaultSettings, findObject, isPlaying, makeState, STEPS, task } from './state.js';
-import { single, singleAll } from './swarm.js';
+import { gather, single, singleAll } from './swarm.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -95,6 +95,9 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
     // A payment still being asked gets a proposal for the board as it is now.
     refreshPayPrompt(draft, lib);
     if (action.t === 'fix') reaskStale(draft, lib);
+
+    // A crowd of like tokens is kept as one from here on (swarm.ts).
+    gather(draft);
 
     const events = eventsSince(draft, seq0);
     let shown = false;

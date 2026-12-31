@@ -6,6 +6,7 @@
 //  - an explicit reveal or look (GameObject.revealedTo, CR 701.20) shows an object to those seats;
 //  - a spectator (seat null, or a seat number that is not at the table) sees only public things.
 // A hidden object never appears at all, not even by id: counts stand in for it.
+import { whileAsking } from './asking.js';
 import { openPrompts } from './agenda.js';
 import { hasBlessing } from './blessing.js';
 import { emblemText, emblemsOf } from './emblems.js';
@@ -194,7 +195,10 @@ function keptAlive(state: GameState, lib: CardLibrary, p: GameState['players'][n
   return by === null ? {} : { keptAliveBy: by };
 }
 
-export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
+// A view only looks: what it asks about a permanent more than once is worked out once (asking.ts).
+export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => whileAsking(state, lib, () => viewNow(state, lib, seat));
+
+const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
   const viewer = viewerSeat(state, seat);
   // CR 401.5: "you may look at the top card of your library any time" shows that card to that seat, and to nobody else (castWays.ts).
   const top = seenTopCards(state, lib, viewer);

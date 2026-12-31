@@ -5,6 +5,7 @@
 // Static rule changes are read from the permanents on the battlefield each time (CR 604), with
 // their computed abilities, so one that an Aura or an Equipment grants counts; rule changes made
 // by resolved effects are in GameState.ruleEffects.
+import { once, whileAsking } from './asking.js';
 import { allChars, chars } from './characteristics.js';
 import type { Comparison, CostIR, ObjectFilter, RuleModIR } from './ir.js';
 import { worksIn } from './ir.js';
@@ -33,26 +34,15 @@ export interface RuleBoard {
   mods: { rule: RuleModIR; src: Derived }[];
 }
 
-/** A question being answered that asks for the board again and again while nothing changes, and the board once it was read. */
-let asking: { state: GameState; lib: CardLibrary; board: RuleBoard | null } | null = null;
-
 /**
  * Answers a question that only looks at the state (which actions to offer) with the board read
- * once: ruleBoard gives the same one until answer returns. answer must not change the state.
+ * once: ruleBoard gives the same one until answer returns (asking.ts). answer must not change the state.
  */
-export function withOneBoard<T>(state: GameState, lib: CardLibrary, answer: () => T): T {
-  const before = asking;
-  if (before?.state !== state || before.lib !== lib) asking = { state, lib, board: null };
-  try {
-    return answer();
-  } finally {
-    asking = before;
-  }
-}
+export const withOneBoard = whileAsking;
 
 export function ruleBoard(state: GameState, lib: CardLibrary, given?: Derived[]): RuleBoard {
-  if (given === undefined && asking?.state === state && asking.lib === lib) return (asking.board ??= readBoard(state, lib, allChars(state, lib, 'battlefield')));
-  return readBoard(state, lib, given ?? allChars(state, lib, 'battlefield'));
+  if (given !== undefined) return readBoard(state, lib, given);
+  return once(state, lib, 'ruleBoard', () => readBoard(state, lib, allChars(state, lib, 'battlefield')));
 }
 
 function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoard {

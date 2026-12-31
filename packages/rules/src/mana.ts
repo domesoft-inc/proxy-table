@@ -11,6 +11,7 @@
 // asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
 // player makes that mana first (poolFor). Anything else (another creature
 // sacrificed, X tokens tapped) is activated step by step with priority and resolves at once (slowMana).
+import { once } from './asking.js';
 import { counterEffects } from './replace.js';
 import { ownWords } from './ownWords.js';
 import { libraryFacts } from './library.js';
@@ -758,6 +759,11 @@ export interface ManaSourceDetail extends ManaSource {
 }
 
 export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Seat): ManaSourceDetail[] {
+  // Every card a player holds is tried against the same lands: read once for all of them (asking.ts).
+  return once(state, lib, 'manaSources ' + seat, () => manaSourcesNow(state, lib, seat));
+}
+
+function manaSourcesNow(state: GameState, lib: CardLibrary, seat: Seat): ManaSourceDetail[] {
   const found: ManaSourceDetail[] = [];
   // One reading of the battlefield serves every land's "tapped for mana" additions (addTapBonuses).
   const field = allChars(state, lib, 'battlefield');

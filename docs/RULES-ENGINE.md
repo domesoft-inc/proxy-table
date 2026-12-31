@@ -70,6 +70,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `events.ts` | `GameEvent` union, a ring of the last 512 with per-event visibility. `seq` only ever goes up, also through a cancel. Events are never changed once emitted, so a draft shares them with the state it came from | 603.2, 603.10 |
 | `turn.ts` | Steps, turn-based actions, land drop count, skipping the first draw, cleanup discard, extra cleanup | 500-514, 703, 103.8 |
 | `priority.ts` | `advance`, the only driver: agenda, turn-based actions, the SBA/trigger loop, auto-pass by stops (silent), the loop guard. `moveOn` is the one place a round of passes becomes "resolve the top" or "end the step" | 117, 733 |
+| `asking.ts` | What is worked out once while a question that changes nothing is answered: the characteristics, the rules in force and the mana sources behind one view or one list of legal actions | |
 | `swarm.ts` | One token that stands for many alike (section 2.7): taking one out, dividing | 111 |
 | `loops.ts` | The loop shortcut (section 2.7): notices a loop played three times, asks the others, repeats it as often as its player said. |
 | `stack.ts` | Stack objects, resolve top, target recheck on resolution (fizzle, 608.2b), intervening "if" recheck, countering, Auras entering attached, flashback exile, manual items; effects are carried out by `effects.ts` | 405, 608, 701.6 |
@@ -494,6 +495,7 @@ Things the engine never sees:
 - **Events.** Only the lines that matter are told (the proposal, answers, result, players going out), not every round, so match statistics do not count the repeated rounds.
 - **Undo.** The proposer's undo goes back to before the proposal, unless hidden cards were shown.
 - **Making tokens.** The counted rounds make their tokens at once (`makeMore`), each with what speaks of it ("exile it at the next end step"). Up to 100 are made one by one; past that 20 are, and one token stands for the rest.
+- **Crowds (`gather` in `swarm.ts`).** More than 100 tokens on their own that are alike become a swarm and 20 others after an action that leaves the table at rest: no question, stack or combat. One that anything on the table speaks of stays apart.
 - **Swarms (`swarm.ts`).** `GameObject.many` says how many tokens one object stands for (absent: one). An instruction that makes more than 100 tokens leaves one too. What counts permanents uses `tally`, never `length`. Things done to all (a sweeper, an anthem, attacking) happen to the whole; whatever names one permanent (a target, a cost, a block, a choice) first takes one out (`single`): it keeps the id, and the others get a new one. An ability that would trigger for each triggers at most 100 times, once if it speaks of the token itself, and the log says so. The `separate` fix divides a swarm by hand.
 - **Draws.** A round of nothing but passes and forced choices that brings nobody closer to losing never ends (CR 104.4b). Everyone is asked: if all agree the game is a draw; one who can stop it gets priority instead. Rounds played by automatic passes are watched too (`quietlyEndless`).
 - The guard of section 2.1 catches what these do not.

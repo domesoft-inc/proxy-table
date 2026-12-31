@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { Action } from './actions.js';
 import { goOn } from './engine.js';
 import type { GameObject, Seat } from './state.js';
-import { howMany, tally } from './state.js';
-import { separate, setMany } from './swarm.js';
+import { howMany, stamp, tally } from './state.js';
+import { clone } from './clone.js';
+import { gather, separate, setMany } from './swarm.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
 import { readCard } from './testing/play.js';
 import { basic, creature, expectInvariants, scenario, type CardSpec } from './testing/scenario.js';
@@ -166,5 +167,57 @@ describe('a swarm of tokens', () => {
     expect(t.d.refuse(0, { t: 'fix', op: { op: 'separate', obj: id, n: 500 } })).toContain('1 to 499');
     expect(separate(t.sc.state, t.sc.id('Frog Kiln'), 1)).toBeNull();
     expectInvariants(t.sc.state, t.sc.lib);
+  });
+});
+
+describe('tokens that came one by one', () => {
+  /** So many more Frogs like the first, there since before the turn. */
+  const crowd = (n: number, cards: CardSpec[] = []) => {
+    const t = table(cards, 1);
+    const first = t.frogs()[0]!;
+    for (let i = 1; i < n; i++) {
+      const id = 'frog' + i;
+      t.sc.state.objects[id] = { ...clone(first), id, timestamp: stamp(t.sc.state), controlSinceTurn: i % 2 ? -1 : 0 };
+      t.sc.state.zones.battlefield.push(id);
+    }
+    // A turn log that knows of the first only: it stays apart.
+    delete t.sc.state.turn.log;
+    return t;
+  };
+  const sizes = (t: ReturnType<typeof table>): number[] => t.frogs().map(howMany).sort((a, b) => a - b);
+
+  it('are left alone up to a hundred, and are one swarm and twenty others past that', () => {
+    const few = crowd(100, [count]);
+    few.use('Pond Census');
+    expect(few.frogs()).toHaveLength(100);
+    const t = crowd(300, [count]);
+    t.use('Pond Census');
+    expect(sizes(t)).toEqual([...Array(20).fill(1), 280]);
+    // As many as before, by every count.
+    expect(t.life(0)).toBe(340);
+    t.use('Pond Census');
+    expect(t.life(0)).toBe(640);
+    expectInvariants(t.sc.state, t.sc.lib);
+  });
+
+  it('stay as they are while something speaks of one, or one is not like the others', () => {
+    const t = crowd(300, [count]);
+    t.sc.state.objects.frog1!.status.tapped = true;
+    t.sc.state.objects.frog2!.counters = { '+1/+1': 1 };
+    t.sc.state.delayed.push({ id: 'dx', created: 0, controller: 0, source: null, when: { ev: 'dies' } as never, effect: { steps: [] }, bindings: { it: { obj: 'frog3' } }, once: true, duration: 'permanent', confidence: 'understood', text: '' });
+    t.sc.state.objects[t.sc.id('Pond Census')]!.attachedTo = { obj: 'frog4' };
+    gather(t.sc.state);
+    for (const id of ['frog1', 'frog2', 'frog3', 'frog4']) expect(howMany(t.sc.state.objects[id])).toBe(1);
+    expect(tally(t.frogs())).toBe(300);
+    expect(t.swarm().many).toBe(276);
+  });
+
+  it('are not gathered in combat, or while a spell or a question may name them', () => {
+    const t = crowd(300, [count]);
+    t.begin('Pond Census');
+    expect(t.sc.state.zones.stack).toHaveLength(1);
+    expect(t.frogs()).toHaveLength(300);
+    t.settle();
+    expect(t.frogs()).toHaveLength(21);
   });
 });

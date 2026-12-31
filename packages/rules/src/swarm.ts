@@ -11,12 +11,14 @@ import { clone } from './clone.js';
 import { freshId } from './freshIds.js';
 import { newId } from './rng.js';
 import type { ContinuousEffect, DelayedTrigger, GameObject, GameState, ObjId } from './state.js';
-import { findObject, howMany } from './state.js';
+import { findObject, howMany, isSummoningSick } from './state.js';
 
 /** The most tokens a table holds, all swarms together: 2^31 - 1. */
 export const MAX_SWARM = 2_147_483_647;
 /** Tokens left on their own beside a new swarm. */
 export const LOOSE = 20;
+/** So many alike on their own become a swarm (gather). */
+export const CROWD = 100;
 /** How often one ability triggers for a swarm at most: each time is an object on the stack. The log says so when it is fewer than it should be. */
 export const MAX_SWARM_TRIGGERS = 100;
 
@@ -122,6 +124,61 @@ export function singleAll(state: GameState, v: unknown): void {
   if (typeof v === 'string') single(state, v);
   else if (Array.isArray(v)) for (const x of v) singleAll(state, x);
   else if (isRecord(v)) for (const x of Object.values(v)) singleAll(state, x);
+}
+
+/** Every id something speaks of, but for the object itself, its place on the battlefield, and what is only remembered. */
+function idsSpokenOf(state: GameState): Set<string> {
+  const found = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') found.add(v);
+    else if (Array.isArray(v)) for (const x of v) walk(x);
+    else if (isRecord(v)) for (const [k, x] of Object.entries(v)) { found.add(k); walk(x); }
+  };
+  const { objects, zones, events: _events, loops: _loops, turn, ...rest } = state;
+  walk(rest);
+  walk(Object.values(objects).map(({ id: _id, ...obj }) => obj));
+  walk({ ...zones, battlefield: [] });
+  // That it entered this turn is told apart in gather; anything else the turn knows of one of them is its own.
+  const { log, ...now } = turn;
+  walk(now);
+  if (log) {
+    const { entered: _entered, asEntered: _asEntered, ...more } = log;
+    walk(more);
+  }
+  return found;
+}
+
+/**
+ * Makes one swarm of tokens that came one by one, once more than CROWD are alike: a table with hundreds
+ * of them stays as quick as any. LOOSE stay on their own. Alike is alike in everything but id, time stamp
+ * and, past summoning sickness (CR 302.6), the turn it came; and nothing on the table may speak of one of
+ * them. Only for a table at rest: a question, a spell or a combat may name any of them.
+ */
+export function gather(state: GameState): void {
+  if (state.stage !== 'playing' || state.pending !== null || state.casting !== null || state.agenda.length > 0 || state.pendingTriggers.length > 0 || state.zones.stack.length > 0
+    || state.turn.combat !== null || state.loops?.run !== undefined || state.zones.battlefield.length <= CROWD) return;
+  const alone = state.zones.battlefield.map((id) => state.objects[id] as GameObject).filter((o) => o.many === undefined && canSwarm(o));
+  if (alone.length <= CROWD) return;
+  const named = idsSpokenOf(state);
+  const entered = new Set(state.turn.log?.entered ?? []);
+  const alike = new Map<string, GameObject[]>();
+  for (const o of alone) {
+    if (named.has(o.id)) continue;
+    const { echoTurn, ...rest } = o;   // (Of an earlier turn it says nothing any more.)
+    const key = JSON.stringify({ ...rest, id: '', timestamp: 0, controlSinceTurn: isSummoningSick(state, o) ? o.controlSinceTurn : 0 }) + entered.has(o.id) + (echoTurn === state.turn.number);
+    const same = alike.get(key);
+    if (same) same.push(o); else alike.set(key, [o]);
+  }
+  const gone = new Set<ObjId>();
+  for (const same of alike.values()) {
+    if (same.length <= CROWD) continue;
+    const [one, ...others] = same.slice(LOOSE);
+    if (!one) continue;
+    setMany(one, 1 + others.length);
+    for (const o of others) { delete state.objects[o.id]; gone.add(o.id); }
+  }
+  // (What the turn remembers of those that entered stays as it is: it counts the same, one by one.)
+  if (gone.size > 0) state.zones.battlefield = state.zones.battlefield.filter((id) => !gone.has(id));
 }
 
 /** An amount for each of so many, kept to what is exact. */

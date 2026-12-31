@@ -36,6 +36,15 @@ searching your library is one window, and long games with music on use less memo
   my deck's evil score to everyone in the waiting room** under **Settings**, **Gameplay**.
 - The scores are estimates. If a card's score looks wrong, tell us which one.
 
+### Faster big games
+
+- **Less waiting on crowded tables.** With hundreds of tokens on the table, each play is handled four to five times
+  quicker. Ordinary tables are a little quicker too.
+- **Big token armies stay quick, however you made them.** Once you have more than 100 tokens that are exactly
+  alike, 20 stay on their own and the rest become one card with a number on it. This happens between plays,
+  never in combat.
+- **Much less to send.** Updates of the table are compressed, which helps most on slow connections.
+
 ### Your files go where you choose
 
 - **Documents is left alone.** The app used to put a copy of every deck and every edited set file in
