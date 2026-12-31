@@ -57,10 +57,11 @@ function emblemAbilities(nested: AbilityIR[]): AbilityIR[] | null {
   return ok ? nested : null;
 }
 
-/** 'You get an emblem with "..."' (CR 114.2). The quoted words are read whole or the instruction is left to the players. */
-const getEmblem: P<Steps> = map(seq(lit('you get an emblem with'), quoted, opt(map(seq(word('and'), quoted), ([, q]) => q))), ([, q, second], c) => {
+const EMBLEM_FOR: readonly PlayerRef[] = ['eachOpponent', 'eachPlayer', 'targetPlayer', 'targetOpponent', 'thatPlayer'];
+/** 'You get an emblem with "..."', 'each opponent gets an emblem with "..."' (CR 114.2). The quoted words are read whole or the instruction is left to the players. */
+const getEmblem: P<Steps> = map(seq(alt<P<PlayerRef>[]>(map(lit('you get an emblem with'), () => 'you' as const), map(seq(player, lit('gets an emblem with')), ([p]) => (EMBLEM_FOR.includes(p) ? p : null))), quoted, opt(map(seq(word('and'), quoted), ([, q]) => q))), ([who, q, second], c) => {
   const abilities = emblemAbilities([...c.compileQuoted(q), ...(second === undefined ? [] : c.compileQuoted(second))]);
-  return abilities ? [{ op: 'emblem', abilities }] : null;
+  return abilities ? [{ op: 'emblem', abilities, ...(who === 'you' ? {} : { who }) }] : null;
 });
 
 /** "~ becomes prepared", "each creature you control becomes prepared", "target creature becomes unprepared" (CR 723.3a-b). */

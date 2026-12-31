@@ -1,6 +1,5 @@
 // Counterspells and payments inside an effect (CR 701.6, 118.12).
 import { makePrompt } from '../agenda.js';
-import { evidencePrompt, suggestEvidence } from '../evidence.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { noteBend } from '../bends.js';
@@ -91,7 +90,7 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
     const n = typeof part.n === 'number' ? part.n : 0;
     if (picked && part === toPick(run, seat, cost, source)?.part) return picked;
     const from = costs.candidatesFor(state, lib, seat, part, source);
-    return part.evidence !== undefined ? suggestEvidence(state, lib, from, part.evidence) ?? [] : from.slice(0, n);
+    return from.slice(0, n);
   });
   // A card discarded for an opponent's "unless you discard a card" counts as discarded because of their spell or ability:
   // it is what their effect asked for, no cost of one's own. (Decision pending, see the questions issue.)
@@ -99,25 +98,16 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
 }
 
 /** The first part of a cost with more things to pay it with than it takes: which ones is the payer's choice (CR 601.2b, 118.3). */
-function toPick(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): { part: CostIR['parts'][number]; from: ObjId[]; n: number } | null {
+function toPick(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): { part: CostIR['parts'][number]; from: ObjId[]; n: number; evidence?: ReturnType<typeof costs.evidenceBody> } | null {
   for (const part of cost.parts) {
     if (!namesObjects(part) || part.what.t === 'self' || typeof part.n !== 'number') continue;
     const from = costs.candidatesFor(run.state, run.lib, seat, part, source);
-    if (part.evidence !== undefined && from.length > 0) return { part, from, n: 1 };
+    // "Collect evidence 4": as many as add up (CR 701.59a).
+    if (part.totalMana !== undefined) return { part, from, n: 0, evidence: costs.evidenceBody(run.state, run.lib, from, part.totalMana) };
     // The only card of a hand that fits is shown too, unless it is the whole hand: how many fit is the payer's to know (CR 400.2, hidden.ts).
     if (from.length > part.n || (from.length > 0 && costs.fromHand(run.state, from) && zoneList(run.state, 'hand', seat).length > from.length && holdsSecret(run.state, seat))) return { part, from, n: part.n };
   }
   return null;
-}
-
-/** Which of them the cost is paid with; for evidence, as many as reach the total (CR 701.59a). */
-function whichPrompt(run: Run, seat: Seat, about: ObjId, which: { part: CostIR['parts'][number]; from: ObjId[]; n: number }, cost: CostIR): Prompt {
-  const { state, lib } = run;
-  if (which.part.k === 'exile' && which.part.evidence !== undefined) return evidencePrompt(state, lib, seat, about, which.from, which.part.evidence);
-  return makePrompt(state, {
-    seat, for: about, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(state, which.from),
-    body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(cost) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
-  });
 }
 
 /** The question of a payment that this player cannot make and nobody else can tell so: the same to the others, and one answer only (hidden.ts). */
@@ -140,6 +130,23 @@ function costText(cost: CostIR): string {
   if (cost.waterbend) return 'Waterbend ' + mana;
   const parts = cost.parts.map((p) => (p.k === 'life' ? 'pay ' + (typeof p.n === 'number' ? p.n : 'some') + ' life' : p.k === 'unread' ? p.text : wholeCost({ parts: [p] })));
   return [mana, ...parts].filter((x) => x !== '').join(', ') || 'nothing';
+}
+
+/** What the controller of the spell has to pay: with so much more for each of something, counted once, as it is asked (CR 608.2h). */
+function withMore(run: Run, step: Extract<StepIR, { op: 'counter' }>, unless: CostIR, first: boolean): CostIR | null {
+  if (!step.unlessMore) return unless;
+  if (first) {
+    const n = whole(quantity(run, step.unlessMore.each));
+    if (n === null) return null;
+    run.memo.price = n;
+  }
+  const times = Number(run.memo.price);
+  const mana: CostSymbol[] = [...(unless.mana ?? [])];
+  for (const symbol of step.unlessMore.mana) {
+    // {1} for each of five things is {5}, one symbol.
+    if (symbol.kind === 'generic') { if (symbol.n * times > 0 || step.unlessMore.mana.length === 1) mana.push({ kind: 'generic', n: symbol.n * times }); } else for (let i = 0; i < times; i++) mana.push(clone(symbol));
+  }
+  return { ...unless, mana };
 }
 
 export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answers: Answer[] | null): Out {
@@ -168,6 +175,11 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     if (x === null) return MANUAL('Offer the payment, and counter the spell if it is not made (the engine could not work out X).');
     unless = withX(unless, x);
   }
+  if (unless && step.unlessMore) {
+    const more = withMore(run, step, unless, answers === null);
+    if (more === null) return MANUAL(describe({ steps: [step] }));
+    unless = more;
+  }
   if (unless) {
     // CR 118.12: its controller may pay to stop it.
     const payer = target.controller;
@@ -183,7 +195,10 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     // With more to pay it with than it takes, which is the payer's choice (CR 118.3): the creature to sacrifice, the card to discard.
     const which = a && a.k === 'yesNo' && a.yes ? toPick(run, payer, unless, target.id) : null;
     if (which) {
-      return askFor(run, whichPrompt(run, payer, target.id, which, unless));
+      return askFor(run, makePrompt(state, {
+        seat: payer, for: target.id, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(run.state, which.from),
+        ...(which.evidence ?? { body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(unless) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) } }),
+      }));
     }
     const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, lib, payer, unless, target.id, run.obj.id) : null;
     if (spread) return askFor(run, spread);
@@ -214,7 +229,7 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
 }
 
 /** Whether a part of a cost can be paid several times over by paying more of it: not one about the source itself, nor one that may fall on the same thing again. */
-const repeats = (p: CostIR['parts'][number]): boolean => (namesObjects(p) ? p.what.t !== 'self' && p.totalPower === undefined && p.evidence === undefined && !p.all && p.k !== 'counterOn'
+const repeats = (p: CostIR['parts'][number]): boolean => (namesObjects(p) ? p.what.t !== 'self' && p.totalPower === undefined && p.totalMana === undefined && !p.all && !p.top && p.k !== 'counterOn'
   : p.k === 'life' || p.k === 'energy' || p.k === 'mill' || p.k === 'putCounters' || (p.k === 'removeCounters' && p.one === undefined)) && 'n' in p && typeof p.n === 'number';
 
 /** A cost so many times over: its mana, its life and what is given up for it (CR 702.24a). Null for one the engine cannot repeat. */
@@ -312,7 +327,10 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       const which = a && a.k === 'yesNo' && a.yes ? toPick(run, seat, cost, run.self) : null;
       if (which) {
         memo.scr = done;
-        return askFor(run, whichPrompt(run, seat, run.obj.id, which, cost));
+        return askFor(run, makePrompt(state, {
+          seat, for: run.obj.id, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(run.state, which.from),
+          ...(which.evidence ?? { body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(cost) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) } }),
+        }));
       }
       // "You may remove three quest counters from among permanents you control": from which, once that is agreed.
       const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, run.lib, seat, cost, run.self, run.obj.id) : null;

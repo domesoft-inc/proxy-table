@@ -29,6 +29,7 @@ import { collect } from './triggers.js';
 import { phasingStep } from './phasing.js';
 import { runUntap, UNTAP, untapStep } from './untapStep.js';
 import * as zones from './zones.js';
+import { putCounters } from './replaceTasks.js';
 import { checkDayNight } from './dayNight.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -76,8 +77,8 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
       const rb = ruleBoard(state, lib);
       for (const obj of controlledBy(state, lib, active)) {
         if (!rb.byId.get(obj.id)?.subtypes.includes('Saga')) continue;
-        obj.counters.lore = (obj.counters.lore ?? 0) + 1;
-        emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: 'lore', delta: 1, by: active });
+        // A turn-based action, no effect: "if you would put counters" is about it, "if an effect would" is not (CR 122.6, 703.4g).
+        putCounters(state, lib, obj.id, 'lore', 1, active, 0, undefined, true);
       }
       return;
     }

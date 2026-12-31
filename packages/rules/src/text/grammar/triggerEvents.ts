@@ -9,6 +9,7 @@
 // trigger here is what compile.ts reads; it falls back to trigger.ts, so whatever that file read is
 // read the same. A list is read only when every event in it reads whole; otherwise the first event
 // alone is the trigger and the rest stays in the text for the players, as before.
+import { countsMoved } from '../../ir.js';
 import type { Comparison, ObjectFilter, Ref, TriggerIR } from '../../ir.js';
 import type { Step, ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
@@ -23,6 +24,7 @@ import { nthEvent } from './triggerLimits.js';
 import { becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, namedPlayerEvent, namedPlayerStep, ringTemptsEvent } from './designations.js';
 import { condition } from './condition.js';
 import { eventsMore, selfOrHost } from './eventsMore.js';
+import { eventsWide, whenInTurn } from './eventsWide.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
 
@@ -293,6 +295,8 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
     if (tk.w === 'that' && says(k + 1, 'token') && rest.slice(0, k).some((_, j) => says(j, 'create'))) return false;
     // How many were declared together is known (triggers.ts declaredTogether).
     if (tk.w === 'that' && says(k + 1, 'many') && r.v.ev === 'attacks' && !r.v.or) return false;
+    // So is how many moved at one time ("whenever you discard one or more cards, ... that many ..."; triggers.ts movedTogether).
+    if (tk.w === 'that' && says(k + 1, 'many', 'much') && countsMoved(r.v) && !r.v.or) return false;
     // "Return ~ ... with a +1/+1 counter on it": what enters.
     if (tk.w === 'it' && says(k - 1, 'on') && says(k - 2, 'counter', 'counters') && rest.slice(Math.max(0, k - 6), k - 2).some((x) => x.k === 'word' && x.w === 'with')) return false;
     // "One or more opponents lose life, you may cast target ... card ...; if that spell ..., exile it": players are no "it"; it is the target.
@@ -336,10 +340,12 @@ const oneEvent: P<TriggerIR> = (t, i, c) => {
 };
 const plainEvent: P<TriggerIR> = (t, i, c) => {
   // (attackYou: grammar/shields.ts, with its own care about "them".)
-  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, ringTemptsEvent, eventsMore);
+  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, ringTemptsEvent, eventsMore, eventsWide);
   // "enchanted player casts a spell", "the monarch draws a card" (designations.ts).
   const r = longest(base, namedPlayerEvent(base))(t, i, c);
   if (!r) return null;
+  const late = whenInTurn(r.v)(t, r.i, c);
+  if (late) return late;
   if (r.v.ev === 'enters' && r.v.from === undefined && r.v.subject === undefined) {
     // Not "enters from your hand": a creature that is cast enters from the stack (CR 608.3), and
     // whether the card means that one too is its author's to say. The words stay unread.
@@ -384,6 +390,13 @@ function nextEvent(t: readonly Token[], start: number, firstEnd: number, at: num
   return null;
 }
 
+/** "Search your library for a basic land card, reveal it, put it into your hand, then shuffle": "it" is the card found (CR 701.23), whatever the ability triggered on. */
+function withoutSearch(t: readonly Token[]): readonly Token[] {
+  const from = t.findIndex((tk) => tk.k === 'word' && tk.w === 'search');
+  const to = t.findIndex((tk, i) => i > from && tk.k === 'word' && tk.w === 'shuffle');
+  return from < 0 || to < 0 ? t : [...t.slice(0, from), ...t.slice(to)];
+}
+
 /**
  * "When/Whenever <event>" with more events and "<event> or <event>" (TriggerIR.or), or what
  * trigger.ts reads. A list is not read, and the first event stands alone as before, when:
@@ -419,8 +432,10 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
   if (events.length === 1) return alone;
   if (duringTurn(t, at, c)) return alone;
   // (Of the one permanent the source is attached to, whichever way it left, "it" is that permanent.)
-  const same = shared && events.every((e) => e.subject === 'attached' && (e.ev === 'dies' || e.ev === 'exiled'));
-  if (!same && t.slice(at).some((tk) => tk.k === 'word' && REFERS.has(tk.w))) return alone;
+  // (And of ~ itself: whatever happened to it, "it" is ~.)
+  const same = (shared && events.every((e) => e.subject === 'attached' && (e.ev === 'dies' || e.ev === 'exiled')))
+    || events.every((e) => ['enters', 'dies'].includes(e.ev) && !e.or && e.filter?.nameIsSelf === true && Object.keys(e.filter).length === 1);
+  if (!same && withoutSearch(t.slice(at)).some((tk) => tk.k === 'word' && REFERS.has(tk.w))) return alone;
   const [a, b] = events;
   // "you attack or block with three or more creatures": the number is said of both.
   if (events.length === 2 && shared && a && b && a.ev === 'attacks' && a.oneOrMore && !a.attackers && !a.whose && b.ev === 'blocks' && b.attackers) events[0] = { ...a, whose: 'your', attackers: b.attackers };
@@ -491,5 +506,5 @@ const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', '
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
   if (w.ev === 'dealtDamage' && w.toPlayer) return w.whose !== 'your';
-  return ['getsCounters', 'spendsMana', 'scries', 'sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
+  return ['getsCounters', 'spendsMana', 'scries', 'sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand', 'losesGame', 'clashes'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
 }

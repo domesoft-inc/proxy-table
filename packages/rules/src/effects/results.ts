@@ -182,7 +182,7 @@ function settled(run: Run, item: ResultItem): ResultItem {
 export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?: true, was?: true): ResultItem[] | null {
   let items: ResultItem[];
   if (paid) {
-    const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : null;
+    const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : of === 'exiled' ? run.st.paid.exiled : null;
     if (ids === null) return null;
     items = [];
     for (const id of ids) {

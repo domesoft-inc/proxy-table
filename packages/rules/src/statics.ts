@@ -186,7 +186,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return found && kindsAmong(q.kind, found.map((p) => ({ subtypes: p.v.subtypes, manaValue: manaValueOf(p.v.manaCost) })));
   }
   if ('party' in q) return partySize(all.filter((p) => p.controller === you && p.v.types.includes('creature')).map((p) => p.v));
-  if ('playerCounters' in q) return state.players[you]?.counters[q.playerCounters] ?? 0;
+  if ('playerCounters' in q) return q.of === 'thatPlayer' && that === undefined ? null : state.players[q.of === 'you' ? you : that as Seat]?.counters[q.playerCounters] ?? 0;
   if ('yours' in q) return yourNumber(state, you, q.yours);
   if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you, q.here) : null;
   if ('commanderColors' in q) return lib ? commanderColors(state, lib, you) : null;
@@ -254,9 +254,9 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
   // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
-  if ('turned' in q && q.turned !== 'cast') {
+  if ('turned' in q && q.who !== 'thatPlayer') {
     const log = readTurnLog(state);
-    return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
+    return ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
   }
   if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, you);
   return null;
@@ -352,6 +352,8 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
         const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
         if (seat === undefined) return null;
         seats = [seat];
+      } else if (c.who === 'activePlayer') {
+        seats = [state.turn.active];
       } else {
         seats = apnapOrder(state).filter((s) => isPlaying(state, s) && (c.who === 'aPlayer' || c.who === 'eachPlayer' || s !== you));
       }
@@ -483,6 +485,13 @@ function abilityEffects(
     if (modify.k === 'addAbilities' && modify.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor)) {
       const colour = chosenFor(state, obj.id).color;
       modify = { k: 'addAbilities', abilities: modify.abilities.map((a) => (a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor ? { ...a, filter: { colors: colour ? [colour] : [] } } : a)) };
+    }
+    // "Creatures you control are the chosen type": the type chosen for this object, put in here for whatever it is said of (CR 614.12).
+    if ((modify.k === 'addTypes' || modify.k === 'setTypes') && modify.chosen && 'filter' in affected) {
+      const types = chosenFor(state, obj.id).types ?? [];
+      if (types.length === 0) continue;
+      const { chosen: _chosen, ...rest } = modify;
+      modify = rest.k === 'addTypes' ? { ...rest, subtypes: [...rest.subtypes, ...types] } : { ...rest, subtypes: types };
     }
     if (modify.k === 'control') modify = { k: 'control', to: you };
     if (modify.k === 'addAbilities') modify = chosenQuality(modify, obj);

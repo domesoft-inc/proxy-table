@@ -20,7 +20,7 @@ export const TIME_LESS_TITLE = 'time traveling: removing counters';
 export const TRIBUTE_TITLE = 'deciding about tribute';
 /** "You may choose not to untap ~ during your untap step" (untapStep.ts); the computer player takes the answer the engine proposes. */
 export const STAY_TAPPED_TITLE = 'choosing what stays tapped';
-/** Collect evidence (evidence.ts): which cards of the graveyard to exile (CR 701.59a). */
-export const EVIDENCE_TITLE = 'collecting evidence';
 /** Cipher (effects/cipher.ts): on which creature the card is encoded (CR 702.99a). */
 export const CIPHER_TITLE = 'encoding the card on a creature';
+/** "Players can't untap more than one land during their untap steps" (untapStep.ts); the computer player takes the answer the engine proposes. */
+export const UNTAP_FEW_TITLE = 'choosing what untaps';

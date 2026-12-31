@@ -183,7 +183,7 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.nameIsSelf && d.id !== source) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
-  if (f.owner === 'you' && (state.objects[d.id]?.owner ?? controller) !== controller) return false;
+  if (f.owner === 'you' && (state.objects[d.id]?.owner ?? d.owner) !== controller) return false;
   if (f.keyword && !d.keywords.includes(f.keyword)) return false;
   if (f.power && (d.power === null || !compare(f.power[0], d.power, f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(f.toughness[0], d.toughness, f.toughness[1]))) return false;
@@ -195,7 +195,7 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.blocked !== undefined && state.turn.combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;
   if (f.not && matchBody(state, f.not, d, controller, source, env)) return false;
   // Counters, damage, attachments, combat and comparisons with another object (filterMore.ts).
-  if (hasMore(f) && !matchesMore(state, f, d, source, env, (g) => matchBody(state, g, d, controller, source, env), controller)) return false;
+  if (hasMore(f) && !matchesMore(state, f, d, source, env, (g, o = d) => matchBody(state, g, o, controller, source, env), controller)) return false;
   return true;
 }
 
@@ -356,7 +356,7 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
         // CR 205.1a: "becomes a Frog" replaces the creature types; the subtypes of its other card types stay.
         d.subtypes = unique(m.landTypes ? [...d.subtypes.filter((s) => !LAND_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : m.creatureTypes ? [...d.subtypes.filter((s) => OTHER_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : m.subtypes);
         // CR 305.7: a land set to a basic land type loses the abilities of its rules text.
-        if (d.types.includes('land') && d.subtypes.some((s) => Object.hasOwn(BASIC_LAND_MANA, s))) d.abilities = [];
+        if (d.types.includes('land') && d.subtypes.some((s) => Object.hasOwn(BASIC_LAND_MANA, s))) { d.abilities = []; d.keywords = []; }
       }
       abilitiesAtLayer4.add(d.id);
       break;

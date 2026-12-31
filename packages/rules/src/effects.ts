@@ -51,7 +51,7 @@ import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } f
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
-import { life, lifeToCreatures, damage, fight, prevent, redirect } from './effects/damage.js';
+import { life, lifeToCreatures, setLife, damage, fight, prevent, redirect } from './effects/damage.js';
 import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
 import { searchTheirs } from './effects/searchTheirs.js';
@@ -266,7 +266,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   surveil: scry,
   gainLife: life,
   loseLife: life,
-  lifeToCreatures: (run) => lifeToCreatures(run),
+  lifeToCreatures: (run) => lifeToCreatures(run), setLife,
   keepOnly: (run, step, answers) => keepOnly(run, step, answers),
   damage,
   doubleCounters,

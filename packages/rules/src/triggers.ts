@@ -36,8 +36,8 @@ import { randomModes } from './random.js';
 import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
-import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TriggerIR } from './ir.js';
-import { dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
+import type { AbilityIR, AbilityOf, CauseEv, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TriggerIR } from './ir.js';
+import { countsMoved, dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
@@ -50,6 +50,7 @@ import {
 import { ownedTogether } from './meld.js';
 import { newId, nextInt } from './rng.js';
 import { seatWord } from './turnOrder.js';
+import { lastKnown, moreMatches, turnBefore } from './triggerMore.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
@@ -131,7 +132,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   if (f.nameIsSelf && d.id !== ctx.source) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
-  if (f.owner === 'you' && (state.objects[d.id]?.owner ?? ctx.controller) !== ctx.controller) return false;
+  if (f.owner === 'you' && (state.objects[d.id]?.owner ?? d.owner) !== ctx.controller) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;
   if (f.name !== undefined && d.name !== f.name) return false;
   const combat = state.turn.combat;
@@ -142,7 +143,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   if (f.manaValue && !compare(d.manaValue, f.manaValue[0], f.manaValue[1])) return false;
   if (f.not && matchesFilter(state, f.not, d, ctx, lib)) return false;
   // Counters, damage, attachments, combat and comparisons with another object (filterMore.ts).
-  if (hasMore(f) && !matchesMore(state, f, d, ctx.source, moreEnv(state, lib, ctx), (g) => matchesFilter(state, g, d, ctx, lib), ctx.controller)) return false;
+  if (hasMore(f) && !matchesMore(state, f, d, ctx.source, moreEnv(state, lib, ctx), (g, o = d) => matchesFilter(state, g, o, ctx, lib), ctx.controller)) return false;
   return true;
 }
 
@@ -245,7 +246,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
   if ('poison' in q) return q.poison === 'you' ? playerOf(state, ctx.controller).poison : q.poison === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).poison : null;
   if ('unspentMana' in q) return playerOf(state, ctx.controller).pool.length;
-  if ('playerCounters' in q) return playerOf(state, ctx.controller).counters[q.playerCounters] ?? 0;
+  if ('playerCounters' in q) return q.of === 'thatPlayer' && ctx.that === undefined ? null : playerOf(state, q.of === 'you' ? ctx.controller : ctx.that as Seat).counters[q.playerCounters] ?? 0;
   if ('yours' in q) return yourNumber(state, ctx.controller, q.yours);
   if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller, q.here);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'defendingPlayer' && ctx.defender !== undefined ? playerOf(state, ctx.defender).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
@@ -314,7 +315,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
 /** How many objects of a kind died or entered this turn, as they were then (turnFacts.ts). */
 export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx): number {
   const log = readTurnLog(state);
-  const all = ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
+  const all = ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => q.who === 'thatPlayer' ? d.controller === ctx.that : whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
   return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : all.length;
 }
 
@@ -441,6 +442,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
         const seat = ctx.defender ?? state.turn.combat?.attackers.find((a) => a.id === ctx.source)?.defender;
         if (seat === undefined) return null;
         seats = [seat];
+      } else if (c.who === 'activePlayer') {
+        seats = [state.turn.active];
       } else if (c.who === 'thatPlayer') {
         if (ctx.player === undefined) return null;
         seats = [ctx.player];
@@ -547,8 +550,11 @@ interface Fact {
   bindings: Record<string, Binding>;
   /** For damage: the object it was dealt to. */
   victim?: Derived | null;
-  /** For a die: what it showed. */
+  /** For a die: what it showed, and how many sides it has; for a clash: whether that player won. For damage: TriggerMore amount. */
   result?: number;
+  sides?: number;
+  won?: boolean;
+  total?: number;
   /** For a cast: which of that player's spells this turn it is (1 for the first). */
   nth?: number;
   /** For a spell cast: the modes chosen for it, and how many words their names have (StepIR modal.names). */
@@ -667,6 +673,8 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
         const all = (log.playersAttacked ??= Array.from({ length: state.seats }, (): Seat[] => []));
         const seats = all[d.controller] ??= [];
         if (!seats.includes(b.target.player)) seats.push(b.target.player);
+        const whom = (log.attackedWhom ??= {})[b.obj] ??= [];
+        if (!whom.includes(b.target.player)) whom.push(b.target.player);
       }
       if (!log.attacked.includes(b.obj)) log.attacked.push(b.obj);
       else { const again = (log.attackedAgain ??= {}); again[b.obj] = (again[b.obj] ?? 1) + 1; }
@@ -839,10 +847,18 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       return out;
     }
     case 'attach': {
-      if (b.from === undefined) return [];
-      const f = objFact('unattached', b.obj);
-      return f ? [{ ...f, bindings: { ...f.bindings, it: { obj: b.from } } }] : [];
+      const out: Fact[] = [];
+      const f = b.from === undefined ? null : objFact('unattached', b.obj);
+      if (f && b.from !== undefined) out.push({ ...f, bindings: { ...f.bindings, it: { obj: b.from } } });
+      const on = b.to !== null && 'obj' in b.to ? find(b.to.obj) : null;
+      const now = on ? objFact('attachedTo', b.obj) : null;
+      if (now && on) out.push({ ...now, opposing: on });
+      return out;
     }
+    case 'crew': return b.crew.flatMap((id) => { const f = objFact('crews', id); return f ? [{ ...f, opposing: find(b.obj) }] : []; });
+    case 'phase': { const f = objFact(b.out ? 'phasesOut' : 'phasesIn', b.obj); return f ? [f] : []; }
+    case 'lost': return [{ ...base, ev: 'losesGame', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
+    case 'clash': return b.seats.map((seat): Fact => ({ ...base, ev: 'clashes', subject: null, player: seat, won: b.won === seat, bindings: { player: { player: seat } } }));
     case 'ringTempts': return [{ ...base, ev: 'ringTempts', subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.bearer === null ? {} : { it: { obj: b.bearer } }) } }];
     case 'acted': {
       const f = objFact(b.act, b.obj) ?? leftFact(b.act, b.obj);
@@ -969,7 +985,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'coin':
       return b.won ? [{ ...base, ev: 'winsFlip', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }] : [];
     case 'roll':
-      return [{ ...base, ev: 'rolls', subject: null, player: b.seat, result: b.result, bindings: { player: { player: b.seat }, amount: { n: b.result }, rolled: { n: b.result } } }];
+      return [{ ...base, ev: 'rolls', subject: null, player: b.seat, result: b.result, sides: b.sides, bindings: { player: { player: b.seat }, amount: { n: b.result }, rolled: { n: b.result } } }];
     case 'dungeonDone':
       return [{ ...base, ev: 'completesDungeon', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'designation':
@@ -1075,6 +1091,27 @@ function nthThatFits(state: GameState, lib: CardLibrary, filter: ObjectFilter, f
 
 /** Whether a TriggerIR matches a fact, for an ability with this controller and source. lib: needed to count attackers. */
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
+  return plainMatches(state, when, fact, ctx, lib) && (!when.more || (lib !== undefined && moreMatches(state, when, fact, {
+    chars: (id) => characteristics.chars(state, lib, id), matches: (f, d) => matchesFilter(state, f, d, ctx, lib), source: ctx.source,
+    earlier: () => earlierThisTurn(state, lib, when, fact, ctx),
+  })));
+}
+
+/** How many events of this turn before the fact's own the ability would have triggered for, whether or not it was there yet (CR 603.2h). */
+function earlierThisTurn(state: GameState, lib: CardLibrary, when: TriggerIR, fact: Fact, ctx: Ctx): number {
+  if (fact.seq === undefined) return 0;
+  const { time: _time, ...rest } = when.more ?? {};
+  const bare: TriggerIR = { ...when, more: rest };
+  const none: Around = { state, cameFrom: new Map(), wasControlledBy: new Map(), wasSpell: new Map(), laterCounters: () => 0, tappedAfter: (d) => d.tapped };
+  let n = 0;
+  for (const e of turnBefore(state, fact.seq)) {
+    const find = (id: ObjId): Derived | null => (findObject(state, id) ? characteristics.chars(state, lib, id) : lastKnown(state, id, e.seq));
+    if (factsOf(e, find, none).some((f) => triggerMatches(state, bare, f, ctx, lib))) n += 1;
+  }
+  return n;
+}
+
+function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
   if (when.door !== undefined && when.door !== fact.door) return false;
   if (when.full && !fact.full) return false;
@@ -1391,7 +1428,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   const board = [...live.values()].filter((d) => d.zone === 'battlefield' || d.kind === 'emblem');
   // causes: the permanents whose entering, attacking or dying made the ability trigger (CR 603.2d).
   // there: the permanents that lend theirs, those of now unless told otherwise.
-  const add = (t: Omit<PendingTrigger, 'id'>, causes?: (ev: 'enters' | 'attacks' | 'dies' | 'cast') => readonly Derived[], there: () => readonly Derived[] = () => board): void => {
+  const add = (t: Omit<PendingTrigger, 'id'>, causes?: (ev: CauseEv, you: Seat) => readonly Derived[], there: () => readonly Derived[] = () => board): void => {
     // "If a triggered ability of a creature you control triggers, that ability triggers an
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
@@ -1409,6 +1446,14 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
       if (x.e.k !== 'attack') continue;
       for (const f of factsOf(x, find, around)) if (f.ev === 'attacks' && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) n += 1;
     }
+    return n;
+  };
+
+  /** "Whenever you discard one or more cards, ... that many ...": how many of them moved at that one time (CR 603.2c); the same moment as the ability's one trigger is counted by. */
+  const movedTogether = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx): number => {
+    const moment = (x: GameEvent): string => (x.e.k === 'zone' ? 'z' + x.e.batch : x.e.k);
+    let n = 0;
+    for (const x of events) if (moment(x) === moment(e)) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, f, ctx, lib)) n += 1;
     return n;
   };
 
@@ -1443,13 +1488,30 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     return { ...out, amount: { n } };
   };
 
+  /** The facts that are about a permanent leaving the battlefield (CR 603.6c); a sacrifice is a thing its player does. */
+  const LEAVING: readonly TriggerIR['ev'][] = ['leaves', 'dies', 'exiled', 'putIntoGraveyard'];
   /** What entered, attacked or died to make this ability trigger: the fact's own subject, and for "one or more ..." every one of the same event (CR 603.2c, 603.2d). */
-  const causedBy = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx) => (ev: 'enters' | 'attacks' | 'dies' | 'cast'): readonly Derived[] => {
-    const same = (f: Fact, of: GameEvent): boolean => f.subject !== null && (f.ev === ev || (ev === 'cast' && f.ev === 'copies') || (ev === 'dies' && of.e.k === 'zone' && of.e.to === 'graveyard' && (f.ev === 'leaves' || (f.ev === 'putIntoGraveyard' && of.e.from === 'battlefield'))));
+  const causedBy = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx) => (ev: CauseEv, you: Seat): readonly Derived[] => {
+    // "If you gaining life causes ...": of a player, not of an object; the one who gained it is who the effect speaks of.
+    if (ev === 'youGainLife') { const own = ctx.source === null ? null : ctx.lki ?? find(ctx.source); return fact.ev === 'gainsLife' && fact.player === you && own ? [own] : []; }
+    // Combat damage to a player, told of what dealt it or of the player (CR 510.2).
+    if (ev === 'combatDamage') {
+      const dealers = [e, ...(when.oneOrMore ? events : [])].flatMap((x) => (x.e.k === 'damage' && x.e.combat && 'player' in x.e.to && (x === e || factsOf(x, find, around).some((f) => f.ev === fact.ev && triggerMatches(state, when, f, ctx, lib))) ? [x.e.src] : []));
+      return fact.ev === 'dealsDamage' || fact.ev === 'dealtDamage' ? [...new Set(dealers)].flatMap((id) => find(id) ?? []) : [];
+    }
+    const same = (f: Fact, of: GameEvent): boolean => f.subject !== null && (f.ev === ev || (ev === 'leaves' && of.e.k === 'zone' && of.e.from === 'battlefield' && of.e.to !== 'battlefield' && LEAVING.includes(f.ev)) || (ev === 'cast' && f.ev === 'copies') || (ev === 'dies' && of.e.k === 'zone' && of.e.to === 'graveyard' && (f.ev === 'leaves' || (f.ev === 'putIntoGraveyard' && of.e.from === 'battlefield'))));
     if (!same(fact, e)) return [];
     const out = [fact.subject as Derived];
     if (when.oneOrMore) for (const x of events) for (const f of factsOf(x, find, around)) if (same(f, x) && triggerMatches(state, when, f, ctx, lib)) out.push(f.subject as Derived);
     return out;
+  };
+
+  /** "Whenever you cast a spell that targets a creature, ... that creature ...": what the spell targets that fits. */
+  const aimedAtBy = (when: TriggerIR, fact: Fact, ctx: Ctx): Record<string, Binding> => {
+    const wanted = when.targets ?? when.more?.targetsOnly ?? {};
+    const all = fact.subject ? findObject(state, fact.subject.id)?.stack?.targets.flat() ?? [] : [];
+    const fit = [...new Set(all.flatMap((t) => ('obj' in t && findObject(state, t.obj)?.zone === 'battlefield' && matchesFilter(state, wanted, characteristics.chars(state, lib, t.obj), ctx, lib) ? [t.obj] : [])))];
+    return Object.fromEntries(fit.map((obj, i) => [i === 0 ? 'it' : 'also' + i, { obj }]));
   };
 
   for (const [at, e] of events.entries()) {
@@ -1468,7 +1530,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
       if (fact.ev === 'attacks' && e.e.k === 'attack') fact.nth = readTurnLog(state)?.attackedAgain?.[e.e.obj] ?? 1;
       if (fact.ev === 'tapped' && e.e.k === 'tap') fact.nth = readTurnLog(state)?.tappedTimes?.[e.e.obj] ?? 1;
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.before = Math.max(0, (readTurnLog(state)?.spells ?? []).reduce((a, b) => a + b, 0) - 1);
-      if (fact.ev === 'putIntoGraveyard') fact.seq = e.seq;
+      fact.seq = e.seq;
+      if (e.e.k === 'damage') fact.total = fact.ev === 'dealsDamage' ? (dealtAtOnce(e, false).amount as { n: number }).n : events.reduce((n, x) => n + (x.e.k === 'damage' && e.e.k === 'damage' && (x === e || (x.e.combat && e.e.combat)) && JSON.stringify(x.e.to) === JSON.stringify(e.e.to) ? x.e.n : 0), 0);
       if (fact.target) fact.targetedBy = timesTargeted(state, fact.target, later);
       if (range && (fact.ev === 'spendsMana' || fact.ev === 'draws' || fact.ev === 'losesLife' || fact.ev === 'gainsLife')) fact.nthRange = range;
       // "Triggers an additional time" (CR 603.2d) is lent by what saw the event: what has left since included, and for
@@ -1515,6 +1578,12 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const atOnce = dealsAny(when) && e.e.k === 'damage' ? dealtAtOnce(e, ir.when.damagedIt === true) : null;
           if (atOnce) {
             const key = c.d.id + '/' + index + '/dealt' + damageRun(e);
+            if (once.has(key)) return;
+            once.add(key);
+          }
+          // "Is dealt 3 or more damage": all it is dealt at one time is one event (CR 510.2).
+          if (when.more?.amount && fact.ev === 'dealtDamage' && e.e.k === 'damage' && e.e.combat) {
+            const key = c.d.id + '/' + index + '/sum' + JSON.stringify(e.e.to);
             if (once.has(key)) return;
             once.add(key);
           }
@@ -1630,6 +1699,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
                 // "That much", "the damage dealt" by one or more: what they dealt that player together.
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
+                ...(countsMoved(when) ? { amount: { n: movedTogether(when, fact, e, ctx) } } : {}),
+                ...(when.more?.aboutTarget ? aimedAtBy(when, fact, ctx) : {}),
                 // The player the intervening "if" spoke of, not the one whose step it is.
                 ...thatPlayer,
                 ...struck,

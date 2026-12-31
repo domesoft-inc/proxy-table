@@ -48,6 +48,7 @@ const landsMana: P<AddBody> = map(
   seq(opt(word('one', 'a')), lit('mana of any'), alt(map(colorWord, () => 'color' as const), map(word('type'), () => 'type' as const)), word('that'), whoseLands, lit('could produce')),
   ([, , of, , lands]) => ({ choices: { lands, of }, n: 1 }),
 );
+const COLOR_PAIRS: ManaChoice[] = (['W', 'U', 'B', 'R', 'G'] as const).flatMap((a, i, all) => all.slice(i + 1).map((b): ManaChoice => [a, b]));
 const gatesMana: P<AddBody> = map(
   seq(opt(word('one', 'a')), lit('mana of any color that a gate you control could produce')),
   () => ({ choices: { lands: 'you' as const, of: 'color' as const, subtype: 'Gate' }, n: 1 }),
@@ -55,6 +56,9 @@ const gatesMana: P<AddBody> = map(
 
 const anyColor: P<AddBody> = alt<P<AddBody>[]>(
   gatesMana,
+  map(seq(opt(word('one', 'a')), lit('mana of any color that a basic land you control could produce')), () => ({ choices: { lands: 'you' as const, of: 'color' as const, basic: true as const }, n: 1 })),
+  // One of the ten pairs (CR 106.1).
+  map(lit('two mana of different colors'), () => ({ choices: COLOR_PAIRS, n: 1 })),
   map(lit('an amount of mana of a chosen color equal to your devotion to that color'), () => ({ choices: 'devotionColor' as const, n: 1 })),
   landsMana,
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, word('among'), filterPhrase), ([, , , , f]) => (f.plural && f.f.controller === 'you' && (f.f.zone ?? 'battlefield') === 'battlefield' ? { choices: { colorsOf: f.f }, n: 1 } : null)),

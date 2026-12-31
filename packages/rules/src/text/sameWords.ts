@@ -54,7 +54,7 @@ function writtenOut(text: string, card: Card): string {
 }
 
 /** A trigger whose event names one player and nobody else, up to its comma: "they" after it is that player (opens a group). */
-const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(?:opponents?|players?|creatures?)\\b)[^,.\\n]*|[Ww]henever [^,.\\n]* deals? (?:combat )?damage to (?:a player|an opponent)|At the beginning of each (?:opponent|player)'s [^,.\\n]*)";
+const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(?:opponents?|players?|creatures?)\\b)[^,.\\n]*|[Ww]henever [^,.\\n]* deals? (?:combat )?damage to (?:a player|an opponent)|At the beginning of (?:combat on )?each (?:opponent|player)'s [^,.\\n]*)";
 
 /**
  * Ways a card says a thing that the reader knows in other words. Each pair means exactly the same
@@ -76,6 +76,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\bdiscards? a card, (?:you may )?)exile (?:it|that card) from (?:your|their) graveyard/g, '$1exile it'],
   [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\. That player may\b/g, 'sacrifice $1 by its controller. Its controller may'],
   [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\b/g, 'sacrifice $1 by its controller'],
+  [/\b([Cc])hoose a color\. Add (one|two|three|four|five) mana of that color\./g, 'Add $2 mana of any one color.'],
   [/\bchoose a color\. add an amount of mana of that color\b/gi, 'Add an amount of mana of a chosen color'],
   // "As this creature transforms into <its back face>, you get an emblem": as it turns to that face.
   [/\bAs this creature transforms into [^"\n]+?, (you get an emblem)/g, 'Whenever this creature transforms to its back face, $1'],
@@ -103,9 +104,11 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Bargain (CR 702.166) is an optional additional cost. Not a kicker: nothing that asks for a kicked spell sees it.
   [/^Bargain(?: \([^)\n]*\))?$/gm, 'As an additional cost to cast this spell, you may sacrifice an artifact, enchantment, or token.'],
   [/\b(~|this spell) was bargained\b/gi, "$1's additional cost was paid"],
-  [/\bevidence was collected\b/g, "this spell's additional cost was paid"],
   [/\bit was bargained\b/g, "its additional cost was paid"],
   [/\bwas bargained\b/g, "'s additional cost was paid"],
+  // Collect evidence as an optional additional cost (CR 701.59c); forage is one of two things done (CR 701.61a).
+  [/\bif evidence was collected\b/gi, "if ~'s additional cost was paid"],
+  [/\bforage\b(?=[.:]| or pay)/gi, 'exile three cards from your graveyard or sacrifice a Food'],
   // The counter goes on as the card is exiled.
   [/\bexile it with a stash counter on it\b/gi, 'exile it and put a stash counter on it'],
   // Companion (CR 702.139a) only says which decks may offer the card from outside the game.
@@ -212,6 +215,20 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^You, planeswalkers you control, and other creatures you control have hexproof\./gim, 'You have hexproof.\nPlaneswalkers you control and other creatures you control have hexproof.'],
   [/(?<!(?:Enchanted|Equipped) [^.\n]*)\bhas hexproof unless it's attacking\./g, 'has hexproof as long as ~ isn\'t attacking.'],
   [/^Choose target artifact or enchantment\. Its owner shuffles it into their library\./gm, 'The owner of target artifact or enchantment shuffles it into their library.'],
+  // "Creatures and nonbasic lands your opponents control enter tapped": each of them.
+  [/^([A-Z][a-z]+) and nonbasic lands your opponents control enter tapped\./gm, '$1 your opponents control enter tapped.\nNonbasic lands your opponents control enter tapped.'],
+  // Two reductions with a condition each are two abilities (CR 601.2f).
+  [/^(This spell|~) (costs (?:\{[^}\n]+\})+ less to cast if [^.,\n]+?)(?: and|\. It also costs) ((?:\{[^}\n]+\})+ less to cast if [^.,\n]+)\./gm, '$1 $2.\n$1 costs $3.'],
+  [/^(Flashback (?:\{[^}\n]+\})+)\. (This spell costs \{X\} less to cast this way,)/gm, '$1\n$2'],
+  // Two adjectives rather than a clause.
+  [/\bnonland permanents that aren't legendary\b/g, 'nonland, nonlegendary permanents'],
+  // One a turn, and what was cast before counts too (CR 601.2i).
+  [/^Each player who has cast a (\w+) spell this turn can't cast additional \1 spells\./gm, "Each player can't cast more than one $1 spell each turn."],
+  [/^(?:Threshold — )?You can't cast (?:this spell|~|[A-Z][\w',-]*(?: [A-Z][\w',-]*| of| the)*) unless ([^.\n]+)\./gm, 'Cast this spell only if $1.'],
+  [/^(Return all) creatures (to their owners' hands) except for (\w+?)s, (\w+?)s, (\w+?)e?s, and (\w+?)s\./gm, '$1 non-$3, non-$4, non-$5, non-$6 creatures $2.'],
+  [/^(Target player draws cards equal to half the number of cards in their library) and loses half their life\. Round (up|down) each time\./gm, '$1, rounded $2. That player loses half their life, rounded $2.'],
+  // "~'s owner shuffles it into their library" (CR 701.24).
+  [/, (?:this creature|~)'s owner shuffles it into their library\./g, ", shuffle ~ into its owner's library."],
   [/\bProliferate twice\./g, 'Proliferate, then proliferate.'],
   [/^You may cast ([A-Za-z]+) spells and ([A-Za-z]+) spells as though they had flash\./gm, 'You may cast $1 spells as though they had flash.\nYou may cast $2 spells as though they had flash.'],
   [/\bCommanders you control (have|get)\b/g, 'Commander permanents you control $1'],
@@ -237,13 +254,26 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b([Dd]ouble) (~|this creature|that creature|equipped creature|enchanted creature|(?:another )?target (?:attacking )?creature)'s (power and toughness|power|toughness)(?= until)/g, '$1 the $3 of $2'],
   // "Whenever an opponent draws a card, they lose 2 life": the one player the event names is "that player", also as whose permanents are counted.
   [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they (lose|gain|draw|discard|create|mill|sacrifice)(?= (?:a|an|one|two|three|four|five|six|X|that many|that much|\\d+|half)\\b)', 'gm'), '$1that player $2s'],
+  [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they may (?=(?:pay|discard|sacrifice|draw)\\b)', 'gm'), '$1that player may '],
   [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they get(?= [^.\\n]*(?:counters?\\b|\\{E\\}))', 'gm'), '$1that player gets'],
   [new RegExp(ONE_PLAYER + ', (?:you )?(?:~|this creature|this enchantment|this artifact|it|create|draw|put|that player|you gain)(?:(?!target|opponent|each player|creatures? )[^.\\n])* (?:for each|the number of) [^.,\\n]*?)they control(?!led)\\b', 'gm'), '$1that player controls'],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
   [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked(?=,| with its \{)/gm, '$1, if ~ was kicked'],
+  // Two permissions in one sentence.
+  [/^You may cast (this card|~) from your graveyard or from exile\./gm, 'You may cast $1 from your graveyard.\nYou may cast $1 from exile.'],
+  [/^You may look at the top card of your library any time, and you may /gm, 'You may look at the top card of your library any time.\nYou may '],
   // Without teams "your team" is you (CR 102.4): Commander is played so.
   [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
   [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
+  // Creature types whose plural is the same word, as what a sentence is about: permanents of that type (CR 109.2).
+  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
+  // A static ability with its condition after "if" (CR 611.3a).
+  [/^(This (?:creature|land|artifact|enchantment)|~) (doesn't untap during your untap step|can't be blocked) if (?=[^,.]*\.?$)/gm, '$1 $2 as long as '],
+  // Two shields said in one breath (CR 615.1).
+  [/\b([Pp])revent all (combat )?damage that would be dealt to you and (creatures|permanents) you control this turn\.(?! (?:If|You gain|Whenever|When))/g, '$1revent all $2damage that would be dealt to you this turn. Prevent all $2damage that would be dealt to $3 you control this turn.'],
+  // "~ enters tapped and with three charge counters on it", "enters with a counter on ~" (CR 614.1c).
+  [/^(This (?:land|creature|artifact|enchantment)|~) enters tapped and with /gm, '$1 enters tapped with '],
+  [/^(~ enters with [^.]*?\bcounters? )on ~(?=\.| equal | for )/gm, '$1on it'],
   // Cost changes said in another order (CR 601.2f).
   [/^(White|Blue|Black|Red|Green) spells and (white|blue|black|red|green) spells you cast cost /gm, '$1 or $2 spells you cast cost '],
   [/^Each spell you cast that's (white|blue|black|red|green) or (white|blue|black|red|green) costs /gm, 'Spells you cast that are $1 or $2 cost '],
@@ -259,11 +289,33 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^Offspring ((?:\{[^}\n]+\})+)(?: \([^\n]*\))?$/gm, "As an additional cost to cast this spell, you may pay $1.\nWhen this creature enters, if ~'s additional cost was paid, create a token that's a copy of it, except it's 1/1."],
   // What is asked of X as it enters is asked by an ability of its own (CR 603.4, 107.3m).
   [/^((?:This creature|~) enters with X \+1\/\+1 counters on it\.) If X is (\d+) or more, draw a card when it enters\./gm, '$1\nWhen this creature enters, if X is $2 or more, draw a card.'],
+  // "Protection from Vampires, from Werewolves, and from Zombies", "hexproof from artifacts, creatures, and enchantments": one ability for each (CR 702.16g, 702.11f).
+  [/\b([Pp]rotection|[Hh]exproof) from ([a-z]+|[A-Z][a-z]+), (?:from )?([a-z]+|[A-Z][a-z]+), and (?:from )?([a-z]+|[A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3, $1 from $4'],
+  [/\b([Pp]rotection|[Hh]exproof) from ([A-Z][a-z]+) and from ([A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3'],
+  // Said in a longer way.
+  [/\b([Dd])iscard all the cards in your hand\b/g, '$1iscard your hand'],
+  [/\bTarget ((?:nonland |noncreature |nonartifact |attacking |tapped )?[a-z]+(?: or [a-z]+)?)'s owner (puts|shuffles) it\b/g, 'The owner of target $1 $2 it'],
+  [/\btarget ((?:nonland |noncreature |nonartifact |attacking |tapped )?[a-z]+(?: or [a-z]+)?)'s owner (puts|shuffles) it\b/g, 'the owner of target $1 $2 it'],
+  [/(?<=\b[Cc]hoose a color\. [^\n]*) of that color\b/g, ' of the chosen color'],
+  // An emblem speaking of itself (CR 114.3).
+  [/\bthis emblem deals\b/g, '~ deals'],
+  // Affinity (CR 702.41a) of a spell that is still to come.
+  [/\b(The next [^\n.]*you cast this turn) has affinity for artifacts\./g, '$1 costs {1} less to cast for each artifact you control.'],
+  [/\bartifact creature and\/or Vehicle you control/g, 'artifact creature or Vehicle you control'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
+
+/**
+ * "As long as a creature card with flying is in a graveyard, ~ has flying. The same is true for fear, first strike,
+ * and haste": the sentence said again of each keyword (CR 611.3a), on lines of their own.
+ */
+function sameForEach(text: string): string {
+  return text.replace(/^([^\n."]*\bflying\b[^\n."]*\.) The same is true for ((?:[a-z ]+, )+and [a-z ]+)\.$/gm, (_line, first: string, list: string) =>
+    [first, ...list.split(/, (?:and )?/).map((kw) => first.replace(/\bflying\b/g, kw.trim()))].join('\n'));
+}
 
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), text);
+  return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), sameForEach(text));
 }

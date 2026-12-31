@@ -121,6 +121,12 @@ export function castThisTurn(state: GameState, seat: Seat, filter: ObjectFilter 
   return (log?.asCast ?? []).filter((d) => d.controller === seat && matchBody(state, { ...filter, controller: 'any' }, d, seat, null)).length;
 }
 
+/** Whether d is what a resolved "the next spell you cast this turn ..." is about: the spell of seat's that would be the nth of its kind (CR 611.2). */
+export function nextSpellGets(state: GameState, seat: Seat, d: Derived, gets: Rule<'nextSpell'>['gets']): boolean {
+  return (state.playerRules ?? []).some(({ rule, seats, source }) => rule.k === 'nextSpell' && rule.gets === gets && seats.includes(seat) && matchBody(state, { ...rule.spells, controller: 'any' }, d, seat, source)
+    && castThisTurn(state, seat, rule.spells) === (rule.nth ?? 0) - 1);
+}
+
 /**
  * Why nobody may cast a spell or activate an ability that is no mana ability while a spell with
  * split second is on the stack (CR 702.61a), or null. The spell being cast itself is not on it in
@@ -203,7 +209,7 @@ export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 
   for (const f of force) {
     const r = f.rule;
     if (r.k === 'playerCant' && r.what === 'gainLife' && dir === 'gain' && names(f, r.who, seat)) return true;
-    if (r.k !== 'lifeCantChange' || !names(f, r.who, seat)) continue;
+    if (r.k !== 'lifeCantChange' || r.floor !== undefined || !names(f, r.who, seat)) continue;
     if (r.only !== undefined && r.only !== dir) continue;
     // "Can't be reduced by sources other than combat damage": combat damage gets through, and a
     // cost paid in life is its player's own doing, not a source's.
@@ -212,6 +218,13 @@ export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 
     return true;
   }
   return false;
+}
+
+/** How much of n damage really comes off the seat's life total: none of it below what "reduces it to 1 instead" says. */
+export function lifeLostTo(force: InForce[], seat: Seat, life: number, n: number): number {
+  const floors = force.flatMap((f) => (f.rule.k === 'lifeCantChange' && f.rule.floor !== undefined && names(f, f.rule.who, seat) ? [f.rule.floor] : []));
+  const floor = Math.max(...floors);
+  return floors.length === 0 || life - n >= floor ? n : Math.max(0, life - floor);
 }
 
 /** Whether mana the seat would lose becomes colorless instead (CR 614.1a, 106.4). */
@@ -224,8 +237,11 @@ export function keepsMana(force: InForce[], seat: Seat, type: string): boolean {
 
 /** Whether damage to the seat is dealt as though its source had infect (CR 702.90b). */
 export const damagedAsWither = (force: InForce[]): boolean => force.some((f) => f.rule.k === 'damageAsWither');
-/** Whether no damage can be prevented now (CR 615.12). */
-export const damageUnpreventable = (state: GameState, lib: CardLibrary): boolean => rulesInForce(state, lib).some((f) => f.rule.k === 'damageUnpreventable');
+/** Which damage can't be prevented now (CR 615.12): asked of what would deal it, and whether it is combat damage. */
+export function damageUnpreventable(state: GameState, lib: CardLibrary, combat: boolean): (src: Derived) => boolean {
+  const said = rulesInForce(state, lib).flatMap((f) => (f.rule.k === 'damageUnpreventable' && (!f.rule.combat || combat) ? [{ f, source: f.rule.source }] : []));
+  return (src) => said.some(({ f, source }) => source === undefined || (source === 'self' ? f.source === src.id : matchBody(state, source, src, f.controller, f.source)));
+}
 export const damagedAsInfect = (force: InForce[], seat: Seat): boolean => force.some((f) => f.rule.k === 'damageAsInfect' && names(f, f.rule.who, seat));
 
 /**
@@ -342,6 +358,13 @@ export function ruledUncounterable(state: GameState, lib: CardLibrary, id: ObjId
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beCountered' && affects(state, f, f.rule, d));
 }
 
+/** What a stack object is or comes from: a spell itself, the source of an ability as it is or last was (CR 113.7a, 608.2h). */
+function sourceOf(state: GameState, lib: CardLibrary, by: GameObject): Derived | null | undefined {
+  const st = by.stack;
+  if (!st || st.kind === 'spell') return chars(state, lib, by.id);
+  return st.source !== null && findObject(state, st.source) ? chars(state, lib, st.source) : st.sourceLki;
+}
+
 /**
  * Whether a rule says target can't be the target of the stack object by (CR 115, 101.2): a player
  * with hexproof or shroud (CR 702.11d, 702.18), a permanent that "can't be the target of ...
@@ -365,9 +388,13 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
     if (r.by?.who !== 'anyone' && by.controller === d.controller) continue;
     if (r.by?.colors !== undefined) {
       // An ability has its source's colors, as it last was (CR 113.7a, 608.2h).
-      const st = by.stack;
-      const source = !st || st.kind === 'spell' ? chars(state, lib, by.id) : st.source !== null && findObject(state, st.source) ? chars(state, lib, st.source) : st.sourceLki;
+      const source = sourceOf(state, lib, by);
       if (!r.by.colors.some((c) => source?.colors.includes(c))) continue;
+    }
+    if (r.by?.only === 'abilities' && (!by.stack || by.stack.kind === 'spell')) continue;
+    if (r.by?.sources !== undefined) {
+      const what = sourceOf(state, lib, by);
+      if (!what || !fits(state, r.by.sources, what, f)) continue;
     }
     if (r.by?.spells !== undefined) {
       if (by.stack?.kind !== 'spell' || !fits(state, r.by.spells, chars(state, lib, by.id), f)) continue;
@@ -531,7 +558,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
   const take = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null, name: string): void => {
     let times = 1;
     if (rule.per !== undefined) {
-      const n = counted(state, lib, rule.per, controller, source, targets);
+      const n = typeof rule.per === 'object' && 'happened' in rule.per && rule.per.who === 'thatPlayer' ? happened(state, rule.per.happened, 'you', caster) : counted(state, lib, rule.per, controller, source, targets);
       // An amount the engine cannot work out changes nothing, and says so: never a guess.
       if (n === null) { found.notes.push('A cost change of ' + name + ' could not be worked out: adjust the payment with a fix.'); return; }
       times = Math.max(0, Math.floor(n));
@@ -564,6 +591,8 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
   /** The two narrowings that look at the spell itself: where it is cast from, and what it targets. */
   const narrowed = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null): boolean => {
     const o = findObject(state, d.id);
+    if (rule.notOwnTurn && caster === state.turn.active) return false;
+    if (rule.by && o?.stack?.way?.tag !== rule.by) return false;
     if (rule.from && !(o && rule.from.includes(o.stack?.castFrom ?? o.zone))) return false;
     if (!rule.targets) return true;
     // Before it is cast nobody knows what it will target: it could be paid for if a target that makes it cheaper is there (CR 601.2c, 601.2f).

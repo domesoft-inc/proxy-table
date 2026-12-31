@@ -30,6 +30,8 @@ import { rememberCastMana } from './spent.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
 import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
 import type { AbilityIR, ReplacementIR, TokenSpec } from './ir.js';
+import { dataSpan } from './ir.js';
+import { effectText } from './text/explain.js';
 import { statedToken } from './tokenDefs.js';
 import {
   ANNOUNCED_X,
@@ -43,6 +45,7 @@ import { afterMove } from './linked.js';
 import { drawsAllowed, enterForbidden, lifeLocked } from './playerRules.js';
 import { becomeDayNight, entersAtNight } from './dayNight.js';
 import { PROTOTYPED } from './prototype.js';
+import { enterPayers, enterPrice, exiledInstead, pricePrompt } from './enterInstead.js';
 import { MIRACLE, miracleDrawn, offerMiracle, runMiracle } from './miracle.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -131,6 +134,35 @@ function deferForOrder(state: GameState, obj: GameObject, req: MoveRequest, q: {
   }
   moveTask.stage = 1;
   ask(state, orderPrompt(state, q, obj.id), moveTask);
+}
+
+/** The question what to give so that it may enter (enterInstead.ts), as the order of replacement effects is asked. */
+function deferForPrice(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, seat: Seat, price: NonNullable<ReturnType<typeof enterPrice>>, from: ObjId[], memo: MoveMemo | null, queueAt: { index: number } | null): void {
+  const moveTask: TaskOf<'move'> = task({ k: 'move', req: clone(req) });
+  if (state.pending) {
+    // Asked when its turn comes: the move is simply made again then.
+    if (memo) moveTask.memo = { thenDraw: memo.thenDraw, seat: memo.seat };
+    const index = queueAt ? queueAt.index : state.agenda.length - 1;
+    state.agenda.splice(Math.max(0, index), 0, moveTask);
+    if (queueAt) queueAt.index = index + 1;
+    return;
+  }
+  moveTask.memo = { ...(memo ? { thenDraw: memo.thenDraw, seat: memo.seat } : {}), q: 'price', payer: seat };
+  moveTask.stage = 1;
+  ask(state, pricePrompt(state, seat, printedName(state, lib, obj) ?? 'it', obj.id, price, from), moveTask);
+}
+
+/** The answer: what was chosen is given up, and the object enters; or it goes to its owner's graveyard (CR 614.12). */
+function takePrice(state: GameState, lib: CardLibrary, req: MoveRequest, seat: Seat): MoveRequest {
+  const answer = takeAnswer(state, 'chooseObjects');
+  const obj = findObject(state, req.obj);
+  const price = obj ? enterPrice(state, lib, obj) : null;
+  if (!obj || !price) return req;
+  const from = enterPayers(state, lib, seat, price, obj.id);
+  const given = [...new Set(answer.objs)].filter((id) => from.includes(id));
+  if (given.length < price.n) return makeMoveRequest(req.obj, 'graveyard', req.cause);
+  moveObjects(state, lib, given.slice(0, price.n).map((id) => makeMoveRequest(id, 'graveyard', price.act, { by: seat })));
+  return { ...req, enterPaid: true };
 }
 
 /**
@@ -368,12 +400,29 @@ function moveOne(
     obj.face = 'back';
     req = { ...req, face: 'back' };
   }
+  if (req.to === 'battlefield' && obj.zone !== 'battlefield' && req.cause !== 'fix') {
+    const seat = req.controller ?? obj.owner;
+    // "If a nontoken creature would enter and it wasn't cast, exile it instead": a card already in exile stays there (CR 614.12).
+    const by = req.faceDown ? null : exiledInstead(state, lib, obj, seat);
+    if (by !== null) {
+      emit(state, 'public', { k: 'note', text: by + ': ' + (obj.zone === 'exile' ? 'a card stays in exile' : 'a card is exiled') + ' instead of entering.' });
+      return obj.zone === 'exile' ? { k: 'gone' } : moveOne(state, lib, makeMoveRequest(obj.id, 'exile', 'effect'), lki, batch, memo, queueAt, batchNo);
+    }
+    const price = req.enterPaid || req.faceDown ? null : enterPrice(state, lib, obj);
+    if (price) {
+      const from = enterPayers(state, lib, seat, price, obj.id);
+      if (from.length < price.n && (price.act === 'sacrifice' || from.length === 0)) req = makeMoveRequest(obj.id, 'graveyard', req.cause);
+      else { deferForPrice(state, lib, obj, req, seat, price, from, memo, queueAt); return { k: 'deferred' }; }
+    }
+  }
   // CR 614: where it goes instead, and how it enters. Two or more effects on where it goes: its controller says which first (CR 616.1).
   const leaving = replaceLeaving(state, lib, obj, req);
   if ('ask' in leaving) {
     deferForOrder(state, obj, req, leaving.ask, memo, queueAt);
     return { k: 'deferred' };
   }
+  // CR 616.1f, 903.9b: a commander now going to a library may go to the command zone instead.
+  if (leaving.req.shuffle && !req.shuffle && needsCommanderChoice(state, obj, leaving.req)) return moveOne(state, lib, leaving.req, lki, batch, memo, queueAt, batchNo);
   // "You may have ~ enter as a copy of ...": nothing about how it enters is applied before that is settled (enterCopy.ts).
   const copier = leaving.req.to === 'battlefield' && leaving.req.cause !== 'fix' && !leaving.req.faceDown && (obj.zone !== 'battlefield' || leaving.returned)
     && entersAsCopy(state, lib, obj, leaving.req.controller ?? obj.owner);
@@ -411,7 +460,11 @@ function moveOne(
       if (waiting && waiting.kind !== 'spell' && waiting.source === obj.id) waiting.sourceLki = clone(last);
     }
   }
+  const shuffled = req.shuffle === true && req.to === 'library';
+  if (shuffled && !canSee(state, obj, null)) emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
   const result: MoveResult = carryOut(state, lib, req, last, batch, batchNo);
+  // Not at once: shuffling makes every card of the library a new object, and what moved this one may still be counting them (a mill).
+  if (shuffled) shuffleLater(state, obj.owner);
   if (mad && result.k === 'moved' && result.obj !== null && result.to === 'exile') emit(state, 'public', { k: 'madness', obj: result.obj });
   // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
   // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
@@ -447,6 +500,13 @@ function moveOne(
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') { chooseAfterEntering(state, lib, result.obj, enteredTogether(state, batchNo)); preparedAfterEntering(state, lib, result.obj); }
   // Counters it entered with whose number two or more effects change: its controller is asked about their order now.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield') for (const l of entering.later) putCounters(state, lib, result.obj, l.kind, l.n, undefined, l.n);
+  // "... exile it instead. When you do, create a token" (CR 603.12): each effect's controller has that ability waiting now.
+  if (result.k === 'moved') for (const { by, effect } of leaving.then ?? []) {
+    state.pendingTriggers.push({
+      id: newId(state, 't', (id) => state.pendingTriggers.some((t) => t.id === id)), controller: by.controller, source: by.source, sourceLki: by.src ? clone(by.src) : null, abilityIndex: null, delayed: null, builtin: null, event: state.eventSeq, bindings: {}, confidence: 'understood', text: 'When you do, ' + effectText(effect),
+      ability: { kind: 'triggered', conf: 'understood', span: dataSpan('When you do, ' + effectText(effect)), when: { ev: 'step' }, optional: false, effect: clone(effect) },
+    });
+  }
   // Said in the log: players expect a death here, and there was none (CR 614.6).
   if (leaving.returned && result.k === 'moved' && result.obj !== null) emit(state, 'public', { k: 'note', text: chars(state, lib, result.obj).name + ' returned to the battlefield instead of dying.' });
   return result;
@@ -783,6 +843,15 @@ export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
 /** The custom task that shuffles the library of memo.seat, once a move into it is settled (CR 701.24a). */
 export const SHUFFLE = 'shuffle';
 
+/** Shuffles a library as soon as what is being done now is done, once however many cards went into it (CR 701.24e). */
+function shuffleLater(state: GameState, seat: Seat): void {
+  if (state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === SHUFFLE && t.memo.seat === seat)) return;
+  const t: Task = { k: 'custom', module: 'zones', name: SHUFFLE, stage: 0, memo: { seat } };
+  // Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top.
+  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
+  else state.agenda.push(t);
+}
+
 export const shuffleLibrary: ZonesModule['shuffleLibrary'] = (state, _lib, seat) => {
   const library = zoneList(state, 'library', seat);
   // CR 701.24a: randomize with the game's generator.
@@ -845,6 +914,8 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
     // CR 616.1: the controller's answer about which replacement effect applies first.
     const answer = takeAnswer(state, 'replacement');
     req = { ...req, replPicks: [...(req.replPicks ?? []), answer.choice] };
+  } else if (t.stage >= 1 && t.memo.q === 'price') {
+    req = takePrice(state, lib, req, typeof t.memo.payer === 'number' ? t.memo.payer : 0);
   } else if (t.stage >= 1) {
     const answer = takeAnswer(state, 'commanderToCommand');
     req = answer.move
@@ -852,6 +923,8 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
       : { ...req, commanderChoiceMade: true };
   }
   const result = moveOne(state, lib, req, null, new Set([req.obj]), memo, null);
+  // A land that was played and had to be paid for first (casting.ts putPlayedLand).
+  if (t.stage >= 1 && t.memo.q === 'price' && req.cause === 'play' && result.k === 'moved' && result.obj !== null) emit(state, 'public', { k: 'landPlayed', obj: result.obj, seat: typeof t.memo.payer === 'number' ? t.memo.payer : 0 });
   // Only a move that interrupted a draw has more to do (its memo says whose draw it was).
   if (result.k === 'deferred' || !memo) return;
   const seat = memo.seat;

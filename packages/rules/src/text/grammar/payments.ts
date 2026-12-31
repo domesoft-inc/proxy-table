@@ -13,6 +13,7 @@ import type { P } from './kit.js';
 import { alt, number, lit, map, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { clause } from './effect.js';
+import { deed } from './offers.js';
 
 type Pay = Extract<StepIR, { op: 'pay' }>;
 type Group = 'eachOpponent' | 'eachPlayer';
@@ -24,6 +25,12 @@ const group: P<Group> = alt<P<Group>[]>(
 
 /** "each opponent may pay {2}", "any player may pay {1}": the sentence after says what a payment, or none, brings. */
 const groupMayPay: P<Pay> = map(seq(group, lit('may pay'), cost), ([who, , c]): Pay => ({ op: 'pay', who, cost: c }));
+
+/**
+ * "Any player may pay 5 life", "any player may sacrifice a land of their choice": what is paid is not mana. Only
+ * where one of them decides it; "each opponent may discard a card" is an instruction of its own (otherMay.ts).
+ */
+const anyMayDo: P<Pay> = map(seq(alt(map(lit('any opponent'), () => 'eachOpponent' as const), map(lit('any player'), () => 'eachPlayer' as const)), word('may'), deed), ([who, , c]): Pay => ({ op: 'pay', who, cost: c }));
 
 /** "each opponent may have you draw a card": a choice with nothing to pay, each for themselves; what they allow is the then. */
 const groupMayHave: P<Pay> = (t, i, c) => {
@@ -44,7 +51,7 @@ const oneMayHave: P<Pay> = (t, i, c) => {
 };
 
 /** A sentence that offers a payment or a choice to each of several players, or a choice to one opponent. */
-export const groupOffer: P<Pay> = alt(groupMayPay, groupMayHave, oneMayHave);
+export const groupOffer: P<Pay> = alt(groupMayPay, anyMayDo, groupMayHave, oneMayHave);
 
 const someone = alt(lit('each opponent'), lit('each player'), lit('each of them'), lit('each one'));
 /** "For each opponent who doesn't, ...": what follows is done once for each such player (pay each, otherwise). */
@@ -91,6 +98,9 @@ export function mendOffer(text: string): string {
   // "Choose up to four target cards ... . Return them to the battlefield": the same targets, returned in one sentence.
   const chosen = /^Choose ((?:up to \w+ )?target [^.]+)\. Return them (to [^.]+)\.$/.exec(text);
   if (chosen) return 'Return ' + chosen[1] + ' ' + chosen[2] + '.';
+  // "Then if there are three or more bore counters on it, remove those counters and ...": which counters, said once (CR 608.2c).
+  text = text.replace(/\bif (?:there are|(it|~) has) (\w+) or more (\S+) counters on (it|~), (you may )?remove (?:those counters|them all|all of them|them|all those counters)(?: from (?:it|~))?(?= and |, |\.)/i,
+    (_m, _who: string | undefined, n: string, kind: string, on: string, may: string | undefined) => 'if ' + on + ' has ' + n + ' or more ' + kind + ' counters on it, ' + (may ?? '') + 'remove all ' + kind + ' counters from ' + on);
   return text.replace(/(\bmay (?:have|pay) [^.'"]*?)' (?=For each (?:opponent|player) who)/, (_m, a: string) => a + '. ');
 }
 

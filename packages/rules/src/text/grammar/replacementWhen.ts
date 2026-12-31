@@ -9,9 +9,12 @@ import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { condition, whileFirst } from './condition.js';
 import { counterKind } from './counterWords.js';
 import { count } from './quantity.js';
+import { spentCondition } from './spent.js';
 
-const first: P<ConditionIR> = alt(whileFirst, map(seq(word('if'), condition, punct(',')), ([, c]) => c));
-const last: P<ConditionIR> = map(seq(opt(punct(',')), alt(word('if'), lit('as long as')), condition), ([, , c]) => c);
+/** "Mana ... was spent to cast it" is a condition of the spell that is entering (replace.ts); condition.ts keeps it to effects. */
+const asked: P<ConditionIR> = alt(condition, spentCondition);
+const first: P<ConditionIR> = alt(whileFirst, map(seq(word('if'), asked, punct(',')), ([, c]) => c));
+const last: P<ConditionIR> = map(seq(opt(punct(',')), alt(word('if'), lit('as long as')), asked), ([, , c]) => c);
 
 /**
  * With the condition put on it. What a permanent does as it enters is asked before it is there, so
@@ -21,8 +24,11 @@ const when = (reps: readonly ReplacementIR[], cond: ConditionIR): ReplacementIR[
   const cast = cond.c === 'youCast' && !cond.ofIt;
   const words = JSON.stringify(cond);
   if (reps.length === 0 || (!cast && (words.includes('youCast') || words.includes('"c":"manual"')))) return null;
+  // What the mana came from is not asked of an entering spell.
+  if (words.includes('"spentFrom"')) return null;
+  const spent = words.includes('"spent"');
   const fits = reps.every((r) => r.unless === undefined && r.unlessReveal === undefined && r.unlessPayLife === undefined && !r.escaped && !r.optional && r.apply.k !== 'chooseAsEnters' && r.apply.k !== 'entersPrepared' && r.apply.k !== 'entersUnder'
-    && (r.event !== 'enter' ? !cast : r.match.what === 'self' ? !words.includes('"t":"self"') : !cast));
+    && (r.event !== 'enter' ? !cast && !spent : r.match.what === 'self' ? !words.includes('"t":"self"') : !cast && !spent));
   return fits ? reps.map((r) => ({ ...r, unless: cond.c === 'not' ? cond.cond : { c: 'not', cond } })) : null;
 };
 

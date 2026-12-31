@@ -4,8 +4,9 @@
 import { ask, makePrompt, takeAnswer } from './agenda.js';
 import { controlledBy } from './characteristics.js';
 import { emit } from './events.js';
+import { matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { STAY_TAPPED_TITLE } from './promptTitles.js';
+import { STAY_TAPPED_TITLE, UNTAP_FEW_TITLE } from './promptTitles.js';
 import { hasRule, hasRuleOfOwn, ruleBoard, staticRulesOn } from './rules.js';
 import type { GameState, ObjId, Seat, Task } from './state.js';
 import { findObject, untapOrUnstun } from './state.js';
@@ -27,7 +28,7 @@ const holds = (state: GameState, id: ObjId): boolean =>
 
 export function untapStep(state: GameState, lib: CardLibrary, seat: Seat): void {
   const from = mayStay(state, lib, seat);
-  if (from.length === 0) { untapAll(state, lib, seat, []); return; }
+  if (from.length === 0) { withinLimits(state, lib, seat, [], 0); return; }
   ask(state, makePrompt(state, {
     seat, for: null, title: STAY_TAPPED_TITLE,
     body: { k: 'chooseObjects', from, min: 0, max: from.length, text: 'Choose what stays tapped. Everything else you control untaps.' },
@@ -38,7 +39,33 @@ export function untapStep(state: GameState, lib: CardLibrary, seat: Seat): void 
 /** The task: the answer is there, so the step's action is carried out. */
 export function runUntap(state: GameState, lib: CardLibrary, t: Task): void {
   const answer = takeAnswer(state, 'chooseObjects');
-  if (typeof t.memo.seat === 'number') untapAll(state, lib, t.memo.seat, answer.objs);
+  if (typeof t.memo.seat !== 'number') return;
+  const m = t.memo as { seat: Seat; kept?: ObjId[]; pool?: ObjId[]; next?: number };
+  // The second kind of question: what untaps of those a limit speaks of; the rest of them stays tapped.
+  if (m.pool) withinLimits(state, lib, m.seat, [...(m.kept ?? []), ...m.pool.filter((id) => !answer.objs.includes(id))], m.next ?? 0);
+  else withinLimits(state, lib, m.seat, answer.objs, 0);
+}
+
+/** "Players can't untap more than one land during their untap steps" (CR 502.3): one limit after the other, each asked only where more would untap. */
+function withinLimits(state: GameState, lib: CardLibrary, seat: Seat, kept: readonly ObjId[], from: number): void {
+  const rb = ruleBoard(state, lib);
+  const limits = rb.mods.flatMap((m) => (m.rule.k === 'untapLimit' ? [{ rule: m.rule, src: m.src }] : [])).sort((a, b) => a.rule.n - b.rule.n);
+  for (let i = from; i < limits.length; i++) {
+    const { rule, src } = limits[i] as (typeof limits)[number];
+    const pool = controlledBy(state, lib, seat).flatMap((o) => {
+      const d = o.status.tapped && !kept.includes(o.id) ? rb.byId.get(o.id) : undefined;
+      return d && !hasRule(state, rb, 'doesntUntap', d) && matchesObjectFilter(state, rule.filter, d, src.controller, src.id, { all: rb.all }) ? [d] : [];
+    });
+    if (pool.length <= rule.n) continue;
+    const ids = pool.map((d) => d.id);
+    ask(state, makePrompt(state, {
+      seat, for: src.id, title: UNTAP_FEW_TITLE,
+      body: { k: 'chooseObjects', from: ids, min: rule.n, max: rule.n, text: src.name + ': choose ' + rule.n + ' of these to untap. The others stay tapped.' },
+      default: { k: 'chooseObjects', objs: [...pool].sort((a, b) => b.manaValue - a.manaValue).slice(0, rule.n).map((d) => d.id) },
+    }), { k: 'custom', module: 'turn', name: UNTAP, stage: 1, memo: { seat, kept: [...kept], pool: ids, next: i + 1 } });
+    return;
+  }
+  untapAll(state, lib, seat, kept);
 }
 
 /** CR 502.3: the active player's permanents untap, all at once. */

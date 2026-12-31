@@ -2,8 +2,10 @@
 // generator in the state (rng.ts) and is an event everyone sees; what the card does with the
 // result or with the choice is the "if" instructions that follow (the 'rolled' and 'chosenValue' bindings).
 import { makePrompt } from '../agenda.js';
-import { namesToOffer, rememberName, rememberType, rememberWord, typesToOffer } from '../enterChoice.js';
+import { namesToOffer, rememberColor, rememberName, rememberType, rememberWord, typesToOffer } from '../enterChoice.js';
 import { nameKindText } from '../text/grammar/searchTheirs.js';
+import { chosenWords } from '../chosen.js';
+import { COLORS } from '../state.js';
 import { emit } from '../events.js';
 import type { Answer } from '../prompts.js';
 import { nextInt } from '../rng.js';
@@ -78,6 +80,18 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
     const type = a && a.k === 'chooseType' && a.type.trim() !== '' ? a.type : fallback;
     rememberType(state, run.obj.id, type);
     say(type);
+    return 'next';
+  }
+  if (step.of === 'color') {
+    if (!answers) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing a color', body: { k: 'chooseColor', options: [...COLORS], text: 'Choose a color.' }, default: { k: 'chooseColor', color: 'W' },
+      }));
+    }
+    const a = answers[0];
+    const color = a?.k === 'chooseColor' ? a.color : 'W';
+    rememberColor(state, run.obj.id, color);
+    say(chosenWords({ color }));
     return 'next';
   }
   if (step.of === 'cardName') {

@@ -1,5 +1,6 @@
 // Quantities: "two", "X", "a", "that many", "for each creature you control", "equal to ~'s power"
 // (CR 107.1, 107.3, 608.2h).
+import { countAmount, countEach } from './countsMore.js';
 import { thatRef, thatRefs } from './referents.js';
 import type { ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
@@ -95,6 +96,7 @@ const kickedOne = alt(lit('~'), lit('this spell'), word('it'));
 
 /** A number worked out from the game: "the number of Soldiers you control", "its power", "your life total". */
 const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
+  lazy(() => countAmount),   // countsMore.ts
   amountThisWay, lazy(() => votesAmount),
   // "the amount of mana spent to cast it" (spent.ts); "the mana value of the exiled card" (namedTokens.ts).
   amountSpent, exiledStat,
@@ -190,7 +192,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the number of permanents put into a graveyard from the battlefield this turn'), () => ({ happened: 'permanentDied' as const, who: 'anyone' as const })),
   map(lit('the number of creatures you controlled that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'you' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life you gained this turn')), () => ({ happened: 'lifeGained' as const, who: 'you' as const })),
-  map(seq(opt(lit('the amount of')), opt(word('the')), lit('life you lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'you' as const })),
+  map(seq(opt(lit('the amount of')), opt(word('the')), alt(lit('life you lost this turn'), lit("life you've lost this turn"))), () => ({ happened: 'lifeLost' as const, who: 'you' as const })),
   map(lit("the number of spells you've cast this turn"), () => ({ happened: 'spell' as const, who: 'you' as const })),
   map(alt(lit("the number of instant and sorcery spells you've cast this turn"), lit('the number of instant and sorcery spells you cast this turn')), () => ({ happened: 'instantSorcerySpell' as const, who: 'you' as const })),
   map(lit('the number of spells you cast this turn'), () => ({ happened: 'spell' as const, who: 'you' as const })),
@@ -221,6 +223,7 @@ export const CAST_WORDS = 'castWords';
 
 /** "for each artifact you control": a count that multiplies the amount before it. */
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
+  lazy(() => countEach),   // countsMore.ts
   map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   lazy(() => forEachVote),
   // "for each differently named dungeon you've completed" (CR 309.7).

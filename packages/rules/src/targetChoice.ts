@@ -16,6 +16,12 @@ export function totalProblem(limit: { stat: TotalStat; n: number }, values: Read
   return total <= limit.n ? null : 'Those have total ' + STAT_WORDS[limit.stat] + ' ' + total + ': choose ones with ' + limit.n + ' or less between them.';
 }
 
+/** The same for a total that must be reached ("collect evidence 4", CR 701.59a). */
+export function shortProblem(limit: { stat: TotalStat; n: number }, values: Readonly<Record<string, number>>, ids: readonly string[]): string | null {
+  const total = ids.reduce((sum, id) => sum + (values[id] ?? 0), 0);
+  return total >= limit.n ? null : 'Those have total ' + STAT_WORDS[limit.stat] + ' ' + total + ': choose ones with ' + limit.n + ' or more between them.';
+}
+
 /** What is wrong with the targets of one requirement taken together: their total, or that they differ (TargetReq.atMost, equal). */
 function togetherProblem(req: TargetReq, chosen: readonly Target[]): string | null {
   const ids = chosen.flatMap((t) => ('obj' in t ? [t.obj] : []));

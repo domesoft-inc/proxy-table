@@ -102,7 +102,6 @@ describe('any number of counters', () => {
 describe('near misses stay with the players', () => {
   it.each([
     'Tap another untapped creature: Draw a card.',
-    'Discard two cards at random: Draw a card.',
     'Put two cards from your hand on top of your library: Draw a card.',
     'Remove any number of storage counters from Test Odd and exile it: Draw a card.',
     '{1}: Return target creature with mana value X to its owner\'s hand.',

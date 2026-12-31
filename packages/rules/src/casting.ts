@@ -32,9 +32,9 @@ import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { manaSources, manaSourcesDetailed, paidManaSources, slowMana, xManaSources } from './mana.js';
+import { manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
-import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
+import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
@@ -47,7 +47,7 @@ import {
 } from './state.js';
 import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
-import { collect, condition, itOf, quantity as amountOf } from './triggers.js';
+import { syncTurnLog, collect, condition, itOf, quantity as amountOf } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import type { Prompt } from './prompts.js';
 import * as zones from './zones.js';
@@ -422,11 +422,13 @@ export function playLandNowProblem(state: GameState, lib: CardLibrary, seat: Sea
 }
 
 /** The land put onto the battlefield as a land played (CR 305.1); used by playLand and by effects that let one be played as they resolve. */
-export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): ObjId {
-  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'play', { controller: seat }));
-  if (moved.k !== 'moved' || moved.obj === null) throw new Error('playLand: ' + id + ' did not move to the battlefield');
-  getObject(state, moved.obj).face = face;
+export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): ObjId | null {
+  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'play', { controller: seat, ...(face === 'back' ? { face } : {}) }));
   const player = state.players[seat];
+  // It was played all the same, whatever is settled first (enterInstead.ts); zones.ts says so once it is where it goes.
+  if (moved.k === 'deferred') { if (player) player.landsPlayed += 1; return null; }
+  if (moved.k !== 'moved' || moved.obj === null) throw new Error('playLand: ' + id + ' did not move to the battlefield');
+  if (moved.to === 'battlefield') getObject(state, moved.obj).face = face;
   if (player) player.landsPlayed += 1;
   emit(state, 'public', { k: 'landPlayed', obj: moved.obj, seat });
   return moved.obj;
@@ -482,7 +484,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (noModeLeft(state, id, index, ability)) return 'Every mode of that ability has already been chosen' + (JSON.stringify(ability).includes('"unchosenEver":true') ? '.' : ' this turn.');
   if (ability.cost.tap || ability.cost.untap) {
     // CR 302.6, 602.5a.
-    if (d.types.includes('creature') && isSummoningSick(state, obj) && !d.keywords.includes('haste')) {
+    if (sickForTap(state, obj, d, lib)) {
       return d.name + ' has summoning sickness: it came under your control this turn.';
     }
     if (ability.cost.tap && obj.status.tapped) return d.name + ' is already tapped.';
@@ -723,7 +725,7 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
   const by = info === null ? null : landPermission(state, lib, seat, from, faceChars(state, lib, from, face, info).d);
   const land = putPlayedLand(state, lib, seat, id, face);
   // "Once during each of your turns, you may play a land from your graveyard. If you do, it gains ..." (castWays.ts).
-  if (by) { usePermission(state, by); if (by.gains) gainsFrom(state, getObject(state, land), by.gains); }
+  if (by) { usePermission(state, by); if (by.gains && land !== null) gainsFrom(state, getObject(state, land), by.gains); }
   // CR 117.3c: the player has priority after a special action; nobody has passed since.
   givePriority(state, seat);
   return { ok: true };
@@ -833,6 +835,10 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (stage === 2 && steps.some((s) => s.op === 'xOfExiled')) {
         const card = linkedIds(state, st.source, 'exiled')[0];
         st.x = card === undefined ? 0 : chars(state, lib, card).manaValue;
+      } else if (stage === 2 && st.ability?.kind === 'activated' && st.source !== null && st.ability.cost.parts.some((p) => p.k === 'removeCounters' && p.all)) {
+        // "Remove all charge counters from ~": X is how many there are (CR 118.3).
+        const part = st.ability.cost.parts.find((p) => p.k === 'removeCounters' && p.all) as { kind: string };
+        st.x = findObject(state, st.source)?.counters[part.kind] ?? 0;
       } else if (stage === 2) {
         if (hasX(state, lib, obj)) {
           // CR 107.3a, 601.2h: X is bounded by what the player could pay as things stand, so that
@@ -927,6 +933,10 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const card = cardOf(state, obj);
         // CR 903.8: each cast from the command zone raises the tax of that commander.
         if (card && card.commander && st.castFrom === 'command') card.castsFromCommand += 1;
+        if ((state.playerRules ?? []).some((e) => e.rule.k === 'nextSpell')) {
+          syncTurnLog(state, lib);
+          if (nextSpellGets(state, seat, chars(state, lib, obj.id), 'uncounterable')) st.uncounterable = true;
+        }
         const cast = emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat, ...(typeof st.x === 'number' ? { x: st.x } : {}) });
         // "When that mana is spent to cast ...": what the mana that paid for it carries (spentRiders.ts).
         manaSpentTriggers(state, lib, obj, seat, cast.seq);
@@ -938,8 +948,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         // CR 606.4: the cost of a loyalty ability with a plus is to put that many loyalty counters on its source.
         const plus = st.ability?.kind === 'activated' && st.ability.loyalty !== undefined ? (st.ability.loyaltyX === '+' ? st.x ?? 0 : st.ability.loyaltyX === '-' ? 0 : st.ability.loyalty) : 0;
         if (source && source.zone === 'battlefield' && plus > 0) {
-          // "If you would put counters": a cost puts them too (CR 606.4, 614.1a).
-          const put = mostOf(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus);
+          // "If you would put counters", "if counters would be put": a cost puts them too, but it is no effect (CR 606.4, 614.1a).
+          const put = mostOf(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat, true), plus);
           source.counters.loyalty = (source.counters.loyalty ?? 0) + put;
           emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: put, by: seat });
         }
@@ -1483,7 +1493,7 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   if (f.colorless && d.colors.length > 0) return false;
   if (f.not && matchesFilter(state, d, { ...f.not, zone: f.not.zone ?? d.zone }, you, source, env)) return false;
   // Counters, damage, attachments, combat and comparisons with another object (filterMore.ts).
-  if (hasMore(f) && !matchesMore(state, f, d, source, env, (g) => matchesFilter(state, d, { ...g, zone: g.zone ?? d.zone }, you, source, env), you)) return false;
+  if (hasMore(f) && !matchesMore(state, f, d, source, env, (g, o = d) => matchesFilter(state, o, { ...g, zone: g.zone ?? o.zone }, you, source, env), you)) return false;
   if (f.controller === 'you' && d.controller !== you) return false;
   if (f.controller === 'opponent' && d.controller === you) return false;
   if (f.controller === 'defendingPlayer' || f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') return false;

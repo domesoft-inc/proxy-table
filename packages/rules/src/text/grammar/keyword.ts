@@ -69,6 +69,8 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('cleave'), dash, cost), ([, , c]) => ({ kw: 'cleave' as const, cost: c })),
   map(seq(word('awaken'), number, dash, cost), ([, n, , c]) => ({ kw: 'awaken' as const, n, cost: c })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
+  map(lit('protection from everything'), () => ({ kw: 'protection' as const })),
+  map(seq(lit('hexproof from'), protectionQuality), ([, f]) => ({ kw: 'hexproof' as const, filter: f })),   // CR 702.11d
   // "Enchant player", "Ascend" (designations.ts).
   ...designationKeywords,
   map(seq(word('enchant'), filterPhrase), ([, f]) => ({ kw: 'enchant' as const, filter: f.f })),
@@ -87,6 +89,8 @@ const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
   map(seq(word('crew', 'saddle'), number), ([kw, n]) => ({ kw: kw as 'crew' | 'saddle', n })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
+  map(lit('protection from everything'), () => ({ kw: 'protection' as const })),
+  map(seq(lit('hexproof from'), protectionQuality), ([, f]) => ({ kw: 'hexproof' as const, filter: f })),
   ...moreGrantable,
   map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) ? { kw } : null)),
 );

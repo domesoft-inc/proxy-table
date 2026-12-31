@@ -15,6 +15,7 @@ import { isCreatureType } from './creatureTypes.js';
 import { chosenOf, chosenWords, typeWord, writeChosen } from './chosen.js';
 import type { Chosen } from './chosen.js';
 import { emit } from './events.js';
+import type { Color } from '@proxytable/shared';
 import type { ObjectFilter, ReplacementOutcome } from './ir.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
@@ -82,6 +83,12 @@ export function typesToOffer(state: GameState, lib: CardLibrary): { options: str
 export function rememberType(state: GameState, spell: ObjId, type: string): void {
   const obj = findObject(state, spell);
   if (obj) writeChosen(obj, { ...chosenOf(obj), types: [typeWord(type)] });
+}
+
+/** "Choose a color. ..." of a resolving spell (CR 608.2d): the same. */
+export function rememberColor(state: GameState, spell: ObjId, color: Color): void {
+  const obj = findObject(state, spell);
+  if (obj) writeChosen(obj, { ...chosenOf(obj), color });
 }
 
 /** The card names a player is offered, those everyone can see that fit what is asked for (CR 201.4a), and one to fall back on: first of all a card of an opponent. */

@@ -3,6 +3,7 @@
 // the creatures of "one or more ... attack": triggers.ts binds 'amount') or from a die rolled or a
 // number chosen earlier in the same effect (effects/chance.ts). Anywhere else the words are not
 // read, and the line is left to the players.
+import { countsMoved } from '../ir.js';
 import type { EffectIR, StepIR, TriggerIR } from '../ir.js';
 import { ownWords } from './settleCast.js';
 import type { AbilityBody } from './templates/table.js';
@@ -33,7 +34,7 @@ function usesBeforeMaking(steps: readonly StepIR[]): boolean {
 export function settleAmount(body: AbilityBody): AbilityBody | null {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   if (!JSON.stringify(body.effect).includes('"bound":"amount"')) return body;
-  const fromEvent = body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].every(carriesAmount);
+  const fromEvent = body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].every((w) => carriesAmount(w) || countsMoved(w));
   let ok = true;
   /** Returns whether a number has been made by the end of these steps. */
   const visit = (steps: readonly StepIR[], had: boolean): boolean => {

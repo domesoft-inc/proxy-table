@@ -7,8 +7,7 @@
 //    tokens are created instead", "... those tokens plus an additional 1/1 white Soldier creature
 //    token are created instead" (CR 111.1);
 //  - counters: "If one or more +1/+1 counters would be put on a creature you control, that many
-//    plus one +1/+1 counters are put on it instead" (CR 122.6). The kind must be said: "one or more
-//    counters" of any kind is not read (loyalty, lore and -1/-1 counters are put in other places);
+//    plus one +1/+1 counters are put on it instead" (CR 122.6); of any kind in replacementMore.ts;
 //  - damage: "If a red source you control would deal damage to a permanent or player, it deals that
 //    much damage plus 1 to that permanent or player instead", "double that damage" (CR 120);
 //  - life and cards: "If you would gain life, you gain that much life plus 1 instead", "If you would
@@ -29,6 +28,7 @@ import { condition } from './condition.js';
 import type { Changed, Recipient } from './damageInstead.js';
 import { aSource, damageReplacements, dealsInstead, preventsAll, recipient } from './damageInstead.js';
 import { predefinedList, tokenPhrase } from './token.js';
+import { moreFirst, moreReplacements } from './replacementMore.js';
 
 type Rep = ReplacementIR;
 const comma = opt(punct(','));
@@ -71,6 +71,10 @@ const ownFromAnywhere: P<Rep> = map(seq(word('if'), alt(
   map(lit('a card or token would be put into your graveyard from anywhere'), () => 'yoursAll' as const),
 ), comma, insteadOf(alt(lit('exile it'), lit('exile that card')))), ([, anywhere]): Rep =>
   ({ event: 'zoneChange', match: { anywhere, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }));
+
+/** "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead" (CR 614.1a, 701.24). */
+const ownIntoLibrary: P<Rep> = map(seq(lit('if ~ would be put into a graveyard from anywhere'), comma, insteadOf(alt(lit("reveal ~ and shuffle it into its owner's library"), lit("shuffle it into its owner's library")))), (): Rep =>
+  ({ event: 'zoneChange', match: { anywhere: 'self', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'library', shuffle: true } }));
 
 /** "... instead exile it and you gain 2 life": the life comes with the replaced move (CR 614.6). */
 const diesForLife: P<Rep> = map(seq(word('if'), aThing, lit('would die'), comma, lit('instead exile it and you gain'), number, word('life')), ([, what, , , , n]): Rep =>
@@ -130,7 +134,7 @@ const countersPut: P<Rep> = map(
 /** "If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead." Any kind; costs and turn-based actions are no effect (CR 614.1a, 122.6). */
 const anyCountersPut: P<Rep> = map(
   seq(lit('if an effect would put one or more counters on'), aThing, comma, lit('it puts twice that many of those counters on'), alt(lit('that permanent'), lit('that creature')), word('instead')),
-  ([, what]): Rep => ({ event: 'counters', match: { what }, apply: { k: 'change', by: 0, times: 2 } }));
+  ([, what]): Rep => ({ event: 'counters', match: { what, effect: true }, apply: { k: 'change', by: 0, times: 2 } }));
 
 /** "If you would put ... put twice that many ... instead", and the opponent's half (CR 122.6, 614.1a). */
 const playerPuts: P<Rep> = alt(
@@ -208,7 +212,7 @@ const wouldScry: P<Rep> = alt<P<Rep>[]>(
 /** "a Shaman or another Wizard you control": either description, said of the same player's permanents. */
 const eitherThing: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, word('or'), word('another'), filterPhrase), ([, a, , , b]) =>
   (a.plural || b.plural || a.f.controller !== undefined || b.f.controller === undefined ? null : { anyOf: [{ ...a.f, controller: b.f.controller }, { ...b.f, other: true as const }] }));
-const triggersAgain: P<Rep> = map(seq(lit('if a triggered ability of'), alt<P<ObjectFilter | 'self'>[]>(eitherThing, selfOr(aThing)), word('triggers'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
+const triggersAgain: P<Rep> = map(seq(lit('if a triggered ability of'), alt<P<ObjectFilter | 'self'>[]>(eitherThing, selfOr(aThing)), word('triggers'), comma, alt(lit('that ability triggers an additional time'), lit('it triggers an additional time'))), ([, source]): Rep =>
   ({ event: 'triggerFires', match: { source }, apply: { k: 'change', by: 1 } }));
 
 /** "Double all damage that creatures you control with counters on them would deal" (CR 614.1a). */
@@ -253,7 +257,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(roomsAgain, damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
+export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(map(moreFirst, (r) => [r]), preventsAll, map(alt<P<Rep>[]>(roomsAgain, damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger, moreReplacements), (r) => [r]));
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

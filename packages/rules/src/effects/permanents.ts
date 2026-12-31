@@ -121,6 +121,11 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
     abilities = abilities.slice(at, at + 1);
     if (ids.length > 0) emit(state, 'public', { k: 'choice', seat: run.you, text: names[at] as string });
   }
+  // "Choose a color. ... gain protection from the chosen color": it is named outright from now on (CR 611.2c); none chosen, none given.
+  if (abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor)) {
+    const { color } = chosenFor(state, run.self, run.st.sourceLki);
+    abilities = abilities.flatMap((a) => (a.kind !== 'keyword' || !a.filter?.chosenColor ? [a] : color === undefined ? [] : [{ ...a, filter: { colors: [color] } }]));
+  }
   addEffect(run, '6', ids, { k: 'addAbilities', abilities: clone(abilities) }, step.dur);
   memo.them = ids;
   return 'next';

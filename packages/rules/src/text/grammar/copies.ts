@@ -192,7 +192,8 @@ const copyHead: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(amount, alt(lit('tokens that are copies of'), lit('token copies of'))), ([n]) => n),
 );
 
-const isOne = alt(lit("it's"), lit('it is'), lit('the token is'));
+// (Alone it goes on from the exception before it: "it isn't legendary, is an artifact in addition to its other types, and has myriad".)
+const isOne = alt(lit("it's"), lit('it is'), lit('the token is'), word('is'));
 const isMany = alt(lit("they're"), lit('they are'), lit('the tokens are'));
 const is = alt(isOne, isMany);
 const ptNumbers: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as [number, number] : null));
@@ -245,14 +246,14 @@ const numbered: P<Modification[]> = map(
   ]),
 );
 /** "it's a 3/3 black Zombie creature in addition to its other types": that size and colour, and those types as well (CR 707.9b). */
-const sizedAsWell: P<Modification[]> = map(
-  seq(is, word('a', 'an'), ptNumbers, opt(colorWord), moreTypes, opt(seq(word('with'), lazy(() => granted))), besidesTypes),
-  ([, , [p, tg], color, ts, w]): Modification[] => [
+export const sizedAsWell: P<Modification[]> = map(
+  seq(is, word('a', 'an'), ptNumbers, opt(colorWord), moreTypes, opt(seq(word('with'), lazy(() => granted))), alt(map(besidesTypes, () => false), map(lit('in addition to (its|their) other colors and types'), () => true))),
+  ([, , [p, tg], color, ts, w, colorsToo]): Modification[] | null => (colorsToo && color === undefined ? null : [
     { k: 'setPT', power: p, toughness: tg },
-    ...(color !== undefined ? [{ k: 'setColors' as const, colors: [color] }] : []),
+    ...(color !== undefined ? [{ k: colorsToo ? 'addColors' as const : 'setColors' as const, colors: [color] }] : []),
     { k: 'addTypes', supertypes: [], types: ts.types, subtypes: ts.subtypes },
     ...(w ? [{ k: 'addAbilities' as const, abilities: w[1] as AbilityIR[] }] : []),
-  ],
+  ]),
 );
 
 const exceptions: P<Modification[]> = map(many(alt<P<Modification[]>[]>(sizedAsWell, numbered, map(exception, (m) => [m])), alt(seq(punct(','), word('and')), word('and'), punct(',')), 1), (l) => l.flat());

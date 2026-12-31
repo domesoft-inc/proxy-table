@@ -546,6 +546,8 @@ export interface CastWay {
   extra?: CostIR['parts'];
   then?: 'tapped' | 'haste';
   thenOf?: ObjectFilter;
+  /** The counters the permanent it becomes enters with (CR 614.1c). */
+  enterWith?: { kind: string; n: number };
   gains?: AbilityIR[];
   /** The permission is good for one spell a turn ("once during each of your turns"): casting by it uses it up (castWays.usePermission). */
   once?: true;
@@ -840,6 +842,8 @@ export interface TurnLog {
   attacked: ObjId[];
   /** Those that attacked more than once this turn: how many times (in another combat phase); absent until one does. */
   attackedAgain?: Record<ObjId, number>;
+  /** The players each creature attacked this turn; absent until one attacks a player. */
+  attackedWhom?: Record<ObjId, Seat[]>;
   /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
   commanderAttacked?: Seat[];
   /** The creatures that crewed each Vehicle this turn, by the Vehicle's id (CR 702.122c). */
@@ -1058,7 +1062,9 @@ export type Modification =
       /** With subtypes: only the creature types are replaced ("becomes a Frog"); the subtypes of its other card types stay (CR 205.1a). */
       creatureTypes?: true;
       /** With subtypes: only the land types are replaced ("becomes an Island"), and with them the abilities of its rules text (CR 305.7). */
-      landTypes?: true }
+      landTypes?: true;
+      /** "Creatures you control are the chosen type": what was chosen for the source (statics.ts). */
+      chosen?: true; /** As of addTypes. */ elsewhere?: 'creature' | 'nonlandPermanent' }
   /** "Are every creature type" (CR 205.3m). elsewhere: also its controller's creature spells and owned creature cards off the battlefield. */
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
@@ -1069,7 +1075,8 @@ export type Modification =
    * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.
    */
   | { k: 'asLastExiled'; what: 'size' | 'creatureTypes'; keep?: string[] }
-  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts). */ chosen?: true }                       // 4 (CR 205.1b)
+  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts), or, said of a group, for the source (statics.ts). */ chosen?: true;
+      /** "The same is true for creature spells you control and creature cards you own that aren't on the battlefield" (characteristics.ts). */ elsewhere?: 'creature' | 'nonlandPermanent' }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
   | { k: 'setColors'; colors: Color[] }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5
@@ -1301,7 +1308,7 @@ export interface PreventionShield {
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
   /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */
-  after?: ({ counters: string } | { tokens: import('./ir.js').TokenSpec }) & { you: Seat; source: ObjId | null };
+  after?: ({ counters: string } | { tokens: import('./ir.js').TokenSpec } | { life: true }) & { you: Seat; source: ObjId | null };
   /** With seats: their planeswalkers too, and the damage prevented is dealt back by this source (CR 615.5). */
   avenge?: Derived;
 }
@@ -1403,12 +1410,16 @@ export interface MoveRequest {
   commanderChoiceMade: boolean;
   /** Where it was going before its owner chose the command zone: the other cards of a melded permanent still go there (CR 712.21). */
   asked?: ZoneName;
+  /** What its own text asks for before it may enter has been given (enterInstead.ts). */
+  enterPaid?: true;
   /** What the controller of the object answered so far about the order of the replacement effects on this move (CR 616.1; replace.ts). */
   replPicks?: number[];
   /** The replacement effects of permanents that leave in the same event: they still apply to it, however the moves are carried out one by one (CR 614.4; zones.ts moveObjects). */
   wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR }[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */
   linkTo?: ObjId;
+  /** To a library, by "shuffle it into its owner's library instead": it is shown, and the library is shuffled once the move is done (CR 701.24). */
+  shuffle?: true;
   /** With cause 'discard': the player whose spell or ability makes the owner discard it (CR 701.9); absent for a cost of one's own and at cleanup. */
   by?: Seat;
   /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */

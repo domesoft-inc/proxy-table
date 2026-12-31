@@ -1,7 +1,7 @@
 // Collecting evidence (CR 701.59) from card text to the table.
 import { describe, expect, it } from 'vitest';
 import { decide, newMemory } from './bot/index.js';
-import { EVIDENCE_TITLE } from './promptTitles.js';
+
 import { countNamed, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import { viewFor } from './view.js';
@@ -21,7 +21,7 @@ describe('collect evidence (CR 701.59)', () => {
     const t = playTable({ battlefield: [[sleuth]], graveyards: [[old('Test A', 1), old('Test B', 3), old('Test C', 5), basic('Forest', 'Test Wood')]], libraries: [woods, woods] });
     let refused = '';
     use(t, (p, x) => {
-      if (p.title !== EVIDENCE_TITLE) return undefined;
+      if (p.title !== 'collecting evidence') return undefined;
       try { x.d.act(0, { t: 'answer', prompt: p.id, answer: { k: 'chooseObjects', objs: [t.sc.id('Test B'), t.sc.id('Test Wood')] } } as never); } catch (e) { refused = String(e); }
       return { k: 'chooseObjects', objs: [t.sc.id('Test A'), t.sc.id('Test B')] };
     });
@@ -44,7 +44,7 @@ describe('collect evidence (CR 701.59)', () => {
     const crow = readCard('Test Crow', 'Creature — Bird', '{0}', 'When this creature enters, you may collect evidence 4. When you do, put a +1/+1 counter on target creature you control.', '1/1');
     const t = playTable({ hands: [[crow]], graveyards: [[old('Test A', 1), old('Test B', 2), old('Test C', 4)]], libraries: [woods, woods] });
     t.cast(0, 'Test Crow', (p) => {
-      if (p.title !== EVIDENCE_TITLE) return p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined;
+      if (p.title !== 'collecting evidence') return p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined;
       const move = decide(viewFor(t.sc.state, t.sc.lib, 0), newMemory(), { level: 'steady', own: () => undefined, dice: () => 0.99 });
       return move?.t === 'answer' ? move.answer : undefined;
     });

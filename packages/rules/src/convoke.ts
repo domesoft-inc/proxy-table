@@ -13,6 +13,7 @@ import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { emit } from './events.js';
 import { matchBody } from './layers.js';
+import { nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CostIR } from './ir.js';
 import type { CardLibrary } from './library.js';
@@ -214,6 +215,7 @@ export function helpWords(state: GameState, lib: CardLibrary, seat: Seat, spell:
   const more: string[] = ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'spellsHelped' && m.src.controller === seat && matchBody(state, m.rule.spells, spell, seat, m.src.id) ? [m.rule.by] : []));
   // (A spell on the stack has what it was given among its keywords; a card about to be cast has not yet.)
   if (spell.zone !== 'stack') more.push(...giftsToSpell(state, lib, spell, seat, giftsIn(state, lib)).flatMap((a) => (a.kind === 'keyword' && (a.kw === 'convoke' || a.kw === 'improvise' || a.kw === 'delve') ? [a.kw] : [])));
+  for (const by of ['convoke', 'improvise'] as const) if (nextSpellGets(state, seat, spell, by)) more.push(by);
   return more.length === 0 ? [...spell.keywords] : [...new Set([...spell.keywords, ...more])];
 }
 

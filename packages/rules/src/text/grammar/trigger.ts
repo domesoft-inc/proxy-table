@@ -63,7 +63,7 @@ const THAT_NOUNS: readonly string[] = ['creature', 'permanent', 'attacking', 'bl
  * - a creature type that is not one of the common ones may be a group's own word for several
  *   types, which is the group's to say.
  */
-function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
+export function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
   return (t, i, c) => {
     const r = p(t, i, c);
     const o = r?.v.opposing;
@@ -293,9 +293,9 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, word('cast', 'casts', 'play', 'plays'), word('your', 'their'), ordinal, word('spell'), alt(lit('each turn'), lit('in a turn'), lit('of a turn'), lit('of the turn'), lit('this turn'))),
     ([w, , , nth]) => ({ ev: 'cast' as const, whose: w, nth })),
   map(seq(whoseWord, word('draw', 'draws'), lit('a card')), ([w]) => ({ ev: 'draws' as const, whose: w })),
+  map(seq(whoseWord, word('collect', 'collects'), word('evidence')), ([w]) => ({ ev: 'collectsEvidence' as const, whose: w })),
   map(seq(whoseWord, lit('waterbend'), punct(','), lit('earthbend'), punct(','), lit('firebend'), punct(','), lit('or airbend')), ([w]) => ({ ev: 'bends' as const, whose: w })),
   map(seq(whoseWord, lit('scry or surveil')), ([w]) => ({ ev: 'scries' as const, whose: w })),
-  map(seq(whoseWord, lit('(collect|collects) evidence')), ([w]) => ({ ev: 'collectsEvidence' as const, whose: w })),
   map(seq(whoseWord, word('proliferate', 'proliferates')), ([w]) => ({ ev: 'proliferates' as const, whose: w })),
   // "you mill one or more land cards": once for the cards milled together (CR 603.2c, 701.17).
   map(seq(whoseWord, word('mill', 'mills'), lit('one or more'), filterPhrase), ([w, , , f]) => {
@@ -335,6 +335,10 @@ const whoseStep: P<'your' | 'each' | 'opponent'> = alt(
 const stepEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "the beginning of each of your main phases": the precombat one and each postcombat one (CR 505.1a).
   map(lit('the beginning of each of your main phases'), () => ({ ev: 'step' as const, step: 'main1' as const, whose: 'your' as const, or: [{ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const }] })),
+  map(lit('the beginning of each of your postcombat main phases'), () => ({ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const })),
+  map(alt(lit("the beginning of combat on each opponent's turn"), lit("the beginning of each opponent's combat step")), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'opponent' as const })),
+  map(seq(lit("the beginning of each other player's"), stepName), ([, s]) => ({ ev: 'step' as const, step: s, whose: 'opponent' as const })),
+  map(seq(lit("the beginning of the chosen player's"), stepName), ([, s]) => ({ ev: 'step' as const, step: s, whose: 'each' as const, player: 'chosen' as const })),
   map(seq(lit('the beginning of'), whoseStep, stepName), ([, w, s]) => ({ ev: 'step' as const, step: s, whose: w })),
   map(alt(lit('the beginning of combat on your turn'), lit('the beginning of your combat on your turn')), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'your' as const })),
   map(lit('the beginning of each combat'), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),

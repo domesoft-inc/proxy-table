@@ -189,10 +189,10 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 function speaksOf(v: unknown, into: Set<Kind>): Set<Kind> {
   if (Array.isArray(v)) { for (const x of v) speaksOf(x, into); return into; }
   if (!isRec(v)) { if (v === 'chosenPlayer') into.add('player'); return into; }
-  if (v.chosenType === true || (v.k === 'addTypes' && v.chosen === true)) into.add('creatureType');
+  if (v.chosenType === true || ((v.k === 'addTypes' || v.k === 'setTypes') && v.chosen === true)) into.add('creatureType');
   if (v.chosenColor === true || v.choices === 'chosenColor') into.add('color');
   if (v.chosenName === true) into.add('cardName');
-  if (v.targetsChosenPlayer === true) into.add('player');
+  if (v.targetsChosenPlayer === true || v.chosenSide === true) into.add('player');
   for (const [k, x] of Object.entries(v)) if (k !== 'span') speaksOf(x, into);
   return into;
 }
@@ -212,10 +212,11 @@ function placed(a: AbilityIR): boolean {
       return a.mods.every((m) => {
         // Protection from the chosen colour is put in as the grant is made (statics.ts).
         if (!('rule' in m) && m.modify.k === 'addAbilities' && m.modify.abilities.every((x) => x.kind === 'keyword' && x.kw === 'protection' && x.filter?.chosenColor === true)) return true;
-        if (!('rule' in m)) return (!speaks(m.modify) || givesChosenProtection(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self')) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
+        if (!('rule' in m)) return (!speaks(m.modify) || givesChosenProtection(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self') || ((m.modify.k === 'addTypes' || m.modify.k === 'setTypes') && 'filter' in m.affected)) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
         if (m.rule.k === 'costChange') return !speaks(m.rule.per) && !speaksOf(m.rule.spells, new Set()).has('player') && m.rule.who !== 'chosenPlayer';
         // The top card, or a card of a graveyard, that may be cast (castWays.ts asks from the source).
         if (m.rule.k === 'castFrom') return !speaks({ ...m.rule, cards: null }) && !speaksOf(m.rule.cards, new Set()).has('player');
+        if (m.rule.k === 'playerCant' && m.rule.what === 'activate') return [...speaksOf(m.rule, new Set())].join() === 'cardName';
         if (m.rule.k === 'playerCant') return m.rule.what === 'cast' && m.rule.who !== 'chosenPlayer';
         return !speaks(m.rule);
       });
@@ -226,7 +227,7 @@ function placed(a: AbilityIR): boolean {
     case 'activated': return !speaks(a.cost) && !speaks(a.cond);
     case 'spell': return true;
     // What enters, as the permanent that made the choice sees it (replace.ts).
-    case 'replacement': return !speaks({ ...a, rep: { ...a.rep, match: null } }) && (!speaks(a.rep.match) || (a.rep.event === 'enter' && !speaksOf(a.rep.match, new Set()).has('player')));
+    case 'replacement': return !speaks({ ...a, rep: { ...a.rep, match: null } }) && (!speaks(a.rep.match) || ((a.rep.event === 'enter' || (a.rep.event === 'triggerFires' && !speaks(a.rep.match.cause)) || a.rep.event === 'damage') && (a.rep.event === 'damage' || !speaksOf(a.rep.match, new Set()).has('player'))));
     default: return !speaks(a);
   }
 }
@@ -235,12 +236,16 @@ function placed(a: AbilityIR): boolean {
 const givesChosenProtection = (m: unknown): boolean => isRec(m) && m.k === 'addAbilities' && Array.isArray(m.abilities) && m.abilities.every((x) => isRec(x) && x.kind === 'keyword' && x.kw === 'protection' || !speaks(x));
 
 /** Whether an effect asks for a creature type as it resolves (StepIR chooseValue). */
-const asksType = (a: AbilityIR): boolean => /"of":"(creatureType|cardName)"/.test(JSON.stringify(a)) && a.kind !== 'replacement';
+const asksType = (a: AbilityIR): boolean => /"op":"chooseValue","of":"(creatureType|cardName|color)"/.test(JSON.stringify(a)) && a.kind !== 'replacement';
 
 /** What a spell has chosen by its first instruction, as it resolves: a creature type or a card name (CR 608.2d). */
 function chosenAtFirst(a: AbilityIR): Kind[] {
   const first = a.kind === 'spell' ? a.effect.steps[0] : undefined;
-  return first?.op === 'chooseValue' && (first.of === 'creatureType' || first.of === 'cardName') ? [first.of] : [];
+  // Its targets are chosen before that (CR 601.2c): one "of the chosen color" can't be told.
+  let aimed = false;
+  JSON.stringify(a, (k, v: unknown) => { if (k === 'req' && speaks(v)) aimed = true; return v; });
+  if (aimed) return [];
+  return first?.op === 'chooseValue' && (first.of === 'creatureType' || first.of === 'cardName' || first.of === 'color') ? [first.of] : [];
 }
 
 /** The kinds of choice the abilities of a face make as its permanent enters. */
@@ -271,7 +276,7 @@ export function settleChoices(abilities: readonly AbilityIR[]): AbilityIR[] {
   return abilities.map((a): AbilityIR => {
     if (a.kind === 'unread' || a.conf !== 'understood') return a;
     // Only a spell remembers the type it chose as it resolves (enterChoice.ts rememberType).
-    if (a.kind !== 'spell' && asksType(a)) return { ...a, conf: 'partial', why: 'a creature type is chosen as this resolves, which the engine follows only for a spell' };
+    if (a.kind !== 'spell' && asksType(a)) return { ...a, conf: 'partial', why: 'something is chosen as this resolves, which the engine follows only for a spell' };
     const needs = [...speaksOf(a, new Set())];
     if (needs.length === 0) return a;
     // "Choose a creature type. ...": a spell makes the choice itself as it resolves, before it speaks of it.

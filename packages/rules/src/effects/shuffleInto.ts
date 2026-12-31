@@ -41,8 +41,8 @@ export function ownerTucks(run: Run, step: StepOf<'ownerTucks'>, answers: Answer
   if (id === undefined) return 'next';
   const { owner } = chars(state, lib, id);
   if (!answers) return askFor(run, makePrompt(state, {
-    seat: owner, for: run.obj.id, title: 'putting a card into your library',
-    body: { k: 'modes', min: 1, max: 1, texts: ['Put it on the top of your library.', 'Put it on the bottom of your library.'] }, default: { k: 'modes', modes: [0] },
+    seat: step.by === 'you' ? run.you : owner, for: run.obj.id, title: step.by === 'you' ? 'putting a card into a library' : 'putting a card into your library',
+    body: { k: 'modes', min: 1, max: 1, texts: step.by === 'you' ? ["Put it on the top of its owner's library.", "Put it on the bottom of its owner's library."] : ['Put it on the top of your library.', 'Put it on the bottom of your library.'] }, default: { k: 'modes', modes: [0] },
   }));
   run.st.bindings[IT_OWNER] = { player: owner };
   const a = answers[0];

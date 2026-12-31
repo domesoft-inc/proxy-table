@@ -13,10 +13,11 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { ENLIST_TITLE, EVIDENCE_TITLE, CIPHER_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
+import { PRICE_TITLE } from '../enterInstead.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
@@ -732,8 +733,10 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   }
   // Which source's damage to stop: the engine proposes theirs, on the stack or attacking (effects/damage.ts).
   if (p.title === SOURCE_TITLE) return null;
+  // What it costs for a card to enter: the engine proposes that he pays (enterInstead.ts).
+  if (p.title === PRICE_TITLE) return null;
   // What stays tapped: the engine proposes what holds an effect by it (untapStep.ts).
-  if (p.title === STAY_TAPPED_TITLE) return null;
+  if (p.title === STAY_TAPPED_TITLE || p.title === UNTAP_FEW_TITLE) return null;
   if (p.title === SEPARATE_TITLE) {
     // Two piles as even as he can make them, the dearest cards first (CR 701.33): the other player takes the better one.
     const sums = [0, 0];
@@ -766,8 +769,6 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     const through = (o: ObjectView): number => ((o.rules?.keywords ?? []).some((k) => ['flying', 'menace', 'shadow', 'fear', 'intimidate', 'skulk', 'horsemanship'].includes(k)) ? 10 : 0) + power(o);
     return { k: 'chooseObjects', objs: top(seen.filter((o) => power(o) > 0), 1, through).map((o) => o.id) };
   }
-  // Evidence (CR 701.59a): as few cards as it takes, which is what the question suggests; the engine's own choice.
-  if (p.title === EVIDENCE_TITLE && p.default.k === 'chooseObjects') return p.default;
   // Enlist: the strongest of those that stayed home, when it adds anything.
   if (p.title === ENLIST_TITLE) return { k: 'chooseObjects', objs: top(seen.filter((c) => power(c) > 0), 1, power).map((c) => c.id) };
   if (b.totalPower !== undefined) {
@@ -815,6 +816,16 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     named.add(called);
     return true;
   });
+  if (b.atLeast) {
+    // Evidence (CR 701.59a): the cards it misses the least, until they add up; then whatever they reach the total without is left out.
+    const { values, n: need } = b.atLeast;
+    const sum = (ids: readonly ObjId[]): number => ids.reduce((s, id) => s + (values[id] ?? 0), 0);
+    const cheap = seen.filter((o) => (values[o.id] ?? 0) > 0).sort((x, y) => worthOf(x) - worthOf(y)).map((o) => o.id);
+    let given: ObjId[] = [];
+    for (const id of cheap) if (sum(given) < need) given.push(id);
+    for (const id of [...given]) if (sum(given.filter((x) => x !== id)) >= need) given = given.filter((x) => x !== id);
+    return sum(given) >= need ? { k: 'chooseObjects', objs: given } : null;
+  }
   if (b.atMost) {
     // "With total mana value 4 or less" (CR 608.2d): the best first, as long as it still fits under the limit.
     // What costs the most is what is most worth getting without paying for it.
