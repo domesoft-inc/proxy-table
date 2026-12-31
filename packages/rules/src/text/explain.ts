@@ -163,7 +163,7 @@ export function filterText(f: ObjectFilter, many = false): string {
   if (f.nameIsSelf) return '~';
   // "With mana value 4 or 5".
   // "Except for lands and tokens", "except for creatures you control with flying": more than "non" before a word says.
-  if (f.not !== undefined && [f.not, ...(f.not.anyOf ?? [])].some((n) => n.token !== undefined || (Object.keys(n).length > 1 && n.types !== undefined && n.controller !== undefined))) {
+  if (f.not !== undefined && [f.not, ...(f.not.anyOf ?? [])].some((n) => n.token !== undefined || n.commander !== undefined || (Object.keys(n).length > 1 && n.controller !== undefined))) {
     const { not, ...rest } = f;
     return filterText(rest, many) + ' except for ' + list((not.anyOf ?? [not]).map((n) => filterText(n, true)), 'and');
   }

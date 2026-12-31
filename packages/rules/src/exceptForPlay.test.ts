@@ -19,6 +19,8 @@ describe('read, and near misses left by hand', () => {
     ["When this creature enters, return all creatures to their owners' hands except for Merfolk, Krakens, and Serpents.", "When ~ enters, return each non-Merfolk non-Kraken non-Serpent creature to its owner's hand."],
     ['When this creature enters, destroy all other permanents except for lands and tokens.', 'When ~ enters, destroy each other permanent except for lands and tokens.'],
     ['When this creature enters, it deals 2 damage to each creature except for creatures you control with flying.', 'When ~ enters, it deals 2 damage to each creature except for creatures you control with flying.'],
+    ['When this creature enters, destroy all creatures except for Bears you control.', 'When ~ enters, destroy each creature except for Bears you control.'],
+    ['When this creature enters, destroy all creatures except for commanders.', 'When ~ enters, destroy each creature except for commanders.'],
     ['When this creature enters, destroy all creatures except for this creature.', 'When ~ enters, destroy each other creature.'],
     ['When this creature enters, destroy target creature except for lands.', 'by hand'],
     ['When this creature enters, destroy all lands except for three.', 'by hand'],
