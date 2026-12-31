@@ -584,7 +584,8 @@ function statText(q: Quantity | undefined): string {
 }
 /** An amount of mana that is worked out: X, defined after the instruction. */
 function manaAmount(q: Quantity): string {
-  if (isNum(q) || 'x' in q || 'bound' in q) return amountText(q);
+  if (isNum(q) || 'x' in q) return amountText(q);
+  if ('bound' in q || twiceThat(q)) return amountText(q).replace(/that many$/, 'that much');
   pendingX = q;
   return 'X';
 }
@@ -676,7 +677,7 @@ function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   else {
     const groups = list(s.choices.map(manaGroup), 'or');
     const eq = equalTo(s.n);
-    body = eq ? 'an amount of ' + groups + ' ' + eq : groups + amountTail(s.n);
+    body = eq ? 'an amount of ' + groups + ' ' + eq : (!isNum(s.n) && (('bound' in s.n && s.n.bound === 'amount') || twiceThat(s.n)) ? manaAmount(s.n) + ' ' : '') + groups + amountTail(s.n);
   }
   let out = 'add ' + body;
   if (s.restriction) {
