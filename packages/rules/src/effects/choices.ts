@@ -560,7 +560,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || secret || inOrder(run, max) !== '')) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen || inOrder(run, max) !== '' ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
+      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: 'Choose ' + (step.whole && max > 1 ? max + ' of these or none' : min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, keeps && !limit && !step.differentNames ? max : min) },
     }));
   }
@@ -620,7 +620,7 @@ function chooseFromHands(run: Run, step: Extract<StepIR, { op: 'chooses' }>, sea
         const max = Math.min(n, from.length);
         return makePrompt(state, {
           seat, for: run.obj.id, title: 'choosing from their hand', private: true,
-          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + (inOrder(run, max) || purpose(run, max > 1, from, seat)) + '.' },
+          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.whole && max > 1 ? '' : step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + (step.whole && max > 1 ? ' or none' : '') + (inOrder(run, max) || purpose(run, max > 1, from, seat)) + '.' },
           default: { k: 'chooseObjects', objs: step.upTo ? [] : from.slice(0, max) },
         });
       }), 'parallel');

@@ -95,14 +95,13 @@ const fromHands: P<Steps> = map(
   seq(player, opt(word('may')), word('put', 'puts', 'exile', 'exiles'), alt(map(lit('any number of'), () => ({ n: 99, upTo: true })), map(seq(lit('up to'), count), ([, n]) => ({ n, upTo: true })), map(count, (n) => ({ n, upTo: false }))), filterPhrase, lit('from their hand'),
     opt(alt(map(lit('onto the battlefield tapped'), () => 'tapped' as const), map(lit('onto the battlefield'), () => 'play' as const), map(lit('on the bottom of their library'), () => 'bottom' as const), map(seq(lit('on top of their library'), opt(lit('in any order'))), () => 'top' as const)))),
   ([who, may, verb, many_, f, , to]): Steps | null => {
-    // "Two creature cards" for each who may: whether one alone will do is not said (CR 608.2d), so it is not read.
-    if (!TOLD.includes(who) || (who === 'thatPlayer' && !many_.upTo && (to === 'play' || to === 'tapped') && f.plural) || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined || verb.startsWith('exile') !== (to === undefined) || verb.endsWith('s') !== (may === undefined)) return null;
+    if (!TOLD.includes(who) || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined || verb.startsWith('exile') !== (to === undefined) || verb.endsWith('s') !== (may === undefined)) return null;
     const filter = sortFilter({ ...f.f, zone: 'hand' });
     const upTo = may !== undefined || many_.upTo;
-    // "Each player may put two cards": two or none, which is not "up to two".
-    if (may !== undefined && !many_.upTo && many_.n !== 1) return null;
+    // "Each player may put two cards": two or none, which is not "up to two"; whoever has only one may put that one (CR 609.3).
+    const whole = may !== undefined && !many_.upTo && many_.n !== 1;
     const it = { t: 'it' as const };
-    return [{ op: 'chooses', who, filter, n: many_.n, ...(upTo ? { upTo: true as const } : {}) },
+    return [{ op: 'chooses', who, filter, n: many_.n, ...(upTo ? { upTo: true as const } : {}), ...(whole ? { whole: true as const } : {}) },
       to === undefined ? { op: 'exile', what: it } : to === 'bottom' || to === 'top' ? { op: 'move', what: it, to: 'library', pos: to } : { op: 'move', what: it, to: 'battlefield', under: 'owner', ...(to === 'tapped' ? { tapped: true as const } : {}) }];
   },
 );

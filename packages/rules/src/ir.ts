@@ -1109,6 +1109,8 @@ export type StepIR =
       by?: 'you';
       /** "up to two", "up to one creature they control": fewer may be chosen, also none; of a group, each player may. */
       upTo?: true;
+      /** With upTo: "may put two" is two or none; whoever has fewer that fit may put all they have (CR 608.2d, 609.3). */
+      whole?: true;
       /**
        * Among objects whoever controls them ("tap up to two creatures", "choose a creature an opponent
        * controls", "exile a card from a graveyard"): filter.controller then says whose, as it is
