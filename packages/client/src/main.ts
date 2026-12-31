@@ -123,11 +123,18 @@ export async function startApp(root: HTMLElement): Promise<void> {
     await (await import('./demo/workshop.js')).startWorkshopDemo();
     return;
   }
+  // Set by the desktop workflow on the builds it makes to try (progress/testBuild.ts).
+  const testBuild = import.meta.env.VITE_TEST_BUILD === '1';
   // The desktop app looks for a newer version while the cards load; a browser gets the server's copy anyway.
   // First of all, so that a fix can reach a player whose copy fails at anything below.
-  if (isDesktopApp()) void import('./desktop/update.js').then(async (m) => m.offerUpdate(await m.shellUpdateDeps(), m.updateBar(document.body))).catch(() => {});
+  // Not a test build: the update would put the released app in its place.
+  if (isDesktopApp() && !testBuild) void import('./desktop/update.js').then(async (m) => m.offerUpdate(await m.shellUpdateDeps(), m.updateBar(document.body))).catch(() => {});
   // Loaded before anything is drawn. Demo and fixtures never open it: they show the test profile.
-  if (!demo && !fixtures) await openProfile(await profileBacking());
+  if (testBuild) {
+    const { prepareTestBuild, testBuildBadge } = await import('./progress/testBuild.js');
+    prepareTestBuild();
+    testBuildBadge(document.body);
+  } else if (!demo && !fixtures) await openProfile(await profileBacking());
   try {
     startCosmetics();
   } catch (error) {
