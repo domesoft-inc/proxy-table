@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -705,6 +705,8 @@ const trickWorth = (t: Table, o: ObjectView): number => {
 function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObjects' }>): Answer | null {
   // What helps to pay for a spell: the engine proposes the fewest with which it can be paid (convoke.ts). And he draws his cards rather than dredge.
   if (/to (?:convoke|improvise|delve|harmonize)\b|\bdredging\b/.test(p.title)) return null;
+  // Which source's damage to stop: the engine proposes theirs, on the stack or attacking (effects/damage.ts).
+  if (p.title === SOURCE_TITLE) return null;
   if (p.title === SEPARATE_TITLE) {
     // Two piles as even as he can make them, the dearest cards first (CR 701.33): the other player takes the better one.
     const sums = [0, 0];

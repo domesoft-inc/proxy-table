@@ -9,7 +9,7 @@ import { makePrompt } from './agenda.js';
 import { emit, eventsSince } from './events.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { ShieldPlan } from './shields.js';
-import { amountShields, covers, plan } from './shields.js';
+import { amountShields, covers, fromChosen, plan } from './shields.js';
 import type { DamagePlan } from './replace.js';
 import { damagePlan, excused, orderPrompt, redirectedByAura, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
@@ -105,6 +105,7 @@ function prevention(state: GameState, lib: CardLibrary, board: readonly Derived[
 function shieldCovers(state: GameState, board: readonly Derived[], s: PreventionShield, hit: Hit, target: Derived | null, combat: boolean): boolean {
     if (s.turn !== state.turn.number || (s.combat && !combat)) return false;
     if (s.left !== undefined) return false;   // a shield that is used up: shields.ts
+    if (!fromChosen(state, s, hit.src)) return false;
     if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) return false;
     if (s.seats) {
       if (s.avenge && target && hasType(target, 'planeswalker') && s.seats.includes(target.controller)) return true;
@@ -206,7 +207,7 @@ function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[],
     if (hit.unpreventable) return false;
     const some = prevention(state, lib, board, hit, target, combat);
     // Prevention of all of it gives nothing whatever the order: no choice to make.
-    return !some.all && (some.stop > 0 || (some.but !== undefined && hit.n > some.but) || amountShields(state).some((s) => covers(s, hit, target, combat)));
+    return !some.all && (some.stop > 0 || (some.but !== undefined && hit.n > some.but) || amountShields(state).some((s) => covers(state, s, hit, target, combat)));
   });
   return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: p };
 }
@@ -242,7 +243,7 @@ function useShields(state: GameState, hits: readonly Hit[], p: ShieldPlan): void
   for (const u of p.used) {
     const s = (state.shields ?? []).find((x) => x.id === u.shield);
     if (!s || s.left === undefined || u.n <= 0) continue;
-    s.left -= u.n;
+    s.left = s.nextTime ? 0 : s.left - u.n;
     emit(state, 'public', { k: 'prevented', shield: u.shield, to: (hits[u.hit] as Hit).to, n: u.n });
   }
 }

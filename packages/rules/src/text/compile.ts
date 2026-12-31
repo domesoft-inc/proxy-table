@@ -505,6 +505,8 @@ function numberEffect(effect: EffectIR): EffectIR {
       }
       case 'may': return drop({ ...s, body: steps(s.body), ifYouDo: opt(s.ifYouDo), whenYouDo: later(s.whenYouDo), ifYouDont: opt(s.ifYouDont) });
       case 'revealSwap': case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': return who(s);
+      case 'search': { const w = s.who === 'targetPlayer' || s.who === 'targetOpponent' ? who(s) : s; return w.sameName ? { ...w, sameName: ref(w.sameName) } : w; }
+      case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
       case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
@@ -1111,7 +1113,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
   const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
   // A cost or an effect that moves a card to or from a library makes it no mana ability (CR 605.1a).
-  const library = pieces.parts.some((x) => x.k === 'mill') || moveLibrary(steps);
+  const library = pieces.parts.some((x) => x.k === 'mill' || x.k === 'toLibrary') || moveLibrary(steps);
   // CR 605.1a: no target, it could add mana as it resolves, and it is no loyalty ability. Whatever else
   // it does happens with it (manaRider.ts). A line with words nobody read is not one the engine runs by itself.
   const mana = loyalty === undefined && steps.some(addsMana) && !hasOwnTarget(effect) && !tapsAnyNumber && !library && !JSON.stringify(effect).includes('"op":"manual"');
@@ -1128,8 +1130,10 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
   if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(outsideQuotes(text))) body.zone = 'hand';
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
+  // Nothing counts how often a mana ability was ever activated.
+  if (eff.onlyOnce && mana) return null;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
-  const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.who ? { who: eff.who } : {}) };
+  const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.onlyOnce ? { onlyOnce: true as const } : {}), ...(eff.who ? { who: eff.who } : {}) };
   return { ...(eff.cond ? { ...limited, cond: eff.cond } : limited), ...more };
 }
 

@@ -316,7 +316,7 @@ export interface GameObject {
   /** Dealt damage by a source with deathtouch since SBAs were last checked (CR 704.5h). */
   deathtouched: boolean;
   /** Regeneration shields made this turn (CR 701.19a); they go with the turn. */
-  regeneration?: { turn: number; n: number };
+  regeneration?: { turn: number; n: number; /** "It can't be regenerated this turn": the shields do nothing (CR 701.19c). */ cant?: true };
   /** CR 613.7: from stamp(), set when the object enters its zone. */
   timestamp: number;
   /**
@@ -415,6 +415,8 @@ export interface StackData {
   kind: StackKind;
   /** Counters an effect said the permanent this spell becomes enters with (CR 614.12). */
   enterWith?: Record<string, number>;
+  /** An effect said that it can't be countered (CR 101.2). */
+  uncounterable?: true;
   /** Given rebound while on the stack (CR 702.88a). */
   rebound?: true;
   /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */
@@ -1224,6 +1226,10 @@ export interface PreventionShield {
   withPermanents?: true;
   /** Only damage from a source that fits, for the player who made the shield ("by sources you don't control"). */
   sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
+  /** "By a red source of your choice": this one only (CR 609.7a), and only while it is what was asked for (609.7b), for this player. */
+  from?: { id: ObjId; filter: import('./ir.js').ObjectFilter; you: Seat };
+  /** With left and from: the next damage of that source, however much, uses it up (CR 615.8); left is then ALL_OF_IT until it has. */
+  nextTime?: true;
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
   /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */

@@ -7,6 +7,7 @@ import type { AbilityIR, Comparison, ConditionIR, CostIR, EffectIR, ObjectFilter
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, seq, punct, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { counterKind } from './counterWords.js';
 
 type Steps = StepIR[];
 
@@ -53,7 +54,7 @@ export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? null : withFilter({ result: of }, n.f))),
   map(seq(lit('for each card type among'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), types: true as const } : null)),
   map(lit('for each player who drew a card this way'), () => ({ result: 'drew' as const })),
-  map(seq(lit('for each counter removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
+  map(seq(lit('for each'), opt(counterKind), lit('counter removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(lit('for each 1 life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
   map(seq(lit('for each 1 life'), word('lost'), THIS_WAY), () => ({ result: 'lifeLost' as const })),
   map(seq(lit('for each 1 damage dealt'), THIS_WAY), () => ({ result: 'damage' as const })),
@@ -203,6 +204,7 @@ function leaves(s: StepIR): Kind[] {
     case 'discardOrSacrifice': return ['discarded', 'sacrificed', 'died'];
     case 'counter': return ['countered'];
     case 'exile': return ['exiled'];
+    case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
     case 'mill': return ['milled'];
     case 'returnToHand': return ['returned'];
     case 'move': return s.to === 'hand' ? ['returned'] : [];
@@ -223,8 +225,8 @@ function leaves(s: StepIR): Kind[] {
 /** The one object an instruction acts on, when it can be only one (a single target, the source, what it is attached to). */
 function singleObject(s: StepIR): boolean {
   const r: Ref | undefined = 'what' in s && s.what !== undefined && typeof s.what === 'object' ? s.what : s.op === 'damage' ? s.to : undefined;
-  if (!r) return false;
-  return r.t === 'self' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1);
+  if (!r || (s.op === 'damage' && s.withNext)) return false;
+  return r.t === 'self' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1 && !r.alike);
 }
 
 export interface SettleTools { conditionText: (c: ConditionIR) => string; effectText: (e: EffectIR) => string }
@@ -239,6 +241,7 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind }[]
   if (typeof rec.result === 'string') out.push({ node: rec, kind: rec.result as Kind });
   else if (rec.c === 'result' && typeof rec.of === 'string') out.push({ node: rec, kind: rec.of as Kind });
   else if (rec.c === 'dealtThisWay') out.push({ node: rec, kind: 'dealt' });
+  else if (rec.t === 'dealt') out.push({ node: rec, kind: 'dealt' });
   else if (rec.t === 'result' && typeof rec.of === 'string') out.push({ node: rec, kind: rec.of as Kind });
   for (const [k, x] of Object.entries(rec)) {
     if (k === 'abilities' || k === 'then' || k === 'otherwise' || k === 'body' || k === 'ifYouDo' || k === 'whenYouDo' || k === 'ifYouDont' || k === 'win' || k === 'lose' || k === 'modes') continue;
@@ -247,6 +250,22 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind }[]
 }
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The one part of a cost that takes an announced number of counters off, when nothing else in the cost has an X. */
+const isX = (q: Quantity): boolean => typeof q === 'object' && 'x' in q;
+const countersPaid = (cost: CostIR | undefined): boolean => {
+  const off = cost?.parts.filter((p) => 'n' in p && isX(p.n)) ?? [];
+  return off.length === 1 && off[0]?.k === 'removeCounters' && !(cost?.mana ?? []).some((s) => s.kind === 'x');
+};
+/** "Remove any number of charge counters from ~: It deals that much damage ...": the number announced for the cost, said by the first instruction (CR 601.2b, 608.2c). */
+function thatManyRemoved<T extends Body>(body: T): T {
+  const [first, ...rest] = body.effect?.steps ?? [];
+  if (body.kind !== 'activated' || !first || !countersPaid(body.cost)) return body;
+  // "It deals" is then the permanent the counters came off: nothing else was spoken of.
+  const { from, ...plain } = first as StepIR & { from?: Ref };
+  const words = JSON.stringify(first.op === 'damage' && from?.t === 'it' && !from.noun ? plain : first);
+  return words.includes('{"bound":"amount"}') ? { ...body, effect: { steps: [JSON.parse(words.split('{"bound":"amount"}').join('{"x":true}')) as StepIR, ...rest] } } : body;
+}
 
 /**
  * Keeps "this way" only where the engine can answer it (CR 608.2c), and leaves the words by hand
@@ -263,10 +282,11 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
  *  - "if you gained 4 or more life" only in an ability that triggers on your gaining life.
  * Runs after the targets are numbered.
  */
-export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
+export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
+  const body = thatManyRemoved(given);
   if (!body.effect) return body;
   const words = JSON.stringify(body.effect);
-  if (!words.includes('"result"') && !words.includes('"dealtThisWay"') && !words.includes('"bound":"amount"')) return body;
+  if (!words.includes('"result"') && !words.includes('"dealtThisWay"') && !words.includes('"t":"dealt"') && !words.includes('"bound":"amount"')) return body;
   const cost: CostIR | undefined = body.kind === 'activated' ? body.cost : undefined;
   // "The mana value of the exiled card" in a trigger that exiles nothing itself: of what another ability of the card exiled (CR 607.2a; text/links.ts keeps it to cards where one does).
   const linked = body.kind === 'triggered' && !/exile/i.test(words.replace(/"of":"exiled"|"ownersOfExiled"/g, '')) && !/exile/i.test(JSON.stringify(body.when ?? {}));
@@ -309,6 +329,8 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
       // What was paid as the ability's cost (never for a reference to where the things are now: the cost is long paid).
       const part = kind === 'discarded' ? 'discard' : kind === 'sacrificed' ? 'sacrifice' : null;
       if (before.length === 0 && part !== null && !one && node.t === undefined && cost && cost.parts.filter((p) => p.k === part).length === 1) { node.paid = true; continue; }
+      // "For each storage counter removed this way" after "Remove any number of storage counters from ~:" is the number announced for the cost (CR 601.2b).
+      if (before.length === 0 && kind === 'countersRemoved' && f === undefined && countersPaid(cost)) { delete node.result; node.x = true; continue; }
       return null;
     }
     // The nested effects of the step are put back as they were.
@@ -317,6 +339,7 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
 
   const manual = (s: StepIR): StepIR => ({ op: 'manual', text: cap(tools.effectText({ steps: [s] })) });
 
+  let halfway = false;
   const fix = (steps: readonly StepIR[], seen: Seen): StepIR[] => steps.map((s0): StepIR => {
     let s: StepIR = s0;
     if (s.op === 'if') {
@@ -401,6 +424,10 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
       case 'eachDoes': case 'eachOne': out = { ...out, body: eff(out.body, seen) as EffectIR }; break;
       default:
     }
+    // The second half of one damage instruction (withNext) is not another one.
+    const second = out.op === 'damage' && halfway;
+    if (out.op === 'damage') halfway = out.withNext === true;
+    if (second) return out;
     for (const k of leaves(out)) {
       const had = seen.get(k) ?? { steps: [], since: 0 };
       seen.set(k, { steps: [...had.steps, out], since: had.since + 1 });

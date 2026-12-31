@@ -3,9 +3,12 @@
 // this turn", and what is said of them after: "When damage is prevented this way, ..." (CR 615.13).
 // Also the attack wording such a shield is often found behind: "one or more creatures an opponent
 // controls attack you". "This turn" must be said: a shield with no end is another thing.
-import type { PlayerRef, Ref, StepIR, TriggerIR } from '../../ir.js';
+import type { KeywordId, ObjectFilter, PlayerRef, Ref, StepIR, TriggerIR } from '../../ir.js';
+import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { filterPhrase } from './filter.js';
+import { colorWord, keywordName } from './vocab.js';
 import { amount } from './quantity.js';
 import { itRef, objectRef, target } from './target.js';
 import { counterKind } from './counterWords.js';
@@ -17,6 +20,16 @@ type Whom = Pick<Prevent, 'what' | 'player' | 'andPermanents'>;
 
 const SELF: Ref = { t: 'self' };
 const one = (p: PlayerRef): Whom => ({ player: p });
+
+/** "a source of your choice", "a black or red source of your choice", "a creature of your choice with shadow" (CR 609.7a). */
+const ofYourChoice = lit('of your choice');
+const chosenSource: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(seq(word('a', 'an'), many(colorWord, word('or')), word('source'), ofYourChoice, opt(lit('of the chosen color'))),
+    ([, colors, , , chosen]): ObjectFilter => ({ ...(colors.length > 0 ? { colors } : {}), ...(chosen !== undefined ? { chosenColor: true as const } : {}) })),
+  map(seq(word('a', 'an'), word('artifact', 'land', 'creature', 'enchantment'), word('source'), ofYourChoice), ([, type]): ObjectFilter => ({ types: [type as CardType] })),
+  map(seq(word('a', 'an'), filterPhrase, ofYourChoice, opt(seq(word('with'), keywordName))), ([, f, , kw]): ObjectFilter | null =>
+    (f.plural || f.f.zone !== undefined || (kw && f.f.keyword) ? null : { ...f.f, ...(kw ? { keyword: kw[1] as KeywordId } : {}) })),
+);
 
 /** Whose damage the shield stops: a player, a player and their permanents, a target, the source itself. */
 const whom: P<Whom> = alt<P<Whom>[]>(
@@ -32,6 +45,18 @@ const whom: P<Whom> = alt<P<Whom>[]>(
 );
 
 const THIS_TURN = lit('this turn');
+const kindOfDamage = map(seq(opt(word('combat')), word('damage')), ([combat]): { combat?: true } => (combat ? { combat: true } : {}));
+/** "The next time a red source of your choice would deal damage to you this turn, prevent that damage" and "prevent all damage a source of your choice would deal this turn" (CR 609.7, 615.8, 615.9). */
+export const preventChosen: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('the next time'), chosenSource, lit('would deal'), kindOfDamage, opt(seq(word('to'), whom)), THIS_TURN, punct(','), lit('prevent that damage')),
+    ([, source, , kind, to]): Steps => [{ op: 'prevent', side: 'to', ...kind, ...(to ? to[1] : {}), chosenSource: source, nextTime: true }]),
+  map(seq(lit('prevent all'), kindOfDamage, chosenSource, lit('would deal'), opt(seq(word('to'), whom)), THIS_TURN),
+    ([, kind, source, , to]): Steps => [{ op: 'prevent', side: 'to', ...kind, ...(to ? to[1] : {}), chosenSource: source }]),
+  map(seq(lit('prevent all'), kindOfDamage, lit('that would be dealt'), opt(seq(word('to'), whom)), THIS_TURN, word('by'), chosenSource),
+    ([, kind, , to, , , source]): Steps => [{ op: 'prevent', side: 'to', ...kind, ...(to ? to[1] : {}), chosenSource: source }]),
+  // "Prevent all combat damage target creature would deal this turn": all it deals, to anything.
+  map(seq(lit('prevent all'), kindOfDamage, target, lit('would deal'), THIS_TURN), ([, kind, what]): Steps => [{ op: 'prevent', side: 'by', ...kind, what }]),
+);
 const head = seq(lit('prevent the'), word('next', 'first'), amount, opt(word('combat')), lit('damage that would be dealt'));
 
 /** "Prevent the next 3 damage that would be dealt to any target this turn" (CR 615.7). */

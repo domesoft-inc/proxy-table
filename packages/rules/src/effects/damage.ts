@@ -5,7 +5,11 @@ import { clone } from '../clone.js';
 import type { Hit } from '../damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from '../damage.js';
 import type { Answer } from '../prompts.js';
-import type { Quantity, Ref } from '../ir.js';
+import type { ObjectFilter, Quantity, Ref } from '../ir.js';
+import { ALL_OF_IT } from '../shields.js';
+import { chosenFor } from '../chosen.js';
+import { matchesFilter } from '../triggers.js';
+import { SOURCE_TITLE } from '../promptTitles.js';
 import { newId } from '../rng.js';
 import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
@@ -190,8 +194,9 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const asked = askShields(run, hits, picks);
   if (asked) return asked;
   memo.random = null;
-  began(run, 'damage');
   const since = memo.struckAt ?? undefined;
+  // The second half of "3 damage to each creature and each player" is the same instruction (CR 608.2c): "this way" speaks of both.
+  if (since === undefined) began(run, 'damage');
   if (step.withNext) memo.struckAt = since ?? state.eventSeq;
   else if (since !== undefined) memo.struckAt = null;
   const dealt = dealDamage(state, lib, hits, false, picks, since);
@@ -287,8 +292,64 @@ export function fight(run: Run, step: StepOf<'fight'>, answers: Answer[] | null 
   return 'next';
 }
 
-export function prevent(run: Run, step: StepOf<'prevent'>): Out {
+/**
+ * The sources of damage that can be chosen now (CR 609.7a): permanents, spells on the stack, the
+ * source of an ability on the stack wherever everyone can see it, and what is face up in the
+ * command zone. The likeliest first: another player's spells and abilities, then their attackers.
+ */
+function damageSources(run: Run, filter: ObjectFilter): ObjId[] {
+  const { state, lib } = run;
+  const ctx = { controller: run.you, source: run.self, lki: run.st.sourceLki, lib };
+  const stacked = [...state.zones.stack].reverse().filter((id) => id !== run.obj.id).flatMap((id) => {
+    const o = findObject(state, id);
+    if (o?.kind !== 'ability') return o ? [id] : [];
+    const src = o.stack?.source ?? null;
+    const at = src === null ? undefined : findObject(state, src);
+    return at && !at.status.faceDown && (at.zone === 'battlefield' || at.zone === 'graveyard' || at.zone === 'exile' || at.zone === 'command') ? [at.id] : [];
+  });
+  const all = [...new Set([...stacked, ...state.zones.battlefield, ...state.zones.command])].filter((id) => !findObject(state, id)?.status.faceDown || findObject(state, id)?.zone === 'battlefield');
+  const rank = (id: ObjId): number => {
+    const d = chars(state, lib, id);
+    if (d.controller === run.you) return 4;
+    return stacked.includes(id) ? 0 : state.turn.combat?.attackers.some((a) => a.id === id) ? 1 : d.types.includes('creature') ? 2 : 3;
+  };
+  return all.filter((id) => matchesFilter(state, filter, chars(state, lib, id), ctx)).map((id, i) => ({ id, i, r: rank(id) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.id);
+}
+
+/** A shield against one source its controller chooses now (CR 609.7a, 615.8, 615.9). */
+function againstChosen(run: Run, step: StepOf<'prevent'>, given: ObjectFilter, answers: Answer[] | null): Out {
   const { state, memo } = run;
+  // The chosen color is what it is now, whatever becomes of the permanent it was chosen for (CR 608.2h).
+  const { chosenColor, ...rest } = given;
+  const color = chosenColor ? chosenFor(state, run.self, run.st.sourceLki).color : undefined;
+  if (chosenColor && color === undefined) return 'next';
+  const filter: ObjectFilter = color === undefined ? rest : { ...rest, colors: [color] };
+  const objs = step.what ? objectsOf(run, step.what) : null;
+  const seats = [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])];
+  if (objs !== null && objs.length === 0 && seats.length === 0) return 'next';
+  const from = damageSources(run, filter);
+  if (from.length === 0) return 'next';
+  if (!answers && from.length > 1) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: SOURCE_TITLE,
+      body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose the source whose damage is prevented.' },
+      default: { k: 'chooseObjects', objs: from.slice(0, 1) },
+    }));
+  }
+  const said = answers ? chosenOf(answers, 0)[0] : undefined;
+  const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
+  state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
+    turn: state.turn.number, combat: step.combat === true, objs: step.player ? [] : objs, side: 'to', from: { id: said !== undefined && from.includes(said) ? said : from[0] as ObjId, filter: clone(filter), you: run.you },
+    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...(step.nextTime ? { nextTime: true as const, left: ALL_OF_IT, id } : {}),
+  }];
+  memo.shield = step.nextTime ? id : null;
+  if (objs !== null && objs.length > 0) memo.them = objs;
+  return 'next';
+}
+
+export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | null = null): Out {
+  const { state, memo } = run;
+  if (step.chosenSource) return againstChosen(run, step, step.chosenSource, answers);
   if (step.n !== undefined) return shield(run, step, step.n);
   // CR 615.1: lasts for this turn; shields of earlier turns are dropped as a new one is made.
   const now = step.what ? objectsOf(run, step.what) : null;

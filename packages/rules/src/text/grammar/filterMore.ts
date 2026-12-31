@@ -97,6 +97,8 @@ const upToAttached: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
   return read !== null && read.i === at ? read : null;
 };
 
+/** Not both basic and a land: no land, or not basic. */
+export const NO_BASIC_LAND: readonly ObjectFilter[] = [{ not: { types: ['land'] } }, { not: { supertypes: ['basic'] } }];
 /** A suffix after the noun. */
 export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "with a Communicator attached to them": the subtype of what is attached (CR 301.5, 303.4).
@@ -117,13 +119,14 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(alt(lit("that aren't"), lit("that isn't")), lit('of the chosen type')), (): Part => ({ not: { chosenType: true } })),
   map(seq(lit('of the chosen'), word('color', 'colour')), (): Part => ({ chosenColor: true })),
   map(alt(lit('with the chosen name'), lit('with that name')), (): Part => ({ chosenName: true })),
+  map(alt(lit('other than a basic land card'), lit('other than basic land cards')), (): Part => ({ anyOf: NO_BASIC_LAND.map((f) => ({ ...f })) })),
   // "with a +1/+1 counter on it or haste": either (anyOf).
   map(seq(word('with'), counterItem, word('or'), keywordName), ([, counters, , kw]): Part => ({ anyOf: [{ counters }, { keyword: kw as KeywordId }] })),
   map(seq(word('with'), keywordName, word('or'), counterItem), ([, kw, , counters]): Part => ({ anyOf: [{ keyword: kw as KeywordId }, { counters }] })),
   map(seq(word('with'), counterItem), ([, counters]): Part => ({ counters })),
   // "with mana value X or less": the X announced for the spell or ability (CR 107.3a); settleMore.ts keeps it to those that have one.
   // "with mana value less than or equal to ~'s power", "equal to that spell's mana value"; an amount with a target of its own is not read here.
-  map(seq(lit('with mana value'), alt<P<Comparison>[]>(than, map(alt(lit('equal to or less than')), (): Comparison => '<='), map(lit('equal to'), (): Comparison => '=')), alt<P<Quantity>[]>(map(lit('that damage'), (): Quantity => ({ bound: 'amount' })), map((t, i, c) => LATER.quantity?.(t, i, c) ?? null, (n: Quantity) => (JSON.stringify(n).includes('"bound"') ? null : n)))), ([, cmp, n]): Part | null => (JSON.stringify(n).includes('"t":"target"') || JSON.stringify(n).includes('"x":true') ? null : { manaValueVs: { cmp, n } })),
+  map(seq(lit('with mana value'), alt<P<Comparison>[]>(than, map(alt(lit('equal to or less than')), (): Comparison => '<='), map(lit('equal to'), (): Comparison => '=')), alt<P<Quantity>[]>(map(lit('that damage'), (): Quantity => ({ bound: 'amount' })), map((t, i, c) => LATER.quantity?.(t, i, c) ?? null, (n: Quantity) => (JSON.stringify(n).includes('"bound":') ? null : n)))), ([, cmp, n]): Part | null => (JSON.stringify(n).includes('"t":"target"') || JSON.stringify(n).includes('"x":true') ? null : { manaValueVs: { cmp, n } })),
   // "with power greater than or equal to the chosen number": a number chosen in the same effect.
   // "with power of the chosen quality": after "choose odd or even" (clash.ts).
   map(seq(word('with'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), lit('of the chosen quality')), ([, stat]): Part => ({ parity: { stat } })),

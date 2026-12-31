@@ -1,6 +1,7 @@
 // Words for the filter fields that look past the object itself (ir.ts ObjectFilter attached,
 // counters, damaged, colorCount, inCombatWith, powerVs, notRef, anyOf), as grammar/filterMore.ts
 // reads them back. explain.ts adds them to its adjectives and suffixes.
+import { NO_BASIC_LAND } from './grammar/filterMore.js';
 import type { ObjectFilter, Ref } from '../ir.js';
 import { quantityText } from './explain.js';
 import { KEYWORDS } from '../keywords.js';
@@ -88,6 +89,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.attackedThisTurn) out.push('that attacked this turn');
   // "a token that's a Food or an artifact" (grammar/eachPlayer.ts).
   const nounOf = (g: ObjectFilter): string => (Object.keys(g).every((k) => k === 'subtypes' || k === 'types') ? [...(g.subtypes ?? []), ...(g.types ?? [])].join(' ') : '');
+  if (JSON.stringify(f.anyOf) === JSON.stringify(NO_BASIC_LAND)) { out.push(many ? 'other than basic land cards' : 'other than a basic land card'); return out; }
   if (eitherWord(f) !== null) return out;   // said by its adjective (moreAdjectives)
   if (f.anyOf && f.anyOf.every((g) => nounOf(g) !== '')) {
     out.push((many ? 'that are ' : "that's ") + f.anyOf.map((g) => (many ? nounOf(g) + 's' : (/^[aeiou]/i.test(nounOf(g)) ? 'an ' : 'a ') + nounOf(g))).join(' or '));

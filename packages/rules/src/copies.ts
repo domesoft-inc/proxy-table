@@ -76,6 +76,7 @@ export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameO
   };
   delete stack.castInMain;
   delete stack.castCopy;
+  delete stack.uncounterable;
   delete stack.enterWith;   // Said of the spell itself, not one of its decisions (CR 707.10).
   return zones.createSpellCopy(state, { values, face: orig.face, controller, stack });
 }

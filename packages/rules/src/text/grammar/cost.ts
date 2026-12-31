@@ -8,7 +8,7 @@ import type { ObjectFilter, CostIR, CostPart, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { amount, count, equalTo } from './quantity.js';
+import { amount, count, equalTo, energySymbol } from './quantity.js';
 
 /** One braced mana symbol, through the shared reader (CR 107.4). */
 export const manaSymbol: P<CostSymbol> = tok((tk) => {
@@ -19,6 +19,12 @@ export const manaSymbol: P<CostSymbol> = tok((tk) => {
 
 /** A run of mana symbols, "{2}{R}{R}"; {0} reads as an empty cost. */
 export const manaRun: P<CostSymbol[]> = map(many(manaSymbol, undefined, 1), (s) => s.filter((x) => !(x.kind === 'generic' && x.n === 0)));
+
+/** An amount of energy (CR 107.14): "{E}{E}", "six {E}", "X {E}". */
+export const energyRun: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(amount, energySymbol), ([n]) => n),
+  map(many(energySymbol, undefined, 1), (all): Quantity => all.length),
+);
 
 type Piece = { mana: CostSymbol[]; waterbend?: true } | { tap: true } | { untap: true } | { part: CostPart; also?: CostPart };
 
@@ -51,18 +57,28 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   // "Discard this card": the ability of a card in hand (CR 113.6).
   map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),
   map(lit('discard ~'), () => ({ part: { k: 'discard' as const, what: { t: 'self' as const }, n: 1 } })),
+  // "Discard a card at random" (CR 701.9b): nobody chooses.
+  map(lit('discard a card at random'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1, random: true as const } })),
+  // "Discard another card named ~" (CR 201.2).
+  map(lit('discard another card named ~'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const, namedAsSelf: true as const } }, n: 1 } })),
+  map(lit('put a card from your hand on top of your library'), () => ({ part: { k: 'toLibrary' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1 } })),
   map(seq(word('discard'), count, filterPhrase), ([, n, f]) =>
     (f.f.zone === undefined || f.f.zone === 'hand'
       ? { part: { k: 'discard' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'hand' as const }) }, n } }
       : null)),
   // The one amount costs.ts can work out as the cost is paid (CR 903.4).
   map(seq(lit('pay life'), equalTo), ([, n]) => (typeof n === 'object' && 'commanderColors' in n ? { part: { k: 'life' as const, n } } : null)),
+  // "Pay {E}{E}", and without its verb after "you may pay", "unless you pay" (CR 107.14).
+  map(seq(opt(word('pay')), energyRun), ([, n]) => (typeof n === 'number' || isX(n) ? { part: { k: 'energy' as const, n } } : null)),
   map(seq(word('pay'), amount, word('life')), ([, n]) => ({ part: { k: 'life' as const, n } })),
   map(lit("pay life equal to the number of colors in your commanders' color identity"), () => ({ part: { k: 'life' as const, n: { commanderColors: true as const } } })),
   map(seq(word('remove'), count, lit('counters from among other artifacts creatures and planeswalkers you control')),
     ([, n]) => ({ part: { k: 'removeCounters' as const, kind: '*', n, among: { types: ['artifact' as const, 'creature' as const, 'planeswalker' as const], other: true } } })),
   map(seq(word('remove'), count, counterKind, word('counter', 'counters'), word('from'), alt(lit('~'), word('it'))),
     ([, n, kind]) => ({ part: { k: 'removeCounters' as const, kind, n } })),
+  // "Remove any number of storage counters from ~": as many as are announced, none among them (CR 107.3a, 601.2b).
+  map(seq(lit('remove any number of'), counterKind, word('counters'), word('from'), alt(lit('~'), word('it'))),
+    ([, kind]) => ({ part: { k: 'removeCounters' as const, kind, n: { x: true as const } } })),
   // "Remove a counter from ~": of whatever kind (costs.ts asks when there are several).
   map(seq(word('remove'), count, word('counter', 'counters'), word('from'), alt(lit('~'), word('it'))), ([, n]) => ({ part: { k: 'removeCounters' as const, kind: '*', n } })),
   // "Remove two +1/+1 counters from among creatures you control": only from what the payer controls (CR 118.3).
@@ -96,6 +112,9 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     ([, n, f]) => ({ part: { k: 'returnToHand' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('untap'), count, filterPhrase), ([, n, f]) =>
     ({ part: { k: 'untapOther' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
+  // "Tap another untapped Rogue you control" (CR 602.1a): not the source.
+  map(seq(lit('tap another'), filterPhrase), ([, f]) =>
+    (f.plural || f.f.controller !== 'you' ? null : { part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true, tapped: false }) }, n: 1 } })),
   map(seq(word('tap'), count, filterPhrase), ([, n, f]) =>
     ({ part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, tapped: false }) }, n } })),
 );
