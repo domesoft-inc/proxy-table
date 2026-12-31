@@ -191,7 +191,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
     return seat === undefined ? 0 : quantityPrinted(state, { ...q, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
   }
-  if ('ofEach' in q) return null;
+  if ('ofEach' in q || 'ofSpell' in q) return null;
   if ('opponentsLife' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => state.players[seat]?.life ?? 0));
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);

@@ -772,7 +772,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
   // Said of each permanent a static ability changes (layers.ts), never by an effect.
-  if ('timesAttacked' in q || 'ofEach' in q) return null;
+  if ('timesAttacked' in q || 'ofEach' in q || 'ofSpell' in q) return null;
   if ('opponentsLife' in q) return Math.max(0, ...opponentsOf(run.state, run.you).map((s) => run.state.players[s]?.life ?? 0));
   if ('devoured' in q) return howManyDevoured((run.self !== null ? findObject(run.state, run.self)?.devoured : undefined) ?? run.st.sourceLki?.devoured, q.devoured);
   const b = run.st.bindings[q.bound];

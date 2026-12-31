@@ -938,6 +938,8 @@ export interface TurnLog {
   sacrificed?: Record<string, number>[];
   /** Damage dealt to players (CR 120.3): [the seat that controlled the source][the seat dealt it]. */
   damageToPlayers?: number[][];
+  /** Damage that was no combat damage dealt to each player, whoever's source it was (CR 120.3). */
+  noncombatTaken?: number[];
   /** For each object that dealt damage to players this turn, those players; and the same for combat damage only (CR 510.2). */
   dealtToPlayers?: Record<ObjId, Seat[]>;
   combatDealtToPlayers?: Record<ObjId, Seat[]>;
@@ -1062,6 +1064,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);
   if (what === 'damageToOpponents') return seats.reduce((n, s) => n + (log.damageToPlayers?.[s] ?? []).reduce((m, d, to) => m + (to === s ? 0 : d), 0), 0);
+  if (what === 'noncombatTaken') return seats.reduce((n, s) => n + (log.noncombatTaken?.[s] ?? 0), 0);
   if (what === 'damageTaken') return seats.reduce((n, s) => n + (log.damageToPlayers ?? []).reduce((m, row) => m + (row[s] ?? 0), 0), 0);
   if (what === 'cardDrawn' || what === 'lifeLossTimes') return seats.reduce((n, s) => n + ((what === 'cardDrawn' ? log.cardsDrawn : log.lifeLossTimes)?.[s] ?? 0), 0);
   const list = what === 'spell' ? log.spells : what === 'noncreatureSpell' ? log.noncreatureSpells : what === 'lifeLost' ? log.lifeLost

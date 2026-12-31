@@ -189,6 +189,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       };
       add((log.dealtToPlayers ??= {}));
       if (b.combat) add((log.combatDealtToPlayers ??= {}));
+      if (!b.combat && inRange(to)) { const taken = (log.noncombatTaken ??= zeros()); taken[to] = (taken[to] ?? 0) + b.n; }
       const dealer = find(b.src);
       if (dealer) {
         // Kept once for each thing it was as it dealt damage: a creature may change between two times.

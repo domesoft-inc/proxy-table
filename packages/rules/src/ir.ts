@@ -1719,6 +1719,12 @@ export type Quantity =
   | { ofEach: 'counters'; kind: string; now?: Record<string, number> }
   | { ofEach: 'colors' }
   | { ofEach: 'named'; filter: ObjectFilter; now?: Record<string, number> }
+  /**
+   * Only in a cost change, of the spell whose cost it is (playerRules.ts ofSpell): the cards with its name in its
+   * caster's graveyard, the card types it shares with the cards exiled with the source (CR 205.2a), or the
+   * permanents of a description its caster controls.
+   */
+  | { ofSpell: 'named' } | { ofSpell: 'exiledTypes' } | { ofSpell: 'casters'; filter: ObjectFilter }
   /** "The highest life total among your opponents" (CR 119.1). */
   | { opponentsLife: 'highest' }
   /** thatPlayer: only inside an effect that knows who that is. */
@@ -1824,7 +1830,7 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'buriedUnplayed'
   /** cardDiscarded: cards the player discarded (CR 701.9). */
   | 'cardDiscarded'
-  | 'cardDrawn' | 'sacrificed' | 'damageToOpponents' | 'damageTaken' | 'lifeLossTimes';
+  | 'cardDrawn' | 'sacrificed' | /** Damage that was no combat damage, dealt to the player by any source. */ 'noncombatTaken' | 'damageToOpponents' | 'damageTaken' | 'lifeLossTimes';
 
 /**
  * A fact about this turn that is about particular objects, from the turn's log (turnFacts.ts):
@@ -2541,7 +2547,7 @@ export type RuleModIR =
   /** "Nonartifact spells you cast have improvise" (CR 702.126, 702.51, 702.66): what may help to pay for them (convoke.ts). */
   | { k: 'spellsHelped'; spells: ObjectFilter; by: 'convoke' | 'improvise' | 'delve' }
   /** "You may cast creature spells as though they had flash" (CR 601.3b). */
-  | { k: 'flashFor'; spells: ObjectFilter; who: PlayerRef }
+  | { k: 'flashFor'; spells: ObjectFilter; who: PlayerRef; /** Only that player's nth such spell of the turn ("the first creature spell you cast each turn"). */ nth?: number }
   /**
    * "The next spell you cast this turn can't be countered", "... has convoke", "the next sorcery spell you cast this turn can
    * be cast as though it had flash": of the caster's nth such spell of the turn; next: in an instruction, it becomes nth as for costChange.

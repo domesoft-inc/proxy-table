@@ -62,6 +62,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
     case 'crime': return (c.who === 'you' ? "you've" : who + ' has') + ' committed ' + more(c.n, 'a crime', 'crimes') + ' this turn';
     case 'tokenCreated': return who + ' created ' + more(c.n, 'a token', 'tokens') + ' this turn';
     case 'damageToOpponents': return who + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage to opponents this turn';
+    case 'noncombatTaken': return who + (c.who === 'you' ? ' were' : ' was') + ' dealt noncombat damage this turn';
     case 'damageTaken': return who + (c.who === 'you' ? ' were' : ' was') + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage this turn';
     case 'cardLeftGraveyard': return more(c.n, 'a card', 'cards') + ' left ' + (c.who === 'you' ? 'your' : 'a') + ' graveyard this turn';
     case 'counterOnCreature': return who + ' put a counter on a creature this turn';
@@ -86,6 +87,7 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
     : q.happened === 'cardDrawn' ? 'the number of cards you drew this turn'
     : q.happened === 'sacrificed' ? 'the number of permanents ' + (q.who === 'anyone' ? '' : 'you ') + 'sacrificed this turn'
     : q.happened === 'damageToOpponents' ? 'the damage you dealt to opponents this turn'
+    : q.happened === 'noncombatTaken' ? 'the total amount of noncombat damage dealt to ' + (q.who === 'opponents' ? 'your opponents' : 'you') + ' this turn'
     : q.happened === 'damageTaken' ? 'the damage you were dealt this turn'
     : q.happened === 'lifeLossTimes' ? 'the number of times you lost life this turn' : null;
 }

@@ -11,6 +11,7 @@
 // The rules in force come from three places: static abilities of permanents (rules.ruleBoard,
 // with their conditions), static abilities of spells that work on the stack (CR 113.6), and
 // rules a resolved effect made for a while (GameState.playerRules).
+import { linkedValues } from './linked.js';
 import { libraryFacts } from './library.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { allChars, chars } from './characteristics.js';
@@ -557,6 +558,14 @@ export function reductionTargets(state: GameState, lib: CardLibrary, spell: Deri
   return out;
 }
 
+/** What a cost change counts of the spell itself, or of who casts it (Quantity ofSpell). */
+function ofSpell(state: GameState, lib: CardLibrary, q: Extract<Quantity, { ofSpell: unknown }>, d: Derived, caster: Seat, source: ObjId | null): number {
+  if (q.ofSpell === 'named') return (state.zones.graveyard[caster] ?? []).filter((id) => d.name !== '' && chars(state, lib, id).name === d.name).length;
+  if (q.ofSpell === 'casters') return allChars(state, lib, 'battlefield').filter((x) => x.controller === caster && matchesFilter(state, q.filter, x, { controller: caster, source })).length;
+  const seen = source === null ? [] : (linkedValues(state, lib, source, { linkedTo: 'exiled', zone: 'exile' }) ?? []).flatMap((v) => v.types);
+  return new Set(d.types.filter((t) => seen.includes(t))).size;
+}
+
 /** What changes the cost of a spell: the mana added, the mana taken off, and each change in words for the pay prompt. */
 export interface CostChanges { add: CostSymbol[]; reduce: CostSymbol[]; notes: string[];
   /** Additional costs that are not mana ("cost an additional 3 life to cast"). */
@@ -581,7 +590,8 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
   const take = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null, name: string): void => {
     let times = 1;
     if (rule.per !== undefined) {
-      const n = typeof rule.per === 'object' && 'happened' in rule.per && rule.per.who === 'thatPlayer' ? happened(state, rule.per.happened, 'you', caster) : counted(state, lib, rule.per, controller, source, targets);
+      const n = typeof rule.per === 'object' && 'happened' in rule.per && rule.per.who === 'thatPlayer' ? happened(state, rule.per.happened, 'you', caster)
+        : typeof rule.per === 'object' && 'ofSpell' in rule.per ? ofSpell(state, lib, rule.per, d, caster, source) : counted(state, lib, rule.per, controller, source, targets);
       // An amount the engine cannot work out changes nothing, and says so: never a guess.
       if (n === null) { found.notes.push('A cost change of ' + name + ' could not be worked out: adjust the payment with a fix.'); return; }
       times = Math.max(0, Math.floor(n));
