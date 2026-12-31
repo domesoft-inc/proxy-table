@@ -610,3 +610,28 @@ describe('numbers a static ability counts', () => {
     expect(run(spell('Seed', 'Create a 1/1 green Saproling creature token.'))).toBe(1);
   });
 });
+
+describe('what happened earlier this turn', () => {
+  it('a source that dealt damage twice is asked about as it was each time', () => {
+    const gun = being('Gun', 'Goblin', '1/1', '{0}: This creature deals 1 damage to target player.');
+    const t = playTable({ battlefield: [[gun], []], hands: [[spell('Paint', 'Target creature becomes blue until end of turn.'), readCard('Test Toll', 'Instant', '{0}', 'You gain X life, where X is the number of your opponents who were dealt damage by a blue creature this turn.')], []] });
+    t.activate(0, 'Test Gun', 0, aimAt([1]));
+    t.cast(0, 'Test Paint', aimAt(['Test Gun']));
+    t.activate(0, 'Test Gun', 0, aimAt([1]));
+    t.cast(0, 'Test Toll');
+    expect([t.life(0), t.life(1)]).toStrictEqual([41, 38]);
+  });
+  it('"artifact or creature cards ... for the first time each turn": any of the types is one of them (CR 603.2)', () => {
+    const t = playTable({ battlefield: [[thing('Well', 'Enchantment', 'Whenever one or more artifact or creature cards are put into your graveyard from anywhere for the first time each turn, you gain 1 life.')], []], libraries: [[thing('Cog', 'Artifact', ''), ox('Ant'), ...lands()], lands()], hands: [[spell('Drip One', 'Mill a card.'), spell('Drip Two', 'Mill a card.')], []] });
+    t.cast(0, 'Test Drip One');
+    expect(t.life(0)).toBe(41);
+    t.cast(0, 'Test Drip Two');
+    expect(t.life(0)).toBe(41);
+  });
+  it('a stun counter taken off as an extra combat untaps is seen to be removed (CR 122.1d)', () => {
+    const t = playTable({ battlefield: [[placed(ox('Dazed'), { counters: { stun: 1 }, tapped: true }), thing('Bell', 'Enchantment', 'Whenever a counter is removed from a creature you control, you gain 7 life.')], []], hands: [[readCard('Test Charge', 'Sorcery', '{0}', "After this main phase, there's an additional combat phase. At the beginning of that combat, untap all creatures you control.")], []] });
+    t.cast(0, 'Test Charge');
+    t.d.run((s) => s.turn.step === 'main2');
+    expect([t.sc.find('Test Dazed').counters, t.life(0)]).toStrictEqual([{}, 47]);
+  });
+});

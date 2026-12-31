@@ -213,7 +213,10 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skippe
   const each = group ? allChars(state, lib, 'battlefield').filter((d) => matchesObjectFilter(state, group.filter, d, group.you, null)).map((d) => d.id) : [];
   for (const id of [...(extra.untap ?? []), ...each]) {
     const obj = findObject(state, id);
-    if (obj && obj.zone === 'battlefield' && untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: id });
+    if (!obj || obj.zone !== 'battlefield' || !obj.status.tapped) continue;
+    // CR 122.1d: a stun counter is removed instead.
+    if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: id });
+    else emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 });
   }
   goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : 'main2');
 }
