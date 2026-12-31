@@ -442,20 +442,25 @@ const fromShownHand: P<Steps> = map(seq(lazy(() => shownHand), opt(elseDone)), (
   return picks?.op === 'chooses' && picks.upTo && last?.op === 'discard' ? [...steps, { op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'discarded' } }, then: { steps: other } }] : null;
 });
 const shownHand: P<Steps> = map(
-  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt<P<{ f: { f: ObjectFilter; plural: boolean }; done: 'exile' | 'exileAndDraw' | 'discard' | 'discardTwice' }>[]>(
+  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt<P<{ f: { f: ObjectFilter; plural: boolean }; yard?: true; done: 'exile' | 'exileAndDraw' | 'discard' | 'discardTwice' }>[]>(
     // Exiled by you: a sentence after it is one more instruction, not what becomes of the card.
     map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it')), ([, , f]) => ({ f, done: 'exile' as const })),
-    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => ({ f, done: 'exile' as const })),
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), alt(stop, word('and')), word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => ({ f, done: 'exile' as const })),
+    // "... a nonland card from that player's graveyard or hand and exile it": their graveyard besides (CR 608.2d).
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('or hand'), alt(stop, word('and')), word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => {
+      const { zone, controller, ...rest } = f.f;
+      return zone === 'graveyard' && controller === 'thatPlayer' ? { f: { f: rest, plural: f.plural }, done: 'exile' as const, yard: true as const } : null;
+    }),
     map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, opt(ifDone), alt(map(seq(discardsIt, andOneMore), () => 'discardTwice' as const), map(discardsIt, () => 'discard' as const), map(exilesIt, () => 'exileAndDraw' as const))), ([, , f, , , , done]) => ({ f, done })),
   )),
-  ([shown, , may, { f, done }]): Steps | null => {
+  ([shown, , may, { f, done, yard }]): Steps | null => {
     const hand = shown[0];
     const filter = cardOnly(f.f);
     if (shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || f.plural || filter === null) return null;
     const who = hand.who;
     const does: StepIR = done === 'exile' ? { op: 'exile', what: { t: 'it' } }
       : done === 'exileAndDraw' ? { op: 'exile', what: { t: 'it' }, thenDraw: who } : { op: 'discard', who, n: 1, what: { t: 'it' } };
-    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true }, does, ...(done === 'discardTwice' ? [{ op: 'discard' as const, who, n: 1, random: true as const }] : [])];
+    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true, ...(yard ? { orYard: true as const } : {}) }, does, ...(done === 'discardTwice' ? [{ op: 'discard' as const, who, n: 1, random: true as const }] : [])];
   },
 );
 

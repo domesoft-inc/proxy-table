@@ -579,8 +579,8 @@ export type StepIR =
    * player's card that lies face up in exile.
    */
   | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent' | 'whileSource' | 'whileYouControlSource'; play?: true; free?: true;
-      /** "and mana of any type can be spent to cast it" (CR 609.4b). */
-      anyMana?: true;
+      /** "and mana of any type can be spent to cast it", or ('color') "you may spend mana as though it were mana of any color" (CR 609.4b). */
+      anyMana?: true | 'color';
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
       after?: 'exile' | 'bottom';
       /** With what linked: "spells you cast this way cost {2} less to cast" (CR 601.2f). */
@@ -1155,7 +1155,7 @@ export type StepIR =
       aside?: true;
       /** "a creature card and/or a land card": what the choice just before took stays chosen ("them"), and cannot be chosen again. */
       plus?: true;
-      /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. */
+      /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. With among: the graveyard of the player whose hand was shown. */
       orYard?: true;
       /** "with total mana value 4 or less": what those chosen have between them (CR 608.2d). */
       atMost?: { stat: TotalStat; n: Quantity };

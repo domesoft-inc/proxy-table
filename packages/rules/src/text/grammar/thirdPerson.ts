@@ -65,6 +65,8 @@ export const search: P<Steps> = map(
 export const shuffle: P<Steps> = alt<P<Steps>[]>(
   // "You may have that player shuffle": the choice is yours, the library theirs.
   map(seq(lit('have that player'), word('shuffle', 'shuffles'), opt(alt(lit('that library'), lit('their library')))), (): Steps => [{ op: 'shuffle', who: 'thatPlayer' }]),
+  // "You may have that player shuffle", once "you may have" is read.
+  map(lit('that player shuffle'), (): Steps => [{ op: 'shuffle', who: 'thatPlayer' }]),
   map(seq(player, word('shuffles'), opt(lit('their library'))), ([p]): Steps | null => (p === 'you' ? null : [{ op: 'shuffle', who: p }])),
   map(alt(lit('shuffle your library'), lit('shuffle')), (): Steps => [{ op: 'shuffle', who: 'you' }]),
 );
