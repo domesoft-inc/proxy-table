@@ -24,6 +24,12 @@ function marksOf(targets: readonly Target[]): Marks {
 
 const STAT_WORDS = { power: 'power', toughness: 'toughness', manaValue: 'mana value' } as const;
 
+/** What requirement i can have: what is legal for it, and a present target that may stay although it no longer is (CR 115.7d). */
+export function targetsOffered(b: Extract<Prompt['body'], { k: 'targets' }>, i: number): Target[] {
+  const legal = b.legal[i] ?? [];
+  return [...legal, ...(b.now?.[i] ?? []).filter((t) => !legal.some((x) => sameTarget(x, t)))];
+}
+
 export class PromptDraft {
   readonly id: string;
   /** Bumped when a pick changes what the panel shows (a typed number does not). */
@@ -106,7 +112,7 @@ export class PromptDraft {
     const b = this.prompt.body;
     switch (b.k) {
       case 'targets':
-        return marksOf(b.legal[this.activeReq]?.filter((t) => !this.barred(this.activeReq, t)) ?? b.legal.flat());
+        return marksOf(b.legal[this.activeReq] ? targetsOffered(b, this.activeReq).filter((t) => !this.barred(this.activeReq, t)) : b.legal.flat());
       case 'bottom':
         return { objs: new Set(b.from), players: new Set() };
       case 'chooseObjects':
@@ -236,7 +242,7 @@ export class PromptDraft {
   /** targets: takes t for requirement i, or gives it back; one target may be chosen for two of them unless the later says "another". */
   toggleFor(i: number, t: Target): boolean {
     const b = this.prompt.body;
-    if (b.k !== 'targets' || this.barred(i, t) || !(b.legal[i] ?? []).some((x) => sameTarget(x, t))) return false;
+    if (b.k !== 'targets' || this.barred(i, t) || !targetsOffered(b, i).some((x) => sameTarget(x, t))) return false;
     const without = (list: readonly Target[]): Target[] => list.filter((x) => !sameTarget(x, t));
     const now = this.chosen[i] ?? [];
     this.activeReq = i;
@@ -254,7 +260,7 @@ export class PromptDraft {
     const b = this.prompt.body;
     if (b.k !== 'targets') return false;
     const has = (i: number): boolean => (this.chosen[i] ?? []).some((x) => sameTarget(x, t));
-    const offers = (i: number): boolean => (b.legal[i] ?? []).some((x) => sameTarget(x, t));
+    const offers = (i: number): boolean => targetsOffered(b, i).some((x) => sameTarget(x, t));
     const order = [this.activeReq, ...b.reqs.map((_, i) => i).filter((i) => i !== this.activeReq)];
     const already = order.find((i) => has(i));
     if (already !== undefined) {

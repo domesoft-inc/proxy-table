@@ -224,17 +224,19 @@ describe('new targets for a copy whose target is gone (CR 707.10c)', () => {
     return t;
   };
 
-  it('the player is asked whether to change them, and may then aim the copy at something legal', () => {
+  it('the player may aim the copy at something legal; the target it has is offered as one that may stay', () => {
     const t = table();
-    t.settle(both(say(true), retarget([1])));
-    expect(t.asked.map((p) => p.title)).toContain('deciding about the targets of a copy');
+    const jabB = Object.values(t.sc.state.objects).flatMap((o) => (o.stack ? o.stack.targets : []));
+    t.settle(retarget([1]));
+    const asked = t.asked.find((p) => p.title === NEW_TARGETS);
+    expect(asked?.body.k === 'targets' && asked.body.now).toStrictEqual([jabB.find((l) => l.length === 1 && 'obj' in l[0]! && !t.sc.state.objects[l[0].obj])]);
     expect(t.life(1)).toBe(39);
   });
 
-  it('or keeps them: the copy then does nothing (CR 608.2b)', () => {
+  it('or keeps it: the copy then does nothing (CR 115.7d, 608.2b)', () => {
     const t = table();
-    t.settle(say(false));
-    expect(t.asked.some((p) => p.title === NEW_TARGETS)).toBe(false);
+    t.settle();
+    expect(t.asked.some((p) => p.title === NEW_TARGETS)).toBe(true);
     expect(t.life(1)).toBe(40);
     expect(Object.values(t.sc.state.objects).some((o) => o.kind === 'spellCopy')).toBe(false);
   });
