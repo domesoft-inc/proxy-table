@@ -227,6 +227,10 @@ const create: P<Steps> = alt(
   // "For each opponent, create a ... token that's tapped and attacking that player or a planeswalker they control."
   map(seq(lit('for each opponent'), punct(','), word('create'), tokenPhrase, alt(map(lit('that player or a planeswalker they control'), () => false), map(lit('that player'), () => true))), ([, , , r, playerOnly]) =>
     (r.attacking && !r.attackingPlayer ? one({ op: 'token', ...r, eachOpponent: true, ...(playerOnly ? { attackingPlayer: true as const } : {}) }) : null)),
+  map(seq(lit('for each opponent'), punct(','), opt(word('you')), word('create'), tokenPhrase), ([, , , , r]) => {
+    const { attackingWho, ...rest } = r;
+    return attackingWho === 'thatPlayer' && !r.attachTo ? one({ op: 'token', ...rest, eachOpponent: true, attackingPlayer: true as const }) : null;
+  }),
   // "For each opponent, you create a 1/1 white Soldier creature token.": as many as there are opponents, all yours.
   map(seq(lit('for each opponent'), punct(','), lit('you create'), tokenPhrase), ([, , , r]) =>
     (r.attacking || r.attachTo || r.spec.copyOf || typeof r.n !== 'number' ? null : one({ op: 'token', spec: r.spec, n: r.n === 1 ? { players: 'opponents' } : { times: r.n, of: { players: 'opponents' } }, ...(r.tapped ? { tapped: true as const } : {}) }))),
@@ -541,7 +545,8 @@ const handLines: P<Steps> = alt<P<Steps>[]>(
 );
 
 // Its ability works from hand (compile.ts).
-const putSelfIn: P<Steps> = map(lit('put ~ from your hand onto the battlefield'), () => one({ op: 'move', what: { t: 'self' }, to: 'battlefield' }));
+const putSelfIn: P<Steps> = map(seq(lit('put ~ from your hand onto the battlefield'), opt(lit('tapped')), opt(lit('and attacking'))), ([, tapped, attacking]) =>
+  (attacking && !tapped ? null : one({ op: 'move', what: { t: 'self' }, to: 'battlefield', ...(tapped ? { tapped: true as const } : {}), ...(attacking ? { attacking: true as const } : {}) })));
 
 const goad: P<Steps> = map(seq(word('goad'), objectRef), ([, what]) => one({ op: 'goad', what }));
 
@@ -767,14 +772,15 @@ const dig: P<Steps> = alt<P<Steps>[]>(
 const digAmong: P<Steps> = map(
   seq(alt(lit('look at'), word('reveal')), topCards, breakWord, opt(lit('you may')), word('put'),
     alt(map(lit('any number of'), () => 'any' as const), map(word('all'), () => 'all' as const), map(word('a', 'an'), () => 1 as const), map(seq(lit('up to'), number), ([, k]) => ({ upTo: k }))),
-    filterPhrase, lit('from among them'), takeTo, opt(word('tapped')), theRest, restWhere),
-  ([head, n, , may, , which, f, , to, tapped, , rest]): Steps | null => {
+    filterPhrase, lit('from among them'), takeTo, opt(word('tapped')), opt(lit('and attacking')), theRest, restWhere),
+  ([head, n, , may, , which, f, , to, tapped, attacking, , rest]): Steps | null => {
+    if (attacking !== undefined && tapped === undefined) return null;
     if (f.f.controller !== undefined || (which === 1) === f.plural || (to === rest) || (tapped !== undefined && to !== 'battlefield')) return null;
     const reveal = head === 'reveal';
     if (which === 'all' && (may !== undefined || !reveal)) return null;
     if (which === 1 && may === undefined && !reveal) return null;
     return one({ op: 'dig', who: 'you', n, take: which === 1 ? 1 : typeof which === 'object' ? which.upTo : n, filter: cardFilter(f.f), to, rest, ...(reveal ? { reveal: true as const } : {}),
-      ...(tapped !== undefined ? { tapped: true as const } : {}), ...(which === 'all' ? { all: true as const } : {}), ...(which === 1 && may === undefined ? { must: true as const } : {}) });
+      ...(tapped !== undefined ? { tapped: true as const } : {}), ...(attacking !== undefined ? { attacking: true as const } : {}), ...(which === 'all' ? { all: true as const } : {}), ...(which === 1 && may === undefined ? { must: true as const } : {}) });
   },
 );
 

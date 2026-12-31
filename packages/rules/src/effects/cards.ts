@@ -19,6 +19,7 @@ import { nextInt } from '../rng.js';
 import { cantBeSacrificed, cantWin, drawCards, searchForbidden } from '../playerRules.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, zoneList } from '../state.js';
 import { eliminatePlayers } from '../multiplayer.js';
+import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
@@ -633,6 +634,7 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
   const { state, memo } = run;
   const rest = top.filter((id) => !chosen.includes(id));
   const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
+  if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && step.to === 'hand') showTo(state, moved, 'all');
   if (step.rest === 'bottom') {

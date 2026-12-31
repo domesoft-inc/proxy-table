@@ -90,9 +90,9 @@ export const cardOnly = (f: ObjectFilter): ObjectFilter | null => {
   return sortFilter(rest);
 };
 const stop = alt(punct('.'), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
-const untilTo: P<{ to: 'hand' | 'battlefield'; tapped?: true }> = alt(
+const untilTo: P<{ to: 'hand' | 'battlefield'; tapped?: true; attacking?: true }> = alt(
   map(lit('into (your|their) hand'), () => ({ to: 'hand' as const })),
-  map(seq(lit('onto the battlefield'), opt(word('tapped'))), ([, tapped]) => ({ to: 'battlefield' as const, ...(tapped ? { tapped: true as const } : {}) })),
+  map(seq(lit('onto the battlefield'), opt(seq(word('tapped'), opt(lit('and attacking'))))), ([, tapped]) => ({ to: 'battlefield' as const, ...(tapped ? { tapped: true as const, ...(tapped[1] ? { attacking: true as const } : {}) } : {}) })),
 );
 type Rest = Extract<StepIR, { op: 'revealUntil' }>['rest'];
 /** "the rest", "the rest of the revealed cards", "all other cards revealed this way". */
@@ -122,16 +122,16 @@ const untilThem: P<{ many: boolean; f?: ObjectFilter }> = alt<P<{ many: boolean;
   map(seq(word('those'), filterPhrase), ([, f]) => { const g = cardOnly(f.f); return g === null || !f.plural ? null : { many: true, f: g }; }),
   map(seq(word('all'), filterPhrase, lit('revealed this way')), ([, f]) => { const g = cardOnly(f.f); return g === null ? null : { many: true, f: g }; }),
 );
-const goes: P<{ them: { many: boolean; f?: ObjectFilter }; to: 'hand' | 'battlefield' | 'exile'; tapped?: true }> = alt<P<{ them: { many: boolean; f?: ObjectFilter }; to: 'hand' | 'battlefield' | 'exile'; tapped?: true }>[]>(
+const goes: P<{ them: { many: boolean; f?: ObjectFilter }; to: 'hand' | 'battlefield' | 'exile'; tapped?: true; attacking?: true }> = alt<P<{ them: { many: boolean; f?: ObjectFilter }; to: 'hand' | 'battlefield' | 'exile'; tapped?: true; attacking?: true }>[]>(
   map(seq(word('put', 'puts'), untilThem, untilTo), ([, them1, to]) => ({ them: them1, ...to })),
   map(seq(word('exile', 'exiles'), untilThem), ([, them1]) => ({ them: them1, to: 'exile' as const })),
 );
 type RevealUntil = Extract<StepIR, { op: 'revealUntil' }>;
-const untilStep = (who: RevealUntil['who'], u: { until: ObjectFilter; n?: Quantity }, g: { them: { many: boolean; f?: ObjectFilter }; to: RevealUntil['to']; tapped?: true }, rest: Rest): RevealUntil | null => {
+const untilStep = (who: RevealUntil['who'], u: { until: ObjectFilter; n?: Quantity }, g: { them: { many: boolean; f?: ObjectFilter }; to: RevealUntil['to']; tapped?: true; attacking?: true }, rest: Rest): RevealUntil | null => {
   // "Those cards" of several, "that card" of one; "all creature cards" is what was looked for and nothing else.
   if (g.them.many !== (u.n !== undefined)) return null;
   if (g.them.f && JSON.stringify(g.them.f) !== JSON.stringify(u.until)) return null;
-  return { op: 'revealUntil', who, until: u.until, ...(u.n === undefined ? {} : { n: u.n }), to: g.to, ...(g.tapped ? { tapped: true as const } : {}), rest };
+  return { op: 'revealUntil', who, until: u.until, ...(u.n === undefined ? {} : { n: u.n }), to: g.to, ...(g.tapped ? { tapped: true as const } : {}), ...(g.attacking ? { attacking: true as const } : {}), rest };
 };
 
 /**

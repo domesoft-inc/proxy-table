@@ -446,3 +446,7 @@ export function sortFilter(f: ObjectFilter): ObjectFilter {
   return out as ObjectFilter;
 }
 LATER.filter = filterPhrase;
+
+/** "another creature or an artifact": two descriptions, and only the first leaves the card itself out. */
+export const anotherOr: P<ObjectFilter> = map(seq(word('another'), filterPhrase, word('or'), word('a', 'an'), filterPhrase), ([, a, , , b]) =>
+  (a.plural || b.plural || a.f.controller !== undefined || b.f.controller !== undefined || a.f.zone !== undefined || b.f.zone !== undefined ? null : { anyOf: [sortFilter({ ...a.f, other: true }), b.f] }));

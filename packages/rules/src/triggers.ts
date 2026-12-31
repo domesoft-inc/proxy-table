@@ -1589,7 +1589,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 // "Whenever an opponent attacks ..., they ...": that player is the one attacking.
                 ...((when.ev === 'attacks' || when.ev === 'unblocked') && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
                 // "Whenever equipped creature attacks a player, ... that player ...": the one it attacks.
-                ...(when.ev === 'attacks' && when.whose === undefined && !when.oneOrMore && when.defender !== undefined && typeof fact.attacked === 'number' ? { player: { player: fact.attacked } } : {}),
+                ...(when.ev === 'attacks' && when.whose === undefined && when.defender !== undefined && typeof fact.attacked === 'number' ? { player: { player: fact.attacked } } : {}),
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
                 // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
                 ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),

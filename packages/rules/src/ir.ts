@@ -470,6 +470,8 @@ export type StepIR =
   | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it, the rest on the bottom. */ to: 'hand' | 'battlefield' | 'library'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
       /** The cards taken enter tapped. */
       tapped?: true;
+      /** ... and attacking (CR 508.4). */
+      attacking?: true;
       /** "Put all land cards from among them ...": every card that fits, nothing to choose. */
       all?: true;
       /** "Put a land card from among them ..." with no "you may": one must be taken when one of the cards revealed fits (CR 608.2d). */
@@ -913,6 +915,8 @@ export type StepIR =
       from?: ZoneName;
       /** "onto the battlefield tapped and attacking": during its controller's combat it enters attacking (CR 508.4). */
       attacking?: true;
+      /** "attacking that player": with attacking, who it attacks. */
+      attackingWho?: PlayerRef;
       /** With attacking: what the creature returned to pay for the ability was attacking (ninjutsu, CR 702.49c). */
       asReturned?: true;
       /** What is moved is marked as put there by this ability's source. */
@@ -1069,7 +1073,7 @@ export type StepIR =
       /** "Exile cards from the top of your library until you exile ...": they are exiled face up, not revealed. */
       exiles?: true;
       /** aside: the cards stay where they are, set aside for the instructions that follow (Ref aside, StepIR putRest). */
-      to: 'hand' | 'battlefield' | 'exile' | 'aside'; tapped?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' | 'aside' }
+      to: 'hand' | 'battlefield' | 'exile' | 'aside'; tapped?: true; /** CR 508.4. */ attacking?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' | 'aside' }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
   | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR;
       /** "That many" in whenYouDo is how many of these the body did (CR 603.12, 608.2c). */

@@ -205,9 +205,11 @@ export const sizeException: P<Modification> = map(seq(is, opt(word('a', 'an')), 
  * the creature types it copies, its card types stay (CR 205.1a, 707.9b).
  */
 const numbered: P<Modification[]> = map(
-  seq(is, opt(word('a', 'an')), ptNumbers, opt(seq(moreTypes, not(lit('in addition')))), opt(seq(word('with'), lazy(() => granted)))),
-  ([, , [p, tg], ts, w]): Modification[] | null => (ts && ts[0].types.some((x) => x !== 'creature') ? null : [
+  seq(is, opt(word('a', 'an')), ptNumbers, opt(many(colorWord, word('and'), 1)), opt(seq(moreTypes, not(lit('in addition')))), opt(seq(word('with'), lazy(() => granted)))),
+  ([, , [p, tg], colors, ts, w]): Modification[] | null => (ts && ts[0].types.some((x) => x !== 'creature') ? null : [
     { k: 'setPT', power: p, toughness: tg },
+    // "a 4/4 black Zombie": no other colour either (CR 105.3).
+    ...(colors ? [{ k: 'setColors' as const, colors }] : []),
     ...(ts && ts[0].subtypes.length > 0 ? [{ k: 'setTypes' as const, supertypes: null, types: null, subtypes: ts[0].subtypes, creatureTypes: true as const }] : []),
     ...(w ? [{ k: 'addAbilities' as const, abilities: w[1] as AbilityIR[] }] : []),
   ]),
