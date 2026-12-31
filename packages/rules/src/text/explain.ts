@@ -1630,6 +1630,7 @@ function costPartText(p: CostPart): string {
     case 'discard': return p.random ? 'discard ' + (p.n === 1 ? 'a card' : amountText(p.n) + ' cards') + ' at random' : p.what.t === 'choose' && p.what.filter.namedAsSelf ? 'discard another card named ~' : p.all ? 'discard your hand' : p.what.t === 'self' ? 'discard ~' : 'discard ' + (p.n === 1 ? article(filterText({ ...p.what.t === 'choose' ? p.what.filter : {}, zone: undefined } as ObjectFilter)) : amountText(p.n) + ' ' + filterText({ ...(p.what.t === 'choose' ? p.what.filter : {}), zone: undefined } as ObjectFilter, true));
     case 'exile':
       if (p.totalMana !== undefined) return 'collect evidence ' + p.totalMana;
+      if (p.orYours && p.what.t === 'choose') return 'behold ' + aFilter({ ...p.what.filter, zone: undefined } as ObjectFilter) + ' and exile it';
       if (p.top && p.what.t === 'choose') return 'exile the top ' + cardWords({ ...p.what.filter, zone: undefined } as ObjectFilter, false) + ' of your graveyard';
       if (p.orMore && !p.orYard && p.what.t === 'choose') return 'exile ' + amountText(p.n) + ' or more ' + filterText(p.what.filter, true);
       if (p.some && p.what.t === 'choose') return 'exile one or more ' + filterText(p.what.filter, true);

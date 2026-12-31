@@ -21,6 +21,7 @@ import { dropAtOnce } from './manaRider.js';
 import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
+import { noteLinks } from './linked.js';
 import type { CardLibrary } from './library.js';
 import { getDef, isRoom, printedValues } from './library.js';
 import { flashedBack, grantCast } from './castWays.js';
@@ -369,6 +370,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const late = obj.stack?.castLate === true;
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
+    const exiledFor = obj.stack?.paid.linked;
     const text = d.name + ': the promised gift';
     const abilitiesOfGift = d.abilities.map((a) => a.ir);
     // CR 709.5e: it enters with the door of the half that was cast unlocked, which unlocks that door.
@@ -383,6 +385,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
     if (now && kicked) markKicked(now, kickedBy);
     if (now && paid) markPaidExtra(now);
+    // CR 607.2a: what was exiled to cast it is "the exiled card" of the permanent.
+    if (now && exiledFor) noteLinks(state, now.id, 'exiled', exiledFor);
     // CR 702.174: likewise whether the gift was promised.
     if (now && giftTo !== null) markGifted(now);
     // CR 702.157a: the permanent's squad ability asks how often its cost was paid.

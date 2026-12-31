@@ -964,6 +964,9 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     if (part.k !== 'toGraveyard' && part.k !== 'toLibrary') into.push(...objs);
   }
   const gone = moves.length > 0 ? moveObjects(state, lib, moves) : [];
+  const held = parts.objects.flatMap((o) => (o.part.linked ? o.objs : []));
+  const linked = gone.flatMap((m) => (m.k === 'moved' && held.includes(m.old) && m.to === 'exile' && m.obj !== null ? [m.obj] : []));
+  if (linked.length > 0) paid.linked = linked;
   const own = gone.find((m) => m.k === 'moved' && m.old === source);
   // CR 400.7j: a public zone only; a card in a hand or a library is found by nobody.
   if (own?.k === 'moved' && own.obj !== null && (own.to === 'exile' || own.to === 'graveyard')) paid.source = own.obj;

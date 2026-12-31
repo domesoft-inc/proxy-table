@@ -146,6 +146,9 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     (f.plural || f.f.zone !== 'hand' || (f.f.controller !== undefined && f.f.controller !== 'you') ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: withoutPlace(f.f) }, n: 1 } })),
   // A forecast ability (CR 702.57b): the card itself.
   map(lit('reveal ~ from your hand'), () => ({ part: { k: 'reveal' as const, what: { t: 'self' as const }, n: 1 } })),
+  // "... and exile it": the exiled card is the permanent's own to speak of (CR 607.2a), once the spell has become one.
+  map(seq(word('behold'), word('a', 'an'), filterPhrase, lit('and exile it')), ([, , f]) =>
+    (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'hand' as const }) }, n: 1, orYours: true as const, linked: true as const } })),
   map(seq(word('behold'), word('a', 'an'), filterPhrase), ([, , f]) =>
     (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: f.f }, n: 1, orYours: true as const } })),
   // "Blight 1" (CR 701.68a).
