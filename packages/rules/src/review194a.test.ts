@@ -476,3 +476,18 @@ describe('evoke (CR 702.74a)', () => {
     expect(t.sc.find('Test Visitor').zone).toBe('graveyard');
   });
 });
+
+describe('"lose flying and can\'t have flying" (CR 113.11, 613.8)', () => {
+  it('what depends on flying is not given, whichever effect came first; and flying given later does not come', () => {
+    const lark = being('Lark', 'Bird', '1/1', 'Flying');
+    const run = (more: string) => {
+      const t = playTable({ battlefield: [[lark, thing('Post', 'Enchantment', 'Creatures with flying have vigilance.')], []], hands: [[spell('Net', 'All creatures lose flying' + more + ' until end of turn.'), spell('Wing', 'Target creature gains flying until end of turn.')], []] });
+      t.cast(0, 'Test Net');
+      const first = [...see(t, 'Test Lark').keywords];
+      t.cast(0, 'Test Wing', aimAt(['Test Lark']));
+      return [first, [...see(t, 'Test Lark').keywords]];
+    };
+    expect(run('')[0]).toStrictEqual([]);
+    expect(run(" and can't have flying")).toStrictEqual([[], []]);
+  });
+});

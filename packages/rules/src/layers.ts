@@ -627,6 +627,9 @@ function runLayers(
     let list: readonly Prepared[] = plan?.lists[index] ?? [];
     const extra = granted.filter((p) => p.e.layer === layer);
     if (extra.length > 0) list = [...list, ...extra].sort(byTimestamp);
+    // CR 113.11: what can't have an ability has it from no effect, whichever came first: taken away in its place among
+    // the others, for those that ask whether it has the ability (CR 613.8), and once more after all of them.
+    const barred = list.filter((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.barred === true);
     const apply = (p: Prepared, loop: boolean): void => {
       if (index >= LAYER_6 && !stillExists(pass, p)) return;
       for (const d of affectedBy(pass, p, index)) {
@@ -634,7 +637,13 @@ function runLayers(
         // (CR 613.7): which came first is not kept, so the permanent says "check this".
         const m = p.e.modify;
         if (m.k === 'removeAbilities' && d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule.startsWith('counter:') && (m.which === 'all' || (a.ir.kind === 'keyword' && m.which.includes(a.ir.kw))))) d.partial = true;
+        const had = d.abilities;
         applyMod(p.e, d, pass.retype, held);
+        // CR 113.11: an effect does not give what a permanent can't have, not even for the time until the end of the layer.
+        if (m.k !== 'removeAbilities' && barred.length > 0 && d.abilities !== had) {
+          const never = barred.flatMap((b) => (b.e.modify.k === 'removeAbilities' && b.e.modify.which !== 'all' && affectedBy(pass, b, index).includes(d) ? b.e.modify.which as readonly string[] : []));
+          if (never.length > 0) { d.abilities = d.abilities.filter((a) => had.includes(a) || a.ir.kind !== 'keyword' || !never.includes(a.ir.kw)); d.keywords = keywordsOf(d.abilities); }
+        }
         // "Becomes a Frog" comes after the characteristic-defining ability and replaces the creature types (CR 613.3, 205.1a).
         if (m.k === 'setTypes' && m.subtypes) d.everyCreatureType = false;
         // Said after each effect of layer 6, not once at its end: the next effect there may ask
@@ -643,9 +652,6 @@ function runLayers(
         if (loop) d.partial = true;
       }
     };
-    // CR 113.11: what can't have an ability has it from no effect, whichever came first: said after all the others.
-    const barred = list.filter((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.barred === true);
-    if (barred.length > 0) list = list.filter((p) => !barred.includes(p));
     if (plan?.ordered[index] || (extra.length > 0 && list.some((p) => p.reads !== 0))) orderLayer(pass, list, index, apply);
     else for (const p of list) apply(p, false);
     for (const p of barred) apply(p, false);
