@@ -72,3 +72,43 @@ describe('echo looks back to the last upkeep there was (CR 702.30a)', () => {
     expect(t.sc.find('Test Echo').zone).toBe('graveyard');
   });
 });
+
+describe('a card that was face down is shown as it leaves, and is an ordinary hidden card after that (CR 708.9, 400.7)', () => {
+  it('returned to a hand and cast face down again, the others are not told what it is', () => {
+    const lurker = readCard('Hid Lurker', 'Creature — Beast', '{4}{G}', 'Morph {1}{G}', '5/4');
+    const back = (name: string): CardSpec => spell(name, "Return target creature to its owner's hand.");
+    const t = playTable({ players: 3, libraries: [lands(), lands(), lands()], hands: [[lurker, back('Back')], [], []] });
+    const down = way(/face down/);
+    t.cast(0, 'Hid Lurker', down);
+    const perm = t.sc.state.zones.battlefield[0] as ObjId;
+    const shown = t.cast(0, 'Test Back', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: perm }]] } : undefined));
+    // Everybody is told once which card it was.
+    for (const v of [1, 2, null] as (Seat | null)[]) expect(JSON.stringify(eventsFor(t.sc.state, t.sc.lib, v, shown))).toContain('Hid Lurker');
+    for (const v of [1, 2, null] as (Seat | null)[]) expect(JSON.stringify(viewFor(t.sc.state, t.sc.lib, v))).not.toContain('Hid Lurker');
+    t.sc.state.players[0]!.pool.push(...Array.from({ length: 3 }, (_x, i) => ({ ...t.sc.state.players[0]!.pool[0]!, id: 9000 + i })));
+    const again = t.cast(0, 'Hid Lurker', down);
+    for (const v of [1, 2, null] as (Seat | null)[]) {
+      expect(JSON.stringify(eventsFor(t.sc.state, t.sc.lib, v, again))).not.toContain('Hid Lurker');
+      expect(JSON.stringify(viewFor(t.sc.state, t.sc.lib, v))).not.toContain('Hid Lurker');
+    }
+  });
+});
+
+describe('each card of a doubled draw keeps what was applied to the draw (CR 614.5)', () => {
+  const thief = (name: string): CardSpec => being(name, 'Rogue', '3/1', 'If an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card.');
+  const twice = thing('Twice', 'Enchantment', 'If you would draw a card, draw two cards instead.');
+  const after = (mine: CardSpec[], theirs: CardSpec[]): number[] => {
+    const t = playTable({ libraries: [lands(), lands()], battlefield: [theirs, mine] });
+    advance(t, (s) => s.turn.active === 1 && s.turn.step === 'main1');
+    return [1, 0].map((s) => t.hand(s).length);
+  };
+  it('handed to another player and back it is not doubled again', () => {
+    expect(after([twice, thief('Thief')], [thief('Other')])).toStrictEqual([2, 0]);
+    expect(after([twice], [thief('Other')])).toStrictEqual([1, 1]);
+  });
+  it('and the next draw is doubled as usual', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Study', 'Draw two cards.')], []], battlefield: [[twice, thief('Thief')], [thief('Other')]] });
+    t.cast(0, 'Test Study', (p) => (p.body.k === 'replacement' ? { k: 'replacement', choice: Math.max(0, p.body.options.findIndex((o) => /Twice/.test(o))) } : undefined));
+    expect(t.hand(0).length + t.hand(1).length).toBe(4);
+  });
+});

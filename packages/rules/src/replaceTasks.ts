@@ -31,7 +31,7 @@ function start(state: GameState, lib: CardLibrary, t: Task, draw: DrawOn): void 
 }
 
 /** How zones goes on with a draw once the order is known (zones.ts hands itself in, so that this file does not import it). */
-export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure?: boolean, plain?: number, used?: readonly string[]) => void;
+export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure?: boolean, plain?: number, used?: readonly string[], plainUsed?: readonly string[]) => void;
 
 /**
  * Puts n counters of a kind on a permanent as an effect or a rule says (CR 122.6), after "twice
@@ -85,9 +85,12 @@ export function drawCount(state: GameState, lib: CardLibrary, seat: Seat, picks:
 /** The effects the task's draws have had already (CR 614.5). */
 const usedOf = (t: Task): string[] => (Array.isArray(t.memo.used) ? (t.memo.used as Json[]).filter((x): x is string => typeof x === 'string') : []);
 
+/** The same of its plain ones: one draw made into several (zones.drawCards). */
+const plainUsedOf = (t: Task): string[] => (t.memo.plainUsed === undefined ? usedOf(t) : usedOf({ ...t, memo: { used: t.memo.plainUsed } }));
+
 /** The task that draws left cards, after plain ones, once what is above it on the agenda is done. */
-export const drawsLater = (seat: Seat, left: number, plain: number, used: readonly string[]): Task =>
-  ({ k: 'custom', module: 'zones', name: 'replUntap', stage: 0, memo: { seat, left, plain, used: [...used] } });
+export const drawsLater = (seat: Seat, left: number, plain: number, used: readonly string[], plainUsed: readonly string[] = used): Task =>
+  ({ k: 'custom', module: 'zones', name: 'replUntap', stage: 0, memo: { seat, left, plain, used: [...used], ...(plainUsed.length > used.length ? { plainUsed: [...plainUsed] } : {}) } });
 
 /** A draw of left cards that stopped at a question about its first card: asked now, or once the open prompts are answered. */
 export function deferDraw(state: GameState, lib: CardLibrary, seat: Seat, left: number, draw: DrawOn, used: readonly string[]): void {
@@ -95,8 +98,8 @@ export function deferDraw(state: GameState, lib: CardLibrary, seat: Seat, left: 
 }
 
 /** A draw of left cards, after plain ones another effect already made of a draw, whose first may be a permanent untapped instead (CR 121.6, 614.1a): the player is asked, then the rest goes on. */
-export function askUntapInstead(state: GameState, lib: CardLibrary, seat: Seat, left: number, plain: number, draw: DrawOn, used: readonly string[]): void {
-  start(state, lib, drawsLater(seat, left, plain, used), draw);
+export function askUntapInstead(state: GameState, lib: CardLibrary, seat: Seat, left: number, plain: number, draw: DrawOn, used: readonly string[], plainUsed: readonly string[] = used): void {
+  start(state, lib, drawsLater(seat, left, plain, used, plainUsed), draw);
 }
 
 function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { k: 'custom' }>, seat: Seat, draw: DrawOn): void {
@@ -121,7 +124,7 @@ function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { 
   }
   const id = a?.k === 'chooseObjects' ? a.objs[0] : undefined;
   const chosen = id === undefined || !from.includes(id) ? undefined : findObject(state, id);
-  if (!chosen) { draw(state, lib, seat, left, [], true, plain, usedOf(t)); return; }
+  if (!chosen) { draw(state, lib, seat, left, [], true, plain, usedOf(t), plainUsedOf(t)); return; }
   const dredged = dredge.find((c) => c.id === chosen.id);
   if (dredged) {
     // CR 702.52a: not a draw, so nothing that watches draws sees it.
@@ -131,7 +134,7 @@ function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { 
   // CR 122.1d: a stun counter goes instead of untapping.
   else if (untapOrUnstun(chosen)) emit(state, 'public', { k: 'untap', obj: chosen.id });
   else emit(state, 'public', { k: 'counters', on: { obj: chosen.id }, kind: 'stun', delta: -1 });
-  if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1, usedOf(t)); } else if (left > 1) draw(state, lib, seat, left - 1, [], false, 0, usedOf(t));
+  if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1, usedOf(t), plainUsedOf(t)); } else if (left > 1) draw(state, lib, seat, left - 1, [], false, 0, usedOf(t));
 }
 
 /** "You may instead choose land or nonland and reveal ...": not a draw, so nothing that watches draws sees it (CR 121.5). */
@@ -146,8 +149,8 @@ function runRevealInstead(state: GameState, lib: CardLibrary, t: Extract<Task, {
     return;
   }
   const mode = a.k === 'modes' ? a.modes[0] : 0;
-  if (mode === 3) { start(state, lib, { k: 'custom', module: 'zones', name: 'replUntap', stage: 0, memo: { ...drawsLater(seat, left, plain, usedOf(t)).memo, noReveal: true } }, draw); return; }
-  if (mode !== 1 && mode !== 2) { draw(state, lib, seat, left, [], true, plain, usedOf(t)); return; }
+  if (mode === 3) { start(state, lib, { k: 'custom', module: 'zones', name: 'replUntap', stage: 0, memo: { ...drawsLater(seat, left, plain, usedOf(t), plainUsedOf(t)).memo, noReveal: true } }, draw); return; }
+  if (mode !== 1 && mode !== 2) { draw(state, lib, seat, left, [], true, plain, usedOf(t), plainUsedOf(t)); return; }
   const top = [...zoneList(state, 'library', seat)].reverse();
   const at = top.findIndex((id) => chars(state, lib, id).types.includes('land') === (mode === 1));
   const seen = at < 0 ? top : top.slice(0, at + 1);
@@ -156,7 +159,7 @@ function runRevealInstead(state: GameState, lib: CardLibrary, t: Extract<Task, {
   if (at >= 0) zones.moveObject(state, lib, makeMoveRequest(top[at] as ObjId, 'hand', 'effect'));
   const under = rest.map((id) => { const m = zones.moveObject(state, lib, makeMoveRequest(id, 'library', 'effect', { pos: 'bottom' })); return m.k === 'moved' && m.obj !== null ? m.obj : id; });
   if (revealsAtRandom(state, lib, seat)) randomizeBottom(state, seat, under);
-  if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1, usedOf(t)); } else if (left > 1) draw(state, lib, seat, left - 1, [], false, 0, usedOf(t));
+  if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1, usedOf(t), plainUsedOf(t)); } else if (left > 1) draw(state, lib, seat, left - 1, [], false, 0, usedOf(t));
 }
 
 /** The task: takes the answer that came, then asks the next question or carries the event out (the stage rule, agenda.ts). */
