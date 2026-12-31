@@ -352,3 +352,16 @@ describe('turning a creature face up for its morph cost (CR 702.37e)', () => {
     expect(canTurn(board('Creatures your opponents control lose all abilities.'))).toBe(true);
   });
 });
+
+describe('the one Ring-bearer (CR 701.54a)', () => {
+  it('a phased-out creature is it no more once another is chosen', () => {
+    const lure = (n: number) => readCard('Test Lure ' + n, 'Sorcery', '{0}', 'The Ring tempts you.');
+    const t = playTable({ battlefield: [[ox('First'), ox('Second')], []], hands: [[lure(1), lure(2), spell('Fade', 'Target creature phases out.')], []] });
+    const bearers = (): string[] => Object.values(t.sc.state.objects).filter((o) => (o.designations ?? []).includes('ringBearer')).map((o) => chars(t.sc.state, t.sc.lib, o.id).name);
+    t.cast(0, 'Test Lure 1', pick('Test First'));
+    expect(bearers()).toStrictEqual(['Test First']);
+    t.cast(0, 'Test Fade', aimAt(['Test First']));
+    t.cast(0, 'Test Lure 2', pick('Test Second'));
+    expect(bearers()).toStrictEqual(['Test Second']);
+  });
+});
