@@ -341,6 +341,7 @@ const tokenCopy: P<Steps> = map(
     map(copyHead, (n) => ({ n, how: {} })),
     // "a tapped and attacking token that's a copy of another target creature" (CR 508.4).
     map(seq(word('a'), entersHow, lit("token that's a copy of")), ([, how]) => ({ n: 1 as Quantity, how })),
+    map(seq(amount, entersHow, lit('tokens that are copies of')), ([n, how]) => ({ n, how })),
   ), copied, opt(seq(opt(punct(',')), word('except'), copyExceptions)), opt(seq(punct('.'), lit('the (token|tokens) (enters|enter)'), entersHow))),
   ([, { n, how }, of, except, after]): Steps => [{
     op: 'token', n, ...how, ...(after ? after[2] : {}), ...(except?.[2].enters ? { enters: except[2].enters } : {}),

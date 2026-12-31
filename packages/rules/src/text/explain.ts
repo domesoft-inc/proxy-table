@@ -1217,7 +1217,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const lead = 'return it to the battlefield';
         const moved = stepWords(next).text;
         const put = s.n === 1 ? aFilter(s.filter) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + filterText(s.filter, true);
-        if (moved.startsWith(lead)) return { text: 'put ' + put + ' onto the battlefield' + moved.slice(lead.length), used: 2 };
+        if (moved.startsWith(lead)) return { text: 'put ' + put + (s.random ? ' at random' : '') + ' onto the battlefield' + moved.slice(lead.length), used: 2 };
       }
       const others = othersChoiceText(s, next);
       if (others !== null) return others;

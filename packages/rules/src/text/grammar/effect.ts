@@ -633,6 +633,12 @@ const choices: P<Steps> = alt(
   // "Choose a creature at random", whoever controls it.
   map(seq(opt(word('you')), word('choose'), word('a', 'an'), filterPhrase, lit('at random')), ([, , , f]) =>
     (f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : one({ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true, random: true }))),
+  // "Exile an instant or sorcery card at random from your graveyard", "return two creature cards at random from your graveyard to the battlefield".
+  map(seq(word('exile', 'return'), count, filterPhrase, lit('at random from your graveyard'), opt(alt(map(lit('to your hand'), () => 'hand' as const), map(lit('to the battlefield'), () => 'battlefield' as const)))), ([verb, n, f, , to]): StepIR[] | null => {
+    if ((verb === 'exile') !== (to === undefined) || (f.f.zone !== undefined && f.f.zone !== 'graveyard') || f.f.controller !== undefined) return null;
+    const pick: StepIR = { op: 'chooses', who: 'you', filter: sortFilter({ ...f.f, zone: 'graveyard', controller: 'you' }), n, any: true, random: true };
+    return [pick, to === undefined ? { op: 'exile', what: { t: 'it' } } : to === 'hand' ? { op: 'returnToHand', what: { t: 'it' } } : { op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'you' }];
+  }),
   map(seq(who, word('chooses', 'choose'), count, filterPhrase, opt(lit('they control'))), ([p, , n, f]) => {
     // Their own permanents only: "a creature you control" chosen by somebody else is not read.
     const theirs = f.f.controller === undefined || f.f.controller === 'thatPlayer' || (p === 'you' && f.f.controller === 'you');
@@ -1828,6 +1834,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
     const last = out.steps[out.steps.length - 1];
     const body = (i: number): { steps: StepIR[] } => {
+      // "If you do, when you next cast an instant or sorcery spell this turn, copy it": once, and only this turn (CR 603.7b).
+      const soonCast = i > s ? seq(nextCastThisTurn, opt(punct(',')))(t, i, c) : null;
+      if (soonCast && soonCast.i < e) return { steps: [{ op: 'delayed', when: soonCast.v[0], body: body(soonCast.i), dur: 'untilEOT', once: true }] };
       // "If you do, until end of turn, whenever ~ deals combat damage to an opponent, ..." (CR 603.7b).
       const turn = i > s ? seq(untilEotWhenever, opt(punct(',')))(t, i, c) : null;
       return { steps: turn && turn.i < e ? [{ op: 'delayed', when: turn.v[0], body: { steps: chain(text, toks, turn.i, e, c) }, dur: 'untilEOT' }] : chain(text, toks, i, e, c) };
