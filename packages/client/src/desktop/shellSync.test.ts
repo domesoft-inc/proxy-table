@@ -1,0 +1,159 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CardIndex } from '../data/cardIndex.js';
+import { asElement, fakeGlobals, FakeElement } from '../testing/fakeDom.js';
+import type { Manifest } from './cardSync.js';
+import type { memoryDisk } from './disk.js';
+import type { SyncProgress, SyncState } from './syncRun.js';
+
+const world = vi.hoisted(() => ({
+  disk: null as unknown as ReturnType<typeof memoryDisk>,
+  /** The shell's answer to each command. */
+  shell: {} as Record<string, (args: { onProgress: { onmessage(p: unknown): void } }) => unknown>,
+  asked: [] as { command: string; url: string; folder: string | null }[],
+  /** Files the page itself fetched, by address. */
+  fetched: [] as string[],
+  files: {} as Record<string, Uint8Array>,
+}));
+vi.mock('@tauri-apps/api/core', () => ({
+  Channel: class {
+    onmessage = () => {};
+  },
+  invoke: async (command: string, args: { url: string; folder: string | null; onProgress: { onmessage(p: unknown): void } }) => {
+    world.asked.push({ command, url: args.url, folder: args.folder });
+    const answer = world.shell[command];
+    if (!answer) throw new Error(`Command ${command} not found`);
+    return answer(args);
+  },
+}));
+vi.mock('@tauri-apps/plugin-http', () => ({
+  fetch: async (url: string) => {
+    world.fetched.push(url);
+    const bytes = world.files[new URL(url).searchParams.get('id')!];
+    return { ok: !!bytes, status: bytes ? 200 : 404, arrayBuffer: async () => bytes!.slice().buffer };
+  },
+}));
+vi.mock('./config.js', () => ({ MANIFEST_URL: 'https://list.example/exec' }));
+vi.mock('./library.js', () => ({ chosenLibrary: () => 'C:\\Cards', libraryLocation: async () => 'C:\\Cards', chooseLibrary: async () => null, rememberLibrary: () => {} }));
+vi.mock('./disk.js', async (original) => ({ ...(await original<object>()), appDisk: async () => world.disk }));
+vi.mock('../data/cardIndex.js', () => ({ loadIndex: async () => ({}) as CardIndex }));
+import { memoryDisk as makeDisk } from './disk.js';
+import { md5 } from './md5.js';
+import { desktopRescan } from './rescan.js';
+import { shellSync } from './shellSync.js';
+import { prepareLibrary } from './startScreen.js';
+import { STATE_FILE } from './syncRun.js';
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const XML = 'customsets/Alpha.xml';
+const WOLF = 'pics/CUSTOM/Alpha/Ash Wolf.png';
+const file = (name: string, id: string) => ({ name, id, md5: md5(world.files[id]!), size: world.files[id]!.length });
+const manifest = (): Manifest => ({ version: 1, sets: { Alpha: { xml: file('Alpha.xml', 'id-alpha-00'), cards: [file('Ash Wolf.png', 'id-wolf-000')] } }, extra: [] });
+const right = (): SyncState => ({ [XML]: { md5: md5(world.files['id-alpha-00']!) }, [WOLF]: { md5: md5(world.files['id-wolf-000']!) } });
+/** The record as it was before the wolf was painted. */
+const before = (): SyncState => ({ [XML]: right()[XML]! });
+
+let lists = 0;
+let root: FakeElement;
+beforeEach(() => {
+  lists = 0;
+  Object.assign(world, { shell: {}, asked: [], fetched: [], files: { 'id-alpha-00': bytes('<set>Alpha</set>'), 'id-wolf-000': bytes('picture of a wolf') } });
+  world.disk = makeDisk({ [XML]: world.files['id-alpha-00']!, [STATE_FILE]: bytes(JSON.stringify(before())) });
+  for (const [name, value] of Object.entries(fakeGlobals())) vi.stubGlobal(name, value);
+  vi.stubGlobal('__TAURI_INTERNALS__', {});
+  vi.stubGlobal('fetch', async () => (lists++, { ok: true, json: async () => manifest() }));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  root = new FakeElement('div');
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const progress = (done: number, total: number): SyncProgress => ({ done, total, bytesDone: done * 2 ** 20, bytesTotal: total * 2 ** 20 });
+
+describe('the start screen in the app', () => {
+  it('leaves the list, the comparing and the fetching to the shell, and shows its progress and failures as before', async () => {
+    let finish = (): void => {};
+    let late = (_: SyncProgress): void => {};
+    world.shell.sync_check = () => ({ manifest: manifest(), state: before() });
+    world.shell.sync_run = async ({ onProgress }) => {
+      onProgress.onmessage(progress(1, 3));
+      late = (p) => onProgress.onmessage(p);
+      await new Promise<void>((resolve) => (finish = resolve));
+      return { downloaded: 0, removed: 0, failed: [`${WOLF}: the download answered 404`], state: before() };
+    };
+    const loaded = prepareLibrary(asElement(root));
+    await vi.waitFor(() => expect(root.textContent).toContain('1 of 3 · 1 MB of 3 MB'));
+    expect(root.textContent).toContain('Downloading cards…');
+    finish();
+    await vi.waitFor(() => expect(root.textContent).toContain(`1 of 1 could not be downloaded.`));
+    late(progress(3, 3));
+    expect(root.textContent).toContain(`They will be tried again next time. First: ${WOLF}: the download answered 404`);
+    world.shell.sync_run = () => ({ downloaded: 1, removed: 0, failed: [], state: right() });
+    root.button('Try those again').click();
+    await loaded;
+    expect(world.asked).toEqual(['sync_check', 'sync_run', 'sync_run'].map((command) => ({ command, url: 'https://list.example/exec', folder: 'C:\\Cards' })));
+    expect([lists, world.fetched]).toEqual([0, []]);
+  });
+
+  it('asks for no download when the shell finds everything right', async () => {
+    world.shell.sync_check = () => ({ manifest: manifest(), state: right() });
+    await prepareLibrary(asElement(root));
+    expect(world.asked.map((a) => a.command)).toEqual(['sync_check']);
+  });
+
+  it('does it all in the page when the shell cannot', async () => {
+    await prepareLibrary(asElement(root));
+    expect(lists).toBe(1);
+    expect(world.disk.files.get(WOLF)).toEqual(world.files['id-wolf-000']);
+    expect(world.fetched).toHaveLength(1);
+  });
+
+  it('fetches in the page only what is still missing when the shell gives up half way', async () => {
+    world.disk.files.delete(XML);
+    world.shell.sync_check = () => ({ manifest: manifest(), state: {} });
+    world.shell.sync_run = async () => {
+      await world.disk.write(XML, world.files['id-alpha-00']!);
+      await world.disk.write(STATE_FILE, bytes(JSON.stringify({ [XML]: { ...right()[XML], size: 16, modified: 5 } })));
+      throw 'the disk went away';
+    };
+    void prepareLibrary(asElement(root));
+    await vi.waitFor(() => expect(root.button('Download 0 MB').hidden).toBe(false));
+    root.button('Download 0 MB').click();
+    await vi.waitFor(() => expect(world.disk.files.get(WOLF)).toEqual(world.files['id-wolf-000']));
+    expect(world.fetched.map((url) => new URL(url).searchParams.get('id'))).toEqual(['id-wolf-000']);
+  });
+});
+
+describe('re-scanning with the shell', () => {
+  it('says which pictures came, and fetches none in the page', async () => {
+    world.shell.sync_check = () => ({ manifest: manifest(), state: before() });
+    world.shell.sync_run = ({ onProgress }) => {
+      onProgress.onmessage(progress(1, 2));
+      return { downloaded: 1, removed: 0, failed: [], state: right() };
+    };
+    const said: string[] = [];
+    const index = { byName: new Map(), listDecks: async () => [] } as unknown as CardIndex;
+    const rescan = desktopRescan({
+      disk: async () => world.disk,
+      shell: shellSync,
+      manifest: async () => {
+        throw new Error('the page was asked');
+      },
+      load: async () => index,
+    });
+    const result = await rescan(index, { say: (line) => void said.push(line), ask: async () => true });
+    expect(said).toContain('Downloading cards… 1 of 2');
+    expect(result!.lines).toEqual(['1 new picture: Ash Wolf']);
+    expect(world.fetched).toEqual([]);
+  });
+});
+
+describe('outside the app', () => {
+  it('the shell is never asked', async () => {
+    vi.unstubAllGlobals();
+    expect(await shellSync.check()).toBeNull();
+    expect(await shellSync.run(() => {})).toBeNull();
+    expect(world.asked).toEqual([]);
+  });
+});

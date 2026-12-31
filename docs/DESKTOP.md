@@ -12,8 +12,10 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
 - **Cards.** The app keeps its own card folder, laid out as Cockatrice lays out its data folder
   (`customsets/`, `pics/CUSTOM/<set>/`, `decks/`, `cards.xml`, `tokens.xml`), so the ordinary card
   loader reads it. On start it compares the folder with the group's shared Google Drive folder and
-  fetches only what is new or changed (`cardSync.ts` plans, `syncRun.ts` carries out,
-  `startScreen.ts` is the screen). A first run can take the files from a Cockatrice folder already
+  fetches only what is new or changed. `startScreen.ts` is the screen; the work is done by the shell
+  (`src-tauri/src/sync.rs`, asked through `shellSync.ts`). When the shell fails, the page does the
+  same itself (`cardSync.ts` plans, `syncRun.ts` carries out), so a rule changed in one must be
+  changed in the other. A first run can take the files from a Cockatrice folder already
   on the computer, matched by content (`migrate.ts`). The player may keep the folder anywhere
   (`library.ts`); the default is `library` in the app's local data folder. **Re-scan cards** on
   the home screen does the same again without a restart (`rescan.ts`).
@@ -133,8 +135,14 @@ with every file's name, id, checksum and size. Its address is `MANIFEST_URL` in
 `packages/client/src/desktop/config.ts`; change it there if the script is deployed again.
 
 Files are downloaded by the shell, not the window: Google refuses a download asked for by a page
-of another site. `capabilities/default.json` allows the shell that one Google address only. A
-file whose checksum does not match the list is not kept.
+of another site. The addresses allowed are in `sync.rs` for the sync, and in
+`capabilities/default.json` for what the page fetches through the shell (`hosts.txt`, and the sync
+when it falls back). A file whose checksum does not match the list is not kept.
+
+`sync-state.json` in the card folder records what the sync put there: only files it names are ever
+removed. The shell also notes each file's size and time, and reads a file again only when those have
+changed. A synced file that was changed or damaged on this computer is fetched again; files of the
+player's own are left alone unless the shared folder has one of the same name.
 
 ## Trying a change
 
@@ -160,15 +168,15 @@ To try the app itself there are two ways:
   system packages Tauri lists, and cross-compiling to Windows from there does not work.
 
 The shell's own code has tests: `cargo test` in `packages/desktop/src-tauri`, on Windows, after the
-packed server and the client have been built once. `cargo test --release -- --ignored --nocapture`
-prints what making the pictures costs.
-The shell's own code has tests: `cargo test` in `packages/desktop/src-tauri`, on Windows, with the
-packed server in place. No workflow runs them. After a change to `parseCardDatabase`, or to what a
-`Card` holds, change `src/cards/parse.rs` alike, raise `PARSER_VERSION` there with `CACHE_VERSION` in
-`data/cardIndex.ts`, and write the agreed files again with the environment variable
-`UPDATE_CARD_PACKS=1` set for `cargo test`. Those files, `packages/shared/fixtures/card-lists/read/*.bin`,
-tie the two parsers together: `cargo test` holds the shell to them and `npm test` holds
-`parseCardDatabase` to them (`data/cardPack.node.test.ts`).
+packed server and the client have been built once. No workflow runs them. The sync's use a small server
+on the same computer, never the shared folder. `cargo test --release -- --ignored --nocapture` prints
+what making the pictures costs.
+
+After a change to `parseCardDatabase`, or to what a `Card` holds, change `src/cards/parse.rs` alike,
+raise `PARSER_VERSION` there with `CACHE_VERSION` in `data/cardIndex.ts`, and write the agreed files
+again with the environment variable `UPDATE_CARD_PACKS=1` set for `cargo test`. Those files,
+`packages/shared/fixtures/card-lists/read/*.bin`, tie the two parsers together: `cargo test` holds the
+shell to them and `npm test` holds `parseCardDatabase` to them (`data/cardPack.node.test.ts`).
 
 The window has `dragDropEnabled: false` in `tauri.conf.json`. Leave it: with the shell's own
 file-drop handling on, Windows never gives the page a drop, and no card can be dragged on the
