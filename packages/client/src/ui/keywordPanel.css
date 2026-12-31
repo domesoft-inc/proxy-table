@@ -1,0 +1,8 @@
+/* What the enlarged card's keywords mean, beside it. */
+.kw-help { position: fixed; z-index: 90; box-sizing: border-box; pointer-events: none; padding: 8px 12px; border: 1px solid var(--pt-border); border-radius: var(--pt-radius); background: var(--pt-surface); color: var(--pt-text); box-shadow: var(--pt-shadow); font-size: var(--pt-fs-md); line-height: 1.35; }
+.kw-help-entry + .kw-help-entry { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--pt-border); }
+.kw-help-entry p { margin: 2px 0 0; color: var(--pt-text-dim); }
+.kw-help-more { margin: 7px 0 0; color: var(--pt-text-dim); font-size: var(--pt-fs-sm); }
+/* The other face of a card (F) lies over the front, and so does what is said of it. */
+.kw-help.of-flip { z-index: 91; }
+body:has(> .r-flip-preview) > .kw-help:not(.of-flip) { visibility: hidden; }

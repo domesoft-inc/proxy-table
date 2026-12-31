@@ -146,6 +146,14 @@ describe('what is loaded when the app starts', () => {
     expect(outside).toEqual([]);
   });
 
+  it('leaves the keyword explanations for when a card is first enlarged', () => {
+    // hoverZoom.ts, with the panel, is part of the table and comes at the start; the dictionary does not.
+    expect(names(atStart)).toContain('ui/keywordPanel.ts');
+    expect(names(atStart).filter((f) => f.startsWith('keywordHelp/'))).toEqual([]);
+    expect(readFileSync(resolve(src, 'ui/keywordPanel.ts'), 'utf8')).toContain("import('../keywordHelp/index.js')");
+    expect(names(loadedWith(resolve(src, 'keywordHelp/index.ts')))).toContain('keywordHelp/dictionary.json');
+  });
+
   it('leaves what makes the music and the sounds to the sound worker', () => {
     expect(names(atStart)).toEqual(expect.arrayContaining(['audio/songList.ts', 'store/sound/builder.ts']));
     expect(names(atStart).filter((f) => ['audio/music.ts', 'store/sound/render.ts', 'store/sound/recipes.ts'].includes(f) || f.startsWith('audio/songs/'))).toEqual([]);
@@ -155,7 +163,7 @@ describe('what is loaded when the app starts', () => {
   it('never waits at the top of a file, so two chunks cannot wait for each other', () => {
     const all = new Set(atStart);
     // What a screen brings with it is loaded while the first chunk may still be asked for more.
-    for (const later of ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts', 'store/content/themes.ts', 'store/content/themeSkin.ts', 'store/themeStage.ts', 'store/chests/opening.ts', 'store/sound/render.ts', 'offline/offlineRoom.ts', 'ui/rules/tokenReader.ts']) {
+    for (const later of ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts', 'store/content/themes.ts', 'store/content/themeSkin.ts', 'store/themeStage.ts', 'store/chests/opening.ts', 'store/sound/render.ts', 'offline/offlineRoom.ts', 'ui/rules/tokenReader.ts', 'keywordHelp/index.ts']) {
       for (const file of loadedWith(resolve(src, later))) all.add(file);
     }
     expect(names([...all].filter((file) => readFile(file).waitsAtTop))).toEqual([]);

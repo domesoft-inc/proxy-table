@@ -500,8 +500,12 @@ nobody hosting.
 - **Undo** takes back your last action, only while nobody else has done anything since. It can't undo the
   start, a shuffle, a mulligan, a draw, looking at or searching your library, a mill, a reveal, or a pass
   or phase change that drew you a card. Those would take back something another player has already seen, or roll the dice again.
-- Point at any card to see it large: just the card, with nothing written under it. The **Card** tab on the right shows the card you last pointed at or clicked, with its
-  full text.
+- Point at any card to see it large. A small panel beside it lists the keywords on that card (flying, ward,
+  scry and so on), each with a line on what it means. In a rules game it also lists keywords the card has been
+  given by something else. A keyword your group invented is explained too, if one of your cards explains it in
+  brackets. Untick **Explain the card's keywords beside it** in **Settings**, **Board**, to do without it. The deck
+  editor's card panel has the same list under the card.
+- The **Card** tab on the right shows the card you last pointed at or clicked, with its full text.
 
 **Finding your way around the table**
 
@@ -816,7 +820,8 @@ The gear button (**Settings**) has three tabs:
   - **Card size:** a slider that makes the cards on the table, in your hand and in the enlarged copy
     bigger or smaller together. **Fit the window** lets the size follow the size of your window again.
     A crowded battlefield still makes its cards smaller to fit.
-  - **Enlarged card:** turn the large copy of the card under the pointer on or off.
+  - **Enlarged card:** turn the large copy of the card under the pointer on or off, and the panel beside it
+    that explains the card's keywords.
   - **Animations:** **Full** (cards slide, turn, arrive and fade away as they leave), **Minimal** (only
     tapping, untapping and highlights move) or **Off**. If your computer is set to reduce motion, it
     starts at Off. The app remembers your choice.
