@@ -1865,6 +1865,8 @@ export type ConditionIR =
   | { c: 'yourTurn' }
   /** "As long as the top card of your library is a Goblin card" (CR 401.6, 404.2): only a static ability asks, and the cards that print it show that card. */
   | { c: 'topCard'; zone: 'library' | 'graveyard'; filter: ObjectFilter }
+  /** "As long as red is the most common color among all permanents or is tied for most common" (CR 105.2): no color of any of them is had by more. */
+  | { c: 'commonColor'; color: Color; among: ObjectFilter }
   /** "During extra turns": the turn being played is one an effect added (CR 500.7), whoever's it is. */
   | { c: 'extraTurn' }
   /** Of a trigger on an attack: "none of those creatures attacked you" (CR 508.1b). */
@@ -2270,6 +2272,8 @@ export type RuleModIR =
       | 'mustBeBlocked' | 'cantBlockAlone'
       /** "You may have ~ assign its combat damage as though it weren't blocked" (CR 510.1c): asked each time it assigns damage. */
       | 'asUnblocked'
+      /** "Tapped creatures you control can block as though they were untapped" (CR 509.1a, 609.4). */
+      | 'blocksTapped'
       /** "can attack as though it didn't have defender" (CR 702.3b, 609.4). */
       | 'ignoresDefender'; affected: { filter: ObjectFilter } | Ref;
       /** doesntUntap only: "unless that player is the monarch" (CR 726.1), of the permanent's controller. */
@@ -2302,7 +2306,7 @@ export type RuleModIR =
       /** With byPower: compared with the power of the source of the rule, not of the creature they would block ("power less than ~'s power"). */
       ofSource?: true }
   /** "All creatures able to block ~ do so" (CR 509.1c): a blocking requirement on every creature that could block it. */
-  | { k: 'lure'; affected: { filter: ObjectFilter } | Ref }
+  | { k: 'lure'; affected: { filter: ObjectFilter } | Ref; /** "All Walls able to block ~ do so": only on these. */ by?: ObjectFilter }
   /** "can block an additional creature each combat" (n more), "can block any number of creatures" (n null), CR 509.1a. */
   | { k: 'extraBlocks'; affected: { filter: ObjectFilter } | Ref; n: number | null }
   /** "can't be blocked by more than one creature" (CR 509.1b): at most n creatures block it. */
@@ -2331,7 +2335,7 @@ export type RuleModIR =
       /** 'yours': for attacking that player or a planeswalker they control. */
       defender?: 'you' | 'yours';
       /** "pays {X}, where X is the number of counters on that creature": the {X} of cost is that many for each creature. */
-      perCounters?: true }
+      perCounters?: true | string }
   /**
    * "can't attack unless ..." (CR 508.1c). A 'controls' condition whose filter says attacking is
    * about the declaration being made: "unless a legendary Soldier is also attacking" holds when

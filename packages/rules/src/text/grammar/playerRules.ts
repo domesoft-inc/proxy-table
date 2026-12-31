@@ -104,6 +104,8 @@ const onlyThen: P<Cant[]> = map(seq(lit('cast spells'), opt(lit('and activate ab
   [{ what: 'cast' as const, during }, ...(too === undefined ? [] : [{ what: 'activate' as const, during }])]);
 const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[] }> => alt<P<{ who: W; cants: Cant[] }>[]>(
   map(seq(who, word('can'), onlyThen), ([w, , list]) => ({ who: w, cants: list })),
+  // "During combat, players can't cast spells or activate abilities that aren't mana abilities" (CR 506.1).
+  map(seq(lit('during combat'), punct(','), who, CANT, cants), ([, , w, , list]) => (list.some((c) => c.during !== undefined) ? null : { who: w, cants: list.map((c) => ({ ...c, during: 'combat' as const })) })),
   map(seq(who, CANT, lit('cast spells during combat')), ([w]) => ({ who: w, cants: [{ what: 'cast' as const, during: 'combat' as const }] })),
   // "You can't play lands or cast spells from your hand" (CR 305.1, 601.2a): the place is said of both.
   map(seq(who, CANT, lit('play lands or cast spells from your hand')), ([w]) => (w !== 'you' ? null : { who: w, cants: [{ what: 'playLand' as const, from: ['hand' as const] }, { what: 'cast' as const, from: ['hand' as const] }] })),

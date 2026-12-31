@@ -1857,6 +1857,7 @@ export function conditionText(c: ConditionIR): string {
     case 'designated': return c.as === 'initiative' ? 'you have the initiative' : c.as === 'noMonarch' ? 'there is no monarch' : c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
     case 'targeted': return 'a target was chosen';
     case 'controllerPoisoned': return 'its controller is poisoned';
+    case 'commonColor': return COLOR_NAMES[c.color] + ' is the most common color among ' + filterText(c.among, true) + ' or is tied for most common';
     case 'topCard': return 'the top card of your ' + c.zone + ' is ' + (Object.keys(c.filter).join() === 'colors' ? (c.filter.colors ?? []).map((x) => COLOR_NAMES[x]).join(' or ') : aFilter(c.filter) + ' card');
     case 'castFromZone': return '~ was cast from a ' + c.zone;
     case 'escaped': return '~ escaped';
@@ -2053,7 +2054,7 @@ function staticText(mods: readonly StaticIR[]): string {
       if (r.k === 'mayStayTapped') { sentences.push('You may choose not to untap ~ during your untap step'); i++; continue; }
       if (r.k === 'noLegendRule') { sentences.push('The "legend rule" doesn\'t apply' + ('filter' in r.affected && Object.keys(r.affected.filter).length > 0 ? ' to ' + filterText(r.affected.filter, true) : '')); i++; continue; }
       if (r.k === 'asUnblocked') { sentences.push('You may have ' + ('filter' in r.affected ? filterText(r.affected.filter, true) : refText(r.affected)) + ' assign ' + ('filter' in r.affected ? "their combat damage as though they weren't blocked" : "its combat damage as though it weren't blocked")); i++; continue; }
-      if (r.k === 'lure') { sentences.push('All creatures able to block ' + ('filter' in r.affected ? filterText(r.affected.filter, true) : refText(r.affected)) + ' do so'); i++; continue; }
+      if (r.k === 'lure') { sentences.push('All ' + (r.by ? filterText(r.by, true) : 'creatures') + ' able to block ' + ('filter' in r.affected ? filterText(r.affected.filter, true) : refText(r.affected)) + ' do so'); i++; continue; }
       if (r.k === 'activatesHasty') { sentences.push(ruleText(r)); i++; continue; }
       if (r.k === 'cantBeBlockedBy' && r.by.nameIsSelf && r.byPower === '<' && 'filter' in r.affected) { sentences.push("~ can't block " + filterText(r.affected.filter, true) + " with power greater than ~'s power"); i++; continue; }
       if (r.k === 'attackLimit') { sentences.push('No more than ' + (r.n === 1 ? 'one creature' : r.n + ' creatures') + ' can attack ' + (r.you ? 'you' : '~') + ' each combat'); i++; continue; }
@@ -2143,12 +2144,13 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'mayEnlist': return 'may enlist an untapped creature as it attacks';
       case 'mayStayTapped': return 'may stay tapped during your untap step';
       case 'mayExert': return 'may be exerted as it attacks';
+      case 'blocksTapped': return 'can block as though ' + (many ? 'they' : 'it') + ' were untapped';
       case 'staysExiled': return "can't be put into the command zone from exile";
       case 'extraBlocks': return r.n === null ? 'can block any number of creatures' : 'can block an additional ' + (r.n === 1 ? 'creature' : (NUMBER_NAMES[r.n] ?? r.n) + ' creatures') + ' each combat';
       case 'cantAttackUnless': return "can't attack unless " + (r.cond.c === 'controls' ? article(filterText({ ...r.cond.filter, attacking: undefined } as ObjectFilter)) + ' is also attacking' : conditionText(r.cond));
       case 'attackCost': case 'blockCost': {
         const paid = ' unless ' + (many ? 'their' : 'its') + ' controller pays ' + costText(r.cost) + (many ? ' for each of those creatures' : '');
-        return (r.k === 'blockCost' ? "can't block" : r.defender ? "can't attack you" + (r.defender === 'yours' ? ' or planeswalkers you control' : '') : "can't attack") + (r.perCounters ? ' unless its controller pays ' + costText(r.cost) + ', where X is the number of counters on that creature' : paid);
+        return (r.k === 'blockCost' ? "can't block" : r.defender ? "can't attack you" + (r.defender === 'yours' ? ' or planeswalkers you control' : '') : "can't attack") + (r.perCounters ? ' unless its controller pays ' + costText(r.cost) + ', where X is the number of ' + (r.perCounters === true ? '' : r.perCounters + ' ') + 'counters on ' + (r.perCounters === true ? 'that creature' : 'it') : paid);
       }
       default: return ruleText(r);
     }
@@ -2361,7 +2363,7 @@ function altCostOfText(r: Extract<RuleModIR, { k: 'altCostOf' }>): string {
 function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean): string {
   const { during, exceptMana, ...rest } = r;
   if (during === 'othersTurns' || during === 'offSorcery') return playerCantText(rest, one).replace(/^can't/, 'can') + (during === 'othersTurns' ? ' only during their own turns' : ' only any time they could cast a sorcery');
-  if (during === 'combat') return playerCantText(rest, one) + ' during combat';
+  if (during === 'combat') return playerCantText(rest, one) + ' during combat' + (exceptMana ? " unless they're mana abilities" : '');
   if (during || exceptMana) return playerCantText(rest, one) + (during ? ' during their main phases' : '') + (exceptMana ? " unless they're mana abilities" : '');
   switch (r.what) {
     case 'ignoreHexproof': return HEXPROOF_SEEN;

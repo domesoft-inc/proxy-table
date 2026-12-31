@@ -324,6 +324,11 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       const n = quantityPrinted(state, c.of, all, you, source, that, lib);
       return n === null ? null : isPrime(n);
     }
+    case 'commonColor': {
+      const of = all.filter((p) => matchesPrinted(c.among, p, you, source, that, all));
+      const count = (color: Color): number => of.filter((p) => p.v.colors.includes(color)).length;
+      return count(c.color) > 0 && of.flatMap((p) => p.v.colors).every((other) => count(other) <= count(c.color));
+    }
     case 'topCard': {
       const top = topCardOf(state, lib, you, c.zone);
       return top !== null && matchesPrinted(c.filter, top, you, source, that);

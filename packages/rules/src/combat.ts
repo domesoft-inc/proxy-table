@@ -567,11 +567,11 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
   const attackers = combat.attackers.filter((a) => at(b, a.id) !== undefined && defenderOf(state, a) === defender);
   if (attackers.length === 0) return [];
   const blocking = new Set(combat.blockers.map((x) => x.id));
+  const rb = ruleBoard(state, lib, Object.values(b));
   const blockers = state.zones.battlefield.filter((id) => {
     const d = at(b, id);
-    return d !== undefined && d.controller === defender && isCombatCreature(d) && !d.tapped && !blocking.has(id) && !combat.attackers.some((a) => a.id === id);
+    return d !== undefined && d.controller === defender && isCombatCreature(d) && (!d.tapped || hasRuleOfOwn(state, rb, 'blocksTapped', d)) && !blocking.has(id) && !combat.attackers.some((a) => a.id === id);
   });
-  const rb = ruleBoard(state, lib, Object.values(b));
   const options: BlockOption[] = blockers.map((id) => ({
     id,
     canBlock: attackers
@@ -628,7 +628,7 @@ function blockRequirements(state: GameState, b: Board, rb: RuleBoard, options: r
     for (const e of combatRulesOn(state, 'mustBlock', o.id)) if (e.rule.whom !== null && o.canBlock.includes(e.rule.whom)) named.add(e.rule.whom);
     for (const a of o.canBlock) {
       const ad = at(b, a);
-      if (ad && isLure(state, rb, ad)) named.add(a);
+      if (ad && isLure(state, rb, ad, d)) named.add(a);
     }
     for (const a of named) reqs.push({ blocker: o.id, attacker: a });
     // "~ must be blocked if able": one requirement, whoever blocks it.
