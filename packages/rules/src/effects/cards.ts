@@ -440,6 +440,11 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
     answers = null;
   }
   const found = scr.found.filter((id) => findObject(state, id) !== undefined);
+  if (step.hold) {
+    showTo(state, found, 'all');
+    memo.them = found;
+    return 'next';
+  }
   // "put one of them into your hand and the other onto the battlefield": the searcher says which, place by place.
   const split = step.split ?? [];
   scr.placed ??= [];
@@ -507,7 +512,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
 
 /** A search several players make at the same time as it stands; one with more to decide on the way (where, which goes where) is not. */
 export const searchedTogether = (s: StepIR | undefined): s is Extract<StepIR, { op: 'search' }> =>
-  s?.op === 'search' && s.who === 'thatPlayer' && !s.zones && !s.split && !s.mayEnter && !s.oneOf && !s.shareLandType && !s.differentNames && !s.notSelfName && s.filter.name !== '~'
+  s?.op === 'search' && s.who === 'thatPlayer' && !s.zones && !s.hold && !s.split && !s.mayEnter && !s.oneOf && !s.shareLandType && !s.differentNames && !s.notSelfName && s.filter.name !== '~'
     && s.to !== 'library' && !/"thatPlayer"/.test(JSON.stringify([s.n, s.filter]));
 
 /**

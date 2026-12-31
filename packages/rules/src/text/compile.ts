@@ -510,6 +510,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'revealSwap': case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': case 'setLife': return who(s);
       case 'emblem': return s.who === undefined ? s : who(s as typeof s & { who: PlayerRef });
       case 'search': { const w = s.who === 'targetPlayer' || s.who === 'targetOpponent' ? who(s) : s; return w.sameName ? { ...w, sameName: ref(w.sameName) } : w; }
+      case 'piles': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop(w.of ? { ...w, of: ref(w.of) } : w); }
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
@@ -615,7 +616,9 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         if (s.op === 'choosePlayer') st.named = true;
         // "Target player discards a card for each poison counter they have": "they" is the player of this very instruction.
         // "~ deals damage to target player equal to the number of cards in that player's hand": likewise.
-        const ofItself = ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) || (s.op === 'damage' && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1);
+        const ofItself = ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) || (s.op === 'damage' && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1)
+          // "Separate all creatures target player controls into two piles ... of that player's choice".
+          || (s.op === 'piles' && s.of?.t === 'each' && s.of.of?.t === 'target');
         if (!st.named && !ofItself && own.includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;

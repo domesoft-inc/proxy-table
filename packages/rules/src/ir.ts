@@ -617,7 +617,15 @@ export type StepIR =
    * your graveyard" (CR 701.33): "that player" (a choosePlayer before it) puts each of the cards "them"
    * in one of two piles, either of which may be empty; you choose which goes to one, the other to other.
    */
-  | { op: 'piles'; one: 'hand'; other: 'graveyard' }
+  | { op: 'piles';
+      /** Who chooses a pile, the controller when absent; maker 'you': the controller makes them. */
+      who?: PlayerRef; whoRef?: Ref; maker?: 'you';
+      /** What is separated, when it is not "them": "all creatures target player controls". */
+      of?: Ref;
+      /** "An opponent chooses two of those cards. Put the chosen cards ... and the rest ...": no piles are made, the player takes that many (of a kind) and those are the first pile. */
+      pick?: { n: number; filter?: ObjectFilter };
+      /** What becomes of the pile chosen, and of the other one. */
+      one: PileFate; other: PileFate }
   /**
    * What hideaway does as its permanent enters (CR 702.75a): look at the top n cards of your
    * library, exile one face down, the rest on the bottom in a random order. The card is linked to
@@ -921,6 +929,8 @@ export type StepIR =
   | { op: 'search'; who: PlayerRef; /** The player targeted, with who targetPlayer. */ whoRef?: Ref; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /** "Put that card onto the battlefield attached to ~". */
       attachTo?: Ref;
+      /** "... and reveal them. An opponent chooses one": the cards found are shown and stay where they are; the instructions after it say where they go, and shuffle. */
+      hold?: true;
       /** Each searcher shuffles as part of this step. */
       shuffle?: true;
       /**
@@ -1350,6 +1360,9 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged'
   /** Counters put on creatures (CR 122.6); the players who drew a card (CR 121.1). */
   | 'countersPut' | 'drew';
+
+/** Where a pile goes, or what is done with the permanents in it ('stays': nothing). */
+export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield' | 'sacrifice' | 'destroy' | 'destroyForGood' | 'stays';
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */

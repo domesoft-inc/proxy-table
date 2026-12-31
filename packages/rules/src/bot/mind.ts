@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PICK_TITLE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -741,6 +741,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   if (p.title === PRICE_TITLE) return null;
   // What stays tapped: the engine proposes what holds an effect by it (untapStep.ts).
   if (p.title === STAY_TAPPED_TITLE || p.title === UNTAP_FEW_TITLE) return null;
+  // What he gives another player, or takes from them: the engine proposes the least and the most (effects/piles.ts).
+  if (p.title === PICK_TITLE) return null;
   if (p.title === SEPARATE_TITLE) {
     // Two piles as even as he can make them, the dearest cards first (CR 701.33): the other player takes the better one.
     const sums = [0, 0];
