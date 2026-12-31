@@ -316,7 +316,7 @@ export interface GameObject {
   /** Dealt damage by a source with deathtouch since SBAs were last checked (CR 704.5h). */
   deathtouched: boolean;
   /** Regeneration shields made this turn (CR 701.19a); they go with the turn. */
-  regeneration?: { turn: number; n: number };
+  regeneration?: { turn: number; n: number; /** "It can't be regenerated this turn": the shields do nothing (CR 701.19c). */ cant?: true };
   /** CR 613.7: from stamp(), set when the object enters its zone. */
   timestamp: number;
   /**
@@ -415,6 +415,8 @@ export interface StackData {
   kind: StackKind;
   /** Counters an effect said the permanent this spell becomes enters with (CR 614.12). */
   enterWith?: Record<string, number>;
+  /** An effect said that it can't be countered (CR 101.2). */
+  uncounterable?: true;
   /** Given rebound while on the stack (CR 702.88a). */
   rebound?: true;
   /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */
@@ -464,6 +466,8 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
+  /** The same costs in words, for "if it was kicked with its {G} kicker" (CR 702.33f): only for a spell with two or more. */
+  kickedBy?: string[];
   /** The index in kicked that is the buyback cost (CR 702.27a), when it was paid. */
   buybackAt?: number;
   /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
@@ -862,7 +866,7 @@ export interface TurnLog {
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
   /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
-  asDealt?: { by: Derived; to: Seat; combat: boolean }[];
+  asDealt?: { by: Derived; to: Seat; combat: boolean; /** It was a commander (CR 702.173a). */ commander?: true }[];
   /** Permanents counters were put on this turn (CR 122.6). */
   gotCounters?: ObjId[];
   /** Cards put into each seat's graveyard from their hand or library (CR 404.1). */
@@ -1155,7 +1159,8 @@ export interface RuleEffect {
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;
-    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true };
+    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true;
+    /** Only as its caster could cast a sorcery (CR 702.170d). */ asSorcery?: true };
 }
 
 /**
@@ -1249,6 +1254,10 @@ export interface PreventionShield {
   withPermanents?: true;
   /** Only damage from a source that fits, for the player who made the shield ("by sources you don't control"). */
   sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
+  /** "By a red source of your choice": this one only (CR 609.7a), and only while it is what was asked for (609.7b), for this player. */
+  from?: { id: ObjId; filter: import('./ir.js').ObjectFilter; you: Seat };
+  /** With left and from: the next damage of that source, however much, uses it up (CR 615.8); left is then ALL_OF_IT until it has. */
+  nextTime?: true;
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
   /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */

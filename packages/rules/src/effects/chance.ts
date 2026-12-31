@@ -2,7 +2,8 @@
 // generator in the state (rng.ts) and is an event everyone sees; what the card does with the
 // result or with the choice is the "if" instructions that follow (the 'rolled' and 'chosenValue' bindings).
 import { makePrompt } from '../agenda.js';
-import { rememberType, rememberWord, typesToOffer } from '../enterChoice.js';
+import { namesToOffer, rememberName, rememberType, rememberWord, typesToOffer } from '../enterChoice.js';
+import { nameKindText } from '../text/grammar/searchTheirs.js';
 import { emit } from '../events.js';
 import type { Answer } from '../prompts.js';
 import { nextInt } from '../rng.js';
@@ -77,6 +78,21 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
     const type = a && a.k === 'chooseType' && a.type.trim() !== '' ? a.type : fallback;
     rememberType(state, run.obj.id, type);
     say(type);
+    return 'next';
+  }
+  if (step.of === 'cardName') {
+    const { options, fallback } = namesToOffer(state, run.lib, run.you, step.kind);
+    if (!answers) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing for an effect',
+        body: { k: 'chooseType', options, free: true, text: 'Choose ' + nameKindText(step.kind) + ' (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback },
+      }));
+    }
+    const a = answers[0];
+    const name = a && a.k === 'chooseType' && a.type.trim() !== '' ? a.type.trim() : fallback;
+    rememberName(state, run.obj.id, name);
+    if (step.kind) run.memo.nameKind = step.kind;
+    say(name);
     return 'next';
   }
   const options = step.of === 'number' ? (step.values ?? []).map(String) : step.options ?? [];

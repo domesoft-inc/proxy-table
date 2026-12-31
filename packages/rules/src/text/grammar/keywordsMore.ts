@@ -12,6 +12,7 @@ import type { CostIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
+import { costText } from '../explain.js';
 import { filterPhrase } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { amount, whereX } from './quantity.js';
@@ -59,6 +60,8 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(lit('split second'), () => ({ kw: 'splitSecond' as const })),
   map(word('sunburst'), () => ({ kw: 'sunburst' as const })),
   map(word('compleated'), () => ({ kw: 'compleated' as const })),
+  map(alt(lit('umbra armor'), lit('totem armor')), () => ({ kw: 'umbraArmor' as const })),   // CR 702.89b: the older name
+  map(seq(lit('for mirrodin'), opt(punct('!'))), () => ({ kw: 'forMirrodin' as const })),
   map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
   // (Mayhem with no cost, CR 702.187c, is for lands and is not read.)
   map(seq(word('mayhem'), dash, cost), ([, , c]) => ({ kw: 'mayhem' as const, cost: c })),
@@ -243,6 +246,8 @@ export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => stri
  */
 export const kickedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit('~'), lit('this spell')), alt(lit("wasn't kicked"), lit('was not kicked'))), () => ({ c: 'not' as const, cond: { c: 'kicked' as const } })),
+  // CR 702.33f: one of its kicker costs.
+  map(seq(alt(lit('~'), lit('this spell')), lit('was kicked with its'), cost, word('kicker')), ([, , c]) => ({ c: 'kicked' as const, by: costText(c) })),
   map(seq(alt(lit('~'), lit('this spell')), lit('was kicked')), () => ({ c: 'kicked' as const })),
   map(seq(alt(lit("~ 's"), lit("this spell's"), lit('~')), lit('additional cost was paid')), () => ({ c: 'extraPaid' as const })),
   map(seq(alt(lit("~ 's"), lit("this spell's"), lit('~')), alt(lit("additional cost wasn't paid"), lit('additional cost was not paid'))), () => ({ c: 'not' as const, cond: { c: 'extraPaid' as const } })),

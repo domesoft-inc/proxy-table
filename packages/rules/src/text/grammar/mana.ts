@@ -5,7 +5,7 @@
 import type { ManaChoice } from '@proxytable/shared';
 import type { AmongMana, EachColorMana, LandsMana, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lit, longest, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { moreRestrictions } from './spending.js';
 import { amount, equalTo, forEach } from './quantity.js';
@@ -24,6 +24,8 @@ const addSymbol: P<Mana[]> = tok((tk) => {
 });
 
 const group: P<ManaChoice> = map(many(addSymbol, undefined, 1), (gs) => gs.flat());
+/** "six {G}": the symbol so many times over. */
+const soMany: P<ManaChoice> = map(seq(number, addSymbol), ([n, s]) => (n >= 2 && s.length === 1 ? Array.from({ length: n }, () => s).flat() : null));
 const orSep = alt(seq(punct(','), word('or')), seq(punct(','), word('and/or')), word('or'), punct(','), punct('/'));
 
 /** "{R}{W}, {W}{U}, or {U}{R}": choices of what one activation makes. */
@@ -33,7 +35,7 @@ type AddBody = { choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'cho
 
 const colorWord = alt(word('color'), word('colour'));
 /** "one mana of the chosen color": the colour chosen as the permanent entered (CR 614.12). */
-const chosenColor: P<AddBody> = map(seq(opt(word('one', 'a')), lit('mana of the chosen'), colorWord), () => ({ choices: 'chosenColor' as const, n: 1 }));
+const chosenColor: P<AddBody> = map(seq(alt(number, map(opt(word('a')), () => 1)), lit('mana of the chosen'), colorWord), ([n]) => ({ choices: 'chosenColor' as const, n }));
 /** "{G} or one mana of the chosen color". */
 const orChosenColor: P<AddBody> = map(seq(group, orSep, chosenColor), ([g, , c]) => ({ ...c, or: [g] }));
 
@@ -78,7 +80,7 @@ const combination: P<AddBody> = map(
 
 const amountOf: P<AddBody> = map(seq(lit('an amount of'), group, opt(word('mana')), equalTo), ([, g, , q]) => ({ choices: [g], n: q }));
 
-export const restriction: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(
+export const restriction: P<SpendRestrictionIR> = longest<P<SpendRestrictionIR>[]>(
   // The longer wordings first (spending.ts); effect.ts takes a restriction only when it reads its whole sentence.
   ...moreRestrictions,
   map(lit("spend this mana only to cast spells you don't own"), () => ({ k: 'spells' as const, notOwned: true as const })),
@@ -99,7 +101,8 @@ const eachColor: P<StepIR> = map(seq(lit('for each'), colorWord, word('among'), 
 export const addChosenMana: P<StepIR> = map(lit('a player of your choice adds {c}'), (): StepIR => ({ op: 'addMana', choices: [['C']], n: 1, toChosen: true }));
 
 export const addMana: P<StepIR> = alt(eachColor, map(
-  seq(word('add'), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, anyColor, amountOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
+  seq(word('add'), opt(lit('an additional')), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, anyColor, amountOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
+    map(soMany, (g): AddBody => ({ choices: [g], n: 1 })),
     map(seq(choiceList, opt(forEach)), ([choices, each]): AddBody => ({ choices, n: each ?? 1, ...(each && choices.length > 1 ? { combination: true as const } : {}) })))),
-  ([, body]): StepIR => ({ op: 'addMana', choices: body.choices, n: body.n, ...(body.combination ? { combination: true as const } : {}), ...(body.or ? { or: body.or } : {}) }),
+  ([, , body]): StepIR => ({ op: 'addMana', choices: body.choices, n: body.n, ...(body.combination ? { combination: true as const } : {}), ...(body.or ? { or: body.or } : {}) }),
 ));

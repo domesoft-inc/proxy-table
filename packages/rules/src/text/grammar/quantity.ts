@@ -3,7 +3,7 @@
 import { thatRef, thatRefs } from './referents.js';
 import type { Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word, not } from './kit.js';
+import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word, not } from './kit.js';
 import { LATER } from './filterMore.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { colorWord } from './vocab.js';
@@ -37,11 +37,8 @@ export const amount: P<Quantity> = alt<P<Quantity>[]>(
 /** How many objects a determiner names: "a", "an", "one", "two", "X". */
 export const count: P<Quantity> = alt<P<Quantity>[]>(map(word('a', 'an'), () => 1), amount);
 
-/** So much energy: "{E}{E}", "eight {E}", "X {E}" (CR 107.14). */
-export const energy: P<Quantity> = alt<P<Quantity>[]>(
-  map(many(lit('{E}'), undefined, 1), (s): Quantity => s.length),
-  map(seq(amount, lit('{E}')), ([n]) => n),
-);
+/** The energy symbol (CR 107.14). */
+export const energySymbol: P<true> = tok((tk) => (tk.k === 'sym' && tk.s === 'E' ? true : null));
 
 /** Whose stat: "~'s", "its", "that creature's". */
 const statOwner: P<Ref> = alt<P<Ref>[]>(
@@ -110,9 +107,6 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
   // Counters of a player (CR 122.1).
   map(seq(lit('the number of'), counterKind, lit('counters you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
-  map(lit('the amount of {E} you have'), () => ({ playerCounters: 'energy', of: 'you' as const })),
-  // What the payment before it took (CR 107.3f): the X of that payment.
-  map(lit('the amount of {E} paid this way'), () => ({ x: true as const })),
   map(lit('the greatest mana value among your commanders'), () => ({ commandersValue: 'greatest' as const })),
   // "the total mana value of those cards": of what was milled, exiled or revealed just before (CR 608.2c).
   map(seq(opt(word('the')), word('total'), stat, word('of'), alt(lit('those (cards|creatures|permanents)'), lit('the (milled|exiled|revealed) cards'))), ([, , s]) => ({ totalOf: { t: 'it' as const, noun: 'permanent' as const }, sum: s })),
@@ -155,6 +149,9 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase, word('and'), filterPhrase), ([, , s, , f, , g]) => (f.plural && g.plural ? { total: s, of: f.f, greatest: true as const, also: g.f } : null)),
   // "the power of target creature you control" (CR 608.2h).
   map(seq(word('the'), stat, word('of'), lazy(() => target)), ([, s, , of]) => (of.t === 'target' && of.req.what === 'object' && of.req.max === 1 ? { stat: s, of } : null)),
+  // "the amount of {E} you have", "... paid this way" (CR 107.14; effect.ts paidEnergy says of which payment).
+  map(seq(lit('the amount of'), energySymbol, lit('you have')), () => ({ playerCounters: 'energy', of: 'you' as const })),
+  map(seq(lit('the amount of'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   // CR 702.33c-e; settleMore.ts keeps it to the card with multikicker itself.
   map(seq(lit('the number of times'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
@@ -212,6 +209,7 @@ export const CAST_WORDS = 'castWords';
 
 /** "for each artifact you control": a count that multiplies the amount before it. */
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   lazy(() => forEachVote),
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
   map(lit('for each creature in your party'), () => ({ party: 'you' as const })),

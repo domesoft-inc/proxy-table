@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -141,7 +141,7 @@ function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, score
   const draws = b.texts.map((text) => drawsFor(t, text));
   const usable = b.texts.map((text) => canPoint(t, text));
   // Escalate: he pays for one mode, and does not reckon what more of them would cost.
-  const most = b.texts.some((text) => /each mode beyond the first/.test(text)) ? Math.max(1, b.min) : b.max;
+  const most = b.texts.some((text) => /each mode beyond the first|with every other mode, additional cost/.test(text)) ? Math.max(1, b.min) : b.max;
   // First counting only on modes he has something to point at, then on any: he may be wrong about those.
   for (const sure of [true, false]) {
     let left = libraryOf(t) - drawsFor(t, rest);
@@ -419,6 +419,13 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
   const crew = Number(/^crew (\d+)/.exec(words)?.[1] ?? 0);
   if (crew > creaturesOf(t, t.me).filter((c) => !c.tapped && c.id !== obj.id).reduce((n, c) => n + power(c), 0)) return 0;
   if (/^crew\b/.test(words)) return main && v.turn.step === 'main1' && times === 0 && !obj.tapped && !is(obj, 'creature') ? 2 : 0;
+  // Level up (CR 702.87): until the last level its text names is reached.
+  if (/^level up\b/.test(words)) {
+    const steps = [...(obj.def ? t.own(obj.def.name)?.text ?? '' : '').matchAll(/^level (\d+)/gim)].map((m) => Number(m[1]));
+    return main && (obj.counters.level ?? 0) < Math.max(0, ...steps) ? 2.2 : 0;
+  }
+  // Plotting (CR 702.170): with the mana nothing else of the turn wanted; the card is cast for nothing on a later one.
+  if (/^plot\b/.test(words)) return main && v.turn.step === 'main2' ? 1.4 : 0;
   if (/^cycling\b|cycling \{/.test(words)) return !main && v.turn.step === 'end' ? (boardOf(t, t.me).filter((l) => is(l, 'land')).length < 5 ? 1.2 : 0.6) : 0;
 
   // The card a hideaway permanent hid (CR 702.75a): free, so worth nearly anything, once what it waits for has happened.
@@ -546,6 +553,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
         const cost = (s: string): number => gainIn(s) + (/sacrifices? /.test(s) && /creature/.test(s) && creaturesOf(t, t.me).length === 0 ? -3 : 0);
         return { k: 'modes', modes: [top(b.texts.map((s, i) => ({ s, i })), 1, (x) => -cost(plain(x.s)))[0]?.i ?? 0] };
       }
+      // Emerge: the engine proposes the least it could sacrifice for the spell to be paid.
+      if (b.texts.some((s) => /its emerge cost/.test(s))) return null;
       // Creatures go on attacking what they attack, unless that is the computer player (CR 508.7).
       if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
       // The engine proposes the pile with more in it (effects/piles.ts).
@@ -696,6 +705,8 @@ const trickWorth = (t: Table, o: ObjectView): number => {
 function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObjects' }>): Answer | null {
   // What helps to pay for a spell: the engine proposes the fewest with which it can be paid (convoke.ts). And he draws his cards rather than dredge.
   if (/to (?:convoke|improvise|delve|harmonize)\b|\bdredging\b/.test(p.title)) return null;
+  // Which source's damage to stop: the engine proposes theirs, on the stack or attacking (effects/damage.ts).
+  if (p.title === SOURCE_TITLE) return null;
   if (p.title === SEPARATE_TITLE) {
     // Two piles as even as he can make them, the dearest cards first (CR 701.33): the other player takes the better one.
     const sums = [0, 0];

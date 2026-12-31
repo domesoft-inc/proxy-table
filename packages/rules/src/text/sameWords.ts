@@ -207,7 +207,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they get(?= [^.\\n]*(?:counters?\\b|\\{E\\}))', 'gm'), '$1that player gets'],
   [new RegExp(ONE_PLAYER + ', (?:you )?(?:~|this creature|this enchantment|this artifact|it|create|draw|put|that player|you gain)(?:(?!target|opponent|each player|creatures? )[^.\\n])* (?:for each|the number of) [^.,\\n]*?)they control(?!led)\\b', 'gm'), '$1that player controls'],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
-  [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked,/gm, '$1, if ~ was kicked,'],
+  [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked(?=,| with its \{)/gm, '$1, if ~ was kicked'],
   // Without teams "your team" is you (CR 102.4): Commander is played so.
   [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
   [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],

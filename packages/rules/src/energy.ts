@@ -1,16 +1,19 @@
-// Energy counters as something to pay with: {E} (CR 107.14). They are counters on a player (CR
-// 122.1), given like any other (effects/counters.ts) and taken away as they are paid.
+// Energy counters (CR 107.14, 122.1): a store a player has, spent by abilities and offers that say
+// "pay {E}". Gaining them is the instruction 'counters' on a player (effects/counters.ts).
 import { emit } from './events.js';
 import type { GameState, Seat } from './state.js';
 import { playerOf } from './state.js';
 
-export const energyOf = (state: GameState, seat: Seat): number => playerOf(state, seat).counters.energy ?? 0;
+export const ENERGY = 'energy';
+export const NO_ENERGY = 'You do not have enough energy counters.';
 
-/** Takes that many from the player, who has them (checked before). */
+export const energyOf = (state: GameState, seat: Seat): number => playerOf(state, seat).counters[ENERGY] ?? 0;
+
+/** Takes n of them away as a payment; the caller has seen that they are there. */
 export function payEnergy(state: GameState, seat: Seat, n: number): void {
   if (n <= 0) return;
-  const p = playerOf(state, seat);
-  const left = energyOf(state, seat) - n;
-  if (left > 0) p.counters.energy = left; else delete p.counters.energy;
-  emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'energy', delta: -n, by: seat });
+  const { counters } = playerOf(state, seat);
+  const left = (counters[ENERGY] ?? 0) - n;
+  if (left > 0) counters[ENERGY] = left; else delete counters[ENERGY];
+  emit(state, 'public', { k: 'counters', on: { player: seat }, kind: ENERGY, delta: -n, by: seat });
 }

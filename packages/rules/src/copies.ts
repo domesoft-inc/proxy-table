@@ -76,6 +76,7 @@ export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameO
   };
   delete stack.castInMain;
   delete stack.castCopy;
+  delete stack.uncounterable;
   delete stack.enterWith;   // Said of the spell itself, not one of its decisions (CR 707.10).
   return zones.createSpellCopy(state, { values, face: orig.face, controller, stack });
 }
@@ -146,7 +147,7 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
     emit(state, 'public', { k: 'attach', obj: token.id, to: clone(target) });
   }
   // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
-  if (token && kicked) markKicked(token);
+  if (token && kicked) markKicked(token, obj.stack.kickedBy);
   if (token && gifted) markGifted(token);   // CR 702.174
   zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
   return true;

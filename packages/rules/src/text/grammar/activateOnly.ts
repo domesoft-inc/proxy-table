@@ -8,11 +8,11 @@ import type { ConditionIR, StaticIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { condition } from './condition.js';
 
 /** What "Activate only ..." says: the fields of an activated ability it sets. */
-export interface ActivationRead { sorcery?: true; oncePerTurn?: true; perTurn?: number; cond?: ConditionIR; during?: Step[] }
+export interface ActivationRead { sorcery?: true; oncePerTurn?: true; perTurn?: number; cond?: ConditionIR; during?: Step[]; /** "Activate only once": never again, for as long as it is that object. */ onlyOnce?: true }
 
 /** The steps of the combat phase (CR 506.1). */
 const COMBAT: readonly Step[] = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
@@ -51,7 +51,10 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(seq(word('once'), alt(lit('each turn'), lit('per turn'))), () => ({ oncePerTurn: true as const })),
   map(seq(word('twice'), alt(lit('each turn'), lit('per turn'))), () => ({ perTurn: 2 })),
   map(seq(number, word('times'), alt(lit('each turn'), lit('per turn'))), ([n]) => (n >= 2 ? { perTurn: n } : null)),
-  map(seq(word('if'), condition), ([, cond]) => ({ cond })),
+  // "if ~ entered this turn or if you control a basic land": either will do.
+  map(seq(word('if'), lazy(() => condition), many(seq(lit('or if'), lazy(() => condition)))), ([, cond, more]) => ({ cond: more.length === 0 ? cond : { c: 'any' as const, conds: [cond, ...more.map((m) => m[1])] } })),
+  // Said last, so that "once each turn" is never taken for it.
+  map(word('once'), () => ({ onlyOnce: true as const })),
 );
 
 /** Puts the parts together; saying one kind of thing twice in ways that cannot both hold is not read. */
@@ -61,11 +64,12 @@ function merge(parts: readonly ActivationRead[]): ActivationRead | null {
     if (p.during) { if (out.during) return null; out.during = p.during; }
     if (p.sorcery) out.sorcery = true;
     if (p.oncePerTurn) { if (out.perTurn !== undefined) return null; out.oncePerTurn = true; }
+    if (p.onlyOnce) out.onlyOnce = true;
     if (p.perTurn !== undefined) { if (out.perTurn !== undefined || out.oncePerTurn) return null; out.perTurn = p.perTurn; }
     if (p.cond) out.cond = out.cond ? { c: 'all', conds: [...(out.cond.c === 'all' ? out.cond.conds : [out.cond]), p.cond] } : p.cond;
   }
   // "As a sorcery" already says when (CR 307.1): with steps named too, the words disagree.
-  return out.sorcery && out.during ? null : out;
+  return (out.sorcery && out.during) || (out.onlyOnce && (out.oncePerTurn || out.perTurn !== undefined)) ? null : out;
 }
 
 const parts: P<ActivationRead> = map(seq(part, many(seq(opt(punct(',')), word('and'), opt(word('only')), part))), ([first, more]) => merge([first, ...more.map((m) => m[3])]));
@@ -85,7 +89,7 @@ const notEarly: P<{ mods: StaticIR[] }> = map(seq(lit("you can't cast"), alt(lit
  * its own casting. Only a condition and steps make sense for a spell.
  */
 export const castOnly: P<{ mods: StaticIR[] }> = alt(notEarly, map(seq(word('cast'), alt(lit('~'), lit('this spell')), word('only'), parts), ([, , , r]) => {
-  if (r.sorcery || r.oncePerTurn || r.perTurn !== undefined || (!r.cond && !r.during)) return null;
+  if (r.sorcery || r.oncePerTurn || r.perTurn !== undefined || r.onlyOnce || (!r.cond && !r.during)) return null;
   return { mods: [{ rule: { k: 'castOnlyIf' as const, ...(r.cond ? { cond: r.cond } : {}), ...(r.during ? { during: r.during } : {}) } }] };
 }));
 

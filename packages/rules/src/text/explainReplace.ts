@@ -58,6 +58,8 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   const a = r.apply;
   const m = r.match;
   const once = r.limit === 'oncePerTurn' ? 'Once each turn, if ' : 'If ';
+  const whose = { self: '~ would be put into a graveyard', yours: 'a card would be put into your graveyard', yoursAll: 'a card or token would be put into your graveyard' } as const;
+  if (r.event === 'zoneChange' && m.anywhere !== undefined && m.anywhere in whose) return 'If ' + whose[m.anywhere as keyof typeof whose] + ' from anywhere, exile it instead';
   if (r.event === 'zoneChange' && m.anywhere !== undefined && a.k === 'moveInstead')
     return "If a card would be put into an opponent's graveyard from anywhere, " + (a.counters ? 'instead exile it with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : 'exile it instead');
   if (a.k === 'loseInstead') return 'If an opponent would gain life, that player loses that much life instead';
@@ -115,6 +117,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
 export function replaceStep(s: Extract<StepIR, { op: 'replace' }>, w: ReplaceWords): string {
   const r = s.rep;
   if (r.event === 'zoneChange' && s.what) return 'if ' + w.ref(s.what) + ' would die this turn, exile it instead';
+  if (r.event === 'zoneChange' && s.dur === 'untilEOT' && r.match.what !== undefined && r.match.what !== 'self') return 'if ' + thing(r.match.what, w) + ' would be put into a graveyard from the battlefield this turn, exile it instead';
   if (r.event === 'damage') {
     if (s.from) return damageWords(r, w.ref(s.from), ' this turn', w) ?? 'a replacement effect';
     const body = damageWords(r, r.match.source === undefined ? 'a source' : sourceText(r.match.source, w), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect';

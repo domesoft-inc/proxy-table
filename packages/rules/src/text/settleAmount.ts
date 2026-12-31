@@ -39,7 +39,7 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
   const visit = (steps: readonly StepIR[], had: boolean): boolean => {
     let have = had;
     for (const s of steps) {
-      if ((s.op === 'draw' || s.op === 'token' || s.op === 'addMana' || s.op === 'revealUntil') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
+      if ((s.op === 'draw' || s.op === 'token' || s.op === 'addMana' || s.op === 'revealUntil' || s.op === 'search') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
       // "up to that many target creatures": the same.
       if (!have && ownWords(s).includes('"upTo":{"bound":"amount"}') && s.op !== 'may') ok = false;
       // "with mana value less than or equal to that damage": the same.

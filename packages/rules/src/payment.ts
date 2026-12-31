@@ -35,7 +35,6 @@
 //  - A spell that counts the colors of mana spent on it (converge, sunburst: PlanExtra.colors) gets,
 //    among the plans that tap no more and cost no more, one that spends the most colors.
 import type { CostSymbol } from '@proxytable/shared';
-import { energyOf } from './energy.js';
 import { manaSourcesDetailed, maySpend, payTargetOf, type ManaSourceDetail, type PayTarget } from './mana.js';
 import type { CostIR } from './ir.js';
 import type { PaymentModule } from './contracts.js';
@@ -283,8 +282,6 @@ export interface PlanExtra {
   poolOnly?: boolean;
   /** Life the rest of the cost will take (a pay-life part): not available for Phyrexian symbols. */
   reserveLife?: number;
-  /** Energy counters the rest of the cost will take: not available for abilities that make mana. */
-  reserveEnergy?: number;
   /** The colors of mana spent count for what is paid for: as many as the plan can have without costing more. */
   colors?: boolean;
   /** Filled in with how many search states the planner visited (for tests of the bound). */
@@ -307,8 +304,6 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
   poolSrcs.sort((a, b) => a.rank[1] - b.rank[1] || a.pool - b.pool);
   srcs.push(...poolSrcs);
   if (extra.poolOnly) return srcs;
-  // What several such abilities take together is never more than there is.
-  let energy = energyOf(state, seat) - (extra.reserveEnergy ?? 0);
   const byObj = new Map<ObjId, { details: ManaSourceDetail[]; src: Src }>();
   for (const detail of manaSourcesDetailed(state, lib, seat)) {
     if (extra.exclude?.includes(detail.source)) continue;
@@ -316,8 +311,6 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
     if (!detail.plain) continue;
     const eligible = maySpend({ type: 'C', snow: detail.snow, source: detail.source, restriction: detail.restriction }, target);
     if (!eligible) continue;
-    if (detail.energy !== undefined && detail.energy > energy) continue;
-    energy -= detail.energy ?? 0;
     let entry = byObj.get(detail.source);
     if (!entry) {
       entry = { details: [], src: { obj: detail.source, pool: -1, modes: [], rank: [0, detail.isLand ? 0 : detail.creature ? 2 : 1] } };

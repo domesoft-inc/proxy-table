@@ -4,11 +4,11 @@
 //   "Spend this mana only to cast artifact spells or activate abilities of artifacts."
 //   "Spend this mana only to cast creature spells or activate abilities."
 //   "Spend this mana only to cast a creature spell."
-// Two different kinds in one sentence ("Dragon spells or abilities of Wizards") are not read: the
-// restriction holds one description.
+//   "Spend this mana only to cast kicked spells or to activate an ability": one purpose or another.
+//   "This mana can't be spent to cast spells from your hand."
 import type { ObjectFilter, SpendRestrictionIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, seq, word } from './kit.js';
+import { alt, lit, many, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
 
 const HEAD = lit('spend this mana only to');
@@ -24,6 +24,28 @@ const same = (a: ObjectFilter, b: ObjectFilter): boolean => JSON.stringify(Objec
 
 /** "a creature source of the chosen type" is told like "a creature spell of the chosen type": the same words with another noun. */
 const sourceAsSpell = <T>(p: P<T>): P<T> => (t, i, c) => p(t.map((tk) => (tk.k === 'word' && (tk.w === 'source' || tk.w === 'sources') ? { ...tk, w: tk.w === 'source' ? 'spell' : 'spells', raw: tk.w === 'source' ? 'spell' : 'spells' } : tk)), i, c);
+
+const spellWord = word('spell', 'spells');
+const fromZone = alt(map(lit('from your graveyard'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const));
+/** "a creature spell of the chosen type", "spells from exile", "a kicked spell": spells of one description, never more words than are told by it. */
+const spellsSaid: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(
+  map(seq(opt(word('a')), word('kicked'), spellWord), () => ({ k: 'spells' as const, kicked: true as const })),
+  map(seq(opt(word('a')), spellWord, fromZone), ([, , from]) => ({ k: 'spells' as const, from })),
+  map(seq(opt(word('a', 'an')), filterPhrase), ([, r]) => {
+    const f = r.f.zone === 'stack' ? bare(r.f) : null;
+    return f && Object.keys(f).length > 0 ? { k: 'spells' as const, filter: f } : null;
+  }),
+);
+/** "activate an ability", "activate abilities of artifact sources": of anything, or of sources of one description. */
+const abilitiesSaid: P<SpendRestrictionIR> = sourceAsSpell(map(seq(word('activate'), alt(lit('an ability'), word('abilities')), opt(seq(word('of'), opt(word('a', 'an')), filterPhrase))), ([, , of]): SpendRestrictionIR | null => {
+  if (!of) return { k: 'abilities' };
+  const f = bare(of[2].f);
+  return f && Object.keys(f).length > 0 ? { k: 'abilities', filter: f } : null;
+}));
+const orElse = alt(seq(opt(punct(',')), word('or', 'and'), opt(word('to'))));
+/** Purposes one after another, of which any will do: "cast an Elf spell or activate an ability of an Elf source", "cast instant spells, or activate abilities". */
+const purposes: P<SpendRestrictionIR> = map(seq(alt<P<SpendRestrictionIR>[]>(map(seq(word('cast'), spellsSaid), ([, r]) => r), abilitiesSaid), many(seq(orElse, opt(word('cast')), alt<P<SpendRestrictionIR>[]>(abilitiesSaid, spellsSaid)))), ([first, more]): SpendRestrictionIR =>
+  (more.length === 0 ? first : { k: 'oneOf', of: [first, ...more.map((m) => m[2])] }));
 
 export const moreRestrictions: P<SpendRestrictionIR>[] = [
   // "Spend this mana only on costs that contain {X}" (CR 106.6, 107.3).
@@ -74,4 +96,11 @@ export const moreRestrictions: P<SpendRestrictionIR>[] = [
     const a = bare(spell.f);
     return a && !spell.plural ? (Object.keys(a).length === 0 ? { k: 'spells' } : { k: 'spells', filter: a }) : null;
   }),
+  // "This mana can't be spent to cast spells from your hand", "... to cast a nonartifact spell".
+  map(seq(lit("this mana can't be spent to cast"), alt<P<{ filter?: ObjectFilter; from?: 'hand' }>[]>(
+    map(seq(opt(word('a')), spellWord, lit('from your hand')), () => ({ from: 'hand' as const })),
+    map(seq(opt(word('a', 'an')), filterPhrase), ([, r]) => { const f = r.f.zone === 'stack' ? bare(r.f) : null; return f && Object.keys(f).length > 0 ? { filter: f } : null; }),
+  )), ([, not]): SpendRestrictionIR => ({ k: 'notSpells', ...not })),
+  // Any other list of purposes, read last: what the wordings above say in one description stays as they say it.
+  map(seq(HEAD, purposes), ([, r]) => r),
 ];

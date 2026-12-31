@@ -12,6 +12,7 @@ import { isBestowed, unattach } from './bestow.js';
 import { ask, makePrompt, pushTasks, takeAnswers } from './agenda.js';
 import { checkAscend } from './blessing.js';
 import { useRegeneration } from './replace.js';
+import { withArmor } from './umbra.js';
 import { chooseProtector, protectorOptions } from './battles.js';
 import * as characteristics from './characteristics.js';
 import { leaveCombatUnlessCreature } from './combat.js';
@@ -314,6 +315,16 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   // CR 701.19a: a regeneration shield stands in for destruction by damage; one that is used keeps the pass going.
   const regenerated = found.moves.filter((m) => (m.rule === '704.5g' || m.rule === '704.5h') && useRegeneration(state, m.obj));
   if (regenerated.length > 0) found.moves = found.moves.filter((m) => !regenerated.includes(m));
+  // CR 702.89a: an Aura with umbra armor is destroyed in place of what it enchants.
+  const destroyed = found.moves.filter((m) => m.rule === '704.5g' || m.rule === '704.5h');
+  if (destroyed.length > 0) {
+    const goes = withArmor(state, lib, destroyed.map((m) => m.obj));
+    const others = found.moves.filter((m) => !destroyed.includes(m));
+    const kept = destroyed.filter((m) => goes.includes(m.obj));
+    const auras = goes.filter((id) => !destroyed.some((m) => m.obj === id) && !others.some((m) => m.obj === id));
+    if (kept.length < destroyed.length) regenerated.push(...destroyed.filter((m) => !kept.includes(m)));
+    found.moves = [...others, ...kept, ...auras.map((obj) => ({ obj, to: 'graveyard' as const, cause: 'destroy' as const, rule: '704.5g' as const }))];
+  }
 
   // The flags are consumed by this check whether or not anything happens (CR 704.5b, 704.5h).
   const clearFlags = (): void => {

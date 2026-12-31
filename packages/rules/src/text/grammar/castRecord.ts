@@ -20,6 +20,8 @@ export const castRecordCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(thisCard, lit('was cast from'), alt(lit('your graveyard'), lit('a graveyard'))), () => ({ c: 'castHow' as const, from: 'graveyard' as const })),
   map(seq(lit('you cast'), thisCard, lit('during your main phase')), () => ({ c: 'castHow' as const, yourMain: true as const })),
   map(seq(thisCard, lit('was foretold')), () => ({ c: 'castHow' as const, foretold: true as const })),
+  // CR 607.2: "if its prowl cost was paid", of the way it was cast (castWays.ts tags).
+  map(seq(alt(lit("~ 's"), lit("this spell's"), lit('its')), word('prowl', 'surge', 'freerunning', 'emerge', 'spectacle', 'madness', 'mayhem', 'overload'), lit('cost was paid')), ([, w]) => ({ c: 'castHow' as const, paid: w })),
   map(seq(lit("it's attacking"), which), ([, as]) => ({ c: 'attackingPlayer' as const, as })),
 );
 

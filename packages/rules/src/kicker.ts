@@ -56,6 +56,12 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
     else st.kicked = [];
     const back = chars(state, lib, id).abilities.flatMap((a) => (a.ir.kind === 'keyword' && (a.ir.kw === 'kicker' || a.ir.kw === 'buyback') && a.ir.cost ? [a.ir.kw] : [])).indexOf('buyback');
     if (st.kicked.includes(back)) st.buybackAt = back;
+    // CR 702.33d, 702.33f: with two kicker costs, how often it was kicked and with which (never for a spell that also counts another cost).
+    const paid = st.kicked.filter((i) => i !== back);
+    if (all.length - (back < 0 ? 0 : 1) > 1) {
+      st.kickedBy = paid.map((i) => costText(all[i] as CostIR));
+      if (repeatable(state, lib, id).length === 0) { if (paid.length > 0) st.times = paid.length; else delete st.times; }
+    }
     return;
   }
   if (all.length === 0) return;
@@ -249,8 +255,11 @@ export function runEither(state: GameState, lib: CardLibrary, t: Task): void {
   }), { ...t, stage: 1 });
 }
 
-/** CR 702.33d: the spell on the stack was kicked. */
-export function wasKicked(obj: GameObject | undefined): boolean {
+const KICKED_BY = 'kicked:';
+
+/** CR 702.33d: the spell on the stack was kicked, or the one this permanent was; by: with that kicker cost (CR 702.33f). */
+export function wasKicked(obj: GameObject | undefined, by?: string): boolean {
+  if (by !== undefined) return obj !== undefined && ((obj.stack?.kickedBy ?? []).includes(by) || (obj.designations ?? []).includes(KICKED_BY + by));
   return obj !== undefined && ((obj.stack?.kicked ?? []).some((i) => i !== obj.stack?.buybackAt) || (obj.designations ?? []).includes('kicked'));
 }
 
@@ -274,7 +283,8 @@ export function markGifted(perm: GameObject): void {
 }
 
 /** Marks the permanent a kicked spell became, so that its own abilities can ask (CR 702.33e, 607.2). */
-export function markKicked(perm: GameObject): void {
+export function markKicked(perm: GameObject, by: readonly string[] = []): void {
+  for (const c of by) if (!(perm.designations ?? []).includes(KICKED_BY + c)) perm.designations = [...(perm.designations ?? []), KICKED_BY + c];
   if (!(perm.designations ?? []).includes('kicked')) perm.designations = [...(perm.designations ?? []), 'kicked'];
 }
 
@@ -330,9 +340,9 @@ export function kickerNotes(state: GameState, lib: CardLibrary, obj: GameObject 
 }
 
 /** What a condition asks about a decision made as the spell was cast, or null when it asks nothing of the kind. */
-const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted' | 'extraPaid'; so: boolean } | null => {
+const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted' | 'extraPaid'; so: boolean; by?: string } | null => {
   const inner = c.c === 'not' ? c.cond : c;
-  return inner.c === 'kicked' || inner.c === 'gifted' || inner.c === 'extraPaid' ? { what: inner.c, so: c.c !== 'not' } : null;
+  return inner.c === 'kicked' || inner.c === 'gifted' || inner.c === 'extraPaid' ? { what: inner.c, so: c.c !== 'not', ...(inner.c === 'kicked' && inner.by !== undefined ? { by: inner.by } : {}) } : null;
 };
 
 /**
@@ -345,13 +355,12 @@ export function settleKicked(obj: GameObject, steps: StepIR[]): StepIR[] {
   const promised = wasGifted(obj);
   const gift: StepIR[] = promised ? [{ op: 'draw', who: 'giftee', n: 1 }] : [];
   if (!steps.some(mentionsKicked)) return promised ? [...gift, ...steps] : steps;
-  const kicked = wasKicked(obj);
   const eff = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : { steps: fix(e.steps) });
   const fix = (list: readonly StepIR[]): StepIR[] => list.flatMap((s): StepIR[] => {
     if (s.op !== 'if') return [s];
     const asks = isKicked(s.cond);
     if (asks === null) return [{ ...s, then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) }];
-    return fix((asks.so === (asks.what === 'kicked' ? kicked : asks.what === 'extraPaid' ? paidExtra(obj) : promised) ? s.then : s.otherwise)?.steps ?? []);
+    return fix((asks.so === (asks.what === 'kicked' ? wasKicked(obj, asks.by) : asks.what === 'extraPaid' ? paidExtra(obj) : promised) ? s.then : s.otherwise)?.steps ?? []);
   });
   return [...gift, ...fix(steps)];
 }

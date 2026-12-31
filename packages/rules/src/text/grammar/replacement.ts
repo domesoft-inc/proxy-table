@@ -64,6 +64,14 @@ const yardForExile: P<Rep> = map(seq(lit("if a card would be put into an opponen
 const fromAnywhere: P<Rep> = map(seq(lit('if a card or token would be put into a graveyard from anywhere'), comma, insteadOf(map(lit('exile it'), () => true))), (): Rep =>
   ({ event: 'zoneChange', match: { anywhere: 'any', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }));
 
+/** "If ~ would be put into a graveyard from anywhere, exile it instead", "If a card would be put into your graveyard from anywhere, exile that card instead". */
+const ownFromAnywhere: P<Rep> = map(seq(word('if'), alt(
+  map(lit('~ would be put into a graveyard from anywhere'), () => 'self' as const),
+  map(lit('a card would be put into your graveyard from anywhere'), () => 'yours' as const),
+  map(lit('a card or token would be put into your graveyard from anywhere'), () => 'yoursAll' as const),
+), comma, insteadOf(alt(lit('exile it'), lit('exile that card')))), ([, anywhere]): Rep =>
+  ({ event: 'zoneChange', match: { anywhere, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }));
+
 /** "... instead exile it and you gain 2 life": the life comes with the replaced move (CR 614.6). */
 const diesForLife: P<Rep> = map(seq(word('if'), aThing, lit('would die'), comma, lit('instead exile it and you gain'), number, word('life')), ([, what, , , , n]): Rep =>
   ({ event: 'zoneChange', match: { what, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile', life: n } }));
@@ -243,7 +251,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(damageReplacements, diesForLife, wouldDie, fromAnywhere, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
+export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
 
 // --- made by a spell or ability for a while --------------------------------------------------
 
@@ -257,9 +265,20 @@ const forNow = (rep: Rep, dur: Duration, more: { what?: Ref; from?: Ref } = {}):
 const leavesInstead: P<Steps> = map(seq(word('if'), objectRef, lit('would leave the battlefield'), comma, lit('exile it instead of putting it anywhere else')), ([, what]): Steps | null =>
   (!ONE.includes(what.t) ? null : forNow({ event: 'zoneChange', match: { from: ['battlefield'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'permanent', { what })));
 
-/** "If that creature would die this turn, exile it instead" (CR 614.1a): the creature the instruction before spoke of, or a target. */
-const diesThisTurn: P<Steps> = map(seq(word('if'), objectRef, lit('would die this turn'), comma, insteadOf(map(lit('exile it'), () => true))), ([, what]): Steps | null =>
-  (!ONE.includes(what.t) ? null : forNow({ event: 'zoneChange', match: { to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'untilEOT', { what })));
+/** "a creature dealt damage this way": settled by thisWay.ts, which asks for one instruction before it that deals damage. */
+const dealtThisWay: P<Ref> = map(seq(opt(word('a')), word('creature', 'creatures', 'permanent', 'permanents'), lit('dealt damage this way')), ([, w]) => ({ t: 'dealt' as const, ...(w.startsWith('creature') ? { creature: true as const } : {}) }));
+const oneOrDealt: P<Ref> = alt(dealtThisWay, map(objectRef, (what) => (ONE.includes(what.t) ? what : null)));
+/** "It can't be regenerated this turn" (CR 701.19c). */
+const noRegeneration: P<Steps> = map(seq(oneOrDealt, lit("can't be regenerated this turn")), ([what]): Steps => [{ op: 'regenerate', what, cant: true }]);
+
+/** "If that creature would die this turn, exile it instead" (CR 614.1a): the creature the instruction before spoke of, or a target; also after "it can't be regenerated this turn, and". */
+const diesThisTurn: P<Steps> = map(seq(opt(seq(noRegeneration, opt(punct(',')), word('and'))), word('if'), oneOrDealt, lit('would die this turn'), comma, insteadOf(map(lit('exile it'), () => true))), ([no, , what]): Steps =>
+  [...(no?.[0] ?? []), ...forNow({ event: 'zoneChange', match: { to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'untilEOT', { what })]);
+
+/** "If a creature would die this turn, exile it instead": whichever fits as it would die, also one that comes later (CR 611.2c: no characteristic is changed). */
+const anyDiesThisTurn: P<Steps> = map(seq(word('if'), aThing, alt(lit('would die this turn'), lit('would be put into a graveyard from the battlefield this turn')), comma, insteadOf(map(lit('exile it'), () => true))), ([, what]): Steps =>
+  // ("Return it to the battlefield ..." after this speaks of what was exiled, which nothing keeps: effects/automatic.ts leaves those by hand.)
+  forNow({ event: 'zoneChange', match: { what, from: ['battlefield'], to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'untilEOT'));
 
 /** "If it would leave the battlefield, exile it instead of putting it anywhere else" (CR 614.1a), of what was just returned: for as long as it stays. */
 const leavesForExile: P<Steps> = map(seq(word('if'), objectRef, lit('would leave the battlefield'), comma, lit('exile it instead'), opt(lit('of putting it anywhere else'))), ([, what]): Steps | null =>
@@ -280,4 +299,4 @@ const dealsThisTurn: P<Steps> = alt<P<Steps>[]>(
 /** "Until end of turn, if one or more tokens would be created under your control, twice that many ... instead." */
 const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() => tokensCreated)), ([, , rep]): Steps => forNow(rep, 'untilEOT'));
 
-export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, leavesForExile, leavesInstead, dealsThisTurn];
+export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, leavesForExile, leavesInstead, dealsThisTurn];

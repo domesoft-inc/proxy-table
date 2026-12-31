@@ -1,7 +1,8 @@
 // Words for looks, reveals, the wider searches and choices without targets (ir.ts StepIR look,
 // revealUntil, search zones / anyNumber / split, chooses any / upTo), as grammar/library.ts reads
 // them back. explain.ts calls these from its step table.
-import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../ir.js';
+import type { ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../ir.js';
+import { KEYWORDS } from '../keywords.js';
 import { PLAYER_WORDS } from './grammar/player.js';
 
 /** What explain.ts lends: a filter, an amount and a count of cards in words. */
@@ -9,6 +10,7 @@ export interface Words {
   filterText: (f: ObjectFilter, many?: boolean) => string;
   amountText: (q: Quantity) => string;
   article: (w: string) => string;
+  refText?: (r: Ref) => string;
 }
 
 const POSSESSIVE: Readonly<Partial<Record<PlayerRef, string>>> = {
@@ -46,26 +48,32 @@ export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Wo
     + (s.to === 'exile' ? '' : s.to === 'hand' ? 'into ' + their + ' hand' : 'onto the battlefield' + (s.tapped ? ' tapped' : '')) + ' and ' + (s.who === 'you' ? rest : rest.replace('your', 'their'));
 }
 
+/** "A basic land card or a card with flash": two descriptions no one noun covers. */
+const eitherCard = (f: ObjectFilter): boolean => Object.keys(f).join() === 'anyOf' && (f.anyOf ?? []).length === 2 && (f.anyOf ?? []).some((g) => g.name === undefined && (g.keyword !== undefined || g.supertypes !== undefined))
+  && !(f.anyOf ?? []).some((g) => g.name !== undefined);
+
 /** A search with zones, "any number of", two places or the top of the library; null for one explain.ts words itself. */
 export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): string | null {
-  if (!s.zones && !s.anyNumber && !s.split && s.to !== 'library') return null;
+  if (!s.zones && !s.anyNumber && !s.split && s.to !== 'library' && s.to !== 'exile' && !s.sameName && !s.counters && !s.oneOf && !eitherCard(s.filter)) return null;
   const many = s.anyNumber || s.n !== 1;
   // The name goes after the noun: "cards named ~".
   const { name, ...unnamed } = s.filter;
   const kind = Object.keys(unnamed).length === 0 ? '' : w.filterText(unnamed, false).replace(/ ?card$/, '');
-  const noun = (kind === '' ? '' : kind + ' ') + (many ? 'cards' : 'card') + (name === undefined ? '' : ' named ' + name) + (s.notSelfName ? ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '') + (s.shareLandType ? ' that share a land type' : '');
+  const noun = (kind === '' ? '' : kind + ' ') + (many ? 'cards' : 'card') + (name === undefined ? '' : ' named ' + name) + (s.notSelfName ? ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '') + (s.shareLandType ? ' that share a land type' : '') + (s.sameName && w.refText ? ' with the same name as ' + w.refText(s.sameName) : '');
   // "A basic land card or a card named ...": descriptions side by side, one of them a name.
-  const either = !many && Object.keys(s.filter).join() === 'anyOf' && s.filter.anyOf?.some((f) => f.name !== undefined) ? s.filter.anyOf : null;
-  const what = either ? either.map(({ name: n, ...f }) => w.article((Object.keys(f).length === 0 ? '' : w.filterText(f, false).replace(/ ?card$/, '') + ' ') + 'card') + (n === undefined ? '' : ' named ' + n)).join(' or ') : s.anyNumber ? 'any number of ' + noun : s.n === 1 ? w.article(noun) : (s.split ? '' : 'up to ') + w.amountText(s.n) + ' ' + noun;
+  const either = !many && Object.keys(s.filter).join() === 'anyOf' && (eitherCard(s.filter) || s.filter.anyOf?.some((f) => f.name !== undefined)) ? s.filter.anyOf ?? null : null;
+  const each = s.oneOf?.map((f) => w.article(w.filterText(f, false).replace(/( card)?$/, ' card')));
+  const what = each ? (each.length === 2 ? each.join(' and ') : each.slice(0, -1).join(', ') + ', and ' + each[each.length - 1]) : either ? either.map(({ name: n, keyword, ...f }) => w.article((Object.keys(f).length === 0 ? '' : w.filterText(f, false).replace(/ ?card$/, '') + ' ') + 'card') + (keyword === undefined ? '' : ' with ' + KEYWORDS[keyword].name.toLowerCase()) + (n === undefined ? '' : ' named ' + n)).join(' or ') : s.anyNumber ? 'any number of ' + noun : s.n === 1 ? w.article(noun) : (s.split ? '' : 'up to ') + w.amountText(s.n) + ' ' + noun;
   const zones = s.zones ?? ['library'];
   const where = 'your ' + (zones.length === 1 ? zones[0] : zones.length === 2 ? zones.join(' and/or ') : zones.slice(0, -1).join(', ') + ', and/or ' + zones[zones.length - 1]);
   const it = many ? 'them' : 'it';
-  const place = (to: string, tapped?: true): string => (to === 'battlefield' ? 'onto the battlefield' + (tapped ? ' tapped' : '') : to === 'graveyard' ? 'into your graveyard' : 'into your hand');
+  const place = (to: string, tapped?: true): string => (to === 'battlefield' ? 'onto the battlefield' + (tapped ? ' tapped' : '') : to === 'graveyard' ? 'into your graveyard' : to === 'exile' ? 'into exile' : 'into your hand');
   const reveal = s.reveal ? ', reveal ' + it : '';
   let end: string;
   if (s.to === 'library') end = reveal + ', then shuffle and put ' + (many ? 'those cards' : 'that card') + ' on top';
-  else if (s.split && s.split[0]) end = reveal + ', put one of them ' + place(s.split[0].to, s.split[0].tapped) + ' and the other ' + place(s.to, s.tapped);
-  else end = reveal + ', put ' + it + ' ' + place(s.to, s.tapped);
+  else if (s.to === 'exile') end = reveal + ', exile ' + it;
+  else if (s.split && s.split[0]) end = reveal + ', put ' + (s.split[0].n === 1 ? 'one' : w.amountText(s.split[0].n)) + ' of them ' + place(s.split[0].to, s.split[0].tapped) + (typeof s.n === 'number' && s.n > s.split[0].n + 1 ? ' and the rest ' : ' and the other ') + place(s.to, s.tapped);
+  else end = reveal + ', put ' + it + ' ' + place(s.to, s.tapped) + (s.counters ? ' with an additional +1/+1 counter on it' : '');
   return 'search ' + where + ' for ' + what + end;
 }
 

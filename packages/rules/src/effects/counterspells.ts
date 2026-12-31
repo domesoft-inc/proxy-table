@@ -27,7 +27,7 @@ import { began, noteCountered } from './results.js';
 
 /** CR 101.2: whether the spell says it can't be countered (a rule on the spell itself). */
 export function cantBeCountered(state: GameState, lib: CardLibrary, id: ObjId): boolean {
-  return chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'cantBeCountered'))
+  return findObject(state, id)?.stack?.uncounterable === true || chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'cantBeCountered'))
     || ruledUncounterable(state, lib, id);   // "spells can't be countered" of another object
 }
 
@@ -195,7 +195,7 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
 
 /** Whether a part of a cost can be paid several times over by paying more of it: not one about the source itself, nor one that may fall on the same thing again. */
 const repeats = (p: CostIR['parts'][number]): boolean => (namesObjects(p) ? p.what.t !== 'self' && p.totalPower === undefined && !p.all && p.k !== 'counterOn'
-  : p.k === 'life' || p.k === 'mill' || p.k === 'energy' || p.k === 'putCounters' || (p.k === 'removeCounters' && p.one === undefined)) && 'n' in p && typeof p.n === 'number';
+  : p.k === 'life' || p.k === 'energy' || p.k === 'mill' || p.k === 'putCounters' || (p.k === 'removeCounters' && p.one === undefined)) && 'n' in p && typeof p.n === 'number';
 
 /** A cost so many times over: its mana, its life and what is given up for it (CR 702.24a). Null for one the engine cannot repeat. */
 function timesCost(cost: CostIR, n: number): CostIR | null {
@@ -211,11 +211,8 @@ function timesCost(cost: CostIR, n: number): CostIR | null {
 /** A cost with its {X} given a value (CR 107.3c): X generic mana, or X of one color. */
 function withX(cost: CostIR, x: number, color?: Color): CostIR {
   const mana = (cost.mana ?? []).flatMap((s): CostSymbol[] => (s.kind === 'x' && color !== undefined ? Array.from({ length: x }, (): CostSymbol => ({ kind: 'color', c: color })) : s.kind === 'x' ? (x > 0 ? [{ kind: 'generic' as const, n: x }] : []) : [s]));
-  const parts = cost.parts.map((p): CostIR['parts'][number] => (p.k === 'energy' && xOfPart(p) ? { ...p, n: x } : p));
-  return { ...cost, ...(cost.mana ? { mana } : {}), parts };
+  return { ...cost, ...(cost.mana ? { mana } : {}), parts: cost.parts.map((p) => (p.k === 'energy' && typeof p.n === 'object' && 'x' in p.n ? { ...p, n: x } : p)) };
 }
-/** "Pay X {E}", "pay any amount of {E}": how much is said as it is paid (CR 107.3f). */
-const xOfPart = (p: CostIR['parts'][number]): boolean => p.k === 'energy' && typeof p.n === 'object' && 'x' in p.n;
 
 /** What comes of paying and of not paying, said with the question: "If you do: draw a card." "If you do not: sacrifice it (Test Calf)." (CR 608.2d) */
 function orElse(run: Run, step: Extract<StepIR, { op: 'pay' }>, seat: Seat): string {
@@ -256,13 +253,20 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     cost = withX(cost, x);
   }
   // "you may pay that much life", "pay X life, where X is that spell's mana value": the amount the event carried, worked out before anybody is asked (CR 118.12).
-  if (cost.parts.some((p) => (p.k === 'life' || p.k === 'energy') && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n))) {
-    const parts = cost.parts.map((p) => ((p.k === 'life' || p.k === 'energy') && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
-    if (parts.some((p) => (p.k === 'life' || p.k === 'energy') && p.n === null)) return MANUAL('Pay the life or energy the card says, or not (the engine could not work out how much).');
+  // "Pay an amount of {E} equal to that card's mana value" (CR 107.14).
+  if (cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && !('x' in p.n))) {
+    const parts = cost.parts.map((p) => (p.k === 'energy' && !(typeof p.n === 'object' && 'x' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
+    if (parts.some((p) => p.k === 'energy' && p.n === null)) return MANUAL('Pay the energy the card says, or not (the engine could not work out how much).');
+    cost = { ...cost, parts: parts as CostIR['parts'] };
+  }
+  if (cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object')) return payChosen(run, step, cost, seats[0], answers);
+  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n))) {
+    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
+    if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
   // "You may pay {X}" with nothing that says what X is: the payer chooses it (CR 107.3f).
-  if ((cost.mana ?? []).some((s) => s.kind === 'x') || cost.parts.some(xOfPart)) {
+  if ((cost.mana ?? []).some((s) => s.kind === 'x')) {
     if (run.st.x !== null) cost = withX(cost, run.st.x, step.xIn);
     else if (step.together || step.each || seats.length > 1) return MANUAL('Offer the payment (the engine cannot ask several players for X).');
     else return payChosen(run, step, cost, seats[0], answers);
@@ -317,12 +321,13 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
 /** "You may pay {X}. If you do, ...": whether, then how much; X is that number for the rest of this ability. */
 function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, seat: Seat | undefined, answers: Answer[] | null): Out {
   const { state } = run;
-  const refused = step.otherwise?.steps ?? 'next';
+  const least = step.least ?? 0;
+  // What follows may count what was paid ("deals that much damage"): of a payment declined it is nothing.
+  const energy = cost.parts.some((p) => p.k === 'energy');
+  const refusal = (): Out => { if (energy || (step.xIn !== undefined && !step.then)) run.st.x = 0; return step.otherwise?.steps ?? 'next'; };
   const able = (x: number): boolean => seat !== undefined && canPayNow(run, seat, withX(cost, x, step.xIn), run.self);
-  // "One or more {E}": not none.
-  const min = cost.parts.some((p) => p.k === 'energy' && p.some) ? 1 : 0;
-  if (seat === undefined || !able(min)) return refused;
-  let max = 0;
+  if (seat === undefined || !able(least)) return refusal();
+  let max = least;
   while (max < 99 && able(max + 1)) max += 1;
   const a = answers?.[0];
   if (!a) {
@@ -332,16 +337,16 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
     }));
   }
   if (a.k === 'yesNo') {
-    if (!a.yes) return refused;
-    if (max > 0) {
+    if (!a.yes) return refusal();
+    if (max > least) {
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: 'choosing X',
-        body: { k: 'chooseNumber', min, max, text: 'Choose how much ' + (cost.parts.some(xOfPart) ? 'energy to pay' : 'mana X is') + ', from ' + min + ' to ' + max + '.' }, default: { k: 'chooseNumber', n: min },
+        body: { k: 'chooseNumber', min: least, max, text: (energy ? 'Choose how much {E} to pay, from ' : 'Choose how much mana X is, from ') + least + ' to ' + max + '.' }, default: { k: 'chooseNumber', n: least },
       }));
     }
   }
-  const x = a.k === 'chooseNumber' ? Math.max(min, Math.min(max, Math.floor(a.n))) : min;
-  if (!payNow(run, seat, withX(cost, x, step.xIn), run.self)) return refused;
+  const x = a.k === 'chooseNumber' ? Math.max(least, Math.min(max, Math.floor(a.n))) : least;
+  if (!payNow(run, seat, withX(cost, x, step.xIn), run.self)) return refusal();
   if (step.once) (turnLog(state).counts ??= {})[(run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done'] = 1;
   run.st.x = x;
   return step.then?.steps ?? 'next';

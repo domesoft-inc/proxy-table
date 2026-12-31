@@ -454,7 +454,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'playerChosen': return null;
     case 'extraPaid': return ctx.source === null ? null : paidExtra(findObject(state, ctx.source));
     case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
-    case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
+    case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source), c.by);
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
     case 'sinceLastUpkeep': return ctx.source === null ? null : sinceLastUpkeep(state, findObject(state, ctx.source));
     case 'targeted': case 'controllerPoisoned': return null;
@@ -907,6 +907,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (toPlayer !== null) out.push({ ...base, ev: 'dealtDamage', subject: null, player: toPlayer, combat: b.combat, toPlayer: true, bindings: { ...victim, source: { obj: b.src }, amount, ...(sourceSeat !== undefined ? { sourcePlayer: { player: sourceSeat } } : {}) } });
       else if (target) out.push({ ...base, ev: 'dealtDamage', subject: target, player: target.controller, combat: b.combat, bindings: { ...victim, source: { obj: b.src }, amount, ...(sourceSeat !== undefined ? { sourcePlayer: { player: sourceSeat } } : {}) } });
       return out;
+    }
+    case 'plotted': case 'madness': {
+      const f = objFact(b.k === 'madness' ? 'madness' : 'becomesPlotted', b.obj);
+      return f ? [f] : [];
     }
     case 'unlocked': {
       const f = objFact('unlocks', b.obj);

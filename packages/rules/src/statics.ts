@@ -26,7 +26,7 @@ import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
-import { paidExtra } from './kicker.js';
+import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
@@ -364,7 +364,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'extraPaid': return paidExtra(state.objects[source]);
     case 'gifted': return (state.objects[source]?.designations ?? []).includes('gifted');   // CR 702.174
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
-    case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');
+    case 'kicked': return wasKicked(state.objects[source], c.by);
     case 'sinceLastUpkeep': return sinceLastUpkeep(state, state.objects[source]);
     case 'targeted': case 'controllerPoisoned': return false;
     case 'castFromZone': return state.objects[source]?.stack?.castFrom === c.zone;
