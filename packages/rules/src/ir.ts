@@ -934,7 +934,11 @@ export type StepIR =
       /** "Roll X six-sided dice": that many, each a result of its own (CR 706.2): how many were even and odd, and how many showed each number, are the 'rolledEven', 'rolledOdd' and 'rolled:N' bindings. */
       n?: Quantity;
       /** With n: "a die plus an additional die for each ...": this many more. */
-      more?: Quantity }
+      more?: Quantity;
+      /** "Roll a d20 and add ...", "and subtract ...": the result is the number shown with this done to it (CR 706.2). */
+      add?: Quantity; subtract?: Quantity;
+      /** With two dice: "choose one result" ('rolled' is that one and 'rolledOther' the other), or "ignore the lower roll" (CR 706.6). */
+      keep?: 'choose' | 'higher' }
   /**
    * A value the controller chooses as the effect resolves (CR 608.2d), the 'chosenValue' binding for
    * the rest of the effect. number: one from min to max, or one of values ("choose 8 or 24"), and

@@ -19,6 +19,7 @@ import { keywordActionWords } from './grammar/keywordsMore.js';
 import { endureWords, secondOffer } from './grammar/offers.js';
 import { eitherWord, moreAdjectives, moreSuffixes } from './explainMore.js';
 import { chanceCondition, chanceEach, chanceQuantity, chanceStep } from './explainChance.js';
+import { ROLLED_OTHER } from './grammar/chanceWords.js';
 import { castAsideText, pilesText, putRestText, takeAsideText } from './explainAside.js';
 import { chosenVerbText, lookText, revealUntilText, wideChoiceText, wideSearchText } from './explainLibrary.js';
 import { bareVerb, becomeModText, becomeText } from './explainBecome.js';
@@ -418,7 +419,7 @@ function amountText(q: Quantity): string {
   const flips = chanceEach(q);
   if (flips) return flips.n;
   if ('bound' in q && q.bound === 'timesMutated') { pendingX = q; return 'X'; }
-  if ('bound' in q) return q.bound === 'castWords' || q.bound === 'players' ? '1' : 'that many';
+  if ('bound' in q) return q.bound === 'castWords' || q.bound === 'players' ? '1' : q.bound === ROLLED_OTHER ? ((pendingX = q), 'X') : 'that many';
   if ('count' in q || 'players' in q || 'playersWho' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'commanderColors' in q || 'opponentsWhoCouldNot' in q || 'distinctNames' in q || 'kindsAmong' in q || 'party' in q || 'spent' in q || 'colorsOf' in q || 'colorsAmong' in q || 'stillExiled' in q || 'turned' in q) return '1';
   if ('times' in q && perCastWord(q) && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'stillExiled' in q.of && q.times > 0) return String(q.times);

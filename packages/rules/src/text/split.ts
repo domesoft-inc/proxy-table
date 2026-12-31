@@ -69,7 +69,7 @@ export function continues(text: string): boolean {
 export interface SplitResult { pieces: Piece[]; flavour: number[] }
 
 /** A line that rolls one die, and a row of the results table under it: "1-13 | ...", "20 | ...", "15+ | ...". */
-const ROLLS = /\broll (?:a|an|one) (?:d\d+|[\w-]+-sided die)\b/i;
+const ROLLS = /\broll (?:a|an|one|two) (?:d\d+|[\w-]+-sided die)\b/i;
 const TABLE_ROW = /^(\d+\s*(?:[-–—]\s*\d+|\+)?)\s*\|\s*(\S.*)$/;
 export const BULLET = /^\s*(?:•|\*|-(?=\s))\s*/;
 const QUOTE_LINE = /^"[^"]*"\s*(?:[—-]?\s*[A-Z~][\w .'~-]*)?$/;

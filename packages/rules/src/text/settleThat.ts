@@ -20,7 +20,7 @@ interface State { cur: Ante | null; seen: Ante[]; any: boolean }
 
 const UNKNOWN: Ante = { ref: null, kinds: null, unknown: true };
 /** Instructions that act on no object: "it" stays what it was. */
-const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'setLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
+const NO_OBJECT: ReadonlySet<string> = new Set(['roll', 'gainLife', 'loseLife', 'setLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
 /** Instructions about players only: "it" stays what it was, and they name no object of their own. */
 const PLAYERS_ONLY: ReadonlySet<string> = new Set(['draw', 'playerRule', 'extraTurn', 'skip', 'becomeMonarch', 'loseGame', 'winGame']);
 /** Instructions after which what they acted on is no longer where it was (a move onto the battlefield brings it there: touched). */

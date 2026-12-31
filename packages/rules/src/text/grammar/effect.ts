@@ -1814,7 +1814,7 @@ function saidOfReturned(steps: StepIR[]): StepIR[] {
 
 export function effectBody(text: string, toks: readonly Token[], given: ParseCtx, from = 0, to = toks.length): EffectRead {
   // A roll with its results table (CR 706.3): each row is read as an effect of its own (chance.ts).
-  const table = rollTable(toks, given, from, to, (s, e) => effectBody(text, toks, given, s, e).steps);
+  const table = rollTable(toks, given, from, to, (s, e, c = given) => effectBody(text, toks, c, s, e).steps);
   if (table) return { steps: table };
   const out: EffectRead = { steps: [] };
   const all = toks.slice(0, to);

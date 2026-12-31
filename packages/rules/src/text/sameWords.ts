@@ -527,6 +527,13 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b((?:[A-Z][a-z]+ )?[Cc]reatures you control) (get \+X\/\+X until end of turn, where X is the number of colors among) those creatures\b/g, (_all, who = '', rest) => who + ' ' + rest + ' ' + who.charAt(0) + who.slice(1)],
   // X is known as the ability is activated, for the targets (CR 601.2c, 602.2b).
   [/^([^\n]*\bup to X target [^.\n]*, where X is [^.\n]*?) as you activate this ability\b/gim, '$1'],
+  // "A number of ... equal to that result" as an X (CR 706.2).
+  [/\bsearch your library for a number of (basic land cards) equal to (the other result|that result), put them/g, 'search your library for up to X $1, where X is $2, put them'],
+  [/\bReturn (a creature card) from your graveyard to the battlefield with a number of \+1\/\+1 counters on it equal to that result\. Then each opponent loses X life and you gain X life, where X is the other result\./g, 'Return $1 from your graveyard to the battlefield. It enters with X additional +1/+1 counters on it, where X is that result. Each opponent loses X life and you gain X life, where X is the other result.'],
+  [/\bscry a number of cards equal to the result\b/gi, 'scry X, where X is the result'],
+  // "Create two of those tokens" in a row of a results table: what the row before it creates (CR 706.3).
+  [/(\| )Create a (\d+\/\d+ [^.|\n]*? creature) token( with [^.|\n]*)?\.(\n[^|\n]*\| )Create (two|three) of those tokens\.(?:(\n[^|\n]*\| )Create (two|three) of those tokens\.)?/g, (_all, bar = '', what, more = '', next, n, last, m) =>
+    bar + 'Create a ' + what + ' token' + more + '.' + next + 'Create ' + n + ' ' + what + ' tokens' + more + '.' + (last === undefined ? '' : last + 'Create ' + m + ' ' + what + ' tokens' + more + '.')],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
