@@ -312,6 +312,9 @@ export function dress(el: HTMLElement, look: Look | undefined, { still = false }
   wake();
 }
 
+/** Whether a card's border or aura is on it, which it stays when the card is taken off the page and put back. */
+export const isDressed = (el: HTMLElement): boolean => Array.from(el.children).some((c) => c.classList.contains('worn-canvas'));
+
 /**
  * Plays a card's entrance round it, once it has a size. It is drawn over the window rather than
  * inside the card, so it never makes the battlefield scroll.
