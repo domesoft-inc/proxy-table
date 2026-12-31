@@ -644,6 +644,10 @@ export interface PlayerState {
   yields: string[];
   /** How many times the Ring has tempted this player (CR 701.54c); absent for never. */
   ring?: number;
+  /** Their speed, 1 to 4 (CR 702.179; speed.ts); absent while they have none. */
+  speed?: number;
+  /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
+  spedUp?: number;
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c). Absent when there is none. */
   designations?: string[];
 }
@@ -669,7 +673,8 @@ export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
 }
 
 /** The amounts of Quantity yours. */
-export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast'): number {
+export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed'): number {
+  if (what === 'speed') return state.players[seat]?.speed ?? 0;   // CR 702.179f
   if (what === 'turnsTaken') return playerOf(state, seat).turnsTaken ?? 0;
   if (what === 'attackedPower') return state.turn.active === seat && state.turn.combat?.attackersDeclared ? playerOf(state, seat).attackedPower ?? 0 : 0;
   return attackersLastTurn(state, seat).length;

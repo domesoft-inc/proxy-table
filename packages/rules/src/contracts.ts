@@ -341,6 +341,8 @@ export interface PlayerView {
   keptAliveBy?: string;
   /** This player is the monarch (CR 726.1). Public. Absent when not. */
   monarch?: true;
+  /** Their speed (CR 702.179), 1 to 4. Public. Absent when they have none. */
+  speed?: number;
   /** This player has the city's blessing (CR 702.131c). Public. Absent when not. */
   blessing?: true;
   /** The emblems this player has (CR 114), oldest first, each with the words of its abilities. Public. Absent when none. */

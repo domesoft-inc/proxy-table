@@ -1506,6 +1506,9 @@ const charged = (n: number): ConditionIR => ({ c: 'compare', a: { countersOn: { 
 /** A level symbol of a leveler card (CR 711.2), alone on its line, and the power and toughness box printed under it. */
 const LEVEL_SYMBOL = /^level (\d+)(?:-(\d+)|\+)$/i;
 const SIZE_BOX = /^(\d+)\/(\d+)$/;
+/** "Max speed — ..." (CR 702.178a): had only while the player has max speed. */
+const MAX_SPEED_LINE = /^max speed\s*[\u2014\u2013-]\s*(.+)$/is;
+const atMaxSpeed: ConditionIR = { c: 'compare', a: { yours: 'speed' }, cmp: '>=', b: 4 };
 const levelled = (from: number, to: number | null): ConditionIR => {
   const at: ConditionIR = { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'level' }, cmp: '>=', b: from };
   return to === null ? at : { c: 'all', conds: [at, { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'level' }, cmp: '<=', b: to }] };
@@ -1519,6 +1522,10 @@ const levelSize = (held: ConditionIR, power: number, toughness: number, span: Sp
 function stationed(a: AbilityIR, held: ConditionIR): AbilityIR {
   if (a.kind === 'unread') return a;
   if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [held, a.cond] } : held };
+  if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.unless === undefined && a.rep.match.what !== 'self') return { ...a, rep: { ...a.rep, unless: { c: 'not', cond: held } } };
+  // A static ability gives the permanent the ability; one used from another zone has to ask by itself.
+  if (a.kind === 'activated' && a.zone !== undefined && a.zone !== 'battlefield') return { ...a, cond: a.cond ? { c: 'all', conds: [held, a.cond] } : held };
+  if (a.kind === 'triggered' && a.zone !== undefined && a.zone !== 'battlefield') return unread(a.span.text, a.span, 'an ability of another zone the engine cannot hold back until then');
   if (a.kind === 'keyword' || a.kind === 'triggered' || a.kind === 'activated') {
     return a.conf === 'understood' ? { kind: 'static', cond: held, mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
   }
@@ -2101,7 +2108,17 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   const creatureAt = card.pt === undefined || card.pt === '' || tl.types.includes('creature') || symbols.length === 0 ? null : said !== undefined ? Number(said) : Math.max(...symbols);
   for (const printedPiece of pieces) {
     const symbol = f.isSpell ? null : STATION_SYMBOL.exec(printedPiece.text);
-    const p: Piece = symbol ? { ...printedPiece, text: symbol[2] as string } : printedPiece;
+    const fast = f.isSpell ? null : MAX_SPEED_LINE.exec(printedPiece.text);
+    const p: Piece = symbol ? { ...printedPiece, text: symbol[2] as string } : fast ? { ...printedPiece, text: fast[1] as string } : printedPiece;
+    if (fast) {
+      try {
+        abilities.push(...compilePiece(p, f).map((x) => stationed({ ...x, span: spanOf(printedPiece) }, atMaxSpeed)));
+      } catch (e) {
+        abilities.push(unread(printedPiece.text, spanOf(printedPiece), 'compiler error: ' + (e instanceof Error ? e.message : String(e))));
+      }
+      open = null;
+      continue;
+    }
     if (symbol) {
       station = charged(Number(symbol[1]));
       open = null;

@@ -728,6 +728,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   red note over the top of your hand says why. **Do it anyway** (when it is offered) does it anyway
   (everyone sees that in the log); **Fix by hand…** opens the fix window. The note goes away by itself
   after your next action that works, or with **Esc**.
+- **Speed** ("Start your engines!") shows next to a player's name and goes up by itself. To set it by
+  hand, use *Set a player's speed* in the fix panel.
 - **Day and night**: once a card makes it day or night, the word stands next to the turn number, and the
   game changes it by itself: after a turn in which its player cast no spell it becomes night, after one
   with two spells or more it becomes day. Werewolves turn over with it. To set it by hand, use *Make it

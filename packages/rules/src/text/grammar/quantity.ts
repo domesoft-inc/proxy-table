@@ -154,6 +154,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of'), playersWho), ([, q]) => q),
   // Each phrase chooses its own players (compile.ts counted).
   (t, i, c) => map(alt(lit('the number of creatures controlled by any number of target opponents'), lit('for each creature controlled by any number of target opponents')), () => ({ count: { types: ['creature' as const] }, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'opponent' as const, min: 0, max: 20, text: 'any number of target opponents' } } }))(t, i, c),
+  // CR 702.179f.
+  map(lit('your speed'), () => ({ yours: 'speed' as const })),
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
   map(seq(lit('your devotion to'), colorWord, opt(seq(word('and'), colorWord))), ([, c, two]) => ({ devotion: c, ...(two ? { also: two[1] } : {}) })),
   map(seq(lit('the number of'), amongKinds), ([, q]) => q),

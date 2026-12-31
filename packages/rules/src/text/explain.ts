@@ -270,7 +270,7 @@ export function quantityText(q: Quantity): string {
   if ('asCast' in q) return quantityText(q.asCast) + ' as you cast ~';
   if ('startingLife' in q) return 'your starting life total' + (q.startingLife > 0 ? ' plus ' + q.startingLife : '');
   if ('playerCounters' in q) return 'the number of ' + q.playerCounters + ' counters you have';
-  if ('yours' in q) return q.yours === 'turnsTaken' ? 'the number of turns you have taken this game' : q.yours === 'attackedPower' ? 'the total power of the creatures you attacked with this combat' : 'the number of players who attacked you during their last turn';
+  if ('yours' in q) return q.yours === 'speed' ? 'your speed' : q.yours === 'turnsTaken' ? 'the number of turns you have taken this game' : q.yours === 'attackedPower' ? 'the total power of the creatures you attacked with this combat' : 'the number of players who attacked you during their last turn';
   if ('commandersValue' in q) return 'the greatest mana value among your commanders';
   if ('totalOf' in q) return 'the total ' + (q.sum === 'manaValue' ? 'mana value' : q.sum) + ' of ' + (q.totalOf.t === 'it' ? 'those cards' : refText(q.totalOf));
   if ('commanderColors' in q) return "the number of colors in your commanders' color identity";
@@ -1237,6 +1237,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     case 'transform': return one('transform ' + refText(s.what));
     case 'designate': return one(refText(s.what) + (s.what.t === 'each' ? ' become ' : ' becomes ') + (s.off ? 'un' : '') + s.as);
+    case 'speedUp': return one('your speed increases by 1');
     case 'dayNight': return one('it becomes ' + s.is);
     case 'becomeMonarch': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' become' : ' becomes') + ' the monarch');
     case 'cloak': if (s.manifest) return one(s.who === 'you' ? 'manifest the top card of your library' : (s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests the top card of their library');
@@ -1715,6 +1716,7 @@ export function conditionText(c: ConditionIR): string {
       }
       if (typeof c.a === 'object' && 'total' in c.a && c.a.total === 'counters' && typeof c.b === 'number' && c.cmp === '>=') return 'there are ' + c.b + ' or more counters among ' + filterText(c.a.of, true);
       if (typeof c.a === 'object' && 'stat' in c.a && typeof c.b === 'number' && (c.cmp === '>=' || c.cmp === '<=')) return quantityText(c.a) + ' is ' + c.b + (c.cmp === '>=' ? ' or greater' : ' or less');
+      if (typeof c.a === 'object' && 'yours' in c.a && c.a.yours === 'speed' && c.b === 4) return 'you have max speed';
       if (typeof c.a === 'object' && 'yours' in c.a && c.a.yours === 'attackedYouLast') return 'a player attacked you during their last turn';
       if (typeof c.a === 'object' && 'total' in c.a && !c.a.greatest && typeof c.b === 'number' && c.cmp === '>=') return quantityText(c.a) + ' is ' + c.b + ' or greater';
       if (JSON.stringify(c.a).startsWith('{"minus":[{"count":{"subtypes":["Cave"]')) return 'the number of other Caves you control plus the number of Cave cards in your graveyard is three or greater';

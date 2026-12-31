@@ -92,6 +92,8 @@ export type FixOp =
   /** Jump to a step, optionally of another player's turn; clears the stack of nothing and skips nothing else. */
   | { op: 'setStep'; step: Step; active: Seat | null }
   | { op: 'setPriority'; seat: Seat | null }
+  /** A player's speed (CR 702.179), 0 to 4; 0 is having none. */
+  | { op: 'speed'; seat: Seat; set: number }
   /** Day, night, or neither (CR 732). No rule is asked. */
   | { op: 'dayNight'; is: 'day' | 'night' | null }
   /** Who the monarch is (CR 726): a player, or nobody. No rule is asked. */

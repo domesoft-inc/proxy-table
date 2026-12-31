@@ -85,7 +85,7 @@ export const MORE_KEYWORDS = [
   // Cast face down as a 2/2 for {3} and turned up later (faceDown.ts, CR 702.37, 702.168): each takes the cost of turning it up.
   'morph', 'megamorph', 'disguise',
   // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
-  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'levelUp', 'daybound', 'nightbound',
+  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'levelUp', 'startEngines', 'daybound', 'nightbound',
   // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
   'dethrone',
   // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
@@ -624,6 +624,8 @@ export type StepIR =
       | 'ignoresDefender'; dur: Duration | 'nextUntap' }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
+  /** The controller's speed goes up by 1, up to 4 (CR 702.179d). */
+  | { op: 'speedUp' }
   /** "It becomes night" (CR 732.1). */
   | { op: 'dayNight'; is: 'day' | 'night' }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */
@@ -1483,7 +1485,7 @@ export type Quantity =
    * game, the total power of the creatures you declared as attackers this combat (CR 508.1), and how
    * many players attacked you during their last turn.
    */
-  | { yours: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' }
+  | { yours: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' }
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */

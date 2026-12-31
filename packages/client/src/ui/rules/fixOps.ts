@@ -214,6 +214,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
   dayNight: { label: 'Make it day or night', group: 'The game', fields: [{ key: 'is', label: 'It is', kind: 'dayNight', initial: 'day' }] },
   setPriority: { label: 'Give priority to a player', group: 'The game', fields: [{ key: 'seat', label: 'Player (none: nobody)', kind: 'seatOrNone' }] },
   monarch: { label: 'Say who the monarch is', group: 'Players', fields: [{ key: 'seat', label: 'Player (none: nobody)', kind: 'seatOrNone' }] },
+  speed: { label: "Set a player's speed", group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'set', label: 'Speed (0: none, 4: max speed)', kind: 'int', initial: 1 }] },
   blessing: { label: "Give or take the city's blessing", group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'has', label: 'Has it', kind: 'bool', initial: true }] },
   emblem: { label: 'Give an emblem', group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'text', label: 'What the emblem says', kind: 'text', initial: '' }] },
   removeEmblem: { label: 'Remove an emblem', group: 'Players', fields: [{ key: 'obj', label: 'Emblem', kind: 'obj' }] },

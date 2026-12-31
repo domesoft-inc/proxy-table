@@ -362,6 +362,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     ...keptAlive(state, lib, p),
     // Designations and emblems are public (CR 726.1, 702.131c, 114.1).
     ...(monarchOf(state) === p.seat ? { monarch: true as const } : {}),
+    ...(p.speed !== undefined ? { speed: p.speed } : {}),
     ...(hasBlessing(state, p.seat) ? { blessing: true as const } : {}),
     ...(emblemsOf(state, p.seat).length > 0 ? { emblems: emblemsOf(state, p.seat).map((o) => ({ id: o.id, text: emblemText(o) })) } : {}),
     stops: p.seat === viewer ? clone(p.stops) : null,

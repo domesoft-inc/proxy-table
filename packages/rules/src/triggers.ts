@@ -55,6 +55,7 @@ import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
 import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
+import { speedTriggers } from './speed.js';
 
 // ---------------------------------------------------------------------------------------------
 // Matching
@@ -1572,6 +1573,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     }
     // The monarch's own two abilities (CR 726.2): once for the event, whatever it says of the permanents and players in it.
     for (const t of monarchTriggers(state, e, find)) add(t);
+    // The active player's speed (CR 702.179d).
+    for (const t of speedTriggers(state, e)) add(t);
   }
   return added;
 };

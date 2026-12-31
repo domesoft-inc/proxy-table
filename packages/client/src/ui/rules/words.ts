@@ -33,11 +33,12 @@ export const STEP_LABEL: Readonly<Record<Step, string>> = {
  * What a player's seat plate says of their designations and emblems (all public: CR 726.1,
  * 702.131c, 114.1): a short word each, and the whole of it for the tooltip.
  */
-export function designationTags(p: SeatView['players'][number] | undefined): { kind: 'monarch' | 'blessing' | 'emblem'; text: string; title: string }[] {
+export function designationTags(p: SeatView['players'][number] | undefined): { kind: 'monarch' | 'blessing' | 'speed' | 'emblem'; text: string; title: string }[] {
   if (!p) return [];
-  const out: { kind: 'monarch' | 'blessing' | 'emblem'; text: string; title: string }[] = [];
+  const out: { kind: 'monarch' | 'blessing' | 'speed' | 'emblem'; text: string; title: string }[] = [];
   if (p.monarch) out.push({ kind: 'monarch', text: '♛ monarch', title: 'The monarch: draws a card at their end step. A creature that deals combat damage to them makes its controller the monarch.' });
   if (p.blessing) out.push({ kind: 'blessing', text: "city's blessing", title: "Has the city's blessing for the rest of the game." });
+  if (p.speed) out.push({ kind: 'speed', text: p.speed >= 4 ? 'max speed' : 'speed ' + p.speed, title: 'Speed: goes up by 1 the first time an opponent loses life in each of their own turns, up to 4, which is max speed.' });
   const emblems = p.emblems ?? [];
   if (emblems.length > 0) out.push({ kind: 'emblem', text: emblems.length === 1 ? 'emblem' : emblems.length + ' emblems', title: emblems.map((e) => 'Emblem: ' + e.text.join(' ')).join('\n') });
   return out;

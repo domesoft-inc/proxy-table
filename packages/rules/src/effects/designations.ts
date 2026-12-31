@@ -10,11 +10,18 @@ import { MANUAL, objectsOf, players, sourceDerived, speakOf } from './context.js
 import { createEmblem } from '../emblems.js';
 import { becomeDayNight } from '../dayNight.js';
 import { becomeMonarch } from '../monarch.js';
+import { MAX_SPEED, setSpeed, speedOf } from '../speed.js';
 
 /**
  * The permanent has the designation until it leaves the battlefield: it is kept on the object,
  * which is a new one after any zone change (CR 400.7), and is no part of its copiable values.
  */
+/** CR 702.179d: looked at again as the ability resolves (CR 603.4). */
+export function speedUpStep(run: Run): Out {
+  if (speedOf(run.state, run.you) < MAX_SPEED) setSpeed(run.state, run.you, speedOf(run.state, run.you) + 1);
+  return 'next';
+}
+
 /** "It becomes night" (CR 732.1). */
 export function dayNightStep(run: Run, step: StepOf<'dayNight'>): Out {
   becomeDayNight(run.state, run.lib, step.is);

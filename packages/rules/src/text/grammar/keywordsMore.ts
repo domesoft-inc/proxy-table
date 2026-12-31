@@ -62,6 +62,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(word('compleated'), () => ({ kw: 'compleated' as const })),
   map(alt(lit('umbra armor'), lit('totem armor')), () => ({ kw: 'umbraArmor' as const })),   // CR 702.89b: the older name
   map(seq(lit('for mirrodin'), opt(punct('!'))), () => ({ kw: 'forMirrodin' as const })),
+  map(seq(lit('start your engines'), opt(punct('!'))), () => ({ kw: 'startEngines' as const })),
   map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
   // (Mayhem with no cost, CR 702.187c, is for lands and is not read.)
   map(seq(word('mayhem'), dash, cost), ([, , c]) => ({ kw: 'mayhem' as const, cost: c })),

@@ -341,6 +341,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'ringTempts': return 'The Ring tempts ' + who(e.seat) + (e.bearer === null ? '.' : '; ' + obj(e.bearer, e.seat) + ' is their Ring-bearer.');
     case 'acted': return e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act) + '.';
     case 'madness': return capital(obj(e.obj)) + ' is exiled by its madness.';
+    case 'speed': return e.n === 0 ? who(e.seat) + ' has no speed.' : 'The speed of ' + who(e.seat) + ' is ' + e.n + (e.n >= 4 ? ' (max speed).' : '.');
     case 'dayNight': return e.is === null ? 'It is neither day nor night.' : 'It becomes ' + e.is + '.';
     case 'plotted': return capital(obj(e.obj)) + ' becomes plotted.';
     case 'monstrous': return capital(obj(e.obj)) + ' becomes monstrous.';
@@ -392,6 +393,7 @@ function fixText(state: GameState, lib: CardLibrary, op: FixOp, who: (s: Seat) =
     case 'look': return 'looks at the top ' + count(op.n, 'card') + ' of ' + who(op.seat) + "'s library";
     case 'setStep': return 'moves the game to the ' + STEP_NAMES[op.step] + (op.active === null ? '' : ' of ' + who(op.active) + "'s turn");
     case 'setPriority': return op.seat === null ? 'takes priority from everyone' : 'gives ' + who(op.seat) + ' priority';
+    case 'speed': return 'sets the speed of ' + who(op.seat) + ' to ' + op.set;
     case 'dayNight': return op.is === null ? 'says it is neither day nor night' : 'makes it ' + op.is;
     case 'monarch': return op.seat === null ? 'says nobody is the monarch' : 'makes ' + who(op.seat) + ' the monarch';
     case 'blessing': return (op.has ? 'gives ' + who(op.seat) : 'takes from ' + who(op.seat)) + " the city's blessing";

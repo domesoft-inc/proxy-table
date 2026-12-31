@@ -145,7 +145,7 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
   'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk',
   'battleCry', 'training', 'decayed', 'exploit',
-  'compleated', 'soulbond', 'station', 'convoke', 'umbraArmor', 'forMirrodin', 'daybound', 'nightbound',
+  'compleated', 'soulbond', 'station', 'convoke', 'umbraArmor', 'forMirrodin', 'startEngines', 'daybound', 'nightbound',
 ]);
 
 /** "white", "blue", "black", "red" or "green" (CR 105.1). */

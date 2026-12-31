@@ -35,6 +35,7 @@ import {
 import { collect, compare, syncTurnLog } from './triggers.js';
 import * as zones from './zones.js';
 import { settleDayNight } from './dayNight.js';
+import { checkEngines } from './speed.js';
 
 /** The state-based actions this module performs, by rule number. */
 export type SbaRule =
@@ -302,6 +303,8 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   leaveCombatUnlessCreature(state, lib);
   // Nor is this one (CR 702.131b): the city's blessing, for a player with ascend and ten permanents.
   checkAscend(state, lib);
+  // CR 702.179a.
+  checkEngines(state, lib);
   // Nor these (CR 702.145c-g): day and night, and the permanents that turn over with them.
   settleDayNight(state, lib);
   // A battle that just lost its last counter triggers before it is looked at (CR 310.7, 603.2).
