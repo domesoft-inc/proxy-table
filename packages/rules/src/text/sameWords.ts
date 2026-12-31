@@ -492,8 +492,18 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^Choose (target [^.\n]*? card) in your graveyard( with [^.\n]*)?\. (If [^.\n]*?), instead choose (target [^.\n]*? card) in your graveyard\. Return the chosen card ([^.\n]*)\./gm, '$3, return $4 from your graveyard $5. Otherwise, return $1$2 from your graveyard $5.'],
   [/\bsearch your library for a ([a-z ]+ card), (reveal it, put it into your hand, then shuffle)\. (If this spell was kicked), search your library for (two|three) ([a-z ]+ cards) instead of one\./gi, '$3, search your library for $4 $5, reveal them, put them into your hand, then shuffle. Otherwise, search your library for a $1, $2.'],
   [/^Amass ([A-Z][a-z]+) (\d+)\. (If [^.\n]*?), amass \1 (\d+) instead\./gm, '$3, amass $1 $4. Otherwise, amass $1 $2.'],
+  // Two targets chosen, one of them made stronger, and then they fight: the first is aimed at, and fights the other (CR 601.2c, 701.14a).
+  [/^Choose (target creature you control) and (target creature (?:you don't|an opponent) controls?)\. (If (?!the creature)[^.\n]*?), the creature you control ([^.\n]*)\. Then those creatures fight each other\./gm, 'Choose $1. $3, it $4. It fights $2.'],
+  [/^Choose (target creature you control) and (target creature (?:you don't|an opponent) controls?)\. (If )the creature you control ([^.,\n]*, [^.\n]*)\. Then those creatures fight each other\./gm, 'Choose $1. $3it $4. It fights $2.'],
+  [/^Choose (target creature you control) and (target creature (?:you don't|an opponent) controls?)\. Put (an? [^ \n]+ counter) on the creature you control (if [^.\n]*)\. Then those creatures fight each other\./gm, (_line, a, b, put, cond = '') => 'Choose ' + a + '. ' + cap(cond) + ', put ' + put + ' on it. It fights ' + b + '.'],
+  [/^Choose (target creature you control) and (target creature (?:you don't|an opponent) controls?)\. The creature you control ([^.\n]*?) (if it's [^.\n]*)\. Then those creatures fight each other\./gm, (_line, a, b, does, cond = '') => 'Choose ' + a + '. ' + cap(cond) + ', it ' + does + '. It fights ' + b + '.'],
+  [/^(Target creature you control) fights (target creature an opponent controls)\. If the creature an opponent controls (would die this turn, exile it instead)\./gm, 'Choose $2. If it $3. Target creature you control fights it.'],
+  [/^(Put a \+1\/\+1 counter on target creature you control), then it (fights target creature you don't control)\.(?: \([^)\n]*\))?\n(?:Adamant \u2014 )?(If [^.\n]*?), the creature you control ([^.\n]*)\./gm, '$1. $3, it $4. It $2.'],
   [/^(Target creature you control deals damage equal to )(its power to target creature an opponent controls)\. (If [^.\n]*?), the creature you control deals twice that much damage instead\./gm, '$3, target creature you control deals damage equal to twice $2. Otherwise, target creature you control deals damage equal to $2.'],
+  [/^(Choose (target creature you control) and (target creature an opponent controls)\.)\n(?:Delirium \u2014 )?(If [^.\n]*?), (put [^.\n]*?) on the creature you control\.\nThe creature you control deals damage equal to its power to the creature an opponent controls\./gm, 'Choose $2. $4, $5 on it. It deals damage equal to its power to $3.'],
 ];
+
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * "As long as a creature card with flying is in a graveyard, ~ has flying. The same is true for fear, first strike,
