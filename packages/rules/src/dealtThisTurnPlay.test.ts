@@ -1,7 +1,7 @@
 // "The number of opponents that were dealt combat damage this turn" (CR 510.2), as what a payment costs and gives; a player
 // who lost the game since is still counted (CR 800.4i).
 import { describe, expect, it } from 'vitest';
-import { fight, playTable, readCard, readings, say, written } from './testing/play.js';
+import { countNamed, fight, playTable, playedWhole, readCard, readings, say, written } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
 
 const PAYS = 'At the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.';
@@ -42,4 +42,29 @@ describe('at the table', () => {
   it('an opponent who lost to the damage still counts', () => {
     expect(run([['Test Bear', 1], ['Test Ox', 2]], true, (t) => { const p = t.sc.state.players[1]; if (p) p.life = 1; })).toEqual([2, 38, 0]);
   });
+});
+
+describe('a third player who has left the game (CR 800.4a, 800.4i)', () => {
+  /** Two opponents are dealt combat damage and one of them dies of it: the cards drawn, the life of both and the tokens at your next end step. */
+  const after = (text: string): [number | undefined, number, number, number] => {
+    const ids = Array.from({ length: 6 }, (_, i) => readCard('Test Idea ' + i, 'Sorcery', '{U}', 'Draw a card.'));
+    const t = playedWhole({ players: 4, hands: [[], [], [], []], libraries: [ids, ids, ids, ids], battlefield: [[readCard('Test Weaver', 'Creature — Human', '{1}', 'At the beginning of each of your postcombat main phases, ' + text, '2/2'), ...['Test Bear', 'Test Ox'].map((n) => readCard(n, 'Creature — Beast', '{1}', '', '2/2'))], [], [], []] });
+    const p = t.sc.state.players[1];
+    if (p) p.life = 1;
+    fight(t, [['Test Bear', 1], ['Test Ox', 2]]);
+    t.settle();
+    expect(t.sc.state.players.map((x) => x.status)).toEqual(['playing', 'lost', 'playing', 'playing']);
+    return [t.sc.state.zones.hand[0]?.length, t.life(2), t.life(3), countNamed(t, 'Treasure')];
+  };
+  it.each([
+    ['draw a card for each opponent who was dealt combat damage this turn.', 2, 38, 40, 0],
+    ['draw a card for each opponent who was dealt damage this turn.', 2, 38, 40, 0],
+    ['draw a card for each opponent who lost life this turn.', 2, 38, 40, 0],
+    ['for each opponent who was dealt combat damage this turn, you create a Treasure token.', 0, 38, 40, 2],
+    // Opponents as they are now: the one who left is none of them.
+    ['draw a card for each opponent you have.', 2, 38, 40, 0],
+    ['for each opponent, you create a Treasure token.', 0, 38, 40, 2],
+    ['draw a card for each opponent who has no cards in hand.', 2, 38, 40, 0],
+    ['each opponent loses 1 life and you draw a card.', 1, 37, 39, 0],
+  ])('%s', (text, cards, life2, life3, treasures) => expect(after(text)).toEqual([cards, life2, life3, treasures]));
 });

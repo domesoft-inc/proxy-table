@@ -299,9 +299,10 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('playersWho' in q) {
-    // "Who were dealt combat damage this turn" is over and done: a player who has lost since is still one of them (CR 800.4i).
+    // "Who were dealt combat damage this turn", "who lost life this turn" is over and done: a player who has left the game
+    // since is still one of them (CR 800.4i). What asks how a player is now, or what one did not do, is about those still in it.
     const w = q.playersWho;
-    const past = (w.c === 'turnFact' && w.fact.k === 'wasDealtBy') || (w.c === 'happened' && w.what === 'damageTaken');
+    const past = (w.c === 'turnFact' && w.fact.k === 'wasDealtBy') || (w.c === 'happened' && !w.n?.[0].startsWith('<'));
     const vs = Array.from({ length: state.seats }, (_, s) => s as Seat).filter((s) => (past || isPlaying(state, s)) && (q.among === 'all' || s !== ctx.controller)).map((s) => condition(state, lib, q.playersWho, { ...ctx, that: s }));
     return vs.includes(null) ? null : vs.filter((v) => v === true).length;
   }
