@@ -156,6 +156,14 @@ describe('cards', () => {
   });
 });
 
+describe('a player chosen at random', () => {
+  it('is any of them, also one that was attacked; only the longer words leave those out', () => {
+    const step = (type: string, text: string) => JSON.stringify((written('Test Words', type, '{1}', text) as { extra: unknown[] }).extra);
+    expect(step('Sorcery', 'Choose a player at random. That player discards a card.')).not.toContain('notAttacked');
+    expect(step('Creature', "At the beginning of combat on your turn, choose an opponent at random that ~ didn't attack during your last combat. That player discards a card.")).toContain('"notAttacked":true');
+  });
+});
+
 describe('and more', () => {
   it('a counted X of what may be a target, and the mana value of a countered spell', () => {
     const shrine = playTable({ battlefield: [[altar('{0}: Destroy target creature with toughness X or less, where X is the number of artifacts you control.')], [placed(creature('Test Cub', '3/1'), {}), placed(creature('Test Ox', '1/4'), {})]], libraries: [deck(), deck()] });
