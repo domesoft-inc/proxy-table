@@ -18,16 +18,17 @@ import type { CardLibrary } from './library.js';
 import { matchesFilter } from './mana.js';
 import type { GameObject, GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject } from './state.js';
+import { SHOW_FOR_COUNTERS_TITLE } from './promptTitles.js';
 import { putCounters } from './replaceTasks.js';
 
 export const ENTER_REVEAL = 'enterReveal';
 
 /** What may be done as it enters so that it does not enter tapped: a card revealed, or life paid ("you may pay 2 life. If you don't, it enters tapped"). */
-export type EnterAsk = ObjectFilter | { payLife: number } | { /** "You may have ~ enter with a +1/+1 counter on it" (CR 702.98a): nothing to do with entering tapped. */ counter: string; n: number }
+export type EnterAsk = ObjectFilter | { /** "Put n +1/+1 counters on it for each Beast card you reveal in your hand" (CR 702.38a). */ shown: ObjectFilter; kind: string; n: number } | { payLife: number } | { /** "You may have ~ enter with a +1/+1 counter on it" (CR 702.98a): nothing to do with entering tapped. */ counter: string; n: number }
   | { /** "With your choice of a deathtouch counter or a lifelink counter on it": n of these kinds. */ choice: string[]; n: number };
 /** The first payment asked for; each is asked on its own, and it stays tapped unless every one of them is made. */
 const lifeAsked = (asks: readonly EnterAsk[]): number | null => { for (const a of asks) if ('payLife' in a) return a.payLife; return null; };
-const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a) && !('counter' in a) && !('choice' in a));
+const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a) && !('counter' in a) && !('choice' in a) && !('shown' in a));
 
 /** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */
 function queue(state: GameState, t: Task): void {
@@ -49,7 +50,9 @@ export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjI
   const obj = findObject(state, id);
   for (const a of asks) if ('counter' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), counter: a.counter, n: a.n } });
   for (const a of asks) if ('choice' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), choice: [...a.choice], n: a.n } });
-  const filters = asks.filter((a) => !('counter' in a) && !('choice' in a));
+  // Asked whenever there is a hand to look at, so that being asked says nothing about it.
+  for (const a of asks) if ('shown' in a && obj?.zone === 'battlefield' && (state.zones.hand[controllerOf(state, lib, obj)] ?? []).length > 0) queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), shown: clone(a.shown) as unknown as Json, kind: a.kind, n: a.n } });
+  const filters = asks.filter((a) => !('counter' in a) && !('choice' in a) && !('shown' in a));
   if (!obj || obj.zone !== 'battlefield' || filters.length === 0 || obj.status.tapped) return;
   obj.status.tapped = true;
   const seat = controllerOf(state, lib, obj);
@@ -91,6 +94,29 @@ function chooseCounters(state: GameState, lib: CardLibrary, t: Task, obj: GameOb
   }), { ...t, stage: 1 });
 }
 
+/** Amplify (CR 702.38a): stage 0 asks which cards, stage 1 shows them to everyone and puts the counters. */
+function countersForShown(state: GameState, lib: CardLibrary, t: Task, obj: GameObject | null, seat: Seat): void {
+  if (!obj) { if (t.stage >= 1 && state.pending) takeAnswers(state); return; }
+  const from = fitting(state, lib, seat, [t.memo.shown as unknown as ObjectFilter]);
+  const kind = String(t.memo.kind);
+  const n = typeof t.memo.n === 'number' ? t.memo.n : 1;
+  if (t.stage >= 1) {
+    const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
+    const objs = answer?.k === 'chooseObjects' ? answer.objs.filter((c) => from.includes(c)) : [];
+    if (objs.length === 0) return;
+    for (const c of objs) { const card = findObject(state, c); if (card) card.revealedTo = 'all'; }
+    emit(state, 'public', { k: 'reveal', to: 'all', objs });
+    putCounters(state, lib, obj.id, kind, n * objs.length, seat);
+    return;
+  }
+  const name = chars(state, lib, obj.id).name;
+  ask(state, makePrompt(state, {
+    seat, for: obj.id, title: SHOW_FOR_COUNTERS_TITLE, private: true,
+    body: { k: 'chooseObjects', from, min: 0, max: from.length, text: 'As ' + name + ' enters, reveal any number of these cards from your hand: it enters with ' + (n === 1 ? 'a ' + kind + ' counter' : n + ' ' + kind + ' counters') + ' for each.' },
+    default: { k: 'chooseObjects', objs: [] },
+  }), { ...t, stage: 1 });
+}
+
 /** The 'enterReveal' task: stage 0 asks, stage 1 shows the card to everyone and has the permanent be untapped. */
 export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): void {
   const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
@@ -101,6 +127,7 @@ export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): voi
   const obj = findObject(state, id);
   const there = obj !== undefined && obj.zone === 'battlefield';
   if (typeof t.memo.counter === 'string') return offerCounter(state, lib, t, there ? obj : null, seat, t.memo.counter, typeof t.memo.n === 'number' ? t.memo.n : 1);
+  if (t.memo.shown !== undefined) return countersForShown(state, lib, t, there ? obj : null, seat);
   if (Array.isArray(t.memo.choice)) return chooseCounters(state, lib, t, there ? obj : null, seat, t.memo.choice as string[], typeof t.memo.n === 'number' ? t.memo.n : 1);
   if (t.stage >= 1) {
     const answer = state.pending ? takeAnswers(state).answers[0] : undefined;

@@ -1493,6 +1493,8 @@ export interface ObjectFilter {
   /** "whose controller was dealt combat damage by ~ this turn" (CR 510.2): by the source, to the player who controls it now. */
   controllerDamagedBy?: 'self';
   zone?: ZoneName;
+  /** "With the same name as ~" (CR 201.2a): the name the source has now, for the rules read off the battlefield (rules.ts affects). */
+  sameNameAsSource?: true;
   /** Only the source itself. */
   nameIsSelf?: true;
   /** "Each creature you control named ~": anything with the name the source has (CR 201.2), unlike nameIsSelf, which is the source alone. Only of a text read without a card: a card's own name is put there as it is compiled (CR 201.5). */
@@ -1522,7 +1524,7 @@ export interface ObjectFilter {
   /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing; 'that': to what the
    * instruction before was about; 'host': to what the source is attached to itself. */
   attachedTo?: 'self' | 'creature' | 'it' | 'that' | 'host';
-  /** "goaded": some player has goaded it (CR 701.15). Never in a static ability. */
+  /** "goaded": some player has goaded it (CR 701.15). In a static ability only of what can't attack, block or be blocked, never of what is goaded. */
   goaded?: true;
   /** "Face-down creature", "face-up creature" (CR 708.2): how it lies, which everyone sees. */
   faceDown?: boolean;
@@ -2696,6 +2698,8 @@ export type ReplacementOutcome =
   /** "~ enters prepared" (CR 723.3a; prepared.ts). */
   | { k: 'entersPrepared' }
   | { k: 'entersWithCounters'; kind: string; n: Quantity;
+      /** "As ~ enters, put N +1/+1 counters on it for each Beast card you reveal in your hand" (CR 614.1c, 702.38a): n for each card shown (enterReveal.ts). */
+      revealed?: ObjectFilter;
       /** "Your choice of a deathtouch counter or a lifelink counter": n different kinds of these, one counter each, as its controller chooses (kind is the first; enterReveal.ts asks). */
       choice?: string[] }
   /** "That player loses that much life instead" of gaining it (CR 614.1a). */

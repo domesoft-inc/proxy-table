@@ -24,3 +24,6 @@ export const STAY_TAPPED_TITLE = 'choosing what stays tapped';
 export const CIPHER_TITLE = 'encoding the card on a creature';
 /** "Players can't untap more than one land during their untap steps" (untapStep.ts); the computer player takes the answer the engine proposes. */
 export const UNTAP_FEW_TITLE = 'choosing what untaps';
+
+/** Which cards to reveal for counters as a permanent enters (amplify, CR 702.38a; enterReveal.ts): the more the better. */
+export const SHOW_FOR_COUNTERS_TITLE = 'revealing cards as it enters';

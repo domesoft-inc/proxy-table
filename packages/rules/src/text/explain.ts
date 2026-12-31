@@ -2435,7 +2435,8 @@ function plainReplacementText(r: ReplacementIR): string {
       if (r.unlessPayLife !== undefined) return 'As ~ enters, you may pay ' + r.unlessPayLife + " life. If you don't, it enters tapped";
       return subject + ' tapped' + (r.unless ? ' unless ' + conditionText(r.unless) : '');
     }
-    case 'entersWithCounters': if (r.apply.choice) return counterChoiceText(r.apply.choice, r.apply.n);
+    case 'entersWithCounters': if (r.apply.revealed) return 'As ~ enters, put ' + (r.apply.n === 1 ? 'a ' : amountText(r.apply.n) + ' ') + r.apply.kind + (r.apply.n === 1 ? ' counter' : ' counters') + ' on it for each ' + filterText({ ...r.apply.revealed, zone: 'hand' }) + ' you reveal';
+      if (r.apply.choice) return counterChoiceText(r.apply.choice, r.apply.n);
       if (r.kicked !== undefined) { const { kicked, ...rest } = r; return 'If ~ was kicked' + (kicked === '' ? '' : ' with its ' + kicked + ' kicker') + ', ' + replacementText(rest).replace(/^~/, 'it'); }
       if (r.optional) return 'You may have ~ enter with ' + (r.apply.n === 1 ? 'a' : amountText(r.apply.n)) + ' ' + r.apply.kind + (r.apply.n === 1 ? ' counter' : ' counters') + ' on it';
       if (r.escaped) return '~ escapes with ' + quantityText(r.apply.n) + ' ' + r.apply.kind + ' counters on it';
