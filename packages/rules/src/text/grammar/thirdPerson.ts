@@ -86,7 +86,9 @@ export const given: P<Given> = alt<P<Given>[]>(
   map(seq(alt(word('half'), map(seq(word('a'), word('third', 'quarter', 'fourth', 'fifth', 'tenth')), ([, w]) => w)), opt(word('of')), word('the'), filterPhrase, opt(lit('they control')), opt(lit('of their choice')), punct(','), word('rounded'), word('up', 'down')), ([w, , , f, , , , , way]): Given | null =>
     (f.plural ? { filter: f.f, n: 0, share: { of: SHARES[w] as number, up: way === 'up' } } : null)),
   map(seq(word('all'), filterPhrase, lit('they control that are one or more colors')), ([, f]): Given | null => (f.f.not || f.f.colorless ? null : { filter: { ...f.f, not: { colorless: true } }, n: 0, all: true })),
-  map(seq(count, filterPhrase, lit('with the greatest mana value among creatures and planeswalkers they control')), ([n, f]): Given => ({ filter: f.f, n, greatest: 'manaValue' })),
+  // (Of a creature alone too: a planeswalker may have the greatest, and then no creature has it.)
+  map(seq(count, filterPhrase, lit('with the greatest mana value among creatures and planeswalkers they control')), ([n, f]): Given =>
+    ({ filter: f.f, n, greatest: 'manaValue', ...(JSON.stringify(f.f) === '{"types":["creature","planeswalker"]}' ? {} : { greatestOf: { types: ['creature', 'planeswalker'] } }) })),
   map(seq(word('all'), filterPhrase, opt(lit('they control'))), ([, f]): Given => ({ filter: f.f, n: 0, all: true })),
   // "a permanent of their choice that shares a card type with it": with what you sacrificed just before, as it last was
   // (quantity.ts SACRIFICED); text/settleMore.ts leaves it by hand where nothing was.
