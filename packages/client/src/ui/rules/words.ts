@@ -61,12 +61,15 @@ export function seatName(names: Names, seat: number): string {
 
 /**
  * What the engine says in a question, with the players by name: it knows a player only as "Seat 2", as in the notes of
- * the log (packages/rules log.ts). Ids and everything else in it are as they were.
+ * the log (packages/rules log.ts). Ids and everything else in it are as they were,
+ * also the options of a choice whose answer is the very word (a card may be named "Seat 2").
  */
 export function withNames<T>(names: Names, said: T): T {
   if (typeof said === 'string') return said.replace(/\bSeat (\d+)\b/g, (_seat, n: string) => seatName(names, Number(n) - 1)) as T;
   if (Array.isArray(said)) return said.map((x: unknown) => withNames(names, x)) as T;
-  return typeof said === 'object' && said !== null ? Object.fromEntries(Object.entries(said).map(([k, v]) => [k, withNames(names, v)])) as T : said;
+  if (typeof said !== 'object' || said === null) return said;
+  const answers = 'k' in said && said.k === 'chooseType';
+  return Object.fromEntries(Object.entries(said).map(([k, v]) => [k, answers && k === 'options' ? v : withNames(names, v)])) as T;
 }
 
 /** An object's name as the viewer may know it. */

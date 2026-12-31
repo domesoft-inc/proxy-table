@@ -74,6 +74,8 @@ export function rulesBadges(rules: RulesController, card: CardView, zone: Zone):
   }
   // A card in exile that a permanent exiled and still speaks of ("until it leaves the battlefield", "exiled with it"), face down or not.
   if (obj?.exiledWith !== undefined) out.push(h('span.badge.r-exiled-with', { title: 'Exiled with ' + objName(names, obj.exiledWith) }, 'with ' + objName(names, obj.exiledWith)));
+  // Said of a face-down one too, whose facts only its controller is sent.
+  if (obj?.zone === 'phased' && zone === 'battlefield') out.push(h('span.badge.r-phased', { title: 'Phased out: it is treated as though it does not exist until it phases in' }, 'phased out'));
   if (!obj || !r) return out;
   if (zone === 'battlefield') {
     // A token's colors show over any picture: many tokens share a name, and some have no picture. As the game counts them now.
@@ -90,7 +92,6 @@ export function rulesBadges(rules: RulesController, card: CardView, zone: Zone):
       if (obj.protector !== undefined) out.push(h('span.badge.r-protector', { title: 'This player protects it: they block for it and cannot attack it' }, 'protected by ' + seatName(names, obj.protector)));
     }
     if (r.damage > 0) out.push(h('span.badge.r-damage', { title: 'Damage marked this turn' }, r.damage + ' dmg'));
-    if (obj.zone === 'phased') out.push(h('span.badge.r-phased', { title: 'Phased out: it is treated as though it does not exist until its controller\'s next untap step' }, 'phased out'));
     if (r.sick) out.push(h('span.badge.r-sick', { title: 'Summoning sick: it cannot attack or use {T} this turn' }, 'sick'));
     if (r.attacking) out.push(h('span.badge.r-attack', { title: 'Attacking' }, '⚔ ' + targetName(names, r.attacking)));
     if (r.blocking.length > 0) out.push(h('span.badge.r-block', { title: 'Blocking' }, '🛡 ' + r.blocking.map((id) => objName(names, id)).join(', ')));
