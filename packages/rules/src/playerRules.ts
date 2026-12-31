@@ -18,7 +18,7 @@ import { chosenFor } from './chosen.js';
 import { clone } from './clone.js';
 import type { GameEvent } from './events.js';
 import { emit } from './events.js';
-import type { AbilityIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
+import type { AbilityIR, ConditionIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { applyFaceDown, matchBody, matchesObjectFilter } from './layers.js';
 import { mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
@@ -380,9 +380,15 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
 /** Whether the player has protection from everything, by an effect that gave it for a time (CR 702.16j). */
 export const isProtected = (state: GameState, seat: Seat): boolean => (state.playerRules ?? []).some((e) => e.rule.k === 'playerCant' && e.rule.what === 'protected' && e.seats.includes(seat));
 
-/** Whether an ability on the battlefield gives the player protection from what the source is (CR 702.16e). */
-export const protectedByStatic = (board: readonly Derived[], seat: Seat, src: Derived | null): boolean => board.some((d) => d.controller === seat && d.abilities.some(({ ir }) =>
-  ir.kind === 'static' && ir.mods.some((m) => 'rule' in m && m.rule.k === 'playerCant' && m.rule.what === 'protected' && (m.rule.filter?.types ?? []).some((type) => src?.types.includes(type)))));
+/**
+ * Whether an ability on the battlefield gives the player protection from what the source is (CR 702.16e). An ability with
+ * a condition (a Class's level) counts only while holds says that it is true (conditionHolds).
+ */
+export const protectedByStatic = (board: readonly Derived[], seat: Seat, src: Derived | null, holds?: (cond: ConditionIR, d: Derived) => boolean): boolean => board.some((d) => d.controller === seat && d.abilities.some(({ ir }) =>
+  ir.kind === 'static' && (ir.cond === undefined || holds?.(ir.cond, d) === true) && ir.mods.some((m) => 'rule' in m && m.rule.k === 'playerCant' && m.rule.what === 'protected' && (m.rule.filter?.types ?? []).some((type) => src?.types.includes(type)))));
+
+/** Whether the condition of a permanent's static ability is true now (CR 611.3a). */
+export const conditionHolds = (state: GameState, lib: CardLibrary) => (cond: ConditionIR, d: Derived): boolean => condition(state, lib, cond, { controller: d.controller, source: d.id }) === true;
 
 /** Whether a rule stops the seat from gaining control of this permanent ("opponents can't gain control of permanents you own"). */
 export function controlForbidden(state: GameState, lib: CardLibrary, obj: GameObject, to: Seat): boolean {

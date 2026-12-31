@@ -90,3 +90,29 @@ describe('a copy of a permanent spell is not created (CR 111.13, 608.3f)', () =>
   });
 });
 
+describe('protection a player has from a certain level on (CR 611.3a, 702.16)', () => {
+  const wall = thing('Wall', 'Enchantment — Class', '(Gain the next level as a sorcery to add its ability.)\nWhenever you draw a card, you gain 1 life.\n{1}: Level 2\nYou and creatures you control have protection from creatures.');
+  const table = (level: number): PlayTable => {
+    const t = playTable({ players: 2, libraries: [lands(), lands()], battlefield: [[ox('Ox')], [wall]] });
+    if (level > 1) t.sc.find('Test Wall').designations = ['level2'];
+    t.sc.state.nextTimestamp++;
+    return t;
+  };
+  it('stops no damage before that level, and does after (G56)', () => {
+    const hurt = (level: number): number => { const t = table(level); fight(t, [['Test Ox', 1]]); return 40 - t.life(1); };
+    expect([hurt(1), hurt(2)]).toStrictEqual([2, 0]);
+  });
+  it('keeps no Aura off the player before it (G56)', () => {
+    const veil = thing('Veil', 'Enchantment — Class', '(Gain the next level as a sorcery to add its ability.)\nWhenever you draw a card, you gain 1 life.\n{1}: Level 2\nYou and creatures you control have protection from enchantments.');
+    const curse = thing('Curse', 'Enchantment — Aura', 'Enchant player\nAt the beginning of enchanted player\'s upkeep, that player loses 1 life.');
+    const off = (level: number): number => {
+      const t = playTable({ hands: [[curse], []], battlefield: [[], [veil]] });
+      t.cast(0, 'Test Curse', aimAt([1]));
+      if (level > 1) t.sc.find('Test Veil').designations = ['level2'];
+      t.sc.state.nextTimestamp++;
+      return findSBAs(t.sc.state, t.sc.lib).moves.length;
+    };
+    expect([off(1), off(2)]).toStrictEqual([0, 1]);
+  });
+});
+

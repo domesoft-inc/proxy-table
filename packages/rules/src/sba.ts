@@ -21,7 +21,7 @@ import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Leaving } from './multiplayer.js';
 import { eliminatePlayers } from './multiplayer.js';
-import { cantLose, cantLoseToLife, cantWin, heldOn, isProtected, protectedByStatic } from './playerRules.js';
+import { cantLose, cantLoseToLife, cantWin, conditionHolds, heldOn, isProtected, protectedByStatic } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import type { RuleBoard } from './rules.js';
 import { hasRuleOfOwn, protectedFrom, ruleBoard, winsOnEmptyDraw } from './rules.js';
@@ -66,7 +66,7 @@ function queuedChoices(state: GameState): Set<ObjId> {
 interface AttachVerdict { legal: boolean; rule: SbaRule; leaves: boolean }
 
 /** Whether a permanent may stay attached to what it is attached to; null when no attachment rule concerns it. */
-function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, Derived>, bestowed = false): AttachVerdict | null {
+function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: ReadonlyMap<ObjId, Derived>, bestowed = false): AttachVerdict | null {
   const to = d.attachedTo;
   if (hasSubtype(d, 'Aura')) {
     // CR 702.103f: a bestowed Aura on something illegal becomes unattached instead, and with that a creature again (bestow.ts).
@@ -78,7 +78,7 @@ function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, 
     const enchant = found && found.kind === 'keyword' ? found : null;
     const arg = (enchant?.arg ?? '').toLowerCase();
     if ('player' in to) {
-      if (!isPlaying(state, to.player) || isProtected(state, to.player) || protectedByStatic([...byId.values()], to.player, d)) return verdict(false);
+      if (!isPlaying(state, to.player) || isProtected(state, to.player) || protectedByStatic([...byId.values()], to.player, d, conditionHolds(state, lib))) return verdict(false);
       if (!enchant) return verdict(true);
       if (arg.includes('opponent')) return verdict(to.player !== d.controller);
       return verdict(arg.includes('player'));
@@ -195,7 +195,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     // CR 704.5i, 306.9: Derived.loyalty is the loyalty counters on the battlefield.
     if (hasType(d, 'planeswalker') && (d.loyalty ?? 0) <= 0) move(d.id, 'graveyard', 'sba', '704.5i');
 
-    const attach = attachmentLegal(state, d, byId, isBestowed(obj));
+    const attach = attachmentLegal(state, lib, d, byId, isBestowed(obj));
     if (attach && !attach.legal) {
       if (attach.leaves) move(d.id, 'graveyard', 'sba', attach.rule);
       // "~ can't become unattached unless equipped creature leaves the battlefield" (CR 101.2).
