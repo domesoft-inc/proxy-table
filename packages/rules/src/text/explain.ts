@@ -843,7 +843,7 @@ const saidOfMany = (text: string): string => text.replace(/^it gets\b/, 'they ge
 /** An instruction that starts with what the player does ("draw ..."), not with who else does it ("that player discards ..."). */
 /** "You may have it deal 3 damage": the first verb said of something else, as "have" wants it. */
 const doneTo = (words: string): string => (IMPERATIVE.test(words) ? words : words.replace(/^([^,.]*?)\b(deals|gets|gains|loses|becomes|fights|connives|explores|assigns|draws|discards|mills|creates|sacrifices|puts|has)\b/, (_, who: string, verb: string) => who + (verb === 'has' ? 'have' : verb === 'loses' ? 'lose' : verb === 'becomes' ? 'become' : verb.replace(/s$/, ''))));
-const IMPERATIVE = /^(?:behold|bolster|cloak|suspect|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|move|end|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
+const IMPERATIVE = /^(?:behold|bolster|cloak|suspect|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|move|end|pay|play|prevent|proliferate|put|remove|repeat|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
 
 /** A payment said as something done: "pay {2}", "discard a card". */
 const deedText = (c: CostIR): string => ((c.mana ?? []).length > 0 || c.tap || c.untap || c.parts.length === 0 || c.parts.some((p) => p.k === 'life' || p.k === 'energy') ? 'pay ' + costText(c).replace(/^pay /i, '') : c.parts.map(costPartText).join(' and '));
@@ -1224,7 +1224,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one(s.by === 'you' ? 'for ' + whose + ', you choose from among the ' + filterText(s.filter, true) + ' that player controls ' + kept : whose + (whose === 'you' ? ' choose' : ' chooses') + ' from among the ' + filterText(s.filter, true) + (whose === 'you' ? ' you control ' : ' they control ') + kept);
       }
       if (s.who === 'you' && s.filter.zone === 'hand' && Object.keys(s.filter).length === 1 && next?.op === 'move' && next.to === 'library' && (next.pos === 'top' || next.pos === 'bottom') && next.what.t === 'it') {
-        return { text: 'put ' + (s.n === 1 ? 'a card' : amountText(s.n) + ' cards') + ' from your hand on ' + (next.pos === 'top' ? 'top of' : 'the bottom of') + ' your library' + (s.n === 1 ? '' : ' in any order'), used: 2 };
+        return { text: 'put ' + (s.n === 1 ? 'a card' : s.upTo && typeof s.n === 'object' && 'cards' in s.n ? 'any number of cards' : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' cards') + ' from your hand on ' + (next.pos === 'top' ? 'top of' : 'the bottom of') + ' your library' + (s.n === 1 ? '' : ' in any order'), used: 2 };
       }
       // As many as there are is any number of them.
       // (Cards of a hand up to a number of something else are not: that number is said.)

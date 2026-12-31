@@ -93,6 +93,35 @@ it('toxic 1 for one with toxic already is added to it (CR 702.164b)', () => {
   expect(t.sc.state.players[1]?.poison).toBe(2);
 });
 
+describe('a process done again (CR 608.2c)', () => {
+  it('each round is a choice of its own among your own creatures', () => {
+    const round = readCard('Test Round', 'Sorcery', '{X}{W}', "Exile any number of creatures you control, then return them to the battlefield under their owner's control. Then repeat this process X more times.");
+    const herald = readCard('Test Herald', 'Creature — Elf', '{G}', 'When this creature enters, you gain 1 life.', '1/1');
+    const t = playTable({ hands: [[round]], battlefield: [[herald], [bear('Test Yak')]] });
+    const offered: string[][] = [];
+    t.cast(0, 'Test Round', (p, x) => (p.body.k === 'x' ? { k: 'x', x: 2 } : p.body.k === 'chooseObjects' ? (offered.push(x.names(p.body.from)), { k: 'chooseObjects', objs: p.body.from }) : undefined));
+    expect([offered, t.life(0)]).toStrictEqual([[['Test Herald'], ['Test Herald'], ['Test Herald']], 43]);
+  });
+  it('one that could go on for ever is stopped and handed to the players', () => {
+    const kindle = readCard('Test Kindle', 'Sorcery', '{W}', "Discard a card at random. If you do, Test Kindle deals damage equal to that card's mana value to each creature. You may repeat this process any number of times.");
+    expect(explainAbility(kindle.extra[0]!)).toMatch(/you may repeat this process/);
+    const t = playTable({ hands: [[kindle]] });
+    t.cast(0, 'Test Kindle', say(true));
+    expect(t.asked.at(-1)?.body.k).toBe('resolveByHand');
+    expect(t.asked.length).toBeLessThan(110);
+  });
+});
+
+it('"instead" on its own line: only what the other side deals is prevented', () => {
+  const winds = readCard('Test Winds', 'Instant', '{G}', 'Prevent all combat damage that would be dealt this turn.\nFerocious — If you control a creature with power 4 or greater, instead prevent all combat damage that would be dealt this turn by creatures your opponents control.');
+  for (const n of [2, 4]) {
+    const t = playTable({ hands: [[winds]], battlefield: [[creature('Test Elk', '{G}', n, 4)], [creature('Test Yak', '{G}', 1, 9)]] });
+    t.cast(0, 'Test Winds');
+    fight(t, [['Test Elk', 1]], [['Test Yak', 'Test Elk']]);
+    expect([t.sc.find('Test Elk').damage, t.sc.find('Test Yak').damage]).toStrictEqual([0, n === 4 ? 4 : 0]);
+  }
+});
+
 describe('a card whose name is another word of the rules (CR 201.5)', () => {
   it('an Aura named Fear gives fear', () => {
     const fear = readCard('Fear', 'Enchantment — Aura', '{B}', 'Enchant creature\nEnchanted creature has fear.');
