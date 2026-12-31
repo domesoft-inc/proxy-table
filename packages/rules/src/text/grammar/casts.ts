@@ -25,7 +25,8 @@ import { amount, equalTo } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
-import { castMilled } from './aside.js';
+import { castMilled, castOfEach } from './aside.js';
+import { leaveAlone } from './exiledPlay.js';
 
 type Steps = StepIR[];
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn';
@@ -253,6 +254,17 @@ const anyMana = seq(opt(punct(',')), lit('and mana of any type can be spent to c
  * at all, and the second asks and casts in one.
  */
 export const castPermission: P<Steps> = alt<P<Steps>[]>(
+  // With what may be spent, or "cast spells from among those cards"; the plain wordings are read below.
+  // "The exiled card" is the one this effect exiled, also when something else was sacrificed since (settleThisWay sees that one was).
+  (t, i, c) => {
+    const r = leaveAlone(t, i, c);
+    const step = r?.v[0];
+    if (!r || step?.op !== 'mayCast') return null;
+    const says = (w: string): boolean => t.slice(i, r.i).some((x, k, all) => x.k === 'word' && x.w === w && !(w === 'exiled' && ['remains', 'remain'].includes((all[k - 1] as { w?: string } | undefined)?.w ?? '')));
+    if (says('exiled')) return { v: [{ ...step, what: { t: 'result', of: 'exiled' } }], i: r.i };
+    return step.anyMana || says('among') ? r : null;
+  },
+  lazy(() => castOfEach),
   map(seq(lit('you may'), word('cast', 'play'), thoseCards, dur, opt(unpaid), opt(insteadOfYard)), ([, verb, , d, free, after]) => mayCast(IT, d, { play: verb === 'play', free: free !== undefined, after })),
   map(seq(dur, opt(punct(',')), lit('you may'), word('cast', 'play'), thoseCards, opt(unpaid)), ([d, , , verb, , free]) => mayCast(IT, d, { play: verb === 'play', free: free !== undefined })),
   // "For as long as that card remains exiled, you may cast it, and mana of any type can be spent to

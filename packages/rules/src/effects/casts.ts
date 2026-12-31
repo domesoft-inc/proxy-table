@@ -52,7 +52,7 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   // Elsewhere: where it goes and who may see it is not worked out here. By hand, never half done.
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
   grantCast(state, mine, run.you, step.dur, {
-    ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
+    ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
   });
   memo.them = mine;
   return 'next';
@@ -93,6 +93,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // "The exiled card" of a permanent that changed hands may be another player's (CR 607.2a): it is cast
   // or played from exile all the same, and goes to its owner's zones afterwards.
   let ids = objectsOf(run, step.what);
+  if (step.theirs) { const whose = players(run, 'thatPlayer')[0]; ids = ids.filter((id) => findObject(state, id)?.owner === whose); }
   // A delayed trigger that was handed the cards its effect exiled (flow.ts delayed): "copy the exiled card", as long as it is there.
   if (step.copy && step.what.t === 'result' && memo.res?.ran.exiled === undefined) ids = Object.entries(run.st.bindings).flatMap(([name, b]) => (THOSE.test(name) && 'obj' in b && findObject(state, b.obj)?.zone === 'exile' ? [b.obj] : []));
   // "Choose one of them at random" (CR 608.2d): settled before anything is asked, so the question speaks of that one.
@@ -105,7 +106,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // A copy is its caster's own, whoever owns the card; of a card nobody else may see none is made here.
   const copied = step.copy === true && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && (o.zone === 'exile' || o.zone === 'graveyard') && !o.status.faceDown; });
   const linked = step.what.t === 'linked' && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile'; });
-  const faceUp = (step.any === true || step.what.t === 'aside' || step.what.t === 'it' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
+  const faceUp = (step.any === true || step.what.t === 'result' || step.what.t === 'aside' || step.what.t === 'it' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
   // Any player's card in a graveyard, which all may see, is cast like one's own; afterwards it goes to its owner's zones (CR 400.3, 601.2a).
   const dead = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'graveyard'; });
   const named = copied || dead ? { mine: ids, others: false } : linked || faceUp ? { mine: ids.filter((id) => findObject(state, id)?.zone === 'exile' || !step.any), others: false } : ownCards(run, ids);

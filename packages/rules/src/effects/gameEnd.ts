@@ -98,6 +98,8 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
   };
   // "During that player's next turn": each has their own turn to wait for.
   if (step.dur === 'theirNextTurn') for (const seat of seats) push([seat], { untilTurnOf: seat, step: 'cleanup', after: state.turn.number }, true);
+  // "Until that player's next turn": over as it begins, and never the turn being played (CR 611.2a).
+  else if (step.dur === 'untilTheirNextTurn') for (const seat of seats) push([seat], { untilTurnOf: seat, step: 'untap', after: state.turn.number });
   else push(seats, durationOf(run, step.dur));
   state.playerRules = list;
   return 'next';

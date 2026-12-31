@@ -102,6 +102,8 @@ const untilRest: P<Rest> = alt<P<Rest>[]>(
   map(seq(opt(word('put', 'puts')), others3, lit('on the bottom of (your|their) library'), opt(lit('in any order'))), () => 'bottom' as const),
   map(seq(opt(word('put', 'puts')), others3, lit('into (your|their) graveyard')), () => 'graveyard' as const),
   map(seq(word('shuffle', 'shuffles'), others3, lit('into (your|their) library')), () => 'shuffle' as const),
+  // "Put that card onto the battlefield, then shuffle": what was revealed besides is still in the library.
+  map(word('shuffle', 'shuffles'), () => 'shuffle' as const),
 );
 
 /** "until you reveal a creature card", "... that many creature cards", "... X creature cards of the chosen type, where X is ...". */

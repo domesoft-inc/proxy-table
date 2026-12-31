@@ -7,7 +7,8 @@
 import type { ConditionIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
-import { lazy, alt, ahead, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
+import { lazy, alt, ahead, lit, longest, map, not, number, opt, punct, seq, word } from './kit.js';
+import { exiledTop } from './exiledPlay.js';
 import { cardOnly, untilWhat } from './library.js';
 import { counterKind } from './counterWords.js';
 import { assimilated } from './keywordsMore.js';
@@ -36,6 +37,7 @@ const libraryOf = (p: PlayerRef): Ref => (p === 'targetPlayer' || p === 'targetO
   ? { t: 'target', i: 0, req: { what: 'player', players: p === 'targetOpponent' ? 'opponent' : 'any', min: 1, max: 1, text: p === 'targetOpponent' ? 'target opponent' : 'target player' } }
   : { t: 'player', p });
 
+const duration = alt(lit('this turn'), word('until'), lit('for as long'));
 type Head = { steps: Steps; /** One card on top of a library, where it stays when nothing is done with it. */ stays?: true; /** Cards were looked for: "that card" is the one found. */ found?: true; /** Everyone sees them. */ open?: true; mine: boolean };
 /** "the top seven cards", "the top X cards ..., where X is ...". */
 const topN: P<Quantity> = alt<P<Quantity>[]>(map(lit('the top card'), () => 1 as Quantity), map(seq(lit('the top'), amount, word('cards')), ([, n]) => n));
@@ -65,8 +67,25 @@ const spellKind: P<ObjectFilter> = map(filterPhrase, (f) => {
   return zone !== 'stack' || rest.controller !== undefined || rest.onStack !== undefined ? null : sortFilter(rest);
 });
 /** "You may cast an instant or sorcery spell with mana value X or less from among them without paying its mana cost", after cards were milled (CR 608.2g; thisWay.ts keeps it to such an ability). */
-export const castMilled: P<Steps> = map(seq(lit('you may cast'), word('a', 'an'), spellKind, alt(lit('from among them'), lit('from among the milled cards'), lit('from among the cards milled this way')), free), ([, , only]) =>
+export const castMilled: P<Steps> = map(seq(lit('you may cast'), word('a', 'an'), spellKind, alt(lit('from among them'), lit('from among the milled cards'), lit('from among those cards'), lit('from among the cards milled this way')), free), ([, , only]) =>
   [{ op: 'castNow', what: { t: 'result', of: 'milled' }, free: true, optional: true, ...(Object.keys(only).length > 0 ? { only } : {}) }]);
+/** "For each player, you may cast a card that player milled this way without paying its mana cost": one of each player's (CR 608.2c, 608.2g). */
+export const castOfEach: P<Steps> = map(seq(lit('for each'), word('player', 'opponent'), punct(','), lit('you may cast'), word('a', 'an'), alt(map(word('card'), (): ObjectFilter => ({})), spellKind), lit('that player'), word('milled', 'exiled'), lit('this way'), free), ([, who, , , , only, , did]): Steps =>
+  [{ op: 'eachDoes', who: who === 'player' ? 'eachPlayer' : 'eachOpponent', body: { steps: [{ op: 'castNow', what: { t: 'result', of: did as 'milled' | 'exiled' }, free: true, optional: true, theirs: true, ...(Object.keys(only).length > 0 ? { only } : {}) }] } }]);
+/**
+ * "Exile the top card of each player's library, then you may cast any number of spells from among those cards without
+ * paying their mana costs", and the same of cards exiled until one is found (CR 608.2g). A land is no spell, so of
+ * "the nonland cards exiled this way" nothing more is to be asked.
+ */
+const everyones: P<Steps> = alt<P<Steps>[]>(
+  map(lazy(() => exiledTop), (h): Steps => [{ op: 'impulse', who: 'you', ...h, dur: 'untilEOT', now: true }]),
+  map(seq(alt(map(lit('each player exiles'), () => 'eachPlayer' as const), map(lit('each opponent exiles'), () => 'eachOpponent' as const)), lit('cards from the top of their library until they exile'), untilWhat),
+    ([who, , u]): Steps => [{ op: 'eachDoes', who, body: { steps: [until('thatPlayer', u, true)] } }]),
+);
+const amongExiled = seq(lit('from among'), alt(word('them'), lit('those cards'), lit('those nonland cards'), seq(opt(word('the')), opt(word('nonland')), lit('cards exiled this way'))));
+export const castFromAll: P<Steps> = map(seq(everyones, sentence, opt(word('then')), lit('you may cast'),
+  alt(map(lit('any number of'), () => ({ any: true as const })), map(word('a', 'an'), () => ({}))), alt(map(ahead(lit('spells from')), (): ObjectFilter => ({})), spellKind), opt(word('spells')), amongExiled, opt(free), not(duration)),
+  ([head, , , , many, only, , , paid]): Steps => [...head, { op: 'castNow', what: { t: 'result', of: 'exiled' }, optional: true, ...many, ...(paid ? { free: true as const } : {}), ...(Object.keys(only).length > 0 ? { only } : {}) }]);
 /**
  * "Target opponent [whose turn it is] may cast a spell from their hand without paying its mana cost" (CR 608.2g),
  * with what you do when they did and when they did not.

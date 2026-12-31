@@ -199,8 +199,24 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
 
+/** Something else "they" could be about: another player, or whoever controls or owns a thing. */
+const ANOTHER_PLAYER = /\b(?:target (?:player|opponent)|each (?:other )?(?:player|opponent)|an opponent|a player|another player|(?:controller|owner)s?|defending player|players|opponents)\b/i;
+
+/**
+ * "At the beginning of combat on each opponent's turn, they may pay {2}", "Choose target opponent. ...
+ * permanents they control": "they" is the one player the line has named (CR 608.2c), said as "that player".
+ * Only where nothing after that names another, and only in words that speak of a player.
+ */
+function whoTheyAre(text: string): string {
+  const said = (body: string): string => (ANOTHER_PLAYER.test(body) || body.includes('"') ? body : body
+    .replace(/\bthey control\b/g, 'that player controls').replace(/\bIf they don't,/g, "If that player doesn't,")
+    .replace(/\b([Tt])hey may\b/g, '$1hat player may')
+    .replace(/\b([Tt])hey (draw|discard|sacrifice|mill|create|lose(?= (?:\d+|X|that much) life)|gain(?= (?:\d+|X|that much) life))\b/g, '$1hat player $2s'));
+  return text.replace(/^((?:[^\n."]*? \u2014 )?At the beginning of [^,\n]*\b(?:each|an) (?:other )?(?:opponent|player)'s [^,\n]*, |[^\n"]*\bChoose target (?:opponent|player)\. )([^\n]*)$/gm, (_l, head: string, body: string) => head + said(body));
+}
+
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), text);
+  return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), whoTheyAre(text));
 }

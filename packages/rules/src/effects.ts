@@ -73,6 +73,7 @@ import { ringTempts } from './effects/ring.js';
 import { castNow, mayCast, ownerMayCast } from './effects/casts.js';
 import { aim, auraTokens, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
+import { handOut } from './effects/handOut.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
@@ -298,7 +299,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   exileEach,
   keepOut,
   phaseOut: phaseOutStep, ownerMayCast, wheel, unattach: unattachStep,
-  search, _searchTogether: searchTogether, _discardTogether: discardTogether, _sacrificeTogether: sacrificeTogether,
+  handOut, search, _searchTogether: searchTogether, _discardTogether: discardTogether, _sacrificeTogether: sacrificeTogether,
   shuffle,
   shuffleInto,
   ownerTucks,

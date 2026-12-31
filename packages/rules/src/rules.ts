@@ -119,8 +119,8 @@ export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'untapsWithOthe
 }
 
 /** The players d may not attack, and those whose planeswalkers it may not attack either (CR 508.1c). */
-export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived): { players: Set<Seat>; planeswalkers: Set<Seat> } {
-  const out = { players: new Set<Seat>(), planeswalkers: new Set<Seat>() };
+export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived): { players: Set<Seat>; planeswalkers: Set<Seat>; only: { of: Seat; fits: ObjectFilter }[] } {
+  const out = { players: new Set<Seat>(), planeswalkers: new Set<Seat>(), only: [] as { of: Seat; fits: ObjectFilter }[] };
   for (const m of rb.mods) {
     const r = m.rule;
     if (r.k !== 'cantAttack' || r.defender !== 'you' || !affects(state, r, m.src, d, rb.all)) continue;
@@ -129,6 +129,8 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
   }
   // The same from resolved effects, for the player who made them ("... can't attack you this turn").
   for (const e of combatRulesFor(state, rb, 'cantAttackYou', d)) {
+    // "... can't attack Jaces you control": those planeswalkers only.
+    if (e.rule.only) { out.only.push({ of: e.controller, fits: e.rule.only }); continue; }
     out.players.add(e.controller);
     if (e.rule.walkers) out.planeswalkers.add(e.controller);
   }

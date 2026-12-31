@@ -299,10 +299,35 @@ export const costChangeStatic: P<PlayerRuleRead> = longest(costByTarget, map(seq
 /** Who an instruction's rule is about: a group as above, or any player an instruction can name ("target opponent"). */
 const anyone: P<PlayerRef> = alt<P<PlayerRef>[]>(group, player);
 const thisTurn: P<Duration> = map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const);
-const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Duration | 'theirNextTurn'): StepIR => ({ op: 'playerRule', who, rule: r, dur });
+const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Extract<StepIR, { op: 'playerRule' }>['dur']): StepIR => ({ op: 'playerRule', who, rule: r, dur });
 
 /** "Each opponent can't cast instant or sorcery spells during that player's next turn." */
 export const nextTurnBan: P<StepIR[]> = map(lit("each opponent can't cast instant or sorcery spells during that player's next turn"), () => [ruleStep('eachOpponent', { k: 'playerCant', who: 'eachOpponent', what: 'cast', filter: { types: ['instant', 'sorcery'] } }, 'theirNextTurn')]);
+
+/** "They gain protection from everything" (CR 702.16j), "your life total can't change" (CR 119.7-8): what is done, and to whom. */
+const shielded: P<{ who: PlayerRef; k: 'protected' | 'life' }> = alt<P<{ who: PlayerRef; k: 'protected' | 'life' }>[]>(
+  map(seq(alt(player, map(word('they'), () => 'thatPlayer' as const)), lit('(gain|gains) protection from everything')), ([who]) => ({ who, k: 'protected' as const })),
+  map(seq(alt(map(word('your'), () => 'you' as const), map(alt(word('their'), lit("that player's")), () => 'thatPlayer' as const)), lit("life total can't change")), ([who]) => ({ who, k: 'life' as const })),
+);
+type Until = 'yours' | 'theirs' | 'turn';
+const until: P<Until> = alt<P<Until>[]>(
+  map(lit('until your next turn'), () => 'yours' as const),
+  map(alt(lit("until that player's next turn"), lit('until their next turn')), () => 'theirs' as const),
+  map(alt(lit('this turn'), lit('until end of turn')), () => 'turn' as const),
+);
+/** "Until that player's next turn, they gain protection from everything and their life total can't change" (CR 611.2a), in either order and with the time said first or last. */
+export const shieldSteps: P<StepIR[]> = map(alt(
+  map(seq(until, opt(punct(',')), shielded, opt(seq(word('and'), shielded))), ([when, , a, b]) => ({ when, all: b ? [a, b[1]] : [a] })),
+  map(seq(shielded, opt(seq(word('and'), shielded)), until), ([a, b, when]) => ({ when, all: b ? [a, b[1]] : [a] })),
+), ({ when, all }): StepIR[] | null => {
+  const [first, second] = all;
+  if (first === undefined || (when === 'theirs' && first.who === 'you')) return null;
+  if (!(['you', 'thatPlayer', 'targetPlayer', 'targetOpponent'] as readonly PlayerRef[]).includes(first.who)) return null;
+  // Both halves are about one player, named by the first.
+  if (second && (second.k === first.k || (second.who === 'you') !== (first.who === 'you') || !['you', 'thatPlayer'].includes(second.who))) return null;
+  const dur = when === 'turn' ? 'untilEOT' as const : when === 'yours' ? 'untilYourNextTurn' as const : 'untilTheirNextTurn' as const;
+  return all.map(({ who, k }) => ruleStep(who, k === 'life' ? { k: 'lifeCantChange', who } : { k: 'playerCant', who, what: 'protected' }, dur));
+});
 
 const cantSteps = (s: { who: PlayerRef; cants: Cant[] }, dur: Duration): StepIR[] | null =>
   // A rule for a while needs a time that ends (CR 611.2a).
@@ -323,8 +348,7 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(player, word('lose', 'loses'), lit('the game')), ([who]) => [{ op: 'loseGame' as const, who }]),
   map(seq(player, word('win', 'wins'), lit('the game')), ([who]) => [{ op: 'winGame' as const, who }]),
   map(seq(lit('you have no maximum hand size'), duration), ([, dur]) => (dur === 'permanent' ? null : [ruleStep('you', { k: 'maxHandSize', who: 'you', n: null }, dur)])),
-  map(seq(lit('until your next turn'), punct(','), lit("your life total can't change and you gain protection from everything")), () => [
-    ruleStep('you', { k: 'lifeCantChange', who: 'you' }, 'untilYourNextTurn'), ruleStep('you', { k: 'playerCant', who: 'you', what: 'protected' }, 'untilYourNextTurn')]),
+  shieldSteps,
   map(seq(thisTurn, punct(','), lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof")), () => [ruleStep('you', { k: 'playerCant', who: 'you', what: 'ignoreHexproof' }, 'untilEOT')]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),

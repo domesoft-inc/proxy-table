@@ -107,14 +107,14 @@ function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
 /** Whether seat may have to do with casting this card at all: its own, or one an effect lets it cast that lies in exile (CR 601.2a, 611.2). */
 export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'exile' && (grants(state, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
 
-/** The static abilities that let seat play this exiled card for the counter on it. */
+/** The static abilities that let seat play this exiled card, whoever owns it: for the counter on it, or as one "exiled with ~" (CR 607.2a). */
 function counterRules(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): CastFrom[] {
-  if (obj.zone !== 'exile' || Object.keys(obj.counters).length === 0 || nowhere(state)) return [];
-  return ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'castFrom' && m.rule.counter !== undefined && playerMatches(m.rule.who, m.src.controller, seat) && counterFits(m.rule, seat, obj) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)) ? [m.rule] : []));
+  if (obj.zone !== 'exile' || nowhere(state)) return [];
+  return ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'castFrom' && m.rule.zone === 'exile' && (m.rule.counter !== undefined || (m.rule.cards.linkedTo === 'exiled' && linkedIds(state, m.src.id, 'exiled').includes(obj.id))) && playerMatches(m.rule.who, m.src.controller, seat) && counterFits(m.rule, seat, obj) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)) ? [m.rule] : []));
 }
 
-/** Whether a rule about cards with a counter is about this one; any other rule is about one's own cards. */
-const counterFits = (rule: CastFrom, seat: Seat, obj: GameObject): boolean => (rule.counter === undefined ? obj.owner === seat : (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat) && (!rule.notOwned || obj.owner !== seat));
+/** Whether a rule about cards with a counter is about this one, or one about cards exiled with ~ (another player's only face up, CR 406.3); any other rule is about one's own cards. */
+const counterFits = (rule: CastFrom, seat: Seat, obj: GameObject): boolean => (rule.counter === undefined ? obj.owner === seat || (rule.cards.linkedTo === 'exiled' && !obj.status.faceDown) : (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat) && (!rule.notOwned || obj.owner !== seat));
 
 /** "Mana of any type can be spent to cast it" (CR 609.4b): the cost as mana of any type pays it, after everything that changes it (CR 601.2f). */
 export function payableWith(way: CastWay | null | undefined, mana: readonly CostSymbol[]): CostSymbol[] {

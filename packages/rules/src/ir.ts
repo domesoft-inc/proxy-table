@@ -479,6 +479,8 @@ export type StepIR =
       faceDown?: true;
       /** "Each opponent who has three or more poison counters": only their libraries. */
       poisoned?: number;
+      /** The permanent remembers them as "exiled with ~" (CR 607.2a; text/links.ts). */
+      linked?: true;
       /** No permission for a while: the cards are played as this effect resolves (a castNow follows, CR 608.2g). */
       now?: true;
       /** "You may play that card without paying its mana cost" (CR 118.9). */
@@ -495,8 +497,8 @@ export type StepIR =
    * player's card that lies face up in exile.
    */
   | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent'; play?: true; free?: true;
-      /** "and mana of any type can be spent to cast it" (CR 609.4b). */
-      anyMana?: true;
+      /** "and mana of any type can be spent to cast it"; 'color': of any color, so not for {C} (CR 609.4b). */
+      anyMana?: true | 'color';
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
       after?: 'exile' | 'bottom';
       /** With what linked: "spells you cast this way cost {2} less to cast" (CR 601.2f). */
@@ -523,6 +525,8 @@ export type StepIR =
       any?: true;
       /** "Up to two spells": with any, no more than this many. */
       max?: number;
+      /** "For each player, you may cast a card that player milled this way": only those the player spoken of owns (CR 608.2c). */
+      theirs?: true;
       /** "You may play ...": a land among them may be played instead, where a land could be (CR 305.2, 305.3). */
       play?: true;
       /** "..., and mana of any type can be spent to cast that spell" (CR 609.4b). */
@@ -556,6 +560,8 @@ export type StepIR =
    */
   | { op: 'hideaway'; n: Quantity }
   /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them": one to each place, in that order (CR 608.2c-d); "it" is then the last one. */
+  /** "For each of those permanents, choose a different opponent. Each opponent gains control of the permanent for which they were chosen." */
+  | { op: 'handOut'; what: Ref }
   | { op: 'dealOut'; n: number; to: ('hand' | 'bottom' | 'graveyard' | 'exile')[] }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
@@ -797,7 +803,7 @@ export type StepIR =
   | { op: 'keepOnly'; who: 'eachPlayer' | 'eachOpponent'; chooser: 'them' | 'you'; kinds: 'creature' | 'permanentTypes' }
   /** Any number of permanents and players with counters get one more of each kind they have. */
   | { op: 'proliferate'; /** "Proliferate X times". */ n?: Quantity; /** What "proliferate twice instead" did to it is settled (CR 614.5). Never in a text. */ settled?: true }   // CR 701.34
-  | { op: 'goad'; what: Ref; /** "Goaded for as long as you control ~"; until your next turn without it. */ dur?: 'whileYouControlSource' }   // CR 701.15
+  | { op: 'goad'; what: Ref; /** "Goaded for as long as you control ~", "for the rest of the game"; until your next turn without it. */ dur?: 'whileYouControlSource' | 'permanent' }   // CR 701.15
   /** The top card of each player's library is exiled with this kind of counter on it. */
   | { op: 'collectTops'; counter: string }
   /** "X is the mana value of that card": X in the cost is not chosen but read off the exiled card (CR 107.3i). Does nothing itself. */
@@ -1035,6 +1041,8 @@ export type StepIR =
        * or ('shield') only the prevention shield the instruction before it made ("when damage is prevented this way", CR 615.13).
        */
       watch?: 'damaged' | 'shield' | 'object';
+      /** "That many" in its body is how many objects the instruction right before it really did this to: fixed as the trigger is made (CR 603.7c). */
+      tally?: ResultOf;
       /** With watch 'object': "when that creature dies this turn", "when it becomes tapped this turn": only that permanent is watched (CR 603.7c). */
       on?: Ref;
       /** How long it waits: this turn, or ('check') only until state-based actions are next checked, which is when damage destroys (CR 704.5g, 120.6). Absent: until it triggers once. */
@@ -1067,7 +1075,9 @@ export type StepIR =
   | { op: 'threeGifts'; chosen?: number[] }
   | { op: 'shareCounters'; kind: string; n: number; filter: ObjectFilter }
   | { op: '_setPlayer'; seat: number }
-  | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' }
+  | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR;
+      /** theirNextTurn: during the next turn of each of those players; untilTheirNextTurn: from now until it begins. */
+      dur: Duration | 'theirNextTurn' | 'untilTheirNextTurn' }
   /**
    * "Take an extra turn after this one" (CR 500.7): each player of who gets n (1 when absent) extra
    * turns directly after the turn being played; the most recently made is taken first. atEndStep:
@@ -2185,6 +2195,7 @@ export type CombatRuleIR =
   /** "attack you this turn if able" (CR 508.1d): a requirement to attack the player who made the effect. */
   | { k: 'mustAttackYou'; /** "~ attacks that player this combat if able": that player, and not the one who made the effect. */ who?: PlayerRef }
   | { k: 'cantAttackYou'; /** "... or planeswalkers you control". */ walkers?: true;
+      /** "can't attack Jaces you control": only the planeswalkers of that player that fit; the player and the others may be attacked. */ only?: ObjectFilter;
       /** "During their next turn": only in the next turn of that player, which is also when it ends. */
       inNextTurnOf?: PlayerRef };
 

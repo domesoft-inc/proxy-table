@@ -22,7 +22,8 @@ const usesExiled = (v: unknown): boolean => /"typeOfExiled"|"linkedTo":"exiled"|
 const usesChosen = (v: unknown): boolean => /"linkedTo":"chosen"|"t":"linked","key":"chosen"/.test(JSON.stringify(v));
 /** Hideaway links what it exiles by itself (effects/hideaway.ts). */
 const hides = (v: unknown): boolean => /"kw":"hideaway"|"op":"hideaway"/.test(JSON.stringify(v));
-const exiles = (v: unknown): boolean => /"op":"exile"/.test(JSON.stringify(v));
+/** (An impulse without now lets the cards be played by its own words.) */
+const exiles = (v: unknown): boolean => /"op":"exile"|"op":"impulse"[^{}]*(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}[^{}]*)*"now":true/.test(JSON.stringify(v));
 
 /** "each card exiled with ~" as a reference: the linked cards themselves, also for a source that has left (effects/linked.ts). */
 function eachToLinked<T>(v: T): T {
@@ -57,7 +58,7 @@ function markExiles<T>(v: T): T {
   if (Array.isArray(v)) return v.map(markExiles) as T;
   if (!isRec(v)) return v;
   const next = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, markExiles(x)]));
-  if (v.op === 'exile') return { ...next, linked: true } as T;
+  if (v.op === 'exile' || (v.op === 'impulse' && v.now === true)) return { ...next, linked: true } as T;
   return next as T;
 }
 

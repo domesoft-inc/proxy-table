@@ -470,7 +470,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'spreadCounters': return { ...s, from: ref(s.from) };
       case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
-      case 'phaseOut': case 'changeTarget': case 'colorShield': return { ...s, what: ref(s.what) };
+      case 'handOut': case 'phaseOut': case 'changeTarget': case 'colorShield': return { ...s, what: ref(s.what) };
       case 'unattach': return { ...s, from: ref(s.from) };
       case 'tapByControl': return { ...s, each: s.each.map(ref) };
       case 'regenerate': return { ...s, what: ref(s.what) };
@@ -606,6 +606,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
         // "Choose an opponent. That player ...": the player chosen as the effect resolves.
         if (s.op === 'choosePlayer') st.named = true;
+        // "Choose target opponent. Until that player's next turn, ...": that one target (effects/aside.ts aim).
+        if (s.op === 'aim' && s.what.t === 'target' && s.what.req.what === 'player' && s.what.req.max === 1) st.named = true;
         // "Target player discards a card for each poison counter they have": "they" is the player of this very instruction.
         const ofItself = 'who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent');
         if (!st.named && !ofItself && own.includes('"thatPlayer"')) {

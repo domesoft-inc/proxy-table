@@ -12,7 +12,7 @@ import { protectedFrom } from '../rules.js';
 import type { ObjId, Seat, Target, TokenDef } from '../state.js';
 import { findObject, getObject, makeObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, filterEnv, moveAll, objectsOf } from './context.js';
+import { playersOfRef, MANUAL, askFor, filterEnv, moveAll, objectsOf } from './context.js';
 import { randomizeBottom } from './looks.js';
 import { attach } from './permanents.js';
 import { resultItems } from './results.js';
@@ -144,5 +144,10 @@ export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) =
 export function aim(run: Run, step: StepOf<'aim'>): Out {
   run.memo.them = objectsOf(run, step.what);
   run.memo.aimed = true;
+  // "Choose target opponent. ... that player ...": whoever was chosen, and not the player the ability's event was about.
+  if (step.what.t === 'target' && step.what.req.what === 'player' && step.what.req.max === 1) {
+    const seat = playersOfRef(run, step.what)[0];
+    if (seat !== undefined) run.st.bindings.player = { player: seat };
+  }
   return 'next';
 }

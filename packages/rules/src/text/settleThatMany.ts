@@ -61,7 +61,10 @@ export function settleThatMany(read: AbilityBody): AbilityBody {
       if (s.op === 'roll' || s.op === 'chooseValue') made = made || s.op === 'roll' || s.of === 'number';
       const before = e.steps[i - 1];
       const of = before ? DONE[before.op] : undefined;
-      if (made || !before || of === undefined || !('what' in before) || (before.what as { t: string }).t !== 'each' || !ownWords(s).includes(MANY)) return s;
+      if (made || !before || of === undefined || !('what' in before) || (before.what as { t: string }).t !== 'each') return s;
+      // "At the beginning of the next end step, draw that many cards": counted now, for then (CR 603.7c; effects/flow.ts).
+      if (s.op === 'delayed' && !s.watch && ![s.when, ...(s.when.or ?? [])].some(carriesAmount) && JSON.stringify(s.body).includes(MANY)) return { ...s, tally: of };
+      if (!ownWords(s).includes(MANY)) return s;
       if (s.op !== 'draw' && s.op !== 'revealUntil' && s.op !== 'gainLife' && s.op !== 'token') return s;
       return JSON.parse(JSON.stringify(s).split(MANY).join(JSON.stringify({ result: of }))) as StepIR;
     }) };

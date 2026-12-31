@@ -18,7 +18,7 @@ import { allChars, chars } from './characteristics.js';
 import type { AnswerChecker, CombatModule } from './contracts.js';
 import { payCost, planDeclarationPayment, planTakes } from './costs.js';
 import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
-import { matchBody } from './layers.js';
+import { matchBody, matchesObjectFilter } from './layers.js';
 import { condition } from './triggers.js';
 import { dealDamage, shieldPick, shieldQuestion } from './damage.js';
 import { emit } from './events.js';
@@ -184,7 +184,8 @@ function openTargets(state: GameState, b: Board, rb: RuleBoard, d: Derived, targ
     if ('player' in t) return !kept.players.has(t.player);
     const pw = at(b, t.obj);
     if (pw && rb.mods.some((m) => m.rule.k === 'cantBeAttacked' && m.src.id === pw.id)) return false;
-    return !(pw && hasType(pw, 'planeswalker') && kept.planeswalkers.has(pw.controller));
+    if (!pw || !hasType(pw, 'planeswalker')) return true;
+    return !kept.planeswalkers.has(pw.controller) && !kept.only.some((k) => matchesObjectFilter(state, k.fits, pw, k.of, null, { all: rb.all }));
   });
   const goaders = goadedBy(state, rb, d);
   const wanted = mustAttackPlayers(state, rb, d);

@@ -13,7 +13,7 @@ import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
 import { condition, effectIf } from './condition.js';
 import { behold } from './behold.js';
-import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
+import { commanderBack, commanderIn, goadedForGood, goadedWhile, handsOut } from './commandZone.js';
 import { cost, manaSymbol } from './cost.js';
 import { counterMoves } from './counterMoves.js';
 import { excessSentence, spillsOver } from './excess.js';
@@ -59,7 +59,7 @@ import { endsInWideSearch, libraryAcross, libraryClauses, orHalves, shuffleIfSea
 import { becomeAcross, becomeClauses, underLeadingDuration } from './become.js';
 import { turnClauses, turnSentences } from './turns.js';
 import { designationClauses } from './designations.js';
-import { asideAcross, castThisWay, whenTurnedUp } from './aside.js';
+import { asideAcross, castFromAll, castThisWay, whenTurnedUp } from './aside.js';
 import { suspendClauses, suspendSentences } from './suspend.js';
 import { replacementClauses } from './replacement.js';
 import { copiesAcross, copyClauses, copyOrElse, foldCopies } from './copies.js';
@@ -69,7 +69,7 @@ import { linkClauses } from './linked.js';
 import { eachWhoseClauses } from './eachWhose.js';
 import { ownWords } from '../settleCast.js';
 import { voteClauses } from './voting.js';
-import { exiledPlay, playUntilNext } from './exiledPlay.js';
+import { exiledAlone, exiledPlay, playUntilNext } from './exiledPlay.js';
 import { auraToToken, raceExile } from './raceExile.js';
 import { clashes, oddOrEven, processOf } from './clash.js';
 import { sharedKeywords } from './sharedKeywords.js';
@@ -844,7 +844,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(preventThen, handsOut, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross, castFromAll, exiledAlone);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -996,7 +996,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "Sacrifice one of them": of those the event was about (CR 608.2d).
   map(lit('sacrifice one of them'), (): Steps => [{ op: 'chooses', who: 'you', filter: {}, n: 1, among: true }, { op: 'sacrifice', what: { t: 'it' } }]),
   counterMoves,
-  commanderIn, commanderBack, goadedWhile,
+  commanderIn, commanderBack, goadedWhile, goadedForGood,
   ...copyClauses,   // "copy that spell", a token copy "except ..." (copies.ts)
   ...eachWhoseClauses,   // "destroy each nonland permanent with mana value X whose controller was dealt combat damage by ~ this turn" (eachWhose.ts)
   ...laterClauses,
@@ -1901,7 +1901,14 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (forTurn && forTurn.i < e) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: body(forTurn.i), dur: 'untilEOT' }); return; }
     // Delayed triggers (CR 603.7): the moment first or last in the sentence.
     const first = seq(delayedWhen, opt(punct(',')))(t, s, c);
-    if (first && first.i < e) { out.steps.push({ op: 'delayed', when: first.v[0], body: body(first.i) }); return; }
+    if (first && first.i < e) {
+      const then = body(first.i);
+      // An instruction with commas or sentences of its own ("reveal ... until ..., put ..., then shuffle"), where the words read one by one are not.
+      const whole1 = JSON.stringify(then).includes('"op":"manual"') ? acrossSentences(all, first.i, c) : null;
+      if (whole1 && whole1.i >= e && boundary(whole1.i)) { out.steps.push({ op: 'delayed', when: first.v[0], body: { steps: whole1.v } }); skipTo = whole1.i; return; }
+      out.steps.push({ op: 'delayed', when: first.v[0], body: then });
+      return;
+    }
     for (let u = s + 1; u < e; u++) {
       const r = delayedWhen(t, u, c);
       if (!r || r.i !== e) continue;

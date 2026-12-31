@@ -243,7 +243,7 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'library-look',
     spell: true,
-    what: 'A look that is one side of an "or" written without "choose one" (neither half is read: nothing asks which), cards of two kinds or a number of the player\'s choosing taken from among cards looked at and then divided again, a look at the cards of each of several players, and a kind of card compared with an exiled one ("shares a card type with the exiled card"). Read: dig and impulse (a fixed number from the top of your own library), a look at or reveal of the top cards of a library or of a hand, yours or another player\'s, with "put them back in any order" (StepIR look), and revealing cards until one of a kind turns up (revealUntil).',
+    what: 'A look that is one side of an "or" written without "choose one" (neither half is read: nothing asks which), cards of two kinds or a number of the player\'s choosing taken from among cards looked at and then divided again, a look at the cards of each of several players, and a kind of card compared with an exiled one ("shares a card type with the exiled card"). Read: dig and impulse (cards from the top of your own library), a look at or reveal of the top cards of a library or of a hand, yours or another player\'s, with "put them back in any order" (StepIR look), and revealing cards until one of a kind turns up (revealUntil).',
     example: "Look at the top five cards of your library and put them back in any order; or look at the top five cards of target opponent's library and put them back in any order.",
     survey: 2,
     compiledAs: 'unread, or partial when other clauses are read',
@@ -324,7 +324,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'enchant-player',
-    what: '"Hexproof from"/"protection from everything": the keyword filter is an ObjectFilter and cannot name all things. ("Enchant player" and "enchant opponent" are read: grammar/designations.ts. "Enchanted player" in a static ability is not: settleDesignations.ts.)',
+    what: '"Hexproof from"/"protection from everything": the keyword filter is an ObjectFilter and cannot name all things. (A player who gains protection from everything for a while is read: grammar/playerRules.ts. "Enchant player" and "enchant opponent" are read: grammar/designations.ts. "Enchanted player" in a static ability is not: settleDesignations.ts.)',
     example: "Enchant player\nEnchanted player can't gain life.",
     survey: 7,
     compiledAs: 'unread',
@@ -397,7 +397,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cast-permissions',
-    what: 'Permissions to cast that castWays.ts does not keep (CR 601.3): cards exiled with a permanent when nothing read on the card exiles them, and a card another player owns outside the wordings of linked.ts. "You may play cards exiled with ~" is read when another ability of the card exiles them. "For as long as it remains exiled" and mana of any type for the cards the same effect exiled, flash for others, the top of the library, a graveyard and effects that name their cards are read and enforced.',
+    what: 'Permissions to cast that castWays.ts does not keep (CR 601.3): cards exiled with a permanent when nothing read on the card exiles them, a card another player owns outside the wordings of linked.ts and exiledPlay.ts, and leave to play only one of several cards ("you may play one of those cards"). "You may play cards exiled with ~" is read when another ability of the card exiles them. "For as long as it remains exiled" and mana of any type for the cards the same effect exiled, flash for others, the top of the library, a graveyard and effects that name their cards are read and enforced.',
     example: 'You may play cards exiled with ~.',
     survey: 5,
     compiledAs: 'unread',

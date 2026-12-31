@@ -1355,6 +1355,13 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 - A card exiled face down (CR 406.3) is known only to the seats in `GameObject.onlyFor`: those that could see it as it was
   exiled, when the cards are not all the controller's own. Its owner is told nothing. "Until end of turn, you may play cards
   exiled with ~" is one permission (`cast.linked`) that also covers what is exiled later (CR 611.2c).
+- Cards of other players, face up in exile or in a graveyard, are played by the one an effect or "cards exiled with ~" allows,
+  and go to their owner's zones afterwards (CR 400.3). For a while: `impulse` with `of`, or `mayCast` after an `impulse` with
+  `now` (`text/grammar/exiledPlay.ts`). As the effect resolves (CR 608.2g): `castNow` of what was milled or exiled "this way";
+  "for each player, you may cast a card that player milled this way" is an `eachDoes` around one with `theirs`.
+- `delayed.tally` keeps how many things the instruction before did something to, for "that many" at a later moment.
+  `handOut` gives each opponent a different one of some permanents. A `goad` or `playerRule` may outlast the turn: "for the rest
+  of the game", and "until that player's next turn" (`untilTheirNextTurn`), which is theirs and not the controller's.
 - "Copy it. You may cast the copy" (CR 707.12) is `castNow` with `copy`: `castDuringResolution` makes the copy only as it
   is cast, so one that is not cast never exists. It is an ordinary spell its controller cast (`StackData.castCopy`).
 - `redirect` (CR 614.9) moves damage to another permanent, `ownerTucks` (CR 401.4) lets an owner choose the top or bottom of

@@ -60,6 +60,13 @@ const unlessPaid: P<{ cost: CostIR; each: boolean }> = map(
 /** "can't attack you", "can't attack you or planeswalkers you control". */
 const cantAttackYours: P<'you' | 'yours'> = map(seq(lit("can't attack you"), opt(lit('or planeswalkers you control'))), ([, walkers]) => (walkers === undefined ? 'you' as const : 'yours' as const));
 
+/** "can't attack Jaces you control", "can't attack planeswalkers you control": the planeswalkers that fit, and nothing else of that player's. */
+const cantAttackWalkers: P<ObjectFilter> = map(seq(lit("can't attack"), filterPhrase), ([, f]) => {
+  const { controller, types, subtypes, zone, ...rest } = f.f;
+  const kind = types === undefined ? subtypes?.length === 1 : types.length === 1 && types[0] === 'planeswalker';
+  return f.plural && controller === 'you' && zone === undefined && kind && Object.keys(rest).length === 0 ? f.f : null;
+});
+
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 
 /** What static.ts's change() reads first: combat rules about the affected objects. */
@@ -194,6 +201,10 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
     map(seq(cantAttackYours, opt(duration)), ([whose, d]) => {
       const dur = one(d);
       return dur === null ? null : [step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, dur)];
+    }),
+    map(seq(cantAttackWalkers, opt(duration)), ([only, d]) => {
+      const dur = one(d);
+      return dur === null || dur === 'permanent' ? null : [step(what, { k: 'cantAttackYou', only }, dur)];
     }),
     // "... for as long as it has a vow counter on it" (CR 611.2b).
     map(seq(cantAttackYours, lit('for as long as (it|they) (has|have)'), word('a', 'an'), counterKind, lit('counter on (it|them)')), ([whose, , , kind]) =>

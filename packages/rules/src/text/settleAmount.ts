@@ -48,8 +48,8 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
       // A delayed trigger has its own event (CR 603.7): "that many" in it is that event's number or none.
       if (s.op === 'delayed') {
         // Without one, its body may still make its own before the words: a die rolled, a number chosen.
-        if (!laterCarries(s.when) && usesBeforeMaking(s.body.steps)) ok = false;
-        visit(s.body.steps, laterCarries(s.when));
+        if (!laterCarries(s.when) && s.tally === undefined && usesBeforeMaking(s.body.steps)) ok = false;
+        visit(s.body.steps, laterCarries(s.when) || s.tally !== undefined);
         continue;
       }
       const rec = s as unknown as Record<string, unknown>;
