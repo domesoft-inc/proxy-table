@@ -147,3 +147,30 @@ it('says that the record of a set was damaged, and only then', async () => {
   expect([alert().hidden, alert().textContent.includes('damaged')]).toEqual([false, true]);
   expect(rows().map((r) => r.textContent).join()).toContain('Gamma Elk');
 });
+
+it('looks up keywords: the group\'s own of every set first, as the set on screen is now', async () => {
+  const library = memoryDisk({
+    'customsets/A.xml': bytes(setFile(card('Alpha Ox', { text: 'Gloomstep (Whenever this creature attacks, draw a card.)' }))),
+    'customsets/B.xml': bytes(setFile(card('Beta Imp', { text: 'Flying, gloomstep' }))),
+  });
+  const root = await screen(library);
+  const dialog = (): FakeElement | undefined => root.elements().find((e) => e.attributes.get('aria-label') === 'Keywords' && e.attributes.get('role') === 'dialog');
+  const shown = (): string[] => dialog()!.elements().filter((e) => e.classList.contains('ws-keyword')).map((e) => e.textContent);
+  root.button('Keywords').click();
+  await until(() => dialog() !== undefined, 'the list of keywords');
+  const own = shown().find((t) => t.startsWith('Gloomstep'))!;
+  expect(own).toContain('2 cards in A, B');
+  expect(own).toContain('draw a card.');
+  expect(shown().indexOf(own)).toBeLessThan(shown().findIndex((t) => t.startsWith('Absorb')));
+
+  const search = dialog()!.find('the search box', (e) => e.tagName === 'input');
+  search.value = 'reach';
+  search.dispatch('input');
+  expect(shown()[0]).toMatch(/^Reach/);
+  search.value = 'no such words';
+  search.dispatch('input');
+  expect(shown()).toEqual([]);
+  expect(dialog()!.textContent).toContain('No keyword has that');
+  dialog()!.button('Close').click();
+  expect(dialog()).toBeUndefined();
+});

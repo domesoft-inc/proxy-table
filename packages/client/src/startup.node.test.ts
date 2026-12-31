@@ -152,6 +152,9 @@ describe('what is loaded when the app starts', () => {
     expect(names(atStart).filter((f) => f.startsWith('keywordHelp/'))).toEqual([]);
     expect(readFileSync(resolve(src, 'ui/keywordPanel.ts'), 'utf8')).toContain("import('../keywordHelp/index.js')");
     expect(names(loadedWith(resolve(src, 'keywordHelp/index.ts')))).toContain('keywordHelp/dictionary.json');
+    // The workshop fetches it with its list of keywords.
+    const workshop = names(loadedWith(resolve(src, 'ui/workshop/workshop.ts')));
+    expect(workshop.filter((f) => f.startsWith('keywordHelp/') || f === 'ui/workshop/keywordDialog.ts')).toEqual([]);
   });
 
   it('leaves what makes the music and the sounds to the sound worker', () => {

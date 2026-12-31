@@ -34,18 +34,19 @@ for (const [name, as] of [
 ]) CR.set(name, CR.get(as));
 
 /** Keyword abilities, beside those of RULES_702 that are none of their own. */
-const ABILITIES = [...new Set([...CR].filter(([name, cr]) => cr.startsWith('702.') && !['Landcycling', 'Visit', 'Space sculptor', 'Infinity'].includes(name)).map(([name]) => name)), 'Double team',
-  // The group's own.
-  'Syphon', 'Dragonforce'];
+const ABILITIES = [...new Set([...CR].filter(([name, cr]) => cr.startsWith('702.') && !['Landcycling', 'Visit', 'Space sculptor', 'Infinity'].includes(name)).map(([name]) => name)), 'Double team'];
+
+/** The group's own keywords, for the cards that do not explain them. */
+const GROUP = ['Syphon', 'Dragonforce'];
 
 /** Those that name a quality: "protection from white", "affinity for artifacts", "enchant creature". */
 const WITH_QUALITY = new Set(['Protection', 'Hexproof from', 'Enchant', 'Affinity', 'Champion', 'Craft', 'Splice', 'Equip', 'Partner with', 'Gift', 'Emerge']);
 /** Those no ordinary sentence uses for anything else; the others count in a sentence only as something had or gained. */
 const ONLY_KEYWORDS = new Set(
-  'Flying|Haste|Hexproof|Hexproof from|Indestructible|Lifelink|Deathtouch|Vigilance|Trample|Menace|First strike|Double strike|Shroud|Prowess|Cycling|Flashback|Kicker|Multikicker|Cascade|Convoke|Infect|Toxic|Banding|Ninjutsu|Annihilator|Intimidate|Horsemanship|Changeling|Morph|Megamorph|Unearth|Buyback|Split second|Myriad|Exalted|Undying|Cumulative upkeep|Landwalk|Legendary landwalk|Nonbasic landwalk|Forestwalk|Islandwalk|Mountainwalk|Plainswalk|Swampwalk|Desertwalk|Typecycling|Basic landcycling|Plainscycling|Islandcycling|Swampcycling|Mountaincycling|Forestcycling|Wizardcycling|Slivercycling|Halflingcycling|Protection from|Syphon|Dragonforce'.split('|'),
+  'Flying|Haste|Hexproof|Hexproof from|Indestructible|Lifelink|Deathtouch|Vigilance|Trample|Menace|First strike|Double strike|Shroud|Prowess|Cycling|Flashback|Kicker|Multikicker|Cascade|Convoke|Infect|Toxic|Banding|Ninjutsu|Annihilator|Intimidate|Horsemanship|Changeling|Morph|Megamorph|Unearth|Buyback|Split second|Myriad|Exalted|Undying|Cumulative upkeep|Landwalk|Legendary landwalk|Nonbasic landwalk|Forestwalk|Islandwalk|Mountainwalk|Plainswalk|Swampwalk|Desertwalk|Typecycling|Basic landcycling|Plainscycling|Islandcycling|Swampcycling|Mountaincycling|Forestcycling|Wizardcycling|Slivercycling|Halflingcycling|Protection from'.split('|'),
 );
 /** Those whose sentence differs from card to card in more than a cost or a number. */
-const VARIES = new Set(['Embalm', 'Eternalize', 'Amplify', 'Assist', 'Compleated', 'Prowl', 'Station', 'Gift', 'Craft', 'Partner with', 'Protection', 'Hexproof from', 'Entwine', 'Emerge', 'Syphon', 'Dragonforce']);
+const VARIES = new Set(['Embalm', 'Eternalize', 'Amplify', 'Assist', 'Compleated', 'Prowl', 'Station', 'Gift', 'Craft', 'Partner with', 'Protection', 'Hexproof from', 'Entwine', 'Emerge']);
 /** Ways a card writes an ability besides its name. */
 const ALSO = {
   Typecycling: '(?:\\w+ )?[A-Za-z]+cycling', Landwalk: '(?:\\w+ )?landwalk', Offering: '[A-Za-z]+ offering', Phasing: 'phasing|phase(?:s|d)? (?:out|in)',
@@ -237,6 +238,8 @@ export function buildDictionary(cards, lib, ours = OURS) {
     }
     add({ name, kind: 'ability', ...(CR.has(name) ? { cr: CR.get(name) } : {}), ...(takes.length > 0 ? { takes } : {}), ...(ALSO[name] ? { find: ALSO[name] } : {}), ...(SAID[name] ? { said: SAID[name] } : {}), ...(ONLY_KEYWORDS.has(name) ? {} : { word: true }), ...(AS_PRINTED.has(name) ? { asPrinted: true } : {}), ...(VARIES.has(name) ? { varies: true } : {}) }, seen);
   }
+
+  for (const name of GROUP) if (ours[name]) entries.push({ name, kind: 'ability', source: 'ours', group: true, varies: true, texts: [{ text: ours[name] }] });
 
   // Reminder text inside a line, with the sentence before it.
   const said = [];

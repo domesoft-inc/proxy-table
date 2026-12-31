@@ -44,6 +44,8 @@ export interface HelpEntry {
   asPrinted?: true;
   /** Cards explain it each in their own way: the reminder text on the card itself goes first. */
   varies?: true;
+  /** The group's own keyword, not the game's. */
+  group?: true;
   /** The general one first. */
   texts: HelpText[];
 }

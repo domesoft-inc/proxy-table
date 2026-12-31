@@ -113,6 +113,7 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
   const saved = h('span.ws-saved');
   const badge = h('span.ws-badge', { hidden: true });
   const upload = h('button.ws-btn.primary', { type: 'button' }, 'Files to upload', badge);
+  const words = h('button.ws-btn.ghost', { type: 'button', title: 'Look up what a keyword means, your own keywords too' }, 'Keywords');
   const close = h('button.ws-btn.ghost', { type: 'button' }, 'Close');
   const search = h('input.ws-input', { type: 'search', placeholder: 'Search cards   ( / )', 'aria-label': 'Search cards' });
   const chips = h('div.ws-chips', { role: 'group', 'aria-label': 'Which cards' });
@@ -134,7 +135,7 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
   const layer = h(
     'div.ws',
     null,
-    h('header.ws-head', null, h('div.ws-title', null, h('span.ws-logo', { 'aria-hidden': 'true' }), h('h2', null, 'Card workshop')), tabs, h('span.ws-grow'), saved, upload, close),
+    h('header.ws-head', null, h('div.ws-title', null, h('span.ws-logo', { 'aria-hidden': 'true' }), h('h2', null, 'Card workshop')), tabs, h('span.ws-grow'), saved, words, upload, close),
     conflict,
     trouble,
     h('div.ws-body', null, h('aside.ws-side', null, search, chips, h('div.ws-chips', null, newGroup, foldAll), newName, bulk, list, count), stage, editor),
@@ -1192,6 +1193,20 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
     });
   });
   upload.addEventListener('click', () => void linking.then(showUploads).then(say, (error: unknown) => say(describe(error))));
+  words.addEventListener('click', () => {
+    words.disabled = true;
+    const look = async (): Promise<void> => {
+      await linking;
+      const { showKeywords, keywordList } = await import('./keywordDialog.js');
+      // The set on screen as it is now, the others as they were last saved.
+      const files = await Promise.all(sets.filter((s) => s.editable).map(async (s) => {
+        const xml = doc?.file === s.file ? doc.xml : await workshop.open(s.file).then((o) => o.doc.xml, () => null);
+        return xml === null ? [] : [{ set: stem(s.file), xml }];
+      }));
+      if (layer.isConnected && !layer.querySelector('.ws-import')) showKeywords(layer, keywordList(files.flat()));
+    };
+    look().catch(failed('The keywords could not be listed.')).finally(() => (words.disabled = false));
+  });
   const onKey = (e: KeyboardEvent): void => {
     if (!layer.isConnected) return void document.removeEventListener('keydown', onKey);
     if (layer.querySelector('.ws-import')) return;
