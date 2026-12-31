@@ -9,6 +9,7 @@
 //  - state triggers (CR 603.8): "When you control no Islands, ...", "When ~ has no counters on it, ...".
 // keyword.ts, effect.ts, condition.ts, static.ts and triggerEvents.ts list them among their own;
 // text/settleDesignations.ts has the last word on what is carried out.
+import { ownWords } from '../settleCast.js';
 import type { AbilityIR, ConditionIR, PlayerRef, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { isAutomatic } from '../../effects/automatic.js';
 import type { Token } from '../lexer.js';
@@ -52,8 +53,8 @@ const quoted: P<string> = tok((tk) => (tk.k === 'quote' ? tk.text : null));
 function emblemAbilities(nested: AbilityIR[]): AbilityIR[] | null {
   if (nested.length === 0) return null;
   const ok = nested.every((a) => a.conf === 'understood' && (a.kind === 'static' || a.kind === 'triggered') && isAutomatic(a)
-    // "~" in an emblem's words is nothing on the battlefield.
-    && !/"nameIsSelf":true|"t":"self"|"t":"enchanted"|"t":"equipped"/.test(JSON.stringify(a))
+    // "~" in an emblem's words is nothing on the battlefield; in an ability it gives to creatures it is that creature (CR 113.3).
+    && !/"nameIsSelf":true|"t":"self"|"t":"enchanted"|"t":"equipped"/.test(ownWords(a))
     && (a.kind !== 'static' || a.zone === undefined) && (a.kind !== 'triggered' || a.zone === undefined));
   return ok ? nested : null;
 }

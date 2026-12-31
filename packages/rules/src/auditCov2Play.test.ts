@@ -300,3 +300,16 @@ describe('"exile that card" after a token was made (CR 608.2c)', () => {
     expect([t.sc.find('Test Prey').zone, t.sc.state.zones.battlefield.length]).toStrictEqual(['exile', 2]);
   });
 });
+
+describe('an emblem that gives creatures an ability about themselves (CR 113.3, 114.4)', () => {
+  it('"{T}: This creature deals damage equal to its power" is each creature\'s own', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[
+      readCard('Test Moon', 'Legendary Planeswalker — Moon', '{G}', '[−2]: You get an emblem with "Creatures you control have haste and \'{T}: This creature deals damage equal to its power to any target.\'"'),
+      readCard('Test Wolf', 'Creature — Wolf', '{G}', '', '3/3')], []] });
+    t.sc.state.objects[t.sc.id('Test Moon')]!.counters.loyalty = 5;
+    t.activate(0, 'Test Moon', 0);
+    const at = chars(t.sc.state, t.sc.lib, t.sc.id('Test Wolf')).abilities.findIndex((a) => a.ir.kind === 'activated');
+    t.activate(0, 'Test Wolf', at, (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 1 }]] } : undefined));
+    expect(lives(t)[1]).toBe(37);
+  });
+});
