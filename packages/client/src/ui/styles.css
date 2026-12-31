@@ -582,11 +582,15 @@ body.pt-motion-off .ghost-cursor, body.pt-motion-minimal .ghost-cursor { transit
 .look-panel .float-actions { gap: 8px; padding: 10px 16px; border-top-color: color-mix(in srgb, var(--zone) 30%, transparent); background: rgb(5 7 12 / 30%); }
 .look-panel .float-actions .btn { padding: 6px 16px; font-size: var(--pt-fs-md); }
 .reveal-banner { top: calc(var(--opp-h, 33%) + 6px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: 90%; padding: 5px 10px; background: var(--pt-surface-2); border: 1px solid var(--pt-accent-2); border-radius: var(--pt-radius); box-shadow: var(--pt-shadow); }
-/* The notice is one line, and what opens under it starts below, so that neither covers the other. */
-.reveal-banner > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A long list of names scrolls inside two lines, so the notice keeps to a height that what opens
+   under it can start below. */
+.reveal-banner > span { min-width: 0; max-height: 2.8em; line-height: 1.4; overflow: auto; }
 .reveal-banner > button { flex: none; }
-.reveal-banner:not([hidden]) ~ .look-panel { top: calc(var(--opp-h, 33%) + 52px); max-height: calc(100% - var(--opp-h, 33%) - 68px); }
-.reveal-banner:not([hidden]) ~ .pile-viewer { top: calc(var(--opp-h, 33%) + 52px); max-height: calc((100% - var(--opp-h, 33%) - var(--strip-h, 200px) - 68px) * 0.92); }
+.reveal-banner:not([hidden]) ~ .look-panel { top: calc(var(--opp-h, 33%) + 60px); max-height: calc(100% - var(--opp-h, 33%) - 76px); }
+/* Never so short that its filter is cut off, however little room the opponents leave. */
+.reveal-banner:not([hidden]) ~ .pile-viewer { top: calc(var(--opp-h, 33%) + 60px); max-height: max(220px, calc((100% - var(--opp-h, 33%) - var(--strip-h, 200px) - 76px) * 0.92)); }
+/* The token picker stands on the right: the notice keeps to the left of it. */
+.reveal-banner:has(~ .token-picker:not([hidden])) { left: 8px; transform: none; max-width: calc(100% - 380px); }
 
 /* ---- pop-up menus ---- */
 .menu { position: fixed; z-index: 100; min-width: 204px; max-width: 290px; max-height: calc(100vh - 8px); overflow: auto; padding: 5px; animation: pt-menu-in 0.1s ease-out; }

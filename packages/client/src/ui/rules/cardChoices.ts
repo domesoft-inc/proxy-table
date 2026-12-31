@@ -39,6 +39,8 @@ export interface Choices {
   several?: boolean;
   /** Every one is chosen and only their order is asked for: shown in the order given. */
   ordering?: boolean;
+  /** The top of the player's library, as they are looking at it: shown in that order. */
+  topFirst?: boolean;
 }
 
 export function cardChoices(c: Choices): HTMLElement[] {
@@ -70,7 +72,7 @@ export function cardChoices(c: Choices): HTMLElement[] {
     tiles.push({ el, words: (name + ' ' + (data?.typeLine ?? '')).toLowerCase() });
     return el;
   };
-  const grid = h('div.r-cards', null, ...(c.ordering && others.length === 0 ? c.ids : sorted(c.ids)).map((id) => tile(id, true)), ...sorted(others).map((id) => tile(id, false)));
+  const grid = h('div.r-cards', null, ...(c.topFirst || (c.ordering && others.length === 0) ? c.ids : sorted(c.ids)).map((id) => tile(id, true)), ...sorted(others).map((id) => tile(id, false)));
 
   const apply = (): void => {
     const wanted = kept.filter.trim().toLowerCase();

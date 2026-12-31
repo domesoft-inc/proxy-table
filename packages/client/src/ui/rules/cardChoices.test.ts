@@ -77,6 +77,16 @@ describe('choosing among cards in a library', () => {
     expect(names(tiles(root))).toEqual(['Plains #1', 'Dawn Recruit #2']);
   });
 
+  it('shows the cards of a scry top first, as the ones left stay in that order', () => {
+    const from = ['l1', 'l5'];
+    const body = { k: 'chooseObjects' as const, from, min: 0, max: 2, text: 'Choose' };
+    // Another card of the library is known from before.
+    const p = fakeRules(seatView({ revealed: [library[0]!, library[4]!, library[2]!], myPrompt: { ...prompt(body, { k: 'chooseObjects', objs: [] }), title: 'scrying' } }));
+    const root = asFake(renderPrompt(rulesUi(p.controller, { index: demoIndex(), images: new ImageCache(async () => null), rerender: () => {} }), () => {})!);
+    expect(names(tiles(root))).toEqual(['Plains', 'Dawn Recruit']);
+    expect(root.textContent).toContain('top first');
+  });
+
   it('the filter hides what does not match and is kept when the panel is drawn again', () => {
     const p = panel(search);
     const box = (): FakeElement => p.root.find('filter', (el) => el.tagName === 'input');

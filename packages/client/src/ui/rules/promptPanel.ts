@@ -380,8 +380,10 @@ function body(c: Ctx): (HTMLElement | null)[] {
       return [h('p', null, b.text), h('div.r-prompt-actions', null, option(c, 'Yes', { k: 'yesNo', yes: true }), option(c, 'No', { k: 'yesNo', yes: false }))];
     case 'chooseObjects':
       if (offTable(names, b.from, c.rules.seat)) {
+        // A scry or surveil (rules/effects/cards.ts): what is not chosen stays as it lies.
+        const topFirst = prompt.title === 'scrying' || prompt.title === 'surveilling';
         return [
-          h('p', null, b.max === 0 ? b.text : b.text + ' (' + rangeText(b.min, b.max) + ')'),
+          h('p', null, (b.max === 0 ? b.text : b.text + ' (' + rangeText(b.min, b.max) + ')') + (topFirst ? ' Shown top first.' : '')),
           ...cardChoices({
             ui: c.ui,
             rules: c.rules,
@@ -392,6 +394,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
             ...(b.max === 0 ? {} : { pick: (id: string) => (draft.toggleObj(id, b.max), c.redraw()) }),
             ...(b.atMost ? { note: (id: string) => ' (' + (b.atMost!.values[id] ?? 0) + ')' } : {}),
             several: b.max > 1,
+            topFirst,
             ordering: b.min === b.max && b.max === b.from.length && b.max > 1,
           }),
           b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,

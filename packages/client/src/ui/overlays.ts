@@ -112,6 +112,8 @@ export class Overlays {
       this.revealDismissed = this.revealedKey();
       this.renderReveal();
     };
+    // A long list of names scrolls inside the notice: the keyboard can reach it.
+    this.revealText.tabIndex = 0;
     this.revealEl.append(
       this.revealText,
       h('button.mini', { type: 'button', title: 'Stop showing these cards to everyone', onclick: () => send({ t: 'hideRevealed' }) }, 'Hide'),
@@ -314,8 +316,6 @@ export class Overlays {
     this.revealEl.hidden = mine.length === 0 || this.revealedKey() === this.revealDismissed;
     const said = `You are revealing ${mine.length} card${mine.length === 1 ? '' : 's'}: ${mine.map((r) => r.card.ref?.name ?? '?').join(', ')}`;
     setText(this.revealText, said);
-    // One line on screen; the pointer shows the rest.
-    this.revealText.title = said;
   }
 
   private revealedKey(): string {
