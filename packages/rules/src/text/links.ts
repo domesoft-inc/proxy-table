@@ -46,6 +46,9 @@ function ownExile<T>(v: T): T {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ownExile(x)])) as T;
 }
 
+/** "{T}: Add one mana of any of the exiled card's colors": a mana ability is carried out at once (CR 605.3b), and with only {T} and mana to pay its source is still there. */
+const manaOfExiled = (a: AbilityIR): boolean => a.kind === 'activated' && a.effect.steps.length === 1 && a.effect.steps[0]?.op === 'addMana' && a.cost.parts.length === 0;
+
 /** The one card or permanent an ability's cost exiled: "Exile a creature card from your graveyard: ... the exiled card" (CR 602.1a, 608.2h). */
 const costExiles = (a: AbilityIR): boolean => {
   const parts = a.kind === 'activated' ? a.cost.parts.filter((p) => p.k === 'exile') : [];
@@ -94,7 +97,7 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
   });
   // (What a target must be is judged as it is chosen and again on resolution, also for a source that has left: linked.ts isLinked.)
   // A count of linked cards inside an effect is judged from the source as it stands, which may be gone by then: not read.
-  out = out.map((a) => ((a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && /"linkedTo"/.test(JSON.stringify(a.effect, (k, v: unknown) => (k === 'req' ? undefined : v)))
+  out = out.map((a) => (!manaOfExiled(a) && (a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && /"linkedTo"/.test(JSON.stringify(a.effect, (k, v: unknown) => (k === 'req' ? undefined : v)))
     ? unread(a, 'counts linked cards inside an effect, which the engine cannot do once the source has left') : a));
   if (out.some(usesExiled)) {
     out = out.map((a): AbilityIR => {

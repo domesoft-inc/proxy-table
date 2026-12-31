@@ -28,9 +28,9 @@ import { condition } from './triggers.js';
 /** Whether choices of an addMana step is the "that a land ... could produce" form. */
 export const isAmongMana = (choices: unknown): choices is AmongMana => typeof choices === 'object' && choices !== null && 'colorsOf' in choices;
 
-/** The colours among the permanents spoken of (CR 105.2), as the board is now. source: the one that says it, which "other" leaves out. */
+/** The colours among the permanents, or the cards of the zone, spoken of (CR 105.2), as they are now. source: the one that says it, which "other" leaves out. */
 export function colorsOf(state: GameState, lib: CardLibrary, seat: Seat, spec: AmongMana, source: ObjId | null): ManaType[] {
-  const there = allChars(state, lib, 'battlefield').filter((d) => matchesObjectFilter(state, spec.colorsOf, d, seat, source)).flatMap((d) => d.colors);
+  const there = allChars(state, lib, spec.colorsOf.zone ?? 'battlefield').filter((d) => matchesObjectFilter(state, spec.colorsOf, d, seat, source)).flatMap((d) => d.colors);
   return COLORS.filter((c) => there.includes(c));
 }
 
