@@ -1958,7 +1958,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const either = unlessEither(t, u, c);
       if (either && either.i === e) {
         const before = chain(text, toks, s, u, c);
-        if (!calledOff(before)) break;
+        // "Its controller loses 3 life unless they sacrifice another nonland permanent": other than that creature, which a cost cannot say.
+        if (!calledOff(before) || (!either.v.you && JSON.stringify(either.v.two).includes('"other":true'))) break;
         const whose = before.length === 1 && before[0] && 'who' in before[0] ? before[0].who as PlayerRef : undefined;
         // "They" are the players the sentence began with; of a group each decides for themselves (CR 101.4).
         const group = whose === 'eachOpponent' || whose === 'eachPlayer';

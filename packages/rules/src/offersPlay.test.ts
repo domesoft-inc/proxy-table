@@ -38,6 +38,7 @@ describe('read whole', () => {
   it.each([
     'When ~ enters, you may sacrifice a creature and discard a card or pay {2}. If you do, draw a card.',
     'When ~ enters, target creature endures 2.',
+    'When ~ enters, put a -1/-1 counter on target creature. Its controller loses 3 life unless they sacrifice another nonland permanent of their choice or discard a card.',
     'When ~ enters, target creature gains flying until end of turn unless you control a Swamp.',
     'When ~ enters, any player may pay half their life, rounded up. If a player does, sacrifice ~.',
   ])('left by hand: %s', (text) => {
