@@ -282,6 +282,8 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   for (const e of combatRulesOn(state, 'cantBeBlockedBy', attacker.id)) {
     if ((e.bySeat === undefined || e.bySeat === blocker.controller) && keptOut(state, e.rule, attacker, blocker, e.controller, null, rb.all)) return false;
   }
+  // "Target creature can't block ~ this turn": only that attacker is kept from it.
+  if (combatRulesOn(state, 'cantBlockIt', blocker.id).some((e) => e.rule.whom === attacker.id)) return false;
   return true;
 }
 

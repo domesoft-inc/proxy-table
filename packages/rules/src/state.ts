@@ -1307,7 +1307,7 @@ export interface GameVerdict {
  */
 export interface CombatRuleEffect {
   id: string;
-  rule: Exclude<import('./ir.js').CombatRuleIR, { k: 'mustBlock' }> | { k: 'mustBlock'; whom: ObjId | null };
+  rule: Exclude<import('./ir.js').CombatRuleIR, { k: 'mustBlock' | 'cantBlockIt' }> | { k: 'mustBlock'; whom: ObjId | null } | { k: 'cantBlockIt'; whom: ObjId };
   objs: ObjId[];
   /** Instead of objs: whatever fits when it is asked (CR 611.2c, an effect that changes no characteristic). */
   match?: import('./ir.js').ObjectFilter;

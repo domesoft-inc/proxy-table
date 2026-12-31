@@ -2192,6 +2192,7 @@ function combatRuleText(s: Extract<StepIR, { op: 'combatRule' }>): string {
     case 'cantBeBlockedBy': return who + " can't be blocked " + blockedByText(r) + when;
     case 'mustBeBlocked': return who + ' must be blocked' + when + ' if able';
     case 'mustBlock': return who + ' blocks' + (r.whom ? ' ' + refText(r.whom) : '') + when + ' if able';
+    case 'cantBlockIt': return who + " can't block " + refText(r.whom) + when;
     case 'damageByToughness': return who + ' assigns combat damage equal to its toughness rather than its power' + when;
     case 'extraBlocks': return who + (r.n === null ? ' can block any number of creatures' : ' can block an additional ' + (r.n === 1 ? 'creature' : (NUMBER_NAMES[r.n] ?? r.n) + ' creatures')) + when;
     case 'cantAttackYou':

@@ -191,6 +191,10 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       (lead === undefined ? [step(what, { k: 'mustBlock' }, 'untilEOT', combat)] : null)),
     map(seq(alt(word('blocks', 'block'), lit('must block')), whom, turnOrCombat, lit('if able')), ([, w, combat]) =>
       (lead === undefined && what.t !== 'self' ? [step(what, { k: 'mustBlock', whom: w }, 'untilEOT', combat)] : null)),
+    // CR 509.1b: "target creature can't block ~ this turn"; it may still block another.
+    map(seq(lit("can't block"), whom, turnOrCombat), ([, w, combat]) =>
+      // "Creatures without defender can't block ~ this turn": also one that comes later, so it is said of ~ (CR 611.2c).
+      (lead !== undefined || what.t === 'self' ? null : what.t === 'each' ? [step(w, { k: 'cantBeBlockedBy', by: what.filter }, 'untilEOT', combat)] : [step(what, { k: 'cantBlockIt', whom: w }, 'untilEOT', combat)])),
     map(seq(lit('must be blocked'), turnOrCombat, lit('if able')), ([, combat]) => (lead === undefined ? [step(what, { k: 'mustBeBlocked' }, 'untilEOT', combat)] : null)),
     // "Each combat this turn": every one there is, as "this turn" says.
     map(lit('must be blocked each combat this turn if able'), () => (lead === undefined ? [step(what, { k: 'mustBeBlocked' }, 'untilEOT')] : null)),

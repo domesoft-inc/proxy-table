@@ -2612,6 +2612,8 @@ export type CombatRuleIR =
   | { k: 'damageByToughness' }
   | { k: 'cantBeBlockedBy'; by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison }
   | { k: 'mustBlock'; whom?: Ref }
+  /** "Target creature can't block ~ this turn": it can still block anything else (CR 509.1b). */
+  | { k: 'cantBlockIt'; whom: Ref }
   /** Some creature blocks it if able (CR 509.1c). */
   | { k: 'mustBeBlocked' }
   | { k: 'lure' }
