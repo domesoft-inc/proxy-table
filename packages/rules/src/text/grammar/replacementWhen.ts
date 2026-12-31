@@ -21,7 +21,7 @@ const when = (reps: readonly ReplacementIR[], cond: ConditionIR): ReplacementIR[
   const cast = cond.c === 'youCast' && !cond.ofIt;
   const words = JSON.stringify(cond);
   if (reps.length === 0 || (!cast && (words.includes('youCast') || words.includes('"c":"manual"')))) return null;
-  const fits = reps.every((r) => r.unless === undefined && r.unlessReveal === undefined && r.unlessPayLife === undefined && !r.escaped && !r.optional && r.apply.k !== 'chooseAsEnters' && r.apply.k !== 'entersUnder'
+  const fits = reps.every((r) => r.unless === undefined && r.unlessReveal === undefined && r.unlessPayLife === undefined && !r.escaped && !r.optional && r.apply.k !== 'chooseAsEnters' && r.apply.k !== 'entersPrepared' && r.apply.k !== 'entersUnder'
     && (r.event !== 'enter' ? !cast : r.match.what === 'self' ? !words.includes('"t":"self"') : !cast));
   return fits ? reps.map((r) => ({ ...r, unless: cond.c === 'not' ? cond.cond : { c: 'not', cond } })) : null;
 };
