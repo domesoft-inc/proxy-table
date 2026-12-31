@@ -584,15 +584,15 @@ export function enteringLoyalty(printed: StatValue | null, x: number | null): nu
   return x === null ? 'ask' : Math.max(0, printed.n + x);
 }
 
-/** Every counter leaves every permanent, for what takes them as it enters. */
-export function stripCounters(state: GameState): void {
+/** Every counter leaves every permanent, for what takes them as it enters under the control of by, but for what enters with it: the same ones enteringChanges counts (CR 614.12). */
+export function stripCounters(state: GameState, by: Seat, beside: readonly ObjId[]): void {
   for (const id of state.zones.battlefield) {
     const o = state.objects[id];
-    if (!o) continue;
+    if (!o || beside.includes(id)) continue;
     for (const [kind, n] of Object.entries(o.counters)) {
       if (n <= 0) continue;
       delete o.counters[kind];
-      emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: -n });
+      emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: -n, by });
     }
   }
 }
@@ -754,7 +754,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   const controller = req.controller ?? obj.owner;
   const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj, req.faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj, beside, req.counters);
   if (changes.untapped && req.tapped) req = { ...req, tapped: false };
-  if (changes.strip) stripCounters(state);
+  if (changes.strip) stripCounters(state, controller, beside);
   return { req: { ...req, tapped: req.tapped || changes.tapped, counters: changes.counters }, later: changes.later, reveal: changes.reveal };
 }
 

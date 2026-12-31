@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, countersOf, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
@@ -130,5 +130,82 @@ describe('winning by drawing from an empty library (CR 614.1a, 704.5b)', () => {
     const t = playTable({ libraries: [lands(), []], battlefield: [[], [scholar]] });
     advance(t, (s) => s.result !== null);
     expect([0, 1].map((s) => t.sc.state.players[s]!.status)).toStrictEqual(['lost', 'playing']);
+  });
+});
+
+describe('what a replacement effect does as something enters or leaves (CR 614.6, 614.12, 122.6)', () => {
+  const taker = being('Taker', 'Vampire', '1/1', 'As ~ enters, remove all counters from all permanents. ~ enters with a +1/+1 counter on it for each counter removed this way.', '{0}');
+  const clone = being('Clone', 'Shapeshifter', '0/0', 'You may have ~ enter as a copy of any creature on the battlefield.', '{0}');
+  const loaded = placed(ox('Ox'), { counters: { '+1/+1': 2 } });
+
+  it('no life is gained with the exiled card while nobody can gain any (G54, CR 119.7)', () => {
+    const stone = thing('Stone', 'Artifact', 'If a nontoken creature an opponent controls would die, instead exile it and you gain 2 life.');
+    const doom = spell('Doom', 'Destroy target creature.');
+    const after = (more: CardSpec[]): unknown[] => {
+      const t = playTable({ libraries: [lands(), lands()], hands: [[doom], []], battlefield: [[stone, ...more], [ox('Ox')]] });
+      t.cast(0, 'Test Doom', aimAt(['Test Ox']));
+      return [t.life(0), t.sc.find('Test Ox').zone];
+    };
+    expect(after([])).toStrictEqual([42, 'exile']);
+    expect(after([thing('Lock', 'Enchantment', "Players can't gain life.")])).toStrictEqual([40, 'exile']);
+  });
+
+  it('who has a creature take the counters as it enters is who removes them (G17, CR 122.1)', () => {
+    const glass = thing('Glass', 'Artifact', 'Whenever you remove a time counter from ~, you gain 1 life.');
+    const gained = (seat: Seat): number => {
+      const t = playTable({ turn: { active: seat, priority: seat }, libraries: [lands(), lands()], hands: [seat === 0 ? [taker] : [], seat === 1 ? [taker] : []], battlefield: [[placed(glass, { counters: { time: 2 } })], []] });
+      t.cast(seat, 'Test Taker');
+      expect([countersOf(t, 'Test Glass', 'time'), countersOf(t, 'Test Taker')]).toStrictEqual([0, 2]);
+      return t.life(0) - 40;
+    };
+    expect(gained(0)).toBe(2);
+    expect(gained(1)).toBe(0);
+  });
+
+  it('a copy of such a creature takes the counters too, and does not double them (G59, CR 707.5)', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[clone], []], battlefield: [[loaded, taker], []] });
+    const id = t.sc.id('Test Taker');
+    t.cast(0, 'Test Clone', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [id] } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    const copy = t.sc.state.zones.battlefield.map((x) => t.sc.state.objects[x]!).find((o) => o.copyOf);
+    expect([countersOf(t, 'Test Ox'), copy?.counters['+1/+1']]).toStrictEqual([0, 2]);
+  });
+
+  it('what enters at the same moment keeps the counters it enters with (G55, CR 614.12)', () => {
+    const grower = being('Grower', 'Plant', '1/1', '~ enters with two +1/+1 counters on it.');
+    const mirror = spell('Mirror', "For each creature you control, create a token that's a copy of that creature.");
+    const t = playTable({ libraries: [lands(), lands()], hands: [[mirror], []], battlefield: [[grower, taker], []] });
+    t.cast(0, 'Test Mirror');
+    const tokens = t.sc.state.zones.battlefield.map((x) => t.sc.state.objects[x]!).filter((o) => o.kind === 'token');
+    expect(tokens.map((o) => o.counters['+1/+1'] ?? 0)).toStrictEqual([2, 0]);
+  });
+});
+
+describe('the loyalty a planeswalker enters with is counters put on it (CR 306.5b, 122.6a, 614.1a)', () => {
+  const doubler = thing('Doubler', 'Enchantment', 'If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead.');
+  const halver = thing('Halver', 'Enchantment', 'If an opponent would put one or more counters on a permanent or player, they put half that many of each of those kinds of counters on that permanent or player instead, rounded down.');
+  const walker = written('Test Walker', 'Planeswalker — Test', '{0}', '', { loyalty: '3' });
+  const siege = written('Test Siege', 'Battle', '{0}', '', { loyalty: '3' });
+  const first = (re: RegExp): Chooser => (p) => (p.body.k === 'replacement' ? { k: 'replacement', choice: Math.max(0, p.body.options.findIndex((o) => re.test(o))) } : undefined);
+  const enters = (card: CardSpec, kind: string, mine: CardSpec[], theirs: CardSpec[], choose?: Chooser): number => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[card], []], battlefield: [mine, theirs] });
+    t.cast(0, card.card.name, choose);
+    return countersOf(t, card.card.name, kind);
+  };
+  it('doubled or halved like any others (G60)', () => {
+    expect([enters(walker, 'loyalty', [], []), enters(walker, 'loyalty', [doubler], []), enters(walker, 'loyalty', [], [doubler]), enters(walker, 'loyalty', [], [halver])]).toStrictEqual([3, 6, 3, 1]);
+    expect(enters(siege, 'defense', [doubler], [])).toBe(6);
+  });
+  it('in the order its controller says', () => {
+    expect([enters(walker, 'loyalty', [doubler], [halver], first(/Doubler/)), enters(walker, 'loyalty', [doubler], [halver], first(/Halver/))]).toStrictEqual([3, 2]);
+  });
+  it('also for a token and for what enters as a copy', () => {
+    const image = readCard('Test Image', 'Sorcery', '{0}', "Create a token that's a copy of target creature or planeswalker you control, except it isn't legendary.");
+    const copier = being('Copier', 'Shapeshifter', '0/0', 'You may have ~ enter as a copy of any creature or planeswalker on the battlefield.', '{0}');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[image, copier], []], battlefield: [[doubler, placed(walker, { counters: { loyalty: 3 } })], []] });
+    const id = t.sc.id('Test Walker');
+    t.cast(0, 'Test Image', aimAt(['Test Walker']));
+    t.cast(0, 'Test Copier', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [id] } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    const loyal = t.sc.state.zones.battlefield.map((x) => t.sc.state.objects[x]!.counters.loyalty).filter((n) => n !== undefined);
+    expect(loyal).toStrictEqual([3, 6, 6]);
   });
 });
