@@ -27,6 +27,7 @@ import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { chosenOf } from './chosen.js';
+import { applyBestow } from './bestow.js';
 import { givenPartWorks } from './effects/automatic.js';
 import { keywordCounterAbilities } from './keywordCounters.js';
 
@@ -336,7 +337,13 @@ function number_(q: Quantity, d: Derived): number {
 function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>, held: Set<ObjId> = new Set()): void {
   const m = e.modify;
   switch (m.k) {
-    case 'copy': setCopiable(d, m.values); break;
+    case 'copy': {
+      // CR 702.103b: that a bestowed permanent is an Aura is no part of what is copied over (CR 613.2a): it stays one.
+      const aura = d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule === 'bestow');
+      setCopiable(d, m.values);
+      if (aura) applyBestow(d);
+      break;
+    }
     case 'control': d.controller = m.to; break;
     case 'setTypes':
       if (m.supertypes) d.supertypes = unique(m.supertypes);

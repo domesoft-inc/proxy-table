@@ -133,3 +133,15 @@ describe('a permission that a resolved effect gave (CR 601.3b, 611.2a)', () => {
     expect(t.life(0)).toBe(43);
   });
 });
+
+describe('a bestowed permanent that becomes a copy (CR 702.103b, 613.2a)', () => {
+  it('is an Aura still, and stays attached', () => {
+    const wisp = readCard('Test Wisp', 'Enchantment Creature — Spirit', '{1}', 'Bestow {2}\n{0}: ~ becomes a copy of target creature until end of turn.', '1/1');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[wisp], []], battlefield: [[ox('Ox'), ox('Elk', 5, 5)], []] });
+    t.cast(0, 'Test Wisp', both(way(/bestowed/), aimAt(['Test Ox'])));
+    const id = t.sc.id('Test Wisp');
+    t.activate(0, 'Test Wisp', 1, aimAt(['Test Elk']));
+    const d = chars(t.sc.state, t.sc.lib, id);
+    expect([d.name, d.types, d.subtypes, d.power, t.sc.state.objects[id]?.attachedTo !== null]).toStrictEqual(['Test Elk', ['enchantment'], ['Aura'], null, true]);
+  });
+});
