@@ -242,8 +242,16 @@ function absorbNameWords(s: string, words: readonly string[]): string {
 const AS_A_KIND_BEFORE = new Set(['a', 'an', 'each', 'another', 'other', 'target', 'all', 'every', 'any', 'no', 'non', 'one', 'two', 'three', 'four', 'five', 'x', 'more', 'those', 'these', 'chosen']);
 const AS_A_KIND_AFTER = new Set(['creature', 'creatures', 'token', 'tokens', 'card', 'cards', 'spell', 'spells', 'permanent', 'permanents', 'artifact', 'artifacts', 'enchantment', 'enchantments', 'land', 'lands']);
 
+const KEYWORD_SHORT = /^(?:Escape|Echo|Madness|Miracle|Suspend|Evoke|Bestow)$/;
+/** A card named after what it does (CR 701): "Regenerate target creature." on Regenerate, "sacrifice a creature" on Sacrifice. */
+function isTheAction(hit: string, src: string, at: number): boolean {
+  return /^(?:sacrifice|regenerate)$/i.test(hit) && /^ (?:target|an?|another|all|each) /.test(src.slice(at + hit.length));
+}
+
 /** Replaces self-references with "~" (CR 201.5): names, "this creature" and the like, pronouns. */
 export function replaceSelf(s: string, names: SelfNames): string {
+  // "Manifest dread." on Manifest Dread: a sentence that is the name and nothing more is what is done.
+  if (names.exact.some((n) => s.length === n.length + 1 && s.endsWith('.') && s.toLowerCase().startsWith(n.toLowerCase()))) return s;
   // (Each long pattern below runs only on a text that has the plain words it is about: this is run over every line of every card.)
   // "Create Ember Bright, a legendary ... token" on a card named Ash Bright: the token's own name, whatever word of it the card has too (CR 111.4).
   // "Partner with Berin Vale" on a card named Alva Vale: the other card's name, never this card's (CR 702.124j).
@@ -265,6 +273,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
     out = out.replace(nameRe(n), (hit: string, ...rest: unknown[]) => {
       const at = rest[rest.length - 2] as number;
       const src = rest[rest.length - 1] as string;
+      if (isTheAction(hit, src, at)) return hit;
       return names.kinds?.includes(n.toLowerCase()) && /\beach $/i.test(src.slice(0, at)) ? hit : '~';
     });
   }
@@ -281,6 +290,8 @@ export function replaceSelf(s: string, names: SelfNames): string {
       // A line that is nothing but the word is a keyword line, not a sentence about the card.
       const lineEnd = at + hit.length === src.length || src[at + hit.length] === '\n';
       if (lineStart && lineEnd) return hit;
+      // "Escape—{1}{R}, ..." on Escape Speed: the same with its cost.
+      if (lineStart && KEYWORD_SHORT.test(hit) && /^\s*—/.test(src.slice(at + hit.length))) return hit;
       // "Umbra armor" on a card named Bear Umbra: the keyword (CR 702.89).
       if (lineStart && /^(?:Umbra|Totem)$/.test(hit) && /^ armor\b/.test(src.slice(at + hit.length))) return hit;
       // A word of the name that is also what things are called ("for each Whelp you control", "a 1/1
@@ -385,7 +396,7 @@ function oddLabel(s: string): RegExpExecArray | null {
 const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|forecast)$/i;
 const KEYWORD_WITH_DASH = /^(?:waterbend|ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|morph|megamorph|disguise|crew|enchant|protection|level|bestow|partner|impending|prototype)\b/i;
 /** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
-const KEYWORD_ALONE = /^(?:squad|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|miracle|entwine|disturb|prowl|surge|freerunning|emerge|encore|embalm|eternalize|echo|harmonize|escalate|awaken \d+)$/i;
+const KEYWORD_ALONE = /^(?:squad|buyback|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|miracle|entwine|disturb|prowl|surge|freerunning|emerge|encore|embalm|eternalize|echo|harmonize|escalate|awaken \d+)$/i;
 
 /**
  * Drops a flavour name or ability word in front of a dash: "Mamba Mode — When ~ attacks, ..."
@@ -461,7 +472,7 @@ export function normalizeLine(raw: string, ctx: NormContext, line = 1): NormLine
   const early = stripLabel(words.text.trim());
   const labelled = early.label !== undefined
     ? { text: replaceSelf(early.text, names).trim(), label: early.label }
-    : stripLabel(replaceSelf(words.text, names).trim());
+    : stripLabel(replaceSelf(words.text.trim(), names).trim());
   let label = labelled.label;
   const pats = applyTypos(labelled.text, own.length > 0 ? rules.filter((r) => r.kind === 'pattern') : PATTERN_TYPOS);
   const typo = { text: pats.text, notes: [...words.notes, ...pats.notes] };
