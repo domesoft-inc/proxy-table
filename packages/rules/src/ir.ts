@@ -2137,6 +2137,10 @@ export type RuleModIR =
       instead?: CostIR;
       /** "If you cast a spell this way, that artifact enters tapped", "... it gains haste until end of turn". */
       then?: 'tapped' | 'haste';
+      /** "If a spell cast this way would be put into your graveyard, exile it instead" (CR 614.1a). */
+      after?: 'exile';
+      /** "If you cast a spell this way, that artifact enters with a finality counter on it" (CR 614.1c). */
+      enterWith?: { kind: string; n: number };
       /** With then: only of a spell of this description ("If you cast an artifact spell this way"). */
       thenOf?: ObjectFilter;
       /** "If you do, it gains ...": what the spell or the land gains for good. */

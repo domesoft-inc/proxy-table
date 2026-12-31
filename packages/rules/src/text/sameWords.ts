@@ -201,6 +201,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
   [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked(?=,| with its \{)/gm, '$1, if ~ was kicked'],
+  // Two permissions in one sentence.
+  [/^You may cast (this card|~) from your graveyard or from exile\./gm, 'You may cast $1 from your graveyard.\nYou may cast $1 from exile.'],
+  [/^You may look at the top card of your library any time, and you may /gm, 'You may look at the top card of your library any time.\nYou may '],
   // Cost changes said in another order (CR 601.2f).
   [/^(White|Blue|Black|Red|Green) spells and (white|blue|black|red|green) spells you cast cost /gm, '$1 or $2 spells you cast cost '],
   [/^Each spell you cast that's (white|blue|black|red|green) or (white|blue|black|red|green) costs /gm, 'Spells you cast that are $1 or $2 cost '],

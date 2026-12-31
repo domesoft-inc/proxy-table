@@ -534,6 +534,8 @@ export interface CastWay {
   extra?: CostIR['parts'];
   then?: 'tapped' | 'haste';
   thenOf?: ObjectFilter;
+  /** The counters the permanent it becomes enters with (CR 614.1c). */
+  enterWith?: { kind: string; n: number };
   gains?: AbilityIR[];
   /** The permission is good for one spell a turn ("once during each of your turns"): casting by it uses it up (castWays.usePermission). */
   once?: true;
