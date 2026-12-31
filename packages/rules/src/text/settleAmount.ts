@@ -33,6 +33,13 @@ function usesBeforeMaking(steps: readonly StepIR[]): boolean {
 /** "If one or more creatures died this turn, you gain that much life": the number the condition is about (CR 603.4). */
 export function amountOfCondition<B extends AbilityBody>(body: B): B {
   if (body.kind !== 'triggered' || carriesAmount(body.when) || body.when.or) return body;
+  // "Whenever a creature you control with one or more counters on it dies, exile that many cards": the counters it had (CR 603.10a).
+  const kind = body.when.ev === 'dies' && !body.when.oneOrMore ? body.when.filter?.counters?.kind : undefined;
+  const [first, ...later] = body.effect.steps;
+  if (kind !== undefined && first && usesBeforeMaking([first]) && !/"op":"(delayed|may)"|"abilities"/.test(JSON.stringify(first)) && !JSON.stringify(later).includes('"bound":"amount"')) {
+    const had = JSON.stringify({ countersOn: { t: 'it' }, kind } satisfies Quantity);
+    return { ...body, effect: { ...body.effect, steps: [JSON.parse(JSON.stringify(first).replaceAll('{"bound":"amount"}', had)) as StepIR, ...later] } };
+  }
   const asked = body.ifCond;
   if (asked?.c !== 'happened' || asked.n !== undefined || asked.who === 'opponent' || (asked.what !== 'creatureDied' && asked.what !== 'lifeGained')) return body;
   if (!usesBeforeMaking(body.effect.steps) || /"op":"delayed"|"abilities"/.test(JSON.stringify(body.effect))) return body;
@@ -50,7 +57,7 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
   const visit = (steps: readonly StepIR[], had: boolean): boolean => {
     let have = had;
     for (const s of steps) {
-      if ((s.op === 'draw' || s.op === 'token' || s.op === 'shareCounters' || (s.op === 'counters' && s.divide) || s.op === 'addMana' || s.op === 'revealUntil' || s.op === 'search') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
+      if ((s.op === 'draw' || s.op === 'token' || s.op === 'shareCounters' || (s.op === 'counters' && s.divide) || s.op === 'addMana' || s.op === 'revealUntil' || s.op === 'impulse' || s.op === 'search') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
       // "up to that many target creatures": the same.
       if (!have && ownWords(s).includes('"upTo":{"bound":"amount"}') && s.op !== 'may') ok = false;
       // "with mana value less than or equal to that damage": the same.

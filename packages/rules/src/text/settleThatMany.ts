@@ -13,19 +13,22 @@ const MANY = '{"bound":"amount"}';
 /**
  * "Create X Soldier creature tokens. If X is 5 or more, destroy all other creatures": said by an instant
  * or sorcery, which is no creature itself, "other" is other than the tokens just created (CR 608.2c).
+ * An ability of a permanent means the same by "create a token that's a copy of it ... Then exile all
+ * other Nightmare tokens you control"; of others than tokens it is left as read, other than its source.
  */
 export function settleOtherThanTokens(body: AbilityBody): AbilityBody {
-  if (body.kind !== 'spell') return body;
-  const others = (s: StepIR): StepIR => ((s.op === 'destroy' || s.op === 'exile') && s.what.t === 'each' && s.what.filter.other === true && s.what.filter.notRef === undefined
+  if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
+  const spell = body.kind === 'spell';
+  const others = (s: StepIR): StepIR => ((s.op === 'destroy' || s.op === 'exile') && s.what.t === 'each' && s.what.filter.other === true && s.what.filter.notRef === undefined && (spell || s.what.filter.token === true)
     ? { ...s, what: { ...s.what, filter: Object.fromEntries([...Object.entries(s.what.filter).filter(([k]) => k !== 'other'), ['notRef', { t: 'it' }]]) } } as StepIR : s);
   const steps = body.effect.steps.map((s, i, all): StepIR => {
     // "Choose a creature at random. Untap it. Then destroy all other creatures": other than the one chosen, which every instruction between spoke of.
     const from = all.slice(0, i).map((x) => x.op).lastIndexOf('chooses');
-    if (from >= 0 && all.slice(from + 1, i).every((x) => 'what' in x && (x.what as { t: string }).t === 'it')) return others(s);
+    if (spell && from >= 0 && all.slice(from + 1, i).every((x) => 'what' in x && (x.what as { t: string }).t === 'it')) return others(s);
     if (all[i - 1]?.op !== 'token') return s;
     return s.op === 'if' && !s.otherwise ? { ...s, then: { steps: s.then.steps.map((x, k) => (k === 0 ? others(x) : x)) } } : others(s);
   });
-  return { ...body, effect: { steps } };
+  return { ...body, effect: { ...body.effect, steps } };
 }
 
 /**
