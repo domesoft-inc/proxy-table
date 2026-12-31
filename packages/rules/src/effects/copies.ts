@@ -111,7 +111,10 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
   if (scr === null) {
     const seat = step.by === undefined ? run.you : players(run, step.by)[0];
     if (seat === undefined) { memo.them = []; return 'next'; }
-    const id = objectsOf(run, step.what).find((x) => step.what.t === 'target' || spellAsItWas(state, x)) ?? wasSpell(run, step.what);
+    // "Whenever you activate an ability ..., copy it": the ability, not the permanent it is of, which "it" is otherwise.
+    const setOff = step.what.t === 'it' && (memo.them.length === 0 || (memo.them.length === 1 && memo.them[0] === bindingObj(run.st.bindings.it))) ? bindingObj(run.st.bindings.setOff) : null;
+    const what: Ref = setOff === null ? step.what : { t: 'bound', name: 'setOff' };
+    const id = objectsOf(run, what).find((x) => what.t === 'target' || spellAsItWas(state, x)) ?? wasSpell(run, what);
     if (id === undefined) {
       memo.them = [];
       // A target that is gone leaves nothing to copy (CR 608.2b). Anything else named a spell that has left the stack.

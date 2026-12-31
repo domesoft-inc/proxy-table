@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, countNamed, fight, playTable, readCard, say } from './testing/play.js';
+import { aimAt, both, countNamed, fight, playTable, readCard, say } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
@@ -69,6 +69,29 @@ describe('"that spell" after its target was changed (CR 115.7a, 608.2c)', () => 
     t.put(0, 'Test Bolt', aimAt([0]));
     t.cast(0, 'Test Trick', (p, x) => (p.body.k === 'targets' && x.sc.state.casting ? aimAt(['Test Bolt'])(p, x) : undefined));
     expect(lives(t)).toEqual([37, 37]);
+    expect(byHand(t)).toBe(0);
+  });
+});
+
+describe('"Whenever you activate an ability, ... copy that ability" (CR 707.10, 602.2b)', () => {
+  const wand = (): CardSpec => readCard('Test Wand', 'Artifact', '{1}', '{T}: This artifact deals 1 damage to any target.');
+  it.each<[string, string]>([
+    ["Whenever you activate an ability, if it isn't a mana ability, you may pay {2}. If you do, copy that ability. You may choose new targets for the copy.", 'paid'],
+    ["Whenever you activate an ability that isn't a mana ability, copy it. You may choose new targets for the copy.", 'free'],
+  ])('%s', (text) => {
+    const t = playTable({ libraries: libraries(), battlefield: [[readCard('Test Rings', 'Artifact', '{3}', text), wand(), ...woods().slice(0, 2)], []] });
+    t.activate(0, 'Test Wand', 0, both(aimAt([1]), say(true)));
+    expect(lives(t)).toEqual([40, 38]);
+    expect(byHand(t)).toBe(0);
+    expect(countNamed(t, 'Test Rings')).toBe(1);
+  });
+  it('an ability whose cost sacrificed its own source, and one of the equipped creature', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[
+      readCard('Test Rings', 'Artifact', '{3}', "Whenever you activate an ability of an artifact, if it isn't a mana ability, copy that ability. You may choose new targets for the copy."),
+      readCard('Test Snack', 'Artifact', '{1}', '{T}, Sacrifice this artifact: You gain 3 life.'),
+    ], []] });
+    t.activate(0, 'Test Snack', 0);
+    expect(lives(t)).toEqual([46, 40]);
     expect(byHand(t)).toBe(0);
   });
 });
