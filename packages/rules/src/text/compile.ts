@@ -894,6 +894,9 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   // "The amount of life you gained": of the event that says so, and of no other (CR 603.2, 608.2h).
   const life = /\b(?:amount of|each 1) life you (gained|lost)\b(?! this turn)/i.exec(span.text)?.[1];
   if (life !== undefined && !(unsettled.kind === 'triggered' && unsettled.when.ev === (life === 'gained' ? 'gainsLife' : 'losesLife') && unsettled.when.whose === 'your' && !unsettled.when.or)) return unread(span.text, span, 'which life was ' + life);
+  // "Those opponents", "each opponent dealt damage": of an event about several at once; "that player" of one is nobody in particular.
+  if (/"bound":"players"|"thosePlayers"/.test(JSON.stringify(unsettled)) && !(unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage')) return unread(span.text, span, 'which players are meant');
+  if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
   if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
   const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
@@ -1320,14 +1323,15 @@ const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, 
  * "Whenever a player attacks one of your opponents, ... that attacking player ... that opponent": two
  * players in one event. The attacker is "that player" of the ability, the other its defending player (CR 508.1, 506.2).
  */
+const attackedHead = alt(lit('whenever a player attacks one of your opponents'), lit('whenever a player attacks one or more of your opponents'), lit('whenever an opponent attacks another one of your opponents'), lit('whenever an opponent attacks another opponent'));
 function attackedWords(toks: Token[]): Token[] {
-  if (!lit('whenever a player attacks one of your opponents')(toks, 0, {} as ParseCtx)) return toks;
+  if (!attackedHead(toks, 0, {} as ParseCtx)) return toks;
   const out: Token[] = [];
   for (let i = 0; i < toks.length; i++) {
     const [a, b, d] = [toks[i], toks[i + 1], toks[i + 2]];
     const w = (x: Token | undefined): string => (x?.k === 'word' ? x.w : '');
     if (a?.k === 'word' && b && w(a) === 'that' && w(b) === 'opponent') { out.push({ ...a, w: 'defending', raw: 'defending' }, { ...b, w: 'player', raw: 'player' } as Token); i += 1; continue; }
-    if (a && d && w(a) === 'that' && w(b) === 'attacking' && w(d) === 'player') { out.push(a, d); i += 2; continue; }
+    if (a?.k === 'word' && d && (w(a) === 'that' || w(a) === 'the') && w(b) === 'attacking' && w(d) === 'player') { out.push({ ...a, w: 'that', raw: 'that' }, d); i += 2; continue; }
     if (a) out.push(a);
   }
   return out;

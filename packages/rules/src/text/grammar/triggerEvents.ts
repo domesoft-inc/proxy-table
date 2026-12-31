@@ -285,6 +285,10 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
   if (!r || !r.v.oneOrMore || r.v.ev === 'countersPut' || r.v.ev === 'counterRemoved' || r.v.ev === 'getsCounters') return r;
   const refers = t.slice(r.i).some((tk, k, rest) => {
     if (tk.k !== 'word' || !OF_THE_GROUP.has(tk.w)) return false;
+    // Of an event about several opponents (TriggerMore.players) those players are known, and who controls "those creatures": the player attacking.
+    if (r.v.more?.players && r.v.ev === 'dealsDamage' && tk.w === 'those' && (lit("those (opponents|opponents'|players|players'|cards|spells)")(rest, k, c) !== null || lit('the controller of those creatures')(rest, k - 3, c) !== null)) return false;
+    // "You may draw cards ... If you do, discard that many cards": as many as were drawn.
+    if (r.v.more?.players && tk.w === 'that' && lit('discard that many')(rest, k - 1, c) !== null) return false;
     // "~ becomes blocked by one or more Walls, it gets ...": the one, not the group on the other side.
     if (r.v.opposing && ['it', 'its', 'itself'].includes(tk.w)) return false;
     // Creatures declared together are all known ("those creatures", "each of them"; triggers.ts), but not one of them.

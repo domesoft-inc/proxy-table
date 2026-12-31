@@ -64,6 +64,25 @@ const anyPlayers: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('one or more players discard one or more cards'), () => ({ ev: 'discards' as const, whose: 'each' as const, oneOrMore: true as const })),
 );
 
+/**
+ * One event about several of your opponents (TriggerMore.players): "one or more Pirates you control deal damage to
+ * your opponents", "a source you control deals noncombat damage to one or more of your opponents", "a player attacks
+ * one or more of your opponents". "Another one of your opponents": nobody attacks themself (CR 506.2), so it is any of them.
+ */
+const someOfThem = alt(lit('one or more of your opponents'), lit('one or more opponents'));
+const harm: P<{ combat?: true; noncombat?: true }> = map(opt(word('combat', 'noncombat')), (k) => (k === undefined ? {} : k === 'combat' ? { combat: true as const } : { noncombat: true as const }));
+const ATTACKERS: ObjectFilter = { types: ['creature'] };
+const manyOpponents: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(seq(lit('one or more'), filterPhrase, word('deal'), harm, lit('damage to'), alt(someOfThem, lit('your opponents'))), ([, f, , k]) => {
+    const what = f.plural ? onField(f.f) : null;
+    return what && { ev: 'dealsDamage' as const, filter: what, oneOrMore: true as const, whose: 'opponent' as const, ...k, more: { players: true as const } };
+  }),
+  map(seq(alt<P<ObjectFilter>[]>(map(lit('~'), () => SELF), map(lit('a source you control'), () => ({ controller: 'you' as const }))), word('deals'), harm, lit('damage to'), someOfThem), ([f, , k]) => ({ ev: 'dealsDamage' as const, filter: f, whose: 'opponent' as const, ...k, more: { players: true as const } })),
+  map(seq(lit('a player attacks'), someOfThem), () => ({ ev: 'attacks' as const, whose: 'each' as const, oneOrMore: true as const, filter: ATTACKERS, defender: 'notYou' as const, more: { players: true as const } })),
+  map(seq(someOfThem, lit('are attacked')), () => ({ ev: 'attacks' as const, oneOrMore: true as const, filter: ATTACKERS, defender: 'notYou' as const, more: { players: true as const } })),
+  map(alt(lit('an opponent attacks another one of your opponents'), lit('an opponent attacks another opponent')), () => ({ ev: 'attacks' as const, whose: 'opponent' as const, oneOrMore: true as const, filter: { ...ATTACKERS, controller: 'opponent' as const }, defender: 'notYou' as const })),
+);
+
 /** Cards of the source itself that move without the battlefield (CR 400.7, 603.6). */
 const ownMove: P<TriggerIR> = map(lit('~ is put into your graveyard from your library'), () => ({ ev: 'putIntoGraveyard' as const, filter: SELF, whose: 'your' as const, from: ['library' as const] }));
 
@@ -71,7 +90,7 @@ const ownMove: P<TriggerIR> = map(lit('~ is put into your graveyard from your li
 const gone: P<TriggerIR> = map(seq(subject, lit('dies or is put into exile')), ([f]): TriggerIR | null => f.nameIsSelf ? null : ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] }));
 
 /** Every event of this file that is about one description. */
-export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, spellOfTurn, creatureDeed, attackPlayer, opposingEvent(manyOpposed), anyPlayers, ownMove, gone);
+export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, spellOfTurn, creatureDeed, attackPlayer, opposingEvent(manyOpposed), anyPlayers, manyOpponents, ownMove, gone);
 
 /** The words an event of either description may be about. */
 const EITHER_EVENTS: readonly TriggerIR['ev'][] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'dealsDamage', 'tapped', 'untapped', 'becomesTarget', 'transforms', 'sacrificed'];

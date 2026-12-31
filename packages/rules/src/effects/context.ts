@@ -403,6 +403,10 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return alive([src && src.zone === 'battlefield' ? controllerOf(state, run.lib, src) : run.st.sourceLki?.controller ?? run.you]);
     }
     case 'eachOpponent': return opponentsOf(state, run.you);
+    case 'thosePlayers': {
+      const named = Object.entries(run.st.bindings).flatMap(([k, b]) => ((k === 'player' || k.startsWith('alsoPlayer')) && 'player' in b ? [b.player] : []));
+      return apnapOrder(state).filter((s) => named.includes(s));
+    }
     case 'eachOtherOpponent': {
       // Every opponent but the player the event was about; when nobody was, nothing is guessed.
       const that = players(run, 'thatPlayer');

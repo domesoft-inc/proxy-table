@@ -125,6 +125,7 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
       if (e.noncombat) out = out.replace(/\b(deals?) damage\b/, '$1 noncombat damage');
       if (e.ev === 'enters' || e.ev === 'cast') out += fromText(e);
     }
+    if (e.more?.players) out = out.replace(/a player other than you|an opponent|one of your opponents/, 'one or more of your opponents');
     if (e.nth !== undefined && e.ev === 'losesLife') return out;
     if (e.more?.time?.[0] === '=' && e.ev !== 'rolls') out += e.turn === 'your' ? ' for the first time during each of your turns' : ' for the first time each turn';
     if (e.more?.time && e.turn === 'your' && (e.more.time[0] === '=' || e.ev === 'cast')) return out;

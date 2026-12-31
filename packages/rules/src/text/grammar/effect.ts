@@ -751,12 +751,17 @@ const theyAdd: P<Steps> = (t, i, c) => {
 };
 /** "You and target opponent each create a Treasure token", "you and that player each gain that much life": yours first, then theirs (CR 608.2c). */
 const EACH_OF_BOTH: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'mill', 'token'];
-const bothOfYou: P<Steps> = map(seq(lit('you and'), alt(map(lit('that player'), () => 'thatPlayer' as const), map(lit('target opponent'), () => 'targetOpponent' as const), map(lit('defending player'), () => 'defendingPlayer' as const)), word('each'), lazy(() => clause)), ([, other, , steps]): Steps | null => {
+const bothOfYou: P<Steps> = map(seq(lit('you and'), alt(map(lit('that player'), () => 'thatPlayer' as const), map(alt(lit('the controller of those creatures'), lit("that creature's controller")), () => 'controllerOfIt' as const), map(lit('target opponent'), () => 'targetOpponent' as const), map(lit('defending player'), () => 'defendingPlayer' as const)), word('each'), lazy(() => clause), opt(seq(word('and'), lazy(() => clause)))), ([, other, , steps, more]): Steps | null => {
+  // "... each draw a card and lose 1 life": both do the one, then both the other.
+  if (more) { const [a, b] = [forBoth(steps, other), forBoth(more[1], other)]; return a && b && [...a, ...b]; }
+  return forBoth(steps, other);
+});
+function forBoth(steps: Steps, other: PlayerRef): Steps | null {
   const [s] = steps;
   if (steps.length !== 1 || !s || !EACH_OF_BOTH.includes(s.op) || /"t":|"thatPlayer"|"controller"/.test(JSON.stringify(s))) return null;
   if (s.op === 'token') return s.under !== undefined || s.attacking || s.attachTo || s.spec.copyOf ? null : [s, { ...s, under: other }];
   return 'who' in s && s.who === 'you' ? [s, { ...s, who: other } as StepIR] : null;
-});
+}
 /** "You and target opponent each draw two cards" (CR 608.2c). */
 const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each draw'), count, word('cards', 'card')), ([, n]): Steps => [
   { op: 'draw', who: 'you', n },

@@ -1449,7 +1449,9 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   /** The opponent promised a gift as the spell was cast (CR 702.174). */
   | 'giftee'
   /** "Each opponent attacking that player": the active player, when that is an opponent; only they can be attacking (CR 506.2). */
-  | 'attackingOpponent';
+  | 'attackingOpponent'
+  /** "Each of those opponents": every player an event of several was about (TriggerMore.players), in turn order. */
+  | 'thosePlayers';
 
 export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
 
@@ -2011,6 +2013,11 @@ export interface TriggerMore {
   chosen?: true;
   /** For cast: "the fourth spell of a turn", whoever cast the others (CR 603.2h). */
   spellOfTurn?: number;
+  /**
+   * "Deal damage to one or more of your opponents", "attacks one or more of your opponents": one event however many
+   * of them there are (CR 603.2c). How many is the binding 'players'; who they are, 'player' and 'alsoPlayer1' on.
+   */
+  players?: true;
   /** Which time this turn it is: "for the first time each turn", "your third die each turn", "other than your first spell each turn" (CR 603.2h). */
   time?: [Comparison, number];
 }

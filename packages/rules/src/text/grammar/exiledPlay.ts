@@ -41,6 +41,7 @@ const leave: P<Pick<Impulse, 'dur' | 'castOnly' | 'anyMana'>> = map(seq(alt(
 /** Whose library: yours when of is absent. */
 const library: P<{ of?: Ref }> = alt<P<{ of?: Ref }>[]>(
   map(lit('your library'), () => ({})),
+  map(lit("each of those (opponents'|players') libraries"), () => ({ of: { t: 'player' as const, p: 'thosePlayers' as const } })),
   ...(['eachPlayer', 'eachOpponent', 'thatPlayer'] as PlayerRef[]).map((p) => map(lit(p === 'eachPlayer' ? "each player's library" : p === 'eachOpponent' ? "each opponent's library" : "that player's library"), (): { of?: Ref } => ({ of: { t: 'player', p } }))),
 );
 const top: P<Quantity> = alt<P<Quantity>[]>(map(lit('the top card'), () => 1), map(seq(lit('the top'), amount, word('cards')), ([, n]) => n));
