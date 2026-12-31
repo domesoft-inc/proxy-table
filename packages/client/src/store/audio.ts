@@ -1,5 +1,6 @@
 // Plays a store sound or an emote's voice, at the volume the player set for card sounds.
 import { audioContext } from '../audio/context.js';
+import { Throttle } from '../audio/policy.js';
 import { gainFor } from '../audio/volumes.js';
 import { SOUNDS } from './content/sounds.js';
 import { buildSound } from './sound/builder.js';
@@ -29,6 +30,12 @@ async function make(ctx: AudioContext, id: string): Promise<AudioBuffer | null> 
 /** A sound that had to wait longer than this for the browser to allow audio is old news. */
 const FRESH_MS = 1000;
 let asleep = 0;
+/** Nor is one heard that took longer than this to make. */
+const LATE_MS = 4000;
+/** The same sound twice at one moment is only louder, and many at once are only noise. On the context's clock. */
+const voices = new Throttle(40, 6);
+/** How long a sound holds one of the voices, at most. */
+const VOICE_S = 1.5;
 
 /**
  * Whether a sound asked for now may be heard. A browser keeps audio off until the first click, and
@@ -44,34 +51,40 @@ async function awake(ctx: AudioContext): Promise<boolean> {
   return mine === asleep && performance.now() - asked < FRESH_MS;
 }
 
-async function start(id: string): Promise<void> {
+async function start(id: string, after: number): Promise<void> {
+  const wanted = performance.now();
   if (gainFor('cards') <= 0) return;
   const ctx = audioContext();
   if (!ctx || !(await awake(ctx))) return;
   let buffer = ready.get(id) ?? null;
-  let delay = 0;
+  let delay = after;
   if (!buffer) {
     const asked = performance.now();
     let entry = making.get(id);
     if (!entry) making.set(id, (entry = { asked, buffer: make(ctx, id) }));
     buffer = await entry.buffer;
     // Asked for twice while it was being made: they keep their distance instead of landing together.
-    delay = (asked - entry.asked) / 1000;
+    delay += (asked - entry.asked) / 1000;
   }
   // Read again: it may have been muted in the meantime.
   const volume = gainFor('cards');
-  if (!buffer || volume <= 0) return;
+  if (!buffer || volume <= 0 || performance.now() - wanted > LATE_MS) return;
+  const at = ctx.currentTime + delay;
+  if (!voices.take(id, at * 1000, Math.min(VOICE_S, buffer.duration) * 1000)) return;
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   const master = ctx.createGain();
   master.gain.value = volume * 0.7;
   source.connect(master).connect(ctx.destination);
-  source.start(ctx.currentTime + delay);
+  source.start(at);
 }
 
-/** Plays it as soon as it is made: at once when it was heard lately. */
-export function playSound(id: string): void {
+/**
+ * Plays it as soon as it is made: at once when it was heard lately. `after`: that many seconds later,
+ * kept by the sound's own clock; a timer is late in a hidden window, and two of them fire together.
+ */
+export function playSound(id: string, after = 0): void {
   if (typeof AudioContext === 'undefined') return;
   // Sound is a nicety: never let it disturb the game.
-  void start(id).catch(() => undefined);
+  void start(id, after).catch(() => undefined);
 }

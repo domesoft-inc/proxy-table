@@ -7,7 +7,12 @@ export interface Stage {
 }
 
 export const stage: Stage = { volume: 0.7 };
-export const sound = (s: FxSound): void => fxSound(s, stage.volume);
+/** Whether nobody can see the page: minimised, or fully covered by another window. */
+export const unseen = (): boolean => typeof document !== 'undefined' && document.hidden === true;
+/** The sound of a movement on screen: there is none for a movement nobody sees. */
+export const sound = (s: FxSound): void => {
+  if (!unseen()) fxSound(s, stage.volume);
+};
 
 export interface Point {
   x: number;
