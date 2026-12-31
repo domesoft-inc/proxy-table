@@ -41,7 +41,7 @@ import { dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
+import { ANNOUNCED_X, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
@@ -395,6 +395,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       const n = c.who === 'thatPlayer' ? happened(state, c.what, 'you', ctx.that as Seat, c.of) : happened(state, c.what, c.who, ctx.controller, c.of);
       return c.n ? compare(n, c.n[0], c.n[1]) : n >= 1;
     }
+    case 'lastTurn': return happenedLastTurn(state, c.what, c.who, ctx.controller) >= (c.n ?? 1);
     case 'turnFact': return turnFact(state, c.fact, factEnv(state, lib, ctx));
     case 'attacked': {
       if ((c.what.t === 'enchanted' || c.what.t === 'equipped') && ctx.source !== null) {

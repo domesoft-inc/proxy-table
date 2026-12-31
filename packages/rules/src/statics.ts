@@ -27,7 +27,7 @@ import { linkedCount, linkedIds } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
 import { paidExtra } from './kicker.js';
-import { LAYERS, apnapOrder, happened, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
+import { LAYERS, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
@@ -318,6 +318,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       if (blocking !== undefined && (combat?.blockers.some((b) => b.id === source) ?? false) !== blocking) return false;
       return matchesPrinted(f, me, you, source, undefined, all);
     }
+    case 'lastTurn': return happenedLastTurn(state, c.what, c.who, you) >= (c.n ?? 1);
     // Of "~" and of what it is attached to; a filter cannot be asked here (copiable values only).
     case 'turnFact': return turnFact(state, c.fact, { controller: you, idOf: (ref) => (ref.t === 'self' ? source : ref.t === 'enchanted' || ref.t === 'equipped' ? attached()?.obj.id ?? null : undefined) });
     case 'happened': {

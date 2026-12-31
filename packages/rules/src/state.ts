@@ -885,7 +885,13 @@ export interface TurnLog {
   noted?: number;
   /** Postcombat main phases begun this turn (CR 505.1a). */
   postcombatMains?: number;
+  /** What the turn just before this one leaves behind for "last turn" (CR 500.1); absent when nothing of it happened. */
+  before?: LastTurn;
 }
+/** What can be asked of the turn before. */
+export type LastTurnThing = 'spell' | 'lifeLost' | 'cardDrawn';
+/** The part of a turn's log kept for one turn more. */
+export type LastTurn = Pick<TurnLog, 'spells' | 'lifeLost' | 'cardsDrawn'>;
 
 /** The log of the turn being played, started when asked for the first time in that turn. */
 export function turnLog(state: GameState): TurnLog {
@@ -896,8 +902,20 @@ export function turnLog(state: GameState): TurnLog {
     turn: state.turn.number, spells: zeros(), noncreatureSpells: zeros(), lifeLost: zeros(), lifeGained: zeros(),
     creaturesDied: zeros(), attackedWith: zeros(), attacked: [], damagedBy: {},
   };
+  const before = lastTurnLog(state);
+  if (before && [before.spells, before.lifeLost, before.cardsDrawn ?? []].some((list) => list.some((n) => n > 0))) {
+    fresh.before = { spells: [...before.spells], lifeLost: [...before.lifeLost], ...(before.cardsDrawn ? { cardsDrawn: [...before.cardsDrawn] } : {}) };
+  }
   state.turn.log = fresh;
   return fresh;
+}
+
+/** What is kept of the turn just before this one, whoever's it was; null when nothing was (then none of it happened). */
+function lastTurnLog(state: GameState): LastTurn | null {
+  const have = state.turn.log;
+  if (!have) return null;
+  if (have.turn === state.turn.number) return have.before ?? null;
+  return have.turn === state.turn.number - 1 ? have : null;
 }
 
 /** The same without starting one: what conditions read. */
@@ -941,6 +959,13 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   let n = 0;
   for (const s of seats) n += list[s] ?? 0;
   return n;
+}
+
+/** What happened during the turn before this one, for one player or the most among the players asked: "a player cast two or more spells last turn" is one of them. */
+export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'you' | 'opponent' | 'aPlayer', you: Seat): number {
+  const log = lastTurnLog(state);
+  const list = (what === 'spell' ? log?.spells : what === 'lifeLost' ? log?.lifeLost : log?.cardsDrawn) ?? [];
+  return who === 'you' ? list[you] ?? 0 : Math.max(0, ...list.filter((_, s) => who === 'aPlayer' || s !== you));
 }
 
 /** What happened this turn, as a number: for one player, or the most among the opponents, or for all. */

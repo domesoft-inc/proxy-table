@@ -11,6 +11,13 @@ const more = (n: [string, number] | undefined, one: string, many: string): strin
 const ORDINALS = ORDINAL_WORDS;
 export const ordinalWord = (n: number): string => ORDINALS[n - 1] ?? n + 'th';
 
+/** "a player cast two or more spells last turn". */
+export function lastTurnText(c: Extract<ConditionIR, { c: 'lastTurn' }>): string {
+  const n = c.n === undefined ? null : c.n + ' or more ';
+  return (c.who === 'you' ? 'you' : c.who === 'opponent' ? 'an opponent' : 'a player')
+    + (c.what === 'lifeLost' ? ' lost ' + (n ?? '') + 'life' : c.what === 'spell' ? ' cast ' + (n === null ? 'a spell' : n + 'spells') : ' drew ' + (n === null ? 'a card' : n + 'cards')) + ' last turn';
+}
+
 /** The 'happened' conditions this package added, or null for the ones explain.ts words itself. */
 export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): string | null {
   const who = c.who === 'opponent' ? 'an opponent' : c.who === 'anyone' ? 'a player' : 'you';

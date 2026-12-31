@@ -1602,6 +1602,8 @@ export type ConditionIR =
   | { c: 'happened'; what: Happening; who: 'you' | 'opponent' | 'anyone' | 'thatPlayer'; n?: [Comparison, number];
       /** For sacrificed: only permanents of this card type ("if you sacrificed two or more artifacts this turn"). */
       of?: CardType | 'nontoken' }
+  /** Something happened during the turn before this one, whoever's it was: "if a player cast two or more spells last turn" (one player did). n defaults to one or more; "no spells were cast" is the not of it. */
+  | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
   /** A fact of this turn about particular objects: "if ~ dealt combat damage to a player this turn" (turnFacts.ts). */
   | { c: 'turnFact'; fact: TurnFactIR }
   /** "if ~ attacked this turn"; of what the source is attached to: "if equipped creature didn't attack this turn". */

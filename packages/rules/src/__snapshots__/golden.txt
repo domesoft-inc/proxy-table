@@ -192,7 +192,7 @@
      | Ash casts Moss Stone 0 from their hand: “{T}: Add {C}.”
      events 6/6/6/6/6, seq 242; views b3d15dcd12267d41 65f912408ed56902 7d951b9bc66d179d 636e69cc473e59d4 f6aca573c26c319d
 
-==== after 50 accepted actions: state a425ec0f76abbd2c ====
+==== after 50 accepted actions: state 8195fbfba6547150 ====
 Ash sees
   turn 5 (Ash), main1, priority Ash; waiting on Ash has priority
   stack (top first): Ash: Moss Stone 0 "{T}: Add {C}."
@@ -485,7 +485,7 @@ a spectator sees
      | Elm fixes the game: gives Elm priority.
      events 2/2/2/2/2, seq 388; views 24a4ffa60415656b c15a7447571398dc 6688a7e1dbc01e23 c11099f339fb5de8 40eed5a4e2862f5f
 
-==== after 100 accepted actions: state c6a3975aafdaad36 ====
+==== after 100 accepted actions: state facb4669186e447c ====
 Ash sees
   turn 9 (Ash), main2, priority Elm; waiting on Ash paying a cost
   stack (top first): Ash: Moss Scout 0 "flying"
@@ -759,7 +759,7 @@ a spectator sees
 #151 Elm {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 506; views f38abb7f20c679d2 b6dbefd7fbf37c63 15c9f1cc834440a7 582eb4291b4750c8 04724532136f5405
 
-==== after 150 accepted actions: state 1f69b822ceedd077 ====
+==== after 150 accepted actions: state 44867f2d92102fca ====
 Ash sees
   turn 11 (Dawn), end, priority Ash; waiting on Ash has priority
   stack (top first): -
@@ -1054,7 +1054,7 @@ a spectator sees
      | Bog plays Mountain.
      events 2/2/2/2/2, seq 651; views 893836b494fa824c e82f196bd9106031 b13c5368d217d70f 3525f061b9d609e4 255711c7417c5cef
 
-==== after 200 accepted actions: state b7e7291fe3d543ca ====
+==== after 200 accepted actions: state 6e9bbf37d5a5e8b8 ====
 Ash sees
   turn 14 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): -
@@ -1356,7 +1356,7 @@ a spectator sees
      | Bog casts Slag Chief 1 from the command zone: “trample”
      events 8/8/8/8/8, seq 810; views 0b10a7900556f1d5 2e7698a4ffad135f 8493de19989cd3e5 a0a3a48fd2a344ae 3665e69f19e59c03
 
-==== after 250 accepted actions: state bb5685e05914a91c ====
+==== after 250 accepted actions: state 7168edd97ca170fc ====
 Ash sees
   turn 18 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): Bog: Slag Chief 1 "trample"
@@ -1637,4 +1637,4 @@ a spectator sees
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 927; views 87e9dda63b9d958f 4ad1f461ed99db23 33a3c1ed329e1d16 c0f052e649c349b4 46af19dc2ea960d4
 
-final state f23648b8b1b98115, v 298, turn 20
+final state 1d5b8f070781c009, v 298, turn 20

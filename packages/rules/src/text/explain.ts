@@ -6,7 +6,7 @@ import type { ReplaceWords } from './explainReplace.js';
 import { replaceStep, replacementMore } from './explainReplace.js';
 import type { Color, CostSymbol, ManaChoice } from '@proxytable/shared';
 import { triggerWords } from './explainTrigger.js';
-import { dealtByText, happenedMoreAmount, happenedMoreText, limitSentence, statCompareText, turnFactText } from './explainTurn.js';
+import { dealtByText, happenedMoreAmount, happenedMoreText, lastTurnText, limitSentence, statCompareText, turnFactText } from './explainTurn.js';
 import type {
   AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ReplacementIR, RuleModIR, StaticIR, StepIR, TokenSpec, TriggerIR, TargetReq,
 } from '../ir.js';
@@ -1544,6 +1544,7 @@ export function conditionText(c: ConditionIR): string {
     }
     case 'prime': return quantityText(c.of) + ' is a prime number';
     case 'turnFact': return turnFactText(c.fact, refText, aFilter);
+    case 'lastTurn': return lastTurnText(c);
     case 'happened': {
       const moreWords = happenedMoreText(c);
       if (moreWords !== null) return moreWords;
@@ -1645,6 +1646,7 @@ export function conditionText(c: ConditionIR): string {
     case 'not':
       if (c.cond.c === 'is' && Object.keys(c.cond.filter).join() === 'controller' && c.cond.filter.controller === 'you') return conditionText(c.cond).replace('you control', "you don't control");
       if (c.cond.c === 'sameNamed') return conditionText(c.cond).replace('it has the same', "it doesn't have the same");
+      if (c.cond.c === 'lastTurn' && c.cond.who === 'aPlayer' && c.cond.what === 'spell' && !c.cond.n) return 'no spells were cast last turn';
       if (c.cond.c === 'happened' && c.cond.what === 'landPlayed') return "you haven't played a land this turn";
       if (c.cond.c === 'happened' && c.cond.what === 'attack' && c.cond.who === 'anyone') return 'no creatures attacked this turn';
       if (c.cond.c === 'happened' && (c.cond.what === 'spell' || c.cond.what === 'noncreatureSpell') && c.cond.who === 'you' && !c.cond.n) return "you haven't cast " + article(c.cond.what === 'spell' ? 'spell' : 'noncreature spell') + ' this turn';

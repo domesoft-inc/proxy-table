@@ -166,8 +166,21 @@ const cheaperThanSacrificed: P<ConditionIR> = map(
   alt(lit("it has mana value less than the sacrificed permanent's mana value"), lit("its mana value is less than the sacrificed permanent's mana value")),
   () => ({ c: 'compare' as const, a: { stat: 'manaValue' as const, of: { t: 'it' as const } }, cmp: '<' as const, b: { stat: 'manaValue' as const, of: { t: 'bound' as const, name: 'sacrificed' } } }));
 
+/** Of the turn before this one: "no spells were cast last turn", "a player cast two or more spells last turn", "you lost life last turn". */
+const lastTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(lit('no spells were cast last turn'), () => ({ c: 'not' as const, cond: { c: 'lastTurn' as const, what: 'spell' as const, who: 'aPlayer' as const } })),
+  map(seq(alt(map(word('you'), () => 'you' as const), map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'aPlayer' as const)),
+    alt(
+      map(seq(word('cast'), atLeast, word('spells')), ([, n]) => ({ what: 'spell' as const, n: n[1] })),
+      map(lit('cast a spell'), () => ({ what: 'spell' as const })),
+      map(seq(word('lost'), atLeast, word('life')), ([, n]) => ({ what: 'lifeLost' as const, n: n[1] })),
+      map(lit('lost life'), () => ({ what: 'lifeLost' as const })),
+      map(lit('drew a card'), () => ({ what: 'cardDrawn' as const })),
+    ), lit('last turn')), ([who, did]) => ({ c: 'lastTurn' as const, who, ...did })),
+);
+
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition, cheaperThanSacrificed,
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(lastTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition, cheaperThanSacrificed,
   map(lit('this did not put it there'), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { notPutByMe: true as const } })));
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */
