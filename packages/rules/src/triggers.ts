@@ -160,7 +160,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
 /** What a filter of a trigger or a condition may ask about besides the object: "~" as it is or last was, and what it is attached to. */
 function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): FilterEnv {
   return {
-    ...(lib ? { lib } : {}),
+    ...(lib ? { lib, amount: (q: Quantity) => quantity(state, lib, q, ctx) } : {}),
     look: (ref) => {
       if (ctx.source === null) return null;
       const src = findObject(state, ctx.source);
@@ -185,7 +185,7 @@ export const CAST_MANA = 'castMana';
 /** Whether an intervening "if" asks for X itself ("if X is 5 or more"). */
 const condOfX = (c: ConditionIR | undefined): boolean => c?.c === 'compare' && typeof c.a === 'object' && 'x' in c.a;
 
-function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
+function castBindings(fact: { ev: TriggerIR['ev']; subject?: Derived | null; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   const reads = bindingsRead(ir.effect);
   // CR 701.37c, 702.37f, 702.168e: X of another ability of the card is the one chosen as its cost was paid; so of cycling (text/linkedX.ts).
@@ -193,6 +193,8 @@ function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: numbe
   if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
   // "with one or more targets, draw that many cards": how many it was cast with.
   if (ir.when.aimed) out.amount = { n: fact.aimedAt ?? 0 };
+  // "With mana value equal to the number of ... , ~ deals that much damage": the number the two share.
+  if (ir.when.filter?.manaValueVs?.cmp === '=' && reads.has('amount')) out.amount = { n: fact.subject?.manaValue ?? 0 };
   // Storm (CR 702.40a): the spells cast before it this turn, fixed as it triggers; copies are not cast and never counted.
   if (fact.ev === 'cast' && fact.before !== undefined && reads.has('castBefore')) out.castBefore = { n: fact.before };
   if (fact.ev === 'cast' && fact.nth !== undefined && reads.has('castNth')) out.castNth = { n: fact.nth };

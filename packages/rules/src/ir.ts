@@ -1472,6 +1472,8 @@ export interface Trait {
   own?: { stat: 'power' | 'toughness'; cmp: Comparison; than: 'power' | 'toughness' | 'basePower' };
   /** "With one or more blue mana symbols in its mana cost" (CR 107.4). */
   symbol?: Color;
+  /** "That has an Adventure" (CR 716.1): an adventurer card, or a copy of one, wherever it is; it need not have been on one. */
+  adventure?: true;
 }
 
 export interface ObjectFilter {

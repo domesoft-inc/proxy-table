@@ -115,6 +115,7 @@ const keywordList = many(keywordName, alt(seq(punct(','), word('and'), punct('/'
 /** The rarer descriptions (ir.ts Trait), and lists of keywords and of numbers of which one is enough. */
 export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(twoColors, ([, , a, , b]): Part => ({ trait: { colorsAll: [a, b] } })),
+  map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
   map(seq(lit('with one or more'), colorWord, lit('mana symbols in (its|their) mana (cost|costs)')), ([, c]): Part => ({ trait: { symbol: c } })),
   map(lit('with power greater than (its|their) base power'), (): Part => ({ trait: { own: { stat: 'power', cmp: '>', than: 'basePower' } } })),
