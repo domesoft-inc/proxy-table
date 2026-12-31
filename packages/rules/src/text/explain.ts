@@ -2265,6 +2265,21 @@ function combatRuleText(s: Extract<StepIR, { op: 'combatRule' }>): string {
   }
 }
 
+const CAME_WORDS = { milled: ' that were milled this turn', surveilled: " you've surveilled this turn", library: ' that were put there from your library this turn', elsewhere: ' that were put there from anywhere other than the battlefield this turn', thisTurn: ' this turn' } as const;
+/** "You may play lands and cast spells from among cards ..." (grammar/castFromAmong.ts). */
+function amongText(r: Extract<RuleModIR, { k: 'castFrom' }>): string {
+  const { linkedTo, ...cards } = r.cards;
+  const of = { ...cards, zone: 'stack' as const };
+  const what = (cards.types ?? []).includes('land') ? 'play lands' : r.oncePerTurn ? (r.play ? 'play a land or cast ' : 'cast ') + article(filterText(of)) : (r.play ? 'play lands and cast ' : 'cast ') + filterText(of, true);
+  const whose = linkedTo ? (r.own ? 'cards you own' : 'cards') + ' exiled with ~' : r.counter ? (r.mine ? 'cards you exiled that have ' : r.own ? 'cards you own in exile with ' : 'cards in exile with ') + r.counter + ' counters on them' : 'cards in your ' + r.zone;
+  return (r.yourTurn ? 'Once during each of your turns, you may ' : r.oncePerTurn ? 'Once each turn, you may ' : 'You may ') + what + ' from among ' + whose + (r.came ? CAME_WORDS[r.came] : '')
+    + (r.free ? ' without paying ' + (r.oncePerTurn ? 'its mana cost' : 'their mana costs') : '') + (r.extra ? ', and pay this as well: ' + costText({ parts: r.extra }) : '')
+    + (r.anyMana ? '. ' + (r.anyMana === 'color' ? 'You may spend mana as though it were mana of any color' : 'Mana of any type can be spent') + ' to cast those spells' : '')
+    + (r.payLife ? '. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost' : '')
+    + (r.after ? '. If a spell cast this way would be put into your graveyard, exile it instead' : '')
+    + (r.enterWith ? '. If you cast a spell this way, that permanent enters with ' + (r.enterWith.n === 1 ? 'a ' : r.enterWith.n + ' ') + r.enterWith.kind + (r.enterWith.n === 1 ? ' counter' : ' counters') + ' on it' : '');
+}
+
 function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
   switch (r.k) {
     case 'extraVote': return 'While voting, you ' + (r.may ? 'may vote an additional time' : 'get an additional vote');
@@ -2304,6 +2319,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'castFrom':
       if (r.counter === 'stash') return "During your turn, you may play cards you don't own with stash counters on them from exile, and mana of any type can be spent to cast those spells";
       if (r.counter === 'collection') return 'Once each turn, you may play a card from exile with a collection counter on it if it was exiled by an ability you controlled, and you may spend mana as though it were mana of any color to cast it';
+      if (r.own || r.came || r.mine || r.free || r.cards.linkedTo === 'exiled') return amongText(r);
       if (r.payLife && r.zone === 'library') return 'You may play lands and cast spells from the top of your library. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost';
       if (r.payLife) return 'Once during each of your turns, you may cast ' + article(filterText({ ...r.cards, zone: 'stack' })) + ' by paying life equal to its mana value rather than paying its mana cost';
       if (r.after) return ruleText({ ...r, after: undefined } as RuleModIR) + '. If a spell cast this way would be put into your graveyard, exile it instead';

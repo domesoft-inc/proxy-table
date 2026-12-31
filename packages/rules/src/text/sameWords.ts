@@ -173,6 +173,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (draws|creates|discards|gains|chooses) ([^.\n]*?) and they (scry \d)\./gim, 'choose an opponent, then that player $1 $2, then that player $3.'],
   [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (?=(?:draws|creates|discards|gains|chooses) )/gim, 'choose an opponent, then that player '],
   [/(?<=^|\. |: )An opponent (?=(?:draws|creates|discards|gains) )/gm, 'Choose an opponent. That player '],
+  [/(?<=\byou may cast [^.\n]*? spell) from your graveyard (with mana value less than or equal to the number of [^.\n]*?)(?=\.)/gi, ' $1 from your graveyard'],
   // Teamwork (CR 702.194) is another; "using teamwork" is that its caster meant to pay it (702.194b).
   [/^Teamwork (\d+)$/gm, 'As an additional cost to cast this spell, you may tap any number of creatures you control with total power $1 or more.'],
   [/(?<=\. )Also ([^.\n]+?) if (this spell was cast using teamwork)\./g, 'If $2, $1.'],

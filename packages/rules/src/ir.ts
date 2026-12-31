@@ -577,6 +577,8 @@ export type StepIR =
       poisoned?: number;
       /** No permission for a while: the cards are played as this effect resolves (a castNow follows, CR 608.2g). */
       now?: true;
+      /** With now: the source remembers them as "exiled with ~" (CR 607.2a). */
+      linked?: true;
       /** "You may play that card without paying its mana cost" (CR 118.9). */
       free?: true;
       /** "You may play that card until you exile another card with ~": with dur 'permanent', until this permanent's ability exiles again. */
@@ -2564,6 +2566,12 @@ export type RuleModIR =
       mine?: true;
       /** With counter: "cards you don't own" (CR 108.3). */
       notOwned?: true;
+      /** "Cards you own exiled with ~", "cards you own in exile with croak counters on them": a rule about those otherwise lets anybody's be cast (CR 607.2a). */
+      own?: true;
+      /** "From among cards in your graveyard that were milled this turn": only cards that came to where they are this turn, in this way ('library': from there, however; 'elsewhere': from anywhere but the battlefield). */
+      came?: 'milled' | 'surveilled' | 'library' | 'elsewhere' | 'thisTurn';
+      /** "Without paying its mana cost" (CR 118.9). */
+      free?: true;
       /** "Mana of any type can be spent to cast it" (CR 609.4b); 'color': of any color, so colorless stays. */
       anyMana?: true | 'color' }
   /**

@@ -17,7 +17,7 @@ import { emit } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
 import { cantBeMadeToSacrifice, cantWin, drawCards, searchedCards, searchForbidden } from '../playerRules.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, turnLog, zoneList } from '../state.js';
 import { eliminatePlayers } from '../multiplayer.js';
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
@@ -165,7 +165,12 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
     : moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {});
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
-  if (step.now) return 'next';
+  if (step.linked && run.st.source !== null) noteLinks(state, run.st.source, 'exiled', moved);
+  if (step.now) {
+    // "Cards you exiled that have fetch counters on them" (castWays.ts poolFits).
+    for (const id of moved) { const card = findObject(state, id); if (card) card.exiledBy = run.you; }
+    return 'next';
+  }
   // "Until you exile another card with ~": what the same permanent let be played before is over now (CR 611.2a), and it remembers the new one (CR 607.2a). An empty library had no other card.
   if (step.untilNext && moved.length > 0) {
     state.ruleEffects = state.ruleEffects.filter((e) => !(e.cast?.untilNext && e.cast.source !== undefined && e.cast.source === run.st.source));
@@ -346,7 +351,7 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
       const chosen = [...new Set(chosenOf(answers, 0))].filter((id) => top.includes(id));
       answers = null;
       if (step.op === 'scry') moveAll(run, chosen, 'library', 'effect', { pos: 'bottom' });
-      else moveAll(run, chosen, 'graveyard', 'effect');
+      else for (const id of moveAll(run, chosen, 'graveyard', 'effect')) if (findObject(state, id)?.zone === 'graveyard') (turnLog(state).cameBy ??= {})[id] = 'surveil';
     }
     // CR 701.22c: a scry or surveil of nothing is no event.
     if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}), n: top.length });

@@ -991,6 +991,8 @@ export interface TurnLog {
   tappedTimes?: Record<ObjId, number>;
   /** Cards discarded into a graveyard this turn, by the ids they have there (CR 701.9, 400.7). */
   discardedCards?: ObjId[];
+  /** How each card put into a graveyard or into exile this turn came there, by the ids they have there (CR 400.7): milled, surveilled, otherwise from a library, or from elsewhere. */
+  cameBy?: Record<ObjId, 'mill' | 'surveil' | 'library' | 'battlefield' | 'other'>;
   /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
   died?: ObjId[];
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */

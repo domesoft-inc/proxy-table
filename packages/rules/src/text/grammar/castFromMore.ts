@@ -68,14 +68,14 @@ const single: P<What[]> = map(seq(word('cast'), word('a', 'an'), filterPhrase), 
 });
 
 /** What becomes of a spell cast this way (CR 614.1a, 614.1c). */
-const rider: P<Pick<CastFrom, 'after' | 'enterWith'>> = alt<P<Pick<CastFrom, 'after' | 'enterWith'>>[]>(
+export const rider: P<Pick<CastFrom, 'after' | 'enterWith'>> = alt<P<Pick<CastFrom, 'after' | 'enterWith'>>[]>(
   map(seq(punct('.'), alt(lit('if a spell cast this way would be put into your graveyard'), seq(lit('if you cast'), alt(lit('a spell'), lit('it'), lit('~')), lit('this way and it would be put into your graveyard'))), punct(','), lit('exile it instead')),
     () => ({ after: 'exile' as const })),
   map(seq(punct('.'), alt(lit('if you do'), seq(lit('if you cast'), alt(lit('a spell'), lit('it'), lit('~')), lit('this way'))), punct(','),
     alt<P<unknown>[]>(word('it'), lit('~'), lit('that artifact creature'), lit('that (artifact|creature|permanent)')), lit('enters with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')),
   ([, , , , , n, kind]) => ({ enterWith: { kind, n } })),
 );
-const onTop: P<CostIR> = map(seq(word('by'), byCost, lit('in addition to'), opt(word('paying')), alt(lit('its other costs'), lit('their other costs'))), ([, c]) => (c.mana || c.tap || c.untap ? null : c));
+export const onTop: P<CostIR> = map(seq(word('by'), byCost, lit('in addition to'), opt(word('paying')), alt(lit('its other costs'), lit('their other costs'))), ([, c]) => (c.mana || c.tap || c.untap ? null : c));
 
 const HOW_OFTEN: P<Pick<CastFrom, 'oncePerTurn' | 'yourTurn'>> = map(seq(alt(map(lit('once during each of your turns'), () => true), map(lit('once each turn'), () => false)), opt(punct(','))),
   ([yours]) => ({ oncePerTurn: true as const, ...(yours ? { yourTurn: true as const } : {}) }));
