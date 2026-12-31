@@ -5,7 +5,7 @@ import type { CardView, ClientMsg, MirrorPanel, PlayerSummary, PlayerView, Publi
 import type { CardIndex } from '../data/cardIndex.js';
 import { imageUrl } from '../data/imageResolver.js';
 import { ImageCache, type ImageProvider } from './cardFace.js';
-import { CARD_SIZE_PREF, watchCardSize } from './cardSize.js';
+import { CARD_SIZE_PREF, watchCardSize, watchScreenScale } from './cardSize.js';
 import { onPref } from '../prefs.js';
 import { cancelAttach, CardElements } from './cards.js';
 import { analyzeCasts, type CastInfo } from './castable.js';
@@ -125,6 +125,7 @@ class Table {
   private readonly unsubscribe: () => void;
   private readonly stopCardSize: () => void;
   private readonly stopPictures: () => void;
+  private readonly stopScale: () => void;
   private readonly stopGrouping: () => void;
   readonly ui: Ui;
   private readonly features: TableFeature[];
@@ -197,6 +198,7 @@ class Table {
     this.unsubscribe = ctx.overrides.onChange(() => this.ui.rerender());
     this.stopCardSize = watchCardSize();
     this.stopPictures = onPref(CARD_SIZE_PREF, this.repicture);
+    this.stopScale = watchScreenScale(this.repicture);
     this.stopGrouping = onGroupsCards(() => this.ui.rerender());
 
     const datalist = h('datalist', { id: 'counter-kinds' }, ...COUNTER_KINDS.map((k) => h('option', { value: k })));
@@ -315,6 +317,7 @@ class Table {
     this.unsubscribe();
     this.stopCardSize();
     this.stopPictures();
+    this.stopScale();
     this.stopGrouping();
     this.rail.destroy();
     this.talk.destroy();
