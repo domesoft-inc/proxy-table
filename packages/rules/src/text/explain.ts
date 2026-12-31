@@ -962,7 +962,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.op === 'exile') exiledCards = s.what.t === 'target' && s.what.req.filter?.zone === 'graveyard';
       return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)
       + (s.op === 'destroy' && s.andSameName ? ' and all other permanents with the same name' : '') + (s.op === 'exile' && s.tokensToo ? ' and all tokens that player controls with the same name as that permanent' : '') + (s.op === 'destroy' && s.noRegenerate ? ". It can't be regenerated" : '')
-      + (s.op === 'exile' && s.from ? ' from your graveyard' : '') + (s.op === 'exile' && s.faceDown ? ' face down' : '') + (s.op === 'exile' && s.until === 'opponentMonarch' ? ' until an opponent becomes the monarch' : s.op === 'exile' && s.until ? ' until ' + (s.holder ? refText(s.holder) : '~') + ' leaves the battlefield' : '')
+      + (s.op === 'exile' && s.from ? ' from your graveyard' : '') + (s.op === 'exile' && s.faceDown ? ' face down' : '') + (s.op === 'exile' && s.mayLook ? (s.what.t === 'top' && s.what.n !== 1 ? '. You may look at them for as long as they remain exiled' : '. You may look at it for as long as it remains exiled') : '') + (s.op === 'exile' && s.until === 'opponentMonarch' ? ' until an opponent becomes the monarch' : s.op === 'exile' && s.until ? ' until ' + (s.holder ? refText(s.holder) : '~') + ' leaves the battlefield' : '')
       // CR 118.12: the payment is asked for, so it is said.
       + (s.op === 'counter' && s.unless ? ' unless its controller pays ' + (s.unlessMore ? (s.unless.mana?.length ? costText(s.unless) + ' plus an additional ' : '') + costText({ mana: s.unlessMore.mana, parts: [] }) + (typeof s.unlessMore.each === 'object' && 'x' in s.unlessMore.each ? ' for each {E} paid this way' : amountTail(s.unlessMore.each)) : costText(s.unless)) + (s.x !== undefined ? ', where X is ' + quantityText(s.x) : '') : '')
       + (s.op === 'goad' && s.dur ? ' for as long as you control ~' : '')
@@ -1425,6 +1425,13 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // An amount is named afterwards or, when it is the event's own, first.
       const counted = typeof s.n === 'object' && !('x' in s.n);
       const top = (s.reveal ? 'reveal ' : 'look at ') + (counted ? (countText(s.n) === 'that many' ? 'that many cards from the top of your library' : 'the top X cards of your library, where X is ' + quantityText(s.n)) : 'the top ' + cardsText(s.n) + ' of your library');
+      if (s.of || (s.to === 'exile' && (!s.filter || Object.keys(s.filter).length === 0))) {
+        const whose = !s.of ? 'your' : s.of.t === 'target' ? s.of.req.text + "'s" : "that player's";
+        const those = !s.of ? 'your' : 'that', yard = ' into ' + (s.of ? "that player's" : 'your') + ' graveyard';
+        const order = s.random ? ' in a random order' : s.order ? ' in any order' : '';
+        return one(top.replace(/\byour library\b/, whose + ' library') + ', ' + (s.to === 'exile' ? 'exile ' : 'put ') + (s.filter ? 'any number' : s.take === 1 ? 'one' : amountText(s.take)) + ' of them' + (s.faceDown ? ' face down' : '') + (s.to === 'graveyard' ? yard : '')
+          + (s.rest === 'top' && !s.order ? '' : ', then put the rest ' + (s.rest === 'graveyard' ? yard.trim() : 'on ' + (s.rest === 'top' ? 'top' : 'the bottom') + ' of ' + those + ' library' + order)));
+      }
       if (s.to === 'exile') return one(top + '. You may exile ' + article(cardWords(s.filter ?? {}, false)) + ' from among them. Put the rest ' + (s.rest === 'bottom' ? 'on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'into your graveyard' : s.rest === 'hand' ? 'into your hand' : 'on top of your library' + (s.order ? ' in any order' : '')));
       const where = s.to === 'hand' ? ' into your hand' : s.to === 'library' ? ' on top of your library' : s.to === 'graveyard' ? ' into your graveyard' : ' onto the battlefield' + (s.tapped ? ' tapped' : '');
       const any = s.filter !== undefined && Object.keys(s.filter).length === 0;
@@ -1473,7 +1480,10 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         if (s.faceDown) {
           if (s.poisoned !== undefined) return one('each opponent who has ' + s.poisoned + ' or more poison counters exiles the top card of their library face down. You may play those cards for as long as they remain exiled, and ' + anyManaWords(s.anyMana) + ' them');
           const by = s.who === 'controllerOfIt';
-          return one((by ? 'its controller exiles' : 'exile') + ' the top card of ' + whose + ' library face down. ' + (by ? 'They' : 'You') + ' may play that card for as long as it remains exiled, and mana of any type can be spent to cast it');
+          const many = those === 'those cards';
+          if (s.now) return one('exile the top ' + (s.n === 1 ? 'card' : cardsText(s.n)) + ' of ' + whose + ' library face down. You may look at ' + those + (many ? ' for as long as they remain exiled' : ' for as long as it remains exiled'));
+          return one((by ? 'its controller exiles' : 'exile') + ' the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of ' + whose + ' library face down. ' + (by ? 'They' : 'You') + ' may ' + (s.castOnly ? 'cast ' : 'play ') + those
+            + (many ? ' for as long as they remain exiled' : ' for as long as it remains exiled') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + (many ? ' them' : ' it') : ''));
         }
         if (s.of.t === 'player' && s.of.p === 'eachOpponent' && s.dur === 'permanent' && !s.castOnly && s.anyMana === 'color' && s.n === 1) return one("exile the top card of each opponent's library. You may play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it");
         const top = 'exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) ? cardsText(s.n) : ('x' in s.n ? '' : (pendingX = s.n), 'X cards')) + ' of ' + whose + ' library';

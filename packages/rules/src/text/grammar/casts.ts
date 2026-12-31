@@ -354,11 +354,12 @@ const exiledThisWay: P<Ref> = map(seq(opt(lit('spells from among')), alt(lit('ca
  */
 export const castPermission: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('you may'), word('cast', 'play'), thoseCards, dur, opt(unpaid), opt(insteadOfYard)), ([, verb, , d, free, after]) => mayCast(IT, d, { play: verb === 'play', free: free !== undefined, after })),
+  map(seq(lit('you may'), word('cast', 'play'), thoseCards, unpaid, dur), ([, verb, , , d]) => mayCast(IT, d, { play: verb === 'play', free: true })),
   map(seq(dur, opt(punct(',')), lit('you may'), word('cast', 'play'), thoseCards, opt(unpaid)), ([d, , , verb, , free]) => mayCast(IT, d, { play: verb === 'play', free: free !== undefined })),
   // "For as long as that card remains exiled, you may cast it, and mana of any type can be spent to
   // cast it": the permission is the exiled object's and ends as it leaves (CR 400.7, 609.4b).
   map(seq(lit('for as long as'), thoseCards, lit('remains exiled'), opt(punct(',')), lit('you may cast'), thoseCards, opt(anyMana)), ([, , , , , , any]) => mayCast(IT, 'permanent', { anyMana: any !== undefined })),
-  map(seq(lit('you may cast'), thoseCards, lit('for as long as it remains exiled'), opt(lazy(() => spendAny))), ([, , , any]) => mayCast(IT, 'permanent', { anyMana: any })),
+  map(seq(lit('you may'), word('cast', 'play'), thoseCards, lit('for as long as it remains exiled'), opt(lazy(() => spendAny))), ([, verb, , , any]) => mayCast(IT, 'permanent', { play: verb === 'play', anyMana: any })),
   // Of the card its own cost exiled: the ability finds it there (CR 400.7j).
   map(lit('you may cast ~ for as long as it remains exiled'), () => mayCast({ t: 'self' }, 'permanent', {})),
   // "You may cast target Zombie creature card from your graveyard this turn" (CR 601.2a, 611.2).
@@ -414,7 +415,7 @@ const othersLibrary: P<Ref> = alt<P<Ref>[]>(
   map(lit("target opponent's"), (): Ref => ({ t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'target opponent' } })),
 );
 const spendAny = alt(
-  map(seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), word('it'))), () => 'color' as const),
+  map(seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), lit('those spells'), word('it', 'them'))), () => 'color' as const),
   map(anyMana, () => true as const),
 );
 
@@ -467,6 +468,14 @@ const exiledLeave: P<Steps> = alt<P<Steps>[]>(
     [{ op: 'mayCast', what: { t: 'linked', key: 'exiled', all: true }, dur: 'untilEOT', ...(any ? { anyMana: 'color' as const } : {}), ...(verb === 'play' ? { play: true as const } : {}), ...(less ? { less: less[2] as CostSymbol[] } : {}) }]),
 );
 
+/** "Exile the top two cards of target opponent's library face down", "target opponent exiles the top X cards of their library face down". */
+const anOpponent: Ref = { t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'target opponent' } };
+const topFew: P<Quantity> = alt(map(lit('the top card'), () => 1 as Quantity), map(seq(lit('the top'), amount, word('cards')), ([, n]) => n));
+const facedownTop: P<{ n: Quantity; of: Ref }> = alt<P<{ n: Quantity; of: Ref }>[]>(
+  map(seq(word('exile'), topFew, word('of'), alt(othersLibrary, map(lit("each opponent's"), (): Ref => ({ t: 'player', p: 'eachOpponent' }))), lit('library face down')), ([, n, , of]) => ({ n, of })),
+  map(seq(alt(map(lit('target opponent'), () => anOpponent), map(lit('that player'), (): Ref => ({ t: 'player', p: 'thatPlayer' }))), word('exiles'), topFew, lit('of their library face down')), ([of, , n]) => ({ n, of })),
+);
+
 /** Instructions of several sentences (effect.ts acrossSentences tries them before its own). */
 export const castsAcross: P<Steps> = alt<P<Steps>[]>(
   // "Exile target instant or sorcery card from your graveyard and copy it. You may cast the copy without paying its mana cost" (CR 707.12):
@@ -514,6 +523,16 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
   // "Exile the top X cards of target opponent's library. You may play lands and cast spells from among cards exiled this way ...": as it resolves.
   map(seq(lit('exile the top x cards of'), othersLibrary, word('library'), breakWord, lit('you may play lands and cast spells from among cards exiled this way without paying their mana costs')), ([, of]): Steps =>
     [{ op: 'impulse', who: 'you', n: { x: true }, of, dur: 'untilEOT', now: true }, { op: 'castNow', what: IT, free: true, optional: true, play: true, any: true }]),
+  // "Exile the top two cards of target opponent's library face down. You may play those cards for as long as they remain exiled (, and you may spend mana ...)" (CR 406.3).
+  map(seq(facedownTop, breakWord, lit('you may'), word('cast', 'play'), thoseCards, lit('for as long as (it|they) (remains|remain) exiled'), opt(spendAny),
+    opt(alt(map(lit('. if you cast a spell this way , you may spend mana as though it were mana of any color to cast it'), () => 'color' as const), map(lit('. if you cast a spell this way , you may spend mana as though it were mana of any type to cast it'), () => true as const)))),
+    ([{ n, of }, , , verb, , , any, more]): Steps | null => (any !== undefined && more !== undefined ? null
+      : [{ op: 'impulse', who: 'you', n, of, dur: 'permanent', faceDown: true, ...(any ?? more ? { anyMana: any ?? more } : {}), ...(verb === 'cast' ? { castOnly: true as const } : {}) }])),
+  // "... You may look at it for as long as it remains exiled": what may be done with it, another ability of ~ says (CR 406.3, 607.2a).
+  map(seq(facedownTop, breakWord, lit('you may look at'), thoseCards, lit('for as long as (it|they) (remains|remain) exiled')), ([{ n, of }]): Steps =>
+    [{ op: 'impulse', who: 'you', n, of, dur: 'permanent', now: true, linked: true, faceDown: true }]),
+  map(seq(word('exile'), topCards, lit('face down'), breakWord, lit('you may look at'), thoseCards, lit('for as long as (it|they) (remains|remain) exiled')), ([, n]): Steps =>
+    [{ op: 'exile', what: { t: 'top', n, who: 'you' }, faceDown: true, mayLook: true }]),
   // Hideaway written out (CR 702.75a).
   map(seq(lit('look at'), topCards, breakWord, word('exile'), word('one'), opt(lit('of them')), lit('face down'), breakWord, word('put'), alt(lit('the rest'), lit('the others')),
     lit('on the bottom'), opt(lit('of your library')), lit('in a random order')), ([, n]): Steps => [{ op: 'hideaway', n }]),

@@ -660,9 +660,11 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   const seat = players(run, step.who)[0];
   const n = whole(quantity(run, step.n));
   const take = whole(quantity(run, step.take));
-  if (seat === undefined) return 'next';
+  const owner = step.of ? playersOfRef(run, step.of)[0] : seat;
+  if (seat === undefined || owner === undefined) return 'next';
   if (n === null || take === null) return MANUAL('Look at the top cards of the library and do what the card says with them.');
-  const top = topOf(state, seat, n);
+  const top = topOf(state, owner, n);
+  const your = step.of ? 'that' : 'your', their = step.of ? "that player's" : 'your';
   if (top.length === 0) {
     if (step.to === 'hand') began(run, 'returned');
     if (step.to === 'exile') began(run, 'exiled');
@@ -682,10 +684,10 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const min = step.filter && !step.must ? 0 : max;
     if (step.all) return digRest(run, step, seat, top, from);
     // Asked even when nothing can be taken: the player is looking at the cards (CR 701.16a).
-    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of your library' : step.to === 'graveyard' ? 'into your graveyard' : step.to === 'exile' ? 'into exile' : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
-    const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into your graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of your library' + (step.random ? ' in a random order.' : '.') : '';
+    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of ' + your + ' library' : step.to === 'graveyard' ? 'into ' + their + ' graveyard' : step.to === 'exile' ? 'into exile' + (step.faceDown ? ' face down' : '') : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
+    const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into ' + their + ' graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of ' + your + ' library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
-      seat, title: 'looking at the top of their library', private: !step.reveal,
+      seat, title: step.of ? 'looking at the top of a library' : 'looking at the top of their library', private: !step.reveal,
       body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + (step.to === 'library' && max > 1 ? ', the first one you choose on top' : '') + '.' + others },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
@@ -711,7 +713,7 @@ function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top
   if (rest.length < 2 || !(step.rest === 'bottom' ? !step.random : step.rest === 'top' && step.order)) return finishDig(run, step, seat, top, chosen);
   run.memo.scr = { taken: chosen };
   return askFor(run, makePrompt(run.state, {
-    seat, title: step.rest === 'top' ? 'putting cards back on top of a library' : 'putting cards on the bottom of their library', private: step.rest === 'bottom' || !step.reveal,
+    seat, title: step.rest === 'top' ? 'putting cards back on top of a library' : step.of ? 'putting cards on the bottom of a library' : 'putting cards on the bottom of their library', private: step.rest === 'bottom' || !step.reveal,
     body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: step.rest === 'top' ? OVER_IN_ORDER : UNDER_IN_ORDER },
     default: { k: 'chooseObjects', objs: [] },
   }));
@@ -732,14 +734,15 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
   }
   const rest = top.filter((id) => !chosen.includes(id));
   // Put into a hand is what "if you put a card into your hand this way" asks about (CR 608.2c).
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : step.to === 'library' ? tuck(run, chosen, 'top') : step.to === 'exile' ? moveNoted(run, 'exiled', chosen, 'exile', 'effect') : moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : step.to === 'library' ? tuck(run, chosen, 'top') : step.to === 'exile' ? moveNoted(run, 'exiled', chosen, 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {}) : moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && (step.to === 'hand' || step.to === 'library')) showTo(state, moved, 'all');
   if (step.rest === 'bottom') {
     const under = tuck(run, rest, 'bottom');
     // "in a random order": nobody knows which of them is where, the player who looked included.
-    if (step.random) randomizeBottom(state, seat, under);
+    const [owner] = under.map((id) => getObject(state, id).owner);
+    if (step.random && owner !== undefined) randomizeBottom(state, owner, under);
   } else if (step.rest === 'top' && step.order && rest.length > 1) {
     // The first chosen on top; each is a new object, so the look ends here (CR 400.7, 401.4).
     tuck(run, rest, 'top');

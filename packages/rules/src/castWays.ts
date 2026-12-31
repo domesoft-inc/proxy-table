@@ -45,6 +45,7 @@ import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, PlayerRu
 import { cameThisTurn, cardOf, findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
 import { costText } from './text/explain.js';
 import { condition, quantity as amountOf } from './triggers.js';
+import { canSee } from './view.js';
 
 /** One way a card can be cast now. way null: the ordinary way, its mana cost from where cards are cast. */
 export interface WayOption { way: CastWay | null; text: string }
@@ -150,7 +151,7 @@ function poolFits(state: GameState, rule: CastFrom, src: ObjId, seat: Seat, obj:
   if (rule.own && obj.owner !== seat) return false;
   if (rule.came !== undefined && !cameThisTurn(state, obj.id, rule.came)) return false;
   // CR 607.2a: whoever owns them; one exiled face down only for a player who may look at it (CR 406.3).
-  if (rule.cards.linkedTo === 'exiled') return linkedIds(state, src, 'exiled').includes(obj.id) && (!obj.status.faceDown || obj.revealedTo === 'all' || obj.revealedTo.includes(seat));
+  if (rule.cards.linkedTo === 'exiled') return linkedIds(state, src, 'exiled').includes(obj.id) && (!obj.status.faceDown || canSee(state, obj, seat));
   if (rule.counter === undefined) return obj.owner === seat;
   return (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat) && (!rule.notOwned || obj.owner !== seat);
 }

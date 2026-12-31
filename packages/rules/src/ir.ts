@@ -441,7 +441,7 @@ export type StepIR =
        * source remembers it. faceDown: "exile ... face down" (CR 406.3).
        */
       /** opponentMonarch: "until an opponent becomes the monarch", whatever becomes of the source (CR 610.3, 726.3). */
-      until?: 'sourceLeaves' | 'opponentMonarch'; linked?: true; faceDown?: true;
+      until?: 'sourceLeaves' | 'opponentMonarch'; linked?: true; faceDown?: true; /** With faceDown: "you may look at that card for as long as it remains exiled" (CR 406.3). */ mayLook?: true;
       /** On exile only, airbend: while a card stays exiled its owner may cast it for this cost rather than its mana cost (CR 118.9, 701.65a). */
       castFor?: CostSymbol[];   // CR 701
       /** With until: the permanent waited for when it is not the source ("until target enchantment you control leaves the battlefield"). */
@@ -557,6 +557,10 @@ export type StepIR =
   | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it. graveyard: into it, the others where rest says. exile: face up. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard' | 'exile'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
       /** "A creature card and/or a land card from among them": up to one of each of these, filter being any of them; one card stands for one of them only. */
       oneOf?: ObjectFilter[];
+      /** Whose library, when who looks at it is another player: "that player's", "target opponent's". The cards go back to it, or to that player's graveyard. */
+      of?: Ref;
+      /** With to 'exile': face down, and only who looked at it may look at it there (CR 406.3). */
+      faceDown?: true;
       /** The cards taken enter tapped. */
       tapped?: true;
       /** ... and attacking (CR 508.4). */

@@ -149,6 +149,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\blook at the top card of their library, then exile it face down\. For as long as it remains exiled, you may play it, and mana of any type can be spent to cast that spell\./g, "exile the top card of that player's library face down. You may play that card for as long as it remains exiled, and mana of any type can be spent to cast it."],
   [/\bits controller looks at the top card of that opponent's library and exiles it face down\. They may play that card for as long as it remains exiled\. Mana of any type can be spent to cast a spell this way\./g, "its controller exiles the top card of that player's library face down. They may play that card for as long as it remains exiled, and mana of any type can be spent to cast it."],
   [/\bexiles the top card of their library face down\. You may look at and play those cards for as long as they remain exiled, and (you may spend mana as though it were mana of any color to cast|mana of any type can be spent to cast) (?:them|those spells)\./g, 'exiles the top card of their library face down. You may play those cards for as long as they remain exiled, and $1 them.'],
+  // Who exiled it face down may look at it there anyhow (StepIR dig faceDown, impulse faceDown).
+  [/(\bof your library face down\. You may look at )and ((?:play|cast) th(?:at card|ose cards) this turn)/g, '$1it for as long as it remains exiled. You may $2'],
+  [/((?<!\bof your library )\bface down\b[^"]*?\. You may )look at and (?=(?:play|cast) th(?:at card|ose cards) (?:for as long as|this turn))/g, '$1'],
+  [/(\b[Ll]ook at the top [^.]*\. Exile one of (?:them|those cards)(?: face down)? and put the (?:rest|other) [^.]*\. You may (?:play|cast) )the exiled card\b(?=[^.]*(?:this turn|for as long as))/g, '$1that card'],
   [/\bTempting offer — (?=Search your library for a land card)/g, ''],
   [/\bwith mana value X or less( from your graveyard to the battlefield), where X is (?:this creature|~)'s power\./g, "with mana value no more than its own power$1."],
   // The graveyard of the player just dealt damage.
