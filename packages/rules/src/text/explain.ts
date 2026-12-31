@@ -1939,7 +1939,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'flashIfTargets': return 'You may cast ~ as though it had flash if it targets a commander';
     case 'companion': return r.text;
     case 'copyEquippedTokens': return 'as long as ~ is attached to a creature, the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of equipped creature';
-    case 'sacrificeForLess': return 'As an additional cost to cast ~, you may sacrifice any number of nonland permanents, each taking {1} off';
+    case 'sacrificeForLess': return 'As an additional cost to cast ~, you may sacrifice any number of nonland permanents, each taking {' + (r.n ?? 1) + '} off';
     case 'manaLifeCost': return 'mana abilities of ~ cost an additional ' + r.n + ' life to activate';
     case 'cantBeAttacked': return "can't be attacked";
     case 'cantBeCountered': return "~ can't be countered";

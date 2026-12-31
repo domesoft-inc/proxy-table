@@ -2138,8 +2138,8 @@ export type RuleModIR =
   | { k: 'companion'; text: string }
   /** "Mana abilities of this land cost an additional 1 life to activate" (CR 601.2f, 118.8). */
   | { k: 'manaLifeCost'; n: number }
-  /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). */
-  | { k: 'sacrificeForLess' }
+  /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). n: another amount of generic mana. */
+  | { k: 'sacrificeForLess'; n?: number }
   /** The first tokens its controller would create each turn may be copies of the equipped creature instead (CR 614.1a). */
   | { k: 'copyEquippedTokens' }
   /** A planeswalker that can't be attacked (CR 508.1a, 101.2). */

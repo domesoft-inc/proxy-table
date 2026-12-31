@@ -1971,6 +1971,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     for (let u = s + 1; u < e; u++) {
       const r2 = seq(opt(punct(',')), effectIf)(t, u, c);
       if (!r2 || r2.i !== e) continue;
+      // "Return it to the battlefield with a +1/+1 counter on it if it's a creature": said of the counter, not of the return (CR 122.6, 614.12).
+      const arrives = chain(text, toks, s, e, c);
+      if (JSON.stringify(arrives).includes('"countersIf"') && !arrives.some((x) => x.op === 'manual')) { out.steps.push(...arrives); return; }
       // "A, then B if <condition>": the condition is said of B alone; what comes before "then" is done in any case.
       let b = s;
       for (let k = u - 1; k > s; k--) { const tk = toks[k]; if (tk && tk.k === 'word' && tk.w === 'then') { b = k; break; } }

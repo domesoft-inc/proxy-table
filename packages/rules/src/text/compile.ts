@@ -382,7 +382,9 @@ function numberEffect(effect: EffectIR): EffectIR {
     const types = req.filter.types;
     if (types && before.every((r) => r.what === 'player' || (r.what === 'object' && r.filter?.types !== undefined && !r.filter.types.some((x) => types.includes(x))))) return { ...req, apart: true };
     const { other: _o, ...filter } = req.filter;
-    return { ...req, filter, apart: true };
+    // "Another target spell or permanent": either kind is another one.
+    const { other: _p, ...or } = req.or ?? {};
+    return { ...req, filter, ...(req.or ? { or } : {}), apart: true };
   };
   let aimed: Ref | null = null;
   const given: Extract<Ref, { t: 'target' }>[] = [];

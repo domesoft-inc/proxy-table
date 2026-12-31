@@ -98,3 +98,41 @@ describe('G37: "if it was a creature"', () => {
     expect(says('When ~ dies, destroy target permanent. If it was a creature, you gain 3 life.', false)).toBe('none');
   });
 });
+
+describe('G42: "exile a nonland card from it", and one more sentence', () => {
+  const hand = 'Target opponent reveals their hand. ';
+  const does = (words: string): unknown => { const a = read(hand + words); return a?.kind === 'spell' && a.conf === 'understood' ? a.effect.steps.map((s) => s.op) : a?.conf; };
+  it('is never made a discard', () => {
+    expect(does('Exile a nonland card from it. That player discards that card.')).toBe('none');
+    expect(does('You choose a nonland card from it. Exile that card. That player discards that card.')).toBe('none');
+    expect(does('Exile a nonland card from it.')).toStrictEqual(['look', 'chooses', 'exile']);
+    expect(does('You choose a nonland card from it. That player discards that card.')).toStrictEqual(['look', 'chooses', 'discard']);
+    expect(does('You choose a nonland card from it. That player exiles that card, then draws a card.')).toStrictEqual(['look', 'chooses', 'exile']);
+  });
+});
+
+describe('G44: "each taking {2} off"', () => {
+  it('is kept as the amount it is', () => {
+    const words = (off: string): string => 'As an additional cost to cast ~, you may sacrifice any number of nonland permanents, each taking ' + off + ' off.';
+    for (const off of ['{1}', '{2}']) { expect(says(words(off), false)).toBe(words(off)); comesBack(words(off), false); }
+    expect(says(words('{G}'), false)).toBe('none');
+  });
+});
+
+describe('G46: "target spell or creature with flying"', () => {
+  const target = (words: string): unknown => { const a = read('Return ' + words + " to its owner's hand."); const s = a?.kind === 'spell' && a.conf === 'understood' ? a.effect.steps[0] : undefined; return s?.op === 'returnToHand' && s.what.t === 'target' ? [s.what.req.filter, s.what.req.or] : a?.conf; };
+  it('is read with what qualifies it (CR 115.2)', () => {
+    expect(target('target spell or creature with flying')).toStrictEqual([{ zone: 'stack' }, { types: ['creature'], keyword: 'flying' }]);
+    expect(target('target spell or white creature')).toStrictEqual([{ zone: 'stack' }, { types: ['creature'], colors: ['W'] }]);
+    expect(target('target spell or creature')).toStrictEqual([{ zone: 'stack' }, { types: ['creature'] }]);
+    expect(target('target nonland permanent or spell')).toStrictEqual([{ zone: 'stack' }, { not: { types: ['land'] } }]);
+  });
+  it('a mana value or a color said last is asked of the spell too', () => {
+    expect(target('target spell or nonland permanent with mana value 3 or less')).toStrictEqual([{ manaValue: ['<=', 3], zone: 'stack' }, { not: { types: ['land'] }, manaValue: ['<=', 3] }]);
+    expect(target("target spell or permanent that's red or green")).toStrictEqual([{ colors: ['R', 'G'], zone: 'stack' }, { colors: ['R', 'G'] }]);
+  });
+  it('what may be said of either is left to the players', () => {
+    expect(target("target spell or creature that isn't legendary")).toBe('none');
+    expect(target('target spell or nonland permanent an opponent controls')).toBe('none');
+  });
+});

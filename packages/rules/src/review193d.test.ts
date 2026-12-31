@@ -1,7 +1,7 @@
 // Cards a review of the card reader found carried out wrongly: each case is an invented card whose words
 // were read as something else, played to the end.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, pick, playTable, readCard, say, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, pick, playTable, readCard, say, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const ox = (name: string, cost = '{1}', p = 2, t = 2): CardSpec => creature('Test ' + name, cost, p, t);
@@ -63,5 +63,62 @@ describe('G37: "exile target permanent. If it was a creature, you gain 3 life"',
       return t.life(0) - 40;
     };
     expect([gained('Test Ox'), gained('Test Orb')]).toStrictEqual([3, 0]);
+  });
+});
+
+describe('G43: "any number of target opponents", said twice', () => {
+  it('are chosen for each phrase (CR 115.1)', () => {
+    const many = 'the number of creatures controlled by any number of target opponents';
+    const table = (words: string): PlayTable => playTable({ players: 3, libraries: [lands(), lands(), lands()], hands: [[spell('Tally', words)], [], []], battlefield: [[], [ox('One')], [ox('Two'), ox('Three'), ox('Four')]] });
+    const t = table('You gain life equal to ' + many + '. Draw cards equal to ' + many + '.');
+    t.cast(0, 'Test Tally', aimAt([1], [2]));
+    expect([t.life(0), t.sc.state.zones.hand[0]?.length]).toStrictEqual([41, 3]);
+    // One phrase for two amounts asks once.
+    const once = table('Draw X cards and gain X life, where X is ' + many + '.');
+    once.cast(0, 'Test Tally', aimAt([1, 2]));
+    expect([once.life(0), once.sc.state.zones.hand[0]?.length]).toStrictEqual([44, 4]);
+  });
+});
+
+describe('G44: "costs {2} less to cast for each permanent sacrificed this way"', () => {
+  it('takes that much off for each (CR 601.2f)', () => {
+    const left = (off: string): number => {
+      const beast = readCard('Test Beast', 'Creature — Beast', '{5}', 'As an additional cost to cast this spell, you may sacrifice any number of nonland permanents. This spell costs ' + off + ' less to cast for each permanent sacrificed this way.', '5/5');
+      const t = playTable({ libraries: [lands(), lands()], hands: [[beast], []], battlefield: [[ox('Ox'), ox('Elk')], []], pools: ['GGGGG', ''] });
+      t.cast(0, 'Test Beast', both((p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: 2 } : undefined), pick('Test Ox', 'Test Elk')));
+      expect(where(t, 'Beast', 'Ox', 'Elk')).toStrictEqual(['battlefield', 'graveyard', 'graveyard']);
+      return t.sc.state.players[0]?.pool.length ?? -1;
+    };
+    expect([left('{1}'), left('{2}')]).toStrictEqual([2, 4]);
+  });
+});
+
+describe('G46, G47: "target spell or creature", with more said of it', () => {
+  const back = (words: string, ...aims: string[][]): string[] => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Gust', words)], []], battlefield: [[], [readCard('Test Bird', 'Creature — Bird', '{1}', 'Flying', '1/1'), ox('Ox', '{4}')]] });
+    t.cast(0, 'Test Gust', aimAt(...aims));
+    return where(t, 'Bird', 'Ox');
+  };
+  it('takes only what fits', () => {
+    const flying = "Return target spell or creature with flying to its owner's hand.";
+    expect(back(flying, ['Test Bird'])).toStrictEqual(['hand', 'battlefield']);
+    expect(() => back(flying, ['Test Ox'])).toThrow();
+    expect(() => back("Return target spell or nonland permanent with mana value 3 or less to its owner's hand.", ['Test Ox'])).toThrow();
+  });
+  it('and "another" is not the target before it (CR 115.3)', () => {
+    const two = "Return target creature to its owner's hand. Return another target spell or permanent to its owner's hand.";
+    expect(back(two, ['Test Bird'], ['Test Ox'])).toStrictEqual(['hand', 'hand']);
+    expect(() => back(two, ['Test Bird'], ['Test Bird'])).toThrow('different target');
+  });
+});
+
+describe('G61: "to the battlefield with a +1/+1 counter on it if it\'s a creature"', () => {
+  it('returns it in any case, with the counter only on a creature (CR 122.6, 614.12)', () => {
+    const back = (name: string): [string, number] => {
+      const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Call', "Return target permanent card from your graveyard to the battlefield with a +1/+1 counter on it if it's a creature.")], []], graveyards: [[ox('Ox'), thing('Orb', 'Artifact', '')], []] });
+      t.cast(0, 'Test Call', aimAt([name]));
+      return [t.sc.find(name).zone, countersOf(t, name)];
+    };
+    expect([back('Test Ox'), back('Test Orb')]).toStrictEqual([['battlefield', 1], ['battlefield', 0]]);
   });
 });
