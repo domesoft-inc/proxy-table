@@ -139,6 +139,141 @@ describe('noticing a loop', () => {
   });
 });
 
+describe('a loop whose rounds are not played in the same order', () => {
+  // {4} makes two tokens, each is sacrificed for {C}{C}, and each that dies drains.
+  const foot = readCard('Mossfoot', 'Creature — Fungus', '{1}{B}{G}', 'Whenever a Saproling you control dies, ~ deals 1 damage to each opponent and you gain 1 life.\n{4}: Create a 1/1 green Saproling creature token.', '2/3');
+  const twice = readCard('Twice-Told Season', 'Enchantment', '{4}{G}', 'If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.');
+  const altar = readCard('Bone Altar', 'Artifact', '{3}', 'Sacrifice a creature: Add {C}{C}.');
+  type Way = 'both' | 'each' | 'hold';
+
+  function combo(players = 2, life?: number[]) {
+    const t = table({ players, battlefield: put(foot, twice, altar, ...Array.from({ length: 4 }, () => basic('Forest'))), ...(life ? { life } : {}) });
+    const start = (name: string): void => {
+      const id = t.sc.id(name);
+      t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((h) => h.obj === id && h.action.t === 'activate')!.action);
+    };
+    const sacrifice = (): void => {
+      start('Bone Altar');
+      const token = t.sc.state.zones.battlefield.find((id) => t.sc.state.objects[id]!.kind === 'token')!;
+      t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'chooseObjects', objs: [token] } });
+    };
+    /** both: sacrificed at once. each: one after the other. hold: the drains wait on the stack while the next tokens are made. */
+    const round = (way: Way): void => {
+      start('Mossfoot');
+      t.settle(1);
+      sacrifice();
+      if (way === 'each') t.settle(1);
+      sacrifice();
+      if (way !== 'hold') t.settle(1);
+    };
+    /** Only the new tokens are let resolve: the drains of all rounds stay on the stack. */
+    const pile = (): void => {
+      const waiting = t.sc.state.zones.stack.length;
+      start('Mossfoot');
+      for (let i = 0; i < 30 && (t.sc.state.pending || t.sc.state.zones.stack.length > waiting); i++) t.settle(1, 1);
+      sacrifice();
+      sacrifice();
+    };
+    return { ...t, round, start, pile };
+  }
+
+  it('is noticed the third time, however the rounds are mixed', () => {
+    const ways: Way[][] = [['both', 'both', 'both'], ['each', 'both', 'each'], ['both', 'each', 'both'], ['both', 'both', 'each']];
+    const ids = new Set<string>();
+    for (const players of [2, 4]) {
+      for (const mix of ways) {
+        const t = combo(players);
+        for (const way of mix) {
+          expect(t.offer()).toBeUndefined();
+          t.round(way);
+        }
+        const others = Array.from({ length: players - 1 }, (_, i) => 'Seat ' + (i + 2) + ' loses 2 life');
+        expect(t.offer(), mix.join()).toMatchObject({ changes: ['Seat 1 gains 2 life', ...others] });
+        ids.add(t.offer()!.id);
+      }
+    }
+    // Turned down once, it does not come back as another loop because of the order.
+    expect(ids.size).toBe(1);
+  });
+
+  it('is noticed when the drains of a round wait on the stack while the next tokens are made', () => {
+    for (const mix of [['hold', 'each', 'both'], ['each', 'hold', 'both'], ['both', 'each', 'hold'], ['hold', 'hold', 'hold']] as Way[][]) {
+      const t = combo();
+      for (const way of mix) t.round(way);
+      // With drains still to come a round cannot be told from others: at the latest once the next tokens are there.
+      t.settle(1);
+      if (!t.offer()) {
+        t.start('Mossfoot');
+        t.settle(1);
+      }
+      expect(t.offer(), mix.join()).toMatchObject({ changes: ['Seat 1 gains 2 life', 'Seat 2 loses 2 life'] });
+      const [mine, theirs] = t.life() as [number, number];
+      t.propose(5);
+      t.reply(1, true);
+      expect(t.life(), mix.join()).toEqual([mine + 10, theirs - 10]);
+    }
+  });
+
+  it('is noticed when the drains are never let resolve, but pile up on the stack', () => {
+    for (const players of [2, 4]) {
+      const t = combo(players);
+      for (let i = 0; i < 3; i++) {
+        expect(t.offer()).toBeUndefined();
+        t.pile();
+      }
+      // Nobody has lost anything yet.
+      expect(t.life()).toEqual(Array.from({ length: players }, () => 40));
+      expect(t.sc.state.zones.stack).toHaveLength(6);
+      const others = Array.from({ length: players - 1 }, (_, i) => 'Seat ' + (i + 2) + ' loses 2 life');
+      expect(t.offer()).toMatchObject({ changes: ['Seat 1 gains 2 life', ...others], max: Number.MAX_SAFE_INTEGER });
+      expect(t.offer()!.steps[0]).toBe('First, everything waiting on the stack resolves.');
+      const { id } = t.offer()!;
+      t.pile();
+      expect(t.offer()!.id).toBe(id);
+      t.propose(5);
+      for (let seat = 1; seat < players; seat++) t.reply(seat, true);
+      // Eight drains were waiting, and five rounds have two each.
+      expect(t.life()).toEqual([58, ...Array.from({ length: players - 1 }, () => 22)]);
+      expect(t.sc.state.zones.stack).toHaveLength(0);
+      expect(t.lines.at(-1)).toBe('The loop was repeated 5 times.');
+    }
+  });
+
+  it('kills with drains that piled up, and lets an opponent respond while they wait', () => {
+    const t = combo(2, [40, 100_000]);
+    for (let i = 0; i < 3; i++) t.pile();
+    t.propose(1_000_000);
+    t.reply(1, true);
+    expect(t.sc.state.stage).toBe('over');
+
+    const u = combo(2);
+    for (let i = 0; i < 3; i++) u.pile();
+    u.propose(1_000_000);
+    u.reply(1, false);
+    expect(u.sc.state.turn.priority).toBe(1);
+    expect(u.sc.state.zones.stack).toHaveLength(6);
+    expect(u.life()).toEqual([40, 40]);
+  });
+
+  it('is repeated like its last round, until everyone else is out', () => {
+    const t = combo(2, [40, 100_000]);
+    for (const way of ['each', 'both', 'each'] as const) t.round(way);
+    t.propose(1_000_000);
+    t.reply(1, true);
+    expect(t.sc.state.stage).toBe('over');
+    expect(t.life()[1]).toBeLessThanOrEqual(0);
+    expect(t.lines.at(-1)).toMatch(/^The loop stopped after 49,997 of 1,000,000 repeats: the game is over/);
+  });
+
+  it('is none when a round changed something else, or did other things', () => {
+    const t = table({ battlefield: put(spark, poker, maker) });
+    for (const name of ['Candle Mite', 'Needle Mite', 'Candle Mite', 'Frog Kiln', 'Needle Mite', 'Candle Mite', 'Frog Kiln', 'Frog Kiln']) {
+      t.use(name);
+      expect(t.offer()).toBeUndefined();
+    }
+  });
+});
+
 describe('repeating a loop', () => {
   const four = () => {
     const t = table({ battlefield: put(spark), players: 4 });

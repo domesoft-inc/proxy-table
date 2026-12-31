@@ -661,7 +661,9 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   adds another.
   The first two go on after an opponent's spell: you may respond, and once you pass the waiting continues.
   Playing something yourself ends them.
-- **Infinite loop detected** pops up when you have played the same loop three times by hand. Type how many
+- **Infinite loop detected** pops up when you have played the same loop three times by hand. The order within
+  a round may differ, as long as you do the same things and each round changes the same. Triggers may be left waiting
+  on the stack: they resolve first, then the loop is repeated. Type how many
   times to repeat it, and the others are shown the loop and what it does each time. You can go up to
   9,007,199,254,740,991 for loops that change life, counters or damage. Loops that make tokens go up to
   2,147,483,647 tokens, and loops that make mana up to 1,000 mana. A loop that moves cards goes up to 500,

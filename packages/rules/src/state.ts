@@ -1505,14 +1505,14 @@ export interface LoopEntry {
 
 /** An agreed loop: done of times rounds are played. respond: only as far as that seat's next priority. */
 /** played: rounds played one by one since the last that were only counted. */
-export interface LoopRun { times: number; done: number; played?: number; owner: Seat; delta: Record<string, number>; round: LoopEntry[]; respond?: Seat }
+export interface LoopRun { times: number; done: number; played?: number; owner: Seat; delta: Record<string, number>; round: LoopEntry[]; respond?: Seat; /** What waits on the stack resolves first. */ settle?: true }
 
 /** The memory of the loop shortcut (loops.ts, CR 733.2); of one step only. */
 export interface LoopTrack {
   place: string;
   entries: LoopEntry[];
   /** The last period actions were one round of a loop played for the third time; delta: what a round changes. */
-  found?: { id: string; seat: Seat; period: number; delta: Record<string, number>; /** Nobody chooses to go on with it, and nothing in it comes to an end (CR 104.4b). */ endless?: true };
+  found?: { id: string; seat: Seat; period: number; delta: Record<string, number>; /** Nobody chooses to go on with it, and nothing in it comes to an end (CR 104.4b). */ endless?: true; /** The triggers of each round pile up on the stack: they resolve first, and then this is the round to repeat, with its triggers resolved. */ round?: LoopEntry[] };
   /** What the others are being asked to agree to. */
   proposal?: { seat: Seat; times: number };
   /** Agreed on, or somebody wants to respond: the engine is carrying it out. */

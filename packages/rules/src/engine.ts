@@ -113,7 +113,7 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
       shown = ran.final;
       events.push(...ran.events);
     } else {
-      loops.remember(draft, lib, loops.beforeAction(state, seat, action), events);
+      loops.remember(draft, lib, loops.beforeAction(state, seat, action), events, performer(lib));
       const from = draft.eventSeq;
       if (loops.offerDraw(draft)) events.push(...eventsSince(draft, from));
     }
@@ -143,18 +143,25 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
 /** Plays the next part of an agreed loop on the draft (loops.ts). */
 function playLoop(draft: GameState, lib: CardLibrary): { state: GameState; events: GameEvent[]; final: boolean } {
   let final = false;
+  const perform = performer(lib);
   const ran = loops.run(draft, lib, (s, seat, action) => {
     const from = s.eventSeq;
-    const done = carryOut(s, lib, seat, action);
-    if (!done.ok) return done;
-    endWait(s, seat, action);
-    priority.advance(s, lib);
-    refreshPayPrompt(s, lib);
-    final ||= eventsSince(s, from).some(isFinal);
+    const done = perform(s, seat, action);
+    final ||= done.ok && eventsSince(s, from).some(isFinal);
     return done;
   });
   return { ...ran, final };
 }
+
+/** Plays an action on the state itself, for loops.ts. */
+const performer = (lib: CardLibrary): loops.Perform => (s, seat, action) => {
+  const done = carryOut(s, lib, seat, action);
+  if (!done.ok) return done;
+  endWait(s, seat, action);
+  priority.advance(s, lib);
+  refreshPayPrompt(s, lib);
+  return done;
+};
 
 /** The next part of a loop the table agreed to, for the caller of apply to ask for until there is none (null). */
 export function goOn(state: GameState, lib: CardLibrary): Extract<ReturnType<EngineModule['apply']>, { ok: true }> | null {
