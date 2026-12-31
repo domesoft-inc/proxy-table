@@ -225,6 +225,8 @@ const statSuffix = (name: 'power' | 'toughness' | 'manaValue', words: string): P
   alt(
     // "With mana value 4 or 5": the one or the other.
     map(seq(lit('with ' + words), number, word('or'), number), ([, a, , b]): Suffix => ({ anyOf: [{ [name]: ['=', a] as [Comparison, number] }, { [name]: ['=', b] as [Comparison, number] }] })),
+    // "With power 4, 5, or 6".
+    map(seq(lit('with ' + words), many(number, punct(','), 2), punct(','), word('or'), number), ([, some, , , last]): Suffix => ({ anyOf: [...some, last].map((n) => ({ [name]: ['=', n] as [Comparison, number] })) })),
     map(seq(lit('with ' + words), number, cmp), ([, n, c]): Suffix => ({ [name]: [c, n] as [Comparison, number] })),
     map(seq(lit('with ' + words), number), ([, n]): Suffix => ({ [name]: ['=', n] as [Comparison, number] })),
   );
