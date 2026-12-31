@@ -234,6 +234,8 @@ function refText(r: Ref): string {
       if (r.key === 'crafted') return r.only === undefined ? 'the exiled card used to craft ~' : article(filterText({ ...r.only, zone: 'exile' }, false)) + ' used to craft ~';
       if (r.all) return 'cards exiled with ~';
       if (r.only === undefined && r.mvX === undefined) return 'the exiled card';
+      // ("All other cards exiled with ~", links.ts.)
+      if (r.only?.notRef?.t === 'it') { const { notRef: _n, ...rest } = r.only; return 'each other ' + (Object.keys(rest).length > 0 ? filterText({ ...rest, zone: 'exile' }, false) : 'card') + ' exiled with ~'; }
       return article(r.only ? filterText({ ...r.only, zone: 'exile' }, false) : 'card') + (r.mvX ? ' with mana value X' + (r.mvX === '<=' ? ' or less' : r.mvX === '>=' ? ' or greater' : '') : '') + ' exiled with ~';
   }
 }

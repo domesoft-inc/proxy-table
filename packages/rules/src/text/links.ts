@@ -31,6 +31,8 @@ function eachToLinked<T>(v: T): T {
   if (!isRec(v)) return v;
   if (v.t === 'each' && isRec(v.filter) && typeof v.filter.linkedTo === 'string') {
     const { linkedTo, zone: _z, ...only } = v.filter;
+    // "All other cards exiled with ~": the source is no card in exile, so it is the ones exiled just now that are meant (CR 608.2c).
+    if (linkedTo === 'exiled' && 'other' in only) { delete (only as { other?: true }).other; (only as { notRef?: unknown }).notRef = { t: 'it' }; }
     return { t: 'linked', key: linkedTo, ...(Object.keys(only).length > 0 ? { only } : {}) } as T;
   }
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, eachToLinked(x)])) as T;

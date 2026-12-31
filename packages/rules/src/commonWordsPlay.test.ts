@@ -123,3 +123,13 @@ it('the spell and the graveyard are shuffled into the library together', () => {
   expect(['Test Tonic', 'Test A', 'Test B'].map((n) => t.sc.find(n).zone)).toStrictEqual(['library', 'library', 'library']);
   expect(events.filter((e) => e.e.k === 'shuffle')).toHaveLength(1);
 });
+
+it('"all other cards exiled with it" are not the ones exiled just before (CR 608.2c)', () => {
+  const mirror = readCard('Test Mirror', 'Artifact', '{B}', '{1}: Exile the top card of your library face down.\n{2}: You may exile all cards from your hand face down. If you do, put all other cards you own exiled with this artifact into your hand.');
+  const t = playTable({ battlefield: [[mirror]], hands: [[basic('Island'), basic('Plains')]], libraries: [[bear('Test First'), bear('Test Second'), basic('Swamp')]] });
+  t.activate(0, 'Test Mirror', 0);
+  t.activate(0, 'Test Mirror', 0);
+  t.activate(0, 'Test Mirror', 1, (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+  expect(t.names(t.hand(0)).sort()).toStrictEqual(['Test First', 'Test Second']);
+  expect(t.names(t.sc.state.zones.exile).sort()).toStrictEqual(['Island', 'Plains']);
+});
