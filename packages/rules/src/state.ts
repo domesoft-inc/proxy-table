@@ -1281,6 +1281,8 @@ export interface RuleEffect {
     after?: 'exile' | 'bottom';
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
     untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
+    /** Only spells that fit ("noncreature spells from among those cards"), and only one of them this turn. */
+    only?: ObjectFilter; once?: true;
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;

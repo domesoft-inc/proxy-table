@@ -55,6 +55,9 @@ const topHead: P<Head> = alt<P<Head>[]>(
   map(seq(lit('look at'), topN, lit('of your library'), opt(whereX)), ([, n0, , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'look', who: 'you', zone: 'library', n }], ...(n === 1 ? { found: true as const, stays: true as const } : {}), mine: true }; }),
   map(seq(word('reveal'), topN, lit('of your library'), opt(whereX)), ([, n0, , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'look', who: 'you', zone: 'library', n, reveal: true }], ...(n === 1 ? { found: true as const, stays: true as const } : {}), open: true as const, mine: true }; }),
   map(seq(word('exile'), topN, lit('of your library'), opt(whereX)), ([, n0, , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'impulse', who: 'you', n, dur: 'untilEOT', now: true }], ...(n === 1 ? { found: true as const } : {}), open: true as const, mine: true }; }),
+  // "Exile the top card of each player's library, then you may cast ...": cards of several libraries.
+  map(seq(word('exile'), topN, lit('of each'), alt(map(lit("player's library"), () => 'eachPlayer' as const), map(lit("opponent's library"), () => 'eachOpponent' as const))), ([, n, , who]) =>
+    ({ steps: [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }], open: true as const, mine: false })),
   map(seq(other, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }], ...(n === 1 ? { found: true as const } : {}), open: true as const, mine: false }; }),
 );
 
@@ -115,6 +118,8 @@ const ifCheap: P<{ cmp: '<=' | '<'; n: Quantity }> = map(seq(alt(lit("if (that|t
 ), (n) => ({ cmp: '<=' as const, n })))), ([, mv]) => mv);
 
 type Part = { steps: Steps; /** The same said of the only card there is. */ alone?: Steps; /** Only of cards that were exiled. */ exiled?: true; /** Only right after a card was put onto the battlefield; found: with nothing asked about the card before. */ after?: 'put' | 'found'; /** The description the card looked for is called by. */ which?: string; /** It asks about the one card looked for. */ one?: true; /** Nothing of the cards is said after it. */ last?: true; /** Said of the player whose library it was, who is not you. */ theirs?: true; open?: true; done?: 'cast' | 'put' | 'offered' };
+const howMany: P<{ any?: true; max?: number }> = alt<P<{ any?: true; max?: number }>[]>(
+  map(word('a', 'an'), () => ({})), map(lit('any number of'), () => ({ any: true as const })), map(seq(lit('up to'), number), ([, max]) => ({ any: true as const, max })));
 const casts: P<Part> = alt<P<Part>[]>(
   // "Its controller exiles cards ... until they exile a nonland card, then they may cast that card without paying its mana cost": the player whose library it was.
   map(seq(lit('they may cast'), thatCard, free), (): Part => ({ steps: [{ op: 'castNow', what: IT, free: true, optional: true, by: 'ownerOfIt' }], one: true as const, theirs: true as const, done: 'cast' as const })),
@@ -124,9 +129,10 @@ const casts: P<Part> = alt<P<Part>[]>(
     const only = f.plural ? null : cardOnly(f.f);
     return only === null ? null : { steps: [{ op: 'castNow', what: ASIDE, free: true, optional: true, only }], one: true, done: 'cast' };
   }),
-  map(seq(lit('you may cast'), word('a', 'an'), spellKind, lit('from among them'), free), ([, , only]) => ({ steps: [{ op: 'castNow', what: ASIDE, free: true, optional: true, ...(Object.keys(only).length > 0 ? { only } : {}) }] })),
-  map(seq(lit('you may cast any number of'), alt(map(ahead(lit('spells from')), () => ({}) as ObjectFilter), spellKind), opt(word('spells')), lit('from among'), alt(word('them'), lit('those cards')), free),
-    ([, only]) => ({ steps: [{ op: 'castNow', what: ASIDE, free: true, optional: true, any: true, ...(Object.keys(only).length > 0 ? { only } : {}) }] })),
+  // "You may cast up to two spells from among the exiled cards ...", "any number of ... from among those cards" (CR 608.2g).
+  map(seq(lit('you may cast'), howMany, alt(map(ahead(lit('(spell|spells) from')), () => ({}) as ObjectFilter), spellKind), opt(word('spell', 'spells')), lit('from among'), alt(
+    map(alt(word('them'), lit('those cards')), () => false), map(alt(lit('the exiled cards'), lit('(the|those) cards exiled this way'), lit('cards exiled this way')), () => true)), free),
+  ([, n, only, , , exiled]): Part => ({ ...(exiled ? { exiled: true as const } : {}), steps: [{ op: 'castNow', what: ASIDE, free: true, optional: true, ...n, ...(Object.keys(only).length > 0 ? { only } : {}) }] })),
 );
 const ontoField = seq(lit('onto the battlefield'), opt(word('tapped')), opt(map(seq(word('with'), word('a', 'an'), counterKind, lit('counter on it')), ([, , kind]) => kind)));
 /** "a permanent card", "any number of nonland permanent cards with total mana value 4 or less", "from among them". */

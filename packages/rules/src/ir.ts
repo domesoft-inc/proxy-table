@@ -556,6 +556,8 @@ export type StepIR =
       of?: Ref;
       /** "Mana of any type can be spent to cast it"; 'color': "as though it were mana of any color", so not for {C} (CR 609.4b). castOnly: "cast", so no lands. */
       anyMana?: true | 'color'; castOnly?: true;
+      /** With castOnly, "you may cast noncreature spells from among those cards": what the spell must be. once: "an artifact spell", one of them (with 'untilEOT'). */
+      only?: ObjectFilter; once?: true;
       /** "During any turn you attacked with a commander, you may play those cards". */
       commanderTurns?: true;
       /** Exiled face down; whoever may play them may look at them (CR 406.3). */

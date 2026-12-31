@@ -126,6 +126,7 @@ function seesHidden(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObj
 /** The effects in force that let seat play this very object (RuleEffect 'mayPlay'). */
 function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
   return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && (e.objs.includes(id) || (e.cast?.linked === true && linkedIds(state, e.cast.source ?? null, 'exiled').includes(id)))
+    && !(e.cast?.once && (readTurnLog(state)?.castPermissionsUsed?.includes(e.id) ?? false))
     && (!e.cast?.laterTurn || state.turn.number > e.createdTurn)
     && (!e.cast?.asSorcery || sorceryNow(state, seat, id))
     && (!e.cast?.commanderTurns || (readTurnLog(state)?.commanderAttacked?.includes(seat) ?? false)));
@@ -413,7 +414,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     for (const s of staticsFor(state, lib, seat, obj, d)) perms.push(said(s));
     for (const e of grants(state, seat, obj.id)) {
       if (e.cast?.frontOnly && d.face === 'back') continue;   // CR 716.3d
-      const p: Permission = {};
+      if (e.cast?.only && !matchBody(state, { ...e.cast.only, controller: 'any' }, d, seat, e.cast.source ?? null)) continue;
+      const p: Permission = e.cast?.once ? { once: true, key: e.id } : {};
       if (e.cast?.source !== undefined) p.via = e.cast.source;
       if (e.cast?.free) p.free = true;
       if (e.cast?.less) p.less = e.cast.less;
@@ -442,6 +444,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       // CR 118.9: "without paying its mana cost" is an alternative cost, so no other may be chosen with it (CR 118.9a).
       const way: CastWay = { cost: 'free', label: 'without paying its mana cost' };
       if (p.via !== undefined) way.via = p.via;
+      if (p.once) way.once = true;
+      if (p.once && p.key !== undefined) way.perm = p.key;
       carry(way, p);
       out.push({ way, text: 'Cast it without paying its mana cost' });
       continue;

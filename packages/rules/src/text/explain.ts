@@ -1390,6 +1390,14 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(top + ', ' + pick.replace('card card', 'card') + ' and ' + rest);
     }
     case 'impulse':
+      // "Until end of turn, you may cast noncreature spells from among those cards without paying their mana costs."
+      if (s.only || s.once || (s.free && s.castOnly)) {
+        const whose = !s.of ? 'your' : s.of.t === 'target' ? s.of.req.text + "'s" : s.of.t === 'player' ? PLAYER_WORDS[s.of.p] + "'s" : "that player's";
+        const until = s.dur === 'untilEOT' ? 'until end of turn' : s.dur === 'untilYourNextTurn' ? 'until your next turn' : s.dur === 'untilYourNextEndStep' ? 'until your next end step' : s.dur === 'permanent' ? 'for as long as they remain exiled' : tiedWords(s.dur)?.trim() ?? 'until the end of your next turn';
+        const kind = filterText({ ...s.only, zone: 'stack' }, !s.once);
+        return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n || 'bound' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of ' + whose + ' library. ' + until[0]!.toUpperCase() + until.slice(1) + ', you may cast ' + (s.once ? article(kind) : kind) + ' from among those cards'
+          + (s.free ? ' without paying ' + (s.once ? 'its mana cost' : 'their mana costs') : '') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + ' ' + (s.once ? 'that spell' : 'those spells') : ''));
+      }
       if (s.of) {
         const whose = s.of.t === 'target' ? (s.of.req.players === 'any' ? "target player's" : "target opponent's") : s.of.t === 'player' && (s.of.p === 'eachOpponent' || s.of.p === 'eachPlayer') ? PLAYER_WORDS[s.of.p] + "'s" : s.of.t === 'player' && s.of.p === 'thosePlayers' ? "each of those players'" : "that player's";
         const those = whose.startsWith('each ') || s.n !== 1 ? 'those cards' : 'that card';
@@ -1399,7 +1407,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
           return one((by ? 'its controller exiles' : 'exile') + ' the top card of ' + whose + ' library face down. ' + (by ? 'They' : 'You') + ' may play that card for as long as it remains exiled, and mana of any type can be spent to cast it');
         }
         if (s.of.t === 'player' && s.of.p === 'eachOpponent' && s.dur === 'permanent' && !s.castOnly && s.anyMana === 'color' && s.n === 1) return one("exile the top card of each opponent's library. You may play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it");
-        const top = 'exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) ? cardsText(s.n) : 'X cards') + ' of ' + whose + ' library';
+        const top = 'exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) ? cardsText(s.n) : ('x' in s.n ? '' : (pendingX = s.n), 'X cards')) + ' of ' + whose + ' library';
         if (s.now) return one(top);
         if (s.dur === 'untilEndOfYourNextTurn' && s.anyMana === true && !s.castOnly && s.n !== 1) return one('exile the top ' + (typeof s.n === 'number' ? s.n : 'X') + ' cards of ' + whose + ' library. Until the end of your next turn, you may play those cards. If you cast a spell this way, mana of any type can be spent to cast it');
         return one(s.dur === 'permanent' ? top + '. You may ' + (s.castOnly ? 'cast' : 'play') + (those === 'that card' ? ' that card for as long as it remains exiled' : ' those cards for as long as they remain exiled') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + (those === 'that card' ? ' it' : ' them') : '')
