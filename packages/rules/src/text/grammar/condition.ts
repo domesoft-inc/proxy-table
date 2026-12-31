@@ -244,6 +244,9 @@ const playerSaid: P<ConditionIR> = map(seq(others, saidOfPlayer), ([who, cond]) 
 const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you control'), moreFewer, counted, word('than'), others), ([, cmp, f, , who]) => (who === 'eachPlayer' || who === 'aPlayer' ? null : versus(who, f, cmp))),
   map(seq(others, word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([who, , cmp, f]) => (who === 'eachPlayer' || who === 'aPlayer' ? null : versus(who, f, cmp === '>' ? '<' : '>'))),
+  // "An opponent controls at least four more creatures than you": one of them by so many (CR 608.2c).
+  map(seq(others, word('controls', 'control'), lit('at least'), number, word('more'), counted, lit('than you'), opt(word('do'))), ([who, , , n, , f]): ConditionIR | null => (who === 'eachPlayer' || who === 'aPlayer' ? null
+    : { c: 'forPlayer', who, cond: { c: 'compare', a: { count: sortFilter({ ...f, controller: 'thatPlayer' }) }, cmp: '>=', b: { minus: [{ count: sortFilter({ ...f, controller: 'you' }) }, 0 - n] } } })),
   map(seq(others, word('has', 'have'), number, alt(map(lit('or less life'), () => '<=' as const), map(lit('or more life'), () => '>=' as const))), ([who, , n, cmp]) =>
     ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp, b: n } })),
   map(seq(others, word('has', 'have'), atLeast, word('cards'), theirZone), ([who, , n, , zone]) =>

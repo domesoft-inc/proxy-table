@@ -2293,6 +2293,8 @@ export type RuleModIR =
       next?: true;
       /** "Spells your opponents cast that target ~": only spells with the source of the rule among their targets (CR 601.2c). */
       targetsSelf?: true;
+      /** "Spells your opponents cast that target you or a permanent you control": you being who controls the rule. */
+      targetsYours?: true;
       /** "Spells you cast that target a creature": only spells with such a permanent among their targets. */
       targetsA?: ObjectFilter;
       /** "cost an additional 3 life to cast": life paid on top of the rest (CR 118.8, 119.4); delta is then empty. */

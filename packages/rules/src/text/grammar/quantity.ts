@@ -153,6 +153,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the amount of life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
   // "3 minus the number of cards in their hand": never less than nothing (CR 107.1b).
   map(seq(number, word('minus'), lazy(() => plainQuantity)), ([n, , q]) => ({ minus: [n, q] as [Quantity, Quantity] })),
+  map(lit('your starting life total minus your life total'), () => ({ minus: [{ startingLife: 0 }, { lifeOf: 'you' as const }] as [Quantity, Quantity] })),
   map(lit('the number of players in the game'), () => ({ minus: [{ players: 'opponents' as const }, -1] as [Quantity, Quantity] })),
   map(lit('the amount of mana spent to cast that spell'), () => ({ bound: 'castMana' })),
   map(seq(lit('the number of counters among'), filterPhrase), ([, f]) => (f.plural ? { total: 'counters' as const, of: f.f } : null)),

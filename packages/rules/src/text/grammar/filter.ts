@@ -362,6 +362,7 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // CR 701.60b, 702.171b, 702.112b.
   map(word('suspected', 'saddled', 'renowned'), (w): Adj => ({ more: { designation: w as 'suspected' | 'saddled' | 'renowned' } })),
   commanderWord,
+  map(lit('attacking or tapped'), () => ({ more: { anyOf: [{ attacking: true as const }, { tapped: true as const }] } })),
   map(lit('attacking or blocking'), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }] } })),
   // "a noncreature or Dragon spell", "a Hero or noncreature spell": either half.
   map(seq(nonTypeWord, word('or'), oneSubtype, ahead(cardNoun)), ([type, , sub]) => ({ more: { anyOf: [{ not: { types: [type] } }, { subtypes: [sub] }] } })),

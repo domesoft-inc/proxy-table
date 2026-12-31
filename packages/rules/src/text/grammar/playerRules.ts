@@ -231,7 +231,7 @@ function countable(q: Quantity): boolean {
   if ('total' in q) return q.of.controller !== 'defendingPlayer' && q.of.controller !== 'thatPlayer';
   if ('mostOfOpponent' in q || 'colorsAmong' in q) return !('cast' in q);
   if ('countersOn' in q) return q.countersOn.t === 'self';
-  if ('happened' in q || 'playersWho' in q || 'countersAmong' in q || 'commandersValue' in q) return true;
+  if ('happened' in q || 'playersWho' in q || 'countersAmong' in q || 'commanderCasts' in q || 'startingLife' in q || 'commandersValue' in q) return true;
   // "Where X is ~'s power": of the permanent that says so, as it is now.
   if ('stat' in q) return q.of.t === 'self';
   if ('cards' in q) return q.of === 'you';
@@ -256,7 +256,7 @@ const perEach: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 type Change = Omit<Rule<'costChange'>, 'k'>;
-type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf' | 'targets' | 'from'>;
+type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf' | 'targetsYours' | 'targets' | 'from'>;
 
 const casters: P<Group> = alt<P<Group>[]>(
   map(lit('you cast'), () => 'you' as const),
@@ -299,12 +299,20 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   map(seq(castSpells, lit('that target'), word('a', 'an'), filterPhrase), ([s, , , f]) => (aimed(f) ? { ...s, targets: withoutZone(f.f) } : null)),
   // "Spells your opponents cast that target ~" (CR 601.2c).
   map(seq(castSpells, lit('that target ~')), ([s]) => ({ ...s, targetsSelf: true as const })),
+  // "... that target you or a permanent you control".
+  map(seq(castSpells, lit('that target you or a permanent you control')), ([s]) => ({ ...s, targetsYours: true as const })),
   map(seq(castSpells, lit('that target a creature')), ([s]) => ({ ...s, targetsA: { types: ['creature' as const] } })),
   // "The first spell you cast each turn", "your first spell (you cast) each turn".
   map(seq(word('the', 'your'), nthWord, filterPhrase, opt(lit('you cast')), lit('each turn')), ([, nth, f]) => {
     if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;
     const s = withoutZone(f.f);
     return nthCountable(s) ? { spells: s, who: 'you' as const, nth } : null;
+  }),
+  // "The first noncreature spell each opponent casts each turn": of each of them for themself.
+  map(seq(word('the'), nthWord, filterPhrase, alt(map(lit('each opponent casts'), () => 'eachOpponent' as const), map(lit('each player casts'), () => 'eachPlayer' as const)), lit('each turn')), ([, nth, f, who]) => {
+    if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;
+    const s = withoutZone(f.f);
+    return nthCountable(s) ? { spells: s, who, nth } : null;
   }),
   castSpells,
 );
@@ -355,8 +363,8 @@ const costInYourTurn: P<PlayerRuleRead> = map(seq(alt(map(lit('during your turn'
 const costAndSafe: P<PlayerRuleRead> = map(seq(lazy(() => plainCost), word('and'), CANT, lit('be countered')), ([r]) => {
   const m = r.mods[0];
   if (r.mods.length !== 1 || r.cond !== undefined || !m || !isCost(m)) return null;
-  const { spells: of, who, reduce, self: own, nth, from, targets, targetsA, targetsSelf, targetsChosenPlayer } = m.rule;
-  if (own || !reduce || who !== 'you' || [nth, from, targets, targetsA, targetsSelf, targetsChosenPlayer].some((x) => x !== undefined)) return null;
+  const { spells: of, who, reduce, self: own, nth, from, targets, targetsA, targetsSelf, targetsYours, targetsChosenPlayer } = m.rule;
+  if (own || !reduce || who !== 'you' || [nth, from, targets, targetsA, targetsSelf, targetsYours, targetsChosenPlayer].some((x) => x !== undefined)) return null;
   return { mods: [m, rule({ k: 'objectCant', affected: { filter: sortFilter({ ...of, zone: 'stack', controller: 'you' }) }, what: 'beCountered' })] };
 });
 /** "~ costs {X} less to cast this way, where X is ...": said after its flashback, of the spell cast by that (CR 702.34a). */
@@ -400,7 +408,7 @@ const theirSpells: P<Omit<Subject, 'who'> & { who: PlayerRef }> = alt<P<Omit<Sub
   castSpells,
 );
 const costStep = (s: Omit<Subject, 'who'> & { who: PlayerRef }, ch: Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>): StepIR[] | null =>
-  (s.self || s.targetsSelf || s.targets || s.from || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
+  (s.self || s.targetsSelf || s.targetsYours || s.targets || s.from || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
     : [ruleStep(s.who, { k: 'costChange', ...s, ...ch }, 'untilEOT')]);
 
 /** One instruction: "that player loses the game", "players can't gain life this turn", "spells you cast this turn cost {1} less to cast". */
