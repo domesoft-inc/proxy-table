@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { mainOf, advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, countersOf, playTable, readCard, say } from './testing/play.js';
+import { aimAt, both, countersOf, playTable, readCard, readings, say, pick, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
@@ -94,5 +94,35 @@ describe('"~ deals damage equal to its power" is its own power, whatever was spo
       [readCard('Test Ox', 'Creature — Ox', '{G}', '', '5/6')]] });
     t.activate(0, 'Test Stalker', 0, aimAt(['Test Ox']));
     expect(t.sc.find('Test Ox').damage).toBe(1);
+  });
+});
+
+describe('"that much", with the number the sentence means (CR 608.2c, 608.2h)', () => {
+  it('the mana spent on the spell', () => {
+    const t = playTable({ libraries: libraries(), hands: [[readCard('Test Big Word', 'Sorcery', '{8}', 'You gain 1 life.')], []],
+      battlefield: [[readCard('Test Sage', 'Creature — Wizard', '{U}', 'Whenever you cast a noncreature spell, you gain 1 life. If eight or more mana was spent to cast that spell, sacrifice Test Sage and it deals that much damage to each opponent.', '3/3')], []] });
+    t.cast(0, 'Test Big Word');
+    expect(lives(t)).toEqual([42, 32]);
+    expect(t.sc.find('Test Sage').zone).toBe('graveyard');
+  });
+
+  it('what was sacrificed, by the spell or during the turn', () => {
+    const t = playTable({ libraries: libraries(), hands: [[readCard('Test Ditch', 'Sorcery', '{R}', 'Sacrifice any number of creatures. Test Ditch deals that much damage to any target.')], []],
+      battlefield: [[bear('A'), bear('B'), bear('C'), readCard('Test Ripper', 'Creature — Devil', '{R}', 'At the beginning of your end step, if you sacrificed one or more permanents this turn, this creature deals that much damage to any target.', '3/2')], []] });
+    t.cast(0, 'Test Ditch', both(aimAt([1]), pick('A', 'B')));
+    expect(lives(t)).toEqual([40, 38]);
+    nextMain(t, 1, aimAt([1]));
+    expect(lives(t)).toEqual([40, 36]);
+  });
+
+  it('the life lost, for each of something', () => {
+    const t = playTable({ libraries: libraries(), hands: [[readCard('Test Shriek', 'Sorcery', '{B}', 'Target opponent loses 1 life for each creature you control. You gain that much life.')], []], battlefield: [[bear('A'), bear('B')], []] });
+    t.cast(0, 'Test Shriek', aimAt([1]));
+    expect(lives(t)).toEqual([42, 38]);
+  });
+
+  it('is left to the players where nothing says how many', () => {
+    expect(readings(written('Test Leech', 'Sorcery', '{W}', 'Target player loses all poison counters. Test Leech deals that much damage to that player.'))).not.toContain('understood');
+    expect(readings(written('Test Fancy', 'Sorcery', '{U}', 'Target player draws cards equal to the number of cards in their hand, then discards that many cards.'))).not.toContain('understood');
   });
 });

@@ -3,7 +3,9 @@
 // instruction right before it really acted on. Only after an instruction that acts on a whole group
 // ("all creatures"), and only at the same level of the same effect; settleAmount.ts leaves the rest by hand.
 import type { EffectIR, Quantity, ResultOf, StepIR } from '../ir.js';
+import { countsMoved } from '../ir.js';
 import { carriesAmount } from './settleAmount.js';
+import { saidByCostOrLoss } from './grammar/thisWay.js';
 import { ownWords } from './settleCast.js';
 import type { AbilityBody } from './templates/table.js';
 
@@ -51,7 +53,7 @@ function ownStat(body: AbilityBody): AbilityBody {
 }
 
 export function settleThatMany(read: AbilityBody): AbilityBody {
-  const body = ownStat(countersOnSelf(read));
+  const body = saidByCostOrLoss(ownStat(countersOnSelf(read)));
   if (!('effect' in body) || !JSON.stringify(body.effect).includes(MANY)) return body;
   // "... is put into a graveyard, if it had one or more counters on it, you may put that number of ...": the counters it had (CR 603.10a).
   if (body.kind === 'triggered' && body.ifCond?.c === 'compare' && typeof body.ifCond.a === 'object' && 'countersOn' in body.ifCond.a && body.ifCond.a.countersOn.t === 'it' && body.when.ev !== 'countersPut') {
@@ -59,7 +61,10 @@ export function settleThatMany(read: AbilityBody): AbilityBody {
     const had = { ...body.ifCond.a, countersOn: { t: 'bound', name: body.when.ev === 'dies' || body.when.ev === 'leaves' ? 'itLki' : 'it' } };
     return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join(JSON.stringify(had))) as EffectIR };
   }
-  if (body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].some(carriesAmount)) return body;
+  if (body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].some((w) => carriesAmount(w) || countsMoved(w))) return body;
+  // "If you sacrificed one or more permanents this turn, ~ deals that much damage": as many as the condition counted.
+  const did = body.kind === 'triggered' ? body.ifCond : undefined;
+  if (did?.c === 'happened' && did.n?.[0] === '>=' && did.n[1] === 1 && (did.who === 'you' || did.who === 'anyone')) return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join(JSON.stringify({ happened: did.what, who: did.who }))) as EffectIR } as AbilityBody;
   // "if ... you control a prime number of lands, ... put that many +1/+1 counters on it": as many as there are of what the condition counted.
   const prime = body.kind === 'triggered' ? (body.ifCond?.c === 'all' ? body.ifCond.conds : [body.ifCond]).find((c) => c?.c === 'prime') : undefined;
   if (prime?.c === 'prime') return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join(JSON.stringify(prime.of))) as EffectIR } as AbilityBody;
@@ -78,5 +83,49 @@ export function settleThatMany(read: AbilityBody): AbilityBody {
       return JSON.parse(JSON.stringify(s).split(MANY).join(JSON.stringify({ result: of }))) as StepIR;
     }) };
   };
-  return { ...body, effect: fix(body.effect) } as AbilityBody;
+  // "If eight or more mana was spent to cast that spell, ... that much damage": the mana spent (CR 601.2h).
+  const spent = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or && !body.when.oneOrMore;
+  return { ...body, effect: fromBefore(fix(body.effect), null, spent).e } as AbilityBody;
+}
+
+const INNER = ['body', 'then', 'otherwise', 'ifYouDo', 'ifYouDont', 'whenYouDo'] as const;
+const NESTED: ReadonlySet<string> = new Set([...INNER, 'win', 'lose', 'modes', 'abilities', 'cond']);
+type Rec = Record<string, unknown>;
+
+/** An amount that says the same once the instruction with it is over: not the size of a hand it changed, nor an amount it does not know itself; nobody says "that many" of a number they just wrote. */
+const lasts = (n: unknown): n is Quantity => typeof n === 'object' && n !== null && !/"cards":|"bound":|"t":"target"/.test(JSON.stringify(n));
+
+/**
+ * "You gain that much life", "discard that many cards", "deals that much damage": the amount of the instruction right before, or of the
+ * other branch of the same "if" (CR 608.2c). What was sacrificed or lost is counted as it really happened. last: that amount.
+ */
+function fromBefore(e: EffectIR, before: Quantity | null, spent: boolean): { e: EffectIR; last: Quantity | null } {
+  let last = before;
+  let made = false;
+  const steps = e.steps.map((s, i): StepIR => {
+    if (s.op === 'roll' || (s.op === 'chooseValue' && s.of === 'number')) made = true;
+    if (made || s.op === 'delayed') { last = null; return s; }
+    const put = (x: unknown): unknown => (typeof x !== 'object' || x === null ? x : JSON.stringify(x) === MANY && last !== null ? last : Array.isArray(x) ? x.map(put)
+      : Object.fromEntries(Object.entries(x as Rec).map(([k, v]) => [k, NESTED.has(k) ? v : put(v)])));
+    const out = put(s) as Rec;
+    const cond = s.op === 'if' ? s.cond : undefined;
+    const mana: Quantity | null = spent && cond?.c === 'compare' && JSON.stringify(cond.a) === '{"bound":"castMana"}' ? { bound: 'castMana' } : null;
+    let inside: Quantity | null = null;
+    for (const k of INNER) {
+      const inner = out[k] as EffectIR | undefined;
+      if (!inner?.steps) continue;
+      const r = fromBefore(inner, k === 'then' && mana !== null ? mana : k === 'ifYouDo' || k === 'otherwise' ? inside ?? last : k === 'whenYouDo' ? null : last, spent && mana === null);
+      out[k] = r.e;
+      if (k === 'body' || k === 'then') inside = r.last;
+    }
+    const prev = e.steps[i - 1];
+    if (s.op === 'sacrifice' && s.what.t === 'it' && prev?.op === 'chooses') last = { result: 'sacrificed' };
+    // (Within one instruction after the condition, "sacrifice ~ and it deals that much damage", the mana is still what is meant.)
+    else if (s.op === 'sacrifice' && s.what.t === 'self') { /* the same amount is still meant */ }
+    else if (s.op === 'loseLife' && (s.who === 'targetPlayer' || s.who === 'targetOpponent' || s.who === 'you')) last = { result: 'lifeLost' };
+    else if ((s.op === 'gainLife' || s.op === 'draw' || s.op === 'addMana') && lasts((out as { n?: unknown }).n)) last = (out as { n: Quantity }).n;
+    else last = null;
+    return out as unknown as StepIR;
+  });
+  return { e: { ...e, steps }, last };
 }
