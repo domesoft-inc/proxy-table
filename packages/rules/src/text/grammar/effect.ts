@@ -1980,7 +1980,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       let after = s;
       for (let k = s + 1; k < u; k++) {
         const th = at(t, k, seq(punct(','), word('then')), c);
-        if (th !== null && th < u) { comma = k; after = th; }
+        if (th !== null && th < u) { comma = k; after = th; continue; }
+        // "You gain 2 life, and you return this card ... at the beginning of the next end step": who does it is said again, so it is a sentence of its own.
+        const anew = at(t, k, seq(punct(','), word('and'), ahead(word('you'))), c);
+        if (anew !== null && anew < u) { comma = k; after = anew; }
       }
       if (comma > s) out.steps.push(...chain(text, toks, s, comma, c));
       out.steps.push({ op: 'delayed', when: r.v, body: { steps: chain(text, toks, after, u, c) } });

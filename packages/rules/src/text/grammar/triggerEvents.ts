@@ -84,6 +84,11 @@ const createEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const discardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "When you cycle ~" (CR 702.29c).
   map(alt(lit('you cycle ~'), lit('you cycle this card')), () => ({ ev: 'discards' as const, whose: 'your' as const, cycled: true as const })),
+  // "A spell or ability an opponent controls causes you to discard ~": one player's doing, another's discard.
+  map(seq(lit('a spell or ability an opponent controls causes you to discard'), alt(map(alt(lit('~'), lit('this card')), () => 'itself' as const), map(seq(word('a', 'an'), filterPhrase), ([, f]) => f))), ([, f]) => {
+    const k = f === 'itself' ? {} : f.plural ? null : cardKind(f.f);
+    return k ? { ev: 'discards' as const, whose: 'your' as const, causedBy: 'opponent' as const, ...(f === 'itself' ? { itself: true as const } : some(k)) } : null;
+  }),
   // "You cycle or discard another card": to cycle a card is to discard it (CR 702.29a), so it is one event.
   map(seq(opt(lit('you cycle or')), alt(lit('you discard another'), lit('discard another')), filterPhrase), ([, , f]) => {
     const k = f.plural ? null : cardKind(f.f);

@@ -1861,6 +1861,10 @@ export interface TriggerIR {
   combat?: true;
   /** "When you cycle ~" (CR 702.29c): the discard that paid for the card's own cycling. */
   cycled?: true;
+  /** For discards: only one a spell or ability of an opponent caused ("causes you to discard ..."); "that player" is that opponent. */
+  causedBy?: 'opponent';
+  /** For discards: of this very card ("... to discard ~"), seen from where it was put (CR 603.10a). */
+  itself?: true;
   /** For discards: only one that paid for a cycling ability (CR 702.29d): "whenever you cycle a card". (cycled is the card's own.) */
   cycling?: true;
   result?: [Comparison, number];
@@ -2363,6 +2367,8 @@ export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' 
 
 /** Which events of that kind it applies to. Every field given must hold. */
 export interface EventFilter {
+  /** Zone changes, with anywhere 'self': only as a spell or ability of an opponent of its owner makes them discard it (CR 701.9). */
+  discardedBy?: 'opponent';
   /** Zone changes: a card of an opponent's of this permanent's controller, from whatever zone it would go ("if a card would be put into an opponent's graveyard from anywhere"). Tokens are no cards (CR 111.1). */
   anywhere?: 'opponent' | /** "a card or token would be put into a graveyard from anywhere", whoever owns it (CR 614.6) */ 'any'
     | /** "If ~ would be put into a graveyard from anywhere": the card itself, wherever it is (CR 113.6). */ 'self' | /** "a card would be put into your graveyard" */ 'yours' | /** "a card or token would be put into your graveyard" */ 'yoursAll';

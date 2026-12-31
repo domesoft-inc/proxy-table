@@ -773,6 +773,7 @@ export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[
 
 /** Moves objects at the same time (CR 608.2c) and returns the new ids of those that arrived. */
 export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}): ObjId[] {
+  if (cause === 'discard') over = { by: run.you, ...over };
   const reqs = ids.filter((id) => findObject(run.state, id) !== undefined).map((id) => { const goes = goesTo(run.state, run.lib, id, to); return makeMoveRequest(id, goes, cause, goes === to ? over : {}); });
   if (reqs.length === 0) return [];
   return zones.moveObjects(run.state, run.lib, reqs).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));

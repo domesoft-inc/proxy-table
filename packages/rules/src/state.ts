@@ -1372,6 +1372,8 @@ export interface MoveRequest {
   wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR }[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */
   linkTo?: ObjId;
+  /** With cause 'discard': the player whose spell or ability makes the owner discard it (CR 701.9); absent for a cost of one's own and at cleanup. */
+  by?: Seat;
   /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */
   x?: number;
   /** Sacrificed as this permanent enters (devour, CR 702.82a): neither of the two sees what becomes of the other (triggers.ts). */

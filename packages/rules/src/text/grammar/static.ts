@@ -470,6 +470,10 @@ const plainReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersTapped' as const }, unless }]),
   map(lit('~ enters tapped'), () => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } }]),
   map(lit('~ enters prepared'), () => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersPrepared' } }]),   // CR 723.3a
+  // "If a spell or ability an opponent controls causes you to discard ~, put it onto the battlefield instead of putting it into your graveyard" (CR 614.1a, 701.9).
+  map(seq(lit('if a spell or ability an opponent controls causes you to discard'), alt(lit('~'), lit('this card')), opt(punct(',')), lit('put it onto the battlefield'),
+    opt(seq(word('with'), number, counterKind, lit('(counter|counters) on it'))), lit('instead of putting it into your graveyard')), ([, , , , c]) =>
+    [{ event: 'zoneChange' as const, match: { anywhere: 'self' as const, discardedBy: 'opponent' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'battlefield' as const, ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) } }]),
   // "If ~ would die, exile it instead" (CR 614.1a, 614.6).
   map(seq(lit('if ~ would die'), opt(punct(',')), lit('exile it instead')), () =>
     [{ event: 'zoneChange' as const, match: { what: 'self' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'exile' as const } }]),
