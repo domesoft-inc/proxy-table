@@ -25,7 +25,7 @@ import { withArmor } from '../umbra.js';
 import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { ordersOf, tuck } from './tuck.js';
-import { attach, turnOver } from './permanents.js';
+import { attach, turnOver, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
@@ -304,6 +304,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   const whom = who === undefined ? undefined : { player: who };
   if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : whom);
   if (step.to === 'battlefield' && step.attacking && !step.asReturned && !whom) chooseAttacked(run, moved);
+  if (step.flipped) for (const id of moved) turnUpsideDown(run, id);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = [...moved, ...withoutObject(state, there)];
   return step.pick && step.to === 'battlefield' && !step.attachTo ? thenEnchant(run, moved) : 'next';

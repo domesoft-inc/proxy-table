@@ -339,7 +339,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       const told = state.events.some((ev) => ev.seq > event.seq && (ev.e.k === 'cast' || ev.e.k === 'activate') && ev.e.obj === e.obj);
       return e.targets.length === 0 || told ? null : capital(stacked(e.obj)) + ' targets ' + list(e.targets.map(target)) + '.';
     }
-    case 'transform': return capital(obj(e.obj)) + ' transforms.';
+    case 'transform': return e.flipped ? capital(obj(e.obj)) + ' is flipped.' : capital(obj(e.obj)) + ' transforms.';
     case 'reselected': return capital(obj(e.obj)) + ' now attacks ' + target(e.target) + '.';
     case 'ringTempts': return 'The Ring tempts ' + who(e.seat) + (e.bearer === null ? '.' : '; ' + obj(e.bearer, e.seat) + ' is their Ring-bearer.');
     case 'acted': return e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act === 'becomesRenowned' ? 'becomes renowned' : e.act) + '.';

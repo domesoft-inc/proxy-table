@@ -690,6 +690,8 @@ const manifest: P<Steps> = alt<P<Steps>[]>(
 );
 /** "exile them, then meld them into ~" (CR 701.42): what "them" are is the "if" of the ability (compile.ts settleOwnWords). */
 const meld: P<Steps> = map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into ~')), () => one({ op: 'meld', names: [] }));
+/** "Flip this creature", "flip it" (CR 710.4). */
+const flipOver: P<Steps> = map(seq(word('flip'), objectRef), ([, what]) => (what.t === 'self' || what.t === 'it' ? one({ op: 'flipOver', what }) : null));
 const transform: P<Steps> = map(seq(word('transform'), objectRef), ([, what]) => one({ op: 'transform', what }));
 
 /** "the top card of your library", "the top three cards of your library". */
@@ -1062,7 +1064,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  becomesTreasure, zoneMoves, sacrificedByIts, sacrifice, fight, control, toOwners, search, shuffle, attach, goad, phasesOut, putSelfIn, handLines, strips, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, playerCounters, poison, poisonLines, transform, choices,
+  becomesTreasure, zoneMoves, flipOver, sacrificedByIts, sacrifice, fight, control, toOwners, search, shuffle, attach, goad, phasesOut, putSelfIn, handLines, strips, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, playerCounters, poison, poisonLines, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,

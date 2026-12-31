@@ -29,6 +29,7 @@ import { emit } from './events.js';
 import type { KeywordId } from './ir.js';
 import { HAND_MARKS, KEYWORD_IDS, keywordAbility } from './ir.js';
 import { tapsToAttack } from './keywords.js';
+import { isFlipCard } from './halves.js';
 import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
 import { findDef, hasBack } from './library.js';
@@ -184,7 +185,7 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       const obj = findObject(state, op.obj) as GameObject;
       const card = obj.card === null ? undefined : state.cards[obj.card];
       const def = card ? findDef(lib, card.def) : undefined;
-      return def && hasBack(def) ? null : 'That card has only one face.';
+      return def && (hasBack(def) || isFlipCard(def)) ? null : 'That card has only one face.';
     }
     case 'removeFromCombat': return c.onBattlefield(op.obj);
     case 'addAttacker':
@@ -616,6 +617,10 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'transform': {
       // CR 701.27: a permanent that transforms stays the same object; only the face up changes.
       const obj = findObject(state, op.obj) as GameObject;
+      const card = obj.card === null ? undefined : state.cards[obj.card];
+      const def = card ? findDef(lib, card.def) : undefined;
+      // A flip card: flipped by hand, or put right again.
+      if (def && isFlipCard(def)) { if (obj.status.flipped) delete obj.status.flipped; else obj.status.flipped = true; return; }
       obj.face = obj.face === 'front' ? 'back' : 'front';
       loyaltyAfterTransform(state, lib, obj.id);
       return;

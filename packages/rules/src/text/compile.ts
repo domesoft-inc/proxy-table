@@ -76,7 +76,7 @@ import type { AbilityBody } from './templates/table.js';
 import { COMPILED_TEMPLATES } from './templates/table.js';
 import { filterPhrase, sortFilter, betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
-import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
+import { settleDesignations, settleEnchantPlayer, settleFlips } from './settleDesignations.js';
 import { halvesOf } from '../halves.js';
 
 /**
@@ -478,7 +478,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'unattach': return { ...s, from: ref(s.from) };
       case 'tapByControl': return { ...s, each: s.each.map(ref) };
       case 'regenerate': return { ...s, what: ref(s.what) };
-      case 'rule': case 'transform': case 'mayCast': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
+      case 'rule': case 'transform': case 'flipOver': case 'mayCast': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
       case 'castNow': return { ...s, what: ref(s.what), ...(s.byRef ? { byRef: ref(s.byRef) } : {}) };
       case 'combatRule': { const what = ref(s.what); return s.rule.k === 'mustBlock' && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
       case 'becomeBlocked': return { ...s, what: ref(s.what) };
@@ -2377,7 +2377,7 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   const settled = settleChoices(markPuts(abilities));
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
-  const linked = settleBackup(settleEnchantPlayer(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false)))), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
+  const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false))), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
   const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or].some(sacrificeIn)));
   const spellCosts = linked.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'additionalCost' ? [m.rule.cost, m.rule.or].filter((x): x is CostIR => x !== undefined) : []));

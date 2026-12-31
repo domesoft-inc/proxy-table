@@ -6,6 +6,8 @@ import { findObject } from './state.js';
 
 /** What this file asks of the event (triggers.ts Fact). */
 export interface MoreFact {
+  /** For a cast: how many spells were cast this turn before it, by anybody. */
+  before?: number;
   ev: TriggerIR['ev'];
   subject: Derived | null;
   combat: boolean;
@@ -68,6 +70,7 @@ export function moreMatches(state: GameState, when: TriggerIR, fact: MoreFact, e
   if (m.chosen && fact.bindings.it === undefined) return false;
   if (m.highest && fact.result !== fact.sides) return false;
   if (m.won && !fact.won) return false;
+  if (m.spellOfTurn !== undefined && fact.before !== m.spellOfTurn - 1) return false;
   if (m.time) {
     const nth = when.ev === 'cast' && !when.filter && fact.nth !== undefined ? fact.nth : env.earlier() + 1;
     if (!holds(nth, m.time[0], m.time[1])) return false;

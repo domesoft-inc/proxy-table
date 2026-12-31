@@ -711,6 +711,8 @@ export type StepIR =
   | { op: 'emblem'; abilities: AbilityIR[]; /** "Each opponent gets an emblem with ...": who gets one, and is "you" in it; you, when absent. */ who?: PlayerRef; whoRef?: Ref }
   /** CR 701.27. */
   | { op: 'transform'; what: Ref }
+  /** CR 710.4: flips it, once and for all; a permanent that is no flip card has nothing to show for it. */
+  | { op: 'flipOver'; what: Ref }
   /** "Turn target face-down creature face up", "turn ~ face down" (CR 708.2a, 708.8; cloak.ts). */
   | { op: 'turnFace'; what: Ref; up: boolean }
   /** "Look at target face-down creature" (CR 708.5): you see which card it is, and nobody else. */
@@ -977,7 +979,7 @@ export type StepIR =
    */
   | { op: 'shuffleInto'; what: Ref }
   /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
-  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true;
+  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true; /** It enters flipped (CR 710.2, 110.5b). */ flipped?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */
@@ -1949,6 +1951,8 @@ export interface TriggerMore {
   onlyThere?: true;
   /** For ringTempts: only when a creature was chosen as the Ring-bearer (CR 701.54a). */
   chosen?: true;
+  /** For cast: "the fourth spell of a turn", whoever cast the others (CR 603.2h). */
+  spellOfTurn?: number;
   /** Which time this turn it is: "for the first time each turn", "your third die each turn", "other than your first spell each turn" (CR 603.2h). */
   time?: [Comparison, number];
 }

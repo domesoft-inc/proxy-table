@@ -305,7 +305,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       // Only the battlefield has control-changing effects (CR 108.4, 613.1b).
       controller: obj.zone === 'battlefield' ? charsOnBoard(state, lib, obj.id).controller : obj.controller,
       // A token without a definition of its own has no key: '' says so.
-      def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
+      def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.status.flipped && values.lower ? 'back' : obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
       // Only commanders: a stable key on any other card would link it across hidden zones (CR 400.7).
       card: card?.commander ? card.key : null,
       tapped: obj.status.tapped,

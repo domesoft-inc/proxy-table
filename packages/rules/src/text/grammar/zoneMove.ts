@@ -11,7 +11,7 @@ import { objectRef, target } from './target.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
-type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
+type How = Pick<Move, 'tapped' | 'transformed' | 'flipped' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
 
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
@@ -20,6 +20,7 @@ const howPart: P<How> = alt<P<How>[]>(
   map(lit('tapped and transformed'), () => ({ tapped: true as const, transformed: true as const })),
   map(word('tapped'), () => ({ tapped: true as const })),
   map(word('transformed'), () => ({ transformed: true as const })),
+  map(word('flipped'), () => ({ flipped: true as const })),
   map(word('attacking'), () => ({ attacking: true as const })),
   map(lit('under your control'), () => ({ under: 'you' as const })),
   map(alt(lit("under its owner's control"), lit("under their owner's control"), lit("under their owners' control")), () => ({ under: 'owner' as const })),
@@ -46,7 +47,7 @@ export const how: P<How> = map(many(howPart), (parts) => {
 /** The fields in one fixed order, so the same words give the same IR. */
 export const arrive = (what: Move['what'], h: How): Move => ({
   op: 'move', what, to: 'battlefield',
-  ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}),
+  ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}), ...(h.flipped ? { flipped: true as const } : {}),
   ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.countersIf ? { countersIf: h.countersIf } : {}), ...(h.attacking ? { attacking: true as const } : {}), ...(h.attackingWho ? { attackingWho: h.attackingWho } : {}),
   ...(h.attachTo ? { attachTo: h.attachTo } : {}),
 });

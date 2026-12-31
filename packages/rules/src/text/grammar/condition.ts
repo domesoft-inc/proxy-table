@@ -139,6 +139,8 @@ const itWords: P<Ref> = alt<P<Ref>[]>(
 
 /** "it's an Equipment", "that creature has flying", "it has two or more +1/+1 counters on it": only inside an effect. */
 const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  // "Exile target card from an opponent's graveyard. If no cards are in that graveyard, ...": the card's owner's (CR 404.2).
+  map(alt(lit('no cards are in that graveyard'), lit('there are no cards in that graveyard')), (): ConditionIR => ({ c: 'compare', a: { cards: 'graveyard', of: 'ownerOfIt' }, cmp: '<=', b: 0 })),
   // "Return target permanent to its owner's hand. If it was an artifact, ...": as it was before it moved (CR 608.2h).
   (t, i, c) => { const of = c.was; return of === undefined ? null : map(seq(lit('it was'), isA), ([, filter]): ConditionIR => ({ c: 'result', of, filter, was: true }))(t, i, c); },
   // "If its power is 4 or greater", "if its power is greater than each other creature's power" (itsStats.ts).
@@ -407,6 +409,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "A card exiled with it has flying".
   map(seq(alt(lit('a card exiled with ~ has'), lit('a card exiled with it has')), keywordName), ([, kw]) => ({ c: 'compare' as const, a: { count: { keyword: kw, linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('there are'), atLeast, lit('cards exiled with ~')), ([, n]) => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: n[0], b: n[1] })),
+  // "~ is enchanted by two or more Auras" (CR 303.4).
+  map(seq(alt(lit('~'), word('it')), lit('is enchanted by'), atLeast, word('auras')), ([, , n]) => ({ c: 'compare' as const, a: { count: { subtypes: ['Aura'], attachedTo: 'self' as const } }, cmp: n[0], b: n[1] })),
   // "~ has a counter on it": of whatever kind.
   map(lit('~ has a counter on it'), () => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: '>=' as const, b: 1 })),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),

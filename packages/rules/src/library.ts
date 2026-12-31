@@ -8,9 +8,9 @@ import { dataSpan } from './ir.js';
 import { parseManaCost } from '@proxytable/shared';
 import type { Card, Color, CostSymbol } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard } from './ir.js';
-import type { CardType, CopiableValues, GameObject, GameState, InsetSpell, Seat, StatValue, Supertype } from './state.js';
+import type { CardType, CopiableValues, GameObject, GameState, InsetSpell, LowerHalf, Seat, StatValue, Supertype } from './state.js';
 import type { TwoPart } from './halves.js';
-import { halvesOf } from './halves.js';
+import { halvesOf, isFlipCard } from './halves.js';
 import { parseLoyalty, parsePT, parseTypeLine } from './typeLine.js';
 import { isPrototyped, prototypeValues } from './prototype.js';
 
@@ -65,6 +65,8 @@ export interface FaceDef {
   abilities: AbilityIR[];
   /** The prepare spell of a preparation card (CR 723.2): part of the copiable values of the card. */
   inset?: InsetSpell;
+  /** The lower half of a flip card, on its upper half (CR 710.1b): part of the copiable values too. */
+  lower?: LowerHalf;
 }
 
 /** Everything the engine knows about one card (or one token definition). Immutable. */
@@ -223,6 +225,10 @@ export function makeDef(input: DefInput): CardDef {
     normal.inset = { values: faceValues(spell), text: spell.text, noManaCost: spell.noManaCost };
   }
   if (input.back) faces.push(makeFace(input.back, input.extraBack ?? [], warnings));
+  const [upper, under] = faces;
+  if (input.back && upper && under && isFlipCard(input.card)) {
+    upper.lower = { name: under.name, supertypes: under.supertypes, types: under.types, subtypes: under.subtypes, power: under.power, toughness: under.toughness, loyalty: under.loyalty, abilities: under.abilities };
+  }
   const identity = [
     ...input.card.colorIdentity, ...(input.back?.colorIdentity ?? []),
     ...faces.flatMap((f) => f.colors),
@@ -328,7 +334,7 @@ export function roomValues(def: CardDef, unlocked: readonly number[]): CopiableV
 export const choosesFace = (def: Pick<CardDef, 'layout' | 'faces' | 'two'>): boolean => (def.two !== undefined ? def.two !== 'prepare' : isModalDfc(def));
 
 /** Whether the card has a back that can be turned up: no two-part card has one (CR 709.1). */
-export const hasBack = (def: Pick<CardDef, 'faces' | 'two'>): boolean => def.faces.length > 1 && def.two === undefined;
+export const hasBack = (def: Pick<CardDef, 'faces' | 'two' | 'layout'>): boolean => def.faces.length > 1 && def.two === undefined && !isFlipCard(def);
 
 /** A face of a def; a card without a back face gives its front for 'back'. */
 export function faceOf(def: CardDef, face: 'front' | 'back'): FaceDef {
@@ -340,11 +346,20 @@ export function faceValues(face: FaceDef): CopiableValues {
     name: face.name, manaCost: face.manaCost, colors: face.colors, supertypes: face.supertypes, types: face.types,
     subtypes: face.subtypes, power: face.power, toughness: face.toughness, loyalty: face.loyalty, abilities: face.abilities,
     ...(face.inset ? { inset: face.inset } : {}),
+    ...(face.lower ? { lower: face.lower } : {}),
   };
 }
 
-/** A copy of a Room has the doors it has unlocked itself, not those of what it copied (CR 709.5, 707.2). */
+/** CR 710.2: of a flipped permanent the lower half counts, whatever flip card it is or has become a copy of (CR 110.5c); anything else is as it is. */
+function halfUp(obj: GameObject, values: CopiableValues): CopiableValues {
+  if (!obj.status.flipped || !values.lower) return values;
+  const turned: CopiableValues = { ...values, ...values.lower };
+  return values.except ? withExceptions(turned, values.except) ?? turned : turned;
+}
+
+/** A copy of a Room has the doors it has unlocked itself, not those of what it copied (CR 709.5, 707.2), and a copy of a flip card is flipped or not by itself. */
 export function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues): CopiableValues {
+  if (obj.status.flipped) return halfUp(obj, kept);
   if (kept.room === undefined || obj.zone !== 'battlefield') return kept;
   const doors: CopiableValues = { ...roomValues(getDef(lib, kept.room), obj.unlocked ?? []), supertypes: kept.supertypes, types: kept.types, subtypes: kept.subtypes };
   if (kept.ownName !== undefined) { doors.name = kept.ownName; doors.ownName = kept.ownName; }
@@ -368,7 +383,7 @@ export function printedValues(state: GameState, lib: CardLibrary, obj: GameObjec
   if (isRoom(def) && (obj.zone === 'battlefield' || obj.zone === 'phased')) return roomValues(def, obj.unlocked ?? []);
   // CR 709.3b, 709.4: one half as it is cast, both combined anywhere else.
   const values = faceValues(def.whole && !obj.half ? def.whole : faceOf(def, obj.face));
-  return isPrototyped(obj) ? prototypeValues(values) : values;   // CR 719.3b
+  return isPrototyped(obj) ? prototypeValues(values) : halfUp(obj, values);   // CR 719.3b
 }
 
 /** CR 202.3b: the back face of a transforming double-faced card has the mana value of its front; null for anything else, a copy of such a face too. */

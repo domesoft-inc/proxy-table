@@ -369,6 +369,9 @@ type PromptBody =
 - 601-616: `casting`, `stack`, `triggers`, `continuous`, `layers`, `replacement`.
 - 700-704: `keywords`, `effects`, `sba`.
 - 712: the face handling in `zones`/`characteristics`, plus a manual transform fix.
+- 710: a flip card is a card with a lower half (`CopiableValues.lower`, from the linked entry of a card whose layout is `flip`).
+  Flipping sets `status.flipped`, once and for all; colors and mana cost stay the card's, and a copy is not flipped (707.2).
+  The manual transform fix flips it, or puts it right again.
 - 800-806: `multiplayer`, `combat`.
 - 903: `commander`, `mulligan`.
 
