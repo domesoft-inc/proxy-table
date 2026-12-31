@@ -340,6 +340,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'reselected': return capital(obj(e.obj)) + ' now attacks ' + target(e.target) + '.';
     case 'ringTempts': return 'The Ring tempts ' + who(e.seat) + (e.bearer === null ? '.' : '; ' + obj(e.bearer, e.seat) + ' is their Ring-bearer.');
     case 'acted': return e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act) + '.';
+    case 'madness': return capital(obj(e.obj)) + ' is exiled by its madness.';
     case 'plotted': return capital(obj(e.obj)) + ' becomes plotted.';
     case 'monstrous': return capital(obj(e.obj)) + ' becomes monstrous.';
     case 'loop': return 'The engine stopped a loop: fix the board by hand, or end the game.';

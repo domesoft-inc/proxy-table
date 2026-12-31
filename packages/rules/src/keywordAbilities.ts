@@ -328,9 +328,24 @@ function plotAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   }];
 }
 
+/**
+ * The second ability of madness (CR 702.35a): when the card is exiled by the first (zones.ts, a 'madness' event),
+ * its owner may cast it for its madness cost, else it goes to their graveyard.
+ */
+function madnessAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  if (!a.cost) return [];
+  return [{
+    kind: 'triggered', conf: 'understood', span: dataSpan(a.span.text), zone: 'exile', when: { ev: 'madness', filter: { nameIsSelf: true } }, optional: false,
+    effect: { steps: [
+      { op: 'castNow', what: { t: 'self' }, optional: true, instead: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost },
+      { op: 'if', cond: { c: 'couldNot' }, then: { steps: [{ op: 'move', what: { t: 'self' }, to: 'graveyard' }] } },
+    ] },
+  }];
+}
+
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'madness', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -346,6 +361,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'impending': return IMPENDING;
     case 'foretell': return foretellAbilities(a);
     case 'plot': return plotAbilities(a);
+    case 'madness': return madnessAbilities(a);
     case 'dethrone': return DETHRONE;
     case 'battleCry': return BATTLE_CRY;
     case 'training': return TRAINING;

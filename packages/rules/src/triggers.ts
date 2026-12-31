@@ -878,8 +878,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       else if (target) out.push({ ...base, ev: 'dealtDamage', subject: target, player: target.controller, combat: b.combat, bindings: { ...victim, source: { obj: b.src }, amount, ...(sourceSeat !== undefined ? { sourcePlayer: { player: sourceSeat } } : {}) } });
       return out;
     }
-    case 'plotted': {
-      const f = objFact('becomesPlotted', b.obj);
+    case 'plotted': case 'madness': {
+      const f = objFact(b.k === 'madness' ? 'madness' : 'becomesPlotted', b.obj);
       return f ? [f] : [];
     }
     case 'unlocked': {

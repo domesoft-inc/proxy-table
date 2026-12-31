@@ -5,7 +5,7 @@ import { playableActions } from './casting.js';
 import { chars } from './characteristics.js';
 import type { GameState, Seat } from './state.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, countNamed, playTable, readCard, readings, written } from './testing/play.js';
+import { aimAt, both, countNamed, pick, playTable, readCard, readings, say, written } from './testing/play.js';
 import type { ScenarioOptions } from './testing/scenario.js';
 import { basic, creature } from './testing/scenario.js';
 
@@ -61,5 +61,39 @@ describe('Plot (CR 702.170)', () => {
     mainOf(u, 0, 5);
     u.cast(0, 'Test Herbalist');
     expect(countNamed(u, 'Test Herbalist')).toBe(1);
+  });
+});
+
+describe('Madness (CR 702.35)', () => {
+  const imp = readCard('Test Raving Imp', 'Creature — Imp', '{5}{B}', 'Flying\nMadness {1}{B} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)', '3/3');
+  const loot = readCard('Test Rummage', 'Sorcery', '{1}{R}', 'Discard a card. You draw a card.');
+  const watcher = readCard('Test Watcher', 'Creature — Shade', '{B}', 'Whenever you discard a card, you gain 1 life.', '1/1');
+  const blast = readCard('Test Fever', 'Sorcery', '{X}{R}{R}{R}', 'You gain X life.\nMadness {X}{R}');
+  const choose = (name: string, yes: boolean) => both(pick(name), say(yes));
+
+  it('is discarded into exile, and cast for its madness cost as the trigger resolves', () => {
+    const t = table({ hands: [[imp, loot]], battlefield: [[watcher]] });
+    t.cast(0, 'Test Rummage', choose('Test Raving Imp', true));
+    expect(countNamed(t, 'Test Raving Imp')).toBe(1);
+    expect(t.life(0)).toBe(41);
+    expect(t.sc.state.players[0]?.pool.length).toBe(15 - 2 - 2);
+  });
+  it('goes to the graveyard when its owner does not cast it', () => {
+    const t = table({ hands: [[imp, loot]] });
+    t.cast(0, 'Test Rummage', choose('Test Raving Imp', false));
+    expect(t.sc.find('Test Raving Imp').zone).toBe('graveyard');
+  });
+  it('asks for X, and any other card is simply discarded', () => {
+    const t = table({ hands: [[blast, loot, creature('Test Plain Bear', '{G}', 2, 2)]] });
+    t.cast(0, 'Test Rummage', (p, x) => (p.body.k === 'x' ? { k: 'x', x: 3 } : choose('Test Fever', true)(p, x)));
+    expect([t.life(0), t.sc.find('Test Fever').zone]).toStrictEqual([43, 'graveyard']);
+    const u = table({ hands: [[loot, creature('Test Plain Bear', '{G}', 2, 2)]] });
+    u.cast(0, 'Test Rummage');
+    expect(u.sc.find('Test Plain Bear').zone).toBe('graveyard');
+  });
+  it('a card put into the graveyard from hand without being discarded is not exiled', () => {
+    const t = table({ libraries: [[imp, ...deck()], deck()], hands: [[readCard('Test Milling', 'Sorcery', '{U}', 'You mill a card.')]] });
+    t.cast(0, 'Test Milling');
+    expect(t.sc.find('Test Raving Imp').zone).toBe('graveyard');
   });
 });

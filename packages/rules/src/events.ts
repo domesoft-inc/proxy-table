@@ -207,6 +207,8 @@ export type EventBody =
   | { k: 'reselected'; obj: ObjId; target: Target }
   /** The Ring tempted a player, whose Ring-bearer is now that creature; null: they had none to choose (CR 701.54). */
   | { k: 'ringTempts'; seat: Seat; bearer: ObjId | null }
+  /** A card was exiled by its madness as it was discarded (CR 702.35a). */
+  | { k: 'madness'; obj: ObjId }
   /** A card in exile became plotted (CR 702.170). */
   | { k: 'plotted'; obj: ObjId }
   /** A permanent became monstrous (CR 701.37b). */
