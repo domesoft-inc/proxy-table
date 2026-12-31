@@ -32,6 +32,12 @@ describe('"until your next turn, whenever"', () => {
     fight(t, [['Far Elk', 0]]);
     expect([t.life(0), chars(t.sc.state, t.sc.lib, t.sc.id('Far Cat')).power]).toStrictEqual([39, 3]);
   });
+  it('"those creatures" are all that attacked together', () => {
+    const t = table('Until your next turn, whenever one or more creatures attack one of your opponents, those creatures get +2/+2 and gain trample until end of turn.', [elk('Own Elk'), elk('Own Cat'), elk('Own Dog')], []);
+    t.cast(0, 'Test Word');
+    fight(t, [['Own Elk', 1], ['Own Cat', 1]]);
+    expect([t.life(1), chars(t.sc.state, t.sc.lib, t.sc.id('Own Dog')).power]).toStrictEqual([30, 3]);
+  });
   it('of either of two creatures aimed at, combat damage to anything', () => {
     const t = table('Choose up to two target creatures. Until your next turn, whenever either of those creatures deals combat damage, you draw a card.', [elk('Own Elk'), elk('Own Cat'), elk('Own Dog')], [elk('Far Elk')]);
     t.cast(0, 'Test Word', aimAt(['Own Elk', 'Own Cat']));
