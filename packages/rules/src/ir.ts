@@ -632,6 +632,8 @@ export type StepIR =
   | { op: 'splitCopy' }
   /** The spell gains rebound (CR 702.88a). */
   | { op: 'grantRebound'; what: Ref }
+  /** Cipher (CR 702.99a): "you may exile this card encoded on a creature you control" (effects/cipher.ts). */
+  | { op: 'cipher' }
   /** "Target spell can't be countered", "that spell can't be countered": for as long as it is on the stack (CR 101.2, 701.6a). */
   | { op: 'uncounterable'; what: Ref }
   /** A color is chosen; what gains toxic 1 and hexproof from it, and creatures of it can't block it this turn. */
@@ -1279,6 +1281,8 @@ export type Ref =
    * with the announced X ("with mana value X or less").
    */
   | { t: 'linked'; key: 'exiled' | 'chosen'; only?: ObjectFilter; mvX?: Comparison; /** "Cards exiled with ~": all it has exiled, also after an exile of this very effect (text/links.ts). */ all?: true }
+  /** The card encoded on the source of the ability (CR 702.99b), by the object it is in exile (CR 400.7); only in an ability effects/cipher.ts makes. */
+  | { t: 'encoded'; card: string }
   /** The cards on top of a library: "exile the top two cards of your library" (CR 401.1). */
   | { t: 'top'; n: Quantity; who: PlayerRef }
   /** The cards an earlier instruction of this effect looked at, revealed or exiled from a library, that are still where it left them. */

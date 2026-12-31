@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { ENCODE_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -756,6 +756,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     const best = top(seen, 1, good)[0];
     return { k: 'chooseObjects', objs: best === undefined || (b.min === 0 && good(best) < 0) ? [] : [best.id] };
   }
+  // Cipher: on the creature likeliest to connect.
+  if (p.title === ENCODE_TITLE) return { k: 'chooseObjects', objs: top(seen, 1, carrier).map((c) => c.id) };
   // Enlist: the strongest of those that stayed home, when it adds anything.
   if (p.title === ENLIST_TITLE) return { k: 'chooseObjects', objs: top(seen.filter((c) => power(c) > 0), 1, power).map((c) => c.id) };
   if (b.totalPower !== undefined) {

@@ -235,7 +235,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
   'transmute',
-  'champion', 'affinity', 'bloodthirst', 'cipher', 'cumulative upkeep', 
+  'champion', 'affinity', 'bloodthirst', 'cumulative upkeep', 
   'enlist', 'haunt', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge',
   'tribute', 'undaunted', 'bargain', 'boast', 'craft',
@@ -1684,6 +1684,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   // "Mobilize X, where X is its power": the number is worked out as the trigger resolves, so it is read as the trigger it stands for (CR 702.181a).
   const mobilized = /^mobilize x, where x is (.+?)\.?$/i.exec(piece.text);
+  // Cipher as one instruction, which asks whether to (CR 702.99a); its second ability comes with it (effects/cipher.ts).
+  if (/^cipher$/i.test(piece.text.trim())) piece = { ...piece, text: 'Encode ~ on a creature you control.', reminders: [] };
   if (mobilized) piece = { ...piece, text: 'Whenever ~ attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is ' + (mobilized[1] as string) + '. Sacrifice them at the beginning of the next end step.', reminders: [] };
   // "... where X is Y. It's still a land.": the second sentence says of the first what "in addition to its other types" says (CR 205.1b), where the sentence's own X can reach it.
   const stillLand = /(becomes an? X\/X [^.]*?) until end of turn(, where X is [^.]+)\. It's still a land\./i;

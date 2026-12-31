@@ -154,6 +154,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `oneOffs.ts` | Instructions that one sentence of one card says and that ask several players in turn or bring several parts together (tempting offers for lands, one card of each color kept, a vault of five cards, pairing for soulbond, the exile of warp), each a step of its own |
 | `piles.ts` | piles (one player separates cards into two piles, another chooses one of them, CR 701.33) |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
+| `cipher.ts` | cipher: the card encoded on a creature, and the ability the creature has while both stay where they are (CR 702.99) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
 | `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`); `_whichToken` (which one is "that token" where an effect that doubles tokens made several: asked by an instruction only one can carry out, such as attaching something to it, fighting or dealing damage; what can be done to all is done to all, unasked) |
 | `reselect.ts` | reselect (what an attacking creature attacks is chosen again, CR 508.7) |

@@ -15,3 +15,5 @@ export const SOURCE_TITLE = 'choosing a source of damage';
 export const SPLICE_TITLE = 'choosing how to cast a spell';
 /** "You may choose not to untap ~ during your untap step" (untapStep.ts); the computer player takes the answer the engine proposes. */
 export const STAY_TAPPED_TITLE = 'choosing what stays tapped';
+/** Cipher (CR 702.99a): the creature a spell is encoded on, or none. */
+export const ENCODE_TITLE = 'encoding a spell';
