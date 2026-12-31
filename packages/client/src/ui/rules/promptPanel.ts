@@ -6,6 +6,7 @@
 import type { Answer, Prompt, StackItemView } from '@proxytable/rules';
 import { h } from '../dom.js';
 import type { Ui } from '../uiTypes.js';
+import { cardChoices, offTable } from './cardChoices.js';
 import { hidePeek, peekCards } from './cardPeek.js';
 import type { RulesController } from './controller.js';
 import { rangeText, targetsOffered, type PromptDraft } from './draft.js';
@@ -378,6 +379,28 @@ function body(c: Ctx): (HTMLElement | null)[] {
     case 'yesNo':
       return [h('p', null, b.text), h('div.r-prompt-actions', null, option(c, 'Yes', { k: 'yesNo', yes: true }), option(c, 'No', { k: 'yesNo', yes: false }))];
     case 'chooseObjects':
+      if (offTable(names, b.from, c.rules.seat)) {
+        // A scry or surveil (rules/effects/cards.ts): what is not chosen stays as it lies.
+        const topFirst = prompt.title === 'scrying' || prompt.title === 'surveilling';
+        return [
+          h('p', null, (b.max === 0 ? b.text : b.text + ' (' + rangeText(b.min, b.max) + ')') + (topFirst ? ' Shown top first.' : '')),
+          ...cardChoices({
+            ui: c.ui,
+            rules: c.rules,
+            names,
+            prompt: prompt.id,
+            ids: b.from,
+            picked: draft.objs,
+            ...(b.max === 0 ? {} : { pick: (id: string) => (draft.toggleObj(id, b.max), c.redraw()) }),
+            ...(b.atMost ? { note: (id: string) => ' (' + (b.atMost!.values[id] ?? 0) + ')' } : {}),
+            several: b.max > 1,
+            topFirst,
+            ordering: b.min === b.max && b.max === b.from.length && b.max > 1,
+          }),
+          b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,
+          foot(c),
+        ];
+      }
       // Nothing to choose: cards the player is shown (a look, a reveal), named here, and one button to go on.
       if (b.max === 0) return [h('p', null, b.text), h('div.r-chips', null, ...b.from.map((id) => h('span.r-chip', null, objName(names, id)))), foot(c)];
       // A cost paid with creatures' total power (crew): each name with its power, and the total so far.

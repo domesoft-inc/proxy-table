@@ -98,7 +98,10 @@ export class ChatTab {
   /** Shows a server error briefly over the box, such as a message that was not taken. */
   notice(text: string): void {
     const line = h('div.ct-line.error', { role: 'alert' }, text);
+    // The line takes its height from the chat: one that was at the bottom stays there, or it would stop following.
+    const atBottom = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 24;
     this.notices.append(line);
+    if (atBottom) this.list.scrollTop = this.list.scrollHeight;
     setTimeout(() => line.remove(), 8000);
   }
 

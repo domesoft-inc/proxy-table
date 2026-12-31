@@ -58,6 +58,14 @@ describe('the reveal banner', () => {
   const reveal = (t: ReturnType<typeof mountTable>, card: number): void =>
     t.happen(DEMO_SEAT, { t: 'reveal', iids: [t.hand()[card]!.iid] });
 
+  it('lets the keyboard reach a long list of names, to scroll it', () => {
+    const t = mountTable();
+    t.happen(DEMO_SEAT, { t: 'reveal', iids: t.hand().map((c) => c.iid) });
+    const said = t.panel('reveal-banner').find('its text', (el) => el.tagName === 'span');
+    expect(said.textContent).toContain('You are revealing');
+    expect(said.getAttribute('tabindex')).toBe('0');
+  });
+
   it('can be dismissed for the viewer without ending the reveal', () => {
     const t = mountTable();
     reveal(t, 0);

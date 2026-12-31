@@ -808,7 +808,7 @@ export class DbView {
 
   private builderAttr: FilterAttr = 'Mana Value';
   private builderType: FilterType = 'AND';
-  /** Under Mana Value the term is a mana type, picked from a list. */
+  /** Under Color and Color Identity the term is a mana type, picked from a list. */
   private builderMana = 'W';
 
   /** Cockatrice's filter builder: an attribute, how it joins, and a term; the terms so far below, each with a tick and a delete. */
@@ -845,13 +845,11 @@ export class DbView {
     const manaWords: Record<string, string> = MANA_NAME;
     const manaType = select('Mana type', Object.keys(manaWords), this.builderMana, (value) => (this.builderMana = value), (value) => manaWords[value] ?? value);
     const slot = h('span.de-builder-slot');
-    const picked = (): boolean => this.builderAttr === 'Mana Value';
+    const picked = (): boolean => this.builderAttr === 'Color' || this.builderAttr === 'Color Identity';
     const drawSlot = (): void => setChildren(slot, [picked() ? manaType : input]);
     const add = (): void => {
       if (!picked() && input.value.trim() === '') return;
-      // A mana type is matched against the card's colors, as the color buttons match it.
-      if (picked()) this.tree.add('Color', this.builderType, this.builderMana);
-      else this.tree.add(this.builderAttr, this.builderType, input.value);
+            this.tree.add(this.builderAttr, this.builderType, picked() ? this.builderMana : input.value);
       input.value = '';
       draw();
       this.filtersChanged();
