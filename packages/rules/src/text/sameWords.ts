@@ -174,6 +174,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (?=(?:draws|creates|discards|gains|chooses) )/gim, 'choose an opponent, then that player '],
   [/(?<=^|\. |: )An opponent (?=(?:draws|creates|discards|gains) )/gm, 'Choose an opponent. That player '],
   [/(?<=\byou may cast [^.\n]*? spell) from your graveyard (with mana value less than or equal to the number of [^.\n]*?)(?=\.)/gi, ' $1 from your graveyard'],
+  // "For each creature you control, you may have that creature assign its combat damage as though it weren't blocked" (CR 510.1c).
+  [/^For each ([^.,\n]*?)creature (you control(?: [^.,\n]*)?), you may have that creature assign its combat damage as though it weren't blocked\b/gm, "You may have $1creatures $2 assign their combat damage as though they weren't blocked"],
+  [/\bfor each ([^.,\n]*?)creature (you control(?: [^.,\n]*)?), you may have that creature assign its combat damage as though it weren't blocked\b/g, "you may have $1creatures $2 assign their combat damage as though they weren't blocked"],
   // Teamwork (CR 702.194) is another; "using teamwork" is that its caster meant to pay it (702.194b).
   [/^Teamwork (\d+)$/gm, 'As an additional cost to cast this spell, you may tap any number of creatures you control with total power $1 or more.'],
   [/(?<=\. )Also ([^.\n]+?) if (this spell was cast using teamwork)\./g, 'If $2, $1.'],
