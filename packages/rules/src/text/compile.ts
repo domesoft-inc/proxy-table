@@ -1017,6 +1017,8 @@ function goesOnFrom(above: string, line: string): string | null {
 /** "Choose one —" left as words by the effect grammar, and nothing else: the header of the modes under it. Words before it are kept. */
 const modeHeader = (s: StepIR): boolean => s.op === 'manual' && /^choose (?:one|two|three|one or both|one or more|any number|up to (?:one|two|three))(?: of them)?\s*[—:.-]?\s*$/i.test(s.text.trim());
 
+const UP_TO_THAT_MANY = /^choose up to that many\s*[—:.-]?$/i;
+
 /** The least and the most modes to choose of n (CR 700.2). */
 function howMany(how: string, n: number): [number, number] {
   if (how.startsWith('up to ')) return [0, howMany(how.slice('up to '.length), n)[1]];
@@ -1043,6 +1045,14 @@ function underHeader(steps: readonly StepIR[], modes: readonly string[], c: Pars
   // "You may sacrifice another creature. When you do, choose two —": the modes of the ability that triggers then (CR 603.12, 700.2).
   const last = steps.at(-1);
   if (last?.op === 'may' && last.whenYouDo?.steps.length === 1 && modeHeader(last.whenYouDo.steps[0] as StepIR) && !steps.some(modeHeader)) return [...steps.slice(0, -1), { ...last, whenYouDo: { ...last.whenYouDo, steps: underHeader(last.whenYouDo.steps, modes, c) } }];
+  // "You may pay {1}. When you do, choose one —", and as many of them as a cost was paid times: "choose up to that many —".
+  const paid = last?.op === 'pay' && last.then?.steps.length === 1 && !steps.some(modeHeader) ? last.then.steps[0] : undefined;
+  if (last?.op === 'pay' && paid?.op === 'may' && paid.must && paid.whenYouDo?.steps.length === 1) {
+    const said = paid.whenYouDo.steps[0] as StepIR;
+    const upToX = last.times !== undefined && said.op === 'manual' && UP_TO_THAT_MANY.test(said.text.trim());
+    const made = upToX ? [{ ...modalStep('choose any number', modes, c), upToX: true as const } as StepIR] : modeHeader(said) ? underHeader([said], modes, c) : null;
+    if (made) return [...steps.slice(0, -1), { ...last, then: { steps: [{ ...paid, whenYouDo: { ...paid.whenYouDo, steps: made } }] } }];
+  }
   const head = steps.find(modeHeader);
   return unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep(head?.op === 'manual' ? head.text.trim() : 'choose one', modes, c)]);
 }

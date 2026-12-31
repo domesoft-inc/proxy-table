@@ -1355,9 +1355,10 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const acts = (s.cost.mana ?? []).length === 0 && !s.cost.tap && !s.cost.untap && s.cost.parts.length > 0;
       if (s.ofAimed && !s.then && s.otherwise && s.per === undefined && s.x === undefined) return one(chainText(s.otherwise.steps) + ' unless its controller ' + (acts ? s.cost.parts.map(costPartText).join(' and ').replace(/^\w+/, (w) => w + 's') : 'pays ' + payText(s)));
       const head = (s.who === 'you' ? 'you may ' : PLAYER_WORDS[s.who] + ' may ') + (acts && s.xIn === undefined && !/^(one or more|any amount of) /.test(payText(s)) ? s.cost.parts.map(costPartText).join(' and ') : 'pay ' + payText(s))
+        + (s.times ? (s.times.max === undefined ? ' any number of times' : ' up to ' + (NUMBER_NAMES[s.times.max] ?? s.times.max) + ' times') : '')
         + (s.per !== undefined && typeof s.per === 'object' && 'countersOn' in s.per ? ' for each ' + s.per.kind + ' counter on it' : s.per !== undefined ? amountTail(s.per) : '');
       const own = s.then?.steps.length === 1 ? s.then.steps[0] : undefined;
-      const then = own?.op === 'may' && own.must && own.body.steps.length === 0 && own.whenYouDo ? '. When ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(own.whenYouDo.steps) : s.then ? '. If ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.then.steps) : '';
+      const then = own?.op === 'may' && own.must && own.body.steps.length === 0 && own.whenYouDo ? '. When ' + (s.times ? 'you pay this cost one or more times' : s.who === 'you' ? 'you do' : 'they do') + ', ' + (s.times ? chainText(own.whenYouDo.steps).replace(/\bX\b/g, 'that many') : chainText(own.whenYouDo.steps)) : s.then ? '. If ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.then.steps) : '';
       const otherwise = s.otherwise ? '. If ' + (s.who === 'you' ? "you don't" : "they don't") + ', ' + chainText(s.otherwise.steps) : '';
       if (s.x !== undefined && !(then + otherwise).includes('where X is')) pendingX = s.x;
       return one(head + then + otherwise + (s.once ? '. Do this only once each turn' : ''));
@@ -1528,7 +1529,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
 
 function modalHead(s: Extract<StepIR, { op: 'modal' }>): string {
   const n = s.modes.length;
-  const how = s.min === 1 && s.max === 1 ? 'one' : s.min === 2 && s.max === 2 ? 'two' : s.min === 3 && s.max === 3 ? 'three'
+  const how = s.upToX ? 'up to that many' : s.min === 1 && s.max === 1 ? 'one' : s.min === 2 && s.max === 2 ? 'two' : s.min === 3 && s.max === 3 ? 'three'
     : s.min === 1 && s.max === 2 && n === 2 ? 'one or both' : s.min === 1 && s.max === n ? 'one or more'
       : s.min === 0 && s.max < n ? 'up to ' + (['one', 'two', 'three'][s.max - 1] ?? s.max) : 'any number';
   if (s.costs) return 'choose ' + how + ' and pay the additional cost.' + (s.freeIf ? ' If ' + conditionText(s.freeIf) + ', cast it without paying the additional cost.' : '');

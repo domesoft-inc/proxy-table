@@ -1397,7 +1397,7 @@ const mayPay: P<{ who: PlayerRef; cost: CostIR }> = alt(map(seq(opt(who), lit('m
 const mayPayEnergy: P<Extract<StepIR, { op: 'pay' }>> = map(seq(opt(word('you')), lit('may pay'), alt(map(lit('any amount of'), () => 0), map(lit('one or more'), () => 1)), energySymbol), ([, , least]) =>
   ({ op: 'pay' as const, who: 'you' as const, cost: { parts: [{ k: 'energy' as const, n: { x: true as const } }] }, ...(least ? { least: 1 as const } : {}) }));
 /** Whether a payment is one of as much as the payer likes. */
-const chosenAmount = (l: Extract<StepIR, { op: 'pay' }>): boolean => (l.cost.mana ?? []).some((s) => s.kind === 'x') || energyChosen(l);
+const chosenAmount = (l: Extract<StepIR, { op: 'pay' }>): boolean => (l.cost.mana ?? []).some((s) => s.kind === 'x') || energyChosen(l) || l.times !== undefined;
 const energyChosen = (l: StepIR): boolean => l.op === 'pay' && l.cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && 'x' in p.n);
 /**
  * "You may pay any amount of {E}. ~ deals that much damage ...", "... for each {E} paid this way": what follows such a
@@ -1428,6 +1428,9 @@ const tallied = (l: Extract<StepIR, { op: 'may' }>): StepIR => {
   return of !== undefined && ownWords({ op: 'may', who: 'you', body: l.whenYouDo as EffectIR }).includes('"bound":"amount"') ? { ...l, tally: of } : l;
 };
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));
+/** "You may pay {1}{W} any number of times", "... up to three times". */
+const soOften: P<{ max?: number }> = alt<P<{ max?: number }>[]>(map(lit('any number of times'), () => ({})), map(seq(lit('up to'), number, word('times')), ([, max]) => ({ max })));
+const whenPaidOften = seq(lit('when you pay this cost one or more times'), opt(punct(',')));
 /** A reflexive "when you do" after an instruction that was no choice (CR 603.12): done without asking. */
 const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || ((l.op === 'mill' || l.op === 'scry' || l.op === 'surveil') && l.who === 'you') || (l.op === 'token' && l.under === undefined && !l.eachOpponent) || (l.op === 'exile' && (l.what.t === 'self' || l.what.t === 'it')) || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') || (l.op === 'move' && l.to === 'library' && l.what.t === 'it') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
 /** "Target opponent gains control of ~. When they do, ..." (CR 603.12): said of what the other player did. */
@@ -1477,6 +1480,8 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       steps.push({ op: 'pay', who: paying.v.who, cost: paying.v.cost });
       return steps;
     }
+    const often = paying && paying.v.who === 'you' && (paying.v.cost.mana?.length ?? 0) > 0 && paying.v.cost.parts.length === 0 && !paying.v.cost.mana?.some((s) => s.kind === 'x') ? soOften(t, paying.i, c) : null;
+    if (paying && often?.i === to) { steps.push({ op: 'pay', who: 'you', cost: paying.v.cost, times: often.v }); return steps; }
     // "you may ...": the rest of the sentence is what may be done (CR 603.5 for triggers).
     // "you may have target creature fight ...": you decide, the other does it.
     // "You may play an additional land this turn": a permission for the turn, not an optional instruction (CR 305.2).
@@ -2074,6 +2079,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const didNot = at(t, s, ifTheyDont, c);
     if (didNot !== null && continues((l) => afterEither(l, { otherwise: body(didNot) }))) return;
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
+    const oftenPaid = last?.op === 'pay' && last.times && !last.then ? at(t, s, whenPaidOften, c) : null;
+    if (oftenPaid !== null && last?.op === 'pay') { out.steps[out.steps.length - 1] = { ...last, then: paidWhen(last, oftenPaid) }; return; }
     const reflexive = at(t, s, whenYouDo, c);
     if (reflexive !== null && continues((l) => (l.op === 'pay' && l.who === 'you' ? afterEither(l, { then: paidWhen(l, reflexive) }) : null))) return;
     // "Amass Orcs 2. When you do, ..." (CR 603.12, 701.47): "the amassed Army" is the one chosen for it.

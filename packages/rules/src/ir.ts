@@ -514,6 +514,8 @@ export type StepIR =
   | { op: 'pay'; /** "for each age counter on it": the cost so many times over (CR 702.24a). */ per?: Quantity; who: PlayerRef; whoRef?: Ref; cost: CostIR; then?: EffectIR; otherwise?: EffectIR;
       /** What the {X} of cost stands for, worked out as the payment is offered ("pay {X}, where X is ...", CR 107.3c). */
       x?: Quantity;
+      /** "Pay {1}{W} any number of times", "up to three times" (max): the payer chooses how many times, and that many is the X of what follows. */
+      times?: { max?: number };
       /** "Do this only once each turn": paying, not being asked (CR 603.2h). */
       once?: true;
       /** "Tap target creature unless its controller pays {1}": with who 'controllerOfIt', of the one target of otherwise, not of anything named before (CR 118.12a). */
@@ -1098,7 +1100,9 @@ export type StepIR =
       /** "Choose one at random —": min of the modes are picked by the game's generator when the modes would be chosen (CR 700.2), among those that can be chosen. */
       random?: true;
       /** "You may choose two": min to max of them, or none; then a triggered ability does nothing (CR 603.3c, 700.2). */
-      orNone?: true }
+      orNone?: true;
+      /** "Choose up to that many": no more than the X of the ability, which is how many times a cost was paid. */
+      upToX?: true }
   /**
    * "Choose an opponent", "choose another player", "choose a player": the controller chooses as
    * the effect resolves (CR 608.2d); it is not a target (CR 115.1). The player chosen is "that
