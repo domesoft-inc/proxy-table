@@ -26,6 +26,12 @@ export interface Builder extends BuildSound {
   drop(): void;
 }
 
+/**
+ * How long a worker with nothing to do is kept. Making music leaves some 190 MB of used-up memory
+ * behind in it, which the browser gives back only when the worker ends; starting another is quick.
+ */
+export const IDLE_MS = 10_000;
+
 /** `onPage: false`: where there is no worker, make nothing instead of holding up the page. */
 export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   /** Null once workers have turned out not to work here. */
@@ -33,6 +39,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   let nextId = 1;
   const waiting = new Map<number, { request: SoundRequest; done(made: Take | null): void }>();
   let last: Promise<unknown> = Promise.resolve();
+  let idle: ReturnType<typeof setTimeout> | undefined;
 
   const onPage: BuildSound = (request) => {
     if (options.onPage === false) return Promise.resolve(null);
@@ -58,6 +65,17 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
     for (const { request, done } of left) void onPage(request).then(done);
   };
 
+  /** Ends the worker unless something is asked of it soon. */
+  const rest = (): void => {
+    clearTimeout(idle);
+    if (waiting.size > 0) return;
+    idle = setTimeout(() => {
+      if (waiting.size > 0 || !worker) return;
+      worker.terminate();
+      worker = undefined;
+    }, IDLE_MS);
+  };
+
   const start = (): Worker => {
     // The literal `new Worker(new URL(..., import.meta.url), ...)` form is what Vite bundles.
     const created = new Worker(new URL('./soundWorker.ts', import.meta.url), { type: 'module' });
@@ -65,6 +83,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
       const { id, made } = event.data;
       waiting.get(id)?.done(made);
       waiting.delete(id);
+      rest();
     };
     created.onerror = giveUp;
     return created;

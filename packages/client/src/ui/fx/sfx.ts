@@ -26,25 +26,27 @@ const BUILD: Record<FxSound, (m: Mix) => void> = {
   },
 };
 
-const takes = new Map<FxSound, [Float32Array, Float32Array]>();
+/** Each is made once and played again after that. */
+const made = new Map<FxSound, { of: AudioContext; buffer: AudioBuffer }>();
 
 export function fxSound(sound: FxSound, volume: number): void {
   const context = volume > 0 ? audioContext() : null;
   if (!context) return;
   // Before the first click a browser keeps the context asleep: stay silent instead of queueing.
   if (context.state !== 'running') return void context.resume().catch(() => undefined);
-  let take = takes.get(sound);
-  if (!take) {
+  let ready = made.get(sound);
+  if (ready?.of !== context) {
     const mix = new Mix();
     BUILD[sound](mix);
     mix.reverb(0.5, 0.25);
-    takes.set(sound, (take = mix.render()));
+    const take = mix.render();
+    const buffer = context.createBuffer(2, take[0].length, RATE);
+    buffer.getChannelData(0).set(take[0]);
+    buffer.getChannelData(1).set(take[1]);
+    made.set(sound, (ready = { of: context, buffer }));
   }
-  const buffer = context.createBuffer(2, take[0].length, RATE);
-  buffer.getChannelData(0).set(take[0]);
-  buffer.getChannelData(1).set(take[1]);
   const source = context.createBufferSource();
-  source.buffer = buffer;
+  source.buffer = ready.buffer;
   const gain = context.createGain();
   gain.gain.value = 0.45 * Math.min(1, volume);
   source.connect(gain).connect(context.destination);

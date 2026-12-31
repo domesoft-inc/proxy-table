@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeWorkers } from '../../audio/fakeAudio.js';
-import { createBuilder, type BuildReply } from './builder.js';
+import { createBuilder, IDLE_MS, type BuildReply } from './builder.js';
 import { render, type SoundRequest } from './render.js';
 
 const DRAW: SoundRequest = { kind: 'slot', slot: 'draw' };
@@ -50,6 +50,37 @@ describe('giving up what is being made', () => {
     const workers = fakeWorkers();
     createBuilder({ onPage: false }).drop();
     expect(workers).toHaveLength(0);
+  });
+});
+
+describe('a worker with nothing to do', () => {
+  it('is ended after a while, which frees its memory, and never while something is being made', async () => {
+    vi.useFakeTimers();
+    try {
+      const workers = fakeWorkers();
+      const build = createBuilder({ onPage: false });
+      const [first, second] = [build(DRAW), build(SMUG)];
+      workers[0]!.onmessage!({ data: { id: 1, made: null } });
+      await first;
+      vi.advanceTimersByTime(IDLE_MS * 3);
+      expect(workers[0]!.terminated).toBe(false);
+      workers[0]!.onmessage!({ data: { id: 2, made: null } });
+      await second;
+      vi.advanceTimersByTime(IDLE_MS - 1);
+      // Asked again just in time: the wait starts over once that is made.
+      const third = build(DRAW);
+      vi.advanceTimersByTime(IDLE_MS);
+      expect(workers).toHaveLength(1);
+      expect(workers[0]!.terminated).toBe(false);
+      workers[0]!.onmessage!({ data: { id: 3, made: null } });
+      await third;
+      vi.advanceTimersByTime(IDLE_MS);
+      expect(workers[0]!.terminated).toBe(true);
+      void build(DRAW);
+      expect(workers).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

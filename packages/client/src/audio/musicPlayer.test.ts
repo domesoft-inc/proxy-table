@@ -609,6 +609,24 @@ describe('the song of a room', () => {
     expect(asked).toEqual(['calm@clockwork']);
   });
 
+  it('lets the waiting room tune go, and still has the menu tune at hand after', async () => {
+    const { music, asked, made, playing } = setup();
+    music.play('menu');
+    await made();
+    music.play('lobby');
+    await made();
+    music.play('game', 'march');
+    await made();
+    expect(playing()).toEqual([441_000]);
+    music.play('menu');
+    await made();
+    expect(playing()).toEqual([10]);
+    music.play('lobby');
+    await made();
+    expect(playing()).toEqual([20]);
+    expect(asked).toEqual(['menu', 'lobby', 'calm', 'lobby']);
+  });
+
   it('takes over from the waiting room tune only once it is ready', async () => {
     const { music, made, madeFirst, playing } = setup();
     music.play('lobby');
