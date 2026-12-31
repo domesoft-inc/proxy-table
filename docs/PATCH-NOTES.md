@@ -60,8 +60,13 @@ searching your library is one window, and long games with music on use less memo
 
 - **Show it three times, then say how often.** When you have played the same loop three times, **Infinite loop
   detected** pops up and asks how many times to repeat it. Loops that change life, counters or damage go up
-  to 9,007,199,254,740,991. Loops that make tokens, mana or cards go up to 500, because each round has to be
-  played. **Not now** shrinks the pop-up to a button.
+  to 9,007,199,254,740,991. Loops that make tokens go up to 2,147,483,647 tokens, made in a single step, and
+  loops that make mana up to 1,000. Loops that move cards go up to 500, because each round has to be played. **Not now** shrinks the pop-up to a button.
+- **Huge token boards stay fast.** Past a hundred tokens, one token with a gold number (×2B) stands for the
+  others. They attack together, and count for everything that counts creatures. A block, a target or a
+  sacrifice takes one of them. Right-click it to take some out.
+- **Loops that never end are a draw.** When a loop goes on by itself and nobody is losing to it, everyone is
+  asked whether the game is a draw. Anyone who can stop it says so, and play goes on.
 - **Very large numbers are shortened** on the table (1.5M). Point at a life total to see all of it.
 - **Everyone gets a say first.** The others see the loop and what each round does, and choose **Let it run** or
   **Respond**. One **Respond** is enough to stop it so that they can act.

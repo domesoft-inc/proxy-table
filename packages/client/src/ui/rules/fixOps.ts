@@ -132,6 +132,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
   },
   attach: { label: 'Attach or detach', group: 'Cards', fields: [{ key: 'obj', label: 'Aura or Equipment', kind: 'obj' }, { key: 'to', label: 'Attach to (none: detach)', kind: 'targetOrNone', initial: null }] },
   duplicateToken: { label: 'Duplicate a token', group: 'Cards', fields: [{ key: 'obj', label: 'Token', kind: 'obj' }] },
+  separate: { label: 'Take some out of a stack of tokens', group: 'Cards', fields: [{ key: 'obj', label: 'Stack of tokens', kind: 'obj' }, { key: 'n', label: 'How many to take out', kind: 'int', initial: 1 }] },
   transform: { label: 'Turn a two-faced card over', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }] },
   token: {
     label: 'Create tokens',

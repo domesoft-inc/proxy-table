@@ -1,4 +1,5 @@
 // Life, damage, fights and prevention (CR 119, 120, 615, 701.14).
+import { tally } from '../state.js';
 import { chars } from '../characteristics.js';
 import { nextInt } from '../rng.js';
 import { clone } from '../clone.js';
@@ -353,7 +354,7 @@ export function lifeToCreatures(run: Run): Out {
   const { state, lib } = run;
   const creatures = allChars(state, lib, 'battlefield').filter((d) => d.types.includes('creature'));
   // Counted for everybody first: it is one instruction (CR 608.2f).
-  const wanted = state.players.filter((p) => isPlaying(state, p.seat)).map((p) => ({ seat: p.seat, n: creatures.filter((d) => d.controller === p.seat).length - p.life }));
+  const wanted = state.players.filter((p) => isPlaying(state, p.seat)).map((p) => ({ seat: p.seat, n: tally(creatures.filter((d) => d.controller === p.seat)) - p.life }));
   for (const { seat, n } of wanted) {
     if (n === 0 || lifeLocked(state, lib, seat, n > 0 ? 'gain' : 'lose')) continue;
     if (n > 0) gainLife(state, lib, seat, n);

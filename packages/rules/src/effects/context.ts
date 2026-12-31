@@ -18,11 +18,12 @@ import { isLaterWords, laterDuration } from '../later.js';
 import { matchesObjectFilter } from '../layers.js';
 import type { FilterEnv } from '../filterMore.js';
 import { countersOf, mostOfOpponent, statFor } from '../filterMore.js';
+import { forEach } from '../swarm.js';
 import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, tally, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
@@ -589,8 +590,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     const zone = seen.filter.zone ?? 'battlefield';
     const theirs = q.of ? playersOfRef(run, q.of) : null;
     const found = allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
-    if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
-    return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
+    if (q.counters) return found.reduce((n, d) => n + forEach(statFor(d, 'counters'), d), 0);
+    return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found) : tally(found);
   }
   if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }
   if ('half' in q) {
@@ -618,8 +619,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seen = spokenOf(run, q.of);
     if (seen === null) return null;
     const of = allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield').filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
-    const each = of.map((d) => statFor(d, q.total));
-    return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
+    return q.greatest ? (of.length > 0 ? Math.max(...of.map((d) => statFor(d, q.total))) : 0) : of.reduce((n, d) => n + forEach(statFor(d, q.total), d), 0);
   }
   if ('cards' in q) {
     const seat = players(run, q.of)[0];

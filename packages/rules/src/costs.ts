@@ -30,7 +30,8 @@ import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
+import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, tally, turnLog, zoneList } from './state.js';
+import { single } from './swarm.js';
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
@@ -207,7 +208,7 @@ export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: D
   const reduce = [...changes.reduce, ...less];
   // What could be sacrificed to make it cheaper counts toward whether it can be paid.
   if (d && sacrificesForLess(d)) {
-    const spare = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land')).length;
+    const spare = tally(state.zones.battlefield.map((id) => chars(state, lib, id)).filter((o) => o.controller === seat && !o.types.includes('land')));
     if (spare > 0) reduce.push({ kind: 'generic', n: spare * sacrificesForLess(d) });
   }
   return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 ? [mana] : applyChanges(mana, 0, { ...changes, reduce });
@@ -701,6 +702,10 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   if (lifeTotal + checked.tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
 
   // 2. Doing it.
+  // A cost is paid with one permanent at a time: one out of a swarm (swarm.ts).
+  if ((cost.tap || cost.untap) && source !== null) single(state, source);
+  for (const c of parts.counters) single(state, c.on);
+  for (const { objs } of parts.objects) for (const id of objs) single(state, id);
   const paid: PaidRecord = emptyPaid();
   for (const tap of plan.taps) {
     const info = checkActivation(state, lib, seat, tap.source, tap.ability);

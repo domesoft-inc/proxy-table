@@ -25,6 +25,7 @@ import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
+import { loosen } from '../swarm.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const { state, lib, memo } = run;
@@ -144,8 +145,10 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     const prompts: Prompt[] = [];
     const asked: Seat[] = [];
     for (const seat of seats) {
-      const from = options(seat);
       const n = count(seat);
+      // One out of a swarm is one creature sacrificed, not all of it (swarm.ts).
+      if (!step.all && !step.rest) loosen(state, options(seat), n);
+      const from = options(seat);
       if (from.length <= n || n === 0) continue;
       asked.push(seat);
       prompts.push(makePrompt(state, {

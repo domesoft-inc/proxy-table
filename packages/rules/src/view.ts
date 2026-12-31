@@ -285,6 +285,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
       card: card?.commander ? card.key : null,
       tapped: obj.status.tapped,
       faceDown: obj.status.faceDown,
+      ...(obj.many === undefined ? {} : { many: obj.many }),
       counters: { ...obj.counters },
       ...(obj.protector !== undefined && obj.zone === 'battlefield' ? { protector: obj.protector } : {}),
       // CR 614.12: a choice made as it entered is public for a permanent the viewer may know.

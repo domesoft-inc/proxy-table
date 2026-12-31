@@ -663,13 +663,20 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   Playing something yourself ends them.
 - **Infinite loop detected** pops up when you have played the same loop three times by hand. Type how many
   times to repeat it, and the others are shown the loop and what it does each time. You can go up to
-  9,007,199,254,740,991 for loops that change life, counters or damage. A loop that makes tokens, mana or
-  cards goes up to 500, because each round has to be played. You can keep playing with the pop-up open;
+  9,007,199,254,740,991 for loops that change life, counters or damage. Loops that make tokens go up to
+  2,147,483,647 tokens, and loops that make mana up to 1,000 mana. A loop that moves cards goes up to 500,
+  because each round has to be played. You can keep playing with the pop-up open;
   **Not now** shrinks it to the **Repeat this loop…** button. When everyone
   chooses **Let it run**, the game plays it that many times. If anyone chooses **Respond**, nothing is repeated:
   the loop goes on only until that player can act. It stops early when a player is out or something comes
   out differently. **Undo** takes the whole of it back, unless hidden cards were shown. The **×** puts the
   offer away for the turn. Loops with dice, shuffling or extra turns are not offered.
+- **A token with a gold ×2B on it** stands for that many tokens; point at it for the exact number. They attack
+  together. Blocking, tapping, sacrificing or targeting takes just one of them. To attack with only some,
+  right-click it and choose **Take some out of the stack…** first. An ability that should trigger for each
+  of them triggers at most 100 times; the log tells you when that happens, so you can fix the rest by hand.
+- **A loop that never ends** and that nobody can lose to makes the game a draw. Everyone is asked: **Agree to a
+  draw**, or **I can stop it**. One player who can stop it is enough to play on.
 - **Fix…**, **Stops…** and **More** (dice, coin, Concede) are in the last row. The **?** shows the keys.
 - Cards you can play glow green. Click one to play it: a land, a spell, an ability. A card with several
   choices opens a small menu at the card. Lands on your battlefield glow when they can make mana: click

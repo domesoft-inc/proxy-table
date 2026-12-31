@@ -34,6 +34,7 @@ import { quantityAsEntering } from './statics.js';
 import { TIMES_PAID } from './copyKeywords.js';
 import type { EnterAsk } from './enterReveal.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
+import { forEach } from './swarm.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   return Math.max(0, Math.floor(anyAmount(state, lib, q, obj, you, self)));
@@ -60,8 +61,8 @@ function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObj
   // "The total toughness of other creatures you control": as big as they really are now, counters and all (CR 614.12, 208.3).
   if ('total' in q && q.total !== 'counters' && (q.of.zone ?? 'battlefield') === 'battlefield') {
     const total = q.total;
-    const each = allChars(state, lib, 'battlefield').filter((d) => d.id !== self && matchBody(state, q.of, d, you, self)).map((d) => d[total] ?? 0);
-    return Math.max(0, q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0));
+    const each = allChars(state, lib, 'battlefield').filter((d) => d.id !== self && matchBody(state, q.of, d, you, self));
+    return Math.max(0, q.greatest ? Math.max(0, ...each.map((d) => d[total] ?? 0)) : each.reduce((n, d) => n + forEach(d[total] ?? 0, d), 0));
   }
   // Counted as the permanent is about to enter, so without it (CR 614.12).
   return quantityAsEntering(state, lib, q, you, self) ?? 0;

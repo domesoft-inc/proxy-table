@@ -41,7 +41,8 @@ import { dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
+import { ANNOUNCED_X, happened, howMany, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, tally, turnLog, yourNumber } from './state.js';
+import { forEach, MAX_SWARM, MAX_SWARM_TRIGGERS } from './swarm.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
@@ -229,7 +230,7 @@ function whoseOk(whose: TriggerIR['whose'], player: Seat, ctx: Ctx): boolean {
 /** A number, or null when it cannot be worked out at trigger time. */
 export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): number | null {
   if (typeof q === 'number') return q;
-  if ('count' in q && q.sameName) return mostOfAName(characteristics.allChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
+  if ('count' in q && q.sameName) return mostOfAName(characteristics.allChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
   if ('poison' in q) return q.poison === 'you' ? playerOf(state, ctx.controller).poison : q.poison === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).poison : null;
@@ -257,8 +258,8 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('total' in q) {
     if (q.of.controller === 'defendingPlayer' || q.of.controller === 'thatPlayer' || q.of.controller === 'controllerOfIt') return null;
-    const each = characteristics.allChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx, lib)).map((d) => statFor(d, q.total));
-    return q.greatest ? (each.length === 0 ? 0 : Math.max(...each)) : each.reduce((a, b) => a + b, 0);
+    const each = characteristics.allChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx, lib));
+    return q.greatest ? Math.max(...(each.length === 0 ? [0] : each.map((d) => statFor(d, q.total)))) : each.reduce((n, d) => n + forEach(statFor(d, q.total), d), 0);
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, ctx.controller);
@@ -295,12 +296,12 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
 export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx): number {
   const log = readTurnLog(state);
   const all = ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
-  return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : all.length;
+  return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : tally(all);
 }
 
 /** How many objects match, in the zone the filter names or on the battlefield. */
 function zoneMatching(state: GameState, lib: CardLibrary, f: ObjectFilter, ctx: Ctx): number {
-  return characteristics.allChars(state, lib, f.zone ?? 'battlefield').filter((d) => matchesFilter(state, f, d, ctx, lib)).length;
+  return tally(characteristics.allChars(state, lib, f.zone ?? 'battlefield').filter((d) => matchesFilter(state, f, d, ctx, lib)));
 }
 
 /** What the source is attached to ("equipped creature", "enchanted creature"), if it is on the battlefield; null when nothing. */
@@ -600,16 +601,16 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
     case 'zone': {
       if (b.from === 'battlefield' && b.to === 'graveyard' && b.lki.types.includes('creature')) {
         const log = turnLog(state);
-        bump(log.creaturesDied, b.lki.controller);
-        bump(log.buried ??= log.creaturesDied.map(() => 0), b.lki.owner);
-        bump(log.toughnessDied ??= log.creaturesDied.map(() => 0), b.lki.controller, b.lki.toughness ?? 0);   // As it was, also below zero (CR 107.1b); the total is held to zero where it is read.
+        bump(log.creaturesDied, b.lki.controller, howMany(b.lki));
+        bump(log.buried ??= log.creaturesDied.map(() => 0), b.lki.owner, howMany(b.lki));
+        bump(log.toughnessDied ??= log.creaturesDied.map(() => 0), b.lki.controller, forEach(b.lki.toughness ?? 0, b.lki));   // As it was, also below zero (CR 107.1b); the total is held to zero where it is read.
       }
       return;
     }
     case 'attack': {
       const log = turnLog(state);
       const d = find(b.obj);
-      if (d) bump(log.attackedWith, d.controller);
+      if (d) bump(log.attackedWith, d.controller, howMany(d));
       if (d?.commander && !log.commanderAttacked?.includes(d.controller)) (log.commanderAttacked ??= []).push(d.controller);
       if (d && 'player' in b.target) {
         const all = (log.playersAttacked ??= Array.from({ length: state.seats }, (): Seat[] => []));
@@ -963,6 +964,25 @@ export function stillAttacking(state: GameState, lib: CardLibrary, when: Trigger
   return compare(left.length, when.attackers[0], when.attackers[1]);
 }
 
+/** Said of the swarm itself, or of an amount it made up together: done once, it is done for all of them. */
+const OF_ITSELF = /"t":"(self|bound)"|"bound":/;
+const OF_SUBJECT = /"t":"(it|bound)"|"bound":/;
+
+/**
+ * How often an ability triggers because the permanent that has it, or the one the event is about, stands
+ * for many (swarm.ts): each of them is an event, and has the ability (CR 603.2c). "Whenever a creature
+ * dies, each opponent loses 1 life" is wanted once for each; what is done to the swarm itself ("put a
+ * counter on it") once does it for them all. many: how many times the rules would have it.
+ */
+function swarmTimes(ir: AbilityOf<'triggered'>, source: Derived, subject: Derived | null, together: boolean): { times: number; many: number } {
+  const has = howMany(source);
+  const about = together || subject === null || subject.id === source.id ? 1 : howMany(subject);
+  if (has === 1 && about === 1) return { times: 1, many: 1 };
+  const effect = JSON.stringify(ir.effect);
+  const own = subject?.id === source.id && OF_SUBJECT.test(effect);
+  return { times: (own || OF_ITSELF.test(effect) ? 1 : has) * (OF_SUBJECT.test(effect) ? 1 : about), many: Math.min(MAX_SWARM, has * about) };
+}
+
 /** The creatures a player attacks or blocks with, for "attacks with three or more" (CR 508.1, 509.1). */
 function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact: Fact, ctx: Ctx): number {
   const combat = state.turn.combat;
@@ -973,13 +993,15 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
     const d = characteristics.chars(state, lib, id);
     return d.controller === who && (!when.oneOrMore || !when.filter || matchesFilter(state, when.filter, d, ctx));
   };
-  if (when.ev === 'blocks') return combat.blockers.filter((b) => fits(b.id)).length;
+  // A swarm attacks as many as it stands for (swarm.ts).
+  const size = (all: readonly { id: ObjId }[]): number => tally(all.map((a) => findObject(state, a.id) ?? {}));
+  if (when.ev === 'blocks') return size(combat.blockers.filter((b) => fits(b.id)));
   // "attacks you with three or more creatures": only those attacking that player count.
   const you = ctx.controller;
   if (when.defender === 'youOrYours') {
-    return combat.attackers.filter((a) => fits(a.id) && a.target !== null && ('player' in a.target ? a.target.player === you : theirWalker(state, lib, a.target.obj, you))).length;
+    return size(combat.attackers.filter((a) => fits(a.id) && a.target !== null && ('player' in a.target ? a.target.player === you : theirWalker(state, lib, a.target.obj, you))));
   }
-  return combat.attackers.filter((a) => (!when.defender || (a.target !== null && 'player' in a.target && a.target.player === fact.attacked)) && fits(a.id)).length;
+  return size(combat.attackers.filter((a) => (!when.defender || (a.target !== null && 'player' in a.target && a.target.player === fact.attacked)) && fits(a.id)));
 }
 
 /**
@@ -1025,7 +1047,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.mode !== undefined && !(fact.modes ?? []).includes(when.mode)) return false;   // the mode that says it was chosen (CR 700.2)
   // "Attacks alone", "blocks alone" (CR 506.5): the only creature declared as an attacker, or as a
   // blocker. collect runs once every defending player has declared (priority.ts), so the count is whole.
-  if (when.alone && (when.ev === 'blocks' ? state.turn.combat?.blockers.length ?? 0 : state.turn.combat?.attackers.length ?? 0) !== 1) return false;
+  if (when.alone && tally((when.ev === 'blocks' ? state.turn.combat?.blockers ?? [] : state.turn.combat?.attackers ?? []).map((a) => findObject(state, a.id) ?? {})) !== 1) return false;
   // "blocks a creature", "becomes blocked by a creature" (CR 509.3b, 509.3d, 509.3f): the creature on the other side.
   if (when.opposing) {
     if (!fact.opposing || !matchesFilter(state, when.opposing, fact.opposing, ctx)) return false;
@@ -1147,7 +1169,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.attackers && (!lib || !compare(declaredWith(state, lib, when, fact, ctx), when.attackers[0], when.attackers[1]))) return false;
   if (when.alongside) {
     // "~ and at least two other creatures attack" (CR 508.1): the other creatures declared with it.
-    const others = (state.turn.combat?.attackers ?? []).filter((a) => a.id !== fact.subject?.id).length;
+    const others = tally((state.turn.combat?.attackers ?? []).map((a) => findObject(state, a.id) ?? {})) - 1;
     if (!compare(others, when.alongside[0], when.alongside[1])) return false;
   }
   if (when.withBigger) {
@@ -1312,7 +1334,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     let n = 0;
     for (const x of events) {
       if (x.e.k !== 'attack') continue;
-      for (const f of factsOf(x, find, around)) if (f.ev === 'attacks' && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) n += 1;
+      for (const f of factsOf(x, find, around)) if (f.ev === 'attacks' && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) n += howMany(f.subject);
     }
     return n;
   };
@@ -1504,7 +1526,11 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               together['put:' + x.e.kind] = { n: x.e.delta + (had && 'n' in had ? had.n : 0) };
             }
           }
-          const times = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined ? 1 : Math.min(fact.times, left);
+          const once_ = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined;
+          const swarm = swarmTimes(ir, c.d, fact.subject, once_ !== undefined && once_ !== false);
+          const wanted = Math.min((once_ ? 1 : fact.times) * swarm.times, left);
+          const times = swarm.many > 1 ? Math.min(wanted, MAX_SWARM_TRIGGERS) : wanted;
+          if (swarm.many > 1 && (times < wanted || swarm.times < swarm.many)) emit(state, 'public', { k: 'note', text: c.d.name + ' triggers ' + (times === 1 ? 'once' : times + ' times') + ' for a stack of ' + swarm.many + ' tokens. If that is not enough, set the rest with a fix.' });
           if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);
           for (let i = 0; i < times; i++) {
             add({

@@ -8,7 +8,7 @@ import { allChars, chars } from './characteristics.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import type { GameObject, GameState, Seat } from './state.js';
-import { hasKeyword, isPlaying } from './state.js';
+import { hasKeyword, isPlaying, tally } from './state.js';
 
 export const CITY_BLESSING = 'cityBlessing';
 /** CR 702.131a-b. */
@@ -31,13 +31,13 @@ export function setBlessing(state: GameState, seat: Seat, on: boolean): void {
 
 /** CR 702.131b: every player who controls a permanent with ascend and ten or more permanents gets the blessing. */
 export function checkAscend(state: GameState, lib: CardLibrary): void {
-  if (state.zones.battlefield.length < ASCEND_PERMANENTS) return;
+  if (tally(state.zones.battlefield.map((id) => state.objects[id] ?? {})) < ASCEND_PERMANENTS) return;
   if (state.players.every((p) => p.status !== 'playing' || hasBlessing(state, p.seat))) return;
   const all = allChars(state, lib, 'battlefield');
   for (const p of state.players) {
     if (!isPlaying(state, p.seat) || hasBlessing(state, p.seat)) continue;
     const mine = all.filter((d) => d.controller === p.seat);
-    if (mine.length >= ASCEND_PERMANENTS && mine.some((d) => hasKeyword(d, 'ascend'))) setBlessing(state, p.seat, true);
+    if (tally(mine) >= ASCEND_PERMANENTS && mine.some((d) => hasKeyword(d, 'ascend'))) setBlessing(state, p.seat, true);
   }
 }
 
@@ -46,5 +46,5 @@ export function ascendAsResolving(state: GameState, lib: CardLibrary, obj: GameO
   if (obj.stack?.kind !== 'spell' || hasBlessing(state, obj.controller)) return;
   if (!hasKeyword(chars(state, lib, obj.id), 'ascend')) return;
   const mine = allChars(state, lib, 'battlefield').filter((d) => d.controller === obj.controller);
-  if (mine.length >= ASCEND_PERMANENTS) setBlessing(state, obj.controller, true);
+  if (tally(mine) >= ASCEND_PERMANENTS) setBlessing(state, obj.controller, true);
 }

@@ -22,6 +22,7 @@ import * as priority from './priority.js';
 import { isAnswerShape } from './prompts.js';
 import type { GameState, Seat, StopPrefs } from './state.js';
 import { defaultSettings, findObject, isPlaying, makeState, STEPS, task } from './state.js';
+import { single, singleAll } from './swarm.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -223,6 +224,9 @@ function isFinal(event: GameEvent): boolean {
 
 /** Validates the action for the seat and makes its own change to the draft; advance does the rest. */
 function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action): Outcome {
+  // What a player names is one permanent: one out of a swarm (swarm.ts). Attackers are declared by the whole swarm.
+  if (action.t === 'activate' || action.t === 'manaAbility') single(draft, action.obj);
+  else if (action.t === 'answer' && action.answer.k !== 'attackers') singleAll(draft, action.answer);
   switch (action.t) {
     case 'pass': {
       // CR 117.3d.

@@ -28,6 +28,7 @@ import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
 import { holdsSecret } from '../hidden.js';
+import { loosen } from '../swarm.js';
 
 /**
  * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
@@ -663,6 +664,8 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   for (;;) {
     const seat = seats[picked.length];
     if (seat === undefined) break;
+    // One out of a swarm is one permanent chosen, not all of it (swarm.ts). An answer that names one takes it out itself.
+    if (!yard && !step.upTo) loosen(state, options(seat), n);
     const from = options(seat);
     // Nothing to decide: nothing fits, or everything that fits must be chosen (CR 609.3).
     if (n <= 0 || from.length === 0 || (!step.upTo && from.length <= n)) { picked.push(n <= 0 ? [] : from); continue; }

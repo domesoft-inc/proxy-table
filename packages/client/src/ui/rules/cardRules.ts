@@ -59,6 +59,8 @@ export function rulesBadges(rules: RulesController, card: CardView, zone: Zone):
   const r = obj?.rules;
   const names = rules.names;
   const out: HTMLElement[] = [];
+  // One token that stands for many (rules/src/swarm.ts): how many comes first, in short, with the exact number in its tooltip.
+  if (obj?.many !== undefined) out.push(h('span.badge.r-many', { title: obj.many.toLocaleString('en-US') + ' of these tokens. They attack together; blocking, sacrificing or tapping takes one of them. Right-click to take some out.' }, '×' + bigNumber(obj.many)));
   // What the player has picked for the question being answered, before it is sent.
   const draft = rules.draft;
   const asked = draft?.prompt.body;
@@ -249,6 +251,7 @@ export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
     entries.push({ label: 'Change control…', action: () => void openFixPanel(rules, { kind: 'control', values: { obj: id, to: rules.seat ?? 0 } }) });
     entries.push({ label: 'Attach to…', action: () => void openFixPanel(rules, { kind: 'attach', values: { obj: id } }) });
     if (obj?.kind === 'token') entries.push({ label: 'Duplicate token', action: () => void fix({ op: 'duplicateToken', obj: id }) });
+    if (obj?.many !== undefined) entries.push({ label: 'Take some out of the stack…', action: () => void openFixPanel(rules, { kind: 'separate', values: { obj: id, n: 1 } }) });
     entries.push({ label: 'Turn over (transform)', action: () => void fix({ op: 'transform', obj: id }) });
     if (obj?.rules?.attacking || (obj?.rules?.blocking.length ?? 0) > 0) entries.push({ label: 'Remove from combat', action: () => void fix({ op: 'removeFromCombat', obj: id }) });
     else if (obj && isCreature(obj)) entries.push({ label: 'Make it attack…', action: () => void openFixPanel(rules, { kind: 'addAttacker', values: { obj: id } }) });

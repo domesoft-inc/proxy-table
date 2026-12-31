@@ -40,9 +40,8 @@ import {
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
-import {
-  apnapOrder, attackersLastTurn, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget,
-} from './state.js';
+import { apnapOrder, attackersLastTurn, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget, howMany, tally, MAX_POOL } from './state.js';
+import { forEach } from './swarm.js';
 
 // ---------------------------------------------------------------------------------------------
 // Small helpers
@@ -254,7 +253,13 @@ function attackTotal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'atta
   for (const { id, target } of attacks) {
     const d = at(b, id);
     const c = d ? attackCost(state, rb, d, target) : null;
-    if (c) costs.push(c);
+    // Each of a swarm that attacks pays (swarm.ts): colored symbols only as many as a pool could hold.
+    if (c && howMany(d) > 1) {
+      for (const s of c.mana ?? []) {
+        if (s.kind === 'generic') costs.push({ ...c, mana: [{ ...s, n: forEach(s.n, d) }] });
+        else costs.push({ ...c, mana: Array.from({ length: Math.min(howMany(d), MAX_POOL) }, () => ({ ...s })) });
+      }
+    } else if (c) costs.push(c);
   }
   return totalOf(costs);
 }
@@ -346,7 +351,7 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   for (const m of rb.mods) {
     if (m.rule.k !== 'attackLimit') continue;
     const limit = m.rule.n;
-    if (answer.attacks.filter((a) => 'obj' in a.target && a.target.obj === m.src.id).length > limit) return 'No more than ' + limit + ' can attack ' + m.src.name + ' each combat.';
+    if (tally(answer.attacks.filter((a) => 'obj' in a.target && a.target.obj === m.src.id).map((a) => at(b, a.id) ?? {})) > limit) return 'No more than ' + limit + ' can attack ' + m.src.name + ' each combat.';
   }
   // CR 508.1d: as many requirements as the limits allow (CR 508.1c): a creature is excused only when
   // everything it could attack is already full of others that had to attack.
@@ -518,7 +523,7 @@ function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'att
     }
   }
   // "You attacked with creatures with total power 6 or greater": as they are declared, whatever becomes of them later.
-  playerOf(state, state.turn.active).attackedPower = answer.attacks.reduce((n, { id }) => n + (at(b, id)?.power ?? 0), 0);
+  playerOf(state, state.turn.active).attackedPower = answer.attacks.reduce((n, { id }) => n + forEach(at(b, id)?.power ?? 0, at(b, id)), 0);
   // CR 508.1k: they become attacking creatures.
   for (const { id, target } of answer.attacks) {
     const defender = defenderFor(state, lib, target);
@@ -966,8 +971,8 @@ function planFor(
 ): { assignment: Assignment; body: PromptBodyOf<'assignDamage'> | null } | null {
   const d = at(b, src);
   if (!d) return null;
-  // CR 510.1a: its power, or its toughness when a rule says so.
-  const total = damageByToughness(state, rb, d) ? Math.max(0, d.toughness ?? 0) : powerOf(d);
+  // CR 510.1a: its power, or its toughness when a rule says so; that of each of them for a swarm (swarm.ts).
+  const total = forEach(damageByToughness(state, rb, d) ? Math.max(0, d.toughness ?? 0) : powerOf(d), d);
   if (total <= 0) return null;   // CR 510.1a
   const attacker = combat.attackers.find((a) => a.id === src);
   let blockers: ObjId[];

@@ -1,0 +1,128 @@
+// Swarms: one token object that stands for many alike (GameObject.many), so that a loop or a doubling
+// can leave two billion tokens on the table while the state, the view and every rule still handle one thing.
+//
+// Whatever counts permanents adds howMany / tally (state.ts) in place of 1. What happens to a swarm as a
+// whole (a sweeper, an anthem, a declared attack) happens to all of it. What speaks of one permanent (a
+// target, a cost, a block, a choice) first takes one out of it: single. That one keeps the id, which the
+// player's click, the question and the spell already name; the rest goes on under a new id.
+//
+// Loops keep some tokens apart from the swarm (LOOSE), so that several can block or be sacrificed at once.
+import { clone } from './clone.js';
+import { freshId } from './freshIds.js';
+import { newId } from './rng.js';
+import type { ContinuousEffect, DelayedTrigger, GameObject, GameState, ObjId } from './state.js';
+import { findObject, howMany } from './state.js';
+
+/** The most tokens a table holds, all swarms together: 2^31 - 1. */
+export const MAX_SWARM = 2_147_483_647;
+/** Tokens left on their own beside a new swarm. */
+export const LOOSE = 20;
+/** How often one ability triggers for a swarm at most: each time is an object on the stack. The log says so when it is fewer than it should be. */
+export const MAX_SWARM_TRIGGERS = 100;
+
+/** Sets how many an object stands for. 1 is said by saying nothing. */
+export function setMany(obj: { many?: number }, n: number): void {
+  if (n > 1) obj.many = n; else delete obj.many;
+}
+
+/** Whether this can stand for many: a token on the battlefield that nothing ties to one other object, and that is not legendary (CR 704.5j). */
+export const canSwarm = (obj: GameObject): boolean =>
+  obj.kind === 'token' && obj.zone === 'battlefield' && obj.attachedTo === null && !obj.paired && !obj.linked && !obj.copyOf?.supertypes.includes('legendary')
+  && !(obj.tokenDef?.values.supertypes.includes('legendary') ?? false) && !(obj.tokenDef?.values.types.includes('battle') ?? false);
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Wherever a list or a record names one object, names the other beside it. rest: how many of a remembered swarm the other is. */
+function nameBeside(v: unknown, from: ObjId, to: ObjId, rest: number): void {
+  if (Array.isArray(v)) {
+    if (v.includes(from)) { v.push(to); return; }
+    for (const x of [...v] as unknown[]) {
+      // The turn's log keeps what entered as it then was: that memory is divided too.
+      if (isRecord(x) && x.id === from && typeof x.many === 'number') {
+        const other = { ...clone(x), id: to };
+        setMany(other as { many?: number }, rest);
+        setMany(x, x.many - rest);
+        v.push(other);
+      } else nameBeside(x, from, to, rest);
+    }
+  } else if (isRecord(v)) {
+    for (const x of Object.values(v)) nameBeside(x, from, to, rest);
+    if (Object.hasOwn(v, from)) v[to] = clone(v[from]);
+  }
+}
+
+const bound = (d: DelayedTrigger, id: ObjId): boolean => JSON.stringify(d.bindings).includes('"' + id + '"');
+const locks = (e: ContinuousEffect, id: ObjId): boolean => 'locked' in e.affected && e.affected.locked.includes(id);
+
+/** Whether an effect or a delayed trigger ("exile it at the beginning of the next end step") speaks of this very object. */
+export const spokenOf = (state: GameState, id: ObjId): boolean => state.delayed.some((d) => bound(d, id)) || state.effects.some((e) => locks(e, id));
+
+/** Everything that speaks of one object and lasts, for another just like it: an effect on that one alone is made again, one on several takes it in. */
+export function speakAlso(state: GameState, from: ObjId, to: ObjId): void {
+  for (const e of [...state.effects]) {
+    if (!('locked' in e.affected) || !locks(e, from)) continue;
+    if (e.affected.locked.length > 1) e.affected.locked.push(to);
+    else state.effects.push({ ...clone(e), id: newId(state, 'e', (id) => state.effects.some((x) => x.id === id)), affected: { locked: [to] } });
+  }
+  for (const d of [...state.delayed]) {
+    if (!bound(d, from)) continue;
+    const bindings = JSON.parse(JSON.stringify(d.bindings).split('"' + from + '"').join('"' + to + '"')) as DelayedTrigger['bindings'];
+    state.delayed.push({ ...clone(d), id: newId(state, 'd', (id) => state.delayed.some((x) => x.id === id)), bindings });
+  }
+}
+
+/** Divides a swarm: the object keeps its id and stands for n; the others go on as a new object, whose id is returned. null: it stands for no more than n. */
+export function separate(state: GameState, id: ObjId, n: number): ObjId | null {
+  const obj = findObject(state, id);
+  if (!obj || n < 1 || howMany(obj) <= n) return null;
+  const rest = howMany(obj) - n;
+  const to = freshId(state);
+  const other = { ...clone(obj), id: to };
+  setMany(other, rest);
+  setMany(obj, n);
+  state.objects[to] = other;
+  state.zones.battlefield.splice(state.zones.battlefield.indexOf(id) + 1, 0, to);
+  speakAlso(state, id, to);
+  for (const part of [state.combatRules, state.shields, state.turn.log]) nameBeside(part, id, to, rest);
+  const combat = state.turn.combat;
+  if (combat) {
+    // Attacking, blocked or not, the same as before; who blocks it blocks the one that kept the id.
+    const { attackers, blockers, ...lists } = combat;
+    nameBeside(lists, id, to, rest);
+    for (const list of [attackers, blockers] as { id: ObjId }[][]) {
+      const at = list.findIndex((x) => x.id === id);
+      if (at >= 0) list.splice(at + 1, 0, { ...clone(list[at] as { id: ObjId }), id: to });
+    }
+    const said = combat.declared?.find((x) => x.obj === id);
+    if (said) combat.declared?.push({ ...said, obj: to });
+  }
+  return to;
+}
+
+/** From here on the id is one permanent: the others of its swarm go on under another. */
+export function single(state: GameState, id: ObjId): void {
+  if (howMany(findObject(state, id)) > 1) separate(state, id, 1);
+}
+
+/** Takes up to n single tokens out of each swarm among these, so that a player who has to choose n has them to choose. */
+export function loosen(state: GameState, ids: readonly ObjId[], n: number): boolean {
+  let any = false;
+  for (const id of ids) {
+    let at: ObjId | null = id;
+    for (let i = 0; at !== null && i < Math.min(n, MAX_SWARM_TRIGGERS); i++) {
+      at = separate(state, at, 1);
+      any ||= at !== null;
+    }
+  }
+  return any;
+}
+
+/** The swarms an answer or an action names, wherever in it. */
+export function singleAll(state: GameState, v: unknown): void {
+  if (typeof v === 'string') single(state, v);
+  else if (Array.isArray(v)) for (const x of v) singleAll(state, x);
+  else if (isRecord(v)) for (const x of Object.values(v)) singleAll(state, x);
+}
+
+/** An amount for each of so many, kept to what is exact. */
+export const forEach = (n: number, d: { many?: number } | null | undefined): number => Math.min(Number.MAX_SAFE_INTEGER, n * howMany(d));

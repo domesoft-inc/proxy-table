@@ -211,6 +211,8 @@ export interface Derived {
   faceDown: boolean;
   counters: Record<string, number>;
   damage: number;
+  /** GameObject.many. */
+  many?: number;
   attachedTo: Target | null;
   /** True when two effects in one layer may depend on each other (CR 613.8): show "check this". */
   partial: boolean;
@@ -274,6 +276,8 @@ export interface GameObject {
   modesChosen?: string[];
   /** For kind 'token'. null otherwise. */
   tokenDef: TokenDef | null;
+  /** One token that stands for this many alike, 2 or more (swarm.ts). Absent: it is one. */
+  many?: number;
   owner: Seat;
   /** Meaningful on the battlefield and the stack (CR 108.4); elsewhere it equals owner. */
   controller: Seat;
@@ -906,10 +910,15 @@ export function readTurnLog(state: GameState): TurnLog | null {
   return have && have.turn === state.turn.number ? have : null;
 }
 
-/** How many of these names are the one most of them are (CR 201.2; an object without a name shares it with nothing, 201.2b). */
-export function mostOfAName(names: readonly string[]): number {
+/** How many permanents an object is: more than one for a swarm of tokens (swarm.ts). */
+export const howMany = (d: { many?: number } | null | undefined): number => d?.many ?? 1;
+/** How many permanents these are together. Whatever counts permanents counts with this, not with length. */
+export const tally = (found: readonly { many?: number }[]): number => found.reduce((n, d) => n + howMany(d), 0);
+
+/** How many of these are of the one name most of them have (CR 201.2; an object without a name shares it with nothing, 201.2b). */
+export function mostOfAName(all: readonly { name: string; many?: number }[]): number {
   const by = new Map<string, number>();
-  for (const name of names) if (name !== '') by.set(name, (by.get(name) ?? 0) + 1);
+  for (const d of all) if (d.name !== '') by.set(d.name, (by.get(d.name) ?? 0) + howMany(d));
   return Math.max(0, ...by.values());
 }
 
@@ -1514,6 +1523,8 @@ export interface LoopTrack {
 
 /** The most permanents the engine makes tokens for: every one is read for each action, and sent in each view. */
 export const MAX_BATTLEFIELD = 1000;
+/** The most mana a loop or a count of permanents fills a pool with: each is a thing of its own, which every view carries. */
+export const MAX_POOL = 1000;
 
 export interface GameState {
   /** Bumps once for every applied action. Clients send it back with each action (stale-click guard). */
@@ -1928,6 +1939,11 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
       if (!Object.hasOwn(state.objects, t.obj)) say(what + ' names missing object ' + t.obj);
     } else if (!seatOk(t.player)) say(what + ' names seat ' + t.player + ' out of range');
   };
+
+  // Swarms (swarm.ts).
+  for (const o of Object.values(state.objects)) {
+    if (o.many !== undefined && (!Number.isInteger(o.many) || o.many < 2 || o.kind !== 'token' || o.zone !== 'battlefield')) say('object ' + o.id + ' in ' + o.zone + ' stands for ' + o.many);
+  }
 
   // Players.
   if (!Number.isInteger(state.seats) || state.seats < 2 || state.seats > 4) say('seats is ' + state.seats + ', not 2..4');

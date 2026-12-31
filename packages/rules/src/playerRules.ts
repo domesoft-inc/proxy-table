@@ -24,9 +24,10 @@ import { mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { findObject, happened, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
+import { findObject, happened, hasKeyword, objectsIn, opponentsOf, readTurnLog, tally, MAX_POOL } from './state.js';
 import { condition, matchesFilter } from './triggers.js';
 import * as zones from './zones.js';
+import { forEach } from './swarm.js';
 
 type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 
@@ -149,7 +150,7 @@ export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d:
       return says(f) + ' says you can\'t cast more than ' + rule.limitPerTurn + (rule.limitPerTurn === 1 ? ' spell' : ' spells') + ' of that kind each turn.';
     }
     if (!fits(state, rule.filter, d, f)) continue;
-    if (rule.overLands && d.manaValue <= allChars(state, lib, 'battlefield').filter((o) => o.controller === seat && o.types.includes('land')).length) continue;
+    if (rule.overLands && d.manaValue <= tally(allChars(state, lib, 'battlefield').filter((o) => o.controller === seat && o.types.includes('land')))) continue;
     return says(f) + ' says you can\'t cast that now.';
   }
   return null;
@@ -443,13 +444,12 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
   const ctx = { controller, source };
   if ('count' in q) {
     const zone = q.count.zone ?? 'battlefield';
-    return allChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx)).length;
+    return tally(allChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx)));
   }
   if ('total' in q) {
     // "Among creatures you control and creature cards in your graveyard": of both groups.
-    const each = [q.of, ...(q.also ? [q.also] : [])].flatMap((of) => allChars(state, lib, of.zone ?? 'battlefield').filter((d) => matchesFilter(state, of, d, ctx)))
-      .map((d) => statFor(d, q.total));
-    return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
+    const each = [q.of, ...(q.also ? [q.also] : [])].flatMap((of) => allChars(state, lib, of.zone ?? 'battlefield').filter((d) => matchesFilter(state, of, d, ctx)));
+    return q.greatest ? each.reduce((n, d) => Math.max(n, statFor(d, q.total)), 0) : each.reduce((n, d) => n + forEach(statFor(d, q.total), d), 0);
   }
   if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)));
   if ('colorsAmong' in q) return new Set(allChars(state, lib, q.colorsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
@@ -537,10 +537,10 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     let generic = 0;
     for (const s of rule.delta) {
       if (s.kind === 'generic') generic += s.n * times;
-      else for (let i = 0; i < times; i++) into.push(clone(s));
+      else for (let i = 0; i < Math.min(times, MAX_POOL); i++) into.push(clone(s));
     }
     if (generic > 0) into.push({ kind: 'generic', n: generic });
-    const words = (generic > 0 ? '{' + generic + '}' : '') + rule.delta.filter((s) => s.kind !== 'generic').map((s) => symbolWords(s).repeat(times)).join('');
+    const words = (generic > 0 ? '{' + generic + '}' : '') + rule.delta.filter((s) => s.kind !== 'generic').map((s) => symbolWords(s).repeat(Math.min(times, MAX_POOL))).join('');
     found.notes.push(words + (rule.reduce ? ' less' : ' more') + (rule.coloredOnly ? ', colored mana only' : '') + (name === '' ? '' : ' (' + name + ')'));
   };
   /** The two narrowings that look at the spell itself: where it is cast from, and what it targets. */

@@ -15,7 +15,7 @@ import { printedValues } from './library.js';
 import { chars, controllerOf } from './characteristics.js';
 import { linkedIds } from './linked.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
-import { opponentsOf, readTurnLog } from './state.js';
+import { opponentsOf, readTurnLog, tally } from './state.js';
 import { foughtTheGone } from './turnFacts.js';
 import { isLinked } from './linked.js';
 
@@ -78,7 +78,7 @@ export const statFor = (d: Derived, of: 'power' | 'toughness' | 'manaValue' | 'c
 
 /** The most of these any one opponent of a player controls. */
 export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Derived[]): number =>
-  Math.max(0, ...opponentsOf(state, you).map((seat) => found.filter((d) => d.controller === seat).length));
+  Math.max(0, ...opponentsOf(state, you).map((seat) => tally(found.filter((d) => d.controller === seat))));
 
 /** Whether something is attached to what attachedTo names (CR 301.5, 303.4). */
 function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter['attachedTo']>, source: ObjId | null, env: FilterEnv | undefined): boolean {

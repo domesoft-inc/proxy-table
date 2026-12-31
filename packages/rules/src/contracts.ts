@@ -368,6 +368,8 @@ export interface ObjectView {
   card: CardKey | null;
   tapped: boolean;
   faceDown: boolean;
+  /** For a token that stands for this many alike (swarm.ts): how many. Absent for one. */
+  many?: number;
   counters: Record<string, number>;
   /** What was chosen for the permanent as it entered ("choose a color", CR 614.12): public, like the permanent. Absent when nothing was, and for an object the viewer may not know. */
   chosen?: Chosen;

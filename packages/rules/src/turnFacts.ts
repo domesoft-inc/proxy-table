@@ -11,7 +11,7 @@ import type { GameEvent } from './events.js';
 import type { AbilityIR, ObjectFilter, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
 import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target } from './state.js';
 import { clone } from './clone.js';
-import { findObject, readTurnLog, turnLog } from './state.js';
+import { findObject, readTurnLog, turnLog, howMany } from './state.js';
 
 // ---------------------------------------------------------------------------------------------
 // Noting events
@@ -118,11 +118,11 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         // CR 701.21a: the player who controlled it sacrificed it.
         const all = (turnLog(state).sacrificed ??= Array.from({ length: state.seats }, () => ({} as Record<string, number>)));
         const mine = (all[b.lki.controller] ??= {});
-        for (const key of ['*', ...(b.lki.kind === 'token' ? [] : ['nontoken']), ...b.lki.types]) mine[key] = (mine[key] ?? 0) + 1;
+        for (const key of ['*', ...(b.lki.kind === 'token' ? [] : ['nontoken']), ...b.lki.types]) mine[key] = (mine[key] ?? 0) + howMany(b.lki);
       }
       if (b.from === 'battlefield' && b.to === 'graveyard' && inRange(b.lki.controller)) {
         const gone = (turnLog(state).permanentsDied ??= zeros());
-        gone[b.lki.controller] = (gone[b.lki.controller] ?? 0) + 1;
+        gone[b.lki.controller] = (gone[b.lki.controller] ?? 0) + howMany(b.lki);
       }
       if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle') && inRange(b.seat)) {
         const list = (turnLog(state).discards ??= zeros());
@@ -140,7 +140,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       if (!entered.includes(b.obj)) entered.push(b.obj);
       if (inRange(b.controller) && !b.copied) {
         const made = (turnLog(state).tokensCreated ??= zeros());
-        made[b.controller] = (made[b.controller] ?? 0) + 1;
+        made[b.controller] = (made[b.controller] ?? 0) + howMany(made0);
       }
       return;
     }

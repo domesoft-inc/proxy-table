@@ -9,7 +9,8 @@
 // damage) then has most of its rounds counted instead of played (leap), with rounds played before and
 // after to see that they still come out the same.
 //
-// A loop that only makes tokens or mana has them all made in one step, up to what a table can hold.
+// A loop that only makes tokens or mana has them all made in one step. Past a hundred tokens most of them
+// become a swarm, one token that stands for many (swarm.ts).
 //
 // A loop of nothing but triggers, that brings no one closer to losing, makes the game a draw unless a
 // player stops it (CR 104.4b, 733.4): everyone is asked, since only they know what they could do.
@@ -27,9 +28,10 @@ import { printedName } from './library.js';
 import { describe } from './log.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ObjId, Seat, TaskOf } from './state.js';
-import { isPlaying, livingSeats, MAX_BATTLEFIELD, stackTop, stamp, task, yieldKey } from './state.js';
+import { howMany, isPlaying, livingSeats, MAX_BATTLEFIELD, MAX_POOL, tally, stackTop, stamp, task, yieldKey } from './state.js';
 import { finishGame } from './ending.js';
 import { freshId, idTaken } from './freshIds.js';
+import { canSwarm, LOOSE, MAX_SWARM, setMany, speakAlso, spokenOf } from './swarm.js';
 import { canSee } from './view.js';
 
 /** Rounds played by hand before the shortcut is offered, and the most actions one round may take. */
@@ -39,8 +41,6 @@ const MAX_PERIOD = 40;
 const MAX_QUIET = 8;
 /** The most rounds that are played one by one: all a loop may have that moves cards. */
 export const MAX_PLAYED = 500;
-/** The most mana a loop may fill a pool with: each is a thing of its own, which every view carries. */
-export const MAX_POOL = 1000;
 /** The most repeats of a loop that only moves numbers: the last whole number that is exact here and in JSON (2^53 - 1). */
 export const MAX_LOOP_TIMES = Number.MAX_SAFE_INTEGER;
 /** Rounds played after a leap to see that nothing changed on the way, and the fewest rounds worth a leap. */
@@ -58,7 +58,7 @@ export interface LoopOffer {
   /** Public log lines of one round, with players as "Seat 1", and what one round changes. */
   steps: string[];
   changes: string[];
-  /** MAX_LOOP_TIMES; until the table or the pool is full when it makes tokens or mana; MAX_PLAYED when every round has to be played. */
+  /** MAX_LOOP_TIMES; until there are MAX_SWARM tokens or a full pool when it makes those; MAX_PLAYED when every round has to be played. */
   max: number;
 }
 
@@ -148,7 +148,7 @@ function boardOf(state: GameState, lib: CardLibrary): string {
     const obj = state.objects[id] as GameObject;
     // A name that can be shown: that of a token, or of a card everyone sees.
     const name = (obj.status.faceDown || !canSee(state, obj, null) ? null : printedName(state, lib, obj)) ?? 'a face-down card';
-    add(obj.kind === 'token' ? tokenKey(state, obj, name) : '=' + role(state, obj));
+    add(obj.kind === 'token' ? tokenKey(state, obj, name) : '=' + role(state, obj), howMany(obj));
     for (const [kind, k] of Object.entries(obj.counters)) add('+counter|' + obj.controller + '|' + kind + '|' + name, k);
     if (obj.damage > 0) add('+damage|' + obj.controller + '|' + name, obj.damage);
   }
@@ -439,7 +439,11 @@ export const loopUnderWay = (state: GameState): boolean => readyToRun(state) || 
 // ---------------------------------------------------------------------------------------------
 
 /** Whether a round changes only numbers, and tokens and mana that can be made many at once: rounds need not be played then. */
-const canLeap = (delta: Record<string, number>): boolean => Object.keys(delta).every((k) => /^.(life|poison|pcounter|counter|damage|token|mana)\|/.test(k));
+const canLeap = (delta: Record<string, number>): boolean => {
+  const keys = Object.keys(delta);
+  // "Exile it at the beginning of the next end step": what speaks of each token is made with it (makeMore).
+  return keys.every((k) => /^.(life|poison|pcounter|counter|damage|token|mana)\|/.test(k) || (k === '+effects' && keys.some((x) => x.startsWith('+token|'))));
+};
 const makes = (delta: Record<string, number>): boolean => Object.keys(delta).some((k) => /^.(token|mana)\|/.test(k));
 
 /** How often a loop may be repeated from here. */
@@ -448,7 +452,7 @@ function mostTimes(state: GameState, delta: Record<string, number>): number {
   let most = MAX_LOOP_TIMES;
   const sum = (what: RegExp): number => Object.entries(delta).reduce((n, [k, d]) => n + (what.test(k) ? d : 0), 0);
   const tokens = sum(/^.token\|/);
-  if (tokens > 0) most = Math.min(most, Math.floor((MAX_BATTLEFIELD - state.zones.battlefield.length) / tokens));
+  if (tokens > 0) most = Math.min(most, Math.floor((MAX_SWARM - tally(state.zones.battlefield.map((id) => state.objects[id] as GameObject))) / tokens));
   for (const p of state.players) {
     const mana = sum(new RegExp('^.mana\\|' + p.seat + '\\|'));
     if (mana > 0) most = Math.min(most, Math.floor((MAX_POOL - p.pool.length) / mana));
@@ -458,7 +462,8 @@ function mostTimes(state: GameState, delta: Record<string, number>): number {
 
 /**
  * Makes the tokens and mana of so many rounds, each like the newest of its kind, which the last round
- * made. False when a token cannot simply be made again: it is attached to or paired with something.
+ * made. More than MIN_LEAP tokens become a swarm, with a few left on their own beside it. False when a token
+ * cannot simply be made again: it is attached to or paired with something, or there is no room.
  */
 function makeMore(state: GameState, lib: CardLibrary, delta: Record<string, number>, rounds: number): boolean {
   const log = state.turn.log;
@@ -471,18 +476,40 @@ function makeMore(state: GameState, lib: CardLibrary, delta: Record<string, numb
       for (let i = 0; i < rounds; i++) pool.push(...clone(units));
     } else if (what === 'token') {
       const like = state.zones.battlefield.map((id) => state.objects[id] as GameObject).reverse()
-        .find((o) => o.kind === 'token' && tokenKey(state, o, (o.status.faceDown || !canSee(state, o, null) ? null : printedName(state, lib, o)) ?? 'a face-down card') === key);
+        .find((o) => o.kind === 'token' && o.many === undefined && tokenKey(state, o, (o.status.faceDown || !canSee(state, o, null) ? null : printedName(state, lib, o)) ?? 'a face-down card') === key);
       if (!like || like.attachedTo !== null || like.paired || like.linked) return false;
+      const wanted = rounds * d;
+      const swarms = wanted > MIN_LEAP && canSwarm(like);
+      const alone = swarms ? LOOSE : wanted;
+      if (state.zones.battlefield.length + alone + 1 > MAX_BATTLEFIELD) return false;
       const taken = idTaken(state);
       const entered = log?.entered?.includes(like.id) ? log.entered : null;
       const asEntered = log?.asEntered?.find((x) => x.id === like.id);
-      for (let i = 0; i < rounds * d; i++) {
+      const add = (many: number): void => {
         const id = freshId(state, taken);
-        state.objects[id] = { ...clone(like), id, timestamp: stamp(state) };
+        const one = { ...clone(like), id, timestamp: stamp(state) };
+        setMany(one, many);
+        state.objects[id] = one;
         state.zones.battlefield.push(id);
         entered?.push(id);
-        if (asEntered) log?.asEntered?.push({ ...clone(asEntered), id });
-      }
+        if (asEntered) {
+          const was = { ...clone(asEntered), id };
+          setMany(was, many);
+          log?.asEntered?.push(was);
+        }
+        speakAlso(state, like.id, id);
+      };
+      for (let i = 0; i < alone; i++) add(1);
+      if (!swarms) continue;
+      // One swarm of a kind is enough, unless something speaks of one of the two only.
+      const same = (o: GameObject): string => JSON.stringify({ ...o, id: '', timestamp: 0, many: 0 });
+      const old = spokenOf(state, like.id) ? undefined : state.zones.battlefield.map((id) => state.objects[id] as GameObject)
+        .find((o) => o.many !== undefined && same(o) === same(like) && !spokenOf(state, o.id));
+      if (old) {
+        setMany(old, howMany(old) + wanted - alone);
+        const was = log?.asEntered?.find((x) => x.id === old.id);
+        if (was) setMany(was, howMany(was) + wanted - alone);
+      } else add(wanted - alone);
     }
   }
   return true;

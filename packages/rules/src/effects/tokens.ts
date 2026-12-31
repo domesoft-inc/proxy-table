@@ -10,7 +10,8 @@ import { statedToken, tokenBaseName } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
 import { copiableValuesOf } from '../copyValues.js';
 import type { CopiableValues, Derived, GameObject, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
-import { MAX_BATTLEFIELD, findObject, objectsIn, opponentsOf, readTurnLog, turnLog } from '../state.js';
+import { MAX_BATTLEFIELD, findObject, howMany, objectsIn, opponentsOf, readTurnLog, tally, turnLog } from '../state.js';
+import { canSwarm, MAX_SWARM, setMany } from '../swarm.js';
 import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
@@ -201,6 +202,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // Copies of several: one lot for each object that matches as the instruction runs.
   const each = step.spec.copyOf && (step.spec.copyOf.t === 'each' || step.every) ? objectsOf(run, step.spec.copyOf) : null;
   const defs = each ? each.map((id) => tokenDefOf(run, step.spec, id)) : [tokenDefOf(run, step.spec)];
+  /** Copies of each of a swarm are as many as it stands for (swarm.ts). */
+  const ofEach = (k: number): number => howMany(each ? findObject(state, each[k] as ObjId) : null);
   if (each && each.length === 0) { memo.them = []; return 'next'; }
   // Nothing was chosen as that target, or it was gone or illegal before this began: no token of it (CR 608.2b).
   const copied = step.spec.copyOf;
@@ -245,7 +248,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   };
   const plans: ReturnType<typeof tokenPlan>[] = [];
   for (const seat of seats) {
-    const plan = tokenPlan(state, lib, seat, (defs as TokenDef[]).map((def) => ({ def, n })), picker, (spec, q) => {
+    const plan = tokenPlan(state, lib, seat, (defs as TokenDef[]).map((def, k) => ({ def, n: Math.min(MAX_SWARM, n * ofEach(k)) })), picker, (spec, q) => {
       const d = tokenDefOf(run, spec);
       const k = whole(quantity(run, q));
       const blind = run.blind;
@@ -290,7 +293,15 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       // CR 303.4g: a token that is an Aura with nothing to enchant isn't created.
       if (!told && !tokenHasHost(run, g.def, seat)) continue;
       const left = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);
-      made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...before, ...made], ...(step.enters && !g.added && withN > 0 ? { counters: { kind: step.enters.kind, n: withN } } : {}) }));
+      const making = Math.min(g.n, MAX_TOKENS, room, left);
+      const lot = zones.createToken(state, lib, g.def, seat, { n: making, tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...before, ...made], ...(step.enters && !g.added && withN > 0 ? { counters: { kind: step.enters.kind, n: withN } } : {}) });
+      // More than are made one by one: the last of them stands for all the others (swarm.ts).
+      const last = findObject(state, lot[lot.length - 1] ?? '');
+      if (last && g.n > making && !step.attachTo && canSwarm(last) && !chars(state, lib, last.id).subtypes.includes('Aura')) {
+        const there = tally(state.zones.battlefield.map((id) => state.objects[id] ?? {}));
+        setMany(last, Math.min(g.n - making + 1, Math.max(1, MAX_SWARM - there)));
+      }
+      made.push(...lot);
     }
   }
   if (step.attachTo) {

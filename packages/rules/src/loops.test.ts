@@ -7,6 +7,7 @@ import { apply, goOn } from './engine.js';
 import { describe as logLine } from './log.js';
 import type { LoopOffer } from './loops.js';
 import type { Seat } from './state.js';
+import { tally } from './state.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
 import { readCard } from './testing/play.js';
 import { basic, creature, expectInvariants, scenario, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
@@ -326,8 +327,9 @@ describe('more repeats than anyone could play', () => {
     t.reply(1, true);
     expect(t.lines.at(-1)).toBe('The loop was repeated 400 times.');
     const frogs = t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]!).filter((o) => o.kind === 'token');
-    expect(frogs).toHaveLength(403);
-    expect(new Set(frogs.map((o) => o.id)).size).toBe(403);
+    // Most of them are one token with a number on it (swarm.ts).
+    expect(tally(frogs)).toBe(403);
+    expect(frogs.length).toBeLessThan(40);
     expect(t.life()[0]).toBe(443);
     expect(t.sc.state.turn.log!.tokensCreated![0]).toBe(403);
     expectInvariants(t.sc.state, t.sc.lib);

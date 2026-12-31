@@ -60,6 +60,7 @@ import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { single } from './swarm.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -1422,6 +1423,8 @@ export function sourceDerivedOf(state: GameState, lib: CardLibrary, obj: GameObj
 /** Says what a complete spell or ability targets (the 'target' event): "becomes the target" triggers and ward read it. */
 export function announceTargets(state: GameState, obj: GameObject): void {
   const targets = (obj.stack?.targets ?? []).flat();
+  // A target is one permanent: one out of a swarm (swarm.ts).
+  for (const t of targets) if ('obj' in t) single(state, t.obj);
   if (targets.length > 0) emit(state, 'public', { k: 'target', obj: obj.id, controller: obj.controller, targets: clone(targets) });
 }
 

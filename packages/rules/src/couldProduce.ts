@@ -12,6 +12,7 @@
 // Not done: an effect that changes what lands produce ("If a land is tapped for mana, it produces
 // ... instead", CR 106.7, 106.12b). The engine reads and carries out no such effect yet, so there
 // is none to apply here either.
+import { tally } from './state.js';
 import { devotion } from './statics.js';
 import { allChars } from './characteristics.js';
 import { manaOfChosen } from './chosen.js';
@@ -53,7 +54,7 @@ export function amountNow(state: GameState, lib: CardLibrary, d: Derived, board:
     // A filter that speaks of the land itself ("with power less than ~'s power") is judged with the
     // land in view; one that speaks of anything else has nothing to stand on here.
     if (/"t":"(?!self")/.test(JSON.stringify(f))) return null;
-    return board.filter((o) => matchesObjectFilter(state, f, o, d.controller, d.id, { lib, all: board, look: (ref) => (ref.t === 'self' ? d : null) })).length;
+    return tally(board.filter((o) => matchesObjectFilter(state, f, o, d.controller, d.id, { lib, all: board, look: (ref) => (ref.t === 'self' ? d : null) })));
   }
   return null;
 }

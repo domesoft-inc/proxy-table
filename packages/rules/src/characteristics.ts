@@ -58,6 +58,7 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
     faceDown: obj.status.faceDown,
     counters: { ...obj.counters },
     damage: obj.damage,
+    ...(obj.many === undefined ? {} : { many: obj.many }),
     attachedTo: obj.attachedTo ? { ...obj.attachedTo } : null,
     partial: false,
   };

@@ -69,6 +69,8 @@ export type FixOp =
   | { op: 'transform'; obj: ObjId }
   /** One more of a token, for the same player: its copiable values (CR 707.2), so no counters and untapped. */
   | { op: 'duplicateToken'; obj: ObjId }
+  /** Takes n out of a stack of tokens shown as one (swarm.ts): the object then stands for n, and a new one for the others. */
+  | { op: 'separate'; obj: ObjId; n: number }
   | { op: 'removeFromCombat'; obj: ObjId }
   | { op: 'addAttacker'; obj: ObjId; target: Target }
   | { op: 'addBlocker'; obj: ObjId; blocking: ObjId }
