@@ -19,9 +19,10 @@ import { nextInt } from '../rng.js';
 import { cantBeSacrificed, cantWin, drawCards, searchForbidden } from '../playerRules.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, zoneList } from '../state.js';
 import { eliminatePlayers } from '../multiplayer.js';
+import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
+import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, resultLog, setAside } from './results.js';
 import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
@@ -113,7 +114,9 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   const from = (step.of ? playersOfRef(run, step.of) : [seat]).filter((s) => poisoned === undefined || playerOf(state, s).poison >= poisoned);
   if (from.length === 0) return 'next';
   // Face down: only whoever may play it gets to look at it (CR 406.3).
-  const moved = moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {});
+  // Exiled and no more: "the cards exiled this way" are these (effects/results.ts).
+  const moved = step.now && !step.faceDown ? moveNoted(run, 'exiled', from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect')
+    : moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {});
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.now) return 'next';
@@ -124,7 +127,9 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   }
   // What the permission says beyond "play them", and whose ability gave it ("a spell cast this way"): castWays.ts.
   // "Until your next end step": this turn's while it is still to come (later.ts, CR 611.2a).
-  grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
+  // "For as long as you control ~": over already when ~ has gone, and then nothing may be played (CR 611.2b).
+  const lasts = tiedDur(step.dur);
+  if (!lasts || !sourceOver(run, step.dur)) grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : durationOf(run, step.dur), { ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
   memo.them = moved;
   memo.impulsed = true;
   return 'next';
@@ -643,6 +648,7 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
   const { state, memo } = run;
   const rest = top.filter((id) => !chosen.includes(id));
   const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
+  if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && step.to === 'hand') showTo(state, moved, 'all');
   if (step.rest === 'bottom') {

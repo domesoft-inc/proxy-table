@@ -63,7 +63,7 @@ import { endsInWideSearch, libraryAcross, libraryClauses, orHalves, shuffleIfSea
 import { becomeAcross, becomeClauses, underLeadingDuration } from './become.js';
 import { turnClauses, turnSentences } from './turns.js';
 import { designationClauses } from './designations.js';
-import { asideAcross, castThisWay, whenTurnedUp } from './aside.js';
+import { asideAcross, exilesTop, castThisWay, whenTurnedUp } from './aside.js';
 import { suspendClauses, suspendSentences } from './suspend.js';
 import { replacementClauses } from './replacement.js';
 import { choosesNewTargets, copiesAcross, copyClauses, copyOrElse, foldCopies } from './copies.js';
@@ -243,6 +243,10 @@ const create: P<Steps> = alt(
   // "For each opponent, create a ... token that's tapped and attacking that player or a planeswalker they control."
   map(seq(lit('for each opponent'), punct(','), word('create'), tokenPhrase, alt(map(lit('that player or a planeswalker they control'), () => false), map(lit('that player'), () => true))), ([, , , r, playerOnly]) =>
     (r.attacking && !r.attackingPlayer ? one({ op: 'token', ...r, eachOpponent: true, ...(playerOnly ? { attackingPlayer: true as const } : {}) }) : null)),
+  map(seq(lit('for each opponent'), punct(','), opt(word('you')), word('create'), tokenPhrase), ([, , , , r]) => {
+    const { attackingWho, ...rest } = r;
+    return attackingWho === 'thatPlayer' && !r.attachTo ? one({ op: 'token', ...rest, eachOpponent: true, attackingPlayer: true as const }) : null;
+  }),
   // "For each opponent, you create a 1/1 white Soldier creature token.": as many as there are opponents, all yours.
   map(seq(lit('for each opponent'), punct(','), lit('you create'), tokenPhrase), ([, , , r]) =>
     (r.attacking || r.attachTo || r.spec.copyOf || typeof r.n !== 'number' ? null : one({ op: 'token', spec: r.spec, n: r.n === 1 ? { players: 'opponents' } : { times: r.n, of: { players: 'opponents' } }, ...(r.tapped ? { tapped: true as const } : {}) }))),
@@ -557,7 +561,8 @@ const handLines: P<Steps> = alt<P<Steps>[]>(
 );
 
 // Its ability works from hand (compile.ts).
-const putSelfIn: P<Steps> = map(lit('put ~ from your hand onto the battlefield'), () => one({ op: 'move', what: { t: 'self' }, to: 'battlefield' }));
+const putSelfIn: P<Steps> = map(seq(lit('put ~ from your hand onto the battlefield'), opt(lit('tapped')), opt(lit('and attacking'))), ([, tapped, attacking]) =>
+  (attacking && !tapped ? null : one({ op: 'move', what: { t: 'self' }, to: 'battlefield', ...(tapped ? { tapped: true as const } : {}), ...(attacking ? { attacking: true as const } : {}) })));
 
 const goad: P<Steps> = map(seq(word('goad'), objectRef), ([, what]) => one({ op: 'goad', what }));
 
@@ -654,6 +659,9 @@ const oneShotRule: P<Steps> = alt(
   map(seq(objectRef, ruleWords, duration), ([what, rules, dur]) =>
     rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur }))),
   map(seq(alt(objectRef, map(word('they'), (): Ref => ({ t: 'it' }))), nextUntap), ([what]) => one({ op: 'rule', what, rule: 'doesntUntap', dur: 'nextUntap' })),
+  // "That creature doesn't untap during its controller's untap step for as long as you control ~" (CR 502.3, 611.2b).
+  map(seq(alt(objectRef, map(word('they'), (): Ref => ({ t: 'it' }))), alt(lit("(doesn't|don't) untap during (its|their) (controller's|controllers') untap (step|steps)")), duration), ([what, , dur]) =>
+    (dur === 'untilEOT' ? null : one({ op: 'rule', what, rule: 'doesntUntap', dur }))),
   // CR 510.1: it deals no combat damage; anything else that deals damage goes on doing so.
   map(seq(objectRef, lit('(assigns|assign) no combat damage this (turn|combat)')), ([what]) => (what.t === 'player' || (what.t === 'target' && what.req.what !== 'object') ? null : one({ op: 'rule', what, rule: 'assignsNone', dur: 'untilEOT' }))),
   map(seq(objectRef, despiteDefender), ([what]) => one({ op: 'rule', what, rule: 'ignoresDefender', dur: 'untilEOT' })),
@@ -783,15 +791,16 @@ const dig: P<Steps> = alt<P<Steps>[]>(
 const digAmong: P<Steps> = map(
   seq(alt(lit('look at'), word('reveal')), topCards, breakWord, opt(lit('you may')), word('put'),
     alt(map(lit('any number of'), () => 'any' as const), map(word('all'), () => 'all' as const), map(word('a', 'an'), () => 1 as const), map(seq(lit('up to'), number), ([, k]) => ({ upTo: k }))),
-    filterPhrase, alt(map(lit('from among them'), () => false), map(lit('revealed this way'), () => true)), takeTo, opt(word('tapped')), theRest, restWhere),
-  ([head, n, , may, , which, f, shown, to, tapped, , rest]): Steps | null => {
+    filterPhrase, alt(map(lit('from among them'), () => false), map(lit('revealed this way'), () => true)), takeTo, opt(word('tapped')), opt(lit('and attacking')), theRest, restWhere),
+  ([head, n, , may, , which, f, shown, to, tapped, attacking, , rest]): Steps | null => {
+    if (attacking !== undefined && tapped === undefined) return null;
     if (f.f.controller !== undefined || (which === 1) === f.plural || (to === rest) || (tapped !== undefined && to !== 'battlefield')) return null;
     const reveal = head === 'reveal';
     if (shown && !reveal) return null;
     if (which === 'all' && (may !== undefined || !reveal)) return null;
     if (which === 1 && may === undefined && !reveal) return null;
     return one({ op: 'dig', who: 'you', n, take: which === 1 ? 1 : typeof which === 'object' ? which.upTo : n, filter: cardFilter(f.f), to, rest, ...(reveal ? { reveal: true as const } : {}),
-      ...(tapped !== undefined ? { tapped: true as const } : {}), ...(which === 'all' ? { all: true as const } : {}), ...(which === 1 && may === undefined ? { must: true as const } : {}) });
+      ...(tapped !== undefined ? { tapped: true as const } : {}), ...(attacking !== undefined ? { attacking: true as const } : {}), ...(which === 'all' ? { all: true as const } : {}), ...(which === 1 && may === undefined ? { must: true as const } : {}) });
   },
 );
 
@@ -984,7 +993,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
     const only = who === 'opponent' && steps.length === 1 ? steps[0] : undefined;
     return only?.op === 'move' && only.what.t === 'target' && only.what.req.min === 0 && !only.pick ? perController([{ ...only, pick: { n: 99, upTo: true } }], 'opponent') : null;
   }),
-  manaStep, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
+  manaStep, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry, exilesTop,
 
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
@@ -2007,7 +2016,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       let after = s;
       for (let k = s + 1; k < u; k++) {
         const th = at(t, k, seq(punct(','), word('then')), c);
-        if (th !== null && th < u) { comma = k; after = th; }
+        if (th !== null && th < u) { comma = k; after = th; continue; }
+        // "You gain 2 life, and you return this card ... at the beginning of the next end step": who does it is said again, so it is a sentence of its own.
+        const anew = at(t, k, seq(punct(','), word('and'), ahead(word('you'))), c);
+        if (anew !== null && anew < u) { comma = k; after = anew; }
       }
       if (comma > s) out.steps.push(...chain(text, toks, s, comma, c));
       out.steps.push({ op: 'delayed', when: r.v, body: { steps: chain(text, toks, after, u, c) } });

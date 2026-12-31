@@ -90,6 +90,8 @@ export const MORE_KEYWORDS = [
   'dethrone',
   // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
   'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed',
+  // Through keywordAbilities.ts: ingest (CR 702.115), provoke (702.39).
+  'ingest', 'provoke',
   // Counters on a creature as it enters, and its own abilities to another creature (keywordAbilities.ts, CR 702.165): takes a number.
   'backup',
   // The group's own keyword (keywordAbilities.ts).
@@ -478,6 +480,8 @@ export type StepIR =
   | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it, the rest on the bottom. */ to: 'hand' | 'battlefield' | 'library'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
       /** The cards taken enter tapped. */
       tapped?: true;
+      /** ... and attacking (CR 508.4). */
+      attacking?: true;
       /** "Put all land cards from among them ...": every card that fits, nothing to choose. */
       all?: true;
       /** "Put a land card from among them ..." with no "you may": one must be taken when one of the cards revealed fits (CR 608.2d). */
@@ -494,7 +498,7 @@ export type StepIR =
    * Exile the top n cards of a library; who may play them for the duration ("impulse draw").
    * untilEndOfYourNextTurn: through the cleanup step of that player's next turn (CR 611.2b, 514.2).
    */
-  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'permanent';
+  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'permanent' | 'whileSource' | 'whileYouControlSource';
       /** Whose library: "that player's", "target opponent's". Absent: that of who may play them. */
       of?: Ref;
       /** "Mana of any type can be spent to cast it"; 'color': "as though it were mana of any color", so not for {C} (CR 609.4b). castOnly: "cast", so no lands. */
@@ -520,7 +524,7 @@ export type StepIR =
    * CR 400.7). free: without paying its mana cost (CR 118.9). The controller's own cards, or any
    * player's card that lies face up in exile.
    */
-  | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent'; play?: true; free?: true;
+  | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent' | 'whileSource' | 'whileYouControlSource'; play?: true; free?: true;
       /** "and mana of any type can be spent to cast it" (CR 609.4b). */
       anyMana?: true;
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
@@ -929,6 +933,8 @@ export type StepIR =
       from?: ZoneName;
       /** "onto the battlefield tapped and attacking": during its controller's combat it enters attacking (CR 508.4). */
       attacking?: true;
+      /** "attacking that player": with attacking, who it attacks. */
+      attackingWho?: PlayerRef;
       /** With attacking: what the creature returned to pay for the ability was attacking (ninjutsu, CR 702.49c). */
       asReturned?: true;
       /** What is moved is marked as put there by this ability's source. */
@@ -1087,7 +1093,7 @@ export type StepIR =
       /** "Exile cards from the top of your library until you exile ...": they are exiled face up, not revealed. */
       exiles?: true;
       /** aside: the cards stay where they are, set aside for the instructions that follow (Ref aside, StepIR putRest). */
-      to: 'hand' | 'battlefield' | 'exile' | 'aside'; tapped?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' | 'aside' }
+      to: 'hand' | 'battlefield' | 'exile' | 'aside'; tapped?: true; /** CR 508.4. */ attacking?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' | 'aside' }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
   | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR;
       /** "That many" in whenYouDo is how many of these the body did (CR 603.12, 608.2c). */
@@ -1883,6 +1889,10 @@ export interface TriggerIR {
   combat?: true;
   /** "When you cycle ~" (CR 702.29c): the discard that paid for the card's own cycling. */
   cycled?: true;
+  /** For discards: only one a spell or ability of an opponent caused ("causes you to discard ..."); "that player" is that opponent. */
+  causedBy?: 'opponent';
+  /** For discards: of this very card ("... to discard ~"), seen from where it was put (CR 603.10a). */
+  itself?: true;
   /** For discards: only one that paid for a cycling ability (CR 702.29d): "whenever you cycle a card". (cycled is the card's own.) */
   cycling?: true;
   result?: [Comparison, number];
@@ -2065,6 +2075,8 @@ export type RuleModIR =
   | { k: 'untapsWithOthers'; affected: { filter: ObjectFilter } }
   /** "You may exert ~ as it attacks" (CR 701.43d, 508.1g): asked as attackers are declared (combat.ts, exert.ts). */
   | { k: 'mayExert'; affected: Ref }
+  /** "You may choose not to untap ~ during your untap step" (CR 502.3): asked as that step begins (untapStep.ts). */
+  | { k: 'mayStayTapped'; affected: Ref }
   /** Enlist's cost, asked the same way (CR 702.154a; enlist.ts). */
   | { k: 'mayEnlist'; affected: Ref }
   /** "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j). */
@@ -2391,6 +2403,8 @@ export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' 
 
 /** Which events of that kind it applies to. Every field given must hold. */
 export interface EventFilter {
+  /** Zone changes, with anywhere 'self': only as a spell or ability of an opponent of its owner makes them discard it (CR 701.9). */
+  discardedBy?: 'opponent';
   /** Zone changes: a card of an opponent's of this permanent's controller, from whatever zone it would go ("if a card would be put into an opponent's graveyard from anywhere"). Tokens are no cards (CR 111.1). */
   anywhere?: 'opponent' | /** "a card or token would be put into a graveyard from anywhere", whoever owns it (CR 614.6) */ 'any'
     | /** "If ~ would be put into a graveyard from anywhere": the card itself, wherever it is (CR 113.6). */ 'self' | /** "a card would be put into your graveyard" */ 'yours' | /** "a card or token would be put into your graveyard" */ 'yoursAll';
@@ -2626,7 +2640,9 @@ export type Duration = 'untilEOT' | 'untilYourNextTurn' | 'whileSource' | 'perma
    * "For as long as you control ~" (CR 611.2b): as whileSource ("until ~ leaves the battlefield"),
    * and it also ends when another player gains control of the source (ContinuousEffect.youControl).
    */
-  | 'whileYouControlSource';
+  | 'whileYouControlSource'
+  /** "For as long as ~ remains tapped", and with "you control ~ and" (CR 611.2b): it ends for good as the source untaps or leaves. */
+  | 'whileSourceTapped' | 'whileYouControlSourceTapped';
 
 // ---------------------------------------------------------------------------------------------
 // Small builders for IR supplied as data (Stage 1 cards, intrinsic abilities, tests)

@@ -858,6 +858,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     const m = c.rep.match;
     // A copy of a spell and a token are no cards.
     if (m.anywhere === 'any') return obj.kind === 'card' || obj.kind === 'token';
+    if (m.discardedBy && (obj.zone !== 'hand' || req.cause !== 'discard' || req.by === undefined || req.by === obj.owner)) return false;
     if (m.anywhere === 'self') return c.source === me.id;
     if (m.anywhere === 'yours' || m.anywhere === 'yoursAll') return (obj.kind === 'card' || (m.anywhere === 'yoursAll' && obj.kind === 'token')) && c.controller !== null && obj.owner === c.controller;
     if (m.anywhere !== undefined) return obj.kind === 'card' && c.controller !== null && obj.owner !== c.controller;
@@ -883,9 +884,9 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
       return !(c.rep.apply.k === 'moveInstead' && c.rep.apply.to === cur.to);
     });
     // Outside the battlefield those that send it to the same place come to the same, so there is no order to choose; its owner
-    // chooses between exile and a library (CR 616.1).
+    // chooses between exile and a library (CR 616.1), and so with a card that enters instead.
     const goes = (c: Applicable): string => (c.rep.apply.k === 'moveInstead' ? c.rep.apply.to : '');
-    const next = chooseNext(elsewhere && cands.every((c) => goes(c) === goes(cands[0] as Applicable)) ? cands.slice(0, 1) : cands, p);
+    const next = chooseNext(elsewhere && cands.every((c) => !c.rep.match.discardedBy && goes(c) === goes(cands[0] as Applicable)) ? cands.slice(0, 1) : cands, p);
     if (!next) break;
     if ('ask' in next) return { ask: { seat: me.controller, options: next.ask } };
     const a = next.one.rep.apply;

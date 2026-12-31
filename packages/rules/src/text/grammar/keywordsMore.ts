@@ -29,7 +29,7 @@ export const moreGrantable: P<KeywordRead>[] = [
   map(word('dethrone'), () => ({ kw: 'dethrone' as const })),
   map(seq(word('annihilator', 'afflict', 'bushido'), atLeastOne), ([kw, n]) => ({ kw: kw as 'annihilator' | 'afflict' | 'bushido', n })),
   map(lit('battle cry'), () => ({ kw: 'battleCry' as const })),
-  map(word('training', 'decayed'), (kw) => ({ kw: kw as 'training' | 'decayed' })),
+  map(word('training', 'decayed', 'ingest', 'provoke'), (kw) => ({ kw: kw as 'training' | 'decayed' | 'ingest' | 'provoke' })),
   map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
   map(seq(word('firebending'), atLeastOne), ([, n]) => ({ kw: 'firebending' as const, n })),
   map(seq(word('firebending'), word('x'), whereX), ([, , x]) => ({ kw: 'firebending' as const, x })),
@@ -190,7 +190,11 @@ const grows: P<Steps> = map(seq(word('monstrosity', 'adapt'), amount), ([w, n]):
 const POPULATE: StepIR = {
   op: 'token', n: 1, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'oneOf', of: { t: 'each', filter: { types: ['creature'], controller: 'you', token: true } } } },
 };
-const populate: P<Steps> = map(word('populate'), (): Steps => [POPULATE]);
+const populate: P<Steps> = alt<P<Steps>[]>(
+  // "Populate. The token enters tapped and attacking" (CR 508.4), as sameWords.ts joins it.
+  map(lit('populate tapped and attacking'), (): Steps => [{ ...POPULATE, tapped: true, attacking: true } as StepIR]),
+  map(word('populate'), (): Steps => [POPULATE]),
+);
 
 /** "Discover 4" (CR 701.57a). */
 const discover: P<Steps> = map(seq(word('discover'), amount), ([, n]): Steps => [{ op: 'discover', n }]);
@@ -236,7 +240,7 @@ export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => stri
     for (const w of ['monstrosity', 'adapt'] as const) if (same(growSteps(w, put.n))) return w + ' ' + amountWords(put.n);
     return null;
   }
-  return s.op === 'token' && same(POPULATE) ? 'populate' : null;
+  return s.op !== 'token' ? null : same(POPULATE) ? 'populate' : same({ ...POPULATE, tapped: true, attacking: true } as StepIR) ? 'populate. The token enters tapped and attacking' : null;
 }
 
 /**

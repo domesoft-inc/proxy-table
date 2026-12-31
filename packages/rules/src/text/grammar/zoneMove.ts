@@ -11,10 +11,11 @@ import { objectRef, target } from './target.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
-type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
+type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
 
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
+  map(lit('tapped and attacking that (player|opponent)'), () => ({ tapped: true as const, attacking: true as const, attackingWho: 'thatPlayer' as const })),
   map(lit('tapped and attacking'), () => ({ tapped: true as const, attacking: true as const })),
   map(lit('tapped and transformed'), () => ({ tapped: true as const, transformed: true as const })),
   map(word('tapped'), () => ({ tapped: true as const })),
@@ -46,7 +47,7 @@ export const how: P<How> = map(many(howPart), (parts) => {
 export const arrive = (what: Move['what'], h: How): Move => ({
   op: 'move', what, to: 'battlefield',
   ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}),
-  ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.countersIf ? { countersIf: h.countersIf } : {}), ...(h.attacking ? { attacking: true as const } : {}),
+  ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.countersIf ? { countersIf: h.countersIf } : {}), ...(h.attacking ? { attacking: true as const } : {}), ...(h.attackingWho ? { attackingWho: h.attackingWho } : {}),
   ...(h.attachTo ? { attachTo: h.attachTo } : {}),
 });
 

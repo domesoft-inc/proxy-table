@@ -682,6 +682,8 @@ export interface PaymentChoices {
   x: number | null;
   /** chosen[i] are the objects for cost.parts[i] (what to sacrifice, discard, ...); [] where the part needs none. */
   chosen: ObjId[][];
+  /** Paid because an effect of this player's asked for it ("unless you discard a card"): who caused the discard (MoveRequest.by). */
+  by?: Seat;
 }
 
 export interface CostsModule {

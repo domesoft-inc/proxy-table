@@ -202,6 +202,16 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/destroy all creatures you don't control and all planeswalkers you don't control/gi, "destroy all creatures and planeswalkers you don't control"],
   [/^If you control two or more other lands, (this land|~) enters tapped\./gim, '$1 enters tapped unless you control one or fewer other lands.'],
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
+  // How a token or card enters, said in a sentence of its own (CR 508.4).
+  [/\b([Cc]reate (?!a token that's a copy)[^.\n]*? tokens?(?: with [^.,\n]*)?)\. (?:It|The token|That token|(?!For\b)[A-Z][\w' -]*) enters tapped and attacking(?= that player\.|\.)/g, "$1 that's tapped and attacking"],
+  [/\b([Pp]opulate)\. The token enters tapped and attacking\./g, '$1 tapped and attacking.'],
+  [/\b([Pp]ut [^.\n]* onto the battlefield)\. It enters tapped and attacking(?=\.| and )/g, '$1 tapped and attacking'],
+  [/\b([Cc]reate) a token that's a copy of ([^.,\n]*?) and that's tapped and attacking\./g, "$1 a tapped and attacking token that's a copy of $2."],
+  [/\b([Ff]or each flip you) win,/g, '$1 won,'],
+  // "Exile the token at end of combat": the one just created.
+  [/(\b[Cc]reate [^\n]*?\btoken\b[^\n]*?\. (?:At the beginning [^.,\n]*, )?)([Ss]acrifice|[Ee]xile) the token\b/g, '$1$2 that token'],
+  // "A creature card with lesser power", where the event is the card's own: than the card's.
+  [/^(When(?:ever)? (?:~|this creature) (?:enters|attacks)[^\n]*? creature(?: card)?(?: an opponent controls| you control)?) with lesser power\b/gm, "$1 with power less than ~'s power"],
   // CR 712: a card that calls its creature "him" or "her".
   [/\b([Ee]xile) ([^.,]+), then return (?:him|her) to the battlefield transformed under (?:his|her) owner's control/g, "$1 $2, then return it to the battlefield transformed under its owner's control"],
   // CR 701.10b, the shorter way of saying it.

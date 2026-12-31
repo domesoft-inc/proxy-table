@@ -467,5 +467,8 @@ export function sortFilter(f: ObjectFilter): ObjectFilter {
 }
 LATER.filter = filterPhrase;
 
+/** "another creature or an artifact": two descriptions, and only the first leaves the card itself out. */
+export const anotherOr: P<ObjectFilter> = map(seq(word('another'), filterPhrase, word('or'), word('a', 'an'), filterPhrase), ([, a, , , b]) =>
+  (a.plural || b.plural || a.f.controller !== undefined || b.f.controller !== undefined || a.f.zone !== undefined || b.f.zone !== undefined ? null : { anyOf: [sortFilter({ ...a.f, other: true }), b.f] }));
 /** "Up to" of a search is kept where it matters: of cards of no stated quality, as many as said must be found otherwise (CR 701.23d). */
 export const bareSearch = (filter: ObjectFilter, upTo: true | undefined): { upTo?: true } => (upTo && Object.keys(filter).length === 0 ? { upTo: true } : {});

@@ -56,6 +56,17 @@ const topHead: P<Head> = alt<P<Head>[]>(
   map(seq(other, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }], ...(n === 1 ? { found: true as const } : {}), open: true as const, mine: false }; }),
 );
 
+const EXILES_TOP: readonly PlayerRef[] = [...OWNERS, 'eachPlayer', 'eachOpponent'];
+/** "That player exiles the top card of their library", "... of target player's library" (CR 406.1): into exile, face up, and no leave to play them. (Of your own library: effect.ts.) */
+export const exilesTop: P<Steps> = alt<P<Steps>[]>(
+  map(seq(word('exile'), topN, word('of'), alt<P<PlayerRef>[]>(
+    map(lit("that player's library"), () => 'thatPlayer' as const),
+    map(lit("target player's library"), () => 'targetPlayer' as const), map(lit("target opponent's library"), () => 'targetOpponent' as const),
+    map(lit("each player's library"), () => 'eachPlayer' as const), map(lit("each opponent's library"), () => 'eachOpponent' as const),
+  ), opt(whereX)), ([, n0, , who, x]) => { const n = fill(n0, x); return n === null ? null : [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }]; }),
+  map(seq(player, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null || !EXILES_TOP.includes(who) ? null : [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }]; }),
+);
+
 const sentence = alt(seq(punct('.'), opt(word('then')), opt(punct(','))), seq(punct(','), word('then'), opt(punct(','))));
 const thatCard = alt(lit('that card'), word('it'), lit('the exiled card'));
 const free = alt(lit('without paying its mana cost'), lit('without paying their mana costs'));

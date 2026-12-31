@@ -1098,6 +1098,8 @@ export interface ContinuousEffect {
    * controller no longer controls source. control.settleControl ends it.
    */
   youControl?: true;
+  /** "For as long as ~ remains tapped" (CR 611.2b): it also ends as source untaps. */
+  sourceTapped?: true;
 }
 
 /** A replacement or prevention effect that is not derived from a static ability (CR 614, 615). */
@@ -1139,6 +1141,8 @@ export interface RuleEffect {
   /** With duration 'whileSource': the permanent it ends with; youControl: and once controller no longer controls that (control.ts). */
   source?: ObjId;
   youControl?: true;
+  /** And once source is untapped. */
+  sourceTapped?: true;
   /** For 'mustAttack': the creatures are goaded by controller (CR 701.15). */
   goad?: true;
   /** Who made it; for 'mayPlay', who may play the cards. */
@@ -1215,6 +1219,8 @@ export interface CombatRuleEffect {
   /** With duration 'whileSource': the permanent it ends with; youControl: and only while the effect's controller controls that. */
   source?: ObjId;
   youControl?: true;
+  /** And once source is untapped. */
+  sourceTapped?: true;
   /** Of each of objs, only while it has a counter of this kind ("for as long as it has a vow counter on it"). */
   whileCounter?: string;
   /** With match: only what this player controls ("creatures that player controls"). */
@@ -1376,6 +1382,8 @@ export interface MoveRequest {
   linkTo?: ObjId;
   /** To a library, by "shuffle it into its owner's library instead": it is shown, and the library is shuffled once the move is done (CR 701.24). */
   shuffle?: true;
+  /** With cause 'discard': the player whose spell or ability makes the owner discard it (CR 701.9); absent for a cost of one's own and at cleanup. */
+  by?: Seat;
   /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */
   x?: number;
   /** Sacrificed as this permanent enters (devour, CR 702.82a): neither of the two sees what becomes of the other (triggers.ts). */

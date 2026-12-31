@@ -84,6 +84,11 @@ const createEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const discardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "When you cycle ~" (CR 702.29c).
   map(alt(lit('you cycle ~'), lit('you cycle this card')), () => ({ ev: 'discards' as const, whose: 'your' as const, cycled: true as const })),
+  // "A spell or ability an opponent controls causes you to discard ~": one player's doing, another's discard.
+  map(seq(lit('a spell or ability an opponent controls causes you to discard'), alt(map(alt(lit('~'), lit('this card')), () => 'itself' as const), map(seq(word('a', 'an'), filterPhrase), ([, f]) => f))), ([, f]) => {
+    const k = f === 'itself' ? {} : f.plural ? null : cardKind(f.f);
+    return k ? { ev: 'discards' as const, whose: 'your' as const, causedBy: 'opponent' as const, ...(f === 'itself' ? { itself: true as const } : some(k)) } : null;
+  }),
   // "You cycle or discard another card": to cycle a card is to discard it (CR 702.29a), so it is one event.
   map(seq(opt(lit('you cycle or')), alt(lit('you discard another'), lit('discard another')), filterPhrase), ([, , f]) => {
     const k = f.plural ? null : cardKind(f.f);
@@ -277,6 +282,14 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
     // "Whenever either of those creatures deals combat damage ..., put a counter on it": the one that did.
     if (r.v.ev === 'attacks' && tk.w === 'it' && rest.slice(0, k).some((_, j) => lit('whenever (any|either|one) of those creatures')(rest, j, c) !== null)) return false;
     const next = rest[k + 1];
+    const says = (at: number, ...ws: string[]): boolean => { const x = rest[at]; return x?.k === 'word' && ws.includes(x.w); };
+    // "Tokens that are tapped": no thing of the group. "That token": the one this effect made.
+    if (tk.w === 'that' && says(k + 1, 'are', 'is')) return false;
+    if (tk.w === 'that' && says(k + 1, 'token') && rest.slice(0, k).some((_, j) => says(j, 'create'))) return false;
+    // How many were declared together is known (triggers.ts declaredTogether).
+    if (tk.w === 'that' && says(k + 1, 'many') && r.v.ev === 'attacks' && !r.v.or) return false;
+    // "Return ~ ... with a +1/+1 counter on it": what enters.
+    if (tk.w === 'it' && says(k - 1, 'on') && says(k - 2, 'counter', 'counters') && rest.slice(Math.max(0, k - 6), k - 2).some((x) => x.k === 'word' && x.w === 'with')) return false;
     // "One or more opponents lose life, you may cast target ... card ...; if that spell ..., exile it": players are no "it"; it is the target.
     // "An opponent attacks you, choose target creature attacking you. Put a stun counter on that creature": the target as well.
     if ((r.v.ev === 'losesLife' || (r.v.ev === 'attacks' && r.v.whose === 'opponent')) && !r.v.or && (tk.w === 'it' || (tk.w === 'that' && next?.k === 'word' && ['spell', 'card', 'creature'].includes(next.w))) && rest.slice(0, k).some((x) => x.k === 'word' && x.w === 'target')) return false;
@@ -470,5 +483,5 @@ const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', '
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
   if (w.ev === 'dealtDamage' && w.toPlayer) return w.whose !== 'your';
-  return ['getsCounters', 'spendsMana', 'scries', 'sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
+  return ['getsCounters', 'spendsMana', 'scries', 'sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
 }

@@ -106,6 +106,8 @@ export function noteCountered(run: Run, was: ObjId, lki: Derived, card: CardKey 
  */
 export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}): ObjId[] {
   const { state, lib } = run;
+  // Whose spell or ability caused it is known to all (CR 701.9a).
+  if (cause === 'discard') over = { by: run.you, ...over };
   began(run, of);
   const there = ids.filter((id) => findObject(state, id) !== undefined);
   if (there.length === 0) return [];
@@ -147,7 +149,7 @@ export function moveGivenUp(run: Run, discarded: readonly ObjId[], sacrificed: r
   const before = all.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
-  zones.moveObjects(state, lib, all.map((id, i) => makeMoveRequest(id, 'graveyard', i < discarded.length ? 'discard' : 'sacrifice'))).forEach((r, i) => {
+  zones.moveObjects(state, lib, all.map((id, i) => makeMoveRequest(id, 'graveyard', i < discarded.length ? 'discard' : 'sacrifice', i < discarded.length ? { by: run.you } : {}))).forEach((r, i) => {
     const b = before[i];
     if (!b) return;
     const item = { of: i < discarded.length ? 'discarded' as const : 'sacrificed' as const, was: all[i] as ObjId, lki: b.lki, at: log.seq };

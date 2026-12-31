@@ -7,7 +7,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import type { ObjectFilter, CostIR, CostPart, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
-import { filterPhrase, sortFilter } from './filter.js';
+import { anotherOr, filterPhrase, sortFilter } from './filter.js';
 import { amount, count, equalTo, energySymbol } from './quantity.js';
 
 /** One braced mana symbol, through the shared reader (CR 107.4). */
@@ -50,6 +50,7 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   // What bargain takes (CR 702.166a): a token is not a card type, so the three are said together.
   map(seq(lit('sacrifice an artifact'), punct(','), lit('enchantment'), punct(','), lit('or token')), () => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: { anyOf: [{ types: ['artifact' as const] }, { types: ['enchantment' as const] }, { token: true as const }] } }, n: 1 } })),
   map(seq(word('sacrifice'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
+  map(seq(word('sacrifice'), anotherOr), ([, filter]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter }, n: 1 } })),
   map(seq(word('sacrifice'), word('another'), filterPhrase),
     ([, , f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
   // "Discard your hand": also with no card in it.
