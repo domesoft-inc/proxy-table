@@ -1569,6 +1569,8 @@ export interface ObjectFilter {
   attachedBy?: 'you' | 'itsController';
   /** "with a Communicator attached to it": with attached, a permanent of this subtype and no other. */
   attachedKind?: string;
+  /** With attached: by one other than the source ("Enchant creature with another Aura attached to it"). */
+  attachedOther?: true;
   /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing; 'that': to what the
    * instruction before was about; 'host': to what the source is attached to itself. */
   attachedTo?: 'self' | 'creature' | 'it' | 'that' | 'host';
@@ -2599,6 +2601,12 @@ export type RuleModIR =
   | { k: 'altCost'; cost: CostIR; cond?: ConditionIR; from?: ZoneName }
   /** On the spell itself (the static ability's zone is 'stack'): CR 101.2, "can't be countered". */
   | { k: 'cantBeCountered' }
+  /** "This spell can't be copied" (CR 707.10, 101.2): asked as the copy would be made (effects/copies.ts). */
+  | { k: 'cantBeCopied' }
+  /** "~ can be attached only to a creature with power 3 or greater": asked as it is attached and ever after (CR 704.5n; sba.ts attachesOnly). */
+  | { k: 'attachOnly'; to: ObjectFilter }
+  /** "As ~ is turned face up, put five +1/+1 counters on it" (CR 708.11; cloak.ts turnUp). */
+  | { k: 'asTurnedUp'; kind: string; n: number }
   /** On the spell itself: "As an additional cost to cast this spell, ..." (CR 601.2b, 601.2f). optional: "you may ..." (CR 118.8), asked as the spell is cast. */
   /** or: "discard a card or pay 3 life": the caster pays one of the two (CR 601.2b, 601.2h). */
   | { k: 'additionalCost'; cost: CostIR; optional?: true; or?: CostIR;

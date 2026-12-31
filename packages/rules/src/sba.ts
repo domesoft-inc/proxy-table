@@ -19,7 +19,7 @@ import { leaveCombatUnlessCreature } from './combat.js';
 import type { AnswerChecker, SbaModule } from './contracts.js';
 import { emit, eventsSince } from './events.js';
 import { partnerOf } from './filterMore.js';
-import type { ObjectFilter } from './ir.js';
+import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Leaving } from './multiplayer.js';
 import { eliminatePlayers } from './multiplayer.js';
@@ -102,7 +102,7 @@ function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: R
     if (!enchant) return verdict(true);
     // CR 702.16c: a permanent with protection from the Aura's quality can't be enchanted by it.
     if (protectedFrom(state, host, d, true)) return verdict(false);
-    return verdict(mayEnchant(d, host));
+    return verdict(mayEnchant(state, lib, d, host));
   }
   if (to === null) return null;
   const equipment = hasSubtype(d, 'Equipment');
@@ -115,36 +115,24 @@ function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: R
     const host = byId.get(to.obj);
     if (!host || host.id === d.id) return verdict(false);
     // CR 702.16d: nor equipped by an Equipment it has protection from.
-    if (equipment) return verdict(!hasType(d, 'creature') && hasType(host, 'creature') && !protectedFrom(state, host, d));
+    if (equipment) return verdict(!hasType(d, 'creature') && hasType(host, 'creature') && !protectedFrom(state, host, d) && attachesOnly(state, lib, d, host));
     return verdict(hasType(host, 'land'));
   }
   // CR 704.5p: anything else attached becomes unattached.
   return { legal: false, rule: '704.5p', leaves: false };
 }
 
-/** Whether the enchant ability of an Aura allows this permanent (CR 303.4a, 702.5a); without one that was read everything is allowed. */
-export function mayEnchant(aura: Derived, host: Derived): boolean {
+/** Whether the enchant ability of an Aura allows this permanent, by all it says ("Enchant tapped creature": CR 303.4a, 702.5a); without one that was read everything is allowed. */
+export function mayEnchant(state: GameState, lib: CardLibrary, aura: Derived, host: Derived): boolean {
   const enchant = aura.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'enchant' ? [a.ir] : []))[0];
   if (!enchant) return true;
-  if (enchant.filter) return matchesSimple(enchant.filter, host, aura);
+  if (enchant.filter) return matchBody(state, enchant.filter, host, aura.controller, aura.id, { lib });
   return !/player|opponent/i.test(enchant.arg ?? '');
 }
 
-/** The few filter fields an enchant ability uses ("Enchant creature", "Enchant land you control"). */
-function matchesSimple(f: ObjectFilter, d: Derived, aura: Derived): boolean {
-  if (f.types && !f.types.some((t) => hasType(d, t))) return false;
-  if (f.subtypes && !f.subtypes.some((s) => hasSubtype(d, s))) return false;
-  if (f.supertypes && !f.supertypes.some((s) => hasSupertype(d, s))) return false;
-  if (f.controller === 'you' && d.controller !== aura.controller) return false;
-  if (f.controller === 'opponent' && d.controller === aura.controller) return false;
-  if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
-  for (const k of ['power', 'toughness'] as const) {
-    const want = f[k];
-    const have = d[k];
-    if (want && (have === undefined || have === null || !compare(have, want[0], want[1]))) return false;
-  }
-  if (f.not && matchesSimple(f.not, d, aura)) return false;
-  return true;
+/** "~ can be attached only to a legendary creature" (CR 301.5c, 701.3a): what such an Equipment may be attached to. */
+export function attachesOnly(state: GameState, lib: CardLibrary, d: Derived, host: Derived): boolean {
+  return d.abilities.every((a) => a.ir.kind !== 'static' || a.ir.mods.every((m) => !('rule' in m) || m.rule.k !== 'attachOnly' || matchBody(state, m.rule.to, host, d.controller, d.id, { lib })));
 }
 
 /** CR 704.3: everything that applies right now. Pure: state is not changed. */

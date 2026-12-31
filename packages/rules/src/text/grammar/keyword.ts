@@ -78,6 +78,7 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(lit('hexproof from'), protectionQuality), ([, f]) => ({ kw: 'hexproof' as const, filter: f })),   // CR 702.11d
   // "Enchant player", "Ascend" (designations.ts).
   ...designationKeywords,
+  map(lit('enchant creature with another aura attached to it'), () => ({ kw: 'enchant' as const, filter: { types: ['creature' as const], attached: 'enchanted' as const, attachedOther: true as const } })),
   map(seq(word('enchant'), filterPhrase), ([, f]) => ({ kw: 'enchant' as const, filter: f.f })),
   map(seq(lit('partner with'), restOfLine), ([, name]) => ({ kw: 'partnerWith' as const, arg: name })),
   ...moreKeywordReads,

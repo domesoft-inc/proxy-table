@@ -19,7 +19,7 @@ import { controlForbidden, heldOn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
-import { mayEnchant } from '../sba.js';
+import { attachesOnly, mayEnchant } from '../sba.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
@@ -305,7 +305,7 @@ function mayAttach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjId): 
   const h = chars(state, lib, to);
   if (protectedFrom(state, h, d)) return false;
   if (d.subtypes.includes('Equipment') && !hasType(h, 'creature')) return false;
-  return !d.subtypes.includes('Aura') || mayEnchant(d, h);
+  return attachesOnly(state, lib, d, h) && (!d.subtypes.includes('Aura') || mayEnchant(state, lib, d, h));
 }
 
 /**

@@ -118,6 +118,10 @@ export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega
   emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' turns a face-down creature face up.' });
   // Everyone knows the card now, which also makes the action final (engine.ts isFinal).
   emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
+  // CR 708.11: "as ~ is turned face up", by what it is now.
+  for (const a of chars(state, lib, obj.id).abilities) {
+    if (a.ir.kind === 'static') for (const m of a.ir.mods) if ('rule' in m && m.rule.k === 'asTurnedUp') putCounters(state, lib, obj.id, m.rule.kind, m.rule.n, obj.controller);
+  }
   emit(state, 'public', { k: 'acted', obj: obj.id, act: 'turnedFaceUp', ...(x === null ? {} : { x }) });
   // CR 702.37b: megamorph's counter goes on as it is turned up.
   if (mega) putCounters(state, lib, obj.id, '+1/+1', 1);
