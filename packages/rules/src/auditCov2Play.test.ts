@@ -138,3 +138,15 @@ describe('"you may remove a counter. If you do" with no counter there to remove 
     }
   });
 });
+
+describe('a permission given to cards in a graveyard (CR 601.3b, 611.2c)', () => {
+  it('lets them be cast from there this turn, and only what had it', () => {
+    const t = playTable({ libraries: libraries(), hands: [[readCard('Test Feast', 'Sorcery', '{W}', 'Creature cards in your graveyard gain "You may cast this card from your graveyard" until end of turn.')], []],
+      graveyards: [[bear('Test Fallen'), readCard('Test Zip', 'Instant', '{U}', 'Draw a card.')], []] });
+    expect(() => t.cast(0, 'Test Fallen')).toThrow();
+    t.cast(0, 'Test Feast');
+    expect(() => t.cast(0, 'Test Zip')).toThrow();
+    t.cast(0, 'Test Fallen');
+    expect(t.sc.find('Test Fallen').zone).toBe('battlefield');
+  });
+});
