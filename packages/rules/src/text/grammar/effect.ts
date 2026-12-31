@@ -12,7 +12,7 @@ import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct
 import { landPermission, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
-import { saidOfPlayer } from './otherPlayers.js';
+import { counted, saidOfPlayer } from './otherPlayers.js';
 import { condition, effectCondition, effectIf, unless } from './condition.js';
 import { behold } from './behold.js';
 import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
@@ -701,6 +701,9 @@ const choices: P<Steps> = alt(
     [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n }, { op: 'move', what: { t: 'it' }, to: 'library', pos }]),
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('another player'))), () => one({ op: 'choosePlayer', from: 'opponent' })),
   map(seq(opt(word('you')), word('choose'), lit('a player with the most life or tied for most life')), () => one({ op: 'choosePlayer', from: 'any', mostLife: true })),
+  // Only after "if a player has more ... than each other player" (sameWords.ts): there is one, and nobody is tied with them.
+  map(seq(lit('choose the one player'), alt<P<Quantity>[]>(map(lit('with the most life'), () => ({ lifeOf: 'thatPlayer' as const })), map(lit('who has the most cards in hand'), () => ({ cards: 'hand' as const, of: 'thatPlayer' as const })),
+    map(seq(lit('who controls the most'), counted), ([, f]) => ({ count: sortFilter({ ...f, controller: 'thatPlayer' }) })))), ([, most]) => one({ op: 'choosePlayer', from: 'any', most })),
   map(seq(lit('reveal the top card of your library to counter'), alt(lit('that spell'), lit('it')), lit('if their mana values match')), () => one({ op: 'counter', what: { t: 'it' }, ifTopMatches: true })),
   map(lit('return ~ to the battlefield attached to that creature'), () => one({ op: 'move', what: { t: 'self' }, to: 'battlefield', attachTo: { t: 'it' } })),
   map(seq(lit('return each aura card from your graveyard to the battlefield'), lit('on creatures only')), () => one({ op: 'move', what: { t: 'each', filter: { subtypes: ['Aura'], controller: 'you', zone: 'graveyard' } }, to: 'battlefield', creatureHostsOnly: true })),

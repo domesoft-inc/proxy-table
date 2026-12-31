@@ -102,6 +102,9 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // The one player who has more than each other player is the one with the most.
+  [/(\bif a player (?:has|controls) more ([\w -]+?) than each other player, )the player ((?:with|who has|who controls) the most) \2 (?=gains control of )/g, '$1choose the one player $3 $2. That player '],
+  [/(\bif that player controls more ([\w -]+?) than each other player, )the player (?=creates )/g, '$1that player '],
   // "Hexproof from blue and from black" is two abilities, as with protection (CR 702.11f).
   [/\b(hexproof from (?:white|blue|black|red|green)) and from (?=(?:white|blue|black|red|green)\b)/gi, '$1 and hexproof from '],
   // "The creature" just put onto the battlefield, spoken of once more.

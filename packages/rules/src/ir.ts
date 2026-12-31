@@ -1151,6 +1151,7 @@ export type StepIR =
   /** "You may choose new targets for target spell" (CR 115.7d): the controller of the effect may, for a spell or an ability on the stack; each stays that is not changed. */
   | { op: 'newTargets'; what: Ref }
   | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "A player with the most life or tied for most life". */ mostLife?: true;
+      /** "The player who controls the most creatures", "... with the most cards in hand": the amount is written of 'thatPlayer'. */ most?: Quantity;
       /** "At random": the generator chooses (rng.ts), and nobody is asked. */
       random?: true;
       /** Only those ~ did not attack during your last combat (state.ts PlayerState.lastCombat); nobody, when it attacked them all. */
@@ -1776,6 +1777,8 @@ export type Quantity =
   /** How much of it happened this turn: "the number of creatures that died this turn", "the life you gained this turn". */
   /** "the number of opponents who control more creatures than you": the players of a group a condition about "that player" holds for (see 'forPlayer'). */
   | { playersWho: ConditionIR; among: 'opponents' | 'all' }
+  /** "... than each other player": the most of it that any other player has than the one looked at; the amount is written of 'thatPlayer' (only inside a 'forPlayer' condition). */
+  | { othersMost: Quantity }
   /**
    * "the number of nontoken creatures that died this turn", "... you had enter the battlefield under
    * your control this turn": the objects of a kind that did so this turn, as they were then

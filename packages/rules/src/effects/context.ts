@@ -766,6 +766,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seat = players(run, q.poison)[0];
     return seat === undefined ? null : run.state.players[seat]?.poison ?? null;
   }
+  if ('othersMost' in q) return null;   // Only a condition about one of several players asks (triggers.ts).
   if ('unspentMana' in q) return run.state.players[run.you]?.pool.length ?? null;
   if ('lifeOf' in q) {
     const seat = players(run, q.lifeOf)[0];

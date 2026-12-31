@@ -271,6 +271,10 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('playersPoisoned' in q) return opponentsOf(state, you).filter((s) => (state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
   if ('poisonOf' in q || 'poisonShortOf' in q) return null;
   if ('poisonOnOpponents' in q) return opponentsOf(state, you).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
+  if ('othersMost' in q) {
+    const vs = that === undefined ? [null] : apnapOrder(state).filter((s) => isPlaying(state, s) && s !== that).map((s) => quantityPrinted(state, q.othersMost, all, you, source, s, lib));
+    return vs.includes(null) ? null : Math.max(-Infinity, ...(vs as number[]));
+  }
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[you]?.life ?? null : q.lifeOf === 'thatPlayer' && that !== undefined ? state.players[that]?.life ?? null : null;
   if ('distinctNames' in q) return differentNames(all.filter((p) => matchesPrinted(q.distinctNames, p, you, source, that, all)).map((p) => p.v.name));
   if ('cardTypesIn' in q && lib) {

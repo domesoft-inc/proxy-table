@@ -16,6 +16,7 @@ import { cantBeMadeToSacrifice, countersForbidden, rulesInForce } from '../playe
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
 import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
+import { condition } from '../triggers.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
@@ -402,7 +403,9 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   const seats = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
   const top = Math.max(...seats.map((s) => state.players[s]?.life ?? 0));
   const spared = (s: Seat): boolean => !(playerOf(state, run.you).lastCombat ?? []).some((a) => a.obj === run.self && a.seat === s);
-  const options = step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : step.notAttacked ? seats.filter(spared) : seats;
+  const of = step.most;
+  const most = of === undefined ? undefined : seats.filter((s) => condition(state, run.lib, { c: 'compare', a: of, cmp: '>=', b: { othersMost: of } }, { controller: run.you, source: run.self, that: s }) === true);
+  const options = most ?? (step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : step.notAttacked ? seats.filter(spared) : seats);
   const what = step.from === 'opponent' ? 'an opponent' : 'a player';
   if (step.random && options.length > 1) options.splice(0, options.length, options[nextInt(state, options.length)] as Seat);
   if (!answers && options.length > 1) {

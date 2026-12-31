@@ -306,6 +306,11 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     const vs = Array.from({ length: state.seats }, (_, s) => s as Seat).filter((s) => (past || isPlaying(state, s)) && (q.among === 'all' || s !== ctx.controller)).map((s) => condition(state, lib, q.playersWho, { ...ctx, that: s }));
     return vs.includes(null) ? null : vs.filter((v) => v === true).length;
   }
+  if ('othersMost' in q) {
+    const vs = ctx.that === undefined ? [null] : apnapOrder(state).filter((s) => isPlaying(state, s) && s !== ctx.that).map((s) => quantity(state, lib, q.othersMost, { ...ctx, that: s }));
+    // With nobody else left there is nobody to have as much.
+    return vs.includes(null) ? null : Math.max(-Infinity, ...(vs as number[]));
+  }
   if ('poisonOnOpponents' in q) return opponentsOf(state, ctx.controller).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion, undefined, q.also);
   if ('kindsAmong' in q) return kindsAmong(q.kind, characteristics.allChars(state, lib, q.kindsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.kindsAmong, d, ctx, lib)));
