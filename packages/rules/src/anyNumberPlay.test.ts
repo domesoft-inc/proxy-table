@@ -18,13 +18,15 @@ describe('reveal any number of cards in your hand', () => {
 
   it('only such cards are offered; those chosen are counted and seen by all, the others are not', () => {
     const t = table();
-    t.cast(0, 'Test Scent', choose('Test Elf'));
+    const events = t.cast(0, 'Test Scent', choose('Test Elf'));
     const asked = t.asked.find((p) => p.body.k === 'chooseObjects')!;
     expect(asked.body.k === 'chooseObjects' ? [asked.body.from.length, asked.body.min, asked.body.max] : null).toStrictEqual([2, 0, 2]);
     expect(asked.private).toBe(true);
     expect(t.life(0)).toBe(42);
+    expect(events.flatMap((e) => (e.e.k === 'reveal' ? [[e.e.to, e.e.objs, e.was?.shown?.length]] : []))).toStrictEqual([['all', [t.sc.id('Test Elf')], 1]]);
+    // Once it has resolved the hand is its owner's alone again (CR 701.20a).
     const seen = JSON.stringify(viewFor(t.sc.state, t.sc.lib, 1));
-    expect([seen.includes('Test Elf'), seen.includes('Test Sprite'), seen.includes('Test Imp')]).toStrictEqual([true, false, false]);
+    expect([seen.includes('Test Elf'), seen.includes('Test Sprite'), seen.includes('Test Imp')]).toStrictEqual([false, false, false]);
     expect(t.hand(0)).toHaveLength(3);
   });
   it('none is a choice too', () => {

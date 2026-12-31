@@ -8,6 +8,8 @@
 // and a visibility that only names seats who could see the object at one end of the move.
 import { TRIBUTE, runTribute } from './tribute.js';
 import { winsOnEmptyDraw } from './rules.js';
+import { comeApart } from './merged.js';
+import { partAlone } from './library.js';
 import { BESTOWED, unattach, isBestowed } from './bestow.js';
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
@@ -17,12 +19,14 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
+import type { Applicable } from './replace.js';
+import { takesDraw, drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
 import { preparedAfterEntering } from './prepared.js';
 import { askEnterCopy, entersAsCopy, madeTogether, runEnterCopy } from './enterCopy.js';
+import { AT_ONCE, drawsWithout, runAtOnce, runAtOnceTask } from './atOnce.js';
 import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal.js';
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
@@ -303,7 +307,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
   if (card) card.obj = created ? created.id : null;
 
   emit(state, moveVisibility(state, old, created), {
-    k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo, ...(held.length > 0 ? { held } : {}), ...(req.x === undefined ? {} : { x: req.x }), ...(req.by === undefined || from !== 'hand' ? {} : { by: req.by }), ...(req.asEnters === undefined ? {} : { asEnters: req.asEnters }),
+    k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo, ...(held.length > 0 ? { held } : {}), ...(req.x === undefined ? {} : { x: req.x }), ...(req.by === undefined || from !== 'hand' ? {} : { by: req.by }), ...(req.asEnters === undefined ? {} : { asEnters: req.asEnters }), ...(req.part ? { part: true as const } : {}),
   });
   // CR 708.9: what was face down is shown to everyone as it leaves the battlefield or the stack, wherever it goes.
   if (old.status.faceDown && old.kind === 'card' && old.card !== null && (from === 'stack' ? to !== 'battlefield' : from === 'battlefield') && !(created && canSee(state, created, null))) {
@@ -468,16 +472,24 @@ function moveOne(
   if (mad && result.k === 'moved' && result.obj !== null && result.to === 'exile') emit(state, 'public', { k: 'madness', obj: result.obj });
   // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
   // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
-  if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {
+  if ((obj.melded || obj.pile) && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {
+    // CR 731.3: so do the cards that lay under a merged one. Those that were face down are shown (CR 708.9).
+    const under = obj.pile ? comeApart(state, obj) : [];
+    for (const part of obj.pile ?? []) {
+      if (part.faceDown) emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' shows a card that was face down: ' + (printedName(state, lib, partAlone(obj, part)) ?? 'a card') + '.' });
+    }
     const to = req.asked ?? result.to;
     const cause = req.cause === 'commander' ? 'effect' : req.cause;
     const also: ObjId[] = [];
-    for (const id of obj.melded) {
+    for (const id of [...obj.melded ?? [], ...under]) {
       if (findObject(state, id)?.zone !== 'exile') continue;
-      const part = moveOne(state, lib, makeMoveRequest(id, to, cause, { pos: req.pos, faceDown: req.faceDown, tapped: req.tapped, controller: req.controller }), null, batch, null, queueAt, batchNo);
+      const part = moveOne(state, lib, makeMoveRequest(id, to, cause, { pos: req.pos, faceDown: req.faceDown, tapped: req.tapped, controller: req.controller, ...(obj.pile ? { part: true as const } : {}) }), null, batch, null, queueAt, batchNo);
       if (part.k === 'moved' && part.obj !== null) also.push(part.obj);
     }
     if (also.length > 0) result.also = also;
+    // CR 731.3c: what finds the card that was on top finds the others too.
+    const first = result.obj === null ? undefined : findObject(state, result.obj);
+    if (obj.pile && first && first.zone !== 'battlefield' && also.length > 0) first.together = [...also];
   }
   // What the object had exiled comes back when it leaves the battlefield, and its links are remembered (CR 610.3, 607.2; linked.ts).
   if (obj.linked !== undefined || req.linkTo !== undefined) afterMove(state, lib, obj, req, result, moveObjects);
@@ -768,7 +780,7 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
       i += 1;
       if (count.by !== undefined) {
         settled = false;
-        if (drawnInstead(state, lib, count.by, count.n, count.used, drawsLater(seat, n - i, 0, used))) break;
+        if (drawnInstead(state, lib, count.by, count.n, count.used, drawsLater(seat, n - i, 0, used), seat)) break;
         continue;
       }
       owed = count.n;
@@ -778,10 +790,10 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
       if (owed === 0) { settled = false; continue; }
     }
     // The first draw of the draw step made into two: the second is no longer the first one (CR 504.1).
-    const taker = several ? drawEffects(state, lib, seat, own).find((c) => c.rep.apply.k === 'drawInstead') : undefined;
+    const taker = several ? drawEffects(state, lib, seat, own).find(takesDraw) : undefined;
     if (taker) {
       owed -= 1;
-      if (drawnInstead(state, lib, taker.controller, 1, [...own, taker.key], drawsLater(seat, n - i, owed, used, own))) break;
+      if (drawnInstead(state, lib, taker, 1, [...own, taker.key], drawsLater(seat, n - i, owed, used, own), seat)) break;
       continue;
     }
     if (several && !settled && offersInstead(state, lib, seat)) {
@@ -817,10 +829,14 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
  * Another player draws in the place of the one who would have (CR 614.11), as far as they can. When
  * that stops at a question, what the first player still draws (rest) waits beneath it: true then.
  */
-function drawnInstead(state: GameState, lib: CardLibrary, seat: Seat, n: number, used: readonly string[], rest: Task): boolean {
+function drawnInstead(state: GameState, lib: CardLibrary, by: Applicable, n: number, used: readonly string[], rest: Task, whose: Seat): boolean {
+  const seat = by.controller;
+  const apply = by.rep.apply;
   const depth = state.agenda.length;
   const waiting = state.pending !== null;
-  if (isPlaying(state, seat)) resumeDraw(state, lib, seat, drawsAllowed(state, lib, seat, n), [], false, 0, used);
+  // Something else happens in the place of each of these draws (CR 614.6): what it draws itself is a draw this effect has had (CR 614.5).
+  if (apply.k === 'instead') for (let k = 0; k < n; k++) runAtOnce(state, lib, { by: seat, source: by.source, src: by.src, steps: apply.effect.steps, bindings: { player: { player: whose } }, without: used, text: by.name + ': ' + effectText(apply.effect) });
+  else if (isPlaying(state, seat)) resumeDraw(state, lib, seat, drawsAllowed(state, lib, seat, n), [], false, 0, used);
   if (state.agenda.length <= depth) return false;
   if (Number(rest.memo.left) + Number(rest.memo.plain) > 0) state.agenda.splice(waiting ? Math.max(0, depth - 1) : depth, 0, rest);
   return true;
@@ -834,7 +850,7 @@ function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, p
 
 export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
   const count = Math.max(0, Math.floor(n));
-  const drawn = drawCards(state, lib, seat, count);
+  const drawn = drawCards(state, lib, seat, count, [], 0, false, drawsWithout(state));
   // One public event: everyone knows how many cards were drawn, only the owner which (CR 121.1).
   emit(state, 'public', { k: 'draw', seat, n: drawn.length });
   return drawn;
@@ -898,6 +914,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if (isReplaceTask(t as Task)) return runReplaceTask(state, lib, t as Task, resumeDraw);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterCopy') return runEnterCopy(state, lib, t as Task, (obj, stack, more, beside) => enterAsItIs(state, lib, obj, stack, more, beside));
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterChoice') return runEnterChoice(state, lib, t as Task);
+  if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === AT_ONCE) return runAtOnceTask(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTER_REVEAL) return runEnterReveal(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTERS_UNDER) return runEntersUnder(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);

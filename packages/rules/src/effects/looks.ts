@@ -3,9 +3,9 @@
 // up. This is the hidden-information boundary of the executors: a card is shown only to the seats
 // the instruction names (GameObject.revealedTo, which view.ts and the events obey).
 //
-// How long a card stays shown: a card revealed to everyone, and a card of your own library you
-// looked at, stay known for as long as the card stays where it is, as with scry (everyone could
-// remember it, and the log names it); when more of the effect follows a reveal, the game waits
+// How long a card stays shown: a card of a hand until the spell or ability has resolved (CR 701.20a,
+// hidden.ts; the log names it). A card of a library revealed to everyone, and a card of your own
+// library you looked at, stay known for as long as the card stays where it is, as with scry; when more of the effect follows a reveal, the game waits
 // for the player who revealed, so that the cards are seen before anything moves them. Somebody else's cards you looked at in private are shown
 // to you until the spell or ability has finished resolving, and the game waits for you to have
 // seen them. Cards revealed on their way elsewhere are shown, the game waits for their
@@ -135,6 +135,14 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
     return askFor(run, makePrompt(state, {
       seat: first, title: 'revealing cards',
       body: { k: 'chooseObjects', from: all, min: 0, max: 0, text: 'These cards are revealed. Go on when everyone has seen them.' },
+      default: { k: 'chooseObjects', objs: [] },
+    }));
+  }
+  // A hand shown as the last thing done is hidden again at once (hidden.ts), so whoever had it shown says when they have seen it.
+  if (step.reveal && step.zone === 'hand' && first !== run.you) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, title: 'revealing cards',
+      body: { k: 'chooseObjects', from: all, min: 0, max: 0, text: 'These cards are revealed. Go on when you have seen them.' },
       default: { k: 'chooseObjects', objs: [] },
     }));
   }

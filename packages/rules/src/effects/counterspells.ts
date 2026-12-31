@@ -175,6 +175,12 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     if (x === null) return MANUAL('Offer the payment, and counter the spell if it is not made (the engine could not work out X).');
     unless = withX(unless, x);
   }
+  // "Ward—Pay life equal to ~'s power": worked out as it resolves, by what the creature last was if it has gone (CR 608.2h).
+  if (unless && unless.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && 'stat' in p.n)) {
+    const parts = unless.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && 'stat' in p.n ? { ...p, n: whole(quantity(run, p.n)) } : p));
+    if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or counter the spell (the engine could not work out how much).');
+    unless = { ...unless, parts: parts as CostIR['parts'] };
+  }
   if (unless && step.unlessMore) {
     const more = withMore(run, step, unless, answers === null);
     if (more === null) return MANUAL(describe({ steps: [step] }));
@@ -211,7 +217,7 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   }
   // CR 701.6a; CR 101.2 for a spell that can't be countered.
   const lki = clone(chars(state, lib, id));
-  if (target.stack?.kind === 'spell' && cantBeCountered(state, lib, id)) {
+  if (target.stack?.kind === 'spell' ? cantBeCountered(state, lib, id) : ruledUncounterable(state, lib, id)) {
     // "Its controller may draw ... at the beginning of the next turn's upkeep": it has resolved by then, and is spoken of as it is now (CR 603.7c, 608.2h).
     run.st.bindings.itLki = { lki };
     return 'next';

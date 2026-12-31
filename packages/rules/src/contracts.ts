@@ -387,6 +387,11 @@ export interface ObjectView {
    * permanent does not (CR 406.3). Absent for every other object.
    */
   exiledWith?: ObjId;
+  /**
+   * A merged permanent (CR 731, mutate): the cards and tokens under the one def names, the upper ones
+   * first. Public like the permanent; null for one that lies face down, to those who may not know it.
+   */
+  under?: ({ key: DefKey; name: string; face: 'front' | 'back' } | null)[];
   /** A battle on the battlefield: the seat that protects it (CR 310.9). */
   protector?: Seat;
 }

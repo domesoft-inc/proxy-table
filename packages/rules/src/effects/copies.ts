@@ -3,11 +3,13 @@
 import { makePrompt } from '../agenda.js';
 import { announceTargets, castDuringResolution, castNowProblem, castParts, partPrompt } from '../casting.js';
 import { chars } from '../characteristics.js';
+import { withExceptions } from '../exceptions.js';
+import { findDef, isRoom, printedValues } from '../library.js';
 import { MAX_COPIES, copyProblem, copySpellOnStack, newTargetsOffer, newTargetsPrompt } from '../copies.js';
 import type { Ref } from '../ir.js';
 import type { Answer } from '../prompts.js';
 import type { GameObject, GameState, Json, ObjId, Seat } from '../state.js';
-import { findObject, makeMoveRequest, zoneList } from '../state.js';
+import { cardOf, findObject, makeMoveRequest, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, bindingObj, moveAll, objectsOf, players, quantity, whole } from './context.js';
@@ -87,6 +89,21 @@ function wasSpell(run: Run, ref: Ref): ObjId | undefined {
   return id !== null && id !== undefined && run.state.leftSpells?.[id] ? id : undefined;
 }
 
+/** The power of the creature sacrificed for the spell's casualty cost, as it last was (CR 608.2h). */
+function givenPower(state: GameState, spell: GameObject | undefined): number | null {
+  const id = spell?.stack?.paid.sacrificed[0];
+  const left = id === undefined ? undefined : state.events.find((x) => x.e.k === 'zone' && x.e.old === id)?.e;
+  return left?.k === 'zone' ? Math.max(0, left.lki.power ?? 0) : null;
+}
+
+/** Whether the spell is a Room, whose copy has the values of both doors (CR 709.5). */
+function twoDoored(run: Run, id: ObjId): boolean {
+  const o = spellAsItWas(run.state, id);
+  const card = o ? cardOf(run.state, o) : undefined;
+  const def = card ? findDef(run.lib, card.def) : undefined;
+  return def !== undefined && isRoom(def);
+}
+
 /**
  * "Copy that spell. You may choose new targets for the copy." (CR 707.10, 707.10c): each copy is
  * put onto the stack with the spell's targets, then its controller may give it others; the next
@@ -108,6 +125,9 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     }
     const problem = copyProblem(state, lib, spellAsItWas(state, id));
     if (problem !== null) { memo.them = []; return MANUAL('Copy that spell by hand: ' + problem + '.'); }
+    const values = step.except ? printedValues(state, lib, spellAsItWas(state, id) as GameObject) : null;
+    if (step.except && (values === null || withExceptions(values, step.except) === null || twoDoored(run, id))) { memo.them = []; return MANUAL('Copy that spell by hand: the game cannot make a copy that differs in the way the text says.'); }
+    if (step.loyaltyX && givenPower(state, spellAsItWas(state, id)) === null) { memo.them = []; return MANUAL('Copy that spell by hand: the game does not know any more how much power the creature sacrificed for it had.'); }
     const n = step.n === undefined ? 1 : whole(quantity(run, step.n));
     if (n === null) { memo.them = []; return MANUAL('Copy that spell: the game could not work out how many times.'); }
     scr = { orig: id, seat, left: Math.max(0, Math.min(MAX_COPIES, n)), made: [], cur: null, ph: null };
@@ -158,7 +178,7 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     // The spell went away between two copies (a fix): the rest is the players'.
     if (copyProblem(state, lib, orig) !== null || !orig) break;
     scr.left -= 1;
-    const made = copySpellOnStack(state, lib, orig, scr.seat);
+    const made = copySpellOnStack(state, lib, orig, scr.seat, step.except, step.loyaltyX ? givenPower(state, orig) ?? 0 : undefined);
     scr.made.push(made);
     scr.cur = made;
     const offer = step.newTargets ? newTargetsOffer(state, lib, findObject(state, made) as NonNullable<typeof orig>) : null;

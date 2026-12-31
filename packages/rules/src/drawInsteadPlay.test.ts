@@ -74,6 +74,6 @@ describe('the words', () => {
     const read = (text: string): string[] => readings(written('Test Words', 'Creature — Rogue', '{1}', text, { pt: '1/1' }));
     expect(read(TEXT)).toStrictEqual(['understood']);
     expect(read('If an opponent would draw a card, instead that player skips that draw and you draw a card.')).toStrictEqual(['understood']);
-    for (const near of ['If an opponent would draw a card, instead that player skips that draw and you may draw a card.', 'If an opponent would draw a card, instead that player discards a card and you draw a card.']) expect(read(near).join(), near).not.toBe('understood');
+    for (const near of ['If an opponent would draw a card, instead that player skips that draw and you may draw a card.', 'If an opponent would draw a card, instead that player loses a card and you draw a card.']) expect(read(near).join(), near).not.toBe('understood');
   });
 });

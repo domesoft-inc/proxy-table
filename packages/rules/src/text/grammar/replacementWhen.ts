@@ -21,7 +21,9 @@ const last: P<ConditionIR> = map(seq(opt(punct(',')), alt(word('if'), lit('as lo
  * nothing about itself can be asked then, but for how the spell it is was cast (replace.ts).
  */
 const when = (reps: readonly ReplacementIR[], cond: ConditionIR): ReplacementIR[] | null => {
-  const cast = cond.c === 'youCast' && !cond.ofIt;
+  const asks = cond.c === 'not' ? cond.cond : cond;
+  // (Only what replace.ts asks of the spell: whether its caster is the one it enters under, and from the hand.)
+  const cast = asks.c === 'youCast' && !asks.ofIt && (cond.c !== 'not' || (!asks.anyone && asks.from === undefined));
   const words = JSON.stringify(cond);
   if (reps.length === 0 || (!cast && (words.includes('youCast') || words.includes('"c":"manual"')))) return null;
   // What the mana came from is not asked of an entering spell.
@@ -36,6 +38,11 @@ const when = (reps: readonly ReplacementIR[], cond: ConditionIR): ReplacementIR[
 export const replacementWhen = (plain: P<ReplacementIR[]>): P<ReplacementIR[]> => alt<P<ReplacementIR[]>[]>(
   map(seq(first, plain), ([cond, reps]) => when(reps, cond)),
   map(seq(plain, last), ([reps, cond]) => when(reps, cond)),
+  // "... unless two or more colors of mana were spent to cast it".
+  map(seq(plain, opt(punct(',')), word('unless'), asked), ([reps, , , cond]) => when(reps, cond.c === 'not' ? cond.cond : { c: 'not', cond })),
+  map(seq(plain, lit("if you didn't cast it from your hand")), ([reps]) => when(reps, { c: 'not', cond: { c: 'youCast', fromHand: true } })),
+  // What was not cast had no mana spent on it either (CR 601.2h).
+  map(seq(plain, lit("if it wasn't cast or no mana was spent to cast it")), ([reps]) => when(reps, { c: 'compare', a: { spent: 'any', of: 'source' }, cmp: '<=', b: 0 })),
 );
 
 export const mayEnterWith: P<ReplacementIR> = map(seq(lit('you may have ~ enter with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on it')), ([, n, , kind]) =>

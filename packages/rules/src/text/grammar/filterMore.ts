@@ -33,6 +33,7 @@ export function moreAdjective(tk: Token): Part | null {
 
 /** After "that's" / "that are": "equipped", "enchanted" (an Equipment or an Aura is attached, CR 301.5, 303.4). */
 export const thatIsMore: P<Part> = alt<P<Part>[]>(
+  map(alt(lit('enchanted or equipped'), lit('equipped or enchanted')), (): Part => ({ anyOf: [{ attached: 'enchanted' }, { attached: 'equipped' }] })),
   map(word('equipped'), (): Part => ({ attached: 'equipped' })),
   map(alt(lit('enchanted by an aura you control'), lit('enchanted by auras you control')), (): Part => ({ attached: 'enchanted', attachedBy: 'you' })),
   map(word('enchanted'), (): Part => ({ attached: 'enchanted' })),

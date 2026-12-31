@@ -29,8 +29,9 @@ const inTwo = (s: string): [string, string] | null => {
 export function halvesOf<C extends Printed>(card: C): { kind: TwoPart; halves: [C, C] } | null {
   const lines = card.text.split(/\r?\n/);
   const at = lines.findIndex((l) => RULE.test(l));
-  if (at < 0 || lines.some((l, i) => i > at && RULE.test(l)) || /^\s*(?:fuse|aftermath)\b/im.test(card.text)) return null;
-  const types = inTwo(card.typeLine) ?? [card.typeLine, card.typeLine];
+  if (lines.some((l, i) => i > at && at >= 0 && RULE.test(l)) || /^\s*(?:fuse|aftermath)\b/im.test(card.text)) return null;
+  const written = inTwo(card.typeLine);
+  const types = written ?? [card.typeLine, card.typeLine];
   // The second part of all of them but a Room is an instant or sorcery; so is the first of a split card.
   const room = card.mainType === 'Enchantment' && ROOM.test(types[0]) && ROOM.test(types[1]);
   if (!room && !SPELL.test(types[1])) return null;
@@ -38,6 +39,8 @@ export function halvesOf<C extends Printed>(card: C): { kind: TwoPart; halves: [
   const kind: TwoPart | null = room ? 'room' : /\badventure\b/i.test(types[1]) ? 'adventure' : /\bomen\b/i.test(types[1]) ? 'omen'
     : layout === 'prepare' ? 'prepare' : SPELL.test(types[0]) && layout === 'split' ? 'split' : null;
   if (kind === null) return null;
+  // No line between them: a creature with no abilities of its own, and all the text is the spell's (CR 716.2; at is -1, so every line comes after it).
+  if (at < 0 && (written === null || inTwo(card.name) === null || (kind !== 'adventure' && kind !== 'omen') || card.text.trim() === '')) return null;
   // Two parts of one cost have it written once in the database, on a card whose layout says it is such a card.
   const costs = inTwo(card.manaCost) ?? (layout !== 'normal' && layout !== '' && card.manaCost.trim() !== '' ? [card.manaCost, card.manaCost] : null);
   if (!costs) return null;

@@ -139,6 +139,9 @@ const lastKind: P<string> = (t, i, c) => { const r = counterKind(t, i, c); retur
 export const countAmount: P<Quantity> = alt<P<Quantity>[]>(
   map(alt(lit("the total number of cards in all players' hands"), lit("the number of cards in all players' hands")), () => ({ count: { zone: 'hand' as const } })),
   // Each such symbol among the costs of your permanents is what devotion counts (CR 700.5).
+  // "The total life lost by your opponents this turn", "the damage dealt to your opponents this turn" (CR 119.3, 120.3).
+  map(alt(lit('the total life lost by your opponents this turn'), lit('the total amount of life your opponents have lost this turn'), lit('the total life your opponents have lost this turn'), lit('the amount of life your opponents have lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'opponents' as const })),
+  map(alt(lit('the damage dealt to your opponents this turn'), lit('the total damage dealt to your opponents this turn'), lit('the total amount of damage dealt to your opponents this turn')), () => ({ happened: 'damageTaken' as const, who: 'opponents' as const })),
   map(seq(lit('the number of'), colorWord, lit('mana symbols in the mana costs of permanents you control')), ([, c]) => ({ devotion: c })),
   map(seq(lit('the number of'), ofOneSide(true)), ([, q]) => q),
   lostByThem,

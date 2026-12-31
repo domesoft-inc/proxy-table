@@ -5,6 +5,7 @@ import { makePrompt } from '../agenda.js';
 import { castAsPart, castDuringResolution, castNowProblem, castParts, partPrompt, playLandNowProblem, putPlayedLand } from '../casting.js';
 import { grantCast, hiddenZone } from '../castWays.js';
 import { chars } from '../characteristics.js';
+import { asPrototyped } from '../prototype.js';
 import type { ObjectFilter } from '../ir.js';
 import { matchBody } from '../layers.js';
 import { manaValueOf, printedValues } from '../library.js';
@@ -125,7 +126,9 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     const d = o.kind === 'card' && o.face === face && !inPart ? chars(state, lib, id) : { ...chars(state, lib, id), name: v.name, manaValue: manaValueOf(v.manaCost), types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors };
     const most = step.mv ? quantity(run, step.mv.n) : null;
     const filter: ObjectFilter = { ...step.only, controller: 'any', ...(step.mv ? { manaValue: [step.mv.cmp, most ?? -1] } : {}) };
-    return matchBody(state, filter, d, run.you, run.self, filterEnv(run));
+    const fits = (x: typeof d): boolean => matchBody(state, filter, x, run.you, run.self, filterEnv(run));
+    // Or prototyped, for nothing: the small mana cost is what is looked at then (CR 719.3a).
+    return fits(d) || (free && !step.as && !step.copy && face === 'front' && d.keywords.includes('prototype') && fits(asPrototyped(d)));
   };
   const land = (id: ObjId): 'front' | 'back' | undefined => (step.play ? (['front', 'back'] as const).find((face) => playLandNowProblem(state, lib, run.you, id, face) === null) : undefined);
   /** The parts a split, adventurer or omen card can be cast as now (CR 709.3, 716.3, 721.3); null for any other card. */

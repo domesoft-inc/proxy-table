@@ -43,7 +43,9 @@ describe('chosen as an ability resolves', () => {
     }
     const u = playTable({ hands: [[elf, ogre, grove], []], battlefield: [[placed(roll, {})], []] });
     u.activate(0, 'Test Scroll', 0, both(at1, typed('Nothing')));
-    expect((u.sc.state.zones.hand[0] ?? []).filter((id) => u.sc.state.objects[id]?.revealedTo === 'all')).toHaveLength(1);
+    expect(u.sc.state.events.flatMap((x) => (x.e.k === 'reveal' ? [x.e.objs.length] : []))).toStrictEqual([1]);
+    // Shown only while the ability resolves (CR 701.20a).
+    expect((u.sc.state.zones.hand[0] ?? []).filter((id) => u.sc.state.objects[id]?.revealedTo === 'all')).toHaveLength(0);
   });
   it('a type other than the one named', () => {
     const image = readCard('Test Mask', 'Artifact', '{1}', '{0}: Choose a creature type other than Wall. Target creature becomes that type until end of turn.');

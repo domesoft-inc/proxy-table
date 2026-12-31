@@ -207,6 +207,10 @@ export interface Derived {
   baseToughness: number | null;
   /** Last known information of a creature that was attacking as it left (CR 608.2h). */
   leftAttacking?: true;
+  /** How many times it has mutated (GameObject.mutated). */
+  mutated?: number;
+  /** What it devoured (GameObject.devoured). */
+  devoured?: Eaten[];
   /** And the player it was attacking, when it was a player. */
   leftAttacked?: Seat;
   /** Printed loyalty off the battlefield, loyalty counters on it (CR 209.1, 306.5c). */
@@ -336,8 +340,10 @@ export interface GameObject {
   attachedTo: Target | null;
   /** Seats that may see the object where it would be hidden (CR 701.20 reveal, look). */
   revealedTo: Seat[] | 'all';
-  /** In a hand, shown to everyone for a while (hidden.ts hideShown): for its miracle, until that ability has left the stack (CR 702.94b); for its forecast, until a step that is no upkeep begins (CR 702.57b). Absent otherwise. */
-  shownFor?: 'miracle' | 'upkeep';
+  /** In a hand, shown to everyone for a while (hidden.ts hideShown): for its miracle, until that ability has left the stack (CR 702.94b); for its forecast, until a step that is no upkeep begins (CR 702.57b); to pay for a spell or ability, while that is on the stack; by an effect ('now'), until it has resolved (CR 701.20a). Absent otherwise. */
+  shownFor?: 'miracle' | 'upkeep' | 'now' | { stack: ObjId };
+  /** With shownFor: the seats that knew the card before it was shown, and go on knowing it. */
+  shownBefore?: Seat[];
   /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
   onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */
@@ -377,12 +383,37 @@ export interface GameObject {
   announcedX?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
   melded?: ObjId[];
+  /** A merged permanent (CR 731; merged.ts): the parts under the one it shows, the upper ones first. Absent when nothing lies under it. */
+  pile?: MergedPart[];
+  /** With pile: when the part on top came, among the parts (MergedPart.nth). */
+  nth?: number;
+  /** How many times it has mutated (CR 702.140d). */
+  mutated?: number;
+  /** What it devoured as it entered, as each was then (CR 702.82b). */
+  devoured?: Eaten[];
+  /** A card that was part of a merged permanent with others until all left the battlefield: what the other cards became, which are found with it (CR 731.3c). */
+  together?: ObjId[];
   /** For a card in exile: the creature it haunts (CR 702.55b, effects/haunt.ts). Absent otherwise. */
   haunting?: ObjId;
   /** For a permanent: the cards in exile that are encoded on it (CR 702.99, effects/cipher.ts). Absent when there are none. */
   encoded?: ObjId[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
   linked?: LinkedObjects;
+}
+
+/** Something devoured (CR 702.82): what is asked of it later. */
+export interface Eaten { types: string[]; subtypes: string[]; /** Every creature type (CR 702.73a). */ everyCreatureType: boolean }
+
+/** One part of a merged permanent (CR 731.2): the card, token or copy it is by itself. nth: the order the parts came in, for the order of their abilities. marks: designations that belong to the card (cast prototyped). */
+export interface MergedPart {
+  kind: 'card' | 'token';
+  card: CardKey | null;
+  tokenDef: TokenDef | null;
+  copyOf: CopiableValues | null;
+  face: 'front' | 'back';
+  faceDown: boolean;
+  nth: number;
+  marks?: string[];
 }
 
 /**
@@ -394,6 +425,8 @@ export interface GameObject {
 export interface LinkedObjects {
   exiled?: ObjId[];
   chosen?: ObjId[];
+  /** The cards exiled to pay for the craft ability that put it here (CR 702.167c). */
+  crafted?: ObjId[];
   held?: { id: ObjId; to: ZoneName; tapped?: true }[];
   /** Of the exiled ones, those that lie face down and the controller of this permanent may look at (hideaway, CR 702.75a). */
   hidden?: ObjId[];
@@ -469,8 +502,13 @@ export interface StackData {
   castFrom: ZoneName | null;
   /** It was cast during its caster's main phase; noted only for a card that asks (ConditionIR castHow yourMain). */
   castInMain?: true;
+  /** It was cast when a sorcery couldn't have been; noted only for a card that asks (RuleModIR flashIf ifLate). */
+  castLate?: true;
   /** A mana ability carrying out what it says: it is never on the stack for the players, and its controller has priority again after it (CR 605.3b; manaRider.ts). */
-  atOnce?: true;
+  /** 'part': what a replacement or prevention effect does instead or besides; whatever it was a part of goes on after it (atOnce.ts). */
+  atOnce?: true | 'part';
+  /** The effects on draws that do not apply to what this draws (CR 614.5; atOnce.ts). */
+  without?: string[];
   /** Decides at resolution: automatic, confirm the reading first, or resolve by hand. */
   confidence: Confidence;
   bindings: Record<string, Binding>;
@@ -1096,7 +1134,7 @@ export type Modification =
   | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts), or, said of a group, for the source (statics.ts). */ chosen?: true;
       /** "The same is true for creature spells you control and creature cards you own that aren't on the battlefield" (characteristics.ts). */ elsewhere?: 'creature' | 'nonlandPermanent' }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
-  | { k: 'setColors'; colors: Color[] }                                              // 5
+  | { k: 'setColors'; colors: Color[]; /** "Are the chosen color" (CR 614.12): that of the source, put in by statics.ts. */ chosenColor?: true }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5
   | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
   | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
@@ -1430,6 +1468,8 @@ export interface MoveRequest {
   commanderChoiceMade: boolean;
   /** Where it was going before its owner chose the command zone: the other cards of a melded permanent still go there (CR 712.21). */
   asked?: ZoneName;
+  /** One of the cards that lay under a merged permanent that has just left: it did not leave the battlefield by itself (CR 731.3). */
+  part?: true;
   /** What its own text asks for before it may enter has been given (enterInstead.ts). */
   enterPaid?: true;
   /** What the controller of the object answered so far about the order of the replacement effects on this move (CR 616.1; replace.ts). */
@@ -1892,9 +1932,9 @@ export function isToken(obj: GameObject): boolean {
 export function cardOf(state: GameState, obj: GameObject): PhysicalCard | null {
   return obj.card === null ? null : state.cards[obj.card] ?? null;
 }
-/** CR 903.3. */
+/** CR 903.3; a merged permanent with a commander among its cards is that commander (CR 903.3c). */
 export function isCommander(state: GameState, obj: GameObject): boolean {
-  return cardOf(state, obj)?.commander === true;
+  return cardOf(state, obj)?.commander === true || (obj.pile ?? []).some((p) => p.card !== null && state.cards[p.card]?.commander === true);
 }
 /** The top object of the stack, the next to resolve (CR 608.1). */
 export function stackTop(state: GameState): GameObject | null {
@@ -2084,6 +2124,13 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
         if (card.owner !== obj.owner) say('object ' + id + ' and its card ' + obj.card + ' disagree about the owner');
       }
     }
+    for (const part of obj.pile ?? []) {
+      if ((part.kind === 'card') !== (part.card !== null) || (part.kind === 'token') !== (part.tokenDef !== null)) say('object ' + id + ' has a part of kind ' + part.kind + ' that is none');
+      const under = part.card === null ? undefined : state.cards[part.card];
+      if (part.card !== null && under?.obj !== id) say('card ' + part.card + ' lies under object ' + id + ', but points at ' + under?.obj);
+      if (under && under.owner !== obj.owner) say('object ' + id + ' and the card ' + part.card + ' under it disagree about the owner');
+      if (obj.zone !== 'battlefield' && obj.zone !== 'phased') say('object ' + id + ' in ' + obj.zone + ' has something under it');
+    }
     if ((obj.zone === 'stack') !== (obj.stack !== null)) say('object ' + id + ' in ' + obj.zone + (obj.stack ? ' has' : ' lacks') + ' stack data');
     if (obj.status.phasedOut !== (obj.zone === 'phased')) say('object ' + id + ' in ' + obj.zone + ' has phasedOut ' + obj.status.phasedOut);
     if (obj.zone !== 'battlefield' && obj.zone !== 'phased') {
@@ -2129,7 +2176,8 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
     if (card.key !== key) say('cards[' + key + '].key is ' + card.key);
     if (!seatOk(card.owner)) say('card ' + key + ' owner ' + card.owner + ' is out of range');
     if (!count(card.castsFromCommand)) say('card ' + key + ' castsFromCommand is ' + card.castsFromCommand);
-    if (card.obj !== null && findObject(state, card.obj)?.card !== key) say('card ' + key + ' points at ' + card.obj + ', which does not represent it');
+    const by = card.obj === null ? undefined : findObject(state, card.obj);
+    if (card.obj !== null && by?.card !== key && !by?.pile?.some((p) => p.card === key)) say('card ' + key + ' points at ' + card.obj + ', which does not represent it');
     if (lib && !Object.hasOwn(lib.defs, card.def)) say('card ' + key + ' has unknown def ' + card.def);
   }
 

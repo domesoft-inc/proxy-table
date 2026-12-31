@@ -11,6 +11,7 @@ import { chosenFor } from '../chosen.js';
 import { goesTo } from '../castWays.js';
 import { TIMES_PAID } from '../copyKeywords.js';
 import { emit } from '../events.js';
+import { showInHand } from '../hidden.js';
 import { enchantedPlayer } from '../enchantPlayer.js';
 import { monarchOf } from '../monarch.js';
 import { EXILED_FOR_COST } from '../ir.js';
@@ -26,6 +27,7 @@ import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, Ga
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
+import { howManyDevoured } from '../creatureTypes.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
@@ -225,7 +227,11 @@ export function paidSource(run: Run): ObjId | null {
 
 export function objectsOf(run: Run, ref: Ref): ObjId[] {
   // CR 702.26b: a phased-out permanent is treated as though it does not exist.
-  return anyObjectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone !== 'phased');
+  const found = anyObjectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone !== 'phased');
+  if (ref.t !== 'self' && ref.t !== 'it' && ref.t !== 'bound') return found;
+  // CR 731.3c: what finds one card of a merged permanent that left finds the others that left with it.
+  const beside = found.flatMap((id) => findObject(run.state, id)?.together ?? []).filter((id) => findObject(run.state, id) !== undefined && !found.includes(id));
+  return beside.length === 0 ? found : [...found, ...new Set(beside)];
 }
 
 /** The other permanents of the description with the name of one of these; what has no name (face down, CR 708.2) shares none. */
@@ -711,7 +717,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('wore' in q) return (derivedOf(run, { t: 'it' })?.wore ?? []).filter((x) => (q.by === undefined || x.controller === run.you) && x.subtypes.some((s) => s.toLowerCase() === q.wore.toLowerCase())).length;
   if ('stat' in q) {
     // What linked abilities exiled may be several cards, or none any more: the sum of what each says (CR 607.3).
-    if (q.of.t === 'linked' && q.of.key === 'exiled') {
+    if (q.of.t === 'linked' && q.of.key !== 'chosen') {
       return objectsOf(run, q.of).map((id) => chars(run.state, run.lib, id)).reduce((sum, d) => sum + ((q.stat === 'manaValue' ? d.manaValue : q.stat === 'power' ? d.power : d.toughness) ?? 0), 0);
     }
     const d = derivedOf(run, q.of);
@@ -794,7 +800,10 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
   // Said of each permanent a static ability changes (layers.ts), never by an effect.
   if ('timesAttacked' in q) return null;
+  if ('devoured' in q) return howManyDevoured((run.self !== null ? findObject(run.state, run.self)?.devoured : undefined) ?? run.st.sourceLki?.devoured, q.devoured);
   const b = run.st.bindings[q.bound];
+  // How often its source has mutated, or had when it left (CR 608.2h).
+  if (!b && q.bound === 'timesMutated') return (run.self !== null ? findObject(run.state, run.self)?.mutated : undefined) ?? run.st.sourceLki?.mutated ?? 0;
   // "The number of times it was kicked" (CR 702.33c): of this spell, or of the one its source was.
   if (!b && q.bound === TIMES_PAID) return run.st.kind === 'spell' ? run.st.times ?? 0 : run.self !== null && findObject(run.state, run.self) ? findObject(run.state, run.self)?.paidTimes ?? 0 : null;
   return b && 'n' in b ? b.n : null;
@@ -854,12 +863,13 @@ export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: Mo
 
 export const topOf = (state: GameState, seat: Seat, n: number): ObjId[] => (n <= 0 ? [] : zoneList(state, 'library', seat).slice(-n).reverse());
 
-/** Lets a seat see cards it is looking at (CR 701.20e), and says so, which also makes the action final. */
+/** Lets a seat see cards it is looking at (CR 701.20e), and says so, which also makes the action final. A card in a hand is seen only until the resolution is over (CR 701.20a, hidden.ts). */
 export function showTo(state: GameState, ids: readonly ObjId[], to: Seat[] | 'all'): void {
   if (ids.length === 0) return;
   for (const id of ids) {
     const o = getObject(state, id);
-    if (to === 'all') o.revealedTo = 'all';
+    if (o.zone === 'hand') showInHand(state, id, to);
+    else if (to === 'all') o.revealedTo = 'all';
     else if (o.revealedTo !== 'all') o.revealedTo = [...new Set([...o.revealedTo, ...to])];
   }
   emit(state, to === 'all' ? 'public' : to, { k: 'reveal', to, objs: [...ids] });

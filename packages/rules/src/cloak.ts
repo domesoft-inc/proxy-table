@@ -10,6 +10,8 @@ import type { Out, Run, StepOf } from './effects/context.js';
 import { askFor, chosenOf, moveAll, objectsOf, players, showTo, topOf } from './effects/context.js';
 import { emit } from './events.js';
 import { clone } from './clone.js';
+import { partTurns } from './merged.js';
+import { partAlone } from './library.js';
 import { DISGUISED, MORPHED, faceDownKeywords } from './faceDown.js';
 import type { AbilityIR, CostIR } from './ir.js';
 import { dataSpan } from './ir.js';
@@ -105,12 +107,14 @@ export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived, l
 export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega = false, x: number | null = null): void {
   if (obj.zone !== 'battlefield' || !obj.status.faceDown) return;
   // CR 701.40g, 701.58g: an instant or sorcery card is shown and stays as it is.
-  const card = printedValues(state, lib, obj);
+  // CR 731.2g: so does a merged permanent with such a card anywhere in it.
+  const card = [obj, ...(obj.pile ?? []).map((p) => partAlone(obj, p))].map((o) => printedValues(state, lib, o)).find((v) => v?.types.some((k) => k === 'instant' || k === 'sorcery')) ?? printedValues(state, lib, obj);
   if (card?.types.some((k) => k === 'instant' || k === 'sorcery')) {
     emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' shows a face-down creature: it is ' + card.name + ', and stays face down.' });
     return;
   }
   obj.status.faceDown = false;
+  for (const p of obj.pile ?? []) p.faceDown = false;   // CR 731.2f
   obj.designations = (obj.designations ?? []).filter((x) => !MARKS.includes(x));
   emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' turns a face-down creature face up.' });
   // Everyone knows the card now, which also makes the action final (engine.ts isFinal).
@@ -123,6 +127,7 @@ export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega
 /** CR 712.13, 713.7: a permanent with another face on its other side can't be turned face down. */
 function twoSided(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   if (obj.melded || obj.tokenDef?.back) return true;
+  if (obj.pile?.some((p) => partTurns(state, lib, p))) return true;   // CR 731.2j
   const def = obj.card === null ? undefined : state.cards[obj.card]?.def;
   const faces = def === undefined ? undefined : getDef(lib, def);
   return faces !== undefined && faces.faces.length > 1 && !faces.two && !isFlipCard(faces);
@@ -138,6 +143,7 @@ export function turnFace(run: Run, step: StepOf<'turnFace'>): Out {
     if (obj.status.faceDown || twoSided(state, lib, obj)) continue;
     emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is turned face down: a 2/2 creature.' });
     obj.status.faceDown = true;
+    for (const p of obj.pile ?? []) p.faceDown = true;   // CR 731.2f
     // Which card it is, only its controller may look up from now on (CR 708.5).
     obj.revealedTo = [];
     obj.timestamp = stamp(state);   // CR 613.7f

@@ -801,8 +801,9 @@ const dig: P<Steps> = alt<P<Steps>[]>(
   // one card looked at, taken only when it fits and shown only when taken; otherwise it stays where it is (CR 701.20).
   map(seq(lit('look at the top card of your library'), punct('.'), alt(lit("if it's"), lit('if it is')), word('a', 'an'), filterPhrase, punct(','), lit('you may reveal it and put it into your hand')),
     ([, , , , f]) => (f.plural ? null : one({ op: 'dig', who: 'you', n: 1, take: 1, filter: cardFilter(f.f), to: 'hand', rest: 'top', revealTaken: true }))),
-  map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, word('put'), takeCount, opt(lit('of them')), takeTo, theRest, restWhere),
+  map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, word('put'), takeCount, opt(lit('of them')), takeTo, theRest, restWhere, not(seq(punct('.'), word('if')))),
     ([head, n, , , take, , to, , rest]) => one({ op: 'dig', who: 'you', n, take, to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : {}) })),
+  // ("If ..., put two of them into your hand instead" after it, and "of those cards": digTakes.ts.)
   // "You may put one of them into your hand": any card fits (an empty filter), and taking none is allowed (CR 608.2d).
   map(seq(lit('look at'), topCards, breakWord, lit('you may put one of them'), takeTo, theRest, restWhere),
     ([, n, , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: {}, to, rest: rest as 'bottom' })),
@@ -2127,6 +2128,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         if (so && !others && calledOff(before)) { out.steps.push({ op: 'if', cond: so.v, then: { steps: before } }); return; }
       }
       if (!r || r.i !== e) continue;
+      // "For each counter removed this way, you lose 1 life unless you pay {1}": a payment for each of them, not one for all of it.
+      if (lit('for each')(t, s, c)) break;
       // "At the beginning of your next end step, sacrifice it unless you pay ...": paid, or not, at that time (CR 603.7).
       const at_ = seq(delayedWhen, opt(punct(',')))(t, s, c);
       if (at_ && at_.i < u) {

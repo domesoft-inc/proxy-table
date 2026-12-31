@@ -55,7 +55,7 @@ const howOften: P<Quantity> = alt<P<Quantity>[]>(
 const theCopy = alt(lit('the copy'), lit('the copies'), lit('that copy'), lit('those copies'), lit('each copy'), lit('any of the copies'), lit('any number of the copies'));
 const newTargets = seq(lit('choose'), alt(lit('new targets'), lit('a new target')), word('for'), theCopy);
 
-const copyStep = (what: Ref, n: Quantity | undefined, more: { newTargets?: true; by?: PlayerRef; optional?: true } = {}): StepIR =>
+const copyStep = (what: Ref, n: Quantity | undefined, more: { newTargets?: true; by?: PlayerRef; optional?: true; except?: Modification[] } = {}): StepIR =>
   ({ op: 'copySpell', what, ...(n !== undefined && n !== 1 ? { n } : {}), ...more });
 
 /** "~'s controller", "that player", "they": the other player who may copy the spell. */
@@ -73,10 +73,11 @@ export const choosesNewTargets: P<Steps> = map(seq(lit('you may choose new targe
 
 /** Clauses effect.ts lists (the longest reading of a clause wins there). */
 export const copyClauses: P<Steps>[] = [
-  map(seq(word('copy'), spellRef, opt(howOften)), ([, what, n]): Steps | null => {
+  map(seq(word('copy'), spellRef, opt(howOften), opt(seq(opt(punct(',')), word('except'), opt(word('that')), lazy(() => spellExceptions)))), ([, what, n, but]): Steps | null => {
+    if (but && what.t === 'bound') return null;
     // The storm count is known only to a trigger of the spell's own casting.
     if (typeof n === 'object' && what.t === 'target') return null;
-    return [copyStep(what, n)];
+    return [copyStep(what, n, but ? { except: but[3] } : {})];
   }),
   // "Copy that spell if it targets a permanent or player, and you may choose new targets for the copy".
   map(seq(word('copy'), spellRef, lit('if it targets a permanent or player'), opt(seq(opt(punct(',')), lit('and you may'), newTargets))), ([, what, , again]): Steps | null =>
@@ -169,6 +170,11 @@ export function foldCopies(steps: StepIR[], whole?: string): StepIR[] {
       if (!meant) { out.push(s); continue; }
       if (amended) { out = amended; continue; }
     }
+    // "Copy it. The copy isn't legendary."
+    if (s.op === 'manual' && NOT_LEGENDARY.test(s.text.trim())) {
+      const amended = amendCopy(out, (c) => ({ ...c, except: [...(c.except ?? []), { k: 'removeTypes', supertypes: ['legendary'], types: [], subtypes: [] }] }));
+      if (amended) { out = amended; continue; }
+    }
     // "Copy target spell, then return it to its owner's hand": "it" is the spell that was copied.
     const copied = out[out.length - 1];
     if (s.op === 'returnToHand' && s.what.t === 'it' && copied?.op === 'copySpell' && copied.what.t === 'target') { out = [...out.slice(0, -1), { ...copied, thenReturn: true }]; continue; }
@@ -195,8 +201,8 @@ const copyHead: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 // (Alone it goes on from the exception before it: "it isn't legendary, is an artifact in addition to its other types, and has myriad".)
-const isOne = alt(lit("it's"), lit('it is'), lit('the token is'), word('is'));
-const isMany = alt(lit("they're"), lit('they are'), lit('the tokens are'));
+const isOne = alt(lit("it's"), lit('it is'), lit('the token is'), lit('the copy is'), word('is'));
+const isMany = alt(lit('the copies are'), lit("they're"), lit('they are'), lit('the tokens are'));
 const is = alt(isOne, isMany);
 /** The same with the subject said once: "except it isn't legendary and is a Mutant in addition to its other types". */
 const isToo = alt(is, word('is', 'are'));
@@ -224,6 +230,7 @@ const moreTypes: P<{ types: CardType[]; subtypes: string[] }> = (t, i, c) => {
 /** One exception. Each is read whole or the instruction is not read at all. */
 export const exception: P<Modification> = alt<P<Modification>[]>(
   map(alt(
+    lit("it isn't legendary if the spell is legendary"), lit("the copy isn't legendary"), lit('the copy is not legendary'), lit("the copies aren't legendary"), lit('the copies are not legendary'),
     lit("it isn't legendary"), lit('it is not legendary'), lit("it's not legendary"), lit("the token isn't legendary"), lit('the token is not legendary'),
     lit("they aren't legendary"), lit('they are not legendary'), lit("they're not legendary"), lit("the tokens aren't legendary"), lit('the tokens are not legendary'),
   ), (): Modification => ({ k: 'removeTypes', supertypes: ['legendary'], types: [], subtypes: [] })),
@@ -267,6 +274,10 @@ export const sizedAsWell: P<Modification[]> = map(
 );
 
 const exceptions: P<Modification[]> = map(many(alt<P<Modification[]>[]>(sizedAsWell, numbered, map(exception, (m) => [m])), alt(seq(punct(','), word('and')), word('and'), punct(',')), 1), (l) => l.flat());
+
+/** Of the copy of a spell, also "the copy is red" (CR 105.3). */
+const spellExceptions: P<Modification[]> = alt(exceptions, map(seq(lit('the copy is'), colorWord), ([, c]): Modification[] => [{ k: 'setColors', colors: [c] }]));
+const NOT_LEGENDARY = /^the cop(?:y isn't|ies aren't) legendary\.?$/i;
 
 /** "For each token you control, create a token that's a copy of that permanent": one of each, all at once (CR 707.2). */
 /** "Choose any number of target creatures you control. For each of them, create a token that's a copy of that creature, except it has haste." */

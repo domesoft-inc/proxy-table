@@ -14,7 +14,7 @@ import { defenderFor } from '../combat.js';
 import { emit } from '../events.js';
 import { nextInt } from '../rng.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
-import { cantBeSacrificed } from '../playerRules.js';
+import { cantBeMadeToSacrifice } from '../playerRules.js';
 import { grantCast } from '../castWays.js';
 import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -27,6 +27,8 @@ import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { ordersOf, tuck } from './tuck.js';
 import { attach, turnOver, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
+import { noteLinks } from '../linked.js';
+import { movedTo } from './context.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const { state, lib, memo } = run;
@@ -92,7 +94,7 @@ export function sacrifice(run: Run, step: StepOf<'sacrifice'>): Out {
   // CR 701.21a: only its controller can sacrifice a permanent.
   const ids = objectsOf(run, step.what).filter((id) => {
     const o = getObject(state, id);
-    return o.zone === 'battlefield' && (step.byController === true || controllerOf(state, lib, o) === run.you) && !cantBeSacrificed(state, lib, id);   // CR 101.2
+    return o.zone === 'battlefield' && (step.byController === true || controllerOf(state, lib, o) === run.you) && !cantBeMadeToSacrifice(state, lib, id);   // CR 101.2
   });
   memo.them = moveNoted(run, 'sacrificed', ids, 'graveyard', 'sacrifice');
   memo.them.push(...vanished(run));
@@ -141,7 +143,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   // "A tenth of the creatures they control, rounded up": of all of them, also one that can't be sacrificed (CR 107.1a).
   const count = (seat: Seat): number => (step.share ? Math[step.share.up ? 'ceil' : 'floor'](fitting(seat).length / step.share.of) : each);
   const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
-    .filter((id) => !cantBeSacrificed(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
+    .filter((id) => !cantBeMadeToSacrifice(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
   if (!answers) {
     // CR 701.21a, 101.4: each player chooses, in APNAP order, then all are sacrificed at once.
     const prompts: Prompt[] = [];
@@ -306,6 +308,10 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   if (step.to === 'battlefield' && step.attacking && !step.asReturned && !whom) chooseAttacked(run, moved);
   if (step.flipped) for (const id of moved) turnUpsideDown(run, id);
   if (step.transformed) for (const id of moved) turnOver(run, id);
+  // CR 702.167c: what was exiled to pay for the craft ability is what it was crafted with.
+  if (step.transformed && step.what.t === 'self' && moved[0] !== undefined) {
+    noteLinks(state, moved[0], 'crafted', run.st.paid.exiled.filter((id) => id !== run.st.source).flatMap((id) => movedTo(run, id) ?? []).flatMap((o) => (o.zone === 'exile' ? [o.id] : [])));
+  }
   memo.them = [...moved, ...withoutObject(state, there)];
   return step.pick && step.to === 'battlefield' && !step.attachTo ? thenEnchant(run, moved) : 'next';
 }

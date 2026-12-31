@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, MUTATE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -569,8 +569,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
         const cost = (s: string): number => gainIn(s) + (/sacrifices? /.test(s) && /creature/.test(s) && creaturesOf(t, t.me).length === 0 ? -3 : 0);
         return { k: 'modes', modes: [top(b.texts.map((s, i) => ({ s, i })), 1, (x) => -cost(plain(x.s)))[0]?.i ?? 0] };
       }
-      // Emerge, prototype: the engine proposes the least it could sacrifice for the spell to be paid, and the whole card when that can be paid.
-      if (b.texts.some((s) => /its emerge cost|prototyped, as a/.test(s))) return null;
+      // Mutate too: a creature more is better than a bigger one, when there is mana for it. Emerge, prototype: the engine proposes the least it could sacrifice for the spell to be paid, and the whole card when that can be paid.
+      if (b.texts.some((s) => /its emerge cost|prototyped, as a|its mutate cost/.test(s))) return null;
       // Creatures go on attacking what they attack, unless that is the computer player (CR 508.7).
       if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
       // The engine proposes the pile with more in it (effects/piles.ts).
@@ -595,6 +595,11 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       const s = plain(askedOf(b.text)).replace(/ if you do not: .*$/s, '');
       // Tribute (CR 702.104): a few counters are better than what comes when he refuses, many are not.
       if (p.title === TRIBUTE_TITLE) return { k: 'yesNo', yes: Number(/tribute (\d+)/i.exec(b.text)?.[1] ?? 9) <= 3 };
+      // Mutate (CR 702.140c): the bigger of the two goes on top, since the creature has the abilities of both.
+      if (p.title === MUTATE_TITLE) {
+        const [a, b2, c, d] = [...b.text.matchAll(/\((-?\d+)\/(-?\d+)\)/g)].slice(0, 2).flatMap((m) => [Number(m[1]), Number(m[2])]);
+        return { k: 'yesNo', yes: (a ?? 0) + (b2 ?? 0) >= (c ?? 0) + (d ?? 0) };
+      }
       if (endsGame(s)) return null;
       // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
       if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };

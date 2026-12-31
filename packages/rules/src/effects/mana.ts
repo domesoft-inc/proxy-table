@@ -1,4 +1,5 @@
 // Adding mana (CR 106).
+import { craftedWith } from '../linked.js';
 import { noteBend } from '../bends.js';
 import { devotion } from '../statics.js';
 import type { Color } from '@proxytable/shared';
@@ -40,7 +41,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   } else if (isAmongMana(step.choices)) options = colorsOf(state, run.lib, run.you, step.choices, run.self).map((m) => [m]);
   else if (typeof step.choices === 'object' && 'eachColorAmong' in step.choices) {
     const f = step.choices.eachColorAmong;
-    const seen = new Set(allChars(state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(state, f, d, run.you, run.self, filterEnv(run))).flatMap((d) => d.colors));
+    const seen = new Set((f.linkedTo !== undefined ? craftedWith(state, run.lib, run.self, f) : allChars(state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(state, f, d, run.you, run.self, filterEnv(run)))).flatMap((d) => d.colors));
     options = seen.size === 0 ? [] : [COLORS.filter((c) => seen.has(c))];
   } else if (isLandsMana(step.choices)) options = landsCouldProduce(state, run.lib, run.you, step.choices).map((m) => [m]);
   else options = step.choices.map((c) => [...c] as ManaType[]);

@@ -10,7 +10,7 @@ import { TIME_LESS_TITLE, TIME_MORE_TITLE } from '../promptTitles.js';
 import { countersOn, findObject } from '../state.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import type { CardLibrary } from '../library.js';
-import { SUSPEND_TAG, exileWithTime, giveSuspend } from '../suspend.js';
+import { exileWithTime, giveSuspend } from '../suspend.js';
 import type { Answer } from '../prompts.js';
 import type { Out, Run, StepOf } from './context.js';
 import { movedTo } from './context.js';
@@ -88,7 +88,7 @@ export function timeTravel(run: Run, step: StepOf<'timeTravel'>, answers: Answer
   return 'next';
 }
 
-const CAST: StepOf<'castNow'> = { op: 'castNow', what: { t: 'self' }, free: true, optional: true };
+const CAST: StepOf<'castNow'> = { op: 'castNow', what: { t: 'self' }, free: true, optional: true, as: 'suspend' };
 
 /**
  * CR 702.62a: its owner may cast it without paying its mana cost, and timing does not matter
@@ -101,11 +101,5 @@ export function castSuspended(run: Run, _step: StepOf<'castSuspended'>, answers:
   const card = run.self === null ? undefined : findObject(state, run.self);
   // Only from exile: a card that has left it since is another object (CR 400.7).
   if (!card || card.zone !== 'exile') { memo.them = []; return 'next'; }
-  const out = castNow(run, CAST, answers, true);
-  const casting = state.casting;
-  if (out === 'asked' && casting?.nested) {
-    const spell = findObject(state, casting.obj);
-    if (spell?.stack?.way) spell.stack.way.tag = SUSPEND_TAG;
-  }
-  return out;
+  return castNow(run, CAST, answers, true);
 }

@@ -23,6 +23,9 @@ export function sourceText(f: ObjectFilter | 'self', w: ReplaceWords): string {
   if (f === 'self') return '~';
   // "a Shaman or another Wizard you control".
   if (f.anyOf && Object.keys(f).length === 1) return f.anyOf.map((x, i) => { const { controller, ...rest } = x; return sourceText(i === (f.anyOf ?? []).length - 1 ? x : controller ? rest : x, w); }).join(' or ');
+  // What a permanent, a spell or anything else may have: "a source you control of the chosen type", "... with an odd mana value".
+  const { chosenType, manaValueIs, ...plain } = f;
+  if ((chosenType || manaValueIs) && Object.keys(plain).every((k) => k === 'controller')) return sourceText(plain, w) + (chosenType ? ' of the chosen type' : '') + (manaValueIs ? ' with an ' + manaValueIs + ' mana value' : '');
   const keys = Object.keys(f).filter((k) => k !== 'colors' && k !== 'controller' && k !== 'other' && k !== 'anyOf');
   if (keys.length > 0) return f.other ? 'another ' + w.a({ ...f, other: undefined } as ObjectFilter).replace(/^an? /, '') : w.a(f);
   if (f.anyOf) return (f.other ? 'another ' : 'a ') + f.anyOf.map((x) => sourceText(x, w).replace(/^an? /, '').replace(/ source$/, '')).join(' or ') + ' source' + (f.controller === 'you' ? ' you control' : f.controller === 'opponent' ? ' an opponent controls' : '');

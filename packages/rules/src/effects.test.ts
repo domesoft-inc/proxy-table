@@ -1,6 +1,7 @@
 // The executor (effects.ts): one case per instruction of the ability IR, driven through
 // engine.apply with every module real. The cards are invented; their effects are given as IR
 // here (the text-to-result pipeline is proven in text/pipeline.test.ts).
+import { describe as logLine } from './log.js';
 import { describe, expect, it } from 'vitest';
 import { chars, controllerOf } from './characteristics.js';
 import type { GameEvent } from './events.js';
@@ -93,10 +94,12 @@ describe('cards between zones (CR 121, 701.9, 701.13, 701.22, 701.25)', () => {
     expect(t.names(t.hand(0))).toStrictEqual(['Forest']);
     expect(kinds(events, 'shuffle')).toHaveLength(1);
     expect(t.sc.state.zones.library[0]).toHaveLength(3);
-    // Everyone learns the Forest; nobody but the searcher learned anything else.
+    // Everyone learns the Forest as it is revealed; nobody but the searcher learned anything else, and the hand hides it again (CR 701.20a).
+    const told = events.filter((ev) => ev.vis === 'public').map((ev) => logLine(t.sc.state, t.sc.lib, ev, ['A', 'B'])).join('\n');
+    expect(told).toContain('Revealed to everyone: Forest.');
+    expect(told).not.toMatch(/Card [ABC]/);
     const theirs = JSON.stringify(viewFor(t.sc.state, t.sc.lib, 1));
-    expect(theirs).toMatch(/Forest/);
-    expect(theirs).not.toMatch(/Card [ABC]/);
+    expect(theirs).not.toMatch(/Forest|Card [ABC]/);
     const looked = events.filter((ev) => ev.e.k === 'reveal' && ev.e.to !== 'all');
     expect(looked.map((ev) => ev.vis)).toStrictEqual([[0]]);
     // After the shuffle the library cards are new objects nobody has seen.

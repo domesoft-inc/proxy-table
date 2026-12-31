@@ -16,7 +16,9 @@ import { chars, controllerOf } from './characteristics.js';
 import { setBlessing } from './blessing.js';
 import { chosenProblem, writeChosen } from './chosen.js';
 import { createEmblem, removeEmblem } from './emblems.js';
-import { setDayNightByFix } from './dayNight.js';
+import { setDayNightByFix, showOtherFace } from './dayNight.js';
+import { partTurns, partsOf, splitByHand } from './merged.js';
+import { mergeWith } from './mutate.js';
 import { DUNGEONS, DUNGEON_NAMES, setCompletedByFix, setDungeonByFix, setInitiativeByFix } from './dungeons.js';
 import { setMonarchByFix } from './monarch.js';
 import { compileText } from './text/compile.js';
@@ -179,12 +181,25 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       if (obj.kind !== 'token') return 'That is not a token.';
       return copiableValuesOf(state, lib, obj) ? null : 'A face-down token cannot be copied here.';
     }
+    case 'merge': {
+      const where = c.obj(op.obj) ?? c.onBattlefield(op.onto);
+      if (where) return where;
+      const [part, host] = [findObject(state, op.obj) as GameObject, findObject(state, op.onto) as GameObject];
+      if (typeof op.over !== 'boolean') return 'Say whether it goes on top or underneath.';
+      if (part.id === host.id) return 'A permanent cannot merge with itself.';
+      if (part.kind !== 'card' && part.kind !== 'token') return 'Only a card or a token can merge with a permanent.';
+      if (part.zone === 'stack') return 'Take the spell off the stack first.';
+      if (part.zone === 'phased') return 'That permanent is phased out.';
+      return part.owner === host.owner ? null : 'Only cards with the same owner can be one permanent.';
+    }
+    case 'split': return c.onBattlefield(op.obj) ?? (findObject(state, op.obj)?.pile ? null : 'Nothing lies under that permanent.');
     case 'transform': {
       const where = c.obj(op.obj);
       if (where) return where;
       const obj = findObject(state, op.obj) as GameObject;
       const card = obj.card === null ? undefined : state.cards[obj.card];
       const def = card ? findDef(lib, card.def) : undefined;
+      if (obj.pile?.some((p) => partTurns(state, lib, p))) return null;
       return def && (hasBack(def) || isFlipCard(def)) ? null : 'That card has only one face.';
     }
     case 'removeFromCombat': return c.onBattlefield(op.obj);
@@ -617,6 +632,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'transform': {
       // CR 701.27: a permanent that transforms stays the same object; only the face up changes.
       const obj = findObject(state, op.obj) as GameObject;
+      if (obj.pile) { showOtherFace(state, lib, obj.id); return; }   // CR 731.2i
       const card = obj.card === null ? undefined : state.cards[obj.card];
       const def = card ? findDef(lib, card.def) : undefined;
       // A flip card: flipped by hand, or put right again.
@@ -625,6 +641,20 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       loyaltyAfterTransform(state, lib, obj.id);
       return;
     }
+    case 'merge': {
+      const [part, host] = [findObject(state, op.obj) as GameObject, findObject(state, op.onto) as GameObject];
+      if (part.zone === 'battlefield') {
+        removeFromCombat(state, part.id);
+        for (const o of Object.values(state.objects)) if (o.attachedTo && 'obj' in o.attachedTo && o.attachedTo.obj === part.id) unattach(o);
+      }
+      const list = zoneList(state, part.zone, part.owner);
+      const at = list.indexOf(part.id);
+      if (at >= 0) list.splice(at, 1);
+      delete state.objects[part.id];
+      mergeWith(state, lib, host, partsOf(part), op.over);
+      return;
+    }
+    case 'split': splitByHand(state, findObject(state, op.obj) as GameObject); return;
     case 'removeFromCombat': removeFromCombat(state, op.obj); return;
     case 'addAttacker': addAttacker(state, lib, op); return;
     case 'addBlocker': addBlocker(state, op); return;
@@ -673,6 +703,9 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'reveal': {
       for (const id of op.objs) {
         const obj = findObject(state, id) as GameObject;
+        // Shown by hand it stays shown, whatever an effect showed it for.
+        if (obj.shownFor !== undefined && op.to !== 'all') obj.shownBefore = [...new Set([...(obj.shownBefore ?? []), ...op.to])].sort((a, b) => a - b);
+        if (op.to === 'all') { delete obj.shownFor; delete obj.shownBefore; }
         if (op.to === 'all' || obj.revealedTo === 'all') obj.revealedTo = 'all';
         else obj.revealedTo = [...new Set([...obj.revealedTo, ...op.to])].sort((a, b) => a - b);
       }

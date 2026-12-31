@@ -99,7 +99,7 @@ export const restriction: P<SpendRestrictionIR> = longest<P<SpendRestrictionIR>[
 
 /** "For each color among permanents you control, add one mana of that color" (CR 105.2, 106.1). */
 const eachColor: P<StepIR> = map(seq(lit('for each'), colorWord, word('among'), filterPhrase, punct(','), lit('add one mana of that'), colorWord), ([, , , f]) =>
-  (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { op: 'addMana' as const, choices: { eachColorAmong: f.f }, n: 1 } : null));
+  (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield' || f.f.linkedTo === 'crafted') ? { op: 'addMana' as const, choices: { eachColorAmong: f.f }, n: 1 } : null));
 
 /** The whole clause: "add {G} or {U}", with "for each" and a restriction sentence after it. */
 export const addChosenMana: P<StepIR> = map(lit('a player of your choice adds {c}'), (): StepIR => ({ op: 'addMana', choices: [['C']], n: 1, toChosen: true }));

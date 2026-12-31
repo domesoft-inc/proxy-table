@@ -24,7 +24,7 @@ import type { Out, QStep, Run, StepOf } from './context.js';
 import { askFor, chosenOf, derivedOf, moveAll, movedTo, objectsOf, players, showTo, topOf } from './context.js';
 import { pay } from '../costs.js';
 import { getObject, opponentsOf, playerOf } from '../state.js';
-import { cantBeSacrificed } from '../playerRules.js';
+import { cantBeMadeToSacrifice } from '../playerRules.js';
 
 const memoOf = <T extends object>(run: Run, start: T): T => {
   const kept = run.memo.scr;
@@ -112,7 +112,7 @@ export function blightToll(run: Run, step: StepOf<'blightToll'>, answers: Answer
   const counters = step.n ?? derivedOf(run, step.on)?.counters.blight ?? 0;
   const seat = foes[at % Math.max(1, foes.length)];
   if (seat === undefined || at >= counters * foes.length) return 'next';
-  const permanents = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land') && !cantBeSacrificed(state, lib, id));
+  const permanents = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land') && !cantBeMadeToSacrifice(state, lib, id));
   const from = [...permanents, ...zoneList(state, 'hand', seat)];
   const on: QStep = { op: 'blightToll', on: step.on, at: at + 1, n: counters };
   if (from.length > 0 && !answers) return pick(run, seat, from, 0, 1, 'Choose a permanent to sacrifice or a card to discard, or choose nothing to lose 4 life.', []);

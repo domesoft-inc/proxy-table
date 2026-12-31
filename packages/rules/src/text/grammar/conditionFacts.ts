@@ -61,6 +61,7 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
 const state: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(word('attacking'), () => ({ attacking: true })),
   map(word('blocking'), () => ({ blocking: true })),
+  map(alt(lit('enchanted or equipped'), lit('equipped or enchanted')), () => ({ anyOf: [{ attached: 'enchanted' as const }, { attached: 'equipped' as const }] })),
   map(word('equipped'), () => ({ attached: 'equipped' as const })),
   map(word('enchanted'), () => ({ attached: 'enchanted' as const })),
   map(word('renowned', 'monstrous', 'saddled', 'suspected'), (w) => ({ designation: w as 'renowned' | 'monstrous' | 'saddled' | 'suspected' })),

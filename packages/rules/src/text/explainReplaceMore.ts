@@ -8,6 +8,9 @@ const num = (n: number): string => NUMBERS[n] ?? String(n);
 const counters = (c: { kind: string; n: number }): string => ' with ' + (c.n === 1 ? 'a' : num(c.n)) + ' ' + c.kind + ' counter' + (c.n === 1 ? '' : 's') + ' on it';
 const HAPPENED: Record<CauseEv, string> = { enters: 'entering', leaves: 'leaving the battlefield', attacks: 'attacking', dies: 'dying', cast: 'being cast', combatDamage: 'dealing combat damage to a player', youGainLife: 'gaining life' };
 
+/** Instructions within a sentence: no capital, no full stop. */
+const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1).replace(/\.$/, '');
+
 /** In words, or null when it is one of the older forms (explainReplace.ts). */
 export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: EffectIR) => string): string | null {
   const a = r.apply;
@@ -19,6 +22,19 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
     const { other, damagedBySource, ...rest } = f;
     return (other ? 'another ' + w.a(rest).replace(/^an? /, '') : w.a(rest)) + (damagedBySource ? ' dealt damage by ~ this turn' : '');
   };
+  // Something in the place of damage or of a draw, or besides damage that is prevented (grammar/insteadDo.ts).
+  if (r.event === 'damage' && (a.k === 'prevent' || a.k === 'change') && a.then) {
+    const does = low(effect(a.then));
+    const event = 'If ' + (m.source === undefined ? '' : sourceText(m.source, w) + ' would deal ') + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + (m.source === undefined ? ' would be dealt' : '') + damageTo(r, w);
+    return event + (a.k === 'change' ? ', instead ' : ', prevent that damage and ') + does + (a.k === 'prevent' && a.ofPrevented ? ' (as many as the damage prevented this way)' : '');
+  }
+  if (r.event === 'draw' && a.k === 'instead') {
+    const whom = m.player === 'you' ? 'you' : m.player === 'eachOpponent' ? 'an opponent' : 'a player';
+    const first = a.effect.steps[0];
+    const event = 'If ' + whom + ' would draw a card' + (m.notStepDraw ? ' except the first one they draw in each of their draw steps' : '') + ', ';
+    if (first?.op === 'may') return event + 'you may ' + (first.body.steps.length === 0 ? 'skip that draw' : low(effect(first.body))) + ' instead';
+    return event + (first === undefined ? (whom === 'you' ? 'skip that draw instead' : 'that player skips that draw instead') : 'instead ' + low(effect(a.effect)));
+  }
   if (r.event === 'counters' && a.k === 'change' && m.what !== undefined && typeof a.by === 'number' && (m.counter === undefined || m.by !== undefined || a.by < 0)) {
     const n = (a.times ?? 1) === 2 ? 'twice that many' : 'that many ' + (a.by < 0 ? 'minus ' : 'plus ') + num(Math.abs(a.by));
     const kinds = m.counter === undefined ? 'of each of those kinds of counters' : m.counter + ' counters';
@@ -34,7 +50,7 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
   if (r.event === 'zoneChange' && a.k === 'moveInstead' && m.anywhere === 'any' && m.what !== undefined) return 'If ' + thing(m.what) + ' card would be put into a graveyard from anywhere, exile it instead';
   if (r.event === 'zoneChange' && a.k === 'moveInstead' && m.anywhere === undefined && m.what !== undefined && !a.token && !a.life && !a.linked && !a.shuffle && (a.to !== 'exile' || a.counters || a.then || Object.keys(m.what).length === 0 || (m.what !== 'self' && m.what.damagedBySource))) {
     const goes = a.to === 'exile' ? 'exile it' + (a.counters ? counters(a.counters) : '') : a.to === 'hand' ? "return it to its owner's hand" : 'put it on ' + (a.pos === 'bottom' ? 'the bottom of' : 'top of') + " its owner's library";
-    return 'If ' + thing(m.what) + (Object.keys(m.what).length === 0 ? ' would be put into a graveyard, ' : ' would die, ') + goes + ' instead' + (a.then ? '. When you do, ' + effect(a.then) : '');
+    return 'If ' + thing(m.what) + (Object.keys(m.what).length === 0 ? ' would be put into a graveyard, ' : ' would die, ') + goes + ' instead' + (a.then ? '. When you do, ' + effect(a.then).replace(/\.$/, '').replace(/^[A-Z]/, (l) => l.toLowerCase()) : '');
   }
   if (r.event === 'life' && a.k === 'change' && (a.times === 0 || m.player === 'eachPlayer')) return a.times === 0 ? 'If a player would gain life, that player gains no life instead' : null;
   if (r.event === 'mill' && a.k === 'change' && a.by !== 0 && typeof a.by === 'number') return 'If an opponent would mill one or more cards, they mill that many cards plus ' + num(a.by) + ' instead';
