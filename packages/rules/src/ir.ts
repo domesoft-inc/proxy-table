@@ -732,7 +732,7 @@ export type StepIR =
       own?: 'power' | 'toughness';
       /** "Target player puts a +1/+1 counter on each creature they control": the player on.of names puts them, for what asks who did (CR 122.6). */
       byThem?: true }                                                                     // CR 122
-  | { op: 'token'; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
+  | { op: 'token'; /** "Create a Clue token and a Food token": more of them, created at the same time (CR 608.2c, 111.2). */ also?: { spec: TokenSpec; n: Quantity }[]; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
       /** "attacking defending player": with attacking, the player the source attacks, never a planeswalker or battle it attacks (CR 508.4, 506.2). */
       attackingPlayer?: true;
       /** "that's attacking that opponent": with attacking, who the token attacks (CR 508.4). */
@@ -1061,7 +1061,8 @@ export type StepIR =
    * "that player" in it. cond: only those of whom it holds as the instruction begins. did: only those
    * who did, or did not do, what the eachDoes before this one said ("each opponent who doesn't").
    */
-  | { op: 'eachDoes'; who: 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean;
+  | { op: 'eachDoes'; /** One player (a targeted one in whoRef): an amount of that player's own, "defending player loses 1 life for each creature they control". */ whoRef?: Ref;
+      who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean;
       /** With did, "each player who discarded a card this way" where more than one thing was offered: which. */
       act?: DoneByEach; body: EffectIR }
   /**

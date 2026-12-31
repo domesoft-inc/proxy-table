@@ -85,7 +85,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     if (s.op === 'replace' && s.rep.event === 'zoneChange' && s.what === undefined && JSON.stringify(steps.slice(i + 1)).includes('"t":"it"')) return false;
     if (s.op === 'grant') return given(s.abilities);
     if (s.op === 'become') return s.mods.every((m) => m.modify.k !== 'addAbilities' || given(m.modify.abilities));
-    if (s.op === 'token') return nested(s.spec.abilities);
+    if (s.op === 'token') return nested(s.spec.abilities) && (s.also ?? []).every((a) => nested(a.spec.abilities));
     if (s.op === 'may') return stepsOk(s.body.steps) && stepsOk(s.ifYouDo?.steps ?? []) && stepsOk(s.whenYouDo?.steps ?? []) && stepsOk(s.ifYouDont?.steps ?? []);
     if (s.op === 'flip') return stepsOk(s.win?.steps ?? []) && stepsOk(s.lose?.steps ?? []);
     if (s.op === 'modal') return s.modes.every((m) => stepsOk(m.steps));

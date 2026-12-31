@@ -2,16 +2,19 @@
 //  - "each player may discard their hand and draw five cards";
 //  - "each player who controls a creature with power 4 or greater draws a card";
 //  - "each player searches their library for a basic land card, puts it onto the battlefield, then shuffles";
+//  - "each opponent loses 1 life for each creature they control", "it deals damage to defending player equal to
+//    the number of cards in their hand": an amount of each one's own;
 //  - after such an instruction, "each player who discarded a card this way draws a card", "each
 //    opponent who doesn't loses 2 life", "~ deals 5 damage to each opponent who discarded their hand this way".
 // The words are read as told to "that player" (effect.ts chain asks this only for a clause that nothing
 // else reads). text/settleInTurn.ts keeps "who does" to where an instruction before offered something.
-import type { ConditionIR, DoneByEach, StepIR } from '../../ir.js';
+import type { ConditionIR, DoneByEach, PlayerRef, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { saidOfPlayer } from './otherPlayers.js';
+import { player } from './player.js';
 
 type EachDoes = Extract<StepIR, { op: 'eachDoes' }>;
 interface Who { who: EachDoes['who']; cond?: ConditionIR; did?: boolean; act?: DoneByEach }
@@ -49,6 +52,91 @@ const thirdPerson = (toks: readonly Token[]): Token[] => {
 };
 
 const thatPlayer = (at: number): Token[] => lex('that player').map((tk) => ({ ...tk, from: at, to: at }));
+
+/** "Creatures they control", "cards in their hand", "the life they lost this turn", as said of "that player". */
+const OWN_WORDS: readonly (readonly [P<unknown>, string])[] = [
+  [lit('they control'), 'that player controls'],
+  [lit('in their hand'), "in that player's hand"],
+  [lit('in their graveyard'), "in that player's graveyard"],
+  [lit('life they lost this turn'), 'life that player lost this turn'],
+];
+export const ofTheirOwn = (toks: readonly Token[], from: number, c: ParseCtx): Token[] | null => {
+  const out: Token[] = toks.slice(0, from);
+  let said = false;
+  for (let k = from; k < toks.length; k++) {
+    const hit = OWN_WORDS.map(([p, words]) => { const r = p(toks, k, c); return r ? { i: r.i, words } : null; }).find((x) => x !== null);
+    if (!hit) { out.push(toks[k] as Token); continue; }
+    out.push(...lex(hit.words).map((tk) => ({ ...tk, from: toks[k]?.from ?? 0, to: toks[hit.i - 1]?.to ?? 0 })));
+    said = true;
+    k = hit.i - 1;
+  }
+  return said ? out : null;
+};
+/** One player at a time, an amount of whose own can be told. */
+const ONE_OF_THEM: readonly EachDoes['who'][] = ['targetPlayer', 'targetOpponent', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt'];
+const GROUP_OF_THEM: readonly EachDoes['who'][] = ['eachPlayer', 'eachOpponent'];
+const amountNext = alt(lit('equal to'), lit('for each'));
+const LOSES_OR_SO = word('loses', 'gains', 'draws', 'mills');
+
+/**
+ * "Each opponent loses 1 life for each creature they control", "~ deals damage to defending player equal
+ * to the number of cards in their hand" (CR 608.2h): "they" is the player the instruction is told of, and
+ * the amount is worked out for each. What follows for you ("... and you gain 1 life") is done once, after.
+ */
+export function amountOfTheirOwn(toks: readonly Token[], i: number, c: ParseCtx, read: (toks: readonly Token[]) => StepIR[] | null): StepIR[] | null {
+  if (!toks.some((tk, k) => k > i && tk.k === 'word' && (tk.w === 'they' || tk.w === 'their'))) return null;
+  let at = -1;
+  let who = player(toks, i, c);
+  if (who && LOSES_OR_SO(toks, who.i, c)) at = i;
+  else {
+    for (let k = i + 1; k < toks.length && at < 0; k++) {
+      if (!lit('damage to')(toks, k, c)) continue;
+      who = player(toks, k + 2, c);
+      if (!who || !amountNext(toks, who.i, c)) return null;
+      at = k + 2;
+    }
+  }
+  if (at < 0 || !who) return null;
+  const group = GROUP_OF_THEM.includes(who.v as EachDoes['who']);
+  if (who.v !== 'thatPlayer' && !group && !ONE_OF_THEM.includes(who.v as EachDoes['who'])) return null;
+  let amount = who.i;
+  while (amount < toks.length && !amountNext(toks, amount, c)) amount++;
+  const theirs = ofTheirOwn(toks, amount, c);
+  if (!theirs) return null;
+  const steps = read([...theirs.slice(i, at), ...thatPlayer(toks[at]?.from ?? 0), ...theirs.slice(who.i)]);
+  if (!steps || steps.length === 0 || /"op":"(modal|eachDoes|may|pay|delayed)"/.test(JSON.stringify(steps))) return null;
+  const told = (s: StepIR | undefined): boolean => s !== undefined && 'n' in s && (('who' in s && s.who === 'thatPlayer') || (s.op === 'damage' && ((s.to.t === 'player' && s.to.p === 'thatPlayer') || (s.to.t === 'bound' && s.to.name === 'player'))));
+  const first = steps[0] as StepIR;
+  if (!told(first) || !JSON.stringify(first).includes('"n":{') || /"t":"target"/.test(JSON.stringify(first))) return null;
+  if (who.v === 'thatPlayer') return steps;
+  const n = steps.findIndex((s) => !told(s));
+  const [body, after] = n < 0 ? [steps, []] : [steps.slice(0, n), steps.slice(n)];
+  if (after.some((s) => !('who' in s) || s.who !== 'you') || /"thatPlayer"|"t":"it"|"t":"target"/.test(JSON.stringify(after))) return null;
+  return [{ op: 'eachDoes', who: who.v as EachDoes['who'], body: { steps: body } }, ...after];
+}
+
+/**
+ * "Target opponent loses X life, where X is the number of cards in their hand": the instructions once their X is known, when that
+ * is an amount of the player they are told of. "... and you gain X life" goes with it for one player, never for several.
+ */
+export function xOfTheirOwn(steps: readonly StepIR[]): StepIR[] | null {
+  const told = (s: StepIR): EachDoes['who'] | null => {
+    if (s.op === 'damage') return s.to.t === 'player' ? s.to.p as EachDoes['who'] : s.to.t === 'bound' && s.to.name === 'player' ? 'thatPlayer' as EachDoes['who'] : s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1 && s.to.req.min === 1 ? (s.to.req.players === 'opponent' ? 'targetOpponent' : 'targetPlayer') : null;
+    return (s.op === 'loseLife' || s.op === 'gainLife' || s.op === 'draw' || s.op === 'mill' || s.op === 'discard') && !s.whoRef ? s.who as EachDoes['who'] : null;
+  };
+  const who = steps[0] ? told(steps[0]) : null;
+  // The player the event was about: nothing to turn, the amount says the same player already.
+  if (steps.length > 0 && steps.every((s) => told(s) === ('thatPlayer' as PlayerRef))) return [...steps];
+  if (who === null || (!GROUP_OF_THEM.includes(who) && !ONE_OF_THEM.includes(who))) return null;
+  const body: StepIR[] = [];
+  for (const s of steps) {
+    const whose = told(s);
+    if (whose === who) body.push(s.op === 'damage' ? { ...s, to: { t: 'player', p: 'thatPlayer' } } : { ...s, who: 'thatPlayer' } as StepIR);
+    else if (whose === ('you' as PlayerRef) && ONE_OF_THEM.includes(who)) body.push(s);
+    else return null;
+  }
+  return [{ op: 'eachDoes', who, body: { steps: body } }];
+}
 
 /**
  * The rest of a sentence (toks from i on) as an eachDoes, or null. read: the instructions of a list of

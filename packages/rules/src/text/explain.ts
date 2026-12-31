@@ -563,7 +563,8 @@ function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true
 
 /** The instruction that creates it: "create two 1/1 white Soldier tokens", "target opponent creates a Treasure token". */
 function createText(s: Extract<StepIR, { op: 'token' }>): string {
-  const made = tokenText(s.spec, s.n, s.tapped, s.attacking);
+  const lots = [tokenText(s.spec, s.n, s.tapped, s.attacking), ...(s.also ?? []).map((a) => tokenText(a.spec, a.n, s.tapped))];
+  const made = lots.length > 2 ? lots.slice(0, -1).join(', ') + ', and ' + (lots[lots.length - 1] as string) : lots.join(' and ');
   if (s.enters) {
     const { kind, n } = s.enters;
     if (s.spec.copyOf && n === 1) return 'create ' + made + (s.spec.except ? ', and' : ', except') + ' it enters with an additional ' + kind + ' counter on it';
@@ -1034,6 +1035,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'manual': return one(s.text);
     case 'eachOne': return one('for ' + refText(s.what) + ', ' + chainText(s.body.steps));
     case 'eachDoes': {
+      // "Defending player loses 1 life for each creature they control": one player, told of as the card tells it.
+      if (!s.who.startsWith('each') && s.who !== 'attackingOpponent') {
+        const whom = PLAYER_WORDS[s.who];
+        return one(chainText(s.body.steps).replace('that player', whom).replaceAll('that player controls in a graveyard', 'in their graveyard').replaceAll('that player controls', 'they control').replaceAll("that player's", 'their').replaceAll('that player lost', 'they lost'));
+      }
       const whom = s.who.startsWith('eachBut') ? PLAYER_WORDS[s.who] : 'each ' + (s.who === 'attackingOpponent' ? 'opponent attacking that player' : s.who === 'eachOpponent' ? 'opponent' : 'player') + (s.did === undefined ? '' : s.act ? ' who ' + s.act + ' something this way' : s.did ? ' who does' : " who doesn't");
       return one('for ' + whom + (s.cond ? ' of whom this is true: ' + conditionText({ c: 'forPlayer', who: 'thatPlayer', cond: s.cond }) : '') + ', ' + chainText(s.body.steps));
     }
@@ -1048,8 +1054,13 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.who === 'you' && s.ifYouDont && !s.ifYouDo && !s.whenYouDo && !s.once && s.again === undefined) {
         // "Create a Food token or a Treasure token" (grammar/token.ts eitherToken): said as the card says it. Not when more is said of a token ("tapped").
         const plain = (t: StepIR | undefined): string | null => (t?.op === 'token' && t.n === 1 && Object.keys(t).every((k) => k === 'op' || k === 'spec' || k === 'n') ? t.spec.predefined ?? null : null);
-        const [a, b] = [s.body, s.ifYouDont].map((e) => (e.steps.length === 1 ? plain(e.steps[0]) : null));
-        if (a && b) return one('create ' + article(a + ' token') + ' or ' + article(b + ' token'));
+        const options = (e: EffectIR): (string | null)[] => {
+          const t = e.steps.length === 1 ? e.steps[0] : undefined;
+          return t?.op === 'may' && t.who === 'you' && t.ifYouDont && !t.ifYouDo && !t.whenYouDo && !t.once && t.again === undefined && !t.must ? [...options(t.body), ...options(t.ifYouDont)] : [plain(t)];
+        };
+        const [a, b, ...more] = [...options(s.body), ...options(s.ifYouDont)];
+        if (a && b && more.length > 0 && more.every((x) => x !== null)) return one('create your choice of ' + list([a, b, ...more as string[]].map((x) => article(x + ' token')), 'or'));
+        if (a && b && more.length === 0) return one('create ' + article(a + ' token') + ' or ' + article(b + ' token'));
         // "You may put that card onto the battlefield. If you don't, put it into your hand": a card of the library, that does not return.
         const [put, back] = [s.body.steps[0], s.ifYouDont.steps[0]];
         if (s.body.steps.length === 1 && put?.op === 'move' && put.to === 'battlefield' && put.what.t === 'it' && back?.op === 'putRest' && back.hits) return one('you may put it onto the battlefield' + (put.tapped ? ' tapped' : '') + ". If you don't, " + chainText(s.ifYouDont.steps));

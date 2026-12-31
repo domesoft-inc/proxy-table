@@ -35,11 +35,11 @@ import { playerCounters } from './playerCounters.js';
 import { amount, count, energySymbol, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach } from './quantity.js';
 import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target } from './target.js';
 import { carriedSubject, discardsHand, given, playerSacrifices, search, shuffle } from './thirdPerson.js';
-import { inTurn, TOLD } from './inTurn.js';
+import { amountOfTheirOwn, ofTheirOwn, xOfTheirOwn, inTurn, TOLD } from './inTurn.js';
 import { otherMay, toldTo } from './otherMay.js';
 import { shuffleIntoClauses } from './shuffleInto.js';
 import { becomeCopyClauses, copyIfFound, foundOne } from './becomeCopy.js';
-import { amass, eitherToken, empowerJace, poolToken, tokenPhrase } from './token.js';
+import { amass, choiceOfToken, severalTokens, eitherToken, empowerJace, poolToken, tokenPhrase } from './token.js';
 import { ifYouDid, joinTokenFollowers, tokenHaving } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
 import { moreClauses } from './others.js';
@@ -258,7 +258,7 @@ const create: P<Steps> = alt(
     return n === null || r.attacking || r.attachTo ? null : one({ op: 'token', spec: r.spec, n, ...(r.tapped ? { tapped: true as const } : {}) });
   }),
   amass, empowerJace, lazy(() => theirChoice),
-  eitherToken,
+  eitherToken, choiceOfToken,
   // "For each creature exiled this way, its controller creates a 2/2 green Boar creature token": each player as many as were theirs (CR 608.2h).
   map(seq(forEachThisWay, opt(punct(',')), lit('its controller creates'), tokenPhrase), ([each, , , r]) => {
     if (typeof each !== 'object' || !('result' in each) || each.by !== undefined || each.types || each.filter?.controller !== undefined || r.n !== 1 || r.attacking || r.attachTo || r.spec.copyOf) return null;
@@ -997,7 +997,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
     const only = who === 'opponent' && steps.length === 1 ? steps[0] : undefined;
     return only?.op === 'move' && only.what.t === 'target' && only.what.req.min === 0 && !only.pick ? perController([{ ...only, pick: { n: 99, upTo: true } }], 'opponent') : null;
   }),
-  manaStep, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry, exilesTop,
+  manaStep, severalTokens, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry, exilesTop,
 
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
@@ -1310,6 +1310,9 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       steps.push({ op: 'may', who: 'you', body: { steps: chain(text, toks, may, to, c) } });
       return steps;
     }
+    const whole = (body: readonly Token[]): Steps | null => { const r1 = chain(text, body, 0, body.length, c); return r1.some((s) => s.op === 'manual') ? null : r1; };
+    const ownAmount = amountOfTheirOwn(t, i, c, whole);
+    if (ownAmount) { steps.push(...ownAmount); return steps; }
     const verb = t[i];
     const before = steps[steps.length - 1];
     // "Target player discards two cards, then draws a card", "that player loses 3 life, searches
@@ -1389,7 +1392,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       }
     }
     // "Each player may discard their hand and draw five cards", "each opponent who doesn't loses 2 life" (inTurn.ts).
-    const turns = inTurn(t.slice(i), 0, c, (body) => { const r1 = chain(text, body, 0, body.length, c); return r1.some((s) => s.op === 'manual') ? null : r1; });
+    const turns = inTurn(t.slice(i), 0, c, whole);
     if (turns) { steps.push(...turns); return steps; }
     // Not read: skip to the next joiner after which a clause reads, and keep the words. A sentence
     // that begins with a condition nobody read ("If this is the second time ..., X") stays whole: X
@@ -2088,12 +2091,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const waits = stopped !== null && stopped < e ? shieldTrigger(last, body(stopped)) : null;
     if (waits) { out.steps.push(waits); return; }
     // "When the creature an opponent controls dies this turn, ...": the one target of that description (CR 603.7c).
-    const theirs1 = seq(word('when', 'whenever'), lit('the creature an opponent controls dies this turn'), opt(punct(',')))(t, s, c);
-    const foes = theirs1 ? targetsIn(out.steps).filter((r) => r.req.filter?.controller === 'opponent') : [];
-    if (theirs1 && theirs1.i < e && foes.length === 1 && foes[0]?.req.max === 1) {
+    const ofOneOfThem = seq(word('when', 'whenever'), lit('the creature an opponent controls dies this turn'), opt(punct(',')))(t, s, c);
+    const foes = ofOneOfThem ? targetsIn(out.steps).filter((r) => r.req.filter?.controller === 'opponent') : [];
+    if (ofOneOfThem && ofOneOfThem.i < e && foes.length === 1 && foes[0]?.req.max === 1) {
       // "... this turn, if you control your commander, ...": asked as it triggers and again as it resolves (CR 603.4).
-      const also = seq(effectIf, punct(','))(t, theirs1.i, c);
-      const then = body(also ? also.i : theirs1.i);
+      const also = seq(effectIf, punct(','))(t, ofOneOfThem.i, c);
+      const then = body(also ? also.i : ofOneOfThem.i);
       out.steps.push({ op: 'delayed', when: { ev: 'dies', ...(also ? { while: also.v[0] } : {}) }, on: { ...foes[0], i: SAID_BEFORE }, watch: 'object', body: also ? { steps: [{ op: 'if', cond: also.v[0], then }] } : then, dur: 'untilEOT' });
       return;
     }
@@ -2262,6 +2265,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
   };
   /** Every ", where X is ..." of the text, for the X of its other sentences. */
   const definitions: Quantity[] = [];
+  let ofOneOfThem = false;
   for (const [s0, e0] of sentences(all)) {
     if (e0 <= skipTo) continue;
     const s = Math.max(s0, from);
@@ -2271,11 +2275,17 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const anyone = out.who === undefined ? anyoneMay(toks, s, e0, c) : null;
     if (anyone) { out.who = anyone.who; e = anyone.e; if (e <= s) continue; }
     let x: Quantity | null = null;
+    let theirX = false;
     for (let u = s + 1; u < e0; u++) {
       const r = whereX(toks.slice(0, e0), u, c);
       if (r && r.i === e0) { e = u; x = r.v; break; }
+      // "..., where X is the number of cards in their hand": of the player the sentence is told of (inTurn.ts).
+      const theirs = at(toks, u, lit('where x is'), c) !== null ? ofTheirOwn(toks.slice(0, e0), u, c) : null;
+      const q = theirs ? whereX(theirs, u, c) : null;
+      if (theirs && q && q.i === theirs.length) { e = toks[u - 1]?.k === 'punct' ? u - 1 : u; x = q.v; theirX = true; break; }
     }
     if (x !== null) definitions.push(x);
+    if (theirX) ofOneOfThem = true;
     const before = out.steps.length;
     prevFrom = thisFrom;
     thisFrom = before;
@@ -2287,13 +2297,14 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const defined = defineX(out.steps.slice(start), x);
       const had = JSON.stringify(defined) !== JSON.stringify(out.steps.slice(start));
       // An X nobody used is not understood: keep the words.
-      out.steps = had ? [...out.steps.slice(0, start), ...defined] : [...out.steps, { op: 'manual', text: sliceText(text, toks, e, e0) }];
+      const owned = theirX && had && out.steps.length > before ? xOfTheirOwn(defined) : null;
+      out.steps = had && (owned || !theirX) ? [...out.steps.slice(0, start), ...(owned ?? defined)] : [...out.steps, { op: 'manual', text: sliceText(text, toks, e, e0) }];
     }
   }
   // "Draw X cards, where X is ... . You gain twice X life": one X in the whole text (CR 107.3c, 107.3i).
   const [theX] = definitions;
   // ("If X is 5 or more" asks about an X that was announced; of a defined one the line is refused: compile.ts.)
-  if (theX !== undefined && definitions.length === 1 && !JSON.stringify(out.steps).includes('"a":{"x":true}')) {
+  if (theX !== undefined && !ofOneOfThem && definitions.length === 1 && !JSON.stringify(out.steps).includes('"a":{"x":true}')) {
     const whole = defineX(out.steps, theX);
     if (JSON.stringify(whole) !== JSON.stringify(out.steps)) {
       // "Where X is its power": in another sentence "it" may be something else by then.

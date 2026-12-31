@@ -324,7 +324,7 @@ export function manualTexts(a: AbilityIR, quoted = true): string[] {
     else if (s.op === 'pay') { if (s.then) steps(s.then); if (s.otherwise) steps(s.otherwise); for (const p of s.cost.parts) if (p.k === 'unread') out.push(p.text); }
     else if (s.op === 'if') { if (s.cond.c === 'manual') out.push(s.cond.text); steps(s.then); if (s.otherwise) steps(s.otherwise); }
     else if (s.op === 'grant') { if (quoted) for (const n of s.abilities) out.push(...manualTexts(n)); }
-    else if (s.op === 'token') { if (quoted) for (const n of s.spec.abilities) out.push(...manualTexts(n)); }
+    else if (s.op === 'token') { if (quoted) for (const n of [...s.spec.abilities, ...(s.also ?? []).flatMap((a) => a.spec.abilities)]) out.push(...manualTexts(n)); }
     else if (s.op === 'addMana' && s.restriction?.k === 'manual') out.push(s.restriction.text);
   };
   const cost = (c: CostIR): void => { for (const p of c.parts) if (p.k === 'unread') out.push(p.text); };
@@ -357,7 +357,7 @@ export function confidenceOf(a: AbilityIR): Confidence {
   const walk = (e: EffectIR): void => {
     for (const s of e.steps) {
       if (s.op === 'grant') nested(s.abilities);
-      else if (s.op === 'token') nested(s.spec.abilities);
+      else if (s.op === 'token') { nested(s.spec.abilities); for (const a of s.also ?? []) nested(a.spec.abilities); }
       else if (s.op === 'may') { walk(s.body); if (s.ifYouDo) walk(s.ifYouDo); if (s.whenYouDo) walk(s.whenYouDo); if (s.ifYouDont) walk(s.ifYouDont); }
       else if (s.op === 'flip') { if (s.win) walk(s.win); if (s.lose) walk(s.lose); }
       else if (s.op === 'modal') s.modes.forEach(walk);
@@ -525,7 +525,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         playerTarget = before;
         return drop({ ...faced, modes });
       }
-      case 'eachDoes': return { ...s, body: steps(s.body) };
+      case 'eachDoes': return { ...who(s), body: steps(s.body) };
       case 'eachOne': return { ...s, what: ref(s.what), body: steps(s.body) };
       case 'delayed': return { ...s, ...(s.on ? { on: ref(s.on) } : {}), body: later(s.body) as EffectIR };
       default: return s;
@@ -543,7 +543,7 @@ function ownWords(s: StepIR): string {
   // "for each opponent who controls ...": the player looked at in there is each of them in turn, named by the count itself.
   const text = (x: unknown): string => JSON.stringify(x, (k, v: unknown) => (k === 'playersWho' ? undefined : v));
   if (s.op === 'grant' || s.op === 'emblem') return text({ ...s, abilities: [] });
-  if (s.op === 'token') return text({ ...s, spec: { ...s.spec, abilities: [] } });
+  if (s.op === 'token') return text({ ...s, spec: { ...s.spec, abilities: [] }, ...(s.also ? { also: s.also.map((a) => ({ ...a, spec: { ...a.spec, abilities: [] } })) } : {}) });
   return text(s);
 }
 
@@ -605,7 +605,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       }
       // Each of the players is "that player" in their turn (effects/inTurn.ts).
       case 'eachOne': out = { ...s, body: eff(s.body) as EffectIR }; break;
-      case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was; break; }
+      case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was || s.whoRef !== undefined || s.who === 'targetPlayer' || s.who === 'targetOpponent'; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       case 'delayed': out = s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
