@@ -1301,6 +1301,8 @@ export interface MoveRequest {
   door?: 0 | 1;
   /** Counters it enters with. */
   counters: Record<string, number>;
+  /** An effect that is part of putting it onto the battlefield ("return it. It's an enchantment"): in force as it enters (CR 614.12). */
+  effect?: Omit<ContinuousEffect, 'id' | 'timestamp' | 'affected'>;
   attachTo: Target | null;
   /** The source of the ability putting it onto the battlefield (GameObject.putBy). */
   putBy?: ObjId;

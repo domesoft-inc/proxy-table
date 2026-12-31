@@ -15,6 +15,7 @@ import { searchForbidden } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import type { StepIR, TokenSpec } from '../ir.js';
 import { changeCounters } from './counters.js';
+import { putCounters } from '../replaceTasks.js';
 import type { ObjId, Seat } from '../state.js';
 import { COLORS, hasType, zoneList } from '../state.js';
 import * as zones from '../zones.js';
@@ -93,12 +94,12 @@ export function colorShield(run: Run, step: StepOf<'colorShield'>, answers: Answ
 }
 
 export function splitCopy(run: Run, _step: StepOf<'splitCopy'>): Out {
-  const had = derivedOf(run, { t: 'self' })?.counters['+1/+1'] ?? 0;
+  // The creature the words are about, which need not be the source: "whenever another creature you control dies ...".
+  const had = derivedOf(run, { t: 'it' })?.counters['+1/+1'] ?? 0;
   if (had < 2) return 'next';
   run.memo.them = objectsOf(run, { t: 'it' });
   return [{ op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [
-    { op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' } }, n: 1 },
-    { op: 'counters', on: { t: 'it' }, kind: '+1/+1', n: Math.floor(had / 2) },
+    { op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' } }, n: 1, enters: { kind: '+1/+1', n: Math.floor(had / 2) } },
   ] } }];
 }
 
@@ -106,12 +107,13 @@ export function blightToll(run: Run, step: StepOf<'blightToll'>, answers: Answer
   const { state, lib } = run;
   const foes = opponentsOf(state, run.you);
   const at = step.at ?? 0;
-  const counters = derivedOf(run, { t: 'self' })?.counters.blight ?? 0;
+  // Counted once, before anybody gives anything up.
+  const counters = step.n ?? derivedOf(run, step.on)?.counters.blight ?? 0;
   const seat = foes[at % Math.max(1, foes.length)];
   if (seat === undefined || at >= counters * foes.length) return 'next';
   const permanents = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land') && !cantBeSacrificed(state, lib, id));
   const from = [...permanents, ...zoneList(state, 'hand', seat)];
-  const on: QStep = { op: 'blightToll', at: at + 1 };
+  const on: QStep = { op: 'blightToll', on: step.on, at: at + 1, n: counters };
   if (from.length > 0 && !answers) return pick(run, seat, from, 0, 1, 'Choose a permanent to sacrifice or a card to discard, or choose nothing to lose 4 life.', []);
   const chosen = answers ? chosenOf(answers, 0).find((id) => from.includes(id)) : undefined;
   if (chosen === undefined) return [{ op: '_setPlayer', seat }, { op: 'loseLife', who: 'thatPlayer', n: 4 }, on];
@@ -398,20 +400,22 @@ export function threeOffers(run: Run, _step: StepOf<'threeOffers'>, answers: Ans
     }));
   }
   const steps: StepIR[] = [];
-  memo.said.forEach((pickOf, i) => {
-    const offer = OFFERS[pickOf] ?? 'money';
-    const foe = foes[i] as Seat;
-    steps.push({ op: '_setPlayer', seat: foe });
-    for (const who of ['you', 'thatPlayer'] as const) {
-      steps.push(offer === 'secrets' ? { op: 'draw', who, n: 1 } : { op: 'token', spec: offer === 'money' ? TREASURE : CITIZEN, n: 1, under: who });
-    }
+  // All that chose money first, then friends, then secrets, as the instructions follow each other (CR 608.2c).
+  OFFERS.forEach((offer, k) => {
+    memo.said.forEach((pickOf, i) => {
+      if ((OFFERS[pickOf] ? pickOf : 0) !== k) return;
+      steps.push({ op: '_setPlayer', seat: foes[i] as Seat });
+      for (const who of ['you', 'thatPlayer'] as const) {
+        steps.push(offer === 'secrets' ? { op: 'draw', who, n: 1 } : { op: 'token', spec: offer === 'money' ? TREASURE : CITIZEN, n: 1, under: who });
+      }
+    });
   });
   return steps.length > 0 ? steps : 'next';
 }
 
 /** "Distribute three stun counters among any number of ...": the split is asked as the effect resolves. */
 export function shareCounters(run: Run, step: StepOf<'shareCounters'>, answers: Answer[] | null): Out {
-  const { state } = run;
+  const { state, lib } = run;
   const among = objectsOf(run, { t: 'each', filter: step.filter });
   if (among.length === 0) return 'next';
   if (!answers && among.length > 1) {
@@ -422,37 +426,32 @@ export function shareCounters(run: Run, step: StepOf<'shareCounters'>, answers: 
     }));
   }
   const amounts = answers?.[0]?.k === 'divide' ? answers[0].amounts : [step.n];
-  among.forEach((id, k) => { const n = amounts[k] ?? 0; if (n > 0) changeCounters(state, { obj: id }, step.kind, n, run.you, run.self ?? undefined); });
+  among.forEach((id, k) => { const n = amounts[k] ?? 0; if (n > 0) putCounters(state, lib, id, step.kind, n, run.you, 0, run.self ?? undefined); });
   return 'next';
 }
 
 /**
  * "Choose a player. They put two +1/+1 counters on a creature they control. Choose a second player
  * to draw a card. Then choose a third player to create two Treasure tokens." A different player each
- * time; with no one left to choose, that part does nothing.
+ * time; with no one left to choose, that part does nothing. Each has what is theirs before the next
+ * is chosen (CR 608.2c).
  */
-export function threeGifts(run: Run, _step: StepOf<'threeGifts'>, answers: Answer[] | null): Out {
+export function threeGifts(run: Run, step: StepOf<'threeGifts'>, answers: Answer[] | null): Out {
   const { state } = run;
-  const memo = memoOf(run, { chosen: [] as Seat[] });
-  const left = (): Seat[] => players(run, 'eachPlayer').filter((s) => !memo.chosen.includes(s));
-  if (answers) {
-    const a = answers[0];
-    memo.chosen.push(a?.k === 'choosePlayer' && left().includes(a.seat) ? a.seat : (left()[0] as Seat));
-  }
+  const chosen = step.chosen ?? [];
+  const options = players(run, 'eachPlayer').filter((s) => !chosen.includes(s));
+  if (chosen.length > 2 || options.length === 0) return 'next';
   const text = ['Choose a player to put two +1/+1 counters on a creature of theirs.', 'Choose a second player to draw a card.', 'Choose a third player to create two Treasure tokens.'];
-  while (memo.chosen.length < 3 && left().length > 0) {
-    const options = left();
-    if (options.length === 1) { memo.chosen.push(options[0] as Seat); continue; }
+  if (!answers && options.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.self ?? run.obj.id, title: 'choosing a player',
-      body: { k: 'choosePlayer', options, text: text[memo.chosen.length] as string },
+      body: { k: 'choosePlayer', options, text: text[chosen.length] as string },
       default: { k: 'choosePlayer', seat: options[0] as Seat },
     }));
   }
-  const [first, second, third] = memo.chosen;
-  const steps: StepIR[] = [];
-  if (first !== undefined) steps.push({ op: '_setPlayer', seat: first }, { op: 'chooses', who: 'thatPlayer', filter: { types: ['creature'] }, n: 1 }, { op: 'counters', kind: '+1/+1', n: 2, on: { t: 'it' } });
-  if (second !== undefined) steps.push({ op: '_setPlayer', seat: second }, { op: 'draw', who: 'thatPlayer', n: 1 });
-  if (third !== undefined) steps.push({ op: '_setPlayer', seat: third }, { op: 'token', spec: TREASURE, n: 2, under: 'thatPlayer' });
-  return steps.length > 0 ? steps : 'next';
+  const a = answers?.[0];
+  const seat = a?.k === 'choosePlayer' && options.includes(a.seat) ? a.seat : (options[0] as Seat);
+  const gift: StepIR[] = chosen.length === 0 ? [{ op: 'chooses', who: 'thatPlayer', filter: { types: ['creature'] }, n: 1 }, { op: 'counters', kind: '+1/+1', n: 2, on: { t: 'it' } }]
+    : chosen.length === 1 ? [{ op: 'draw', who: 'thatPlayer', n: 1 }] : [{ op: 'token', spec: TREASURE, n: 2, under: 'thatPlayer' }];
+  return [{ op: '_setPlayer', seat }, ...gift, { op: 'threeGifts', chosen: [...chosen, seat] }];
 }

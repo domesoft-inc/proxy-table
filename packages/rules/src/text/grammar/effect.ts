@@ -701,7 +701,7 @@ const dig: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('look at the top five cards of your library'), breakWord, lit('as many times as you choose'), punct(','), lit('you may pay 1 life'), punct(','), lit('put those cards on the bottom of your library in any order'), punct(','), lit('then look at the top five cards of your library'), breakWord, lit('then shuffle and put the last cards you looked at this way on top in any order')), (): Steps => [{ op: 'vault' }]),
   map(seq(lit('choose a color'), breakWord, lit('another target creature you control gains toxic 1 and hexproof from that color until end of turn'), breakWord, lit("it can't be blocked by creatures of that color this turn")), (): Steps => [{ op: 'colorShield', what: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], controller: 'you', other: true }, min: 1, max: 1, text: 'another target creature you control' } } }]),
   map(seq(lit("create a token that's a copy of it at the beginning of the next end step"), breakWord, lit('the token enters with half that many'), counterKind, lit('counters on it'), punct(','), lit('rounded down')), ([, , , kind]): Steps | null => (kind === '+1/+1' ? [{ op: 'splitCopy' }] : null)),
-  map(seq(lit('put a blight counter on it'), breakWord, lit('then for each blight counter on it'), punct(','), lit('each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card')), (): Steps => [{ op: 'counters', kind: 'blight', n: 1, on: { t: 'self' } }, { op: 'blightToll' }]),
+  map(seq(lit('put a blight counter on it'), breakWord, lit('then for each blight counter on it'), punct(','), lit('each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card')), (): Steps => [{ op: 'counters', kind: 'blight', n: 1, on: { t: 'it' } }, { op: 'blightToll', on: { t: 'it' } }]),
   map(seq(lit('draw a card'), breakWord, lit("then if you've done all four this turn"), punct(','), lit('transform ~')), (): Steps => [{ op: 'draw', who: 'you', n: 1 }, { op: 'transformIfAllBent' }]),
   map(seq(lit('its controller chooses target permanent another player controls that shares a card type with it'), breakWord, lit('exchange control of those permanents')), (): Steps => [{ op: 'exchangeControl', a: { t: 'it' }, b: { t: 'target', i: 0, req: { what: 'object', min: 1, max: 1, ofItsController: true, text: 'target permanent another player controls that shares a card type with it' } } }]),
   map(lit('return enchanted creature card to the battlefield under your control and attach ~ to it'), (): Steps => [{ op: 'animate' }]),
@@ -1475,6 +1475,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
   const aimed = aims.length === 1 ? aims[0] : undefined;
   const c: ParseCtx = aimed && aimed.t === 'target' ? { ...c0, aimed: { ref: aimed, many: aimed.req.max > 1 } } : c0;
   let skipTo = from;
+  /** The "if" right after a "when you do": the condition of that whole ability. */
+  let asksFirst: StepIR | undefined;
   /** Where the steps of the sentence before begin, and of this one (for "... instead"). */
   let prevFrom = 0;
   let thisFrom = 0;
@@ -1566,7 +1568,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (lastStep?.op === 'playerSacrifices' && lastStep.elseDiscard === undefined && whole(lit("each (player|opponent) who can't discards a card"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, elseDiscard: 1 }]; return; }
     // "It's an enchantment" of the card just returned (CR 205.1a): it loses its other card types.
     if (lastStep?.op === 'move' && lastStep.to === 'battlefield' && whole(seq(alt(lit("it's an enchantment"), lit('it is an enchantment')), opt(lit("(it's not a creature.)"))))) {
-      out.steps.push({ op: 'become', what: { t: 'it' }, dur: 'permanent', mods: [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: ['enchantment'], subtypes: null } }] });
+      out.steps = [...out.steps.slice(0, -1), { ...lastStep, onlyTypes: ['enchantment'] }];
       return;
     }
     // "If that spell is countered this way, ... instead" (CR 701.6a): said of the countering just before.
@@ -1685,13 +1687,26 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
     // "When you do, if it has four or more quest counters on it, ...": asked as the reflexive ability resolves (CR 603.4).
     const sinceThen = reflexive === null ? null : seq(effectIf, punct(','))(t, reflexive, c);
-    if (sinceThen !== null && sinceThen.i < e && continues((l) => reflexiveAfterCounters(l, { steps: [{ op: 'if', cond: sinceThen.v[0], then: body(sinceThen.i) }] }))) return;
+    if (sinceThen !== null && sinceThen.i < e) {
+      const whole: StepIR = { op: 'if', cond: sinceThen.v[0], then: body(sinceThen.i) };
+      if (continues((l) => reflexiveAfterCounters(l, { steps: [whole] }))) { asksFirst = whole; return; }
+    }
     if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? tallied({ ...l, whenYouDo: body(reflexive) }) : l.op === 'pay' && !l.then ? { ...l, then: l.who === 'you' ? paidWhen(l, reflexive) : paidBody(l, reflexive) }
       // "At the beginning of the next end step, put it on the bottom of your library. When you do, ...": said of what is done then.
       : l.op === 'delayed' && l.when.ev === 'step' && l.body.steps.length === 1 ? ((inner) => (inner ? { ...l, body: { steps: [inner] } } : null))(reflexiveAfterCounters(l.body.steps[0] as StepIR, body(reflexive))) : reflexiveAfterCounters(l, body(reflexive))))) return;
     // "When you do, put a counter on target creature. It gains trample": "it" is that creature, so the sentence is the reflexive ability's too.
     const itAfter = at(t, s, word('it'), c);
-    if (itAfter !== null && last?.op === 'may' && last.whenYouDo && JSON.stringify(last.whenYouDo).includes('"t":"target"') && continues((l) => (l.op === 'may' && l.whenYouDo ? { ...l, whenYouDo: { ...l.whenYouDo, steps: [...l.whenYouDo.steps, ...body(s).steps] } } : null))) return;
+    if (itAfter !== null && last?.op === 'may' && last.whenYouDo && JSON.stringify(last.whenYouDo).includes('"t":"target"') && continues((l) => {
+      if (l.op !== 'may' || !l.whenYouDo) return null;
+      const [only, ...others] = l.whenYouDo.steps;
+      // Within the "if" that the whole of that ability hangs on (CR 603.4).
+      if (only?.op === 'if' && only === asksFirst && others.length === 0) {
+        const steps: StepIR[] = [{ ...only, then: { steps: [...only.then.steps, ...body(s).steps] } }];
+        asksFirst = steps[0];
+        return { ...l, whenYouDo: { ...l.whenYouDo, steps } };
+      }
+      return { ...l, whenYouDo: { ...l.whenYouDo, steps: [...l.whenYouDo.steps, ...body(s).steps] } };
+    })) return;
     const theyDid = at(t, s, whenTheyDo, c);
     if (theyDid !== null && continues((l) => reflexiveOfTheirs(l, body(theyDid)))) return;
     // "You may cast that card. If you do, ..." (CR 608.2g): whether it was cast.

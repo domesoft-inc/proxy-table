@@ -41,8 +41,22 @@ function lastSaid(before: readonly StepIR[], other: boolean): Said {
   return 'event';
 }
 
+/**
+ * "At the beginning of your end step, put a blight counter on it": a step and an activation name nobody,
+ * so "it" said first of all is the permanent that says so, and so is the "it" of the toll after it.
+ */
+function itselfFirst(body: AbilityBody): AbilityBody {
+  if (body.kind !== 'activated' && !(body.kind === 'triggered' && body.when.ev === 'step')) return body;
+  const [first, second, ...rest] = body.effect.steps;
+  if (first?.op !== 'counters' || first.on.t !== 'it') return body;
+  const itself: Ref = { t: 'self' };
+  const next = second?.op === 'blightToll' && second.on.t === 'it' ? { ...second, on: itself } : second;
+  return { ...body, effect: { ...body.effect, steps: [{ ...first, on: itself }, ...(next ? [next] : []), ...rest] } };
+}
+
 /** null: who is to connive cannot be said, so the line is left to the players. */
-export function settleSubject(body: AbilityBody): AbilityBody | null {
+export function settleSubject(said: AbilityBody): AbilityBody | null {
+  const body = itselfFirst(said);
   const words = JSON.stringify(body);
   if (!words.includes('"op":"explore"') && !words.includes('"act":"connives"')) return body;
   let lost = false;

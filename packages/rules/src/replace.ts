@@ -413,6 +413,8 @@ function tokenAs(def: TokenDef, seat: Seat): Derived {
  */
 export function tokenPlan(
   state: GameState, lib: CardLibrary, seat: Seat, wanted: readonly TokenGroup[], p: Picker, make: (spec: TokenSpec, n: Quantity) => TokenGroup | null,
+  /** "Instead create that many tokens that are copies of ...", taken up by the player: one more effect with a place in the order. */
+  swap: { as: Applicable; def: TokenDef } | null = null,
 ): { groups: TokenGroup[]; ask: string[] | null; byHand: string[]; applied: Applicable[] } {
   let groups = wanted.filter((g) => g.n > 0).map((g) => ({ ...g }));
   const byHand: string[] = [];
@@ -423,6 +425,11 @@ export function tokenPlan(
   };
   const done = new Set<string>();
   const applied: Applicable[] = [];
+  if (swap) {
+    // Next to effects that only change how many of any token there are its place makes no difference, and nobody is asked.
+    if (all.every((c) => c.rep.apply.k === 'change' && c.rep.match.what === undefined)) groups = groups.map((g) => ({ ...g, def: swap.def }));
+    else all.push(swap.as);
+  }
   for (;;) {
     const cands = all.filter((c) => !done.has(c.key) && groups.some((g) => fits(c, g)));
     const next = chooseNext(cands, p);
@@ -432,7 +439,8 @@ export function tokenPlan(
     done.add(c.key);
     applied.push(c);
     const a = c.rep.apply;
-    if (a.k === 'change') groups = groups.map((g) => (fits(c, g) ? { ...g, n: changed(g.n, c.rep) } : g));
+    if (swap && c === swap.as) groups = groups.map((g) => ({ ...g, def: swap.def }));
+    else if (a.k === 'change') groups = groups.map((g) => (fits(c, g) ? { ...g, n: changed(g.n, c.rep) } : g));
     else if (a.k === 'otherTokens') {
       const other: TokenGroup[] = [];
       for (const g of groups) {
@@ -750,6 +758,13 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
  */
 export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false, beside: readonly ObjId[] = []): { req: MoveRequest; later: Entering['later']; reveal: EnterAsk[] } {
   if (req.to !== 'battlefield' || (obj.zone === 'battlefield' && !returning) || req.cause === 'fix') return { req, later: [], reveal: [] };
+  // What the instruction makes of it is so as it enters (CR 614.12): looked at with that effect in force.
+  if (req.effect) {
+    const { effect, ...plain } = req;
+    const seen = { ...state, effects: [...state.effects, { ...effect, id: 'entering', timestamp: state.nextTimestamp, affected: { locked: [obj.id] } }] };
+    const out = replaceEntering(seen, lib, obj, plain, returning, beside);
+    return { ...out, req: { ...out.req, effect } };
+  }
   const d = chars(state, lib, obj.id);
   if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters
   const controller = req.controller ?? obj.owner;

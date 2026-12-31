@@ -178,17 +178,20 @@ export function tokenAt(run: Run, step: StepOf<'_tokenAt'>, answers: Answer[] | 
   return out;
 }
 
-/** An Equipment on a creature that offers its controller copies in place of their first tokens this turn. */
-function crownFor(run: Run, seats: readonly Seat[]): { seat: Seat; equipment: ObjId; host: ObjId } | null {
+interface Crown { seat: Seat; equipment: ObjId; host: ObjId }
+
+/** Every Equipment on a creature that offers its controller copies in place of their first tokens this turn. */
+function crownsFor(run: Run, seats: readonly Seat[]): Crown[] {
   const { state, lib } = run;
+  const out: Crown[] = [];
   for (const id of state.zones.battlefield) {
     const on = findObject(state, id)?.attachedTo;
     if (!on || !('obj' in on) || readTurnLog(state)?.counts?.['crown:' + id]) continue;
     const d = chars(state, lib, id);
     if (!seats.includes(d.controller) || !d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'copyEquippedTokens'))) continue;
-    if (chars(state, lib, on.obj).types.includes('creature')) return { seat: d.controller, equipment: id, host: on.obj };
+    if (chars(state, lib, on.obj).types.includes('creature')) out.push({ seat: d.controller, equipment: id, host: on.obj });
   }
-  return null;
+  return out;
 }
 
 export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null, attacks: Target | null = null, before: readonly ObjId[] = []): Out {
@@ -211,48 +214,52 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // "If one or more tokens would be created under your control, twice that many ..." (CR 614.1a):
   // what each player really creates, in the order that player chose when two or more effects apply
   // (CR 616.1; the picks so far are in memo.scr). Nothing is created before every order is known.
-  const kept = Array.isArray(memo.scr) ? { picks: memo.scr as number[] } : (memo.scr as { picks?: number[]; copyOf?: ObjId | null; copySeat?: Seat } | null) ?? {};
+  const kept = Array.isArray(memo.scr) ? { picks: memo.scr as number[] } : (memo.scr as { picks?: number[]; crowns?: Crown[]; said?: boolean[] } | null) ?? {};
   const picks = [...(kept.picks ?? [])];
   if (answers && answers[0]?.k === 'replacement') picks.push(answers[0].choice);
   const picker = { picks, used: 0 };
   const seats = players(run, step.under ?? 'you', step.underRef);
   // "The first time you would create one or more tokens each turn, you may instead ..." (CR 614.1a):
   // the first time passes whether or not it is taken up.
-  let crowned = kept.copyOf;
-  let crownSeat = kept.copySeat;
-  if (crowned === undefined && n > 0) {
-    const crown = crownFor(run, seats);
-    if (crown) {
-      if (!answers) {
-        memo.scr = { picks };
-        return askFor(run, makePrompt(state, {
-          seat: crown.seat, for: crown.equipment, title: 'deciding whether to copy the equipped creature',
-          body: { k: 'yesNo', text: 'Create copies of ' + chars(state, lib, crown.host).name + ' instead?' }, default: { k: 'yesNo', yes: false },
-        }));
-      }
-      crowned = answers[0]?.k === 'yesNo' && answers[0].yes ? crown.host : null;
-      (turnLog(state).counts ??= {})['crown:' + crown.equipment] = 1;
-      crownSeat = crown.seat;
-      answers = null;
-    }
+  // Each such Equipment is offered in turn until one is taken up; the others have had their first time as well.
+  const crowns = kept.crowns ?? (n > 0 ? crownsFor(run, seats) : []);
+  const said = [...(kept.said ?? [])];
+  if (answers?.[0]?.k === 'yesNo') said.push(answers[0].yes);
+  const taken = (seat: Seat): Crown | undefined => crowns.find((c, i) => c.seat === seat && said[i] === true);
+  while (said.length < crowns.length) {
+    const crown = crowns[said.length] as Crown;
+    if (taken(crown.seat)) { said.push(false); continue; }
+    memo.scr = { picks, crowns, said } as never;
+    return askFor(run, makePrompt(state, {
+      seat: crown.seat, for: crown.equipment, title: 'deciding whether to copy the equipped creature',
+      body: { k: 'yesNo', text: 'Create copies of ' + chars(state, lib, crown.host).name + ' instead?' }, default: { k: 'yesNo', yes: false },
+    }));
   }
-  const copies = crowned ? tokenDefOf(run, { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } }, crowned) : null;
+  const swapOf = (seat: Seat): Parameters<typeof tokenPlan>[6] => {
+    const crown = taken(seat);
+    const def = crown && tokenDefOf(run, { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } }, crown.host);
+    if (!crown || !def) return null;
+    const src = chars(state, lib, crown.equipment);
+    const as: TokenSpec = { name: def.values.name, colors: [], supertypes: [], types: [], subtypes: [], abilities: [] };
+    return { def, as: { key: 'crown:' + crown.equipment, source: crown.equipment, src, controller: seat, name: src.name, self: false, rep: { event: 'token', match: { player: 'you' }, apply: { k: 'otherTokens', tokens: [as] } } } };
+  };
   const plans: ReturnType<typeof tokenPlan>[] = [];
   for (const seat of seats) {
-    const plan = tokenPlan(state, lib, seat, (copies && seat === crownSeat ? defs.map(() => copies) : defs as TokenDef[]).map((def) => ({ def, n })), picker, (spec, q) => {
+    const plan = tokenPlan(state, lib, seat, (defs as TokenDef[]).map((def) => ({ def, n })), picker, (spec, q) => {
       const d = tokenDefOf(run, spec);
       const k = whole(quantity(run, q));
       const blind = run.blind;
       run.blind = null;
       return d && k !== null && !blind ? { def: d, n: k } : null;
-    });
+    }, swapOf(seat));
     if (plan.ask) {
-      memo.scr = { picks, copyOf: crowned ?? null, ...(crownSeat !== undefined ? { copySeat: crownSeat } : {}) };
+      memo.scr = { picks, crowns, said } as never;
       return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (tokens you would create)') }));
     }
     plans.push(plan);
   }
   for (const plan of plans) for (const c of plan.applied) markUsed(state, c);
+  for (const c of crowns) (turnLog(state).counts ??= {})['crown:' + c.equipment] = 1;
   // CR 303.4: a Role with no creature it can enchant is not created at all.
   if (step.spec.subtypes.includes('Role') && step.attachTo) {
     const to = objectsOf(run, step.attachTo)[0];

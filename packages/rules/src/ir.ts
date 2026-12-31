@@ -575,8 +575,8 @@ export type StepIR =
   | { op: 'returnPaidWith'; now?: true }
   /** "If you've done all four this turn, transform ~": the four bendings (CR 701.27). */
   | { op: 'transformIfAllBent' }
-  /** For each blight counter on the source, each opponent sacrifices a nonland permanent, discards a card or loses 4 life (CR 608.2e). */
-  | { op: 'blightToll'; at?: number }
+  /** For each blight counter on that permanent, each opponent sacrifices a nonland permanent, discards a card or loses 4 life (CR 608.2e). at, n: how many of these have been asked, and the counters there were at the start. */
+  | { op: 'blightToll'; on: Ref; at?: number; n?: number }
   /** Had two or more +1/+1 counters as it died: a copy at the next end step with half as many (CR 603.4, 608.2h). */
   | { op: 'splitCopy' }
   /** The spell gains rebound (CR 702.88a). */
@@ -861,6 +861,8 @@ export type StepIR =
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */
       countersIf?: ObjectFilter;
+      /** "Return it to the battlefield. It's an enchantment": the only card types it has there, from the moment it enters (CR 205.1a, 614.12). */
+      onlyTypes?: CardType[];
       /** "It enters with X additional +1/+1 counters on it if it's a creature and ..." (CR 614.12): of the one card moved. */
       entersWith?: { kind: string; n: Quantity; if?: ObjectFilter }[];
       /** "Return ~ from your graveyard ...": only what is in that zone as the instruction runs is moved (CR 608.2c, 400.7). */
@@ -1062,7 +1064,7 @@ export type StepIR =
   /** Each opponent picks money, friends or secrets; you and they each get what it names. */
   | { op: 'threeOffers' }
   /** Three different players in turn: counters for one, a card for the next, two Treasures for the last. */
-  | { op: 'threeGifts' }
+  | { op: 'threeGifts'; chosen?: number[] }
   | { op: 'shareCounters'; kind: string; n: number; filter: ObjectFilter }
   | { op: '_setPlayer'; seat: number }
   | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' }

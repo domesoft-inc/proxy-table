@@ -226,7 +226,11 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   // "Return ~ from your graveyard": a card that is no longer there stays where it is (CR 400.7).
   if (step.from !== undefined) ids = ids.filter((id) => getObject(state, id).zone === step.from);
   // An Aura with nothing to enchant can't be the one that is put there (CR 303.4g).
-  if (step.pick && step.to === 'battlefield' && !step.attachTo) ids = ids.filter((id) => ableToEnter(run, [id], step.under === 'you' ? run.you : getObject(state, id).owner).length > 0);
+  // Judged for whoever will control it there.
+  if (step.pick && step.to === 'battlefield' && !step.attachTo) {
+    const under = step.under === 'you' ? run.you : step.under === 'thatPlayer' ? players(run, 'thatPlayer')[0] : undefined;
+    ids = ids.filter((id) => ableToEnter(run, [id], under ?? getObject(state, id).owner).length > 0);
+  }
   if (step.pick) {
     // "a creature card discarded this way", "up to three ...": the controller chooses which as the
     // effect resolves (CR 608.2d); with fewer than asked for, as many as there are (CR 609.3).
@@ -256,6 +260,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   const over: Partial<MoveRequest> = { pos: step.pos === 'rolled' ? (rolled && 'n' in rolled ? rolled.n : 0) : step.pos ?? 'top', tapped: step.tapped === true };
   if (step.markSource && run.self !== null) over.putBy = run.self;
   if (step.to === 'battlefield') {
+    if (step.onlyTypes) over.effect = { layer: '4', source: run.self, controller: run.you, modify: { k: 'setTypes', supertypes: null, types: [...step.onlyTypes], subtypes: null }, cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' };
     if (step.under === 'you') over.controller = run.you;
     if (step.under === 'thatPlayer') {
       // "under that player's control": the player the effect speaks of; nobody told, nothing guessed.

@@ -41,7 +41,10 @@ export function wheel(run: Run, step: StepOf<'wheel'>): Out {
       return [{ op: 'token' as const, spec: token, n: ids.length, under: 'thatPlayer' as const, underRef: { t: 'bound' as const, name: 'wheelSeat' + seat } }];
     });
   }
-  for (const [seat, ids] of held) drawCards(state, lib, seat, Math.max(0, ids.length - step.less));
+  for (const [seat, ids] of held) {
+    drawCards(state, lib, seat, Math.max(0, ids.length - step.less));
+    winInstead(run, seat);
+  }
   return 'next';
 }
 

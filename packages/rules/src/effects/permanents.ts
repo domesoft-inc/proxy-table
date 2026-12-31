@@ -59,16 +59,15 @@ const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B
 export function tapByControl(run: Run, step: StepOf<'tapByControl'>): Out {
   const { state } = run;
   began(run, 'tapped', 'untapped');
-  for (const ref of step.each) {
-    for (const id of objectsOf(run, ref)) {
-      const o = getObject(state, id);
-      const untap = controllerOf(state, run.lib, o) === run.you;
-      if (o.zone !== 'battlefield' || o.status.tapped !== untap) continue;
-      if (untap && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
-      o.status.tapped = !untap;
-      emit(state, 'public', { k: untap ? 'untap' : 'tap', obj: id });
-      noteHere(run, untap ? 'untapped' : 'tapped', id);
-    }
+  // One permanent chosen for two of the targets is still one, and untaps once (CR 122.1d).
+  for (const id of new Set(step.each.flatMap((ref) => objectsOf(run, ref)))) {
+    const o = getObject(state, id);
+    const untap = controllerOf(state, run.lib, o) === run.you;
+    if (o.zone !== 'battlefield' || o.status.tapped !== untap) continue;
+    if (untap && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
+    o.status.tapped = !untap;
+    emit(state, 'public', { k: untap ? 'untap' : 'tap', obj: id });
+    noteHere(run, untap ? 'untapped' : 'tapped', id);
   }
   return 'next';
 }

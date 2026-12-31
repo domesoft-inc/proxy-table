@@ -238,6 +238,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
       created.status.tapped = req.tapped;
       if (req.face) created.face = req.face;
       if (req.door !== undefined) created.unlocked = [req.door];
+      if (req.effect) state.effects.push({ ...clone(req.effect), id: freshId(state), timestamp: stamp(state), affected: { locked: [created.id] } });
       created.counters = cleanCounters(req.counters);
       if (req.bestowed) created.designations = [BESTOWED];
       const target = req.attachTo;
