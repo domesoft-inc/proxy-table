@@ -12,18 +12,20 @@ export interface ReplaceWords {
   ref: (r: Ref) => string;
   dur: (d: Duration) => string;
   token: (spec: TokenSpec, n: Quantity) => string;
+  quantity: (q: Quantity) => string;
 }
 
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const num = (n: number): string => NUMBERS[n] ?? String(n);
 
 /** "a red source you control": a description that has nothing but a colour, a controller and "another" is a source. */
-function sourceText(f: ObjectFilter | 'self', w: ReplaceWords): string {
+export function sourceText(f: ObjectFilter | 'self', w: ReplaceWords): string {
   if (f === 'self') return '~';
   // "a Shaman or another Wizard you control".
   if (f.anyOf && Object.keys(f).length === 1) return f.anyOf.map((x, i) => { const { controller, ...rest } = x; return sourceText(i === (f.anyOf ?? []).length - 1 ? x : controller ? rest : x, w); }).join(' or ');
-  const keys = Object.keys(f).filter((k) => k !== 'colors' && k !== 'controller' && k !== 'other');
+  const keys = Object.keys(f).filter((k) => k !== 'colors' && k !== 'controller' && k !== 'other' && k !== 'anyOf');
   if (keys.length > 0) return f.other ? 'another ' + w.a({ ...f, other: undefined } as ObjectFilter).replace(/^an? /, '') : w.a(f);
+  if (f.anyOf) return (f.other ? 'another ' : 'a ') + f.anyOf.map((x) => sourceText(x, w).replace(/^an? /, '').replace(/ source$/, '')).join(' or ') + ' source' + (f.controller === 'you' ? ' you control' : f.controller === 'opponent' ? ' an opponent controls' : '');
   const color = f.colors && f.colors[0] ? COLOR_NAMES[f.colors[0]] + ' ' : '';
   return (f.other ? 'another ' : color ? 'a ' : 'a ') + color + 'source' + (f.controller === 'you' ? ' you control' : f.controller === 'opponent' ? ' an opponent controls' : '');
 }
@@ -34,13 +36,21 @@ const thing = (what: ObjectFilter | 'self', w: ReplaceWords): string => {
   return what.other ? 'another ' + w.a({ ...what, other: undefined } as ObjectFilter).replace(/^an? /, '') : w.a(what);
 };
 
-function damageWords(r: ReplacementIR, source: string, when: string): string | null {
+/** " to an opponent or a permanent an opponent controls": whom the damage would be dealt to. */
+export function damageTo(r: ReplacementIR, w: ReplaceWords): string {
+  const m = r.match;
+  return m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
+    : m.what !== undefined ? ' to ' + (m.orYou ? 'you or ' : '') + thing(m.what, w) : ' to a permanent or player';
+}
+
+function damageWords(r: ReplacementIR, source: string, when: string, w: ReplaceWords): string | null {
   const m = r.match;
   if (r.apply.k !== 'change') return null;
-  const to = m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
-    : m.what !== undefined ? ' to a creature' : ' to a permanent or player';
-  const how = (r.apply.times ?? 1) === 2 ? 'double that damage' : 'that much damage plus ' + (typeof r.apply.by === 'number' ? r.apply.by : 0);
-  return 'if ' + source + ' would deal ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + to + when + ', it deals ' + how + ' instead';
+  const { by } = r.apply;
+  const times = r.apply.times ?? 1;
+  const how = times === 2 ? 'double that damage' : times === 3 ? 'triple that damage' : times === 0.5 ? 'half that damage, rounded down,'
+    : typeof by !== 'number' ? 'that much damage plus an amount of damage equal to ' + w.quantity(by) : by < 0 ? 'that much damage minus ' + -by : 'that much damage plus ' + by;
+  return 'if ' + source + ' would deal ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + damageTo(r, w) + when + ', it deals ' + how + ' instead';
 }
 
 /** A replacement ability in words, or null when it is none of this file's. */
@@ -74,7 +84,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     return 'If one or more ' + m.counter + ' counters would be put on ' + thing(m.what, w) + ', ' + n + ' ' + m.counter + ' counters are put on it instead';
   }
   if (r.event === 'damage' && a.k === 'change') {
-    const s = damageWords(r, m.source === undefined ? 'a source' : sourceText(m.source, w), '');
+    const s = damageWords(r, m.source === undefined ? 'a source' : sourceText(m.source, w), '', w);
     return s === null ? null : 'I' + s.slice(1);
   }
   if (r.event === 'life' && a.k === 'change' && m.life === 'gain') {
@@ -106,8 +116,8 @@ export function replaceStep(s: Extract<StepIR, { op: 'replace' }>, w: ReplaceWor
   const r = s.rep;
   if (r.event === 'zoneChange' && s.what) return 'if ' + w.ref(s.what) + ' would die this turn, exile it instead';
   if (r.event === 'damage') {
-    if (s.from) return damageWords(r, w.ref(s.from), ' this turn') ?? 'a replacement effect';
-    const body = damageWords(r, r.match.source === undefined ? 'a source' : sourceText(r.match.source, w), s.dur === 'untilEOT' ? ' this turn' : '') ?? 'a replacement effect';
+    if (s.from) return damageWords(r, w.ref(s.from), ' this turn', w) ?? 'a replacement effect';
+    const body = damageWords(r, r.match.source === undefined ? 'a source' : sourceText(r.match.source, w), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect';
     return s.dur === 'untilEOT' ? body : w.dur(s.dur).trim() + ', ' + body;
   }
   // Any other replacement, in the words it has as an ability, with how long it lasts before it.

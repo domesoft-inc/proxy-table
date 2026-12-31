@@ -17,12 +17,13 @@ import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
 import { itsStats } from './itsStats.js';
 import { castRecordCondition } from './castRecord.js';
-import { boardFacts, heldOrBuried } from './conditionFacts.js';
+import { boardFacts, heldOrBuried } from './conditionBoard.js';
 import { kickedCondition } from './keywordsMore.js';
 import { escapedCondition } from './casts.js';
 import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js';
 import { turnFactCondition } from './turnFacts.js';
 import { designationCondition } from './designations.js';
+import { factConditions, itselfFacts, selfFacts } from './conditionFacts.js';
 
 const atLeast: P<[Comparison, number]> = alt(
   map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
@@ -114,6 +115,7 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 /** "~ has first strike as long as it has a +1/+1 counter on it": in a static ability "it" is the card. */
 const aboutSelfAsIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  lazy(() => itselfFacts),
   map(seq(word('it'), doesntHave, word('a', 'an', 'any'), counterKind, onIt), ([, , , kind]) => noCounter(SELF, kind)),
   map(alt(lit("it's untapped"), lit('it is untapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: false } })),
   map(alt(lit("it's tapped"), lit('it is tapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: true } })),
@@ -375,6 +377,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => designationCondition),
   lazy(() => againstStart),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
+  // The graveyard's card types and mana values, a crime committed, "no opponent controls ..." (conditionFacts.ts).
+  lazy(() => factConditions), lazy(() => selfFacts),
   // "a player lost 4 or more life this turn", "that player has more cards in hand than you": last, so that what the lines above read stays as it is.
   playerSaid,
   lazy(() => boardFacts),
@@ -394,8 +398,10 @@ const sameNamed: P<ConditionIR> = map(seq(lit("if it doesn't have the same name 
 export const ifCond: P<ConditionIR> = alt(sameNamed, map(seq(word('if'), condition, many(map(seq(word('and'), condition), ([, c]) => c))), ([, c, more]): ConditionIR => (more.length === 0 ? c : { c: 'all', conds: [c, ...more] })));
 export const effectIf: P<ConditionIR> = map(seq(word('if'), effectCondition), ([, c]) => c);
 export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), alt(condition, aboutSelfAsIt)), ([, c]) => c);
+/** "as long as it's untapped" alone: "it" is whatever the change is about, written here as the source. */
+export const asLongAsIt: P<ConditionIR> = map(seq(lit('as long as'), aboutSelfAsIt), ([, c]) => c);
 /** The same said first, with its comma: "as long as <condition>, ...", and "during your turn, ...", which is "as long as it's your turn, ...". */
-export const whileFirst: P<ConditionIR> = map(seq(alt(asLongAs, map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' }))), punct(',')), ([c]) => c);
+export const whileFirst: P<ConditionIR> = map(seq(alt(asLongAs, map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' })), map(lit('during turns other than yours'), (): ConditionIR => ({ c: 'not', cond: { c: 'yourTurn' } }))), punct(',')), ([c]) => c);
 /** "... unless <condition>" after a restriction ("~ can't block unless you control three or more artifacts"): it applies while the condition does not hold. */
 export const unless: P<ConditionIR> = map(seq(opt(punct(',')), word('unless'), alt(condition, aboutSelfAsIt)), ([, , c]) => ({ c: 'not' as const, cond: c }));
 /** "If enchanted creature is a Warrior, it ...": the condition of a static ability written first (CR 611.3a). */

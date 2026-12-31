@@ -1,184 +1,127 @@
-// More conditions, played (grammar/conditionFacts.ts): what is on the battlefield and in your
-// graveyard, what did not happen this turn, how a permanent came, the mana a spell was cast with, and
-// abilities that work from a graveyard or while the card is suspended (CR 603.4, 113.6b).
+// What a condition or an amount asks of the game (text/grammar/conditionFacts.ts, kinds.ts), read and
+// played with invented cards: kinds of cards in a graveyard, devotion to two colours, basic land types,
+// a party, a crime, damage dealt, and "it's attacking" (CR 205.2a, 700.5a, 700.8, 700.13, 611.3a).
 import { describe, expect, it } from 'vitest';
-import { advance } from './testing/advance.js';
-import { aimAt, fight, playTable, read, readCard, readings, say, written, type PlayTable } from './testing/play.js';
+import { isAutomatic } from './effects.js';
+import { chars } from './characteristics.js';
+import { compileText } from './text/compile.js';
+import { aimAt, blockChoices, countNamed, fight, playTable, readCard, type PlayTable } from './testing/play.js';
+import { advance, mainOf } from './testing/advance.js';
 import { basic } from './testing/scenario.js';
 
-const lib = Array.from({ length: 12 }, () => basic('Forest'));
+const auto = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
+const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
+const pt = (t: PlayTable, name: string): (number | null)[] => [of(t, name).power, of(t, name).toughness];
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
-const human = readCard('Test Guard', 'Creature — Human', '{W}', '', '1/1');
-const seat = (text: string, name = 'Test Seat'): ReturnType<typeof readCard> => readCard(name, 'Enchantment', '{1}', text);
-const kill = readCard('Test Kill', 'Instant', '{B}', 'Destroy target creature.');
-const bounce = readCard('Test Bounce', 'Instant', '{U}', "Return target creature to its owner's hand.");
-const raise = readCard('Test Raise', 'Sorcery', '{B}', 'Return target creature card from your graveyard to the battlefield.');
-const endStep = (t: PlayTable): void => { const n = t.sc.state.turn.number; advance(t, (s) => s.turn.number > n || (s.turn.step === 'cleanup')); };
-const atEnd = (cond: string): string => 'At the beginning of your end step, if ' + cond + ', you gain 10 life.';
+const relic = readCard('Test Relic', 'Artifact', '{1}', '');
+const golem = readCard('Test Golem', 'Artifact Creature — Golem', '{3}', '', '1/1');
+const note = readCard('Test Note', 'Instant', '{U}', 'You gain 1 life.');
+const rite = readCard('Test Rite', 'Sorcery', '{2}{B}', 'You gain 1 life.');
+const library = [bear, bear, bear, bear];
+const bolt = readCard('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
 
-describe('near misses stay by hand', () => {
+describe('reading', () => {
   it.each([
-    'At the beginning of your end step, if four or more creatures are on the stack, draw a card.',
-    'At the beginning of your end step, if there are no creatures, draw a card.',
-    'Whenever ~ attacks, if its additional cost was paid, draw a card.',
-    'Whenever ~ attacks, if four or more mana was spent to cast it, draw a card.',
-    'Whenever ~ attacks, if it entered from your graveyard or you cast it from a graveyard, draw a card.',
-    'When ~ dies, if this card is in your graveyard, draw a card.',
-    'Whenever one or more creatures die, if it was a Human, draw a card.',
-    'At the beginning of your end step, if no opponent has more life than that player, draw a card.',
-  ])('%s', (text) => {
-    expect(readings(written('Test Card', 'Creature — Elf', '{1}', text, { pt: '1/1' }))).not.toContain('understood');
-  });
-});
+    'As long as there are four or more card types among cards in your graveyard, ~ gets +1/+1.',
+    '~ has flying as long as an instant card and a sorcery card are in your graveyard.',
+    "~ has flying as long as there's a Lesson card in your graveyard.",
+    '~ gets +1/+1 as long as no opponent controls a creature.',
+    "~ gets +1/+1 as long as you've committed a crime this turn.",
+    "~ has hexproof as long as it hasn't dealt damage yet.",
+    "~ has first strike as long as it's attacking.",
+    '~ has first strike during your turn.',
+    'As long as you control another Elf, you may play an additional land on each of your turns.',
+    "As long as your devotion to red and green is less than seven, ~ isn't a creature.",
+    '~ gets +1/+1 for each basic land type among lands you control.',
+  ])('is read: %s', (text) => expect(auto(text)).toBe(true));
 
-describe('what is there at the end of the turn', () => {
   it.each([
-    ['there are two or more creatures on the battlefield', true], ['three or more creatures are on the battlefield', false],
-    ['no Elves are on the battlefield', true], ['there are no creatures on the battlefield', false],
-    ["there's a Human card in your graveyard", true], ["there's an Elf card in your graveyard", false],
-    ['you control a Desert or there is a Human card in your graveyard', true], ['you control a Desert or there is a Desert card in your graveyard', false],
-    ['you control exactly one creature', true], ['you control exactly two creatures', false],
-    ['you have exactly 40 life', true], ['you have exactly 39 life', false],
-    ['you have more cards in hand than each opponent', true],
-    ["you didn't cast a spell this turn", true], ["you didn't play a land this turn", true], ['no creatures died this turn', true],
-    ['you descended this turn', false], ['a permanent you controlled left the battlefield this turn', false], ['you gained or lost life this turn', false],
-  ])('%s: %s', (cond, holds) => {
-    const t = playTable({ libraries: [lib, lib], hands: [[kill], []], graveyards: [[human], []], battlefield: [[seat(atEnd(cond)), bear], [bear]] });
-    endStep(t);
-    expect(t.life(0)).toBe(holds ? 50 : 40);
+    // "It" is each of those creatures, not the source.
+    "Each untapped creature you control gets +0/+2 as long as it's not attacking.",
+    '~ gets +1/+1 as long as there are four or more card colors among cards in your graveyard.',
+    '~ gets +1/+1 as long as an opponent has committed a crime this turn.',
+    "~ has first strike as long as it's lonely.",
+    '~ gets +1/+1 for each basic land type among cards in your graveyard.',
+    '~ has first strike during your best turn.',
+    // Of the spell on the stack, not of the permanent.
+    'This spell has cascade as long as there are four or more card types among cards in your graveyard.',
+  ])('is left by hand: %s', (text) => expect(auto(text)).toBe(false));
+});
+
+describe('kinds of cards in the graveyard', () => {
+  const hound = readCard('Test Hound', 'Creature — Dog', '{1}{B}', 'Delirium — This creature gets +2/+1 as long as there are four or more card types among cards in your graveyard.', '1/1');
+  it('counts each card type once, and only yours', () => {
+    const three = playTable({ battlefield: [[hound], []], graveyards: [[golem, golem, note], [rite]] });
+    expect(pt(three, 'Test Hound')).toStrictEqual([1, 1]);
+    const four = playTable({ battlefield: [[hound], []], graveyards: [[golem, note, rite], []] });
+    expect(pt(four, 'Test Hound')).toStrictEqual([3, 2]);
+  });
+  it('counts different mana values', () => {
+    const sage = readCard('Test Sage', 'Creature — Human', '{B}', 'As long as there are three or more mana values among cards in your graveyard, this creature gets +2/+2.', '1/1');
+    expect(pt(playTable({ battlefield: [[sage], []], graveyards: [[golem, rite, note], []] }), 'Test Sage')).toStrictEqual([1, 1]);
+    expect(pt(playTable({ battlefield: [[sage], []], graveyards: [[golem, note, bear], []] }), 'Test Sage')).toStrictEqual([3, 3]);
   });
 });
 
-describe('what happened this turn', () => {
-  const watch = [seat(atEnd('you descended this turn')), readCard('Test Revolt', 'Enchantment', '{1}', 'At the beginning of your end step, if a permanent you controlled left the battlefield this turn, you gain 100 life.')];
-  it('a creature of yours that dies: descended (CR 700.11) and left the battlefield', () => {
-    const t = playTable({ libraries: [lib, lib], hands: [[kill], []], battlefield: [[...watch, bear], []] });
-    t.cast(0, 'Test Kill', aimAt(['Test Bear']));
-    endStep(t);
-    expect(t.life(0)).toBe(150);
+describe('amounts by kind', () => {
+  it('devotion to two colours counts a symbol of both once (CR 700.5a)', () => {
+    const god = readCard('Test Idol', 'Enchantment Creature — God', '{R/G}{R}{G}', "As long as your devotion to red and green is less than four, Test Idol isn't a creature.", '5/5');
+    const alone = playTable({ battlefield: [[god], []] });
+    expect(of(alone, 'Test Idol').types).not.toContain('creature');
+    expect(of(playTable({ battlefield: [[god, bear], []] }), 'Test Idol').types).toContain('creature');
   });
-  it('one returned to hand only left; an instant in the graveyard is no permanent card; theirs is not yours', () => {
-    const t = playTable({ libraries: [lib, lib], hands: [[bounce, kill], []], battlefield: [[...watch, bear], [human]] });
-    t.cast(0, 'Test Kill', aimAt(['Test Guard']));
-    expect(t.life(0)).toBe(40);
-    t.cast(0, 'Test Bounce', aimAt(['Test Bear']));
-    endStep(t);
-    expect(t.life(0)).toBe(140);
+  it('basic land types: two of one land type are one', () => {
+    const kavu = readCard('Test Kavu', 'Creature — Kavu', '{R}', 'Domain — This creature gets +1/+1 for each basic land type among lands you control.', '1/1');
+    const t = playTable({ battlefield: [[kavu, basic('Forest'), basic('Forest', 'Test Wood'), basic('Island')], [basic('Swamp')]] });
+    expect(pt(t, 'Test Kavu')).toStrictEqual([3, 3]);
   });
-});
-
-describe('how a permanent came (CR 601.2, 400.7)', () => {
-  const both = (): ReturnType<typeof readCard>[] => [seat('Whenever a creature enters, if it was cast, you gain 1 life.', 'Test Cast'), seat("Whenever a creature enters, if it wasn't cast, you gain 10 life.", 'Test Uncast'), seat('Whenever a creature enters, if it entered from your graveyard or you cast it from your graveyard, you gain 100 life.', 'Test Grave')];
-  it('cast from hand, then put back from the graveyard', () => {
-    const t = playTable({ hands: [[bear, kill, raise], []], battlefield: [both(), []] });
-    t.cast(0, 'Test Bear');
-    expect(t.life(0)).toBe(41);
-    t.cast(0, 'Test Kill', aimAt(['Test Bear']));
-    t.cast(0, 'Test Raise', aimAt(['Test Bear']));
-    expect(t.life(0)).toBe(151);
-  });
-  it('a creature that was cast from the graveyard itself', () => {
-    const ghoul = readCard('Test Ghoul', 'Creature — Zombie', '{B}', 'You may cast Test Ghoul from your graveyard.', '2/1');
-    const t = playTable({ graveyards: [[ghoul], []], battlefield: [both(), []] });
-    t.cast(0, 'Test Ghoul');
-    expect(t.life(0)).toBe(141);
-  });
-});
-
-describe('mana spent (CR 601.2h)', () => {
-  it('to cast the source, as it enters', () => {
-    const gain = (cost: string): number => {
-      const t = playTable({ hands: [[readCard('Test Golem', 'Creature — Golem', cost, 'When Test Golem enters, if at least two mana was spent to cast it, you gain 10 life.', '1/1')], []] });
-      t.cast(0, 'Test Golem');
-      return t.life(0);
+  it('a cost less by the party: a creature fills one place only (CR 700.8)', () => {
+    const deed = readCard('Test Deed', 'Sorcery', '{4}{B}', 'This spell costs {1} less to cast for each creature in your party.\nYou gain 3 life.');
+    const both = readCard('Test Both', 'Creature — Cleric Rogue', '{B}', '', '1/1');
+    const cleric = readCard('Test Cleric', 'Creature — Cleric', '{W}', '', '1/1');
+    const left = (field: typeof bear[]): number => {
+      const t = playTable({ battlefield: [field, []], hands: [[deed], []], pools: ['BBBBB', ''] });
+      t.cast(0, 'Test Deed');
+      return (t.sc.state.players[0]?.pool ?? []).length;
     };
-    expect([gain('{1}'), gain('{2}')]).toStrictEqual([40, 50]);
-  });
-  it('to cast the spell of the event: more than its power or toughness, and none at all', () => {
-    const grower = readCard('Test Grower', 'Creature — Elf', '{G}', "Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature.\nWhenever you cast a spell, if no mana was spent to cast it, you gain 10 life.", '1/3');
-    const spell = (name: string, cost: string): ReturnType<typeof readCard> => readCard(name, 'Sorcery', cost, 'You gain 1 life.');
-    const t = playTable({ hands: [[spell('Test One', '{G}'), spell('Test Two', '{1}{G}'), spell('Test Free', '{0}')], []], battlefield: [[grower], []] });
-    t.cast(0, 'Test One');
-    expect([t.sc.find('Test Grower').counters['+1/+1'] ?? 0, t.life(0)]).toStrictEqual([0, 41]);
-    t.cast(0, 'Test Two');
-    expect([t.sc.find('Test Grower').counters['+1/+1'], t.life(0)]).toStrictEqual([1, 42]);
-    t.cast(0, 'Test Free');
-    expect([t.sc.find('Test Grower').counters['+1/+1'], t.life(0)]).toStrictEqual([1, 53]);
+    expect(left([])).toBe(0);
+    expect(left([cleric, both])).toBe(2);
+    expect(left([cleric, { ...cleric, card: { ...cleric.card, name: 'Test Priest' } }, both])).toBe(2);
   });
 });
 
-describe('what it was, whose turn it is not, and the richest player attacked', () => {
-  it('"if it was a Human" is asked of the creature as it was (CR 603.10a)', () => {
-    const t = playTable({ hands: [[kill, { ...kill, card: { ...kill.card, name: 'Test End' } }], []], battlefield: [[seat('Whenever a creature dies, if it was a Human, you gain 10 life.'), bear, human], []] });
-    t.cast(0, 'Test Kill', aimAt(['Test Bear']));
-    expect(t.life(0)).toBe(40);
-    t.cast(0, 'Test End', aimAt(['Test Guard']));
-    expect(t.life(0)).toBe(50);
+describe('what happened', () => {
+  const outlaw = readCard('Test Outlaw', 'Creature — Human Rogue', '{B}', "This creature gets +2/+0 as long as you've committed a crime this turn.", '1/1');
+  it('a crime is aiming at an opponent or what is theirs, not at your own (CR 700.13)', () => {
+    const t = playTable({ libraries: [library, library], battlefield: [[outlaw, golem], []], hands: [[bolt, { ...bolt, card: { ...bolt.card, name: 'Test Shock' } }], []] });
+    t.cast(0, 'Test Shock', aimAt(['Test Golem']));
+    expect(pt(t, 'Test Outlaw')).toStrictEqual([1, 1]);
+    t.cast(0, 'Test Bolt', aimAt([1]));
+    expect(pt(t, 'Test Outlaw')).toStrictEqual([3, 1]);
+    advance(t, mainOf(1, t.sc.state.turn.number));
+    expect(pt(t, 'Test Outlaw')).toStrictEqual([1, 1]);
   });
-  it("\"if it's not their turn\"", () => {
-    const quick = (name: string): ReturnType<typeof readCard> => readCard(name, 'Instant', '{0}', 'You gain 1 life.');
-    const t = playTable({ hands: [[quick('Test Q')], [quick('Test R')]], battlefield: [[seat("Whenever a player casts a spell, if it's not their turn, you gain 10 life.")], []] });
-    t.cast(0, 'Test Q');
-    expect(t.life(0)).toBe(41);
-    t.d.pass(0);
-    t.cast(1, 'Test R');
-    expect(t.life(0)).toBe(51);
+  it('"it hasn\'t dealt damage yet" ends with its first damage, for good; "it\'s attacking" with the combat', () => {
+    const drake = readCard('Test Drake', 'Creature — Drake', '{U}', "This creature has hexproof as long as it hasn't dealt damage yet.\nThis creature has flying as long as it's attacking.", '2/2');
+    const t = playTable({ libraries: [library, library], battlefield: [[drake], [bear]] });
+    expect(of(t, 'Test Drake').keywords).toStrictEqual(['hexproof']);
+    expect(blockChoices(t, [['Test Drake', 1]])).toStrictEqual({});
+    fight(t, []);
+    expect(t.life(1)).toBe(38);
+    expect(of(t, 'Test Drake').keywords).toStrictEqual([]);
+    advance(t, mainOf(1, t.sc.state.turn.number));
+    expect(of(t, 'Test Drake').keywords).toStrictEqual([]);
   });
-});
-
-describe('what that player did not do', () => {
-  it("is asked of the player whose end step it is", () => {
-    const goad = seat("At the beginning of each player's end step, if that player didn't cast a spell this turn, this enchantment deals 2 damage to that player.");
-    const quick = readCard('Test Q', 'Instant', '{0}', 'You gain 1 life.');
-    const t = playTable({ libraries: [lib, lib], hands: [[quick], []], battlefield: [[goad], []] });
-    t.cast(0, 'Test Q');
-    const n = t.sc.state.turn.number;
-    advance(t, (s) => s.turn.number === n + 2);
-    expect([t.life(0), t.life(1)]).toStrictEqual([41, 38]);
+  it('"it" after a change of the enchanted creature is that creature, not the Aura', () => {
+    const veil = compileText("Enchanted creature has shroud as long as it's untapped.", {})[0];
+    expect(veil).toMatchObject({ conf: 'understood', cond: { c: 'is', what: { t: 'enchanted' }, filter: { tapped: false } } });
   });
-});
-
-describe('the richest of your opponents (CR 508.5)', () => {
-  it.each([[1, 40], [2, 50]])('attacking seat %i', (to, life) => {
-    const raider = readCard('Test Raider', 'Creature — Pirate', '{R}', 'Whenever this creature attacks a player, if no opponent has more life than that player, you gain 10 life.', '1/1');
-    const t = playTable({ players: 3, battlefield: [[raider], [], []] });
-    t.sc.state.players[1]!.life = 30;
-    fight(t, [['Test Raider', to]]);
-    expect(t.life(0)).toBe(life);
-  });
-});
-
-describe('an additional cost that was paid (CR 601.2b)', () => {
-  it.each([[true, 50], [false, 40]])('paid: %s', (yes, life) => {
-    const imp = readCard('Test Imp', 'Creature — Imp', '{B}', 'As an additional cost to cast this spell, you may sacrifice a creature.\nWhen this creature enters, if its additional cost was paid, you gain 10 life.', '1/1');
-    const t = playTable({ hands: [[imp], []], battlefield: [[bear], []] });
-    t.cast(0, 'Test Imp', say(yes));
-    expect(t.life(0)).toBe(life);
-  });
-});
-
-describe('from where the card is (CR 113.6b, 702.62b)', () => {
-  const text = 'At the beginning of your upkeep, if this card is in your graveyard, you may pay 1 life. If you do, return it to your hand.';
-  const ghost = read(written('Test Ghost', 'Creature — Spirit', '{B}', text, { pt: '1/1' }));
-  const upkeep = (t: PlayTable): void => { const n = t.sc.state.turn.number; advance(t, (s) => s.turn.active === 0 && s.turn.number > n && s.turn.step === 'main1', say(true)); };
-  it('in the graveyard it asks, on the battlefield it does nothing', () => {
-    const there = playTable({ libraries: [lib, lib], graveyards: [[ghost], []] });
-    upkeep(there);
-    expect([there.sc.find('Test Ghost').zone, there.life(0)]).toStrictEqual(['hand', 39]);
-    const here = playTable({ libraries: [lib, lib], battlefield: [[ghost], []] });
-    upkeep(here);
-    expect([here.sc.find('Test Ghost').zone, here.life(0)]).toStrictEqual(['battlefield', 40]);
-  });
-  it('suspended: only in exile with a time counter on it', () => {
-    const pest = readCard('Test Pest', 'Creature — Insect', '{5}', 'Suspend 5—{1}\nWhenever an opponent casts a spell, if this card is suspended, remove a time counter from it.', '1/1');
-    const quick = readCard('Test Q', 'Instant', '{0}', 'You gain 1 life.');
-    const t = playTable({ exile: [[pest], []], hands: [[], [quick, { ...quick, card: { ...quick.card, name: 'Test R' } }]] } as never);
-    t.d.pass(0);
-    t.cast(1, 'Test Q');
-    expect(t.sc.find('Test Pest').counters.time ?? 0).toBe(0);
-    t.sc.find('Test Pest').counters.time = 3;
-    t.d.pass(0);
-    t.cast(1, 'Test R');
-    expect(t.sc.find('Test Pest').counters.time).toBe(2);
+  it('"during your turn" after the change', () => {
+    const guard = readCard('Test Guard', 'Creature — Human', '{W}', 'This creature has first strike during your turn.', '1/1');
+    const t = playTable({ libraries: [library, library], battlefield: [[guard], []] });
+    expect(of(t, 'Test Guard').keywords).toStrictEqual(['firstStrike']);
+    advance(t, mainOf(1, t.sc.state.turn.number));
+    expect(of(t, 'Test Guard').keywords).toStrictEqual([]);
+    expect(countNamed(t, 'Test Guard')).toBe(1);
   });
 });

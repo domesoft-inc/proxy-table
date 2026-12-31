@@ -7,7 +7,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { anyCounterOnIt } from './conditionMore.js';
-import { eventFacts } from './conditionFacts.js';
+import { eventFacts } from './conditionBoard.js';
 import { quantityPhrase } from './quantity.js';
 import { statWord } from './turnFacts.js';
 
