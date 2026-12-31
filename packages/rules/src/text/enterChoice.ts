@@ -235,12 +235,16 @@ function placed(a: AbilityIR): boolean {
 const givesChosenProtection = (m: unknown): boolean => isRec(m) && m.k === 'addAbilities' && Array.isArray(m.abilities) && m.abilities.every((x) => isRec(x) && x.kind === 'keyword' && x.kw === 'protection' || !speaks(x));
 
 /** Whether an effect asks for a creature type as it resolves (StepIR chooseValue). */
-const asksType = (a: AbilityIR): boolean => /"of":"(creatureType|cardName)"/.test(JSON.stringify(a)) && a.kind !== 'replacement';
+const asksType = (a: AbilityIR): boolean => /"op":"chooseValue","of":"(creatureType|cardName|color)"/.test(JSON.stringify(a)) && a.kind !== 'replacement';
 
 /** What a spell has chosen by its first instruction, as it resolves: a creature type or a card name (CR 608.2d). */
 function chosenAtFirst(a: AbilityIR): Kind[] {
   const first = a.kind === 'spell' ? a.effect.steps[0] : undefined;
-  return first?.op === 'chooseValue' && (first.of === 'creatureType' || first.of === 'cardName') ? [first.of] : [];
+  // Its targets are chosen before that (CR 601.2c): one "of the chosen color" can't be told.
+  let aimed = false;
+  JSON.stringify(a, (k, v: unknown) => { if (k === 'req' && speaks(v)) aimed = true; return v; });
+  if (aimed) return [];
+  return first?.op === 'chooseValue' && (first.of === 'creatureType' || first.of === 'cardName' || first.of === 'color') ? [first.of] : [];
 }
 
 /** The kinds of choice the abilities of a face make as its permanent enters. */
@@ -271,7 +275,7 @@ export function settleChoices(abilities: readonly AbilityIR[]): AbilityIR[] {
   return abilities.map((a): AbilityIR => {
     if (a.kind === 'unread' || a.conf !== 'understood') return a;
     // Only a spell remembers the type it chose as it resolves (enterChoice.ts rememberType).
-    if (a.kind !== 'spell' && asksType(a)) return { ...a, conf: 'partial', why: 'a creature type is chosen as this resolves, which the engine follows only for a spell' };
+    if (a.kind !== 'spell' && asksType(a)) return { ...a, conf: 'partial', why: 'something is chosen as this resolves, which the engine follows only for a spell' };
     const needs = [...speaksOf(a, new Set())];
     if (needs.length === 0) return a;
     // "Choose a creature type. ...": a spell makes the choice itself as it resolves, before it speaks of it.

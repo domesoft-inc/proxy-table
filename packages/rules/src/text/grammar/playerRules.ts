@@ -350,6 +350,11 @@ const costStep = (s: Omit<Subject, 'who'> & { who: PlayerRef }, ch: Pick<Change,
 export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(player, word('lose', 'loses'), lit('the game')), ([who]) => [{ op: 'loseGame' as const, who }]),
   map(seq(player, word('win', 'wins'), lit('the game')), ([who]) => [{ op: 'winGame' as const, who }]),
+  // An effect with no end of its own lasts until the game does (CR 611.2a).
+  map(lit('you have no maximum hand size for the rest of the game'), () => [ruleStep('you', { k: 'maxHandSize', who: 'you', n: null }, 'permanent')]),
+  map(seq(lit('the next'), filterPhrase, lit('you cast this turn'), alt(
+    map(lit("can't be countered"), () => 'uncounterable' as const), map(lit('can be cast as though it had flash'), () => 'flash' as const), map(lit('has convoke'), () => 'convoke' as const), map(lit('has improvise'), () => 'improvise' as const))),
+  ([, f, , gets]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : [ruleStep('you', { k: 'nextSpell', spells: withoutZone(f.f), who: 'you', gets, next: true }, 'untilEOT')])),
   map(seq(lit('you have no maximum hand size'), duration), ([, dur]) => (dur === 'permanent' ? null : [ruleStep('you', { k: 'maxHandSize', who: 'you', n: null }, dur)])),
   map(seq(lit('until your next turn'), punct(','), lit("your life total can't change and you gain protection from everything")), () => [
     ruleStep('you', { k: 'lifeCantChange', who: 'you' }, 'untilYourNextTurn'), ruleStep('you', { k: 'playerCant', who: 'you', what: 'protected' }, 'untilYourNextTurn')]),

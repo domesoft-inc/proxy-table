@@ -150,6 +150,9 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('the'), word('exiled', 'discarded'), lit("card's mana value is"), number, alt(map(lit('or greater'), () => '>=' as const), map(lit('or less'), () => '<=' as const))), ([, of, , n, cmp]) =>
     ({ c: 'result' as const, of: of as 'exiled' | 'discarded', filter: { manaValue: [cmp, n] as [Comparison, number] } })),
   givenWas,
+  // "If its mana value was 3 or less", "if that spell's mana value was 2 or less": of the one thing the instruction before destroyed, countered or returned.
+  map(seq(alt(word('its'), map(seq(word('that'), alt(word("permanent's", "spell's", "creature's", "card's", "artifact's"))), ([, w]) => w)), lit('mana value was'), number, word('or'), word('less', 'greater')), ([, , n, , way]) =>
+    ({ c: 'compare' as const, a: { stat: 'manaValue' as const, of: { t: 'it' as const } }, cmp: way === 'less' ? '<=' as const : '>=' as const, b: n })),
   // "If you don't draw a card this way": none was drawn, for whatever reason (CR 121.1).
   map(seq(lit("you (don't|didn't) draw a card"), THIS_WAY), () => ({ c: 'compare' as const, a: { result: 'drew' as const, filter: { controller: 'you' as const } }, cmp: '=' as const, b: 0 })),
   map(seq(lit("you can't choose"), alt(lit('an opponent'), lit('a player')), THIS_WAY), () => ({ c: 'not' as const, cond: { c: 'playerChosen' as const } })),
@@ -219,6 +222,12 @@ export const targetPlayers: P<{ min: number; max: number; other: boolean; text: 
 export const lifeOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), word('gain', 'lose'), number, word('life')), ([t, , verb, n]): Steps => {
   const who: PlayerRef = t.other ? 'targetOpponent' : 'targetPlayer';
   return [{ op: verb === 'gain' ? 'gainLife' : 'loseLife', who, whoRef: { t: 'target', i: 0, req: { what: 'player', players: t.other ? 'opponent' : 'any', min: t.min, max: t.max, text: t.text } }, n }];
+});
+
+/** "Any number of target players each draw two cards", "up to two target players each mill three cards" (CR 115.1, 121.2). */
+export const cardsOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), word('draw', 'mill', 'discard'), alt(map(seq(word('a', 'an')), () => 1), number), word('card', 'cards')), ([t, , verb, n]): Steps => {
+  const who: PlayerRef = t.other ? 'targetOpponent' : 'targetPlayer';
+  return [{ op: verb as 'draw' | 'mill' | 'discard', who, whoRef: { t: 'target', i: 0, req: { what: 'player', players: t.other ? 'opponent' : 'any', min: t.min, max: t.max, text: t.text } }, n }];
 });
 
 // --- settling ----------------------------------------------------------------------------------

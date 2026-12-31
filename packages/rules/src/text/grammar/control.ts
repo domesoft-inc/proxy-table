@@ -4,7 +4,7 @@
 import { enchantedRef } from './referents.js';
 import type { PlayerRef, ReplacementIR, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { duration } from './duration.js';
 import { player } from './player.js';
 import { objectRef, oneRef, target } from './target.js';
@@ -50,11 +50,20 @@ const exchangeLives: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('exchange'), lifeOf, word('with'), alt(seq(lit('~'), word("'s")), word('its')), word('power', 'toughness')), ([, who, , , stat]) => [{ op: 'exchangeLife', who, with: { stat: stat as 'power' | 'toughness', of: { t: 'self' } } }]),
 );
 
+/** "Target player's life total becomes 10", "your life total becomes 10" (CR 119.5). */
+const lifeBecomes: P<Steps> = map(seq(alt<P<PlayerRef>[]>(lifeOf, map(lit("each player's life total"), () => 'eachPlayer' as const)), word('becomes'), number), ([who, , n]) => [{ op: 'setLife', who, n }]);
+/** "Double your life total", "double target player's life total" (CR 701.10d): that much is gained. */
+const lifeDoubled: P<Steps> = map(seq(word('double'), lifeOf), ([, who]): Steps => (who === 'you' ? [{ op: 'gainLife', who, n: { lifeOf: 'you' } }] : [{ op: 'gainLife', who, n: { lifeOf: who } }]));
+
 /** "Each player gains control of all creatures they own." */
 const backToOwners: P<Steps> = map(lit('each player gains control of all creatures they own'),
   (): Steps => [{ op: 'control', what: { t: 'each', filter: { types: ['creature'] } }, dur: 'permanent', toOwner: true }]);
 
-export const controlClauses: P<Steps>[] = [backToOwners, theyGain, exchange, exchangeLives];
+/** "An opponent gains control of ~": no target, so you choose who (CR 608.2d). */
+const someoneGains: P<Steps> = map(seq(lit('an opponent'), opt(lit('of your choice')), lit('gains control of'), objectRef), ([, , , what]) =>
+  [{ op: 'choosePlayer', from: 'opponent' }, { op: 'control', what, dur: 'permanent', who: 'thatPlayer' }]);
+
+export const controlClauses: P<Steps>[] = [someoneGains, backToOwners, theyGain, exchange, exchangeLives, lifeBecomes, lifeDoubled];
 
 
 /**

@@ -47,10 +47,10 @@ import { controlClauses } from './control.js';
 import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
 import { subjectClauses } from './subjects.js';
 import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
-import { preventChosen, preventNext, preventThen, redirectNext, shieldTrigger, whenPrevented } from './shields.js';
+import { lifeForPrevented, preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, groupOffer, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
-import { conditionThisWay, forEachThisWay, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
+import { conditionThisWay, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
 import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.js';
@@ -981,7 +981,7 @@ const ownAmounts = (steps: Steps): boolean => steps.some((s) => ('who' in s && (
 /** One clause; the longest reading wins. */
 export const clause: P<Steps> = (t, i, c) => { const r = anyClause(t, i, c); return r && ownAmounts(r.v) ? null : r; };
 const anyClause: P<Steps> = longest<P<Steps>[]>(
-  actionWord, preventAll, movesThisWay, lifeOfTargets, sacrificeOfTargets,
+  actionWord, preventAll, movesThisWay, lifeOfTargets, cardsOfTargets, sacrificeOfTargets,
   // The clause is read once, and never a second "for each player, " inside it, which would mean nothing.
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
   map(seq(forEachOf, not(forEachOf), lazy(() => clause), opt(lit('until ~ leaves the battlefield'))), ([who, , steps, until]) => {
@@ -1001,6 +1001,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   map(seq(lit('that creature gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it', noun: 'creature' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
   // "Gain half X life, rounded down" (CR 107.1a).
   map(seq(opt(word('you')), lit('gain half x life'), punct(','), word('rounded'), word('down', 'up')), ([, , , , way]) => one({ op: 'gainLife', who: 'you', n: { half: { x: true }, ...(way === 'up' ? { up: true as const } : {}) } })),
+  map(seq(player, lit('loses half their life'), punct(','), word('rounded'), word('down', 'up')), ([p, , , , way]) => (p !== 'targetPlayer' && p !== 'targetOpponent' ? null : one({ op: 'loseLife', who: p, n: { half: { lifeOf: p }, ...(way === 'up' ? { up: true as const } : {}) } }))),
   map(seq(lit('that player loses half their life'), punct(','), word('rounded'), word('down', 'up')), ([, , , way]) => one({ op: 'loseLife', who: 'thatPlayer', n: { half: { lifeOf: 'thatPlayer' }, ...(way === 'up' ? { up: true as const } : {}) } })),
   map(lit('each opponent loses life equal to the number of creatures attacking them'), () => one({ op: 'loseLife', who: 'eachOpponent', n: 1, perAttacker: true })),
   // "You may have the base power and toughness of other creatures you control become equal to ~'s power and toughness until end of turn" (CR 613.4b): its own as this is carried out (CR 608.2h).
@@ -1975,6 +1976,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       }
       return;
     }
+    if (whole(lifeForPrevented) && shieldGives(last)) return;
     // "When damage is prevented this way, ...": said of the shield the instruction before made (shields.ts).
     const stopped = at(t, s, whenPrevented, c);
     const waits = stopped !== null && stopped < e ? shieldTrigger(last, body(stopped)) : null;

@@ -505,7 +505,8 @@ function numberEffect(effect: EffectIR): EffectIR {
         return w.whoRef ? { ...copied, underRef: w.whoRef } : copied;
       }
       case 'may': return drop({ ...s, body: steps(s.body), ifYouDo: opt(s.ifYouDo), whenYouDo: later(s.whenYouDo), ifYouDont: opt(s.ifYouDont) });
-      case 'revealSwap': case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': return who(s);
+      case 'revealSwap': case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': case 'setLife': return who(s);
+      case 'emblem': return s.who === undefined ? s : who(s as typeof s & { who: PlayerRef });
       case 'search': { const w = s.who === 'targetPlayer' || s.who === 'targetOpponent' ? who(s) : s; return w.sameName ? { ...w, sameName: ref(w.sameName) } : w; }
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
@@ -539,7 +540,7 @@ function numberEffect(effect: EffectIR): EffectIR {
 function ownWords(s: StepIR): string {
   // "for each opponent who controls ...": the player looked at in there is each of them in turn, named by the count itself.
   const text = (x: unknown): string => JSON.stringify(x, (k, v: unknown) => (k === 'playersWho' ? undefined : v));
-  if (s.op === 'grant') return text({ ...s, abilities: [] });
+  if (s.op === 'grant' || s.op === 'emblem') return text({ ...s, abilities: [] });
   if (s.op === 'token') return text({ ...s, spec: { ...s.spec, abilities: [] } });
   return text(s);
 }

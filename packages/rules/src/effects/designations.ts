@@ -40,8 +40,10 @@ export function becomeMonarchStep(run: Run, step: StepOf<'becomeMonarch'>): Out 
 
 /** "You get an emblem with ..." (CR 114.1, 114.2): the controller of the effect gets it. */
 export function emblem(run: Run, step: StepOf<'emblem'>): Out {
-  createEmblem(run.state, run.you, step.abilities);
-  emit(run.state, 'public', { k: 'note', text: 'Seat ' + (run.you + 1) + ' gets an emblem (' + (sourceDerived(run)?.name ?? 'an effect') + '): ' + step.abilities.map((a) => a.span.text).join(' ') });
+  for (const seat of step.who === undefined ? [run.you] : players(run, step.who, step.whoRef)) {
+    createEmblem(run.state, seat, step.abilities);
+    emit(run.state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + ' gets an emblem (' + (sourceDerived(run)?.name ?? 'an effect') + '): ' + step.abilities.map((a) => a.span.text).join(' ') });
+  }
   return 'next';
 }
 

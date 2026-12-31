@@ -73,6 +73,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\bdiscards? a card, (?:you may )?)exile (?:it|that card) from (?:your|their) graveyard/g, '$1exile it'],
   [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\. That player may\b/g, 'sacrifice $1 by its controller. Its controller may'],
   [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\b/g, 'sacrifice $1 by its controller'],
+  [/\b([Cc])hoose a color\. Add (one|two|three|four|five) mana of that color\./g, 'Add $2 mana of any one color.'],
   [/\bchoose a color\. add an amount of mana of that color\b/gi, 'Add an amount of mana of a chosen color'],
   // "As this creature transforms into <its back face>, you get an emblem": as it turns to that face.
   [/\bAs this creature transforms into [^"\n]+?, (you get an emblem)/g, 'Whenever this creature transforms to its back face, $1'],
@@ -270,6 +271,16 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^Offspring ((?:\{[^}\n]+\})+)(?: \([^\n]*\))?$/gm, "As an additional cost to cast this spell, you may pay $1.\nWhen this creature enters, if ~'s additional cost was paid, create a token that's a copy of it, except it's 1/1."],
   // What is asked of X as it enters is asked by an ability of its own (CR 603.4, 107.3m).
   [/^((?:This creature|~) enters with X \+1\/\+1 counters on it\.) If X is (\d+) or more, draw a card when it enters\./gm, '$1\nWhen this creature enters, if X is $2 or more, draw a card.'],
+  // Said in a longer way.
+  [/\b([Dd])iscard all the cards in your hand\b/g, '$1iscard your hand'],
+  [/\bTarget ((?:nonland |noncreature |nonartifact |attacking |tapped )?[a-z]+(?: or [a-z]+)?)'s owner (puts|shuffles) it\b/g, 'The owner of target $1 $2 it'],
+  [/\btarget ((?:nonland |noncreature |nonartifact |attacking |tapped )?[a-z]+(?: or [a-z]+)?)'s owner (puts|shuffles) it\b/g, 'the owner of target $1 $2 it'],
+  [/(?<=\b[Cc]hoose a color\. [^\n]*) of that color\b/g, ' of the chosen color'],
+  // An emblem speaking of itself (CR 114.3).
+  [/\bthis emblem deals\b/g, '~ deals'],
+  // Affinity (CR 702.41a) of a spell that is still to come.
+  [/\b(The next [^\n.]*you cast this turn) has affinity for artifacts\./g, '$1 costs {1} less to cast for each artifact you control.'],
+  [/\bartifact creature and\/or Vehicle you control/g, 'artifact creature or Vehicle you control'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
 

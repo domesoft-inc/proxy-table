@@ -256,7 +256,8 @@ export function settleThat(said: Body): Settled {
   const runStep = (said: StepIR, st: State, later: boolean): StepIR => {
     const s = mine && !st.any && !later ? ownFirst(said) : said;
     // After an event about ~ itself, "that creature" is not ~: it is the target the same instruction names.
-    const own_ = own(st.cur === null && st.any ? amountOfTarget(s, true) : s, st, later) as StepIR;
+    // Named nowhere before: "that creature" is then the instruction's own target, unless the event or the cost was about one.
+    const own_ = own(st.cur === null && (st.any || (!b.when && !hasObjects(b.cost))) ? amountOfTarget(s, true) : s, st, later) as StepIR;
     const apart = s.op === 'delayed';
     const inner: State = apart ? { cur: st.cur, seen: [...st.seen], any: st.any } : st;
     // "Until end of turn, whenever a creature deals combat damage to you, destroy that creature": the later event's own object (CR 603.7c).

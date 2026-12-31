@@ -130,7 +130,7 @@ const sizedByItself: P<TokenSpec> = map(
   },
 );
 
-const permanentType: P<CardType> = tok((tk) => (tk.k === 'word' && (tk.w === 'artifact' || tk.w === 'enchantment') ? (tk.w as CardType) : null));
+const permanentType: P<CardType> = tok((tk) => (tk.k === 'word' && (tk.w === 'artifact' || tk.w === 'enchantment' || tk.w === 'land') ? (tk.w as CardType) : null));
 
 /**
  * A token that is no creature, described without power and toughness: "a colorless Equipment

@@ -36,6 +36,7 @@ import type { CardLibrary } from './library.js';
 import { faceOf, getDef } from './library.js';
 import { linkedIds } from './linked.js';
 import { newId } from './rng.js';
+import { nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, RuleEffect, Seat, Task, TurnLog, ZoneName } from './state.js';
 import { cardOf, findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
@@ -532,6 +533,7 @@ export function landPermission(state: GameState, lib: CardLibrary, seat: Seat, o
 export function flashPermitted(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): boolean {
   // Or a resolved effect does, for the time it said, whatever is left on the battlefield.
   if ((state.playerRules ?? []).some((e) => e.rule.k === 'flashFor' && e.seats.includes(seat) && fits(state, e.rule.spells, d, seat, e.source ?? d.id))) return true;
+  if (nextSpellGets(state, seat, d, 'flash')) return true;
   if (nowhere(state)) return false;
   return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'flashFor' && playerMatches(m.rule.who, m.src.controller, seat) && fits(state, m.rule.spells, d, seat, m.src.id));
 }

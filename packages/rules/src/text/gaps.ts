@@ -192,6 +192,11 @@
 // Also closed: "instead" said first and with its condition last; what the thing given up as a cost was; more that a cost may
 // ask for (evidence, forage, the top of a library or a graveyard, all or one or more counters, half a life total, one of
 // two costs in front of one ability), and forecast. Still by hand: "you may forage" inside an effect, "unattach ~" as a cost.
+// Also closed: "the next spell you cast this turn can't be countered / has convoke / as though it had flash", life for the
+// damage a shield prevents, life totals set, doubled or halved, "choose a color" as the first thing a spell does, power or
+// toughness X or less, emblems for other players and ones that deal damage, one player's card exiled from their own
+// graveyard or hand, a card at random from your graveyard, mana of two different colors, and no maximum hand size for good.
+// Still by hand: "choose a color" of an activated ability, "if damage is prevented this way, ~ deals that much damage".
 
 export interface IrGap {
   id: string;
@@ -313,7 +318,7 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'prevent-damage',
     spell: true,
-    what: 'Prevention of a part of the damage or with something for what it prevented: "prevent half that damage", "you gain life equal to the damage prevented this way" (CR 615.5, 615.7). Read: the next time, or all turn, for "a red source of your choice" (CR 609.7a, 615.8), "prevent all (combat) damage that would be dealt this turn" (to or by something), a static "prevent all damage that would be dealt to ~" and the ones that take a counter off or give life for it (grammar/damageInstead.ts), and shields that are used up, "prevent the next N damage that would be dealt to you / to any target / to you and/or permanents you control this turn" with "When damage is prevented this way, ..." (shields.ts).',
+    what: 'Prevention of a part of the damage or with damage dealt back for what it prevented: "prevent half that damage", "if damage is prevented this way, ~ deals that much damage to ..." (CR 615.5, 615.7). Read: the next time, or all turn, for "a red source of your choice" (CR 609.7a, 615.8), "prevent all (combat) damage that would be dealt this turn" (to or by something), a static "prevent all damage that would be dealt to ~" and the ones that take a counter off or give life for it (grammar/damageInstead.ts), and shields that are used up, "prevent the next N damage that would be dealt to you / to any target / to you and/or permanents you control this turn" with "When damage is prevented this way, ..." or "You gain life equal to the damage prevented this way" (shields.ts).',
     example: 'The next time a source of your choice would deal damage to you this turn, prevent half that damage, rounded down.',
     survey: 8,
     compiledAs: 'partial or unread',
@@ -336,7 +341,7 @@ export const IR_GAPS: readonly IrGap[] = [
     id: 'random-and-choice',
     spell: true,
     what: 'Random results the reader has no words for: a roll with something added or subtracted, several dice at once, rerolls, a permanent other than a creature, or a card outside a hand and your graveyard, picked at random, a target "chosen at random". One die (also with a results table), coins flipped several times, "discard a card at random", "choose one at random —", a number or a listed token chosen on resolution and "your choice of" keywords or keyword counters are read (grammar/chance.ts).',
-    example: 'Return a card at random from your graveyard to your hand.',
+    example: 'Return X cards at random from your graveyard to your hand.',
     survey: 11,
     compiledAs: 'partial or unread',
   },

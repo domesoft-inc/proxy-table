@@ -91,6 +91,14 @@ export const preventThen: P<Steps> = alt<P<Steps>[]>(
     ([, , , , , to]): Steps | null => (to.t === 'target' || to.t === 'it' || to.t === 'self' ? [{ op: 'redirect', to }] : null)),
 );
 
+/** "You gain life equal to the damage prevented this way", "you gain 1 life for each 1 damage prevented this way": said of the shield just made, and gained as it prevents (CR 615.5). */
+export const lifeForPrevented: P<unknown> = alt<P<unknown>[]>(lit('you gain life equal to the damage prevented this way'), seq(lit('you gain 1 life'), ONE_EACH));
+export const shieldGives = (last: StepIR | undefined): boolean => {
+  if (last?.op !== 'prevent' || last.after || last.told || last.avenge) return false;
+  last.after = { life: true };
+  return true;
+};
+
 /** "When damage is prevented this way, ...": each time the shield of the sentence before prevents damage (CR 615.13, 603.7). */
 export const whenPrevented: P<unknown> = seq(word('when', 'whenever'), lit('damage is prevented this way'), opt(punct(',')));
 

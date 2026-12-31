@@ -36,6 +36,9 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   return out;
 }
 
+/** "With mana value X or less", "with power X or less": a description only an announced X completes. */
+const saysX = (v: unknown): boolean => moreFields(v).has('manaValueX') || /"powerIs":\{"cmp":"[<>=]+","n":\{"x":true\}/.test(JSON.stringify(v));
+
 /** v without the abilities it hands out: those are read, and judged, by themselves. */
 const unquoted = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x: unknown) => (k === 'abilities' ? undefined : x)));
 
@@ -296,7 +299,7 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
       if (fought && !mine) return null;
       // An X in a description is the X announced for a spell or an activated ability (CR 107.3a); a trigger has none.
       // But "When ~ enters", of its effect: the X of the spell it was (CR 107.3m).
-      if (moreFields(unquoted(xOfItself(b as { kind: string }) ? { ...b, effect: null } : b)).has('manaValueX')) return null;
+      if (saysX(unquoted(xOfItself(b as { kind: string }) ? { ...b, effect: null } : b))) return null;
       const hasIt = comparedWith({ when: first, cond }).some((r) => r.t === 'it');
       if (hasIt && !mine) return null;
       // "with toughness less than its power" is the described creature's own power, which no field
@@ -314,7 +317,7 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
     case 'activated': {
       const cost = b.cost as { mana?: { kind?: string }[]; parts?: { k?: string; n?: unknown }[] } | undefined;
       // "with mana value X or less": only with an X in the cost, announced before the targets are chosen (CR 107.3a, 601.2b-c).
-      if (moreFields(unquoted(b)).has('manaValueX') && !(b.kind === 'activated' && b.loyaltyX) && !(cost?.mana ?? []).some((s) => s.kind === 'x') && !(cost?.parts ?? []).some((p) => typeof p.n === 'object' && p.n !== null && 'x' in p.n)) return null;
+      if (saysX(unquoted(b)) && !(b.kind === 'activated' && b.loyaltyX) && !(cost?.mana ?? []).some((s) => s.kind === 'x') && !(cost?.parts ?? []).some((p) => typeof p.n === 'object' && p.n !== null && 'x' in p.n)) return null;
       // costs.ts judges what may be paid with mana.ts' small matcher.
       if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf', 'attached') || !seenFromSource({ cond: b.cond })) return null;
       const sacs = (cost?.parts ?? []).filter((p) => p.k === 'sacrifice');
