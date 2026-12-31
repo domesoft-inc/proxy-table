@@ -22,8 +22,10 @@ export function shuffleInto(run: Run, step: Extract<StepIR, { op: 'shuffleInto' 
   // A graveyard shuffled into its library, or "any number of target cards" from it: the shuffle happens even when nothing
   // was there or none was chosen (CR 701.24c, 701.24d).
   const from = step.what.t === 'each' ? step.what.filter : step.what.t === 'target' && step.what.req.what === 'object' ? step.what.req.filter : undefined;
-  if (ids.length === 0) return from?.zone === 'graveyard' && from.controller === 'you' ? shuffleLibraries(run, { op: '_shuffleLibraries', seats: [run.you] }) : 'next';
-  const owners: Seat[] = [];
+  // Of several players: also the one whose graveyard is empty.
+  const theirs = from?.zone !== 'graveyard' ? [] : from.controller === 'you' ? [run.you] : step.what.t === 'each' && step.what.of?.t === 'player' ? playersOfRef(run, step.what.of) : [];
+  if (ids.length === 0) return theirs.length > 0 ? shuffleLibraries(run, { op: '_shuffleLibraries', seats: theirs }) : 'next';
+  const owners: Seat[] = [...theirs];
   for (const id of ids) {
     const was = chars(state, lib, id);
     if (!owners.includes(was.owner)) owners.push(was.owner);
