@@ -25,6 +25,7 @@ const atLeastOne: P<number> = map(number, (n) => (Number.isInteger(n) && n >= 1 
 export const moreGrantable: P<KeywordRead>[] = [
   map(seq(word('rampage'), atLeastOne), ([, n]) => ({ kw: 'rampage' as const, n })),
   map(seq(word('renown'), atLeastOne), ([, n]) => ({ kw: 'renown' as const, n })),
+  map(seq(word('toxic'), atLeastOne), ([, n]) => ({ kw: 'toxic' as const, n })),   // CR 702.164b: each counts beside the others.
   map(word('flanking'), () => ({ kw: 'flanking' as const })),
   map(word('dethrone'), () => ({ kw: 'dethrone' as const })),
   map(seq(word('annihilator', 'afflict', 'bushido'), atLeastOne), ([kw, n]) => ({ kw: kw as 'annihilator' | 'afflict' | 'bushido', n })),
@@ -116,8 +117,10 @@ const connives = (what: Ref, n: number | Quantity | undefined): Steps => [
   { op: 'counters', kind: '+1/+1', n: { result: 'discarded', filter: NONLAND }, on: what },
   { op: 'acted', what: what.t === 'target' ? { t: 'it' } : what, act: 'connives' },
 ];
+/** "Connives 2", "connives X" (effect.ts says what X is, or it is the one announced). */
+const connivesHow: P<Quantity> = alt<P<Quantity>[]>(atLeastOne, map(word('x'), () => ({ x: true as const })));
 const connive: P<Steps> = alt<P<Steps>[]>(
-  map(seq(conniver, word('connives', 'connive'), opt(atLeastOne)), ([what, , n]): Steps => connives(what, n)),
+  map(seq(conniver, word('connives', 'connive'), opt(connivesHow)), ([what, , n]): Steps => connives(what, n)),
   // "Each creature that convoked this spell connives", "each creature you control connives": one after the other (CR 701.50a).
   map(seq(objectRef, word('connives', 'connive'), opt(atLeastOne)), ([what, , n]): Steps | null =>
     (what.t === 'convoked' || (what.t === 'each' && what.filter.controller === 'you' && what.of === undefined && (what.filter.zone ?? 'battlefield') === 'battlefield') ? [{ op: 'eachOne', what, body: { steps: connives(EVENT_IT, n) } }] : null)),

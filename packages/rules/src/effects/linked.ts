@@ -62,13 +62,13 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
 }
 
 /**
- * Who may look at cards of another player's library or hand once they are exiled face down: those who could
- * see them just before ("look at the top card of that player's library, then exile it face down"), nobody else, not their owner (CR 406.3).
+ * Who may look at cards of a library, or of another player's hand, once they are exiled face down: those who could
+ * see them just before ("look at the top card of that player's library, then exile it face down"), nobody else, not their owner, and nobody at all for a card taken unseen (CR 406.3).
  */
 function lookers(run: Run, ids: readonly ObjId[]): { onlyFor?: Seat[] } {
   const { state } = run;
   const objs = ids.flatMap((id) => { const o = findObject(state, id); return o && (o.zone === 'library' || o.zone === 'hand') ? [o] : []; });
-  if (objs.length < ids.length || objs.every((o) => o.owner === run.you)) return {};
+  if (objs.length < ids.length || objs.every((o) => o.owner === run.you && o.zone === 'hand')) return {};
   return { onlyFor: Array.from({ length: state.seats }, (_x, seat) => seat).filter((seat) => objs.every((o) => canSee(state, o, seat))) };
 }
 

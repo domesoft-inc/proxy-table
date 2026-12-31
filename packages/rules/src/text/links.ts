@@ -36,6 +36,9 @@ function eachToLinked<T>(v: T): T {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, eachToLinked(x)])) as T;
 }
 
+/** "Each other card exiled with ~", not yet settled as other than which. */
+const OTHERS = /"t":"linked","key":"exiled","only":\{[^{}]*"other":true/;
+
 /** A plain "the exiled card" under v read as what this effect's own exile exiled (Ref result). */
 function ownExile<T>(v: T): T {
   if (Array.isArray(v)) return v.map(ownExile) as T;
@@ -43,7 +46,7 @@ function ownExile<T>(v: T): T {
   // "Each other card exiled with ~": all but what this effect has just exiled, the one before stays "the others" (CR 607.2a).
   if (v.t === 'linked' && v.key === 'exiled' && isRec(v.only) && v.only.other) {
     const { other: _o, ...only } = v.only;
-    return { ...v, only: { ...only, notRef: { t: 'result', of: 'exiled' } } } as T;
+    return { ...v, only: { ...only, notRef: { t: 'it' } } } as T;
   }
   if (v.t === 'linked' && v.key === 'exiled' && v.mvX === undefined && !v.all) return { t: 'result', of: 'exiled', ...(v.only !== undefined ? { only: v.only } : {}) } as T;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ownExile(x)])) as T;
@@ -64,6 +67,14 @@ function paidExile<T>(v: T): T {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, paidExile(x)])) as T;
 }
 
+/** Under v, "all other cards exiled with ~" as all but what this effect has just exiled. */
+function otherThanThese<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(otherThanThese) as T;
+  if (!isRec(v)) return v;
+  if (v.t === 'linked' && v.key === 'exiled' && isRec(v.only) && v.only.other) return ownExile(v) as T;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, otherThanThese(x)])) as T;
+}
+
 /** "Each other card exiled with ~" after one of them was put elsewhere: those that are left. */
 function theOthers(s: unknown): unknown {
   if (!isRec(s) || !isRec(s.what) || s.what.t !== 'linked' || !isRec(s.what.only) || s.what.only.other !== true) return s;
@@ -76,7 +87,12 @@ function theOthers(s: unknown): unknown {
 function settleOwn(steps: readonly unknown[], seen: { exiled: boolean }): unknown[] {
   return steps.map((s, i) => {
     // "Return a creature card exiled with ~ to the battlefield. Return each other card exiled with ~ ...": the one is no longer in exile.
-    const out = seen.exiled ? ownExile(s) : i > 0 && isRec(steps[i - 1]) && isRec((steps[i - 1] as Record<string, unknown>).pick) ? theOthers(s) : s;
+    // "You may exile all cards from your hand. If you do, put all other cards you own exiled with ~ into your hand": other than those.
+    const asked = isRec(s) && s.op === 'may' && exiles(s.body) ? { ...s, ...(s.ifYouDo ? { ifYouDo: otherThanThese(s.ifYouDo) } : {}), ...(s.whenYouDo ? { whenYouDo: otherThanThese(s.whenYouDo) } : {}) } : s;
+    if (asked !== s) { seen.exiled = true; return asked; }
+    // ("It" is all of them only right after they were exiled: said later, the line is left by hand below.)
+    const far = seen.exiled && !exiles(steps[i - 1]) && OTHERS.test(JSON.stringify(s));
+    const out = far ? s : seen.exiled ? ownExile(s) : i > 0 && isRec(steps[i - 1]) && isRec((steps[i - 1] as Record<string, unknown>).pick) ? theOthers(s) : s;
     if (exiles(s)) seen.exiled = true;
     return out;
   });
@@ -113,7 +129,7 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
   });
   // (What a target must be is judged as it is chosen and again on resolution, also for a source that has left: linked.ts isLinked.)
   // "Each other card exiled with ~" where nothing was exiled just before: other than which is not said.
-  out = out.map((a) => (/"t":"linked","key":"exiled","only":\{[^{}]*"other":true/.test(JSON.stringify(a)) ? unread(a, 'other than which exiled card is not said') : a));
+  out = out.map((a) => (OTHERS.test(JSON.stringify(a)) ? unread(a, 'other than which exiled card is not said') : a));
   // A plain number of them an instruction works out as it is followed is counted from what the source is known to have exiled (effects/context.ts quantity).
   // Any other mention inside an effect is judged from the source as it stands, which may be gone by then: not read.
   out = out.map((a) => ((a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && /"linkedTo"/.test(JSON.stringify(a.effect, (k, v: unknown) => (k === 'req' || (a.kind !== 'spell' && COUNTS_AT_ONCE.has(k) && plainCount(v)) ? undefined : v)))

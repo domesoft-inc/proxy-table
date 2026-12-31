@@ -15,11 +15,15 @@ const what: P<Half> = alt<P<Half>[]>(
 );
 const rounded: P<boolean> = map(seq(opt(punct(',')), word('rounded'), word('up', 'down')), ([, , way]) => way === 'up');
 
-export const halfOfTheirs: P<StepIR[]> = map(seq(player, what, rounded), ([who, h, up]) => {
+/** "~ deals damage to each player equal to half that player's life total, rounded down". */
+const halfLifeDamage: P<StepIR[]> = map(seq(lit('~ deals damage to'), alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), lit("equal to half that player's life total"), rounded), ([, who, , up]): StepIR[] =>
+  [{ op: 'eachDoes', who, body: { steps: [{ op: 'damage', n: { half: { lifeOf: 'thatPlayer' }, ...(up ? { up: true as const } : {}) }, to: { t: 'bound', name: 'player' } }] } }]);
+
+export const halfOfTheirs: P<StepIR[]> = alt<P<StepIR[]>[]>(halfLifeDamage, map(seq(player, what, rounded), ([who, h, up]): StepIR[] | null => {
   const half = (of: 'thatPlayer' | 'targetPlayer' | 'targetOpponent' | 'you'): StepIR => {
     const q = (h.of === 'life' ? { lifeOf: of } : { cards: h.of, of }) as Quantity;
     return { op: h.op, who: of, n: { half: q, ...(up ? { up: true as const } : {}) } };
   };
   if (who === 'targetPlayer' || who === 'targetOpponent' || who === 'you' || who === 'thatPlayer') return [half(who)];
   return who === 'eachPlayer' || who === 'eachOpponent' ? [{ op: 'eachDoes', who, body: { steps: [half('thatPlayer')] } }] : null;
-});
+}));

@@ -32,6 +32,9 @@ import { filterEnv, MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo
 /** The question in which order the rest of the cards go under a library (CR 401.4). */
 export const UNDER_IN_ORDER = 'These cards go on the bottom of your library. Choose them in the order they go there: the first is the highest, and those you do not choose go under the others as they lie.';
 
+/** The same for cards that go back on top of a library. */
+export const OVER_IN_ORDER = 'These cards go back on top of your library. Choose them in the order they go there: the first is the top card, and those you do not choose go under the others as they lie.';
+
 /**
  * Shows cards for the time of this resolution only: as showTo, and the memo keeps who could see
  * each card before, so that endLooks can put that back (CR 701.20a: a revealed card stays revealed

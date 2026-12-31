@@ -46,7 +46,7 @@ export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(word('prototype'), cost, dash, tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? tk.p + '/' + tk.t : null))), ([, c, , size]) => (c.mana && c.parts.length === 0 ? { kw: 'prototype' as const, cost: c, arg: size } : null)),
   map(seq(word('warp'), cost), ([, c]) => ({ kw: 'warp' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
-  map(seq(word('blitz', 'foretell', 'plot', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'miracle' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'emerge', cost: c })),
+  map(seq(word('blitz', 'foretell', 'plot', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'sneak', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'miracle' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'sneak' | 'emerge', cost: c })),
   // CR 702.47a: what it can be spliced onto.
   map(seq(lit('splice onto'), alt(map(word('arcane'), () => ({ subtypes: ['Arcane'] })), map(lit('instant or sorcery'), () => ({ types: ['instant' as const, 'sorcery' as const] }))), dash, cost), ([, f, , c]) => ({ kw: 'splice' as const, cost: c, filter: f })),
   // "Emerge from artifact {5}{B}{B}" (CR 702.119b): what is sacrificed.
@@ -337,7 +337,10 @@ const mayCast = (what: Ref, d: Dur | 'permanent', said: { play?: boolean; free?:
 const insteadOfYard: P<'exile' | 'bottom'> = map(seq(punct('.'), lit('if that spell would be put into a graveyard'), opt(lit('this turn')), opt(punct(',')),
   alt(map(lit('exile it instead'), () => 'exile' as const), map(lit("put it on the bottom of its owner's library instead"), () => 'bottom' as const))), ([, , , , v]) => v);
 /** "..., and mana of any type can be spent to cast it" (CR 609.4b). */
-const anyMana = seq(opt(punct(',')), lit('and mana of any type can be spent to cast'), alt(lit('that spell'), word('it', 'them')));
+const anyMana = seq(opt(punct(',')), alt(lit('and mana of any type can be spent to cast'), lit('and you may spend mana as though it were mana of any type to cast')), alt(lit('that spell'), lit('those spells'), word('it', 'them')));
+/** "Cards exiled this way that other players own" (CR 108.3): what the instruction before exiled, where it still lies. */
+const exiledThisWay: P<Ref> = map(seq(opt(lit('spells from among')), alt(lit('cards exiled this way'), lit('the cards exiled this way')), opt(alt(lit('that other players own'), lit("that you don't own"), lit('that your opponents own')))),
+  ([, , whose]): Ref => ({ t: 'result', of: 'exiled', ...(whose ? { yours: 'not' as const } : {}) }));
 
 /**
  * "You may cast that card this turn", "until end of turn, you may play it" (a permission, CR
@@ -353,8 +356,12 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('for as long as'), thoseCards, lit('remains exiled'), opt(punct(',')), lit('you may cast'), thoseCards, opt(anyMana)), ([, , , , , , any]) => mayCast(IT, 'permanent', { anyMana: any !== undefined })),
   map(seq(lit('you may cast'), thoseCards, lit('for as long as it remains exiled'), opt(anyMana)), ([, , , any]) => mayCast(IT, 'permanent', { anyMana: any !== undefined })),
   // "You may cast target Zombie creature card from your graveyard this turn" (CR 601.2a, 611.2).
+  map(seq(dur, punct(','), lit('you may cast'), target, opt(unpaid)), ([d, , , what, free]) => (ownGraveyardCard(what) ? mayCast(what, d, { free: free !== undefined }) : null)),
   map(seq(lit('you may'), word('cast', 'play'), target, dur), ([, verb, what, d]) => (ownGraveyardCard(what) ? mayCast(what, d, { play: verb === 'play' }) : null)),
   lazy(() => exiledLeave),
+  // "Until end of turn, you may play cards exiled this way that other players own", "you may cast spells from among cards exiled this way this turn": they lie face up in exile; each goes to its owner's graveyard afterwards (CR 400.3, 601.2a).
+  map(seq(dur, opt(punct(',')), lit('you may'), word('cast', 'play'), exiledThisWay, opt(anyMana)), ([d, , , verb, what, any]) => mayCast(what, d, { play: verb === 'play', anyMana: any !== undefined })),
+  map(seq(lit('you may'), word('cast', 'play'), exiledThisWay, dur, opt(anyMana)), ([, verb, what, d, any]) => mayCast(what, d, { play: verb === 'play', anyMana: any !== undefined })),
   // "Then you may cast a Hero or noncreature spell from among cards exiled with ~ without paying its mana cost" (CR 406.3b).
   map(seq(opt(word('then')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('from among cards'), opt(lit('you own')), lit('exiled with ~'), opt(unpaid)), ([, , , f, , own, , free]): Steps | null => {
     const { zone, ...said } = f.f;

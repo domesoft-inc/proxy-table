@@ -189,7 +189,7 @@ const searchWhere: P<Zone[] | undefined> = alt<P<Zone[] | undefined>[]>(
   }),
   map(lit('(your|their) library'), () => undefined),
 );
-const found: P<{ n: Quantity; anyNumber?: true; upTo?: true }> = alt<P<{ n: Quantity; anyNumber?: true; upTo?: true }>[]>(
+export const found: P<{ n: Quantity; anyNumber?: true; upTo?: true }> = alt<P<{ n: Quantity; anyNumber?: true; upTo?: true }>[]>(
   map(lit('any number of'), () => ({ n: 0, anyNumber: true as const })),
   map(seq(lit('up to'), amount), ([, n]) => ({ n, upTo: true as const })),
   map(count, (n) => ({ n })),
@@ -225,7 +225,7 @@ const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 
 /** "cards named ~": other cards with the name of the card itself (ObjectFilter name '~'; CR 201.2). */
 const namedSelf = opt(alt(map(lit('named ~'), () => 'same' as const), map(lit('not named ~'), () => 'other' as const)));
 /** "that each have different names", "with different names" (CR 201.2a). */
-const differentNames = opt(alt(lit('that each have different names'), lit('with different names')));
+export const differentNames = opt(alt(lit('that each have different names'), lit('with different names')));
 /** "that share a land type" (CR 205.3i). */
 const shareLand = opt(lit('that share a land type'));
 

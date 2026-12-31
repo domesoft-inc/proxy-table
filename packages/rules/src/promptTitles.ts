@@ -8,6 +8,7 @@ export const NO_TARGET_NOTE = ' (nothing to target)';
 export const ENLIST_TITLE = 'choosing a creature to tap for enlist';
 export const SEPARATE_TITLE = 'separating cards into two piles';
 export const PILE_TITLE = 'choosing one of two piles';
+export const PICK_TITLE = 'choosing among the cards of another player';
 export const RESELECT_TITLE = 'choosing what a creature attacks';
 /** Which source of damage a shield is against (effects/damage.ts, CR 609.7a). */
 export const SOURCE_TITLE = 'choosing a source of damage';

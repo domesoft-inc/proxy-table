@@ -87,7 +87,7 @@ export const MORE_KEYWORDS = [
   // Cast face down as a 2/2 for {3} and turned up later (faceDown.ts, CR 702.37, 702.168): each takes the cost of turning it up.
   'morph', 'megamorph', 'disguise',
   // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
-  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'levelUp', 'jumpStart', 'casualty', 'conspire', 'splice', 'miracle', 'saddle', 'prototype', 'startEngines', 'daybound', 'nightbound',
+  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'sneak', 'emerge', 'levelUp', 'jumpStart', 'casualty', 'conspire', 'splice', 'miracle', 'saddle', 'prototype', 'startEngines', 'daybound', 'nightbound',
   // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
   'dethrone',
   // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
@@ -203,6 +203,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       exhaust?: true;
       /** "Activate only once" (CR 602.5b): the same limit on an ability that is no exhaust ability. */
       onlyOnce?: true;
+      /** "Activate only as an instant", of a mana ability: only with priority, never while a cost is being paid (CR 605.3a). */
+      asInstant?: true;
       /** "Activate only if ..." (CR 602.5): the ability cannot be activated while this does not hold. */
       cond?: ConditionIR;
       /** "Activate only during combat", "only during the declare blockers step" (CR 602.5b): the steps it can be activated in. */
@@ -624,7 +626,15 @@ export type StepIR =
    * your graveyard" (CR 701.33): "that player" (a choosePlayer before it) puts each of the cards "them"
    * in one of two piles, either of which may be empty; you choose which goes to one, the other to other.
    */
-  | { op: 'piles'; one: 'hand'; other: 'graveyard' }
+  | { op: 'piles';
+      /** Who chooses a pile, the controller when absent; maker 'you': the controller makes them. */
+      who?: PlayerRef; whoRef?: Ref; maker?: 'you';
+      /** What is separated, when it is not "them": "all creatures target player controls". */
+      of?: Ref;
+      /** "An opponent chooses two of those cards. Put the chosen cards ... and the rest ...": no piles are made, the player takes that many (of a kind) and those are the first pile. */
+      pick?: { n: number; filter?: ObjectFilter };
+      /** What becomes of the pile chosen, and of the other one. */
+      one: PileFate; other: PileFate }
   /**
    * What hideaway does as its permanent enters (CR 702.75a): look at the top n cards of your
    * library, exile one face down, the rest on the bottom in a random order. The card is linked to
@@ -796,8 +806,8 @@ export type StepIR =
   /** "Clash with an opponent" (CR 701.30): that one and the controller; whether the controller won is the 'clashWon' binding (1 or 0) for the condition after it. */
   | { op: 'clash'; who: PlayerRef }
   /** An effect that says "repeat this process" (CR 608.2c): body is the process, and 'again' in it carries it out once more. */
-  | { op: 'process'; body: EffectIR }
-  | { op: 'again' }
+  | { op: 'process'; body: EffectIR; /** "Repeat the following process X times": how often in all, with no 'again' in it. */ times?: Quantity }
+  | { op: 'again'; /** Only as the reader works (grammar/clash.ts processOf): "repeat this process six more times". */ more?: Quantity }
   /** "Each player exiles cards from the top of their library until they exile ...": all set aside for what follows, the ones looked for as its hits (Ref aside). */
   | { op: 'exileEach'; until: ObjectFilter; /** Absent: each player. reveals: they are shown and stay on top. */ who?: PlayerRef; reveals?: true }
   /** "An opponent chooses a nonland card exiled this way. ... the other cards": that one is set aside no more. */
@@ -936,6 +946,8 @@ export type StepIR =
   | { op: 'search'; who: PlayerRef; /** The player targeted, with who targetPlayer. */ whoRef?: Ref; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /** "Put that card onto the battlefield attached to ~". */
       attachTo?: Ref;
+      /** "... and reveal them. An opponent chooses one": the cards found are shown and stay where they are; the instructions after it say where they go, and shuffle. */
+      hold?: true;
       /** Each searcher shuffles as part of this step. */
       shuffle?: true;
       /**
@@ -992,7 +1004,7 @@ export type StepIR =
    */
   | { op: 'shuffleInto'; what: Ref }
   /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
-  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true; /** It enters flipped (CR 710.2, 110.5b). */ flipped?: true;
+  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** What it puts into a library is counted as 'tucked' (ResultOf). */ tally?: true; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true; /** It enters flipped (CR 710.2, 110.5b). */ flipped?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */
@@ -1052,8 +1064,8 @@ export type StepIR =
       names?: string[];
       /** A split card with fuse (CR 702.102): the modes are its halves and the costs their mana costs, paid even by a free cast; both only from the hand. */
       halves?: true;
-      /** "If you control a Plains, you may choose both": while cond holds as the modes are chosen (CR 601.2b, 700.2), up to max of them instead. */
-      maxIf?: { cond: ConditionIR; max: number };
+      /** "If you control a Plains, you may choose both": while cond holds as the modes are chosen (CR 601.2b, 700.2), up to max of them instead; min: "choose both instead", no fewer than that then. */
+      maxIf?: { cond: ConditionIR; max: number; min?: number };
       /**
         * "Choose one that hasn't been chosen this turn": of an activated or triggered ability of a permanent, a mode
        * chosen earlier this turn cannot be chosen again (CR 700.2); with every mode chosen the ability
@@ -1185,6 +1197,8 @@ export type StepIR =
        * or ('shield') only the prevention shield the instruction before it made ("when damage is prevented this way", CR 615.13).
        */
       watch?: 'damaged' | 'shield' | 'object';
+      /** "Exile all creatures you control. At the beginning of the next end step, ... that many": how many of these the effect did, counted as the trigger is made and kept for it (CR 603.7c). */
+      tally?: ResultOf;
       /** With watch 'object': "when that creature dies this turn", "when it becomes tapped this turn": only that permanent is watched (CR 603.7c). */
       on?: Ref;
       /** How long it waits: this turn, or ('check') only until state-based actions are next checked, which is when damage destroys (CR 704.5g, 120.6). Absent: until it triggers once. */
@@ -1217,7 +1231,7 @@ export type StepIR =
   | { op: 'threeGifts'; chosen?: number[] }
   | { op: 'shareCounters'; kind: string; n: number; filter: ObjectFilter }
   | { op: '_setPlayer'; seat: number }
-  | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' }
+  | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' | /** "Until that player's next turn": it ends as the named player's next turn begins. */ 'untilTheirNextTurn' }
   /**
    * "Take an extra turn after this one" (CR 500.7): each player of who gets n (1 when absent) extra
    * turns directly after the turn being played; the most recently made is taken first. atEndStep:
@@ -1327,7 +1341,8 @@ export type Ref =
   | { t: 'player'; p: PlayerRef; noun?: 'creature' | 'permanent' | 'artifact' | 'land' | 'enchantment' | 'planeswalker' | 'spell' }
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
   /** card: "a creature card put into a graveyard this way": judged by what the card is there, not by what the permanent was (CR 608.2c, 109.2). */
-  | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true; card?: true }
+  /** yours 'not': "that other players own". */
+  | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true | 'not'; card?: true }
   /** "A creature dealt damage this way": the permanents the one instruction before that deals damage really dealt it to (CR 120.3, 608.2c). */
   | { t: 'dealt'; creature?: true }
   /**
@@ -1363,11 +1378,16 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
   /** Chosen or revealed by behold (CR 701.4a). */
   | 'beheld'
   /** Cards of a library or hand shown to everyone (CR 701.20). */
-  | 'revealed';
+  | 'revealed'
+  /** Put into a library by a move that keeps count (StepIR move tally): "then draw that many cards". */
+  | 'tucked';
 /** Amounts an instruction of the resolving effect really caused (CR 119, 120.10, 122). */
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged'
   /** Counters put on creatures (CR 122.6); the players who drew a card (CR 121.1). */
   | 'countersPut' | 'drew';
+
+/** Where a pile goes, or what is done with the permanents in it ('stays': nothing). */
+export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield' | 'sacrifice' | 'destroy' | 'destroyForGood' | 'stays';
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
@@ -1584,6 +1604,8 @@ export interface ObjectFilter {
   diedThisTurn?: true;
   /** "With mana value less than or equal to the number of counters among permanents you control". */
   manaValueAmong?: true;
+  /** "With mana value less than or equal to the number of cards in its controller's graveyard": of the player who controls the object asked about. */
+  manaValueYard?: true;
   /** "exiled with ~", "the chosen creature": only what a linked ability of the source exiled or chose (CR 607.2a, 607.2d; linked.ts). */
   /** crafted: used to craft the source (CR 702.167c). */
   linkedTo?: 'exiled' | 'chosen' | 'crafted';
@@ -1685,6 +1707,8 @@ export type Quantity =
   | { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true;
       /** "The total mana value of cards milled this way", "the greatest ..." (greatest): of those objects, as they were (CR 608.2h). */
       by?: 'power' | 'toughness' | 'manaValue'; greatest?: true;
+      /** With 'milled': "creature cards put into a graveyard this way", so none that went elsewhere instead (CR 614.6, 701.17c). */
+      inYard?: true;
       /** "For each card type among cards discarded this way": how many different ones (CR 205.2a). */
       types?: true;
       /** "The greatest number of cards a player discarded this way": of the one player with the most. */
@@ -2361,6 +2385,8 @@ export type RuleModIR =
       /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
       /** "... during combat" (CR 506.1); "only during their own turns"; "only any time they could cast a sorcery" (CR 307.5): not when they could not. */
       during?: 'ownMain' | 'combat' | 'othersTurns' | 'offSorcery';
+      /** For beTargeted: "hexproof from blue" (CR 702.11c): only by what has a source of one of these colours. */
+      colors?: Color[];
       /** For activate: "... unless they're mana abilities" (CR 605.1). */
       exceptMana?: true;
       /** For activate: only loyalty abilities ("players can't activate planeswalkers' loyalty abilities", CR 606.1). */
@@ -2868,8 +2894,8 @@ export interface TargetReq {
   apartPlayers?: true;
   /** "with total power 10 or less": what the targets have between them (CR 601.2c); values is filled in as they are asked for (division.ts). */
   atMost?: { stat: TotalStat; n: number; values?: Record<string, number> };
-  /** "with equal toughness": the same for every one of them; values as for atMost. */
-  equal?: { stat: TotalStat; values?: Record<string, number> };
+  /** "with equal toughness": the same for every one of them; values as for atMost. 'graveyard': "from a single graveyard", all of one owner's (CR 404.2). */
+  equal?: { stat: TotalStat | 'graveyard'; values?: Record<string, number> };
   /** "Target card from your graveyard chosen at random": the seeded generator chooses among the legal ones as a triggered ability is put on the stack (CR 603.3d). */
   byChance?: true;
   /** With onePer or apartPlayers, filled in as the targets are asked for: what each such player controls (division.ts). */

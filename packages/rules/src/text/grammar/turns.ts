@@ -49,6 +49,7 @@ const phases: P<Phases> = alt<P<Phases>[]>(
 
 const extraPhase: P<Steps> = alt<P<Steps>[]>(
   map(seq(afterThis, opt(punct(',')), thereIs, phases), ([, , , list]) => one({ op: 'extraPhase', phases: list })),
+  map(seq(thereIs, lit('an additional combat phase'), afterThis, opt(punct(',')), lit('followed by an additional main phase')), () => one({ op: 'extraPhase', phases: ['combat', 'main'] })),
   map(seq(thereIs, phases, afterThis), ([, list]) => one({ op: 'extraPhase', phases: list })),
   map(seq(secondMain, opt(punct(',')), thereIs, phases), ([, , , list]) => one({ op: 'extraPhase', phases: list, after: 'secondMain' })),
   // "untap it after this phase and there is an additional combat phase after this one": it untaps as that phase begins.

@@ -179,6 +179,11 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   // "Exile ~: Return it at the beginning of the next end step": the card as the cost left it (CR 400.7j, 603.7c).
   const paid = paidSource(run);
   if (paid !== null && bindings.it === undefined) bindings.it = { obj: paid };
+  if (step.tally) {
+    const many = resultItems(run, step.tally);
+    if (many === null) return MANUAL(describe(step.body) + ' (later; the engine could not tell how many)');
+    bindings.amount = { n: many.length };
+  }
   // Of several that are watched, "it" is the one the event will be about, not the others with it.
   if (step.watch === 'object' || step.watch === 'damaged') for (const name of Object.keys(bindings)) if (/^also\d+$/.test(name)) delete bindings[name];
   // "... for each of those cards that are still exiled": the cards the instruction before exiled, each by its id there (CR 603.7c, 400.7).

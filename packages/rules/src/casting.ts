@@ -62,7 +62,8 @@ import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
-import { OVERLOAD_TAG, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { SNEAK_TAG } from './dash.js';
+import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 import { freePrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
 import { PROTOTYPE_TAG, asPrototyped } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
@@ -190,7 +191,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const up = castUpProblem(state, lib, seat, id, face);
   if (up === null || priorityProblem(state, seat) !== null) return up;
   const obj = findObject(state, id);
-  return obj && face === 'front' && (downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0 || insetWays(state, lib, seat, obj).length > 0) ? null : up;
+  return obj && face === 'front' && (sneakWays(state, lib, seat, obj).length > 0 || downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0 || insetWays(state, lib, seat, obj).length > 0) ? null : up;
 }
 
 /**
@@ -209,6 +210,17 @@ function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   if (castForbidden(state, lib, seat, down, obj.zone) !== null) return [];
   if (!flashPermitted(state, lib, seat, down) && sorcerySpeedProblem(state, seat, 'cast this') !== null) return [];
   return faceDownWays(state, lib, seat, obj, abilities, down);
+}
+
+/** The ways seat could cast this card for its sneak cost at a time when it could not be cast otherwise (CR 702.190a): what else forbids it still does. */
+function sneakWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
+  if (!sneakTime(state, seat) || obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
+  const info = faceInfo(state, lib, obj, 'front');
+  if (info === null) return [];
+  const { d, abilities } = faceChars(state, lib, obj, 'front', info);
+  if (!abilities.some((a) => a.kind === 'keyword' && a.kw === 'sneak')) return [];
+  if (castForbidden(state, lib, seat, d, obj.zone) !== null || castOnlyProblem(state, lib, seat, obj, d.name, abilities) !== null) return [];
+  return castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost).filter((w) => w.way?.tag === SNEAK_TAG);
 }
 
 /** The ways seat could cast this card bestowed now (CR 702.103): what forbids it, when and at what is asked of the Aura spell it would be (CR 702.103d). */
@@ -382,8 +394,10 @@ function waysOf(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject,
   const down = face === 'front' ? downWays(state, lib, seat, obj) : [];
   const aura = face === 'front' ? auraWays(state, lib, seat, obj) : [];
   const inset = face === 'front' ? insetWays(state, lib, seat, obj) : [];
-  if (down.length + aura.length + inset.length === 0) return up();
-  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : []), ...down, ...aura, ...inset];
+  const sneaking = face === 'front' ? sneakWays(state, lib, seat, obj) : [];
+  if (down.length + aura.length + inset.length + sneaking.length === 0) return up();
+  // (Among the ways of the card face up the sneak cost is already there.)
+  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : sneaking), ...down, ...aura, ...inset];
 }
 
 /** Why the seat cannot play the land now, or null (CR 116.2a, 305.1-305.3). */
@@ -835,7 +849,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
             settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
             continue;
           }
-          const min = Math.min(modal.min, modal.modes.length);
+          const min = modalMin(state, lib, obj, modal);
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
             body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: markDeadModes(state, lib, obj, steps, modal, min, modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i) + (modal.max > 1 ? escalateNote(state, lib, obj) : '') + (modal.entwine ? ' (with every other mode, additional cost: ' + costText(modal.entwine) + ')' : ''))) },
@@ -1425,6 +1439,13 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
   return Math.min(more && modal.maxIf ? Math.max(modal.max, modal.maxIf.max) : modal.max, modal.modes.length);
 }
 
+/** The fewest: as printed, or all of "choose both instead" while its condition holds. */
+export function modalMin(state: GameState, lib: CardLibrary, obj: GameObject, modal: Extract<StepIR, { op: 'modal' }>): number {
+  const all = modal.maxIf?.min;
+  const min = all !== undefined && modalMax(state, lib, obj, modal) >= all && condition(state, lib, (modal.maxIf as NonNullable<typeof modal.maxIf>).cond, { controller: obj.controller, source: obj.id }) === true ? all : modal.min;
+  return Math.min(min, modal.modes.length);
+}
+
 /**
  * Whether what a requirement needs is there to be targeted (CR 601.2c). without: what its caster
  * could not pay for targeting (dearTargets, dearBefore) is no target to count on. "For each
@@ -1445,7 +1466,7 @@ export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, r
  * the default answer can be carried through whenever any choice can; else simply the first.
  */
 export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, without: readonly ObjId[] = []): number[] {
-  const min = Math.min(modal.min, modal.modes.length);
+  const min = modalMin(state, lib, as, modal);
   const there = (mode: number): boolean => targetReqs(steps, onlyModes(steps, modal, [mode])).every((req) => targetsFor(state, lib, as, req, without));
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);
@@ -1692,7 +1713,7 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   const lists = modalsOf(steps).map((modal) => suggestedModes(state, lib, caster, steps, modal, without));
   const reqs = targetReqs(steps, lists);
   if (!reqs.every((req) => targetsFor(state, lib, caster, req, without))) return false;
-  if (!reqs.some((req) => req.apart || req.share)) return true;
+  if (!reqs.some((req) => req.apart || req.share || (req.equal && req.min > 1))) return true;
   // CR 601.2c, 115.3: with "another target", there must be different ones to choose; with "that share a creature type", ones that do.
   const candidates = (req: TargetReq): Target[] => {
     const all = targetCandidates(state, lib, caster, req);
@@ -1700,8 +1721,8 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   };
   // "For each opponent, ... another target ...": as many as there are opponents with a legal one (division.ts).
   // What the targets share is told by announcedReqs too.
-  const announced = reqs.some((req) => req.onePer || req.share) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes: lists[0] ?? [], ...(lists.length > 1 ? { moreModes: lists.slice(1) } : {}) } }) : reqs;
-  const needed = reqs.map((req, i) => (req.onePer || req.share ? announced[i] ?? req : req));
+  const announced = reqs.some((req) => req.onePer || req.share || req.equal) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes: lists[0] ?? [], ...(lists.length > 1 ? { moreModes: lists.slice(1) } : {}) } }) : reqs;
+  const needed = reqs.map((req, i) => (req.onePer || req.share || req.equal ? announced[i] ?? req : req));
   return firstTargets(needed, needed.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
 }
 

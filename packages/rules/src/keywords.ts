@@ -85,6 +85,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   prowl: info('prowl', 'Prowl', '702.76', 4, 'cost'),
   surge: info('surge', 'Surge', '702.117', 4, 'cost'),
   freerunning: info('freerunning', 'Freerunning', '702.173', 4, 'cost'),
+  sneak: info('sneak', 'Sneak', '702.190', 4, 'cost'),
   emerge: info('emerge', 'Emerge', '702.119', 4, 'cost'),
   levelUp: info('levelUp', 'Level up', '702.87', 4, 'cost'),
   saddle: info('saddle', 'Saddle', '702.171', 4, 'number'),

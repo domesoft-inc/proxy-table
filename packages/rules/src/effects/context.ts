@@ -121,7 +121,7 @@ export interface Memo {
   nobody?: true;
   hits?: ObjId[];
   /** The process "repeat this process" speaks of, and how often it was repeated (effects/clash.ts). */
-  process?: { body: EffectIR; times: number };
+  process?: { body: EffectIR; times: number; /** How often it is still to be repeated, when that was said beforehand. */ left?: number };
   /** The order chosen for the cards the next instruction puts into a library, the one nearest the top first (effects/tuck.ts). */
   tuck?: ObjId[];
   /** What got the most votes (effects/vote.ts). */
@@ -210,7 +210,9 @@ export function announcedTargets(run: Run, i: number): readonly Target[] {
 /** The same by place in the list of chosen targets, for code that looks through all of them. */
 export function chosenAt(run: Run, at: number): Target[] {
   const req = slotsOf(run)[at]?.req ?? null;
-  return (run.st.targets[at] ?? []).filter((target) => !('obj' in target && run.st.lostTargets?.includes(target.obj)) && isLegalTarget(run.state, run.lib, run.obj, req, target));
+  // Whether a player is a legal target is asked once, as the resolution begins (CR 608.2b): "they gain protection from everything" does not stop the next instruction about them.
+  return (run.st.targets[at] ?? []).filter((target) => ('player' in target ? isPlaying(run.state, target.player) && !run.st.lostPlayers?.includes(target.player)
+    : !run.st.lostTargets?.includes(target.obj) && isLegalTarget(run.state, run.lib, run.obj, req, target)));
 }
 
 /** The objects a reference names right now, in a stable order. */

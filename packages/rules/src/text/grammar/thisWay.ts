@@ -50,9 +50,27 @@ const withFilter = <T extends object>(o: T, f: ObjectFilter | undefined): T & { 
 const whoseWas: P<'you' | 'thatPlayer'> = map(seq(alt(map(word('you'), () => 'you' as const), map(alt(word('they'), lit('that player')), () => 'thatPlayer' as const)), lit('controlled that (was|were)')), ([w]) => w);
 const nounWhose: P<{ f?: ObjectFilter; plural: boolean }> = map(seq(noun, opt(whoseWas)), ([n, w]) => (w === undefined ? n : { plural: n.plural, f: sortFilter({ ...(n.f ?? {}), controller: w }) }));
 
+/** "green card in it", "Forest and green card in it", after "reveals their hand": cards of the hand just revealed (settleThisWay keeps it to that). */
+const inThatHand: P<ObjectFilter> = map(seq(noun, opt(seq(word('and'), noun)), alt(lit('in it'), lit('in their hand'), lit("in that player's hand"))), ([a, more]) => {
+  if (!a.f || (more !== undefined && !more[1].f)) return null;
+  return more === undefined ? a.f : { anyOf: [a.f, more[1].f as ObjectFilter] };
+});
+
+/** "creature card put into a graveyard this way", "cards put into their graveyard this way": cards, so milled where the text has a mill before it (settleThisWay), and there. */
+const milledThere: P<{ f?: ObjectFilter; plural: boolean }> = (t, i, c) => {
+  const r = noun(t, i, c);
+  const last = r && t[r.i - 1];
+  const put = r && last?.k === 'word' && (last.w === 'card' || last.w === 'cards') ? putThere(t, r.i, c) : null;
+  return r && put ? { v: r.v, i: put.i } : null;
+};
+const putThere = seq(lit('put into (a|their|your) graveyard'), THIS_WAY);
+const milled = (f: ObjectFilter | undefined): Quantity => withFilter({ result: 'milled' as const, inYard: true as const }, f);
+
 /** "for each creature sacrificed this way", "for each counter removed this way": hooked into quantity.ts forEach. */
 export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(lit('for each'), milledThere), ([, n]) => (n.plural ? null : milled(n.f))),
   map(seq(lit('for each'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? null : withFilter({ result: of }, n.f))),
+  map(seq(lit('for each'), inThatHand), ([, filter]) => ({ result: 'revealed' as const, filter })),
   map(seq(lit('for each card type among'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), types: true as const } : null)),
   map(lit('for each player who drew a card this way'), () => ({ result: 'drew' as const })),
   map(seq(lit('for each'), opt(counterKind), lit('counter removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
@@ -76,11 +94,13 @@ const givenStat: P<Quantity> = alt<P<Quantity>[]>(
 /** "the number of cards discarded this way", "the life gained this way", "the damage dealt this way": hooked into quantity.ts quantityPhrase. */
 export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
   givenStat,
+  map(seq(lit('the number of'), inThatHand), ([, filter]) => ({ result: 'revealed' as const, filter })),
   // "The total mana value of cards milled this way", "the greatest power among creatures sacrificed this way" (CR 608.2h).
   map(seq(opt(word('the')), alt(map(seq(word('total'), statWord, word('of')), ([, s]) => ({ by: s })), map(seq(word('greatest', 'highest'), statWord, word('among')), ([, s]) => ({ by: s, greatest: true as const }))), opt(word('the')), nounWhose, done, THIS_WAY),
     ([, s, , n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), ...s } : null)),
   // "The greatest number of cards a player discarded this way": of all players the one who discarded most (CR 608.2h).
   map(seq(lit('the greatest number of cards a player discarded'), THIS_WAY), () => ({ result: 'discarded' as const, mostOfOne: true as const })),
+  map(seq(lit('the number of'), milledThere), ([, n]) => (n.plural ? milled(n.f) : null)),
   map(seq(lit('the number of'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
   map(seq(lit('the number of'), opt(counterKind), lit('counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(amountOf, word('life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
@@ -258,7 +278,7 @@ function leaves(s: StepIR): Kind[] {
     case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
     case 'mill': return ['milled'];
     case 'returnToHand': return ['returned'];
-    case 'move': return s.to === 'hand' ? ['returned'] : [];
+    case 'move': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.tally ? ['tucked'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
     case 'castNow': return ['cast'];
@@ -375,7 +395,10 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
     const draft = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => !NESTED.includes(k))))) as Record<string, unknown>;
     spoken(draft, found);
     if (found.length === 0) return s;
-    for (const { node, kind, stat } of found) {
+    for (const item of found) {
+      // "Cards put into a graveyard this way" with nothing milled: what was sacrificed, destroyed or discarded.
+      if (item.kind === 'milled' && item.node.inYard && !seen.has('milled')) { delete item.node.inYard; item.node.result = item.kind = 'died'; }
+      const { node, kind, stat } = item;
       if (linked && node.t === 'result' && kind === 'exiled' && node.only === undefined) { delete node.of; node.t = 'linked'; node.key = 'exiled'; continue; }
       const had = seen.get(kind);
       const before = had && had.since <= 1 ? had.steps.slice(-1) : had ? [...had.steps] : [];

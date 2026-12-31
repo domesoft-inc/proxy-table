@@ -63,6 +63,14 @@ describe('how many there are', () => {
   it('"if there are cards exiled with it, put them into ...": "them" is not the creature', () => {
     expect(readings(written('Test Vault', 'Creature — Golem', '{3}', EXILES + "Whenever you gain life, if there are cards exiled with this creature, put them into their owner's graveyard.", { pt: '2/2' }))).not.toStrictEqual(['understood', 'understood']);
   });
+  it('"each other card exiled with it", right after several were exiled: none of those (CR 608.2c)', () => {
+    const t = playTable({ battlefield: [[vault("Whenever you gain life, exile all creatures you don't control. Return each other card exiled with this creature to its owner's hand.")], [beast('Late A'), beast('Late B')]],
+      hands: [[coin, boon], []], graveyards: [[beast('Early')], []] });
+    t.cast(0, 'Test Coin');
+    t.cast(0, 'Test Boon');
+    expect(t.names(t.hand(0))).toStrictEqual(['Early']);
+    expect(t.names(t.sc.state.zones.exile).sort()).toStrictEqual(['Late A', 'Late B']);
+  });
   it('is not read where a permanent might be asked "other than which"', () => {
     expect(readings(written('Test Vault', 'Creature — Golem', '{3}', EXILES + "Whenever you gain life, return each other card exiled with this creature to the battlefield under its owner's control.", { pt: '2/2' }))).not.toStrictEqual(['understood', 'understood']);
   });

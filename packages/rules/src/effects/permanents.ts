@@ -110,7 +110,7 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   let abilities = step.abilities;
   if (step.oneOf && abilities.length > 1) {
     // "Gains your choice of flying, vigilance, or lifelink" (CR 608.2d): chosen now, in front of everyone.
-    const names = abilities.map((a) => (a.kind === 'keyword' ? (a.kw === 'protection' && a.filter?.colors?.length === 1 ? 'protection from ' + COLOR_WORDS[a.filter.colors[0] ?? 'W'] : KEYWORDS[a.kw].name.toLowerCase()) : a.span.text));
+    const names = abilities.map((a) => (a.kind === 'keyword' ? (a.kw === 'protection' && a.filter?.colors?.length === 1 ? 'protection from ' + COLOR_WORDS[a.filter.colors[0] ?? 'W'] : a.kw === 'protection' && a.filter?.colorless ? 'protection from colorless' : a.kw === 'protection' && a.filter?.types?.join() === 'artifact' ? 'protection from artifacts' : KEYWORDS[a.kw].name.toLowerCase()) : a.span.text));
     if (!answers && ids.length > 0) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing an ability',

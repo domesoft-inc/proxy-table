@@ -8,6 +8,7 @@ import type { ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, chosenOf, moveAll } from './context.js';
+import { moveNoted } from './results.js';
 
 /** The cards of these for whose order somebody has to be asked: two or more of one owner (a token goes nowhere). */
 export function ordersOf(run: Run, ids: readonly ObjId[]): [Seat, ObjId[]][] {
@@ -35,11 +36,12 @@ export function order(run: Run, step: StepOf<'_order'>, answers: Answer[] | null
   return 'next';
 }
 
-/** Puts these cards into their owners' libraries, the first nearest the top; what is seen of it does not tell the order. Returns them as they lie. */
-export function tuck(run: Run, ids: readonly ObjId[], pos: 'top' | 'bottom'): ObjId[] {
+/** Puts these cards into their owners' libraries, the first nearest the top; what is seen of it does not tell the order. noted: counted for "that many" after it (results.ts). Returns them as they lie. */
+export function tuck(run: Run, ids: readonly ObjId[], pos: 'top' | 'bottom', noted?: 'tucked'): ObjId[] {
   const { state } = run;
   const keys = ids.map((id) => findObject(state, id)?.card ?? null);
-  const moved = moveAll(run, [...ids].sort(), 'library', 'effect', { pos });
+  const first = [...ids].sort();
+  const moved = noted ? moveNoted(run, noted, first, 'library', 'effect', { pos }) : moveAll(run, first, 'library', 'effect', { pos });
   const at = (id: ObjId): number => keys.indexOf(getObject(state, id).card);
   const lying = [...moved].sort((a, b) => at(a) - at(b));
   for (const seat of new Set(lying.map((id) => getObject(state, id).owner))) arrange(state, seat, lying.filter((id) => getObject(state, id).owner === seat));

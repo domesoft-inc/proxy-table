@@ -27,6 +27,7 @@ import { flashedBack, grantCast } from './castWays.js';
 import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, Seat, Target, TaskOf } from './state.js';
 import { creatureTypesOf, everyCreatureType } from './creatureTypes.js';
+import { putAttacking } from './effects/attackWhat.js';
 import { lastSeen } from './effects/context.js';
 import { cardOf, findObject, getObject, makeMoveRequest, stackTop, stamp } from './state.js';
 import { newId } from './rng.js';
@@ -38,7 +39,7 @@ import { SUSPEND_TAG, gainsFrom, hasteFromSuspend, hasteThisTurn } from './suspe
 import { BESTOWED, isBestowed } from './bestow.js';
 import { askOver, isMutating, mergeSpell, mutatesWith } from './mutate.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
-import { WARP_TAG, lateEnters, dashedEnters, hastyWay, warpedEnters } from './dash.js';
+import { SNEAK_TAG, WARP_TAG, lateEnters, dashedEnters, hastyWay, warpedEnters } from './dash.js';
 import { castMarks, paidMarks } from './foretell.js';
 import { carryToPermanent } from './spellEffects.js';
 import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
@@ -129,6 +130,8 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       // A target already gone or illegal now is not affected, even by what reads where it last was (CR 608.2b).
       const lost = lostAsResolving(state, lib, obj);
       if (lost.length > 0) st.lostTargets = lost;
+      const out = playersLost(state, lib, obj);
+      if (out.length > 0) st.lostPlayers = out;
       // "if this is the second time this ability has resolved this turn": counted as it starts to resolve (turnFacts.ts).
       noteResolving(state, st);
       // CR 702.131a: a spell with ascend looks as it resolves.
@@ -229,6 +232,15 @@ function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): O
   return st.targets.flatMap((list, i) => (apart.has(i) ? list.flatMap((t) => ('obj' in t ? [t.obj] : [])) : [])).concat(st.targets.flatMap((list, i) => list.flatMap((t) => ('obj' in t && !apart.has(i) && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.obj] : []))));
 }
 
+/** The players targeted who are no legal targets as it begins to resolve. */
+function playersLost(state: GameState, lib: CardLibrary, obj: GameObject): Seat[] {
+  const st = obj.stack;
+  if (!st || !st.targets.some((list) => list.some((t) => 'player' in t))) return [];
+  const steps = effectSteps(state, lib, obj);
+  const reqs = targetReqs(steps, modeLists(steps, st));
+  return st.targets.flatMap((list, i) => list.flatMap((t) => ('player' in t && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.player] : [])));
+}
+
 function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const st = obj.stack;
   if (!st) return false;
@@ -302,6 +314,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     });
   }
   const aura = isBestowed(obj);
+  // CR 702.190b: what became of a spell whose sneak cost was paid is tapped and attacks what the creature returned for it was attacking.
+  const sneaked = obj.stack?.way?.tag === SNEAK_TAG;
+  const attacked = obj.stack?.paid.attacked;
   const warpedCopy = obj.kind === 'spellCopy' && obj.stack?.way?.tag === WARP_TAG;
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).
@@ -318,6 +333,11 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     if (auraToken) auraToken.designations = [...(auraToken.designations ?? []), BESTOWED];
     const warping = token !== undefined && warpedCopy ? findObject(state, token) : undefined;
     if (warping) warpedEnters(state, warping);
+    const sneaking = token !== undefined && sneaked ? findObject(state, token) : undefined;
+    if (sneaking) {
+      sneaking.status.tapped = true;
+      if (attacked) putAttacking(state, lib, [sneaking.id], attacked);
+    }
   } else if (obj.kind === 'ability') {
     noteFinalChapter(state, lib, obj);
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).
@@ -353,7 +373,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // CR 709.5e: it enters with the door of the half that was cast unlocked, which unlocks that door.
     const roomCard = cardOf(state, obj);
     const door = roomCard && !obj.status.faceDown && isRoom(getDef(lib, roomCard.def)) ? (face === 'back' ? 1 : 0) : null;
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, ...(door === null ? {} : { door }), attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(isPrototyped(obj) ? { prototyped: true as const } : {}), ...(then === 'tapped' ? { tapped: true } : {}), ...(obj.stack?.enterWith || obj.stack?.way?.enterWith ? { counters: startingWith(obj.stack) } : {}) }));
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, ...(door === null ? {} : { door }), attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(isPrototyped(obj) ? { prototyped: true as const } : {}), ...(then === 'tapped' || sneaked ? { tapped: true } : {}), ...(obj.stack?.enterWith || obj.stack?.way?.enterWith ? { counters: startingWith(obj.stack) } : {}) }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 708.4, 702.37d: a spell cast face down becomes a face-down permanent.
     if (now && down !== null) now.designations = [...(now.designations ?? []), down];
@@ -384,6 +404,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // "If it was cast from exile", "if it was foretold", asked by the permanent's own abilities (CR 607.2, 702.143c).
     if (now && how.length > 0) now.designations = [...(now.designations ?? []), ...how];
     if (now && warped) warpedEnters(state, now);
+    if (now && sneaked && attacked) putAttacking(state, lib, [now.id], attacked);
     if (now && late) lateEnters(state, now);
     if (now && door !== null) emit(state, 'public', { k: 'unlocked', obj: now.id, door });
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });

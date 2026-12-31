@@ -16,7 +16,7 @@
 //  - "deals 5 damage divided as you choose among any number of targets", "distribute three +1/+1
 //    counters among one, two, or three target creatures".
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, Comparison, ConditionIR, Quantity, Ref, StepIR, TargetReq } from '../../ir.js';
+import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, Ref, StepIR, TargetReq } from '../../ir.js';
 import { KEYWORDS } from '../../keywords.js';
 import type { Token } from '../lexer.js';
 import { NUMBER_WORDS } from '../lexer.js';
@@ -185,9 +185,6 @@ export const chanceSentences: P<Steps> = chooseToken;
 const plainKeyword: P<AbilityIR> = map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) ? kwAbility({ kw }) : null));
 /** "target creature you control gains your choice of flying, vigilance, or lifelink until end of turn". */
 const gainsChoice: P<Steps> = alt<P<Steps>[]>(
-  // "Protection from the color of your choice": one of the five, chosen as the instruction runs (CR 702.16a, 608.2d).
-  map(seq(objectRef, word('gain', 'gains'), lit('protection from the color of your choice'), duration), ([what, , , dur]): Steps =>
-    [{ op: 'grant', what, dur, oneOf: true, abilities: (['W', 'U', 'B', 'R', 'G'] as const).map((c) => kwAbility({ kw: 'protection', filter: { colors: [c] } })) }]),
   map(seq(objectRef, opt(word('each')), word('gain', 'gains'), lit('your choice of'), many(plainKeyword, listSep, 2), duration), ([what, , , , abilities, dur]): Steps =>
     [{ op: 'grant', what, abilities, dur, oneOf: true }]),
   map(seq(duration, punct(','), objectRef, opt(word('each')), word('gain', 'gains'), lit('your choice of'), many(plainKeyword, listSep, 2)), ([dur, , what, , , , abilities]): Steps =>
@@ -197,9 +194,12 @@ const gainsChoice: P<Steps> = alt<P<Steps>[]>(
 const COLORS_OF: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
 /** "Creatures you control gain protection from the color of your choice": one of the five, chosen as the instruction runs (CR 608.2d, 702.16a). */
 const anyProtection = (): AbilityIR[] => COLORS_OF.map((color) => kwAbility({ kw: 'protection', filter: { colors: [color] } }));
+/** "protection from the color of your choice", "protection from colorless or from the color of your choice": the qualities to choose from. */
+const chosenProtection: P<AbilityIR[]> = map(seq(lit('protection from'), opt(seq(alt(map(word('colorless'), (): ObjectFilter => ({ colorless: true })), map(word('artifacts'), (): ObjectFilter => ({ types: ['artifact'] }))), lit('or from'))), lit('the color of your choice')),
+  ([, or]) => [...(or ? [kwAbility({ kw: 'protection', filter: or[0] })] : []), ...anyProtection()]);
 const gainsProtection: P<Steps> = alt<P<Steps>[]>(
-  map(seq(objectRef, opt(word('each')), word('gain', 'gains'), lit('protection from the color of your choice'), duration), ([what, , , , dur]): Steps => [{ op: 'grant', what, abilities: anyProtection(), dur, oneOf: true }]),
-  map(seq(duration, punct(','), objectRef, opt(word('each')), word('gain', 'gains'), lit('protection from the color of your choice')), ([dur, , what]): Steps => [{ op: 'grant', what, abilities: anyProtection(), dur, oneOf: true }]),
+  map(seq(objectRef, opt(word('each')), word('gain', 'gains'), chosenProtection, duration), ([what, , , abilities, dur]): Steps => [{ op: 'grant', what, abilities, dur, oneOf: true }]),
+  map(seq(duration, punct(','), objectRef, opt(word('each')), word('gain', 'gains'), chosenProtection), ([dur, , what, , , abilities]): Steps => [{ op: 'grant', what, abilities, dur, oneOf: true }]),
 );
 
 /** A counter's kind in a list: a keyword by its name ("first strike"), a "+1/+1", or one other word. */
