@@ -138,6 +138,21 @@ fn a_narrow_but_heavy_file_is_written_again() {
   assert_eq!(place.show(&copies.full).width(), 600);
 }
 
+#[test]
+fn a_heavy_file_with_something_after_its_end_is_shown() {
+  let place = Place::new();
+  // At a low quality the copy, of a higher one, is the larger.
+  let mut low = Vec::new();
+  let noise = RgbImage::from_fn(672, 2400, |x, y| Rgb([(x * y) as u8, ((x * 7) ^ (y * 13)) as u8, (x ^ y) as u8]));
+  noise.write_with_encoder(JpegEncoder::new_with_quality(&mut low, 40)).unwrap();
+  assert!(low.len() as u64 > REWRITE_ABOVE_BYTES);
+  let plain = place.prepare(&place.put("A.jpg", &low)).unwrap();
+  assert_eq!(place.pictures.ready(&plain.full).unwrap(), Some(low.clone()));
+  low.extend(b"left by some program");
+  let copies = place.prepare(&place.put("B.jpg", &low)).unwrap();
+  assert_eq!(place.show(&copies.full).width(), 672);
+}
+
 /// An animated WebP of two frames, put together by hand from two still ones.
 fn moving(width: u32, height: u32) -> Vec<u8> {
   let u24 = |n: u32| n.to_le_bytes()[..3].to_vec();

@@ -136,7 +136,11 @@ impl Pictures {
       if missing_full {
         let mut bytes = picture.copy(FULL_WIDTH)?;
         if width <= FULL_WIDTH && bytes.len() as u64 >= about.len() {
-          bytes = read_up_to(&source, MAX_FILE_BYTES)?;
+          let own = read_up_to(&source, MAX_FILE_BYTES)?;
+          // One with something after its end would be taken for a damaged copy each time it is shown.
+          if intact(&own) {
+            bytes = own;
+          }
         }
         self.store(&full_file, &bytes)?;
       }
