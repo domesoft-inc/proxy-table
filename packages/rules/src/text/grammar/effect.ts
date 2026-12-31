@@ -11,7 +11,7 @@ import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct
 import { landPermission, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
-import { condition, effectIf } from './condition.js';
+import { condition, effectCondition, effectIf, unless } from './condition.js';
 import { behold } from './behold.js';
 import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
 import { actionClauses } from './keywordDeeds.js';
@@ -57,6 +57,7 @@ import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.
 import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever } from './laterTimes.js';
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
+import { afterEither, calledOff, deed, eitherPay, mayEither, offerActions, unlessEither } from './offers.js';
 import { reselects, reselectsEach, saidOfThatPlayer, temptingClauses } from './tempting.js';
 import { alsoDeals, spellDeals } from './alsoDeals.js';
 import { endsInWideSearch, libraryAcross, libraryClauses, orHalves, shuffleIfSearched } from './library.js';
@@ -1045,7 +1046,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "each player returns a creature they control to its owner's hand" (eachPlayer.ts).
   ...eachPlayerClauses,
   ...chanceClauses,
-  ...keywordActions, ...temptingClauses, alsoDeals, lifeAsCreatures,
+  ...keywordActions, ...offerActions, ...temptingClauses, alsoDeals, lifeAsCreatures,
   map(lit('each opponent chooses a permanent they control of each permanent type and sacrifices the rest'), () => [{ op: 'keepOnly', who: 'eachOpponent', chooser: 'them', kinds: 'permanentTypes' }] as Steps),
   ...libraryClauses, searchMore,
   // "becomes a 3/3 Elk creature", "loses all abilities", "switch its power and toughness" (become.ts).
@@ -1169,15 +1170,19 @@ const payer: P<PlayerRef> = alt(who, map(word('they'), () => 'thatPlayer' as con
 /** "Pay an amount of {E} equal to that card's mana value" (CR 107.14): worked out as it is offered (effects/counterspells.ts). */
 const energyCost: P<CostIR> = map(seq(lit('an amount of'), energySymbol, equalTo), ([, , n]): CostIR => ({ parts: [{ k: 'energy', n }] }));
 const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
-const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true }> = alt(
+/** "... unless {U} was spent to cast it", "... unless ~ attacked this turn" (CR 608.2c). */
+const unlessSo: P<ConditionIR> = alt(unless, map(seq(word('unless'), effectCondition), ([, c]): ConditionIR => ({ c: 'not', cond: c })));
+const unlessPays: P<{ who: PlayerRef; cost: CostIR; per?: Quantity; they?: true; together?: true }> = alt(
   // "unless all players pay a combined cost of {5}" (payments.ts).
   unlessTogether,
+  // "unless you pay {1} for each card in your hand": the payment so many times over.
+  map(seq(word('unless'), lit('you pay'), manaRun, forEach), ([, , mana, per]) => ({ who: 'you' as const, cost: { mana, parts: [] }, per })),
   map(seq(word('unless'), who, word('pay', 'pays'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
   // "unless you pay 1 life".
   map(seq(word('unless'), who, word('pay', 'pays'), alt(lifeCost, energyCost)), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
   map(seq(word('unless'), lit('they pay'), alt(lifeCost, energyCost)), ([, , c]) => ({ who: 'thatPlayer' as const, cost: c, they: true as const })),
   // "unless you return a land you control to its owner's hand": a cost that is not mana (CR 118.12).
-  map(seq(word('unless'), word('you'), ahead(word('return', 'sacrifice', 'discard')), cost), ([, , , c]) => ({ who: 'you' as const, cost: c })),
+  map(seq(word('unless'), word('you'), ahead(word('return', 'sacrifice', 'discard', 'tap', 'exile', 'remove')), deed), ([, , , c]) => ({ who: 'you' as const, cost: c })),
   // "That player discards two cards unless they discard a land card": the other cost is not mana (CR 118.12a).
   map(seq(word('unless'), payer, ahead(word('discard')), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
@@ -1746,6 +1751,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "Each opponent may pay {2}", "each opponent may have you draw a card" (payments.ts): a sentence of its own.
     const offer = groupOffer(t, s, c);
     if (offer && offer.i === e) { out.steps.push(offer.v); return; }
+    // "You may sacrifice an artifact or discard a card", "you may forage" (offers.ts).
+    const two = mayEither(t, s, c);
+    if (two && two.i === e) { out.steps.push(two.v); return; }
     // What follows a payment several players were offered (CR 118.12, 101.4).
     for (const [p, which] of [[forEachWhoDoesnt, 'eachNot'], [forEachWhoDoes, 'eachDoes'], [ifNoOneDoes, 'none'], [ifAnyoneDoes, 'any']] as const) {
       const from = at(t, s, p, c);
@@ -1760,6 +1768,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     /** "When you do" after a payment is an ability of its own, its targets chosen when it triggers (CR 603.12a). */
     const paidWhen = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => ({ steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: paidBody(l, i) }] });
     const did = at(t, s, ifTheyDo, c);
+    if (did !== null && continues((l) => afterEither(l, { then: body(did) }))) return;
     if (did !== null && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, did) } : null))) return;
     // "If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand": whether it was no land or was not wanted there.
     const notPut = at(t, s, seq(lit("if you don't put (the|that) card onto the battlefield"), opt(punct(','))), c);
@@ -1772,8 +1781,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const theyTook = at(t, s, seq(alt(lit('if they do'), lit('if that player does'), lit('if the player does')), opt(punct(','))), c);
     if (theyTook !== null && continues((l) => (l.op === 'may' && ONE_OTHER.includes(l.who) && !l.ifYouDo && !l.whenYouDo && !l.ifYouDont ? { ...l, ifYouDo: body(theyTook) } : null))) return;
     const didNot = at(t, s, ifTheyDont, c);
+    if (didNot !== null && continues((l) => afterEither(l, { otherwise: body(didNot) }))) return;
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);
+    if (reflexive !== null && continues((l) => (l.op === 'pay' && l.who === 'you' ? afterEither(l, { then: paidWhen(l, reflexive) }) : null))) return;
     // "Amass Orcs 2. When you do, ..." (CR 603.12, 701.47): "the amassed Army" is the one chosen for it.
     const army = out.steps.slice(-3);
     if (reflexive !== null && army[0]?.op === 'chooses' && army[0].filter.subtypes?.join() === 'Army' && army[1]?.op === 'counters' && army[2]?.op === 'become') {
@@ -1924,6 +1935,16 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       else out.steps.push(made);
       return;
     }
+    // "Put a wind counter on ~, then sacrifice ~ unless you pay {G}": the exception is said of what comes after "then" alone.
+    for (let k = e - 2; k > s; k--) {
+      if (at(t, k, word('then'), c) === null) continue;
+      let excepted = false;
+      for (let u = k + 2; u < e && !excepted; u++) excepted = at(t, u, word('unless'), c) !== null && [unlessPaysEach, unlessEither, unlessPays, unlessSo].some((p) => p(t, u, c)?.i === e);
+      if (!excepted) break;
+      out.steps.push(...chain(text, toks, s, at(t, k - 1, punct(','), c) === k ? k - 1 : k, c));
+      sentence(k + 1, e);
+      return;
+    }
     // "... unless its controller pays {2}" (CR 118.12).
     for (let u = s + 1; u < e; u++) {
       const each = unlessPaysEach(t, u, c);
@@ -1934,12 +1955,32 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         out.steps.push({ ...only, unless: each.v.cost, unlessMore: each.v.more });
         return;
       }
+      const either = unlessEither(t, u, c);
+      if (either && either.i === e) {
+        const before = chain(text, toks, s, u, c);
+        if (!calledOff(before)) break;
+        const whose = before.length === 1 && before[0] && 'who' in before[0] ? before[0].who as PlayerRef : undefined;
+        // "They" are the players the sentence began with; of a group each decides for themselves (CR 101.4).
+        const group = whose === 'eachOpponent' || whose === 'eachPlayer';
+        if (either.v.you ? whose === 'you' || whose === undefined : whose !== undefined && whose !== 'you' && (group || PAYERS.includes(whose))) {
+          const each = group ? { each: true as const } : {};
+          out.steps.push(eitherPay(either.v.you ? 'you' : whose as PlayerRef, either.v.two, { otherwise: { steps: group ? before.map((b) => ({ ...b, who: 'thatPlayer' }) as StepIR) : before }, ...each }));
+          return;
+        }
+        break;
+      }
       const r = unlessPays(t, u, c);
+      if (!r && at(t, u, word('unless'), c) !== null && chain(text, toks, s, e, c).some((x) => x.op === 'manual')) {
+        // "Sacrifice it unless {U} was spent to cast it".
+        const so = unlessSo(t, u, c);
+        const before = so && so.i === e ? chain(text, toks, s, u, c) : [];
+        if (so && calledOff(before)) { out.steps.push({ op: 'if', cond: so.v, then: { steps: before } }); return; }
+      }
       if (!r || r.i !== e) continue;
       // "At the beginning of your next end step, sacrifice it unless you pay ...": paid, or not, at that time (CR 603.7).
       const at_ = seq(delayedWhen, opt(punct(',')))(t, s, c);
       if (at_ && at_.i < u) {
-        if (r.v.who !== 'you' || r.v.together) break;
+        if (r.v.who !== 'you' || r.v.together || r.v.per !== undefined) break;
         out.steps.push({ op: 'delayed', when: at_.v[0], body: { steps: [{ op: 'pay', who: 'you', cost: r.v.cost, otherwise: { steps: chain(text, toks, at_.i, u, c) } }] } });
         return;
       }
@@ -1948,12 +1989,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       // sentence "they" may be that target's controller instead: not read.
       if (r.v.they && /"t":"target"|"each(Player|Opponent)"/.test(JSON.stringify(before))) break;
       const only = before.length === 1 ? before[0] : undefined;
+      if (r.v.per !== undefined && !calledOff(before)) break;
       if (only && only.op === 'counter' && r.v.who === 'controllerOfIt') out.steps.push({ ...only, unless: r.v.cost });
       else {
         // "Target opponent discards a card unless that player pays": the same player.
         const named = before.find((b): b is StepIR & { who: PlayerRef } => 'who' in b && (b.who === 'targetPlayer' || b.who === 'targetOpponent'));
         const payer = r.v.who === 'thatPlayer' && named ? named.who : r.v.who;
-        out.steps.push({ op: 'pay', who: payer, cost: r.v.cost, otherwise: { steps: before }, ...(r.v.together ? { together: true as const } : {}) });
+        out.steps.push({ op: 'pay', who: payer, cost: r.v.cost, otherwise: { steps: before }, ...(r.v.per !== undefined ? { per: r.v.per } : {}), ...(r.v.together ? { together: true as const } : {}) });
       }
       return;
     }

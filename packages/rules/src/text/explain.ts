@@ -14,6 +14,7 @@ import type {
 import { GIFTS } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import { keywordActionWords } from './grammar/keywordsMore.js';
+import { endureWords, secondOffer } from './grammar/offers.js';
 import { eitherWord, moreAdjectives, moreSuffixes } from './explainMore.js';
 import { chanceCondition, chanceEach, chanceQuantity, chanceStep } from './explainChance.js';
 import { castAsideText, putRestText, takeAsideText } from './explainAside.js';
@@ -788,13 +789,16 @@ const saidOfMany = (text: string): string => text.replace(/^it gets\b/, 'they ge
 const doneTo = (words: string): string => (IMPERATIVE.test(words) ? words : words.replace(/^([^,.]*?)\b(deals|gets|gains|loses|becomes|fights|connives|explores|assigns|draws|discards|mills|creates|sacrifices|puts|has)\b/, (_, who: string, verb: string) => who + (verb === 'has' ? 'have' : verb === 'loses' ? 'lose' : verb === 'becomes' ? 'become' : verb.replace(/s$/, ''))));
 const IMPERATIVE = /^(?:behold|bolster|cloak|suspect|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|move|end|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
 
+/** A payment said as something done: "pay {2}", "discard a card". */
+const deedText = (c: CostIR): string => ((c.mana ?? []).length > 0 || c.tap || c.untap || c.parts.length === 0 || c.parts.some((p) => p.k === 'life' || p.k === 'energy') ? 'pay ' + costText(c).replace(/^pay /i, '') : c.parts.map(costPartText).join(' and '));
+
 function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
   const one = (text: string): { text: string; used: number } => ({ text, used: 1 });
   if (s.op === 'replace') return one(replaceStep(s, REPLACE_WORDS));
   // Dice, coins, random picks, chosen values and divided amounts (explainChance.ts).
   const chance = chanceStep(s, { filter: filterText, ref: refText, amount: (q) => (!isNum(q) && 'bound' in q ? amountText(q) : timesText(q)), each: amountTail, dur: durText, who });
   if (chance !== null) return one(chance);
-  const action = keywordActionWords(s, amountText);
+  const action = keywordActionWords(s, amountText) ?? endureWords(s, amountText);
   if (action !== null) return one(action);
   switch (s.op) {
     case 'roll': case 'chooseValue': case 'vote': return one(s.op);
@@ -1199,7 +1203,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one('all players may pay a combined cost of ' + costText(s.cost) + (s.then ? '. If they do, ' + chainText(s.then.steps) : '') + (s.otherwise ? ". If they don't, " + chainText(s.otherwise.steps) : ''));
       }
       if (s.each) {
-        const head = free ? one1 + ' may have this happen: ' + (s.then ? chainText(s.then.steps) : 'nothing') : one1 + ' may pay ' + costText(s.cost);
+        const second = !s.then && s.otherwise?.steps.length === 1 ? s.otherwise.steps[0] : undefined;
+        if (second?.op === 'pay' && !second.then && second.otherwise && second.who === 'thatPlayer') return one(chainText(second.otherwise.steps).replace(/^that player\b/, one1) + ' unless they ' + deedText(s.cost) + ' or ' + deedText(second.cost));
+        const head = free ? one1 + ' may have this happen: ' + (s.then ? chainText(s.then.steps) : 'nothing') : one1 + ' may ' + deedText(s.cost);
         const then = !free && s.then ? '. For ' + one1 + ' who does, ' + chainText(s.then.steps) : '';
         const otherwise = s.otherwise ? '. For ' + one1 + " who doesn't, " + chainText(s.otherwise.steps) : '';
         return one(head + then + otherwise);
@@ -1211,9 +1217,17 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const no = s.otherwise ? (s.who === 'you' ? ". If you don't, " : ". If they don't, ") + mine(s.otherwise.steps) : '';
         return one(s.who === 'you' ? 'you may have this happen: ' + chainText(s.then.steps) + no : PLAYER_WORDS[s.who] + ' may have ' + (mine(s.then.steps).startsWith('you ') ? '' : 'this happen: ') + mine(s.then.steps) + no);
       }
+      // One of two things to pay (grammar/offers.ts).
+      const second = secondOffer(s);
+      if (second && s.who === 'you') {
+        const reflex = second.then?.steps.length === 1 ? second.then.steps[0] : undefined;
+        const yes = reflex?.op === 'may' && reflex.must && reflex.body.steps.length === 0 && reflex.whenYouDo ? '. When you do, ' + chainText(reflex.whenYouDo.steps) : second.then ? '. If you do, ' + chainText(second.then.steps) : '';
+        return one('you may ' + deedText(s.cost) + ' or ' + deedText(second.cost) + yes + (second.otherwise ? ". If you don't, " + chainText(second.otherwise.steps) : ''));
+      }
+      if (second?.otherwise && !second.then) return one(chainText(second.otherwise.steps) + ' unless they ' + deedText(s.cost) + ' or ' + deedText(second.cost));
       const acts = (s.cost.mana ?? []).length === 0 && !s.cost.tap && !s.cost.untap && s.cost.parts.length > 0;
       const head = (s.who === 'you' ? 'you may ' : PLAYER_WORDS[s.who] + ' may ') + (acts && s.xIn === undefined && !/^(one or more|any amount of) /.test(payText(s)) ? s.cost.parts.map(costPartText).join(' and ') : 'pay ' + payText(s))
-        + (s.per !== undefined && typeof s.per === 'object' && 'countersOn' in s.per ? ' for each ' + s.per.kind + ' counter on it' : '');
+        + (s.per !== undefined && typeof s.per === 'object' && 'countersOn' in s.per ? ' for each ' + s.per.kind + ' counter on it' : s.per !== undefined ? amountTail(s.per) : '');
       const own = s.then?.steps.length === 1 ? s.then.steps[0] : undefined;
       const then = own?.op === 'may' && own.must && own.body.steps.length === 0 && own.whenYouDo ? '. When ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(own.whenYouDo.steps) : s.then ? '. If ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.then.steps) : '';
       const otherwise = s.otherwise ? '. If ' + (s.who === 'you' ? "you don't" : "they don't") + ', ' + chainText(s.otherwise.steps) : '';
@@ -1340,7 +1354,10 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (c.c === 'targeted' && s.otherwise) return one(chainText(s.then.steps).replace('up to one ', '') + ', or ' + chainText(s.otherwise.steps));
       // "Sacrifice it. When you do, ..." of a state trigger (settleDesignations.ts).
       if (c.c === 'couldNot' && s.then.steps.length === 0 && s.otherwise) return one('if you do, ' + chainText(s.otherwise.steps));
-      return one('if ' + conditionText(s.cond) + ', ' + chainText(then) + (s.otherwise ? '. Otherwise, ' + chainText(s.otherwise.steps) : ''));
+      const cond = conditionText(s.cond);
+      // "Sacrifice it unless {U} was spent to cast it": where "if not" has no words of its own.
+      if (cond.startsWith('not ') && !s.otherwise) return one(chainText(then) + ' unless ' + cond.slice(4));
+      return one('if ' + cond + ', ' + chainText(then) + (s.otherwise ? '. Otherwise, ' + chainText(s.otherwise.steps) : ''));
     }
   }
 }
@@ -2344,7 +2361,7 @@ function abilityText(a: AbilityIR): string {
       const plain = (s: StepIR): boolean => !['if', 'may', 'pay', 'modal', 'delayed', 'manual'].includes(s.op);
       if (!a.ifCond && first && first.op === 'if' && !first.otherwise && first.then.steps.every(plain)) {
         const rest = a.effect.steps.slice(1);
-        return head + chainText(first.then.steps) + ' if ' + conditionText(first.cond) + '.' + (rest.length > 0 ? ' ' + effectText({ steps: rest }) : '') + limitSentence(a.limit);
+        return head + chainText(first.then.steps) + (' if ' + conditionText(first.cond)).replace(/^ if not /, ' unless ') + '.' + (rest.length > 0 ? ' ' + effectText({ steps: rest }) : '') + limitSentence(a.limit);
       }
       // After "blocks a creature" the first "it" is the creature on the other side: said outright.
       // Whenever you attack with several, "those creatures" are all of them.
