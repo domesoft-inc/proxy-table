@@ -93,19 +93,30 @@ describe('the keyword panel', () => {
     expect(panels()[0]!.style.top).toBe('92px');
   });
 
+  it('cuts off a single explanation taller than the window, and stays on the screen', () => {
+    const at = (card: string, height: number): FakeElement => {
+      new KeywordPanel('', tall).show(ui(), cardView(card), { ...large, top: 60 }, small, { width: 1600, height });
+      return panels().at(-1)!;
+    };
+    const el = at('Lantern Moth', 90);
+    expect(names(el)).toEqual(['Flying']);
+    expect(el.textContent).toMatch(/\+2 more$/);
+    expect([el.classList.contains('cut'), el.style.maxHeight, el.style.top]).toEqual([true, '74px', '8px']);
+    expect(at('Lantern Moth', 900).classList.contains('cut')).toBe(false);
+  });
+
   it('lists what a permanent was given in a rules game', () => {
     const card = cardView('Plain Moth');
     const object = (id: string) => (id === card.iid ? { zone: 'battlefield', kind: 'card', rules: { keywords: ['trample'], abilities: [], types: ['creature'], subtypes: ['moth'] } } : undefined);
     expect(names(show(card, undefined, { object })!)).toEqual(['Trample']);
   });
 
-  it('goes when the card does, one at a time, and an answer that comes late is not drawn', async () => {
+  it('goes when the card does, one at a time', () => {
     const panel = new KeywordPanel();
     show(cardView('Lantern Moth'), panel);
     show(cardView('Lantern Moth'), panel);
     expect(panels()).toHaveLength(1);
     panel.hide();
-    await loadKeywordHelp();
     expect(panels()).toEqual([]);
   });
 

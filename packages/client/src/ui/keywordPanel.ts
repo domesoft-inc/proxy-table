@@ -129,6 +129,12 @@ export class KeywordPanel {
       setChildren(el, [...entries.slice(0, shown), more]);
       height = this.heightOf(el);
     }
+    // One explanation taller than the window is cut off at its end.
+    if (height > room) {
+      el.classList.add('cut');
+      el.style.maxHeight = `${room}px`;
+      height = room;
+    }
     // Level with the enlarged card's top, moved up only as far as a long list needs.
     el.style.top = `${Math.max(EDGE, Math.min(preview.top, viewport.height - EDGE - height))}px`;
   }

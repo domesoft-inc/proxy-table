@@ -10,7 +10,8 @@ import { cardSize } from '../cardSize.js';
 import { eachBelow, h } from '../dom.js';
 import { escapeLayerOpen } from '../escape.js';
 import { buildPreview, placePreview, previewSize } from '../hoverZoom.js';
-import { KeywordPanel } from '../keywordPanel.js';
+import { KEYWORD_PANEL_PREF, KeywordPanel } from '../keywordPanel.js';
+import { onPref } from '../../prefs.js';
 import { isConfirmOpen } from '../confirm.js';
 import { isMenuOpen, openMenu } from '../menus.js';
 import { isSettingsOpen } from '../settingsDialog.js';
@@ -174,6 +175,7 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
   let hovered: HTMLElement | null = null;
   let flipped: { el: HTMLElement; of: HTMLElement } | null = null;
   const flippedWords = new KeywordPanel('of-flip');
+  const offWords = onPref(KEYWORD_PANEL_PREF, () => flippedWords.hide());
   const unflip = (): void => {
     flipped?.el.remove();
     flipped = null;
@@ -417,6 +419,7 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
       drawSoon();
     },
     destroy(): void {
+      offWords();
       offChange();
       rules.onSound = null;
       rules.onEvents = null;
