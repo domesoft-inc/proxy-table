@@ -59,7 +59,7 @@ import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
 import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
-import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -566,7 +566,7 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
   if (only !== null) return only;
   if (!opts.free && info.noManaCost) return info.name + ' has no mana cost, so it cannot be cast by paying for it.';
   // CR 118.9d, 601.2h: what the card itself or a rule adds is paid also when its mana cost is not.
-  const unpayable = costs.partsProblem(state, lib, seat, { parts: [...ownAdditional(d, !costs.sorceryNow(state, seat, id)).parts, ...costs.changedParts(state, lib, seat, d)] }, face === obj.face ? obj.id : null);
+  const unpayable = costs.partsProblem(state, lib, seat, { parts: [...ownAdditional(d).parts, ...costs.changedParts(state, lib, seat, d)] }, face === obj.face ? obj.id : null);
   if (unpayable !== null) return unpayable;
   // CR 601.2c: what it would need to target must be there.
   const asSpell: GameObject = { ...obj, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: obj.zone }) };
@@ -1643,7 +1643,7 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
 
 /** What a way of casting this card has its caster pay besides mana: its own cost, what the card adds and what the rules in force add (CR 601.2f, 118.8). */
 const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>
-  [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !costs.sorceryNow(at, seat, asCast.id)).parts, ...costs.changedParts(at, lib, seat, asCast)];
+  [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !timelyAnyway(at, lib, seat, asCast)).parts, ...costs.changedParts(at, lib, seat, asCast)];
 
 /** What this way of casting the card asks for besides mana, of the spell it would be. */
 function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): CostPart[] {
@@ -1673,7 +1673,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // CR 708.4: cast face down it is a spell with none of the card's own words.
     const asCast = isDown ? asFaceDown(faceUp) : way?.tag === BESTOW_TAG ? asBestowed(faceUp) : faceUp;
     // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
-    const own = ownAdditional(asCast, !costs.sorceryNow(state, seat, card.id));
+    const own = ownAdditional(asCast, !timelyAnyway(state, lib, seat, asCast));
     const base = wayCost(way, info.manaCost);
     // One cost, or each cost a colored-only reduction on hybrid symbols may leave (costs.changedMana): any of them will do.
     // A fused card may be cast as either half alone (CR 702.102a).
@@ -1886,7 +1886,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const def = cardOf(state, card);
   const tax = def && card.zone === 'command' ? commanderTax(state, def.key) : 0;
   const ways = waysOf(state, lib, seat, card, 'front', info);
-  const own = ownAdditional(d, !costs.sorceryNow(state, seat, id));
+  const own = ownAdditional(d, !timelyAnyway(state, lib, seat, d));
   const costsOf = ways.flatMap(({ way }) => {
     const base = wayCost(way, info.manaCost);
     const halves = way?.cost === 'free' ? null : halfCosts(d.abilities.map((x) => x.ir));

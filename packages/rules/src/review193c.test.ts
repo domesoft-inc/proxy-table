@@ -157,3 +157,48 @@ describe('the order of what changes the counters a loyalty ability puts (CR 606.
   });
 });
 
+describe('paying more to cast a spell early (CR 601.3c)', () => {
+  const call = readCard('Test Call', 'Sorcery', '{G}', 'You may cast this spell as though it had flash if you pay {2} more to cast it.\nYou gain 3 life.');
+  const haste = thing('Haste', 'Enchantment', 'You may cast sorcery spells as though they had flash.');
+  const spent = (mine: CardSpec[], pool = 'GGGG'): number => {
+    const t = playTable({ hands: [[call], []], battlefield: [mine, []], pools: [pool, ''] });
+    t.sc.state.turn.step = 'upkeep';
+    expect(offers(t, 0, 'Test Call', 'cast')).toBe(true);
+    t.cast(0, 'Test Call');
+    expect(t.life(0)).toBe(43);
+    return pool.length - t.sc.state.players[0]!.pool.length;
+  };
+  it('costs no more where something else already allows it (G65)', () => {
+    expect([spent([]), spent([haste]), spent([haste], 'G')]).toStrictEqual([3, 1, 1]);
+  });
+  it('nor when an effect has it cast as that effect resolves (G65)', () => {
+    const gift = spell('Gift', 'You may cast a sorcery spell from your hand without paying its mana cost.');
+    const t = playTable({ hands: [[call, gift], []], pools: ['', ''] });
+    t.cast(0, 'Test Gift', both(say(true), pick('Test Call')));
+    expect(t.life(0)).toBe(43);
+  });
+});
+
+describe('flash only for a certain target (CR 601.3)', () => {
+  const ward = readCard('Test Ward', 'Enchantment — Aura', '{0}', 'You may cast this spell as though it had flash if it targets a commander.\nEnchant creature');
+  it('asks nothing of a cast an effect allows as it resolves (G69)', () => {
+    const gift = spell('Gift', 'You may cast an enchantment spell from your hand without paying its mana cost.');
+    const t = playTable({ hands: [[ward, gift], []], battlefield: [[ox('Ox')], []] });
+    t.cast(0, 'Test Gift', both(say(true), pick('Test Ward'), aimAt(['Test Ox'])));
+    expect(t.sc.find('Test Ward').attachedTo).toStrictEqual({ obj: t.sc.id('Test Ox') });
+  });
+  it('and nothing once it has been cast (G70)', () => {
+    const bend = spell('Bend', 'Change the target of target spell with a single target.');
+    const t = playTable({ hands: [[ward, bend], []], battlefield: [[asCommander(ox('Chief')), ox('Ox')], []] });
+    t.sc.state.turn.step = 'upkeep';
+    const cast = t.put(0, 'Test Ward', (p) => {
+      if (p.body.k !== 'targets') return undefined;
+      expect(p.body.legal[0]).toStrictEqual([{ obj: t.sc.id('Test Chief') }]);
+      return { k: 'targets', chosen: [[{ obj: t.sc.id('Test Chief') }]] };
+    });
+    const at = t.sc.id('Test Ox');
+    t.cast(0, 'Test Bend', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: p.body.legal[0]!.some((x) => 'obj' in x && x.obj === cast) ? cast : at }]] } : undefined));
+    expect(t.sc.find('Test Ward').attachedTo).toStrictEqual({ obj: at });
+  });
+});
+

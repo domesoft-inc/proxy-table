@@ -25,7 +25,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
-import { canPay, secretlyShort } from './costs.js';
+import { canPay, secretlyShort, sorceryNow } from './costs.js';
 import type { AbilityIR, CostIR, CostPart, ObjectFilter, RuleModIR } from './ir.js';
 import { keywordAbility } from './ir.js';
 import { foretoldBefore } from './foretell.js';
@@ -469,6 +469,14 @@ export function flashPermitted(state: GameState, lib: CardLibrary, seat: Seat, d
   if (nowhere(state)) return false;
   return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'flashFor' && playerMatches(m.rule.who, m.src.controller, seat) && fits(state, m.rule.spells, d, seat, m.src.id));
 }
+
+/**
+ * Whether seat may cast this spell now without the leave its own text gives for more mana or a certain target
+ * ("as though it had flash if ...", CR 601.3c-d): the moment suits it, it has flash or another effect
+ * says so, or it is cast while something resolves, when timing does not matter (CR 608.2g).
+ */
+export const timelyAnyway = (state: GameState, lib: CardLibrary, seat: Seat, d: Derived): boolean =>
+  sorceryNow(state, seat, d.id) || d.types.includes('instant') || d.keywords.includes('flash') || (state.casting?.obj === d.id && state.casting.nested === true) || flashPermitted(state, lib, seat, d);
 
 /** The cards outside the hand and the command zone that seat might cast or play now (casting.playableActions asks each exactly). */
 export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat): GameObject[] {

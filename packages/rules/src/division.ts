@@ -6,8 +6,7 @@
 // one list) and is not changed afterwards: a target that is illegal on resolution gets nothing,
 // and its share goes to nobody (CR 608.2b).
 import { creatureTypesOf, everyCreatureType } from './creatureTypes.js';
-import { flashPermitted } from './castWays.js';
-import { sorceryNow } from './costs.js';
+import { timelyAnyway } from './castWays.js';
 import { makePrompt } from './agenda.js';
 import { effectSteps, isLegalTarget, targetSlots } from './casting.js';
 import { emit } from './events.js';
@@ -63,9 +62,9 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one the engine can't tell is left to the player.
   const itLki = st?.bindings.itLki;
   // Cast as though it had flash because of what it targets: it may target only that (CR 601.3c).
-  // Only while being cast (not new targets for a copy), and only when nothing else gives the timing.
-  const d0 = obj.stack?.kind === 'spell' && obj.stack.castFrom !== null && !sorceryNow(state, obj.controller, obj.id) ? chars(state, lib, obj.id) : null;
-  const early = d0 && !d0.types.includes('instant') && !d0.keywords.includes('flash') && !flashPermitted(state, lib, obj.controller, d0)
+  // Only while being cast (not new targets for it later, or for a copy), and only when nothing else gives the timing.
+  const d0 = st?.kind === 'spell' && st.castFrom !== null && !st.complete ? chars(state, lib, obj.id) : null;
+  const early = d0 && !timelyAnyway(state, lib, obj.controller, d0)
     ? d0.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'flashIfTargets' ? [m.rule.filter] : [])) : []))[0]
     : undefined;
   const upTo = (req: TargetReq, i: number): TargetReq => {
