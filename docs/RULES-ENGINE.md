@@ -943,7 +943,9 @@ a partly understood one asks only for the part that was not read.
   places that could not judge it (static abilities that compare, keywords, replacements): those
   stay unread. Amounts: "the difference", "plus N" and "minus N" (`Quantity` `minus`), "for each
   player being attacked" (506.2), every kind of counter together (`countersOn` kind `'*'`), "the
-  sacrificed creature's power" (as it last was, 608.2h, from the event of its leaving), and
+  sacrificed creature's power" (as it last was, 608.2h, from the event of its leaving; so too "its
+  controller" after an instruction about the enchanted or equipped permanent that has gone: who last
+  controlled it), and
   "each other opponent" after an event that names a player.
 - **Power in an earlier layer:** a filter of a layer before 7a that reads power or toughness
   ("creatures with power 3 or greater have trample") is matched against the power and toughness

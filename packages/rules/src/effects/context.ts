@@ -266,6 +266,23 @@ export function speakOf(run: Run, ref: Ref, ids: readonly ObjId[]): void {
   else if (ref.t === 'self' && run.st.source !== null) run.memo.them = [run.st.source];
 }
 
+/**
+ * What the source of this ability was attached to, when an instruction is about that ("tap enchanted
+ * creature") and it is no longer there: nothing is done to it, but "its controller" after that is who
+ * last controlled it (CR 608.2h). Null in every other case.
+ */
+export function goneHost(run: Run, step: object): ObjId | null {
+  const s = step as { what?: unknown; on?: unknown; to?: unknown };
+  const ref = [s.what, s.on, s.to].find((r): r is Ref => typeof r === 'object' && r !== null && ((r as Ref).t === 'enchanted' || (r as Ref).t === 'equipped'));
+  if (!ref || objectsOf(run, ref).length > 0) return null;
+  // It fell off as what it was on left ('attach' with nothing to be on), or both left together.
+  const was = run.st.source ?? run.self;
+  const off = was === null ? undefined : [...run.state.events].reverse().find((e) => e.e.k === 'attach' && e.e.obj === was)?.e;
+  const lki = run.st.sourceLki?.attachedTo ?? null;
+  const host = off?.k === 'attach' && off.to === null ? off.from ?? null : lki && 'obj' in lki ? lki.obj : null;
+  return host !== null && findObject(run.state, host) === undefined && leftAs(run.state, host) !== null ? host : null;
+}
+
 /** The players a reference names: a player target, a bound player, a PlayerRef. */
 /** What the source of this ability is attacking; null when it attacks nothing. */
 const attackedBy = (run: Run): Target | null => run.state.turn.combat?.attackers.find((x) => x.id === run.self)?.target ?? null;

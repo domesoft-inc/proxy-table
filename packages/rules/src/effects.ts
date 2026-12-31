@@ -31,7 +31,7 @@ import type { Answer } from './prompts.js';
 import type { GameState, Json, ObjId, StackData, TaskOf } from './state.js';
 import { findObject, readTurnLog } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
-import { describe, handedOn, objectsOf, sourceOver } from './effects/context.js';
+import { describe, goneHost, handedOn, objectsOf, sourceOver } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
@@ -172,8 +172,10 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     const watched = next !== undefined && next.op === 'if' && next.cond.c === 'couldNot';
     if (watched && typeof memo.pre !== 'number') memo.pre = fingerprint(state, obj.id);
     const before = state.eventSeq;
+    const host = goneHost(run, step);
     let out = exec(run, step, answers);
     answers = null;
+    if (host !== null && out === 'next') memo.them = [host];
     // Whatever this instruction did, this spell or ability's card did it.
     const source = st.kind === 'spell' ? obj.id : st.source;
     if (source !== null) for (const ev of eventsSince(state, before)) ev.source ??= source;

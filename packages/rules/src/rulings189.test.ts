@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { aimAt, countersOf, fight, playTable, readCard, type PlayTable } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { basic, commander, creature, placed, token, type CardSpec, type Placed } from './testing/scenario.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
 const being = (name: string, pt: string, text: string): CardSpec => readCard('Test ' + name, 'Creature — Beast', '{1}', text, pt);
@@ -38,6 +38,68 @@ describe('decision 2: what is counted "for each target" is counted once, however
       return t.sc.state.players[0]?.pool.length ?? 0;
     };
     expect([left([1], [1]), left([0], [1])]).toStrictEqual([3, 2]);
+  });
+});
+
+describe('decision 4: "its controller" of an enchanted permanent that has gone is who last controlled it (CR 608.2h)', () => {
+  const COUNT = 'Then draw a card for each tapped creature its controller controls.';
+  const stasis = (first = 'remove enchanted creature from combat', then = COUNT): CardSpec => thing('Stasis', 'Enchantment — Aura', 'Flash\nEnchant creature\nWhen ~ enters, ' + first + '. ' + then);
+  const tapped = (card: CardSpec | Placed): Placed => ('spec' in card ? { ...card, tapped: true } : placed(card, { tapped: true }));
+  /** Seat 0 enchants "Test Cow" and seat 1 answers the ability with this instant; seat 1 has two more tapped creatures, seat 0 one. */
+  const play = (aura: CardSpec, answer: string | null, cow: CardSpec | Placed = tapped(ox('Cow'))): PlayTable => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[aura], answer === null ? [] : [spell('Reply', answer)]], battlefield: [[tapped(ox('Own'))], [cow, tapped(ox('Ant')), tapped(ox('Bee')), ox('Dog')]] });
+    t.put(0, 'Test Stasis', aimAt(['Test Cow']));
+    while (!t.sc.state.zones.battlefield.includes(t.sc.id('Test Stasis'))) t.d.pass(t.sc.state.turn.priority as number);
+    if (answer !== null) {
+      while (t.sc.state.turn.priority !== 1) t.d.pass(t.sc.state.turn.priority as number);
+      t.d.act(1, { t: 'cast', obj: t.sc.id('Test Reply'), face: 'front' });
+    }
+    t.settle((p) => (p.body.k === 'commanderToCommand' ? { k: 'commanderToCommand', move: true } : p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id('Test Cow') }]] } : undefined));
+    return t;
+  };
+  const cards = (t: PlayTable): number => t.hand(0).length;
+  it('still there: its controller\'s, itself among them', () => {
+    expect(cards(play(stasis(), null))).toBe(3);
+  });
+  const gone = ['Destroy target creature.', "Return target creature to its owner's hand.", "Shuffle target creature into its owner's library.", 'Exile target creature.'];
+  it.each(gone)('gone before the ability resolved: %s', (answer) => {
+    expect([ox('Cow'), token('Test Cow', 2, 2), commander('Test Cow', '{1}', 2, 2)].map((cow) => cards(play(stasis(), answer, tapped(cow))))).toStrictEqual([2, 2, 2]);
+  });
+  it('gone together with the Aura', () => {
+    const legend = thing('Stasis', 'Legendary Enchantment — Aura', 'Flash\nEnchant creature\nWhen ~ enters, remove enchanted creature from combat. ' + COUNT);
+    const t = play(legend, 'Destroy all legendary permanents.', tapped(commander('Test Cow', '{1}', 2, 2)));
+    expect([t.sc.find('Test Stasis').zone, t.sc.find('Test Cow').zone, cards(t)]).toStrictEqual(['graveyard', 'command', 2]);
+  });
+  it('one its owner had lost to another player: that player\'s creatures', () => {
+    // Seat 0 controls it, and owns nothing else that is tapped but "Own".
+    const t = play(stasis(), 'Destroy target creature.', placed(ox('Cow'), { tapped: true, controller: 0 }));
+    expect(cards(t)).toBe(1);
+  });
+  it('whatever was done to it first, and also when a player is asked to do something', () => {
+    expect(cards(play(stasis('tap enchanted creature'), 'Destroy target creature.'))).toBe(2);
+    expect(cards(play(stasis('put a stun counter on enchanted creature'), 'Destroy target creature.'))).toBe(2);
+    expect(lives(play(stasis('tap enchanted creature', 'Its controller loses 3 life.'), 'Destroy target creature.'))).toStrictEqual([40, 37]);
+  });
+  it('only the Aura has gone: the creature is there, and its controller is who controls it now', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[stasis()], [spell('Reply', 'Destroy target enchantment.')]], battlefield: [[], [tapped(ox('Cow')), tapped(ox('Ant'))]] });
+    t.put(0, 'Test Stasis', aimAt(['Test Cow']));
+    while (!t.sc.state.zones.battlefield.includes(t.sc.id('Test Stasis'))) t.d.pass(t.sc.state.turn.priority as number);
+    while (t.sc.state.turn.priority !== 1) t.d.pass(t.sc.state.turn.priority as number);
+    t.d.act(1, { t: 'cast', obj: t.sc.id('Test Reply'), face: 'front' });
+    t.settle((p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id('Test Stasis') }]] } : undefined));
+    expect([t.sc.find('Test Stasis').zone, cards(t)]).toStrictEqual(['graveyard', 2]);
+  });
+  it('of what the spell itself took away, too', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Doom', 'Destroy target creature. You gain 1 life for each creature its controller controls.')], []], battlefield: [[ox('Own')], [token('Test Cow', 2, 2), ox('Ant'), ox('Bee')]] });
+    t.cast(0, 'Test Doom', aimAt(['Test Cow']));
+    expect(lives(t)).toStrictEqual([42, 40]);
+  });
+  it('a target that has gone tells nothing: the ability does nothing at all (CR 608.2b)', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Doze', 'Tap target creature. Draw a card for each tapped creature its controller controls.')], [spell('Reply', 'Destroy target creature.')]], battlefield: [[], [tapped(ox('Cow')), tapped(ox('Ant'))]] });
+    t.put(0, 'Test Doze', aimAt(['Test Cow']));
+    t.d.pass(0);
+    t.cast(1, 'Test Reply', aimAt(['Test Cow']));
+    expect(cards(t)).toBe(0);
   });
 });
 
