@@ -916,7 +916,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const plus = st.ability?.kind === 'activated' && st.ability.loyalty !== undefined ? (st.ability.loyaltyX === '+' ? st.x ?? 0 : st.ability.loyaltyX === '-' ? 0 : st.ability.loyalty) : 0;
         if (source && source.zone === 'battlefield' && plus > 0) {
           // "If you would put counters": a cost puts them too (CR 606.4, 614.1a).
-          const put = amountPlan(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus, { picks: Array<number>(16).fill(0), used: 0 }).n;
+          const put = mostOf(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus);
           source.counters.loyalty = (source.counters.loyalty ?? 0) + put;
           emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: put, by: seat });
         }
@@ -944,6 +944,18 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
     }
   }
 };
+
+/**
+ * An amount after the effects that change it, in the order that leaves the most of it: the one the player
+ * who puts loyalty counters on their own planeswalker would choose (CR 616.1), so nobody is asked.
+ */
+function mostOf(cands: Parameters<typeof amountPlan>[0], n: number, picks: number[] = []): number {
+  const plan = amountPlan(cands, n, { picks, used: 0 });
+  if (!plan.ask) return plan.n;
+  // (Past four such choices the first is taken: no table has that many effects at odds.)
+  const options = picks.length < 4 ? plan.ask.map((_text, i) => i) : [0];
+  return Math.max(...options.map((i) => mostOf(cands, n, [...picks, i])));
+}
 
 /**
  * Each mode of a modal effect in words, for the prompt that asks which (CR 700.2): the words of

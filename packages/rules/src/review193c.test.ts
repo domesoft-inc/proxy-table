@@ -139,3 +139,21 @@ describe('a card exiled with a counter, by a player who does not own it (CR 601.
   });
 });
 
+describe('the order of what changes the counters a loyalty ability puts (CR 606.4, 616.1)', () => {
+  const doubler = being('Doubler', 'Hydra', '3/3', 'If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead.');
+  const halver = being('Halver', 'Hydra', '3/3', 'If an opponent would put one or more counters on a permanent or player, they put half that many of each of those kinds of counters on that permanent or player instead, rounded down.');
+  const walker = written('Test Walker', 'Planeswalker — Test', '{1}', '[+1]: You gain 1 life.\n[+3]: You gain 3 life.', { loyalty: '4' });
+  const after = (mine: CardSpec[], theirs: CardSpec[], ability = 0, oldest?: string): number => {
+    const t = playTable({ battlefield: [[placed(walker, { counters: { loyalty: 4 } }), ...mine], theirs] });
+    // Whichever has been there longer.
+    if (oldest) t.sc.state.zones.battlefield.sort((a, b) => Number(b === t.sc.id(oldest)) - Number(a === t.sc.id(oldest)));
+    t.activate(0, 'Test Walker', ability);
+    return countersOf(t, 'Test Walker', 'loyalty') - 4;
+  };
+  it('is the one its player would take, whichever permanent is older (G64)', () => {
+    expect([after([], []), after([doubler], []), after([], [halver]), after([doubler], [halver])]).toStrictEqual([1, 2, 0, 1]);
+    expect([after([], [halver], 1), after([doubler], [halver], 1)]).toStrictEqual([1, 3]);
+    expect(['Test Doubler', 'Test Halver'].map((name) => after([doubler], [halver], 0, name))).toStrictEqual([1, 1]);
+  });
+});
+
