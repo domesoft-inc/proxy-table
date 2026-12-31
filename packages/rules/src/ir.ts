@@ -288,6 +288,8 @@ export type CostPart =
   | { k: 'putCounters'; kind: string; n: Quantity }
   /** "Mill a card" as a cost (CR 701.17): not payable with fewer cards in the library (CR 118.3, 701.17b). */
   | { k: 'mill'; n: Quantity }
+  /** "Pay {E}{E}": that many energy counters off the payer (CR 107.14). */
+  | { k: 'energy'; n: Quantity }
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */
   | { k: 'unread'; text: string };
 /** What a cost part is paid with: this very object, or the payer's choice among matching objects. */
@@ -443,6 +445,8 @@ export type StepIR =
       once?: true;
       /** "unless all players pay a combined cost of {5}": the players of who pay it between them, each what they offer in turn order (CR 101.4). */
       together?: true;
+      /** "pay one or more {E}": the X of cost is at least this, or nothing is paid. */
+      least?: 1;
       /** "pay any amount of {R}": the {X} of cost is that much mana of this color; the amount paid is "that much" in what follows. */
       xIn?: Color;
       /**

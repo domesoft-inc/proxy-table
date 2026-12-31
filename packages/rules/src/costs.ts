@@ -12,6 +12,7 @@ import { clone } from './clone.js';
 import { commanderColors, tax } from './commander.js';
 import { waterbendReduce, waterbenders } from './convoke.js';
 import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contracts.js';
+import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
 import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { namesObjects } from './ir.js';
@@ -522,7 +523,7 @@ export function canPutOn(state: GameState, lib: CardLibrary, source: ObjId | nul
   return source !== null && findObject(state, source)?.zone === 'battlefield' && !countersForbidden(state, lib, { obj: source }, kind);
 }
 
-interface PartsCheck { ok: true; objects: Resolved[]; life: number; counters: { on: ObjId; kind: string; n: number }[]; put: { kind: string; n: number }[]; mill: number }
+interface PartsCheck { ok: true; objects: Resolved[]; life: number; energy: number; counters: { on: ObjId; kind: string; n: number }[]; put: { kind: string; n: number }[]; mill: number }
 
 /** Checks every non-mana part of a cost; chosen[i] are the objects for parts[i]. */
 function checkParts(
@@ -533,6 +534,7 @@ function checkParts(
   const put: { kind: string; n: number }[] = [];
   const taken = new Set<ObjId>();
   let life = 0;
+  let energy = 0;
   let mill = 0;
   for (let i = 0; i < cost.parts.length; i++) {
     const part = cost.parts[i] as CostPart;
@@ -540,6 +542,11 @@ function checkParts(
     const n = quantity(part.n, x, { state, lib, seat });
     if (n === null) return refuse('The engine cannot work out how much this costs. Pay it by hand.');
     if (part.k === 'life') { life += n; continue; }
+    if (part.k === 'energy') {
+      energy += n;
+      if (energy > energyOf(state, seat)) return refuse(NO_ENERGY);
+      continue;
+    }
     if (part.k === 'removeCounters') {
       // One entry of the choice for each counter: the permanent it comes off.
       if (spreads(part)) {
@@ -600,14 +607,14 @@ function checkParts(
     }
     objects.push({ part, objs });
   }
-  return { ok: true, objects, life, counters, put, mill };
+  return { ok: true, objects, life, energy, counters, put, mill };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Checking a payment plan
 // ---------------------------------------------------------------------------------------------
 
-interface PlanCheck { ok: true; virtual: ManaUnit[]; spend: number[]; life: number; tapLife: number; hurt: number }
+interface PlanCheck { ok: true; virtual: ManaUnit[]; spend: number[]; life: number; tapLife: number; tapEnergy: number; hurt: number }
 
 /**
  * Whether the plan really pays the mana of the cost, and what it would do (CR 601.2g-h, 605.3a):
@@ -624,6 +631,7 @@ function checkPlan(
   const tapped = new Set<ObjId>();
   const sacrificed = new Set<ObjId>();
   let tapLife = 0;
+  let tapEnergy = 0;
   let hurt = 0;
   for (const tap of plan.taps) {
     const checked = checkActivation(state, lib, seat, tap.source, tap.ability);
@@ -641,6 +649,8 @@ function checkPlan(
     const picked = pickOption(info, option < 0 ? -1 : option);
     if (typeof picked !== 'number') return refuse(d.name + ' cannot add that mana.');
     tapLife += info.life;
+    tapEnergy += info.energy ?? 0;
+    if (tapEnergy > energyOf(state, seat)) return refuse(NO_ENERGY);
     hurt += info.riderLife ?? 0;
     virtual.push(...unitsOf(d, info, picked));
   }
@@ -661,7 +671,7 @@ function checkPlan(
   if (!exactlyPays(symbols, x ?? 0, spent, plan.life)) {
     return refuse(plan.fromPool.length === 0 && symbols.length > 0 ? 'The plan does not pay the cost.' : 'The mana in the plan does not exactly pay the cost.');
   }
-  return { ok: true, virtual, spend: [...plan.fromPool], life: plan.life, tapLife, hurt };
+  return { ok: true, virtual, spend: [...plan.fromPool], life: plan.life, tapLife, tapEnergy, hurt };
 }
 
 /** The ability's source for a stack object, or null for a spell. */
@@ -707,6 +717,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   }
   const checked = checkPlan(state, lib, seat, symbols, plan, x, forObj, cost.tap ? source : null);
   if (!checked.ok) return checked;
+  if (parts.energy > 0 && parts.energy + checked.tapEnergy > energyOf(state, seat)) return refuse(NO_ENERGY);
   const lifeTotal = checked.life + parts.life;
   if (lifeTotal + checked.tapLife > 0 && lifeTotal + checked.tapLife + (lifeTotal > 0 ? checked.hurt : 0) > playerOf(state, seat).life) return refuse('You do not have enough life.');
   if (lifeTotal + checked.tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
@@ -725,6 +736,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const i of spend) pool.splice(i, 1);
   paid.mana = units.map((u) => clone(u));
   paid.life = pay(state, seat, lifeTotal);
+  payEnergy(state, seat, parts.energy);
   if (checked.life > 0) paid.phyrexian = checked.life / PHYREXIAN_LIFE;
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
@@ -802,6 +814,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     if (sickForTap(state, obj, chars(state, lib, obj.id))) return false;
   }
   let life = 0;
+  let energy = 0;
   let mill = 0;
   const removals: Removal[] = [];
   for (const part of cost.parts) {
@@ -809,6 +822,10 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     const n = quantity(part.n, x ?? 0, { state, lib, seat });
     if (n === null) return false;
     if (part.k === 'life') life += n;
+    else if (part.k === 'energy') {
+      energy += n;
+      if (energy > energyOf(state, seat)) return false;
+    }
     else if (part.k === 'removeCounters' && spreads(part)) {
       removals.push({ from: counterSources(state, lib, seat, part, source), n, one: part.one === true });
     } else if (part.k === 'removeCounters') {

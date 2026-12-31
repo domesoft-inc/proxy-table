@@ -1179,7 +1179,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one(s.who === 'you' ? 'you may have this happen: ' + chainText(s.then.steps) + no : PLAYER_WORDS[s.who] + ' may have ' + (mine(s.then.steps).startsWith('you ') ? '' : 'this happen: ') + mine(s.then.steps) + no);
       }
       const acts = (s.cost.mana ?? []).length === 0 && !s.cost.tap && !s.cost.untap && s.cost.parts.length > 0;
-      const head = (s.who === 'you' ? 'you may ' : PLAYER_WORDS[s.who] + ' may ') + (acts && s.xIn === undefined ? s.cost.parts.map(costPartText).join(' and ') : 'pay ' + payText(s))
+      const head = (s.who === 'you' ? 'you may ' : PLAYER_WORDS[s.who] + ' may ') + (acts && s.xIn === undefined && !/^(one or more|any amount of) /.test(payText(s)) ? s.cost.parts.map(costPartText).join(' and ') : 'pay ' + payText(s))
         + (s.per !== undefined && typeof s.per === 'object' && 'countersOn' in s.per ? ' for each ' + s.per.kind + ' counter on it' : '');
       const own = s.then?.steps.length === 1 ? s.then.steps[0] : undefined;
       const then = own?.op === 'may' && own.must && own.body.steps.length === 0 && own.whenYouDo ? '. When ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(own.whenYouDo.steps) : s.then ? '. If ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.then.steps) : '';
@@ -1417,6 +1417,7 @@ function costPartText(p: CostPart): string {
     case 'removeCounters': return 'remove ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + (p.kind === '*' ? '' : p.kind + ' ') + (p.n === 1 ? 'counter' : 'counters') + ' from ' + (p.among ? (p.one ? aFilter(p.among) : 'among ' + filterText(p.among, true)) : '~');
     case 'counterOn': return 'put ' + (p.counter?.n === 1 ? 'a ' : (p.counter?.n ?? 0) + ' ') + (p.counter?.kind ?? '') + (p.counter?.n === 1 ? ' counter' : ' counters') + ' on ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'putCounters': return 'put ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + p.kind + ' ' + (p.n === 1 ? 'counter' : 'counters') + ' on ~';
+    case 'energy': return typeof p.n === 'object' && !('x' in p.n) ? 'pay an amount of {E} equal to ' + quantityText(p.n) : 'pay ' + (typeof p.n === 'number' && p.n <= 5 ? '{E}'.repeat(p.n) : amountText(p.n) + ' {E}');
     case 'mill': return 'mill ' + (p.n === 1 ? 'a card' : amountText(p.n) + ' cards');
     case 'unread': return p.text;
   }
@@ -1428,7 +1429,7 @@ function choose(f: ObjectFilter, n: Quantity): string {
 }
 
 /** What a payment inside an effect is of: "{2}", "any amount of {R}". */
-export const payText = (s: { cost: CostIR; xIn?: Color }): string => (s.xIn ? 'any amount of {' + s.xIn + '}' : costText(s.cost));
+export const payText = (s: { cost: CostIR; xIn?: Color; least?: 1 }): string => (s.cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && 'x' in p.n) ? (s.least ? 'one or more {E}' : 'any amount of {E}') : s.xIn ? 'any amount of {' + s.xIn + '}' : costText(s.cost));
 
 /** The question whether to pay it: "Pay {2}?", but "Discard a card?" and "Pay 3 life?" say it already. */
 export const payQuestion = (cost: string): string => (cost === 'nothing' ? 'Pay {0}' : /^(?:\{|any )/.test(cost) ? 'Pay ' + cost : cap(cost)) + '?';

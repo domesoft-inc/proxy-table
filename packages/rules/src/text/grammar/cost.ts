@@ -8,7 +8,7 @@ import type { CostIR, CostPart, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { amount, count, equalTo } from './quantity.js';
+import { amount, count, equalTo, energySymbol } from './quantity.js';
 
 /** One braced mana symbol, through the shared reader (CR 107.4). */
 export const manaSymbol: P<CostSymbol> = tok((tk) => {
@@ -19,6 +19,12 @@ export const manaSymbol: P<CostSymbol> = tok((tk) => {
 
 /** A run of mana symbols, "{2}{R}{R}"; {0} reads as an empty cost. */
 export const manaRun: P<CostSymbol[]> = map(many(manaSymbol, undefined, 1), (s) => s.filter((x) => !(x.kind === 'generic' && x.n === 0)));
+
+/** An amount of energy (CR 107.14): "{E}{E}", "six {E}", "X {E}". */
+export const energyRun: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(amount, energySymbol), ([n]) => n),
+  map(many(energySymbol, undefined, 1), (all): Quantity => all.length),
+);
 
 type Piece = { mana: CostSymbol[]; waterbend?: true } | { tap: true } | { untap: true } | { part: CostPart; also?: CostPart };
 
@@ -59,6 +65,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
       : null)),
   // The one amount costs.ts can work out as the cost is paid (CR 903.4).
   map(seq(lit('pay life'), equalTo), ([, n]) => (typeof n === 'object' && 'commanderColors' in n ? { part: { k: 'life' as const, n } } : null)),
+  // "Pay {E}{E}", and without its verb after "you may pay", "unless you pay" (CR 107.14).
+  map(seq(opt(word('pay')), energyRun), ([, n]) => (typeof n === 'number' || isX(n) ? { part: { k: 'energy' as const, n } } : null)),
   map(seq(word('pay'), amount, word('life')), ([, n]) => ({ part: { k: 'life' as const, n } })),
   map(lit("pay life equal to the number of colors in your commanders' color identity"), () => ({ part: { k: 'life' as const, n: { commanderColors: true as const } } })),
   map(seq(word('remove'), count, lit('counters from among other artifacts creatures and planeswalkers you control')),

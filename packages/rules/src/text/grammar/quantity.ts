@@ -37,6 +37,9 @@ export const amount: P<Quantity> = alt<P<Quantity>[]>(
 /** How many objects a determiner names: "a", "an", "one", "two", "X". */
 export const count: P<Quantity> = alt<P<Quantity>[]>(map(word('a', 'an'), () => 1), amount);
 
+/** The energy symbol (CR 107.14). */
+export const energySymbol: P<true> = tok((tk) => (tk.k === 'sym' && tk.s === 'E' ? true : null));
+
 /** Whose stat: "~'s", "its", "that creature's". */
 const statOwner: P<Ref> = alt<P<Ref>[]>(
   map(lit("~ 's"), () => ({ t: 'self' as const })),
@@ -142,6 +145,9 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase, word('and'), filterPhrase), ([, , s, , f, , g]) => (f.plural && g.plural ? { total: s, of: f.f, greatest: true as const, also: g.f } : null)),
   // "the power of target creature you control" (CR 608.2h).
   map(seq(word('the'), stat, word('of'), lazy(() => target)), ([, s, , of]) => (of.t === 'target' && of.req.what === 'object' && of.req.max === 1 ? { stat: s, of } : null)),
+  // "the amount of {E} you have", "... paid this way" (CR 107.14; effect.ts paidEnergy says of which payment).
+  map(seq(lit('the amount of'), energySymbol, lit('you have')), () => ({ playerCounters: 'energy', of: 'you' as const })),
+  map(seq(lit('the amount of'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   // CR 702.33c-e; settleMore.ts keeps it to the card with multikicker itself.
   map(seq(lit('the number of times'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
@@ -197,6 +203,7 @@ export const CAST_WORDS = 'castWords';
 
 /** "for each artifact you control": a count that multiplies the amount before it. */
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   lazy(() => forEachVote),
   map(lit('for each opponent who drew a card this way'), () => ({ result: 'drew' as const, filter: { controller: 'opponent' as const } })),
   // "for each player being attacked" (CR 506.2).
