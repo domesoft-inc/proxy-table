@@ -45,6 +45,12 @@ export { canSee, knownSource, viewFor } from './view.js';
  * hidden from that seat blanked. Send these, never the raw events of apply. view.ts.
  */
 export { eventsFor } from './view.js';
+
+/**
+ * withOneBoard(state, lib, answer): runs answer, in which every viewFor and eventsFor of this state shares
+ * one working-out of the board. answer must not change the state. rules.ts.
+ */
+export { withOneBoard } from './rules.js';
 /** isAutomatic(ability): whether the engine carries out the whole ability with nothing left to resolve by hand. effects.ts. */
 export { isAutomatic } from './effects.js';
 
