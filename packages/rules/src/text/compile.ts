@@ -79,7 +79,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 62;
+export const COMPILER_VERSION = 63;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
