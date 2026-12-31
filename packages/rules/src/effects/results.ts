@@ -210,7 +210,7 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
 }
 
 /** A number an earlier instruction caused; null when the game cannot tell. */
-export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; types?: true }): number | null {
+export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; types?: true; mostOfOne?: true }): number | null {
   const log = run.memo.res;
   switch (q.result) {
     case 'lifeGained': return log?.lifeGained ?? 0;
@@ -231,6 +231,7 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
       const items = resultItems(run, q.result, q.filter, q.paid);
       const { by: stat } = q;
       if (items !== null && q.types) return new Set(items.flatMap((x) => x.lki.types)).size;
+      if (items !== null && q.mostOfOne) return Math.max(0, ...run.state.players.map((_p, s) => items.filter((x) => x.lki.controller === s).length));
       if (items === null || stat === undefined) return items?.length ?? null;
       const each = items.map((x) => x.lki[stat] ?? 0);
       return q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);

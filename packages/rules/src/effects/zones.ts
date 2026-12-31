@@ -27,7 +27,7 @@ import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
 import { noteLinks } from '../linked.js';
-import { movedTo } from './tokens.js';
+import { movedTo } from './context.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const { state, lib, memo } = run;

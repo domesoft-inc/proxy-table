@@ -889,6 +889,8 @@ export interface TurnLog {
   combatDamagedPlayers?: Record<ObjId, Seat[]>;
   /** The "once during each of your turns, you may cast ..." permissions used this turn: each by its permanent and which of that permanent's it is (castWays.permissionKey). */
   castPermissionsUsed?: string[];
+  /** What happened this turn of the kinds of event a card of the game asks the time of ("for the first time each turn"), in order: facts of triggers.ts, each with the number of its event. */
+  timed?: { ev: string; seq?: number }[];
   // What turnFacts.ts keeps besides; each is absent until it first happens in the turn.
   /** Nonland permanents that left the battlefield, and spells cast for their warp cost (Happening void). */
   voided?: number;
@@ -931,12 +933,16 @@ export interface TurnLog {
   asEntered?: Derived[];
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
+  /** The zones each seat cast spells from this turn, one entry for each spell (CR 601.2a). */
+  castFrom?: ZoneName[][];
   /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
   asDealt?: { by: Derived; to: Seat; combat: boolean; /** It was a commander (CR 702.173a). */ commander?: true }[];
   /** Permanents counters were put on this turn (CR 122.6). */
   gotCounters?: ObjId[];
   /** Cards put into each seat's graveyard from their hand or library (CR 404.1). */
   buriedUnplayed?: number[];
+  /** By owner: the cards put into exile from anywhere (CR 406.1). */
+  exiledCards?: number[];
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
   /** How many cards each seat discarded this turn, and how often each permanent became tapped. */
@@ -1012,7 +1018,7 @@ export function mostOfAName(names: readonly string[]): number {
 export const differentNames = (names: readonly string[]): number => new Set(names.filter((n) => n !== '')).size;
 
 /** How much of something happened this turn, for a seat or for everyone. */
-function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: CardType | 'nontoken'): number {
+function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: string): number {
   if (what === 'landPlayed') return seats.reduce((n, s) => n + (state.players[s]?.landsPlayed ?? 0), 0);
   const log = readTurnLog(state);
   if (!log) return 0;
@@ -1021,7 +1027,12 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
   if (what === 'descended' || what === 'leftBattlefield') return seats.reduce((n, s) => n + (log[what]?.[s] ?? 0), 0);
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
+  if (what === 'cardExiled') return seats.reduce((n, s) => n + (log.exiledCards?.[s] ?? 0), 0);
   if (what === 'creatureCardBuried') return (log.intoGraveyard ?? []).filter((x) => x.creatureCard && seats.includes(x.seat)).length;
+  if (what === 'spellFromHand' || what === 'spellFromExile' || what === 'spellFromElsewhere') {
+    const fits = (z: ZoneName): boolean => (what === 'spellFromHand' ? z === 'hand' : what === 'spellFromExile' ? z === 'exile' : z !== 'hand');
+    return seats.reduce((n, s) => n + (log.castFrom?.[s] ?? []).filter(fits).length, 0);
+  }
   if (what === 'creatureAttacked') return log.attacked.length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
@@ -1051,7 +1062,7 @@ export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'yo
 }
 
 /** What happened this turn, as a number: for one player, or the most among the opponents, or for all. */
-export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'opponents' | 'anyone', you: Seat, of?: CardType | 'nontoken'): number {
+export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'opponents' | 'anyone', you: Seat, of?: string): number {
   const all = Array.from({ length: state.seats }, (_, s) => s);
   if (who === 'you') return happenedCount(state, what, [you], of);
   if (who === 'anyone') return happenedCount(state, what, all, of);
@@ -1341,7 +1352,9 @@ export interface PreventionShield {
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
   /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */
-  after?: ({ counters: string } | { tokens: import('./ir.js').TokenSpec } | { life: true }) & { you: Seat; source: ObjId | null };
+  after?: ({ counters: string; eachPrevented?: true } | { tokens: import('./ir.js').TokenSpec } | { life: true }
+    /** That much damage by this source, as it was when the shield was made, to these or to the controller of what the damage came from. */
+    | { strikes: 'sourceController' | Target[]; src: Derived }) & { you: Seat; source: ObjId | null; from?: import('./ir.js').ObjectFilter };
   /** With seats: their planeswalkers too, and the damage prevented is dealt back by this source (CR 615.5). */
   avenge?: Derived;
 }

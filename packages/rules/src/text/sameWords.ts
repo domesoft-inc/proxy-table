@@ -84,9 +84,6 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\ban exiled (creature )?card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'a $1card used to craft ~'],
   // Affinity given to spells is the cost reduction it stands for (CR 702.41a).
   [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
-  // Where the spell goes as it resolves is all the first sentence says; said last, the rest still happens.
-  // Names are not "~" yet here: one thing that is not a target, spoken of before the players do anything.
-  [/^Exile ((?:this (?:spell|card|sorcery|instant)|[A-Z](?:(?! all | each )[^.])*))\. (Each player discards their hand), then returns (up to \w+ cards from their graveyard to their hand)\.$/gm, '$2. Each player returns $3. Exile $1.'],
   [/^Create a (.+) creature token for each creature put into your graveyard from the battlefield this turn\./gm, 'Create X $1 creature tokens, where X is the number of creatures put into your graveyard from the battlefield this turn.'],
   [/to the battlefield under its owner's control( at the beginning of the next end step)\. If it enters as a creature, it enters with an additional \+1\/\+1 counter on it\./g, "to the battlefield under its owner's control with a +1/+1 counter on it if it's a creature$1."],
   [/(leaves the battlefield)\. Tap that creature as it phases in this way\./g, '$1, tapped as it phases in.'],
@@ -221,6 +218,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // A Blood token has no colour, so a colour it becomes is the same added or set (CR 105.3).
   [/\b(target Blood token you control becomes a 2\/2 black Bat creature with flying and haste in addition to its other) types\b/g, '$1 colors and types'],
   [/^Choose target creature\. (You lose \d+ life\. Until end of turn, )that creature gains\b/g, '$1target creature gains'],
+  // "It" deals the damage to "that creature", so it is ~ itself.
+  [/^(Whenever (~|this creature) (?:blocks|becomes blocked by) an? [^,.\n]*creature[^,.\n]*, )it (deals \w+ damage to that creature\.)/gm, '$1$2 $3'],
   // Sacrificing none draws none, so "If you do" adds nothing (CR 608.2c).
   [/\b([Ss]acrifice any number of [^.]+?)\. (?:If you do, )?[Dd]raw that many cards\./g, '$1, then draw that many cards.'],
   [/\bEach land and Ally you control has\b/g, 'Lands and Allies you control have'],

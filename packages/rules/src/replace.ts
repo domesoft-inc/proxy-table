@@ -528,7 +528,7 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
  * the first choice so that it always has an answer.
  */
 /** Where such an effect sends damage that would be dealt there: to the enchanted creature or to its own permanent, while that can be dealt damage (CR 614.9, 120.1). */
-function aimedAt(state: GameState, byId: ReadonlyMap<ObjId, Derived>, c: Applicable, to: Target): ObjId | null {
+export function redirectAim(state: GameState, byId: ReadonlyMap<ObjId, Derived>, c: Applicable, to: Target): ObjId | null {
   const target = 'obj' in to ? byId.get(to.obj) : undefined;
   const mine = 'player' in to ? to.player === c.controller : c.rep.match.orYou === true && target?.controller === c.controller;
   if (!mine || c.source === null) return null;
@@ -540,27 +540,9 @@ function aimedAt(state: GameState, byId: ReadonlyMap<ObjId, Derived>, c: Applica
   return on && 'obj' in on && on.obj !== target?.id && byId.get(on.obj)?.types.includes('creature') ? on.obj : null;
 }
 
-/**
- * Damage a player would take that is dealt to the creature an Aura of theirs enchants instead
- * (CR 614.9); with several, the earliest takes it. Nothing moves when that creature is gone, nor where
- * the damage would all be prevented as it is (kept): its player would have that applied first (CR 616.1).
- */
-export function redirectedByAura<T extends ReplHit>(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly T[], kept: (hit: T) => boolean): readonly T[] {
-  const all = effectsOn(state, lib, 'damage', board).filter((c) => c.rep.apply.k === 'redirect');
-  if (all.length === 0) return hits;
-  return hits.map((hit) => {
-    let now = hit;
-    // Each such effect once, asked again of where the damage goes now (CR 614.5, 616.1f).
-    const left = [...all];
-    for (;;) {
-      if (kept(now)) return now;
-      const k = left.findIndex((c) => aimedAt(state, byId, c, now.to) !== null);
-      if (k < 0) return now;
-      const c = left.splice(k, 1)[0] as Applicable;
-      now = { ...now, to: { obj: aimedAt(state, byId, c, now.to) as ObjId } };
-    }
-  });
-}
+/** The abilities of permanents that have damage dealt to one creature or to themselves instead (CR 614.9). */
+export const redirectEffects = (state: GameState, lib: CardLibrary, board: readonly Derived[]): Applicable[] =>
+  effectsOn(state, lib, 'damage', board).filter((c) => c.rep.apply.k === 'redirect');
 
 export function damagePlan(
   state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly ReplHit[], combat: boolean,

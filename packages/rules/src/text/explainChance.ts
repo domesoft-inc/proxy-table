@@ -75,7 +75,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
       if (s.of === 'number' && s.values === undefined) return 'choose a number from ' + (s.min ?? 0) + ' to ' + (s.max ?? s.min ?? 0);
       return 'choose ' + orList(s.of === 'number' ? (s.values ?? []).map(String) : s.options ?? []);
     case 'flip': return s.n === undefined ? null : s.n === 2 ? 'flip a coin twice' : 'flip a coin ' + w.amount(s.n) + ' times';
-    case 'discard': return s.random ? w.who(s.who, 'discard', 'discards') + ' ' + (s.n === 1 ? 'a card' : w.amount(s.n) + ' cards') + ' at random' : null;
+    case 'discard': return s.random && !s.filter ? w.who(s.who, 'discard', 'discards') + ' ' + (s.n === 1 ? 'a card' : w.amount(s.n) + ' cards') + ' at random' : null;
     case 'grant': {
       if (!s.oneOf) return null;
       if (s.abilities.length === 5 && s.abilities.every((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.colors?.length === 1)) return w.ref(s.what) + ' gains protection from the color of your choice' + w.dur(s.dur);

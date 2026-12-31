@@ -713,6 +713,8 @@ function aimAt(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'targets' }>
     }
     return got.map((g) => g.x);
   });
+  // New targets for something that has some (CR 115.7d): where no full set of better ones is there, they stay.
+  if (b.now && b.reqs.some((req, i) => (chosen[i] ?? []).length < req.min)) return { k: 'targets', chosen: b.now };
   // Nothing worth pointing it at: think again, if this is still being cast.
   if (worth < -0.5 && t.view.stack.some((s) => s.inProgress && s.controller === t.me)) return 'back';
   return { k: 'targets', chosen };

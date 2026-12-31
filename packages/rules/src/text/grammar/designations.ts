@@ -118,6 +118,8 @@ export const designationCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit("you haven't completed a dungeon"), () => no({ c: 'completedDungeon' })),
   map(seq(lit("you haven't completed"), dungeonName), ([, name]) => no({ c: 'completedDungeon', name })),
   map(seq(lit("you've completed"), dungeonName), ([, name]) => ({ c: 'completedDungeon' as const, name })),
+  // Somebody is, and it is not you (CR 725.3, 102.2).
+  map(lit('an opponent is the monarch'), () => ({ c: 'all' as const, conds: [no({ c: 'designated', as: 'noMonarch' }), no(MONARCH)] })),
   map(lit('there is no monarch'), () => ({ c: 'designated' as const, as: 'noMonarch' as const })),
 );
 

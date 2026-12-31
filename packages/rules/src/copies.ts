@@ -87,38 +87,33 @@ const same = (a: Target, b: Target): boolean => ('obj' in a ? 'obj' in b && a.ob
 /**
  * What "you may choose new targets for the copy" can offer (CR 707.10c): for each target
  * requirement, as many targets as the copy has for it now (the number of targets is not a thing
- * the rule lets change), chosen among what is legal for the copy's controller. null when the copy
- * has no targets, when a requirement has fewer legal targets than it needs, or when "another
- * target" leaves no way to choose them all (CR 115.3): then every target stays as it is. stale: one or more of its present targets is no longer legal; such a target may
- * stay, so the player is asked whether to choose at all before being asked to choose legal ones.
+ * the rule lets change), chosen among what is legal for the copy's controller; each of the present
+ * ones (now) may stay, also one that is no longer legal (CR 115.7d). null when the copy has no
+ * targets, or when nothing could be chosen but what it has: then every target stays as it is.
  */
-export function newTargetsOffer(state: GameState, lib: CardLibrary, copy: GameObject): { reqs: TargetReq[]; legal: Target[][]; now: Target[][]; stale: boolean } | null {
+export function newTargetsOffer(state: GameState, lib: CardLibrary, copy: GameObject): { reqs: TargetReq[]; legal: Target[][]; now: Target[][] } | null {
   const st = copy.stack;
   if (!st || st.targets.every((list) => list.length === 0)) return null;
   const announced = announcedReqs(state, lib, copy);
   const now = announced.map((_r, i) => [...(st.targets[i] ?? [])]);
   const reqs = announced.map((req, i) => ({ ...req, min: (now[i] as Target[]).length, max: (now[i] as Target[]).length }));
   const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, copy, req)));
-  if (reqs.some((req, i) => (legal[i] as Target[]).length < req.min)) return null;
-  // Asked only when there is an answer: a question about targets cannot be taken back here.
-  if (firstTargets(reqs, legal) === null) return null;
-  const stale = now.some((list, i) => list.some((t) => !isLegalTarget(state, lib, copy, reqs[i] ?? null, t)));
-  return { reqs, legal, now, stale };
+  // Asked only when there is an answer: some new target that leaves a full choice ("another target", CR 115.3).
+  const either = legal.map((list, i) => [...list, ...(now[i] as Target[]).filter((t) => !list.some((l) => same(l, t)))]);
+  const some = legal.some((list, i) => list.some((t) => !(now[i] as Target[]).some((n) => same(n, t))
+    && firstTargets(reqs, either.map((all, j) => (j === i ? [t, ...((reqs[j] as TargetReq).min > 1 ? all.filter((x) => !same(x, t)) : [])] : all))) !== null));
+  if (!some) return null;
+  return { reqs, legal, now };
 }
 
-/** The question "which targets does the copy have?" for its controller; the default keeps what is legal of the present ones. */
+/** The question "which targets does the copy have?" for its controller; the default keeps every one as it is. */
 export function newTargetsPrompt(state: GameState, lib: CardLibrary, copy: GameObject, asks?: { seat: Seat; title: string }): Prompt | null {
   const offer = newTargetsOffer(state, lib, copy);
   if (!offer) return null;
-  const keep = offer.now.map((list, i) => {
-    const ok = list.filter((t) => (offer.legal[i] as Target[]).some((l) => same(l, t)));
-    const more = (offer.legal[i] as Target[]).filter((l) => !ok.some((t) => same(l, t)));
-    return [...ok, ...more].slice(0, (offer.reqs[i] as TargetReq).min);
-  });
   return makePrompt(state, {
     seat: asks?.seat ?? copy.controller, for: copy.id, title: asks?.title ?? 'choosing new targets for a copy',
-    body: { k: 'targets', reqs: namedReqs(state, lib, copy, offer.reqs), legal: offer.legal },
-    default: { k: 'targets', chosen: apartProblem(offer.reqs, keep) === null ? keep : firstTargets(offer.reqs, offer.legal) ?? keep },
+    body: { k: 'targets', reqs: namedReqs(state, lib, copy, offer.reqs), legal: offer.legal, now: offer.now },
+    default: { k: 'targets', chosen: offer.now },
   });
 }
 

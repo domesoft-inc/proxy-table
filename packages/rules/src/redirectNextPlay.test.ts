@@ -64,6 +64,41 @@ describe('the next N damage', () => {
   });
 });
 
+describe('two effects that send the same damage to different places (CR 616.1)', () => {
+  const both = (choice: number): { t: PlayTable; asked: { seat: number; options: string[] }[] } => {
+    const t = playTable({ battlefield: [
+      [placed(monk('{0}: The next 2 damage that would be dealt to Test Monk this turn is dealt to target creature you control instead.'), {}), placed(creature('Test Ox', '{1}', 9, 9), {}), placed(creature('Test Elk', '{1}', 9, 9), {})],
+      [placed(readCard('Test Rod', 'Artifact', '{1}', '{0}: Test Rod deals 3 damage to any target.'), {})]] });
+    t.activate(0, 'Test Monk', 0, at(t, 'Test Ox'));
+    t.activate(0, 'Test Monk', 0, at(t, 'Test Elk'));
+    const asked: { seat: number; options: string[] }[] = [];
+    t.d.pass(0);
+    t.activate(1, 'Test Rod', 0, (p, x) => {
+      if (p.body.k !== 'replacement') return at(t, 'Test Monk')(p, x);
+      asked.push({ seat: p.seat, options: p.body.options });
+      return { k: 'replacement', choice };
+    });
+    return { t, asked };
+  };
+  it('the controller of the creature says which applies first; the other takes what is left', () => {
+    const first = both(0);
+    expect([hurt(first.t, 'Test Ox'), hurt(first.t, 'Test Elk'), hurt(first.t, 'Test Monk')]).toStrictEqual([2, 1, 0]);
+    const second = both(1);
+    expect([hurt(second.t, 'Test Ox'), hurt(second.t, 'Test Elk'), hurt(second.t, 'Test Monk')]).toStrictEqual([1, 2, 0]);
+    expect(second.asked).toHaveLength(1);
+    expect(second.asked[0]?.seat).toBe(0);
+    expect(second.asked[0]?.options).toStrictEqual(['the next 2 damage is dealt to Test Ox instead (3 damage from Test Rod to Test Monk)', 'the next 2 damage is dealt to Test Elk instead (3 damage from Test Rod to Test Monk)']);
+  });
+  it('one place for both is no choice: nobody is asked', () => {
+    const t = table(NEXT1);
+    t.activate(0, 'Test Monk', 0, at(t, 'Test Ox'));
+    t.activate(0, 'Test Monk', 0, at(t, 'Test Ox'));
+    const n = t.asked.length;
+    strike(t, 'Test Monk');
+    expect(t.asked.slice(n).some((p) => p.body.k === 'replacement')).toBe(false);
+  });
+});
+
 describe('the next time', () => {
   it('all of it, from anything', () => {
     const t = table('{0}: The next time damage would be dealt to ~ this turn, that damage is dealt to any target instead.');

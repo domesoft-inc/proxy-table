@@ -21,6 +21,7 @@ import { KEYWORDS } from '../../keywords.js';
 import type { Token } from '../lexer.js';
 import { NUMBER_WORDS } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
+import { nameSaid } from './searchTheirs.js';
 import { ahead, alt, end, lazy, lit, many, map, number, opt, punct, seq, tok, whole, word } from './kit.js';
 import { CHOSEN_VALUE, ROLLED } from './chanceWords.js';
 import { counterKind } from './counterWords.js';
@@ -206,7 +207,9 @@ const kindInList: P<string> = alt<P<string>[]>(
   tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && tk.n === undefined && !RULES_WORDS.has(tk.w) ? tk.w : null)),
 );
 /** "put a +1/+1 counter and your choice of a flying, lifelink, or indestructible counter on ~": one counter of the kind chosen. */
-const chooseCreatureType: P<Steps> = map(seq(opt(word('you')), word('choose'), alt(map(lit('a creature type'), () => 'creatureType' as const), map(seq(lit('a color'), ahead(alt(punct('.'), end))), () => 'color' as const))), ([, , of]): Steps => [{ op: 'chooseValue', of }]);
+const chooseCreatureType: P<Steps> = map(seq(opt(word('you')), word('choose'), alt(map(lit('a creature type'), () => 'creatureType' as const), map(seq(lit('a color'), ahead(alt(punct('.'), end, seq(punct(','), word('then'))))), () => 'color' as const), lazy(() => named))), ([, , of]): Steps => [typeof of === 'string' ? { op: 'chooseValue', of } : { op: 'chooseValue', of: 'cardName', ...of }]);
+/** "Choose a nonland card name." (CR 201.4): the sentence after it says what for. */
+const named = map(seq(nameSaid, ahead(alt(punct('.'), end, seq(punct(','), word('then'))))), ([kind]) => kind);
 const counterChoice: P<Steps> = map(
   seq(word('put'), opt(seq(count, counterKind, word('counter', 'counters'), word('and'))), lit('your choice of'), word('a', 'an'), many(kindInList, listSep, 2), word('counter'), word('on'), objectRef),
   ([, first, , , kinds, , , on]): Steps | null => {

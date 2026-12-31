@@ -54,8 +54,7 @@ export function changeTarget(run: Run, step: StepOf<'changeTarget'>, answers: An
 
 /**
  * CR 115.7d: whoever's effect this is may choose new targets for a spell or an ability on the stack,
- * legal ones for the player who controls that. Those left as they are may be illegal by now, so then it
- * is asked first whether to choose at all. Only what was not a target already becomes one.
+ * legal ones for the player who controls that; each that is left as it is may be illegal by now. Only what was not a target already becomes one.
  */
 export function newTargets(run: Run, step: StepOf<'newTargets'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
@@ -63,16 +62,7 @@ export function newTargets(run: Run, step: StepOf<'newTargets'>, answers: Answer
   const spell = id === undefined ? undefined : findObject(state, id);
   if (!spell?.stack) return 'next';
   memo.them = [spell.id];
-  const offer = newTargetsOffer(state, lib, spell);
-  if (!offer) return 'next';
   const a = answers?.[0];
-  if (!a && offer.stale) {
-    return askFor(run, makePrompt(state, {
-      seat: run.you, for: spell.id, title: 'deciding about the targets of a spell',
-      body: { k: 'yesNo', text: 'One or more targets are no longer legal. Choose new targets? (No keeps every target as it is.)' }, default: { k: 'yesNo', yes: false },
-    }));
-  }
-  if (a?.k === 'yesNo' && !a.yes) return 'next';
   if (a?.k !== 'targets') {
     const prompt = newTargetsPrompt(state, lib, spell, { seat: run.you, title: 'choosing new targets' });
     return prompt ? askFor(run, prompt) : 'next';
@@ -86,7 +76,7 @@ export function newTargets(run: Run, step: StepOf<'newTargets'>, answers: Answer
 // --- copySpell -------------------------------------------------------------------------------
 
 /** Where a copySpell instruction is: the copies still to make, those made, and the question open. */
-interface CopyScr { orig: ObjId; seat: Seat; left: number; made: ObjId[]; cur: ObjId | null; ph: 'may' | 'keep' | 'targets' | null }
+interface CopyScr { orig: ObjId; seat: Seat; left: number; made: ObjId[]; cur: ObjId | null; ph: 'may' | 'targets' | null }
 
 const isCopyScr = (v: unknown): v is CopyScr => typeof v === 'object' && v !== null && !Array.isArray(v) && typeof (v as { orig?: unknown }).orig === 'string' && Array.isArray((v as { made?: unknown }).made);
 
@@ -155,12 +145,6 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
       }));
     }
     const copy = s.cur === null ? undefined : findObject(state, s.cur);
-    if (s.ph === 'keep' && copy) {
-      return askFor(run, makePrompt(state, {
-        seat: s.seat, for: copy.id, title: 'deciding about the targets of a copy',
-        body: { k: 'yesNo', text: 'One or more targets of the copy are no longer legal. Choose new targets for it? (No keeps every target as it is.)' }, default: { k: 'yesNo', yes: false },
-      }));
-    }
     const prompt = s.ph === 'targets' && copy ? newTargetsPrompt(state, lib, copy) : null;
     if (prompt) return askFor(run, prompt);
     s.ph = null;
@@ -182,11 +166,8 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
       if (scr.ph === 'may') {
         if (!(a?.k === 'yesNo' && a.yes)) { memo.them = []; return 'next'; }
         scr.ph = null;
-      } else if (scr.ph === 'keep') {
-        if (a?.k === 'yesNo' && a.yes && copy) { scr.ph = 'targets'; const out = ask(); if (out === 'asked') return out; }
-        settle();
       } else {
-        // CR 707.10c: the targets the controller named, each legal (casting.checkAnswer has checked).
+        // CR 707.10c: the targets the controller named, each legal or left as it was (casting.checkAnswer has checked).
         if (a?.k === 'targets' && copy && copy.stack) copy.stack.targets = a.chosen.map((list) => list.map((t) => ({ ...t })));
         settle();
       }
@@ -202,7 +183,7 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     scr.cur = made;
     const offer = step.newTargets ? newTargetsOffer(state, lib, findObject(state, made) as NonNullable<typeof orig>) : null;
     if (offer) {
-      scr.ph = offer.stale ? 'keep' : 'targets';
+      scr.ph = 'targets';
       const out = ask();
       if (out === 'asked') return out;
     }

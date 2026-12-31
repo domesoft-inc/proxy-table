@@ -18,6 +18,7 @@ export const which: P<'mostLife' | 'monarch' | 'initiative'> = alt(
 
 export const castRecordCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(thisCard, lit('was cast from exile')), () => ({ c: 'castHow' as const, from: 'exile' as const })),
+  map(seq(thisCard, lit('was cast from anywhere other than your hand')), () => ({ c: 'any' as const, conds: (['graveyard', 'exile', 'command', 'library'] as const).map((from) => ({ c: 'castHow' as const, from })) })),
   map(seq(thisCard, lit('was cast from your hand')), () => ({ c: 'castHow' as const, from: 'hand' as const })),
   map(seq(thisCard, lit('was cast from'), alt(lit('your graveyard'), lit('a graveyard'))), () => ({ c: 'castHow' as const, from: 'graveyard' as const })),
   map(seq(lit('you cast'), thisCard, lit('during your main phase')), () => ({ c: 'castHow' as const, yourMain: true as const })),

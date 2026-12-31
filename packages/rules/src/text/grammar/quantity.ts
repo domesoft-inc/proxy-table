@@ -66,6 +66,10 @@ const statOwner: P<Ref> = alt<P<Ref>[]>(
   map(lit("the tapped (creature's|permanent's|artifact's|land's)"), () => ({ t: 'bound' as const, name: TAPPED })),
 );
 /** The same thing named after "of": "the mana value of that card", "the power of the sacrificed creature". */
+/** The cards in the hand of a player who is a target of their own, met at this place in the text. */
+const theirHand = (players: 'opponent' | 'any', i: number): Quantity =>
+  ({ count: { zone: 'hand' }, of: { t: 'target', i: -i, req: { what: 'player', players, min: 1, max: 1, text: 'target ' + (players === 'any' ? 'player' : 'opponent') } } });
+
 const statOf: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
   thatRef('creature', 'spell', 'card', 'permanent', 'land', 'artifact', 'token'),
@@ -90,8 +94,8 @@ const counterHolder: P<Ref> = alt<P<Ref>[]>(
 );
 
 /** "basic land types among lands you control", "different mana values among cards in your graveyard" (kinds.ts). */
-const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (value|values)'), () => 'manaValue' as const)), word('among'), filterPhrase), ([, kind, , f]) =>
-  (f.plural && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
+const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (value|values)'), () => 'manaValue' as const), map(word('power', 'powers'), () => 'power' as const)), word('among'), filterPhrase), ([said, kind, , f]) =>
+  (f.plural && (kind !== 'power' || said !== undefined) && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
 
 /** The binding of how often multikicker was paid (copyKeywords.ts TIMES_PAID). */
 const TIMES_KICKED = 'timesPaid';
@@ -135,11 +139,12 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   (t, i, c) => map(lit('the damage dealt to target opponent this turn'), () => ({ damageTaken: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'opponent' as const, min: 1, max: 1, text: 'target opponent' } } }))(t, i, c),
   // "the number of cards in target opponent's hand": how many, which everybody may know (CR 402.3).
   (t, i, c) => map(alt(map(lit("the number of cards in target opponent's hand"), () => 'opponent' as const), map(lit("the number of cards in target player's hand"), () => 'any' as const)),
-    (players) => ({ count: { zone: 'hand' as const }, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players, min: 1, max: 1, text: 'target ' + (players === 'any' ? 'player' : 'opponent') } } }))(t, i, c),
+    (players) => theirHand(players, i))(t, i, c),
   map(lit("the number of cards in that player's hand"), () => ({ cards: 'hand' as const, of: 'thatPlayer' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life that player lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'thatPlayer' as const })),
   map(seq(lit('the number of'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined || !f.plural ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),
   map(seq(lit('the number of'), namedCards), ([, f]) => ({ count: f })),
+  map(seq(lit('the number of'), alt(map(word('spells'), () => 'spell' as const), map(lit('noncreature spells'), () => 'noncreatureSpell' as const)), lit('that player has cast this turn')), ([, what]) => ({ happened: what, who: 'thatPlayer' as const })),
   map(seq(lit('the number of'), filterPhrase), ([, f]) => ({ count: f.f })),
   map(seq(lit('the number of differently named'), filterPhrase), ([, f]) => (f.plural ? { count: f.f, distinct: true as const } : null)),
   map(seq(lit('the number of colors among'), filterPhrase, lit("and spells you've cast this turn")), ([, f]) => (f.plural ? { colorsAmong: f.f, cast: true as const } : null)),
@@ -147,6 +152,10 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of colors'), thatRef('spell', 'card', 'creature', 'permanent'), word('is')), ([, of]) => ({ colorsOf: of })),
   // "the amount of mana spent to cast that spell" of a cast trigger (triggers.ts CAST_MANA; compile.ts keeps it to those).
   map(alt(lit("the number of cards you've discarded this turn"), lit('the number of cards you discarded this turn')), () => ({ happened: 'cardDiscarded' as const, who: 'you' as const })),
+  // "The amount of life you gained", of the event of this trigger; "this turn" is another amount (settleAmount.ts keeps it to an event with one).
+  map(seq(lit('the amount of life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
+  // "3 minus the number of cards in their hand": never less than nothing (CR 107.1b).
+  map(seq(number, word('minus'), lazy(() => plainQuantity)), ([n, , q]) => ({ minus: [n, q] as [Quantity, Quantity] })),
   map(lit('the number of players in the game'), () => ({ minus: [{ players: 'opponents' as const }, -1] as [Quantity, Quantity] })),
   map(lit('the amount of mana spent to cast that spell'), () => ({ bound: 'castMana' })),
   map(seq(lit('the number of counters among'), filterPhrase), ([, f]) => (f.plural ? { total: 'counters' as const, of: f.f } : null)),
@@ -200,6 +209,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the number of creatures you controlled that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'you' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life you gained this turn')), () => ({ happened: 'lifeGained' as const, who: 'you' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), alt(lit('life you lost this turn'), lit("life you've lost this turn"))), () => ({ happened: 'lifeLost' as const, who: 'you' as const })),
+  map(seq(lit('the number of cards looked at while'), word('scrying', 'surveilling'), lit('this way')), () => ({ bound: LOOKED_AT })),
   map(lit("the number of spells you've cast this turn"), () => ({ happened: 'spell' as const, who: 'you' as const })),
   map(alt(lit("the number of instant and sorcery spells you've cast this turn"), lit('the number of instant and sorcery spells you cast this turn')), () => ({ happened: 'instantSorcerySpell' as const, who: 'you' as const })),
   map(lit('the number of spells you cast this turn'), () => ({ happened: 'spell' as const, who: 'you' as const })),
@@ -225,17 +235,28 @@ export const equalTo: P<Quantity> = map(seq(lit('equal to'), quantityPhrase), ([
 export const whereLetter: P<{ letter: string; q: Quantity }> = map(seq(opt(tok((tk) => (tk.k === 'punct' && tk.p === ',' ? true : null))), word('where', 'were'), word('x', 'y'), word('is', 'was'), opt(lit('equal to')), quantityPhrase), ([, , letter, , , q]) => ({ letter, q }));
 export const whereX: P<Quantity> = map(whereLetter, (w) => (w.letter === 'x' ? w.q : null));
 
+/** The binding of "whenever you scry" that holds how many cards were looked at (CR 701.22a; compile.ts keeps it to such a trigger). */
+export const LOOKED_AT = 'lookedAt';
 /** The binding of a cast trigger that holds the words of power of the spell. */
 export const CAST_WORDS = 'castWords';
 
 /** "for each artifact you control": a count that multiplies the amount before it. */
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
+  // "for each card in target opponent's hand", as "the number of cards in ..." above.
+  (t, i, c) => map(seq(lit('for each card in target'), word("opponent's", "player's"), word('hand')), ([, whose]) => theirHand(whose === "opponent's" ? 'opponent' : 'any', i))(t, i, c),
   lazy(() => countEach),   // countsMore.ts
   map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   lazy(() => forEachVote),
   // "for each differently named dungeon you've completed" (CR 309.7).
   map(lit("for each differently named dungeon you've completed"), () => ({ yours: 'dungeons' as const })),
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
+  map(seq(lit('for each 1 life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
+  map(lit('for each spell that player has cast this turn'), () => ({ happened: 'spell' as const, who: 'thatPlayer' as const })),
+  map(seq(lit('for each card fewer than'), number, lit("in that player's hand")), ([, n]) => ({ minus: [n, { cards: 'hand' as const, of: 'thatPlayer' as const }] as [Quantity, Quantity] })),
+  map(lit("for each card in that player's hand"), () => ({ cards: 'hand' as const, of: 'thatPlayer' as const })),
+  (t, i, c) => map(alt(map(lit("for each card in target opponent's hand"), () => 'opponent' as const), map(lit("for each card in target player's hand"), () => 'any' as const)),
+    (players) => ({ count: { zone: 'hand' as const }, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players, min: 1, max: 1, text: 'target ' + (players === 'any' ? 'player' : 'opponent') } } }))(t, i, c),
+  map(lit("for each time you've cast a commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   map(lit('for each creature in your party'), () => ({ party: 'you' as const })),
   map(lit('for each opponent who drew a card this way'), () => ({ result: 'drew' as const, filter: { controller: 'opponent' as const } })),
   // "for each player being attacked" (CR 506.2).
@@ -272,6 +293,9 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('for each word of power used to cast it'), () => ({ bound: CAST_WORDS })),
   // "for each land you control and each land card in your graveyard": both counts together (CR 107.1).
   map(seq(lit('for each'), filterPhrase, lit('and each'), filterPhrase), ([, a, , b]) => ({ minus: [{ count: a.f }, { times: -1, of: { count: b.f } }] as [Quantity, Quantity] })),
+  map(seq(lit("for each spell you've cast this turn"), not(lit('other than'))), () => ({ happened: 'spell' as const, who: 'you' as const })),
+  map(lit('for each creature card put into your graveyard from anywhere this turn'), () => ({ happened: 'creatureCardBuried' as const, who: 'you' as const })),
+  map(seq(lit('for each card looked at while'), word('scrying', 'surveilling'), lit('this way')), () => ({ bound: LOOKED_AT })),
   map(alt(lit("for each card you've discarded this turn"), lit('for each card you discarded this turn')), () => ({ happened: 'cardDiscarded' as const, who: 'you' as const })),
   // "for each tapped creature its controller controls": of the player whose the thing spoken of is.
   map(seq(lit('for each'), filterPhrase, lit('its controller controls')), ([, f]) => (f.f.controller !== undefined || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null : { count: f.f, of: { t: 'it' as const } })),
@@ -298,3 +322,16 @@ export function withForEach(base: Quantity, each: Quantity | undefined): Quantit
 }
 
 export const optForEach = opt(forEach);
+
+/** "+2/-1" as two quantities; "+X/+X" with X announced. */
+export const ptChange: P<[Quantity, Quantity]> = tok((tk) => {
+  if (tk.k !== 'pt' || !/^[+-]/.test(tk.p) || !/^[+-]/.test(tk.t)) return null;
+  const q = (s: string): Quantity | null => {
+    const body = s.slice(1);
+    if (body === 'X') return s.startsWith('+') ? { x: true } : { times: -1, of: { x: true } };
+    return /^\d+$/.test(body) ? (s.startsWith('-') ? 0 - Number(body) : Number(body)) : null;
+  };
+  const p = q(tk.p);
+  const t = q(tk.t);
+  return p === null || t === null ? null : [p, t];
+});

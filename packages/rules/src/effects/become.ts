@@ -29,7 +29,7 @@ export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | nul
   const { fallback, prompt } = asked ? askWhich(run, asked) : { fallback: '', prompt: null };
   if (prompt && !answers) return askFor(run, prompt);
   const a = answers?.[0];
-  const picked = a?.k === 'chooseColor' ? a.color : a?.k === 'chooseType' && a.type.trim() !== '' ? a.type : fallback;
+  const picked = a?.k === 'chooseColor' ? a.color : a?.k === 'chooseType' && a.type.trim() !== '' && a.type.trim().toLowerCase() !== asked?.other?.toLowerCase() ? a.type : fallback;
   if (asked) emit(state, 'public', { k: 'choice', seat: run.you, text: asked.k === 'color' ? COLOR_NAMES[picked as Color] : picked });
   // CR 608.2h: a number the text counts is worked out once, as the instruction runs.
   const mods: { layer: (typeof step.mods)[number]['layer']; modify: Modification }[] = [];
@@ -66,8 +66,10 @@ function askWhich(run: Run, choice: NonNullable<BecomeMod['choice']>): { fallbac
   const base = { seat: run.you, for: run.obj.id, title: 'choosing what it becomes' };
   if (choice.k === 'color') return { fallback: 'W', prompt: makePrompt(run.state, { ...base, body: { k: 'chooseColor', options: [...COLORS], text: 'Choose the color it becomes.' }, default: { k: 'chooseColor', color: 'W' } }) };
   if (choice.k === 'creatureType') {
-    const { options, fallback } = typesToOffer(run.state, run.lib);
-    return { fallback, prompt: makePrompt(run.state, { ...base, body: { k: 'chooseType', options, free: true, text: 'Choose the creature type it becomes (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback } }) };
+    const offered = typesToOffer(run.state, run.lib);
+    const options = offered.options.filter((o) => o !== choice.other);
+    const fallback = offered.fallback === choice.other ? options[0] ?? 'Human' : offered.fallback;
+    return { fallback, prompt: makePrompt(run.state, { ...base, body: { k: 'chooseType', options, free: true, text: 'Choose the creature type it becomes (one shown, or type any other' + (choice.other ? ' but ' + choice.other : '') + ').' }, default: { k: 'chooseType', type: fallback } }) };
   }
   const options = choice.from ?? Object.keys(BASIC_LAND_MANA);
   const fallback = options[0] as string;

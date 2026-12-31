@@ -10,14 +10,15 @@ import { emit, eventsSince } from './events.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { ShieldPlan } from './shields.js';
 import { amountShields, covers, fromChosen, plan } from './shields.js';
-import type { DamagePlan } from './replace.js';
-import { damagePlan, excused, orderPrompt, redirectedByAura, useShieldCounter } from './replace.js';
+import type { DamagePlan, OrderAsk } from './replace.js';
+import { damagePlan, excused, orderPrompt, redirectAim, redirectEffects, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { lifeLostTo, countersForbidden, damageUnpreventable, damagedAsWither, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
 import { protectedFrom } from './rules.js';
+import { seatWord } from './turnOrder.js';
 import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
 import { tokensAtOnce } from './zones.js';
 import { commanderKeys } from './merged.js';
@@ -79,10 +80,10 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       }
       if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached) continue;
       if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
-      const { n, countersOnIt, but, takes, gain } = ir.rep.apply;
+      const { n, countersOnIt, but, takes, gain, eachPrevented } = ir.rep.apply;
       if (n === 'all' || typeof n === 'number') out.push({ src: src.id, you: src.controller, n, ...(but !== undefined ? { but } : {}), ...(takes ? { takes } : {}), ...(gain ? { gain } : {}), ...(countersOnIt !== undefined ? { countersOnIt } : {}),
         // "... and put that many counters on it", said of ~ or of what it is attached to; the others say "for each 1 damage prevented this way".
-        ...(countersOnIt !== undefined && (m.toAttached || m.what === 'self') ? { thatMany: true as const } : {}) });
+        ...(countersOnIt !== undefined && !eachPrevented && (m.toAttached || m.what === 'self') ? { thatMany: true as const } : {}) });
     }
   }
   return out;
@@ -172,68 +173,86 @@ function shieldPlan(state: GameState, lib: CardLibrary, board: readonly Derived[
   });
 }
 
-/**
- * "All damage that would be dealt to you and creatures you control is dealt to that creature instead"
- * (CR 614.9): the hit with the creature it goes to. Nothing changes when that is no longer a creature
- * on the battlefield, or when the damage would be prevented where it was (its player would have that applied first, CR 616.1).
- */
-function redirected(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: Hit, combat: boolean): Hit {
-  // Each such effect once, and again asked of where the damage goes now (CR 614.5, 616.1f).
-  let hit = given;
-  const left = [...(state.redirects ?? [])];
-  for (;;) {
-    const k = left.findIndex((r) => redirectedBy(state, lib, board, byId, hit, combat, r) !== null);
-    if (k < 0) return hit;
-    hit = redirectedBy(state, lib, board, byId, hit, combat, left.splice(k, 1)[0] as DamageRedirect) as Hit;
-  }
-}
-
 /** The effects for the next damage only that still have some left this turn (CR 614.9). */
 const nextRedirects = (state: GameState): (DamageRedirect & { next: NonNullable<DamageRedirect['next']> })[] =>
   (state.redirects ?? []).filter((r): r is DamageRedirect & { next: NonNullable<DamageRedirect['next']> } => r.next !== undefined && r.turn === state.turn.number && r.next.left > 0);
 
+/** One effect that would have damage dealt elsewhere (CR 614.9), as it applies to a hit now. */
+interface Elsewhere { key: string; to: Target; words: string; next?: DamageRedirect['next'];
+  /** Two effects alike in this give the same result whichever comes first: nobody is asked. */
+  like: string }
+
 /**
- * What the effects for the next damage make of these hits: each takes as much of the damage it is
- * about as it has left, in the order they were made, once for any one part of it (CR 614.5), and the
- * part goes where it says. A hit may come apart: from says which of the hits given each one is of.
- * Damage that would all be prevented where it was stays there, as its player would have it (CR 616.1).
+ * What the effects that have damage dealt elsewhere make of these hits (CR 614.9): those for the next
+ * damage each take as much of what they are about as they have left, the others all of it, each once
+ * for any one part of it (CR 614.5) and asked again of where the damage goes now (CR 616.1f). Where two
+ * or more apply, the player the damage would be dealt to, or the controller of the permanent, says which
+ * is first (CR 616.1; picks, asked for as in replace.damagePlan). A hit may come apart: from says which
+ * of the hits given each one is of. Damage that would all be prevented where it was stays there, as its
+ * player would have it.
  */
-function partsRedirected(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean): { hits: Hit[]; from: number[]; used: Map<string, number> } {
-  const effects = nextRedirects(state);
-  const used = new Map<string, number>();
-  if (effects.length === 0) return { hits: [...given], from: given.map((_h, i) => i), used };
-  const hits: Hit[] = [];
-  const from: number[] = [];
+function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; from: number[]; used: Map<string, number>; picked: number; ask: OrderAsk | null } {
+  const next = nextRedirects(state);
+  const auras = redirectEffects(state, lib, board);
+  const out = { hits: [] as Hit[], from: [] as number[], used: new Map<string, number>(), picked: 0, ask: null as OrderAsk | null };
+  if (next.length === 0 && (state.redirects ?? []).length === 0 && auras.length === 0) return { ...out, hits: [...given], from: given.map((_h, i) => i) };
+  const nameOf = (to: Target): string => ('player' in to ? seatWord(to.player) : byId.get(to.obj)?.name ?? 'something else');
+  const applying = (hit: Hit, target: Derived | null, seen: readonly string[]): Elsewhere[] => {
+    const list: Elsewhere[] = [];
+    for (const x of next) {
+      const left = x.next.left - (out.used.get(x.next.id) ?? 0);
+      if (seen.includes(x.next.id) || left <= 0) continue;
+      const to = byId.get(x.to);
+      if (x.toSeat !== undefined ? !isPlaying(state, x.toSeat) || ('player' in hit.to && hit.to.player === x.toSeat)
+        : !to || target?.id === x.to || !(hasType(to, 'creature') || hasType(to, 'planeswalker') || hasType(to, 'battle'))) continue;
+      if (!covers(state, x.next, { ...hit, unpreventable: undefined }, target, combat)) continue;
+      const dest: Target = x.toSeat !== undefined ? { player: x.toSeat } : { obj: x.to };
+      const { id: _id, left: _left, ...rest } = x.next;
+      list.push({ key: x.next.id, to: dest, next: x.next, like: JSON.stringify([dest, rest]), words: (x.next.nextTime ? 'all of it' : 'the next ' + left + ' damage') + ' is dealt to ' + nameOf(dest) + ' instead' });
+    }
+    (state.redirects ?? []).forEach((r, i) => {
+      const key = 'all' + i;
+      if (!seen.includes(key) && redirectedBy(state, byId, hit, r)) list.push({ key, to: { obj: r.to }, like: JSON.stringify([r.to, r.seat]), words: 'all damage to ' + seatWord(r.seat) + ' and their creatures is dealt to ' + nameOf({ obj: r.to }) + ' instead' });
+    });
+    for (const c of auras) {
+      const to = seen.includes(c.key) ? null : redirectAim(state, byId, c, hit.to);
+      if (to !== null) list.push({ key: c.key, to: { obj: to }, like: c.key, words: c.name + ': it is dealt to ' + nameOf({ obj: to }) + ' instead' });
+    }
+    return list;
+  };
   const queue = given.map((hit, i) => ({ hit, i, seen: [] as string[] }));
   for (let part = queue.shift(); part !== undefined; part = queue.shift()) {
     const { hit, i, seen } = part;
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
-    const kept = !hit.unpreventable && prevention(state, lib, board, hit, target, combat).all;
-    const r = kept || hit.n <= 0 ? undefined : effects.find((x) => {
-      if (seen.includes(x.next.id) || x.next.left - (used.get(x.next.id) ?? 0) <= 0) return false;
-      const to = byId.get(x.to);
-      if (x.toSeat !== undefined ? !isPlaying(state, x.toSeat) || ('player' in hit.to && hit.to.player === x.toSeat)
-        : !to || target?.id === x.to || !(hasType(to, 'creature') || hasType(to, 'planeswalker') || hasType(to, 'battle'))) return false;
-      return covers(state, x.next, { ...hit, unpreventable: undefined }, target, combat);
-    });
-    if (!r) { hits.push(hit); from.push(i); continue; }
-    const n = r.next.nextTime ? hit.n : Math.min(hit.n, r.next.left - (used.get(r.next.id) ?? 0));
-    used.set(r.next.id, (used.get(r.next.id) ?? 0) + n);
-    const now = [...seen, r.next.id];
+    const kept = hit.n <= 0 || (!hit.unpreventable && prevention(state, lib, board, hit, target, combat).all);
+    const options = kept ? [] : applying(hit, target, seen);
+    let r = options[0];
+    if (!r) { out.hits.push(hit); out.from.push(i); continue; }
+    const seat = 'player' in hit.to ? hit.to.player : target?.controller;
+    if (seat !== undefined && options.some((o) => o.like !== options[0]?.like)) {
+      const pick = picks[out.picked];
+      if (pick === undefined || !Number.isInteger(pick) || pick < 0) {
+        const about = ' (' + hit.n + ' damage from ' + hit.src.name + ' to ' + ('player' in hit.to ? 'you' : nameOf(hit.to)) + ')';
+        out.ask ??= { seat, options: options.map((o) => o.words + about) };
+      } else r = options[Math.min(pick, options.length - 1)] as Elsewhere;
+      out.picked += 1;
+    }
+    const spent = r.next ? out.used.get(r.next.id) ?? 0 : 0;
+    const n = !r.next || r.next.nextTime ? hit.n : Math.min(hit.n, r.next.left - spent);
+    if (r.next) out.used.set(r.next.id, spent + n);
+    const now = [...seen, r.key];
     if (n < hit.n) queue.unshift({ hit: { ...hit, n: hit.n - n }, i, seen: now });
-    queue.unshift({ hit: { ...hit, n, to: r.toSeat !== undefined ? { player: r.toSeat } : { obj: r.to } }, i, seen: now });
+    queue.unshift({ hit: { ...hit, n, to: r.to }, i, seen: now });
   }
-  return { hits, from, used };
+  return out;
 }
 
-/** The hit as one of those effects changes it, or null where it does not apply. */
-function redirectedBy(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hit: Hit, combat: boolean, r: DamageRedirect): Hit | null {
+/** Whether "all damage that would be dealt to you and creatures you control" has this hit dealt to its creature: nothing changes when that is no longer a creature on the battlefield. */
+function redirectedBy(state: GameState, byId: ReadonlyMap<ObjId, Derived>, hit: Hit, r: DamageRedirect): boolean {
   const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
   const to = byId.get(r.to);
-  if (r.next !== undefined || r.turn !== state.turn.number || !to || !hasType(to, 'creature') || target?.id === r.to) return null;
-  if (!('player' in hit.to ? hit.to.player === r.seat : target !== null && hasType(target, 'creature') && target.controller === r.seat)) return null;
-  if (!hit.unpreventable && prevention(state, lib, board, hit, target, combat).all) return null;
-  return { ...hit, to: { obj: r.to } };
+  if (r.next !== undefined || r.turn !== state.turn.number || !to || !hasType(to, 'creature') || target?.id === r.to) return false;
+  return 'player' in hit.to ? hit.to.player === r.seat : target !== null && hasType(target, 'creature') && target.controller === r.seat;
 }
 
 /**
@@ -244,10 +263,8 @@ function redirectedBy(state: GameState, lib: CardLibrary, board: readonly Derive
 function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan; from: number[]; used: Map<string, number> } {
   // CR 615.12: "damage can't be prevented".
   const sure = damageUnpreventable(state, lib, combat);
-  const { hits: parts, from, used } = partsRedirected(state, lib, board, byId, given.map((h): Hit => (sure(h.src) ? { ...h, unpreventable: true } : h)), combat);
-  const hits = redirectedByAura(state, lib, board, byId, parts.map((h) => redirected(state, lib, board, byId, h, combat)),
-    (h) => !h.unpreventable && prevention(state, lib, board, h, 'obj' in h.to ? byId.get(h.to.obj) ?? null : null, combat).all);
-  const p = damagePlan(state, lib, board, byId, hits, combat, picks, (i) => {
+  const { hits, from, used, picked, ask } = movedElsewhere(state, lib, board, byId, given.map((h): Hit => (sure(h.src) ? { ...h, unpreventable: true } : h)), combat, picks);
+  const p = damagePlan(state, lib, board, byId, hits, combat, picks.slice(picked), (i) => {
     const hit = hits[i] as Hit;
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
     if (hit.unpreventable) return false;
@@ -255,7 +272,7 @@ function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[],
     // Prevention of all of it gives nothing whatever the order: no choice to make.
     return !some.all && (some.stop > 0 || (some.but !== undefined && hit.n > some.but) || amountShields(state).some((s) => covers(state, s, hit, target, combat)));
   });
-  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: p, from, used };
+  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: { ...p, used: p.used + picked, ask: ask ?? p.ask }, from, used };
 }
 
 /**
@@ -284,13 +301,24 @@ export function shieldPick(answer: Answer | undefined): number {
   return answer && answer.k === 'modes' && typeof answer.modes[0] === 'number' ? answer.modes[0] : 0;
 }
 
+/** Whether what follows a shield's prevention follows for damage of this source ("if damage from a red source is prevented this way"). */
+const followsFrom = (state: GameState, board: readonly Derived[], s: PreventionShield, hit: Hit): boolean =>
+  s.after?.from === undefined || matchBody(state, s.after.from, hit.src, s.after.you, null, { all: board });
+
 /** Uses the shields up and says what each prevented (CR 615.7; a 'prevented' event for "when damage is prevented this way", CR 615.13). */
-function useShields(state: GameState, hits: readonly Hit[], p: ShieldPlan, life: Map<Seat, number>): void {
+function useShields(state: GameState, lib: CardLibrary, board: readonly Derived[], hits: readonly Hit[], p: ShieldPlan, life: Map<Seat, number>, back: Hit[]): void {
   for (const u of p.used) {
     const s = (state.shields ?? []).find((x) => x.id === u.shield);
     if (!s || s.left === undefined || u.n <= 0) continue;
     s.left = s.nextTime ? 0 : s.left - u.n;
-    if (s.after && 'life' in s.after) life.set(s.after.you, (life.get(s.after.you) ?? 0) + u.n);
+    // What follows, at once (CR 615.5).
+    const hit = hits[u.hit] as Hit;
+    const after = followsFrom(state, board, s, hit) ? s.after : undefined;
+    if (after && 'life' in after) life.set(after.you, (life.get(after.you) ?? 0) + u.n);
+    else if (after && 'tokens' in after) tokensAtOnce(state, lib, after.you, after.tokens, u.n);
+    else if (after && 'counters' in after) {
+      if ('obj' in hit.to && findObject(state, hit.to.obj) && !countersForbidden(state, lib, hit.to, after.counters)) putCounters(state, lib, hit.to.obj, after.counters, u.n, after.you, 0, after.source ?? undefined);
+    } else if (after) for (const to of after.strikes === 'sourceController' ? [{ player: hit.src.controller }] : after.strikes) back.push({ reflected: true, src: after.src, n: u.n, to });
     emit(state, 'public', { k: 'prevented', shield: u.shield, to: (hits[u.hit] as Hit).to, n: u.n });
   }
 }
@@ -400,10 +428,10 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       if (p.gain && !hit.unpreventable && rest > 0) { gained.set(p.you, (gained.get(p.you) ?? 0) + rest); rest = 0; }
     }
     // What a shield of this turn has follow the damage it prevented (CR 615.5); where another could have prevented it too, the affected player would take this one.
-    const follows = rest > 0 && !hit.unpreventable ? (state.shields ?? []).find((s) => s.after !== undefined && shieldCovers(state, board, s, hit, target, combat))?.after : undefined;
+    const follows = rest > 0 && !hit.unpreventable ? (state.shields ?? []).find((s) => s.after !== undefined && followsFrom(state, board, s, hit) && shieldCovers(state, board, s, hit, target, combat))?.after : undefined;
     if (follows && 'life' in follows) gained.set(follows.you, (gained.get(follows.you) ?? 0) + rest);
     else if (follows && 'tokens' in follows) tokensAtOnce(state, lib, follows.you, follows.tokens, rest);
-    else if (follows && target && !countersForbidden(state, lib, { obj: target.id }, follows.counters, force)) putCounters(state, lib, target.id, follows.counters, rest, follows.you, 0, follows.source ?? undefined);
+    else if (follows && 'counters' in follows && target && !countersForbidden(state, lib, { obj: target.id }, follows.counters, force)) putCounters(state, lib, target.id, follows.counters, rest, follows.you, 0, follows.source ?? undefined);
     // What dealt it back, and "when damage is prevented this way", speak of the same rest: prevented once, so by one effect (CR 615.7).
     // A source that has left is what it was (CR 608.2h).
     const by = rest > 0 && !hit.reflected && !follows ? avenger(state, board, hit, target, combat) : null;
@@ -414,7 +442,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (hit.unpreventable && target) {
       const riders = [
         ...staticPreventions(state, lib, board, hit, target, combat).flatMap((p) => (p.thatMany && p.countersOnIt !== undefined ? [{ kind: p.countersOnIt, by: undefined, src: p.src as ObjId | null }] : [])),
-        ...(state.shields ?? []).flatMap((s) => (s.after && 'counters' in s.after && shieldCovers(state, board, s, hit, target, combat) ? [{ kind: s.after.counters, by: s.after.you as Seat | undefined, src: s.after.source }] : [])),
+        ...(state.shields ?? []).flatMap((s) => (s.after && 'counters' in s.after && !s.after.eachPrevented && shieldCovers(state, board, s, hit, target, combat) ? [{ kind: s.after.counters, by: s.after.you as Seat | undefined, src: s.after.source }] : [])),
       ];
       for (const r of riders) if (!countersForbidden(state, lib, { obj: target.id }, r.kind, force)) putCounters(state, lib, target.id, r.kind, whole, r.by, 0, r.src ?? undefined);
     }
@@ -490,7 +518,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       }
     }
   }
-  if (shielded) useShields(state, hits, shielded, gained);
+  if (shielded) useShields(state, lib, board, hits, shielded, gained, back);
   for (const id of guarded) useShieldCounter(state, id);
   for (const t of taken.values()) {
     const obj = findObject(state, t.obj);

@@ -55,6 +55,7 @@ import { life, lifeToCreatures, setLife, damage, fight, prevent, redirect } from
 import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
 import { searchTheirs } from './effects/searchTheirs.js';
+import { chosenOf, pinChosen } from './chosen.js';
 import { ifStep, flip, reflexive, delayed, grantRebound, uncounterable } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
 import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
@@ -75,8 +76,8 @@ import { ringTempts } from './effects/ring.js';
 import { castNow, mayCast, ownerMayCast } from './effects/casts.js';
 import { aim, auraTokens, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
-import { hideaway } from './effects/hideaway.js';
 import { cipher } from './effects/cipher.js';
+import { hideaway } from './effects/hideaway.js';
 import { haunt } from './effects/haunt.js';
 import { castSuspended, gainSuspend, suspend, timeTravel } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
@@ -154,6 +155,14 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     // "One of them": the pick first, then the instruction about what was picked (effects/pick.ts).
     const split = answers === null ? splitOneOf(step) ?? splitToken(run, step) : null;
     if (split) { memo.q.splice(0, 1, ...split); continue; }
+    // A spell that puts itself away before its last instruction still does the rest (CR 608.2c): its place in
+    // the queue is kept by the spell, so it is exiled last. Nothing after it may speak of the card as "it".
+    if (answers === null && st.kind === 'spell' && leavesEarly(memo.q) && run.self === obj.id) {
+      if (step.op === 'exile' && !speaksOfIt(memo.q[1])) memo.q.push(memo.q.shift() as QStep);
+      // Back in the hand it could be what is discarded next: that is for its controller to do.
+      else memo.q = [{ op: 'manual', text: describe({ steps: memo.q.filter((s) => !s.op.startsWith('_')) as StepIR[] }) }];
+      continue;
+    }
     if (step.op === 'if' && step.cond.c === 'couldNot' && typeof memo.pre === 'number') {
       memo.did = fingerprint(state, obj.id) !== memo.pre;
       memo.pre = null;
@@ -190,6 +199,8 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     }
     if (out === 'next') memo.q.shift();
     else memo.q.splice(0, 1, ...out);
+    // "{2}{W}: Choose a color. ...": an ability writes what was chosen into the instructions still to come (CR 608.2d).
+    if (step.op === 'chooseValue' && out === 'next' && (st.kind !== 'spell' || step.kind)) memo.q = pinChosen(memo.q, chosenOf(findObject(state, obj.id)), step.kind);
     memo.sub = 0;
     memo.scr = null;
     if (!findObject(state, obj.id)) {
@@ -218,6 +229,15 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
 }
 
 setEffectsRunner(runEffects);
+
+/** Whether the first of these puts the source itself out of the way with more to do after it: "Exile ~. Draw a card." */
+const leavesEarly = (q: readonly QStep[]): boolean => {
+  const [s, next] = q;
+  return s !== undefined && next !== undefined && !(next.op === 'if' && next.cond.c === 'couldNot')
+    && q.some((x) => JSON.stringify(x) !== JSON.stringify(s))
+    && (s.op === 'exile' || s.op === 'returnToHand') && s.what.t === 'self' && Object.keys(s).length === 2;
+};
+const speaksOfIt = (s: QStep | undefined): boolean => JSON.stringify(s ?? null).includes('{"t":"it"');
 
 /** The instructions that say what "it" is by what they find, move or take: with nothing, there is no "it" (Memo none). */
 const FINDS: ReadonlySet<string> = new Set(['mill', 'discard', 'exile', 'sacrifice', 'playerSacrifices', 'destroy', 'returnToHand', 'move', 'chooses', 'search', 'revealUntil', 'dig', 'look']);

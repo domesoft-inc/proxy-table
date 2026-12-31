@@ -73,8 +73,8 @@ const PAID = 'paidCost:';
 export const paidMarks = (tag: string | undefined, abilities: string): string[] => (tag !== undefined && abilities.includes('"castHow","paid":"' + tag + '"') ? [PAID + tag] : []);
 
 /** What the permanent a spell becomes keeps of how it was cast (only what a card can ask, grammar/castRecord.ts): marks to add to its designations. */
-export const castMarks = (from: ZoneName | null | undefined, foretold: boolean | undefined, asksHand = false): string[] =>
-  [...(from === 'exile' || from === 'graveyard' || (from === 'hand' && asksHand) ? [CAST_FROM + from] : []), ...(foretold ? [FORETOLD] : [])];
+export const castMarks = (from: ZoneName | null | undefined, foretold: boolean | undefined, asked = ''): string[] =>
+  [...(from === 'exile' || from === 'graveyard' || (from && asked.includes('"castHow","from":"' + from + '"')) ? [CAST_FROM + from] : []), ...(foretold ? [FORETOLD] : [])];
 
 /** "The greatest power among creatures you control as you cast ~" (Quantity asCast): worked out as the spell becomes cast. */
 export function noteAsCast(state: GameState, lib: CardLibrary, obj: GameObject): void {

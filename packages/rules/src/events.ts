@@ -136,7 +136,7 @@ export type EventBody =
   /** A player proliferated (CR 701.34), with or without choosing anything. */
   | { k: 'proliferated'; seat: Seat }
   /** A player scried or surveilled (CR 701.22, 701.25). */
-  | { k: 'scried'; seat: Seat; surveil?: true }
+  | { k: 'scried'; seat: Seat; surveil?: true; /** How many cards were looked at. */ n?: number }
   /** A player waterbent, earthbent, firebent or airbent (CR 701.65-701.67, 702.189). */
   /** Cards were exiled to collect evidence (CR 701.59a). */
   | { k: 'evidence'; seat: Seat }
@@ -195,7 +195,7 @@ export type EventBody =
    * the mode in the card's words) or which cards a player discards (n of them, CR 701.9b; the
    * cards themselves are the zone events that follow).
    */
-  | { k: 'random'; seat: Seat; what: 'mode' | 'discard'; obj: ObjId | null; text?: string; n?: number }
+  | { k: 'random'; seat: Seat; what: 'mode' | 'discard' | 'reveal'; obj: ObjId | null; text?: string; n?: number }
   /** A player chose a value for a resolving spell or ability ("choose a number", "your choice of ...", CR 608.2d): text is the choice in words. */
   | { k: 'choice'; seat: Seat; text: string }
   /** How a spell or ability on the stack divides its amount among its targets (CR 601.2d): amounts[i] goes to among[i]. */
@@ -208,9 +208,11 @@ export type EventBody =
   /** A permanent turned to its other face (CR 701.27). */
   | { k: 'transform'; obj: ObjId }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
-  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates';
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned';
       /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */
       x?: number }
+  /** A player searched their own library (CR 701.23f), or chose modes for a triggered ability as it was put on the stack (CR 700.17). */
+  | { k: 'did'; act: 'searches' | 'facesDilemma'; seat: Seat }
   /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */
   | { k: 'acted'; obj: ObjId; act: 'enlists'; tapped: ObjId }
   /** What an attacking creature attacks was chosen again (CR 508.7); it did not attack a second time. */

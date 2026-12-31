@@ -10,6 +10,8 @@
 // to you until the spell or ability has finished resolving, and the game waits for you to have
 // seen them. Cards revealed on their way elsewhere are shown, the game waits for their
 // controller to go on, and then they move (CR 400.7: as new objects nobody has seen).
+import { emit } from '../events.js';
+import { nextInt } from '../rng.js';
 import { makePrompt } from '../agenda.js';
 import { randomizeBottom } from '../bottom.js';
 export { randomizeBottom } from '../bottom.js';
@@ -64,7 +66,23 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
     memo.them = [];
     return MANUAL('Look at the cards (the engine could not work out how many).');
   }
-  const cardsOf = (seat: Seat): ObjId[] => (step.zone === 'hand' ? [...zoneList(state, 'hand', seat)] : topOf(state, seat, n));
+  const some = step.random === undefined ? undefined : whole(quantity(run, step.random));
+  if (some === null) {
+    memo.them = [];
+    return MANUAL('Reveal the cards at random (the engine could not work out how many).');
+  }
+  // Which ones chance took is settled once, before anybody is asked to go on.
+  const taken = Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : [];
+  if (some !== undefined && !answers) {
+    for (const seat of seats) {
+      const hand = [...zoneList(state, 'hand', seat)];
+      const n1 = Math.min(some, hand.length);
+      if (n1 > 0) emit(state, 'public', { k: 'random', seat, what: 'reveal', obj: run.obj.id, n: n1 });
+      for (let k = 0; k < n1; k++) taken.push(...hand.splice(nextInt(state, hand.length), 1));
+    }
+    memo.scr = taken;
+  }
+  const cardsOf = (seat: Seat): ObjId[] => (some !== undefined ? zoneList(state, 'hand', seat).filter((id) => taken.includes(id)) : step.zone === 'hand' ? [...zoneList(state, 'hand', seat)] : topOf(state, seat, n));
   // Who looks: everyone for a reveal, the controller for "look at target opponent's ...", else the player themself.
   const looker = (seat: Seat): Seat => (step.by === 'you' ? run.you : seat);
   if (step.reorder && seats.length > 1) {
@@ -170,6 +188,8 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     // Everyone sees the cards where they are, and their controller says when to go on: the log
     // and every view name them before they move.
     showTo(state, revealed, 'all');
+    began(run, 'revealed');
+    for (const id of revealed) noteHere(run, 'revealed', id);
     return askFor(run, makePrompt(state, {
       seat, title: 'revealing cards from the top of a library',
       body: { k: 'chooseObjects', from: revealed, min: 0, max: 0, text: 'These cards are revealed. Go on when everyone has seen them.' },
@@ -208,6 +228,7 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
+  else if (step.rest === 'exile') moveNoted(run, 'exiled', rest, 'exile', 'effect');
   else if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
   else {
     const under = moveAll(run, rest, 'library', 'effect', { pos: 'bottom' });
