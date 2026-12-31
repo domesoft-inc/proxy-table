@@ -4,7 +4,7 @@
 // number chosen earlier in the same effect (effects/chance.ts). Anywhere else the words are not
 // read, and the line is left to the players.
 import { countsMoved } from '../ir.js';
-import type { EffectIR, StepIR, TriggerIR } from '../ir.js';
+import type { EffectIR, Quantity, StepIR, TriggerIR } from '../ir.js';
 import { ownWords } from './settleCast.js';
 import type { AbilityBody } from './templates/table.js';
 
@@ -30,6 +30,16 @@ function usesBeforeMaking(steps: readonly StepIR[]): boolean {
   return false;
 }
 
+/** "If one or more creatures died this turn, you gain that much life": the number the condition is about (CR 603.4). */
+export function amountOfCondition<B extends AbilityBody>(body: B): B {
+  if (body.kind !== 'triggered' || carriesAmount(body.when) || body.when.or) return body;
+  const asked = body.ifCond;
+  if (asked?.c !== 'happened' || asked.n !== undefined || asked.who === 'opponent' || (asked.what !== 'creatureDied' && asked.what !== 'lifeGained')) return body;
+  if (!usesBeforeMaking(body.effect.steps) || /"op":"delayed"|"abilities"/.test(JSON.stringify(body.effect))) return body;
+  const number = JSON.stringify({ happened: asked.what, who: asked.who } satisfies Quantity);
+  return { ...body, effect: JSON.parse(JSON.stringify(body.effect).replaceAll('{"bound":"amount"}', number)) as EffectIR };
+}
+
 /** null when a "draw that many" of this ability has no number to stand on. */
 export function settleAmount(body: AbilityBody): AbilityBody | null {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
@@ -40,7 +50,7 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
   const visit = (steps: readonly StepIR[], had: boolean): boolean => {
     let have = had;
     for (const s of steps) {
-      if ((s.op === 'draw' || s.op === 'token' || s.op === 'addMana' || s.op === 'revealUntil' || s.op === 'search') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
+      if ((s.op === 'draw' || s.op === 'token' || s.op === 'shareCounters' || (s.op === 'counters' && s.divide) || s.op === 'addMana' || s.op === 'revealUntil' || s.op === 'search') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
       // "up to that many target creatures": the same.
       if (!have && ownWords(s).includes('"upTo":{"bound":"amount"}') && s.op !== 'may') ok = false;
       // "with mana value less than or equal to that damage": the same.

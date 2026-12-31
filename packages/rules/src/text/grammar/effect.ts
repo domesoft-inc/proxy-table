@@ -470,6 +470,27 @@ const exileFromGraveyard: P<Steps> = map(seq(word('exile'), alt(lit('that card')
 const verbRef = (verb: string, op: 'destroy' | 'exile' | 'tap' | 'untap' | 'counter'): P<Steps> =>
   map(seq(word(verb), alt(severalTargets, objectRef)), ([, what]) => one({ op, what }));
 /** "Return target creature and target land to their owners' hands": together (CR 608.2f). */
+/**
+ * "Return to your hand all creature cards in your graveyard that were put there from the battlefield this turn", "put onto the
+ * battlefield under your control ...": where it goes said first. Read with the words in the usual order, whole or not at all.
+ */
+const placeFirst = seq(word('return', 'returns', 'put', 'puts'), alt(
+  lit('to (your|their) hand'), lit("to its owner's hand"),
+  seq(lit('(to|onto) the battlefield'), opt(word('tapped')), opt(alt(lit('under your control'), lit("under its owner's control"), lit("under their owners' control"))))));
+const whereFirst: P<Steps> = (t, i, c) => {
+  const from = player(t, i, c)?.i ?? i;
+  const r = placeFirst(t, from, c);
+  const next = r && t[r.i];
+  if (!r || next?.k !== 'word' || !['all', 'each', 'target', 'up', 'any', 'a', 'an', 'another'].includes(next.w)) return null;
+  let stop = r.i;
+  while (stop < t.length && !((t[stop] as Token).k === 'punct' && (t[stop] as Token & { p: string }).p === '.')) stop++;
+  // The things end where they are read to an end; what no reference reads by itself ("... in their graveyard") with the sentence.
+  for (const to of [objectRef(t, r.i, c)?.i, stop]) {
+    const turned = to === undefined ? null : clause([...t.slice(0, from + 1), ...t.slice(r.i, to), ...t.slice(from + 1, r.i), ...t.slice(to)], i, c);
+    if (turned && turned.i === to) return turned;
+  }
+  return null;
+};
 const returnBoth: P<Steps> = map(seq(word('return'), severalTargets, lit("to their owners' hands")), ([, what]) => one({ op: 'returnToHand', what }));
 
 /** "that player untaps all nonland permanents they control" (CR 701.26b). */
@@ -1102,7 +1123,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   }),
   manaStep, theyAdd, bothOfYou, severalTokens, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry, exilesTop,
 
-  halfOfTheirs, eachOfTargets, lifeBecomes, life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
+  halfOfTheirs, eachOfTargets, whereFirst, lifeBecomes, life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
   map(seq(alt(lit('it gains haste'), lit('they gain haste')), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
   map(seq(lit('that creature gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it', noun: 'creature' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
@@ -1118,7 +1139,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   map(seq(word('double'), lit('the'), alt(map(lit('power and toughness'), () => 'both' as const), map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const)), word('of'), objectRef, duration), ([, , double, , what, dur]) =>
     one({ op: 'pump', what, p: 0, t: 0, dur, double })),
   map(seq(lit('double the number of each kind of counter on'), objectRef), ([, on]) => one({ op: 'doubleCounters', on })),
-  map(seq(lit('double the number of'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counters on'), objectRef), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),
+  map(seq(lit('double the number of'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counters on'), onWhat), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),
   // Support N (CR 701.41a).
   map(lit('support x'), () => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, upTo: { x: true }, min: 0, max: 99, text: 'up to X other target creatures' } } })),
   map(seq(word('support'), number), ([, n]) => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, min: 0, max: n, text: 'up to ' + n + ' other target creatures' } } })),

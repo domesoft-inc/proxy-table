@@ -365,8 +365,10 @@ const controlledText = (of: Ref, f?: ObjectFilter): string => {
   return f?.zone === 'hand' || f?.zone === 'graveyard' ? ' in ' + whose + "'s " + f.zone : ' ' + whose + ' controls';
 };
 
-/** "nontoken creatures that died under your control this turn" (Quantity turned). */
+/** "nontoken creatures that died under your control this turn" (Quantity turned). Of a permanent that is no creature "died" is not said (CR 700.4). */
 const turnedText = (q: Extract<Quantity, { turned: unknown }>, many: boolean): string =>
+  q.turned === 'died' && !q.filter.types?.every((t) => t === 'creature' || t === 'planeswalker') && !q.filter.subtypes && !q.filter.nameIsSelf
+    ? filterText(q.filter, many).replace(/\bcard(s?)\b/, 'permanent$1') + (q.who === 'you' ? ' you controlled' : q.who === 'opponent' ? ' an opponent controlled' : '') + ' put into a graveyard from the battlefield this turn' :
   q.turned === 'cast' ? filterText({ ...q.filter, zone: 'stack' }, many) + (q.who === 'you' ? " you've cast" : q.who === 'opponent' ? ' an opponent cast' : q.who === 'thatPlayer' ? ' that player cast' : ' cast') + ' this turn' : filterText(q.filter, many) + (q.turned === 'died' ? ' that died' : ' that entered') + (q.who === 'you' ? ' under your control' : q.who === 'opponent' ? " under an opponent's control" : '') + ' this turn';
 
 /** "who control more creatures than you": a condition about "that player" said of each of several (Quantity playersWho). */
@@ -851,7 +853,7 @@ const saidOfMany = (text: string): string => text.replace(/^it gets\b/, 'they ge
 /** An instruction that starts with what the player does ("draw ..."), not with who else does it ("that player discards ..."). */
 /** "You may have it deal 3 damage": the first verb said of something else, as "have" wants it. */
 const doneTo = (words: string): string => (IMPERATIVE.test(words) ? words : words.replace(/^([^,.]*?)\b(deals|gets|gains|loses|becomes|fights|connives|explores|assigns|draws|discards|mills|creates|sacrifices|puts|has)\b/, (_, who: string, verb: string) => who + (verb === 'has' ? 'have' : verb === 'loses' ? 'lose' : verb === 'becomes' ? 'become' : verb.replace(/s$/, ''))));
-const IMPERATIVE = /^(?:behold|bolster|cloak|suspect|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|move|end|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
+const IMPERATIVE = /^(?:distribute|behold|bolster|cloak|suspect|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|move|end|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
 
 /** A payment said as something done: "pay {2}", "discard a card". */
 const deedText = (c: CostIR): string => ((c.mana ?? []).length > 0 || c.tap || c.untap || c.parts.length === 0 || c.parts.some((p) => p.k === 'life' || p.k === 'energy') ? 'pay ' + costText(c).replace(/^pay /i, '') : c.parts.map(costPartText).join(' and '));
@@ -1210,7 +1212,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case '_setPlayer': return one('name the next player');
     case 'threeGifts': return one('choose a player. They put two +1/+1 counters on a creature they control. Choose a second player to draw a card. Then choose a third player to create two Treasure tokens');
     case 'threeOffers': return one('each opponent chooses money, friends, or secrets. For each player who chose money, you and that player each create a Treasure token. For each player who chose friends, you and that player each create a 1/1 green and white Citizen creature token. For each player who chose secrets, you and that player each draw a card');
-    case 'shareCounters': return one('distribute ' + amountText(s.n) + ' ' + s.kind + ' counters among any number of tapped creatures your opponents control');
+    case 'shareCounters': return one('distribute ' + amountText(s.n) + ' ' + s.kind + ' counters among any number of ' + filterText(s.filter, true));
     case 'revealCards': return one('reveal ' + refText(s.what));
     case 'newTargets': return one('you may choose new targets for ' + refText(s.what));
     case 'changeTarget': return one('change the target of ' + refText(s.what));
@@ -1978,7 +1980,7 @@ export function conditionText(c: ConditionIR): string {
       if (typeof c.a === 'object' && 'count' in c.a && c.a.count.attackingYou && c.cmp === '>=' && c.b === 1) { const { attackingYou: _a, ...f } = c.a.count; return article(filterText(f)) + ' is attacking you'; }
       if (typeof c.a === 'object' && 'x' in c.a && typeof c.b === 'number') return 'X is ' + c.b + (c.cmp === '<=' ? ' or less' : ' or more');
       if (typeof c.a === 'object' && 'count' in c.a && c.a.sameName) { const { controller: _c, ...f } = c.a.count; return 'you control ' + String(isNum(c.b) ? c.b : quantityText(c.b)) + ' or more ' + filterText(f, true) + ' with the same name'; }
-      if (typeof c.a === 'object' && 'turned' in c.a && c.cmp === '>=' && typeof c.b === 'number') return c.b + ' or more ' + turnedText(c.a, true).replace(' that ', ' ');
+      if (typeof c.a === 'object' && 'turned' in c.a && c.cmp === '>=' && typeof c.b === 'number') return c.b + ' or more ' + turnedText(c.a, true).replace(' that ', ' ').replace(' put into a grave', ' were put into a grave');
       if (typeof c.a === 'object' && 'x' in c.a && c.cmp === '>=' && typeof c.b === 'number') return 'X is ' + c.b + ' or more';
       if (typeof c.a === 'object' && 'distinctNames' in c.a && typeof c.b === 'number') return 'you control ' + c.b + (c.cmp === '>=' ? ' or more ' : ' or fewer ') + filterText({ ...c.a.distinctNames, controller: undefined, zone: undefined } as ObjectFilter, true) + ' with different names';
       if (typeof c.a === 'object' && 'count' in c.a && c.a.count.controller === 'opponent' && c.a.count.types?.[0] === 'land' && typeof c.b === 'number') return 'your opponents control ' + c.b + ' or more lands';

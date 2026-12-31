@@ -54,7 +54,7 @@ import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
 import { settleLinkedX, strayX, xOfItself } from './linkedX.js';
-import { settleAmount } from './settleAmount.js';
+import { amountOfCondition, settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
 import { settleExiled } from './settleExiled.js';
@@ -880,7 +880,8 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (/\bthe amassed army's\b/i.test(span.text) && !/\bamass \w+ (?:\d+|x)\. when you do, [^"]*the amassed army's/i.test(span.text)) return unread(span.text, span, 'which Army is meant');
   const subject = settleSubject(told);
   if (subject === null) return unread(span.text, span, 'which creature connives');
-  const more = settleDesignations(settleMore(settleThatPlayer(subject), span.text));
+  const designated = settleDesignations(settleMore(settleThatPlayer(subject), span.text));
+  const more = designated === null ? null : amountOfCondition(designated);
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const cast = more === null ? null : settleCast(more);
   const chance = more === null || cast === null || settleAmount(more) === null || settleExiled(more) === null ? null : settleChance(cast);

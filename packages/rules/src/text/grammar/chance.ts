@@ -27,9 +27,9 @@ import { CHOSEN_VALUE, ROLLED } from './chanceWords.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { clause, granted, kwAbility } from './effect.js';
-import { filterPhrase } from './filter.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
-import { amount, count, forEach } from './quantity.js';
+import { amount, count, equalTo, forEach, thatMany } from './quantity.js';
 import { objectRef, target, ANY_NUMBER } from './target.js';
 import { PREDEFINED_TOKENS } from './token.js';
 import { PLAIN_KEYWORDS, RULES_WORDS, keywordName, singular, titleCase } from './vocab.js';
@@ -262,7 +262,7 @@ const dividedAmong: P<Ref> = (t, i, c) => {
     map(seq(among, word('target'), lit('creatures , players , and / or planeswalkers')), ([n]) => req('any', n, { filter: { types: ['creature', 'planeswalker'] } })),
     map(seq(among, word('target'), lit('creatures , planeswalkers , and / or players')), ([n]) => req('any', n, { filter: { types: ['creature', 'planeswalker'] } })),
     map(seq(among, word('target'), lit('creatures and / or players')), ([n]) => req('any', n, { filter: { types: ['creature'] } })),
-    map(seq(among, word('target'), filterPhrase), ([n, , f]) => req('object', n, { filter: f.f })),
+    map(seq(among, opt(word('other')), word('target'), filterPhrase), ([n, other, , f]) => req('object', n, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f })),
   );
   const r = body(t, i, c);
   return r ? { v: { t: 'target', i: 0, req: { ...r.v, text: wordsOf(t, i, r.i) } }, i: r.i } : null;
@@ -273,15 +273,20 @@ const dividedDamage: P<Steps> = map(
   seq(opt(alt(lit('~'), word('it'))), word('deal', 'deals'), amount, word('damage'), opt(punct(',')), lit('divided as you choose among'), dividedAmong),
   ([from, , n, , , , to]): Steps => [{ op: 'damage', n, to, ...(from === 'it' ? { from: { t: 'it' as const } } : {}), divide: true }],
 );
+/** "Three +1/+1 counters", "that many +1/+1 counters", "a number of +1/+1 counters equal to its power". */
+const countersToShare: P<[Quantity, string]> = alt<P<[Quantity, string]>[]>(
+  map(seq(alt(amount, thatMany), counterKind, word('counters')), ([n, kind]) => [n, kind]),
+  map(seq(lit('a number of'), counterKind, word('counters'), equalTo), ([, kind, , n]) => [n, kind]),
+);
 const dividedCounters: P<Steps> = map(
-  seq(word('distribute'), amount, counterKind, word('counters'), word('among'), dividedAmong),
-  ([, n, kind, , , on]): Steps => [{ op: 'counters', kind, n, on, divide: true }],
+  seq(word('distribute'), countersToShare, word('among'), dividedAmong),
+  ([, [n, kind], , on]): Steps => [{ op: 'counters', kind, n, on, divide: true }],
 );
 
-/** Among permanents that are not targeted: the split is asked as the effect resolves. */
+/** Among permanents that are not targeted: the split is asked as the effect resolves (CR 608.2d), so the amount may be anything known then. */
 const spreadAmongTheirs: P<Steps> = map(
-  seq(word('distribute'), amount, counterKind, word('counters'), word('among'), lit('any number of tapped creatures your opponents control')),
-  ([, n, kind]): Steps | null => (typeof n !== 'number' ? null : [{ op: 'shareCounters', kind, n, filter: { types: ['creature'], tapped: true, controller: 'opponent' } }]),
+  seq(word('distribute'), countersToShare, word('among'), lit('any number of'), filterPhrase),
+  ([, [n, kind], , , f]): Steps | null => (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : [{ op: 'shareCounters', kind, n, filter: f.f }]),
 );
 
 // ---------------------------------------------------------------------------------------------

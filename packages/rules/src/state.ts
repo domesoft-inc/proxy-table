@@ -986,6 +986,8 @@ export interface TurnLog {
   discardedCards?: ObjId[];
   /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
   died?: ObjId[];
+  /** Every card put into a graveyard this turn, by the id it has there, and the zone it came from (CR 400.7). */
+  buriedFrom?: Record<ObjId, ZoneName>;
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */
   blocks?: Record<ObjId, ObjId[]>;
   /** The same for the latest combat only: started again as a combat begins (CR 506.1), for what a creature that has left "was blocking or blocked by". */

@@ -21,7 +21,7 @@ import { COLORS, hasType, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import { noteSearch } from './acted.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { askFor, chosenOf, derivedOf, moveAll, movedTo, objectsOf, players, showTo, topOf } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, moveAll, movedTo, objectsOf, players, quantity, showTo, topOf } from './context.js';
 import { pay } from '../costs.js';
 import { getObject, opponentsOf, playerOf } from '../state.js';
 import { cantBeMadeToSacrifice } from '../playerRules.js';
@@ -420,15 +420,17 @@ export function threeOffers(run: Run, _step: StepOf<'threeOffers'>, answers: Ans
 export function shareCounters(run: Run, step: StepOf<'shareCounters'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
   const among = objectsOf(run, { t: 'each', filter: step.filter });
-  if (among.length === 0) return 'next';
+  const total = quantity(run, step.n);
+  if (total === null) return MANUAL('Distribute the ' + step.kind + ' counters (the engine could not work out how many).');
+  if (among.length === 0 || total <= 0) return 'next';
   if (!answers && among.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.self ?? run.obj.id, title: 'sharing out counters',
-      body: { k: 'divide', total: step.n, among: among.map((obj) => ({ obj })), min: 0 },
-      default: { k: 'divide', amounts: among.map((_id, k) => (k === 0 ? step.n : 0)) },
+      body: { k: 'divide', total, among: among.map((obj) => ({ obj })), min: 0 },
+      default: { k: 'divide', amounts: among.map((_id, k) => (k === 0 ? total : 0)) },
     }));
   }
-  const amounts = answers?.[0]?.k === 'divide' ? answers[0].amounts : [step.n];
+  const amounts = answers?.[0]?.k === 'divide' ? answers[0].amounts : [total];
   among.forEach((id, k) => { const n = amounts[k] ?? 0; if (n > 0) putCounters(state, lib, id, step.kind, n, run.you, 0, run.self ?? undefined); });
   return 'next';
 }

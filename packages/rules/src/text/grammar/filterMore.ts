@@ -186,7 +186,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('that dealt'), opt(word('combat')), word('damage'), opt(lit('to you')), lit('this turn')), ([, combat, , you]): Part => ({ hasDealtDamage: { ...(you !== undefined ? { to: 'you' as const } : {}), ...(combat !== undefined ? { combat: true as const } : {}) } })),
   map(lit('that (was|were) dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
-  map(lit('that (was|were) put there from the battlefield this turn'), (): Part => ({ diedThisTurn: true })),
+  lazy(() => putThere),
+  map(lit('that (was|were) put into your graveyard from the battlefield this turn'), (): Part => ({ diedThisTurn: true, zone: 'graveyard', controller: 'you' })),
   // "blocking or blocked by ~" (CR 509.1g).
   map(seq(lit('blocking or blocked by'), other), ([, ref]): Part => ({ inCombatWith: ref })),
   // "target creature blocked by ~": the attacker it blocks (CR 509.1g).
@@ -204,3 +205,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "with greater power than its own", "with higher toughness than it": the same stat of both.
   map(seq(word('with'), more, stat, word('than'), other), ([, cmp, s, , of]): Part => ({ powerVs: versus(s, cmp, of, s) })),
 );
+
+/** "That were put there from the battlefield this turn", "... from anywhere this turn" after the graveyard they lie in (CR 400.7). */
+export const putThere: P<Part> = map(seq(lit('that (was|were) put there'), opt(alt<P<NonNullable<ObjectFilter['diedThisTurn']>>[]>(
+  map(lit('from the battlefield'), () => true as const), map(lit('from anywhere other than the battlefield'), () => 'elsewhere' as const),
+  map(lit('from (your|their|a) library'), () => 'library' as const), map(lit('from libraries'), () => 'library' as const), map(lit('from anywhere'), () => 'anywhere' as const),
+)), lit('this turn')), ([, from]): Part => ({ diedThisTurn: from ?? 'anywhere' }));
