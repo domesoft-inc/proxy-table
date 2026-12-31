@@ -7,7 +7,7 @@ import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtype } from './vocab.js';
 import { linkedRef } from './linked.js';
@@ -130,6 +130,9 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
   // Two zones, one target of either kind (CR 115.2).
   map(spellOrPermanent, ({ n, filter, or }) => req('object', n.min, n.max, { filter, or })),
+  // "Target permanent or suspended card" (CR 702.62b).
+  map(seq(fixed, word('target'), filterPhrase, word('or'), ahead(word('suspended')), filterPhrase), ([n, , a, , , b]) =>
+    (a.plural || b.plural || (a.f.zone ?? 'battlefield') !== 'battlefield' ? null : req('object', n.min, n.max, { filter: a.f, or: b.f }))),
   // "noncreature artifact or noncreature enchantment": the same words refused of both kinds.
   map(seq(fixed, word('target'), filterPhrase, word('or'), filterPhrase), ([n, , a, , b]) => {
     const { types: ta, not: na, ...ra } = a.f;

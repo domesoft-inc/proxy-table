@@ -89,7 +89,8 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
     if (!namesObjects(part) || part.what.t === 'self') return [];
     const n = typeof part.n === 'number' ? part.n : 0;
     if (picked && part === toPick(run, seat, cost, source)?.part) return picked;
-    return costs.candidatesFor(state, lib, seat, part, source).slice(0, n);
+    const from = costs.candidatesFor(state, lib, seat, part, source);
+    return from.slice(0, n);
   });
   // A card discarded for an opponent's "unless you discard a card" counts as discarded because of their spell or ability:
   // it is what their effect asked for, no cost of one's own. (Decision pending, see the questions issue.)

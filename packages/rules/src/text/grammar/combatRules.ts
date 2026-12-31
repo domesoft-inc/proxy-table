@@ -16,11 +16,14 @@ type By = { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison };
 
 const pluralFilter: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural ? f.f : null));
 
+/** A list of keywords read as one description ("with flying or reach", filterMore.ts) is a kind for each here. */
+const eachKind = ({ anyOf, ...f }: ObjectFilter): ObjectFilter[] => (anyOf?.every((g) => Object.keys(g).join() === 'keyword') ? anyOf.map((g) => sortFilter({ ...f, ...g })) : [anyOf ? { ...f, anyOf } : f]);
+
 /** "except by creatures with flying or reach", "except by creatures with flying or Dragons": two or more kinds that may block. */
 const exceptList: P<By> = (t, i, c) => {
   const first = seq(lit('except by'), pluralFilter)(t, i, c);
   if (!first) return null;
-  const kinds = [first.v[1]];
+  const kinds = eachKind(first.v[1]);
   let at = first.i;
   for (;;) {
     const or = alt(seq(word('and'), punct('/'), word('or')), word('or'))(t, at, c);
@@ -29,7 +32,7 @@ const exceptList: P<By> = (t, i, c) => {
     const before = kinds[kinds.length - 1] as ObjectFilter;
     const next = pluralFilter(t, or.i, c) ?? map(keywordName, (kw) => (before.keyword !== undefined ? sortFilter({ ...before, keyword: kw as KeywordId }) : null))(t, or.i, c);
     if (!next) return null;
-    kinds.push(next.v);
+    kinds.push(...eachKind(next.v));
     at = next.i;
   }
   return kinds.length > 1 && kinds.every((k) => !k.not && k.zone === undefined) ? { v: { by: {}, unlessBy: kinds }, i: at } : null;
@@ -76,7 +79,7 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(alt(lit('(deals|deal) combat damage with (its|their) toughness rather than (its|their) power'), lit('(assigns|assign) combat damage equal to (its|their) toughness rather than (its|their) power')),
       () => [rule({ k: 'damageByToughness', affected: who })]),
     // CR 508.1c: checked against the declaration itself.
-    map(seq(lit("can't attack unless"), word('a', 'an'), filterPhrase, lit('is also attacking')), ([, , f]) =>
+    map(seq(lit("can't attack unless"), word('a', 'an'), filterPhrase, alt(lit('is also attacking'), lit('also attacks'))), ([, , f]) =>
       (f.plural || f.f.zone !== undefined || f.f.attacking !== undefined ? null : [rule({ k: 'cantAttackUnless', affected: who, cond: { c: 'controls', filter: sortFilter({ ...f.f, attacking: true }) } })])),
     // CR 508.1c, 509.1b, 506.5: only with another creature declared beside it.
     map(lit("can't attack or block alone"), () => [rule(notAlone(who)), rule({ k: 'cantBlockAlone', affected: who })]),
@@ -97,6 +100,7 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(seq(lit("can't be blocked except by"), number, lit('or more creatures')), ([, n]) => (n >= 2 ? [rule({ k: 'minBlockers', affected: who, n })] : null)),
     // CR 509.1a.
     map(lit('can block an additional creature each combat'), () => [rule({ k: 'extraBlocks', affected: who, n: 1 })]),
+    map(seq(lit('can block an additional'), number, lit('creatures each combat')), ([, n]) => (n > 0 ? [rule({ k: 'extraBlocks', affected: who, n })] : null)),
     map(lit('can block any number of creatures'), () => [rule({ k: 'extraBlocks', affected: who, n: null })]),
   );
 };

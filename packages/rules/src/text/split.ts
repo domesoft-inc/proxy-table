@@ -165,7 +165,7 @@ export function splitAbilities(lines: readonly NormLine[], opts: SplitOptions = 
       last.notes.push(...l.notes);
       continue;
     }
-    if (last && /^[a-z]/.test(text) && last.modes.length === 0 && !/[.:"!]$/.test(last.text) && !/^(?:flying|haste|vigilance|trample|reach|menace|lifelink|deathtouch|defender|indestructible|hexproof|shroud|flash|prowess|first strike|double strike|ward|equip|crew)\b/i.test(text)) {
+    if (last && /^[a-z]/.test(text) && last.modes.length === 0 && !/[.:"!]$/.test(last.text) && !/^(?:at the beginning of each|flying|haste|vigilance|trample|reach|menace|lifelink|deathtouch|defender|indestructible|hexproof|shroud|flash|prowess|first strike|double strike|ward|equip|crew)\b/i.test(text)) {
       last.text += ' ' + text;
       last.raw += '\n' + l.raw;
       last.reminders.push(...l.reminders);

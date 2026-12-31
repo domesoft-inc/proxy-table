@@ -40,7 +40,7 @@ export function exceptText(mods: readonly Modification[] | undefined, many: bool
         return is + ' ' + (m.subtypes.length + m.types.length === 0 ? '' : article(words)) + words + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
       }
       case 'setPT': return is + ' ' + (m.power === null ? '' : String(m.power)) + '/' + (m.toughness === null ? '' : String(m.toughness));
-      case 'setTypes': return is + ' ' + article((m.subtypes ?? []).join(' ')) + (m.subtypes ?? []).join(' ');
+      case 'setTypes': { const words = [...(m.subtypes ?? []), ...(m.types ?? [])].join(' '); return is + ' ' + article(words) + words + (m.types ? ' and ' + (many ? 'lose' : 'loses') + ' all other card types' : ''); }
       case 'setColors': return is + ' ' + (m.colors.length === 0 ? 'colorless' : m.colors.map((c) => COLOR_NAMES[c]).join(' and '));
       case 'addColors': return is + ' ' + m.colors.map((c) => COLOR_NAMES[c]).join(' and ') + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
       case 'addAbilities': return it + ' ' + (many ? 'have' : 'has') + ' ' + m.abilities.map((a) => (a.kind === 'keyword' ? a.span.text.toLowerCase() : '"' + a.span.text + '"')).join(' and ');

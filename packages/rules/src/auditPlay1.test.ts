@@ -87,8 +87,9 @@ describe('plurals of creature types (CR 205.3m)', () => {
     expect(['Horses', 'Mice', 'Tortoises', 'Zombies', 'Faeries', 'Allies', 'Oozes', 'Giraffes', 'Foxes', 'Leeches', 'Rhinos', 'Elves', 'Gates', 'Walrus', "Urza's", 'Mongooses', 'Cartouches'].map((w) => singular(w).w))
       .toStrictEqual(['horse', 'mouse', 'tortoise', 'zombie', 'faerie', 'ally', 'ooze', 'giraffe', 'fox', 'leech', 'rhino', 'elf', 'gate', 'walrus', "urza's", 'mongoose', 'cartouche']);
   });
-  it('"face-down" is no creature type either: left to the players', () => {
-    expect(readings(written('Test Veil', 'Enchantment', '{1}', 'Face-down creatures you control get +0/+1.'))).toStrictEqual(['none']);
+  it('"face-down" is no creature type either, but how a permanent is (CR 708.2)', () => {
+    expect(readings(written('Test Veil', 'Enchantment', '{1}', 'Face-down creatures you control get +0/+1.'))).toStrictEqual(['understood']);
+    expect(JSON.stringify(written('Test Veil', 'Enchantment', '{1}', 'Face-down creatures you control get +0/+1.').extra)).not.toContain('subtypes');
   });
 });
 

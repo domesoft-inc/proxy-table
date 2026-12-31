@@ -3,8 +3,7 @@
 //
 // The question comes at that very draw: what the same effect still draws waits beneath it (zones.ts), so the choice is
 // made without having seen the later cards. What the others are told meanwhile speaks only of a card being drawn.
-// A revealed card stays face up to the table for as long as it is in the hand, also once the ability is gone: everyone
-// has seen it.
+// A revealed card stays face up to the table until it leaves the hand or that ability has left the stack (CR 702.94b; hidden.ts).
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { emit, eventsSince } from './events.js';
@@ -50,6 +49,7 @@ export function runMiracle(state: GameState, lib: CardLibrary, t: Task): void {
   }
   if (answer?.k !== 'yesNo' || !answer.yes) return;
   obj.revealedTo = 'all';
+  obj.shownFor = 'miracle';
   emit(state, 'public', { k: 'reveal', to: 'all', objs: [id] });
   emit(state, 'public', { k: 'miracle', obj: id });
 }

@@ -16,14 +16,14 @@ type Rep = ReplacementIR;
 const comma = opt(punct(','));
 const typeWord: P<CardType> = tok((tk) => (tk.k === 'word' ? CARD_TYPES.find((t) => t === tk.w) ?? null : null));
 /** "red", "artifact", "Giant": one thing said of a source. */
-const kind: P<ObjectFilter> = alt<P<ObjectFilter>[]>(map(colorWord, (c) => ({ colors: [c] })), map(typeWord, (t) => ({ types: [t] })), map(subtype, (s) => (s.plural ? null : { subtypes: [s.subtype] })));
+export const eachKind: P<ObjectFilter> = alt<P<ObjectFilter>[]>(map(colorWord, (c) => ({ colors: [c] })), map(typeWord, (t) => ({ types: [t] })), map(subtype, (s) => (s.plural ? null : { subtypes: [s.subtype] })));
 
 /** "a source", "a red source you control", "another red source you control", "a red or artifact source you control". */
 export const aSource: P<ObjectFilter> = map(
-  seq(alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), opt(seq(kind, many(map(seq(word('or'), kind), ([, k]) => k)))), word('source'), opt(alt(map(lit('you control'), () => 'you' as const), map(lit('an opponent controls'), () => 'opponent' as const)))),
+  seq(alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), opt(seq(eachKind, many(map(seq(word('or'), eachKind), ([, k]) => k)))), word('source'), opt(alt(map(lit('you control'), () => 'you' as const), map(lit('an opponent controls'), () => 'opponent' as const)))),
   ([other, kinds, , controller]): ObjectFilter => ({ ...(kinds ? (kinds[1].length === 0 ? kinds[0] : { anyOf: [kinds[0], ...kinds[1]] }) : {}), ...(controller ? { controller } : {}), ...(other ? { other: true as const } : {}) }));
 
-export type Recipient = Pick<EventFilter, 'recipient' | 'player' | 'what' | 'theirSide' | 'orYou'>;
+export type Recipient = Pick<EventFilter, 'chosenSide' | 'recipient' | 'player' | 'what' | 'theirSide' | 'orYou'>;
 /** One permanent by description, on the battlefield. */
 const oneThing: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(seq(word('another'), filterPhrase), ([, f]) => (f.plural ? null : sortFilter({ ...f.f, other: true as const }))),
@@ -43,7 +43,7 @@ export const recipient: P<Recipient> = alt<P<Recipient>[]>(
   map(oneThing, (f) => (there(f) ? { what: f } : null)),
 );
 
-const thatOne = alt(lit('that permanent or player'), lit('that player'), lit('that permanent'), lit('that creature'), lit('that opponent'), word('you'), lit('~'));
+const thatOne = alt(lit('that permanent or player'), lit('that player or permanent'), lit('that player'), lit('that permanent'), lit('that creature'), lit('that opponent'), word('you'), lit('~'));
 export interface Changed { by: Quantity; times: number }
 /** What an amount to add may be: worked out by triggers.ts as the damage would be dealt. */
 const added = (q: Quantity): Changed | null => (staticAmount(q) || (typeof q === 'object' && 'stat' in q && q.of.t === 'self') ? { by: q, times: 1 } : null);

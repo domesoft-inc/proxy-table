@@ -776,7 +776,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     if (!sourceObj || sourceObj.zone !== 'battlefield' || controllerOf(state, lib, sourceObj) !== seat) return refuse('There is nothing of yours to tap for this cost.');
     if (cost.tap && sourceObj.status.tapped) return refuse(chars(state, lib, sourceObj.id).name + ' is already tapped.');
     if (cost.untap && !sourceObj.status.tapped) return refuse(chars(state, lib, sourceObj.id).name + ' is not tapped.');
-    if (sickForTap(state, sourceObj, chars(state, lib, sourceObj.id))) return refuse('It came under your control this turn, so it cannot use {T} yet.');
+    if (sickForTap(state, sourceObj, chars(state, lib, sourceObj.id), lib)) return refuse('It came under your control this turn, so it cannot use {T} yet.');
   }
   let plan = choices.plan;
   if (plan === null) {
@@ -815,7 +815,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
   }
   if (parts.exert) exert(state, seat, source as ObjId);
-  for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat);
+  for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat, 0, undefined, true);
   const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-millCount(state, lib, seat, parts.mill)).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
   if (parts.exileTop > 0) {
     const library = state.zones.library[seat]!;
@@ -833,13 +833,15 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       continue;
     }
     if (part.k === 'reveal') {
+      // The card itself is shown by its ability (ActivatedIR shown; casting.ts).
+      if (part.what.t === 'self') continue;
       // A card in hand is shown to all; a permanent beheld is seen anyway (CR 701.4a, 701.20a).
       const shown = objs.filter((id) => getObject(state, id).zone === 'hand');
       for (const id of shown) getObject(state, id).revealedTo = 'all';
       if (shown.length > 0) emit(state, 'public', { k: 'reveal', to: 'all', objs: shown });
       continue;
     }
-    if (part.k === 'counterOn') { for (const id of objs) if (part.counter) putCounters(state, lib, id, part.counter.kind, part.counter.n, seat); continue; }
+    if (part.k === 'counterOn') { for (const id of objs) if (part.counter) putCounters(state, lib, id, part.counter.kind, part.counter.n, seat, 0, undefined, true); continue; }
     if (part.k === 'returnToHand') {
       const was = state.turn.combat?.attackers.find((a) => objs.includes(a.id))?.target;
       if (was) paid.attacked = clone(was);
@@ -897,7 +899,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     if (!obj || obj.zone !== 'battlefield' || controllerOf(state, lib, obj) !== seat) return false;
     if (cost.tap && obj.status.tapped) return false;
     if (cost.untap && !obj.status.tapped) return false;
-    if (sickForTap(state, obj, chars(state, lib, obj.id))) return false;
+    if (sickForTap(state, obj, chars(state, lib, obj.id), lib)) return false;
   }
   let life = 0;
   let energy = 0;
@@ -934,7 +936,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'self' ? 1 : n)) return false;
   }
   if (!enoughTogether(removals)) return false;
-  const several = choosingParts(cost, x ?? 0).filter((c) => c.part.k !== 'tapOther' || c.part.totalPower === undefined);
+  const several = choosingParts(cost, x ?? 0).filter((c) => c.part.totalPower === undefined && evidenceOf(c.part) === undefined);
   if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
   if (life > 0 && life > playerOf(state, seat).life) return false;
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;

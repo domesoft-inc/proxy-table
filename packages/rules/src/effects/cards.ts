@@ -24,6 +24,7 @@ import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
+import { eachKindText } from '../text/explain.js';
 import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
@@ -598,6 +599,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   if (n === null || take === null) return MANUAL('Look at the top cards of the library and do what the card says with them.');
   const top = topOf(state, seat, n);
   if (top.length === 0) {
+    if (step.to === 'hand') began(run, 'returned');
     // Nothing is looked at, so nothing is taken: what follows speaks of no card, and all of "for each card fewer" is short.
     memo.them = [];
     return step.shortProliferates && take > 0 ? Array.from({ length: take }, () => ({ op: 'proliferate' as const })) : 'next';
@@ -609,7 +611,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   if (!answers) {
     showTo(state, top, step.reveal ? 'all' : [seat]);
     const from = fits();
-    const max = Math.min(take, step.each ? oneForEach(run, from, step.each, seat).length : from.length);
+    const max = Math.min(take, step.oneOf ? oneForEach(run, from, step.oneOf, seat).length : from.length);
     // Without a quality to check, the cards must be taken (CR 608.2d); with one, taking is up to the player.
     const min = step.filter && !step.must ? 0 : max;
     if (step.all) return digRest(run, step, seat, top, from);
@@ -618,7 +620,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into your graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of your library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
       seat, title: 'looking at the top of their library', private: !step.reveal,
-      body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.each && max > 1 ? ' (one of each kind)' : '') + '.' + others },
+      body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + '.' + others },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
@@ -632,7 +634,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   }
   const from = fits();
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, take);
-  if (step.each) chosen = oneForEach(run, chosen, step.each, seat);
+  if (step.oneOf) chosen = oneForEach(run, chosen, step.oneOf, seat);
   if ((!step.filter || step.must) && chosen.length < Math.min(take, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(take, from.length));
   return digRest(run, step, seat, top, chosen);
 }
@@ -663,7 +665,8 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
     return 'next';
   }
   const rest = top.filter((id) => !chosen.includes(id));
-  const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
+  // Put into a hand is what "if you put a card into your hand this way" asks about (CR 608.2c).
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && (step.to === 'hand' || step.to === 'library')) showTo(state, moved, 'all');

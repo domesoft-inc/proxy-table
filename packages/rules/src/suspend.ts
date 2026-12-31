@@ -114,7 +114,7 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
       emit(state, 'public', { k: 'unlocked', obj: card.id, door: special.door, ...(card.unlocked.length > 1 ? { full: true as const } : {}) });
     }
   } else if (card && card.zone === 'hand') {
-    const n = special.n;
+    const n = special.n === 'x' ? st.x ?? 0 : special.n;
     const exiled = exileWithTime(state, lib, card.id, n, seat);
     if (exiled) emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + ' suspends ' + (printedName(state, lib, exiled) ?? 'a card') + ' with ' + n + ' time counter' + (n === 1 ? '' : 's') + '.' });
   }

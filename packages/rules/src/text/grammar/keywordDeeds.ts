@@ -14,16 +14,23 @@ const bolster: P<Steps> = map(seq(word('bolster'), amount), ([, n]): Steps => [
   { op: 'counters', kind: '+1/+1', n, on: { t: 'it' } },
 ]);
 
-const DREAD: StepIR = { op: 'cloak', who: 'you', manifest: true, dread: true };
-const manifestDread: P<Steps> = map(seq(lit('manifest dread'), opt(word('twice'))), ([, twice]): Steps => (twice === undefined ? [DREAD] : [DREAD, DREAD]));
-
 /** Only permanents can be suspected (CR 701.60b). */
 const onBoard = (what: Ref): boolean => (what.t === 'target' ? what.req.what === 'object' && (what.req.filter?.zone ?? 'battlefield') === 'battlefield'
   : what.t === 'each' ? (what.filter.zone ?? 'battlefield') === 'battlefield' : ['self', 'it', 'bound', 'enchanted', 'equipped'].includes(what.t));
+
+const DREAD: StepIR = { op: 'cloak', who: 'you', manifest: true, dread: true };
+const manifestDread: P<Steps> = map(seq(lit('manifest dread'), opt(word('twice'))), ([, twice]): Steps => (twice === undefined ? [DREAD] : [DREAD, DREAD]));
+/** "Its controller manifests dread" (CR 701.62a): that player does all of it. */
+const theirDread: P<Steps> = map(seq(alt(map(lit('its controller'), () => 'controllerOfIt' as const), map(lit('that player'), () => 'thatPlayer' as const)), lit('manifests dread')), ([who]): Steps => [{ ...DREAD, who }]);
+
+/** "Turn target creature with a morph ability face down", "turn ~ face down": only what lies on the battlefield (CR 708.2a, 708.8). */
+const turnFace: P<Steps> = map(seq(word('turn'), objectRef, word('face'), word('up', 'down')), ([, what, , way]): Steps | null => (what.t === 'it' || !onBoard(what) ? null : [{ op: 'turnFace', what, up: way === 'up' }]));
+const peek: P<Steps> = map(seq(lit('look at'), objectRef), ([, what]): Steps | null => (what.t === 'target' && onBoard(what) && what.req.filter?.faceDown === true ? [{ op: 'peek', what }] : null));
+
 const suspect: P<Steps> = map(seq(word('suspect'), objectRef), ([, what]): Steps | null => (onBoard(what) ? [{ op: 'designate', what, as: 'suspected' }] : null));
 const suspectNoMore: P<Steps> = alt<P<Steps>[]>(
   map(alt(lit("it's no longer suspected"), lit('it is no longer suspected'), lit('have it become no longer suspected')), (): Steps => [{ op: 'designate', what: { t: 'it' }, as: 'suspected', off: true }]),
   map(seq(objectRef, word('is', 'are'), lit('no longer suspected')), ([what]): Steps | null => (onBoard(what) ? [{ op: 'designate', what, as: 'suspected', off: true }] : null)),
 );
 
-export const actionClauses: P<Steps>[] = [bolster, manifestDread, suspect, suspectNoMore];
+export const actionClauses: P<Steps>[] = [bolster, manifestDread, theirDread, turnFace, peek, suspect, suspectNoMore];

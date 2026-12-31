@@ -36,18 +36,18 @@ export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number,
 /**
  * Puts n counters of a kind on a permanent as an effect or a rule says (CR 122.6), after "twice
  * that many" and "that many plus one" (CR 614.1a). put: how many of the n are on it already (a
- * permanent that entered with them): only the difference is added.
+ * permanent that entered with them): only the difference is added. noEffect: a cost, a turn-based action or damage puts them.
  */
-export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId): void {
+export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId, noEffect = false): void {
   // CR 614.17, 101.2: a counter that can't be put there is not (riot's, one that comes as it enters).
   if (n <= 0 || !findObject(state, on) || countersForbidden(state, lib, { obj: on }, kind)) return;
-  const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind, undefined, by), n, { picks: [], used: 0 });
+  const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind, undefined, by, noEffect), n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
     changeCounters(state, { obj: on }, kind, plan.n - put, by, source);
     return;
   }
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, picks: [] } }, () => undefined);
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(noEffect ? { noEffect } : {}), picks: [] } }, () => undefined);
 }
 
 /** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. */
@@ -194,7 +194,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     // Gone meanwhile: the counters are put on nothing (CR 400.7).
     if (!obj || obj.zone !== 'battlefield') return;
     const d = chars(state, lib, id);
-    const plan = amountPlan(counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined), n, p);
+    const plan = amountPlan(counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined, t.memo.noEffect === true), n, p);
     if (plan.ask) { again({ seat: d.controller, options: plan.ask.map((o) => o + ' (' + kind + ' counters on ' + d.name + ')') }, id); return; }
     for (const c of plan.applied) markUsed(state, c);
     changeCounters(state, { obj: id }, kind, plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);

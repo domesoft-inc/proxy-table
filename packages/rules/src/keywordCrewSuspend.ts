@@ -87,14 +87,16 @@ export const SUSPENDED: readonly AbilityIR[] = freeze<AbilityIR[]>([
  * without a number and a cost that read (a card that was given suspend in exile) only the other two.
  */
 export function suspendAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
-  if (!whole(a.n) || a.n < 1 || !a.cost) return SUSPENDED;
-  const key = 'suspend' + a.n + JSON.stringify(a.cost);
+  // "Suspend X—{X}{2}{U}. X can't be 0.": the X announced as the cost is paid (CR 107.3).
+  const byX = a.x !== undefined;
+  if ((!byX && (!whole(a.n) || a.n < 1)) || !a.cost) return SUSPENDED;
+  const key = 'suspend' + (byX ? 'X' : a.n) + JSON.stringify(a.cost);
   let made = known.get(key);
   if (!made) {
-    const n = a.n;
-    const text = 'Suspend ' + n + ' (exile it from your hand with ' + n + ' time counter' + (n === 1 ? '' : 's') + ')';
+    const n = byX ? 'x' as const : a.n as number;
+    const text = byX ? 'Suspend X (exile it from your hand with X time counters)' : 'Suspend ' + n + ' (exile it from your hand with ' + n + ' time counter' + (n === 1 ? '' : 's') + ')';
     made = freeze<AbilityIR[]>([
-      { kind: 'activated', conf: 'understood', span: dataSpan(text), cost: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost, effect: { steps: [] }, mana: false, timing: 'instant', zone: 'hand', special: { k: 'suspend', n } },
+      { kind: 'activated', conf: 'understood', span: dataSpan(text), cost: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost, effect: { steps: [] }, mana: false, timing: 'instant', zone: 'hand', special: { k: 'suspend', n }, ...(byX ? { xMin: 1 } : {}) },
       ...SUSPENDED,
     ]);
     known.set(key, made);

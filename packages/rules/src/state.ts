@@ -12,6 +12,7 @@
 //    drawing and resolving are a pop().
 //  - Hand, library and graveyard always belong to the object's owner (CR 400.3), so a zone is
 //    named by a ZoneName alone and the seat comes from GameObject.owner.
+import type { DungeonName } from './dungeons.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { isOfSubtype } from './creatureTypes.js';
 import { findNonJson } from './clone.js';
@@ -330,6 +331,8 @@ export interface GameObject {
   attachedTo: Target | null;
   /** Seats that may see the object where it would be hidden (CR 701.20 reveal, look). */
   revealedTo: Seat[] | 'all';
+  /** In a hand, shown to everyone for a while (hidden.ts hideShown): for its miracle, until that ability has left the stack (CR 702.94b); for its forecast, until a step that is no upkeep begins (CR 702.57b). Absent otherwise. */
+  shownFor?: 'miracle' | 'upkeep';
   /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
   onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */
@@ -369,6 +372,10 @@ export interface GameObject {
   announcedX?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
   melded?: ObjId[];
+  /** For a card in exile: the creature it haunts (CR 702.55b, effects/haunt.ts). Absent otherwise. */
+  haunting?: ObjId;
+  /** For a permanent: the cards in exile that are encoded on it (CR 702.99, effects/cipher.ts). Absent when there are none. */
+  encoded?: ObjId[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
   linked?: LinkedObjects;
 }
@@ -655,6 +662,11 @@ export interface PlayerState {
   yields: string[];
   /** How many times the Ring has tempted this player (CR 701.54c); absent for never. */
   ring?: number;
+  /** The dungeon they are in, the room their venture marker is on (an index) and which of their dungeons it is, counted (CR 309; dungeons.ts). Absent: none. */
+  dungeon?: { name: DungeonName; room: number; run: number };
+  /** The dungeons they have completed, in order (CR 309.7). */
+  dungeons?: string[];
+  dungeonRuns?: number;
   /** Their speed, 1 to 4 (CR 702.179; speed.ts); absent while they have none. */
   speed?: number;
   /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
@@ -684,7 +696,8 @@ export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
 }
 
 /** The amounts of Quantity yours. */
-export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed'): number {
+export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' | 'dungeons'): number {
+  if (what === 'dungeons') return new Set(state.players[seat]?.dungeons ?? []).size;   // CR 309.7
   if (what === 'speed') return state.players[seat]?.speed ?? 0;   // CR 702.179f
   if (what === 'turnsTaken') return playerOf(state, seat).turnsTaken ?? 0;
   if (what === 'attackedPower') return state.turn.active === seat && state.turn.combat?.attackersDeclared ? playerOf(state, seat).attackedPower ?? 0 : 0;
@@ -829,6 +842,8 @@ export interface TurnLog {
   attacked: ObjId[];
   /** Those that attacked more than once this turn: how many times (in another combat phase); absent until one does. */
   attackedAgain?: Record<ObjId, number>;
+  /** The players each creature attacked this turn; absent until one attacks a player. */
+  attackedWhom?: Record<ObjId, Seat[]>;
   /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
   commanderAttacked?: Seat[];
   /** The creatures that crewed each Vehicle this turn, by the Vehicle's id (CR 702.122c). */
@@ -857,7 +872,7 @@ export interface TurnLog {
   /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
   permanentsDied?: number[];
   /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
-  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean }[];
+  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean; /** A creature card, as it is there. */ creatureCard?: true }[];
   /** Permanent cards put into each seat's graveyard (CR 700.11), and permanents that left the battlefield under each seat's control. */
   descended?: number[];
   leftBattlefield?: number[];
@@ -973,6 +988,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
   if (what === 'descended' || what === 'leftBattlefield') return seats.reduce((n, s) => n + (log[what]?.[s] ?? 0), 0);
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
+  if (what === 'creatureCardBuried') return (log.intoGraveyard ?? []).filter((x) => x.creatureCard && seats.includes(x.seat)).length;
   if (what === 'creatureAttacked') return log.attacked.length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
@@ -1046,7 +1062,9 @@ export type Modification =
       /** With subtypes: only the creature types are replaced ("becomes a Frog"); the subtypes of its other card types stay (CR 205.1a). */
       creatureTypes?: true;
       /** With subtypes: only the land types are replaced ("becomes an Island"), and with them the abilities of its rules text (CR 305.7). */
-      landTypes?: true }
+      landTypes?: true;
+      /** "Creatures you control are the chosen type": what was chosen for the source (statics.ts). */
+      chosen?: true; /** As of addTypes. */ elsewhere?: 'creature' | 'nonlandPermanent' }
   /** "Are every creature type" (CR 205.3m). elsewhere: also its controller's creature spells and owned creature cards off the battlefield. */
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
@@ -1057,7 +1075,8 @@ export type Modification =
    * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.
    */
   | { k: 'asLastExiled'; what: 'size' | 'creatureTypes'; keep?: string[] }
-  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts). */ chosen?: true }                       // 4 (CR 205.1b)
+  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts), or, said of a group, for the source (statics.ts). */ chosen?: true;
+      /** "The same is true for creature spells you control and creature cards you own that aren't on the battlefield" (characteristics.ts). */ elsewhere?: 'creature' | 'nonlandPermanent' }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
   | { k: 'setColors'; colors: Color[] }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5
@@ -1393,6 +1412,8 @@ export interface MoveRequest {
   commanderChoiceMade: boolean;
   /** Where it was going before its owner chose the command zone: the other cards of a melded permanent still go there (CR 712.21). */
   asked?: ZoneName;
+  /** What its own text asks for before it may enter has been given (enterInstead.ts). */
+  enterPaid?: true;
   /** What the controller of the object answered so far about the order of the replacement effects on this move (CR 616.1; replace.ts). */
   replPicks?: number[];
   /** The replacement effects of permanents that leave in the same event: they still apply to it, however the moves are carried out one by one (CR 614.4; zones.ts moveObjects). */
@@ -1592,6 +1613,8 @@ export interface GameState {
   verdict?: GameVerdict;
   /** Whether it is day or night (CR 732.1; dayNight.ts); absent while it is neither. */
   dayNight?: 'day' | 'night';
+  /** Who has the initiative (CR 727.1; dungeons.ts); absent while nobody does. */
+  initiative?: Seat;
   /** The monarch (CR 726.1): at most one player; absent while there is none (monarch.ts). */
   monarch?: Seat;
   /** What was exiled "until an opponent becomes the monarch", an opponent of controller, and where each goes back to (CR 610.3; monarch.ts). Absent with none. */

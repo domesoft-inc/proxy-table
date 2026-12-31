@@ -296,7 +296,7 @@ export class CardElements {
     el.classList.toggle('v-check', info?.verdict.status === 'check');
     el.classList.toggle('v-short', info?.verdict.status === 'short-colors' || info?.verdict.status === 'short-mana');
     const name = shown.ref?.name ?? 'Face-down card';
-    el.title = info ? `${name}: ${info.reason}` : card.faceDown && mine ? `${name} (face-down)` : name;
+    el.title = info ? `${name}: ${info.reason}` : card.faceDown && card.ref ? `${name} (face-down)` : name;
 
     const badges: Badge[] = [];
     if (info && info.verdict.status !== 'castable' && zone !== 'battlefield') {
@@ -314,7 +314,8 @@ export class CardElements {
       const whom = ui.view.players.find((p) => p.seat === card.attacking)?.name ?? 'a player';
       badges.push({ cls: 'r-attack', title: `Attacking ${whom}`, text: `⚔ ${whom}` });
     }
-    if (card.faceDown && mine) badges.push({ cls: 'fd', text: card.ref?.name ?? 'face-down' });
+    // The server names a face-down card only to who may look at it: its player, or one whom a card lets look (CR 708.5).
+    if (card.faceDown && (mine || card.ref)) badges.push({ cls: 'fd', text: card.ref?.name ?? 'face-down' });
     if (ui.rules) {
       badges.push(...rulesLabels(ui.rules, card, zone));
       for (const [cls, on] of Object.entries(rulesClasses(ui.rules, card))) el.classList.toggle(cls, on);

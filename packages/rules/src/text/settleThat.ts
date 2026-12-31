@@ -5,7 +5,7 @@
 // equal to that creature's power"), the words mean something named earlier: the one target or the
 // event's object the noun fits is put in its place. With none or several, nobody can tell, and the
 // line is not understood.
-import type { AbilityIR, CostIR, EffectIR, Ref, StepIR } from '../ir.js';
+import type { AbilityIR, CostIR, EffectIR, Ref, StepIR, TriggerIR } from '../ir.js';
 import { dealsAny } from '../ir.js';
 import type { Kinds, ThatNoun } from './grammar/referents.js';
 import { fits, kindsOfFilter, kindsOfRef } from './grammar/referents.js';
@@ -20,7 +20,7 @@ interface State { cur: Ante | null; seen: Ante[]; any: boolean }
 
 const UNKNOWN: Ante = { ref: null, kinds: null, unknown: true };
 /** Instructions that act on no object: "it" stays what it was. */
-const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
+const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'setLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
 /** Instructions about players only: "it" stays what it was, and they name no object of their own. */
 const PLAYERS_ONLY: ReadonlySet<string> = new Set(['draw', 'playerRule', 'extraTurn', 'skip', 'becomeMonarch', 'loseGame', 'winGame']);
 /** Instructions after which what they acted on is no longer where it was (a move onto the battlefield brings it there: touched). */
@@ -292,9 +292,12 @@ export function settleThat(said: Body): Settled {
   // An event may be about an object the words can mean ("Whenever you cast a spell, copy that spell"); a step of the turn or a gain of life is about none.
   const start: State = { cur: null, seen: [], any: b.when !== undefined && [b.when, ...(b.when.or ?? [])].some((w) => !NO_OBJECT_EVENTS.has(w.ev)) };
   // "Whenever ~ blocks a creature": the event's "it" is the creature on the other side (triggers.ts).
-  const about = b.when?.opposing ?? b.when?.filter;
+  // What the spell targets, where the words speak of that (TriggerMore.aboutTarget).
+  const { more, targets } = (b.when ?? {}) as Partial<TriggerIR>;
+  const aimed = more?.aboutTarget ? targets ?? more.targetsOnly ?? {} : undefined;
+  const about = (aimed as { nameIsSelf?: true } | undefined) ?? b.when?.opposing ?? b.when?.filter;
   if (b.when && about && about.nameIsSelf !== true) {
-    const event: Ante = { ref: { t: 'bound', name: 'it' }, kinds: kindsOfFilter(about as never, b.when.ev === 'cast' ? 'stack' : 'battlefield') };
+    const event: Ante = { ref: { t: 'bound', name: 'it' }, kinds: kindsOfFilter(about as never, b.when.ev === 'cast' && !aimed ? 'stack' : 'battlefield') };
     start.cur = event;
     start.seen.push(event);
   }

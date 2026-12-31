@@ -125,7 +125,7 @@ export function exiledWith(state: GameState): Record<ObjId, ObjId> {
 }
 
 /** The filter fields a count of exiled cards can be judged by from copiable values (CR 707.2); anything else is not judged. */
-const COUNTED: readonly (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'zone', 'linkedTo'];
+const COUNTED: readonly (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'zone', 'linkedTo', 'keyword'];
 
 /**
  * "for each creature card exiled with ~" in a static ability (statics.ts): the cards the source
@@ -149,6 +149,7 @@ export function linkedCount(state: GameState, lib: CardLibrary | undefined, sour
     if (f.supertypes && !f.supertypes.some((s) => v.supertypes.includes(s))) continue;
     if (f.colors && !f.colors.some((c) => v.colors.includes(c))) continue;
     if (f.colorless && v.colors.length > 0) continue;
+    if (f.keyword && !v.abilities.some((a) => a.kind === 'keyword' && a.kw === f.keyword)) continue;
     n += 1;
   }
   return n;

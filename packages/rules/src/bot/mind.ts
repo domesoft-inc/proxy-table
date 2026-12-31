@@ -13,10 +13,11 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { ENCODE_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
+import { PRICE_TITLE } from '../enterInstead.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
@@ -592,6 +593,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     case 'yesNo': {
       // What comes of a no ("Pay {2}? If you do not: sacrifice it.") is a reason to say yes, not part of the price.
       const s = plain(askedOf(b.text)).replace(/ if you do not: .*$/s, '');
+      // Tribute (CR 702.104): a few counters are better than what comes when he refuses, many are not.
+      if (p.title === TRIBUTE_TITLE) return { k: 'yesNo', yes: Number(/tribute (\d+)/i.exec(b.text)?.[1] ?? 9) <= 3 };
       if (endsGame(s)) return null;
       // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
       if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };
@@ -732,8 +735,10 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   }
   // Which source's damage to stop: the engine proposes theirs, on the stack or attacking (effects/damage.ts).
   if (p.title === SOURCE_TITLE) return null;
+  // What it costs for a card to enter: the engine proposes that he pays (enterInstead.ts).
+  if (p.title === PRICE_TITLE) return null;
   // What stays tapped: the engine proposes what holds an effect by it (untapStep.ts).
-  if (p.title === STAY_TAPPED_TITLE) return null;
+  if (p.title === STAY_TAPPED_TITLE || p.title === UNTAP_FEW_TITLE) return null;
   if (p.title === SEPARATE_TITLE) {
     // Two piles as even as he can make them, the dearest cards first (CR 701.33): the other player takes the better one.
     const sums = [0, 0];
@@ -756,8 +761,16 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     const best = top(seen, 1, good)[0];
     return { k: 'chooseObjects', objs: best === undefined || (b.min === 0 && good(best) < 0) ? [] : [best.id] };
   }
-  // Cipher: on the creature likeliest to connect.
-  if (p.title === ENCODE_TITLE) return { k: 'chooseObjects', objs: top(seen, 1, carrier).map((c) => c.id) };
+  // Time travel (CR 701.56): his suspended cards sooner, and what waits to become a creature; what is on the battlefield for as long as the counters last, longer.
+  if (p.title === TIME_MORE_TITLE || p.title === TIME_LESS_TITLE) {
+    const sooner = (o: ObjectView): boolean => o.zone !== 'battlefield' || (o.rules?.keywords ?? []).includes('impending');
+    return { k: 'chooseObjects', objs: seen.filter((o) => sooner(o) === (p.title === TIME_LESS_TITLE)).map((o) => o.id) };
+  }
+  // Cipher (CR 702.99a): on whoever is most likely to get through; the card would go to the graveyard otherwise.
+  if (p.title === CIPHER_TITLE) {
+    const through = (o: ObjectView): number => ((o.rules?.keywords ?? []).some((k) => ['flying', 'menace', 'shadow', 'fear', 'intimidate', 'skulk', 'horsemanship'].includes(k)) ? 10 : 0) + power(o);
+    return { k: 'chooseObjects', objs: top(seen.filter((o) => power(o) > 0), 1, through).map((o) => o.id) };
+  }
   // Enlist: the strongest of those that stayed home, when it adds anything.
   if (p.title === ENLIST_TITLE) return { k: 'chooseObjects', objs: top(seen.filter((c) => power(c) > 0), 1, power).map((c) => c.id) };
   if (b.totalPower !== undefined) {

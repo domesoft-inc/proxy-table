@@ -54,6 +54,6 @@ suite('several dice at once', () => {
   it('is not read where nothing was rolled, or for words it does not know', () => {
     expect(readings(written('Test Odd One', 'Sorcery', '{1}', 'Create a Treasure token for each even result.'))).not.toContain('understood');
     expect(readings(written('Test Odd Two', 'Sorcery', '{1}', 'Roll a six-sided die. If you rolled 6 exactly two times, you win the game.'))).not.toContain('understood');
-    expect(readings(written('Test Odd Three', 'Enchantment', '{1}', 'Whenever you roll your third die each turn, draw a card.'))).not.toContain('understood');
+    expect(readings(written('Test Odd Three', 'Enchantment', '{1}', 'Whenever you roll your last die each turn, draw a card.'))).not.toContain('understood');
   });
 });

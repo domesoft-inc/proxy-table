@@ -17,6 +17,7 @@ import { setBlessing } from './blessing.js';
 import { chosenProblem, writeChosen } from './chosen.js';
 import { createEmblem, removeEmblem } from './emblems.js';
 import { setDayNightByFix } from './dayNight.js';
+import { DUNGEONS, DUNGEON_NAMES, setCompletedByFix, setDungeonByFix, setInitiativeByFix } from './dungeons.js';
 import { setMonarchByFix } from './monarch.js';
 import { compileText } from './text/compile.js';
 import { clone, findNonJson } from './clone.js';
@@ -26,7 +27,7 @@ import { dropExtraPhases, dropExtraTurns, phaseWords, seatWord } from './turnOrd
 import type { FixModule, Outcome, Refusal } from './contracts.js';
 import { emit } from './events.js';
 import type { KeywordId } from './ir.js';
-import { KEYWORD_IDS, keywordAbility } from './ir.js';
+import { HAND_MARKS, KEYWORD_IDS, keywordAbility } from './ir.js';
 import { tapsToAttack } from './keywords.js';
 import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
@@ -153,6 +154,9 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       return c.target(op.on);
     case 'damage': return c.onBattlefield(op.obj) ?? (inRange(op.set, 0, 1000) ? null : 'That is not an amount of damage.');
     case 'choice': return c.onBattlefield(op.obj) ?? chosenProblem(op.chosen, state.seats);
+    case 'encode': return findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can be encoded on a creature.' : op.on === null ? null : c.onBattlefield(op.on);
+    case 'haunt': return findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can haunt a creature.' : op.on === null ? null : c.onBattlefield(op.on);
+    case 'mark': return c.onBattlefield(op.obj) ?? ((HAND_MARKS as readonly string[]).includes(op.as) ? null : 'There is no such mark.');
     case 'pt':
       return c.obj(op.obj) ?? (inRange(op.power, -1000, 1000) && inRange(op.toughness, -1000, 1000) ? null : 'That is not a power and toughness.');
     case 'keyword': return c.obj(op.obj) ?? ((KEYWORD_IDS as readonly string[]).includes(op.kw) ? null : 'There is no such keyword.');
@@ -232,6 +236,14 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
     case 'setPriority':
       if (op.seat === null) return null;
       return c.seat(op.seat) ?? (isPlaying(state, op.seat) ? null : 'That player is out of the game.');
+    case 'initiative': return op.seat === null ? null : c.seat(op.seat);
+    case 'dungeonDone': return c.seat(op.seat) ?? (DUNGEON_NAMES.includes(op.name) ? null : 'There is no such dungeon.');
+    case 'dungeon': {
+      if (op.name === null) return c.seat(op.seat);
+      if (!DUNGEON_NAMES.includes(op.name)) return 'There is no such dungeon.';
+      const rooms = DUNGEONS[op.name].length;
+      return c.seat(op.seat) ?? (Number.isInteger(op.room) && op.room >= 1 && op.room <= rooms ? null : op.name + ' has rooms 1 to ' + rooms + '.');
+    }
     case 'speed': return c.seat(op.seat) ?? (Number.isInteger(op.set) && op.set >= 0 && op.set <= MAX_SPEED ? null : 'Speed is a number from 0 to 4.');
     case 'dayNight': return op.is === null || op.is === 'day' || op.is === 'night' ? null : 'Say day, night or neither.';
     case 'monarch': return op.seat === null ? null : c.seat(op.seat);
@@ -538,6 +550,27 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'damage': (findObject(state, op.obj) as GameObject).damage = op.set; return;
     // The choice made as it entered (CR 614.12): what its other abilities read from then on.
     case 'choice': writeChosen(findObject(state, op.obj) as GameObject, op.chosen); return;
+    case 'encode': {
+      for (const id of state.zones.battlefield) {
+        const o = findObject(state, id) as GameObject;
+        const rest = (o.encoded ?? []).filter((x) => x !== op.obj);
+        if (id === op.on) o.encoded = [...rest, op.obj]; else if (rest.length > 0) o.encoded = rest; else delete o.encoded;
+      }
+      stamp(state);
+      return;
+    }
+    case 'haunt': {
+      const card = findObject(state, op.obj) as GameObject;
+      if (op.on === null) delete card.haunting; else card.haunting = op.on;
+      return;
+    }
+    case 'mark': {
+      const o = findObject(state, op.obj) as GameObject;
+      const others = (o.designations ?? []).filter((x) => x !== op.as);
+      if (op.on || others.length > 0) o.designations = op.on ? [...others, op.as] : others; else delete o.designations;
+      stamp(state);
+      return;
+    }
     case 'pt':
       // CR 613.4b (set, layer 7b) and 613.4c (add, layer 7c).
       if (op.mode === 'add') addEffect(state, seat, op.obj, '7c', { k: 'addPT', power: op.power, toughness: op.toughness }, op.until);
@@ -664,6 +697,9 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       return;
     }
     // The designations of players and emblems (CR 726, 702.131, 114): as the table says, no rule asked.
+    case 'initiative': setInitiativeByFix(state, op.seat); return;
+    case 'dungeon': setDungeonByFix(state, op.seat, op.name, op.room - 1); return;
+    case 'dungeonDone': setCompletedByFix(state, op.seat, op.name, op.done); return;
     case 'speed': setSpeed(state, op.seat, op.set); return;
     case 'dayNight': setDayNightByFix(state, lib, op.is); return;
     case 'monarch': setMonarchByFix(state, op.seat); return;

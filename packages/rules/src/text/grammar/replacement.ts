@@ -7,8 +7,7 @@
 //    tokens are created instead", "... those tokens plus an additional 1/1 white Soldier creature
 //    token are created instead" (CR 111.1);
 //  - counters: "If one or more +1/+1 counters would be put on a creature you control, that many
-//    plus one +1/+1 counters are put on it instead" (CR 122.6). The kind must be said: "one or more
-//    counters" of any kind is not read (loyalty, lore and -1/-1 counters are put in other places);
+//    plus one +1/+1 counters are put on it instead" (CR 122.6); of any kind in replacementMore.ts;
 //  - damage: "If a red source you control would deal damage to a permanent or player, it deals that
 //    much damage plus 1 to that permanent or player instead", "double that damage" (CR 120);
 //  - life and cards: "If you would gain life, you gain that much life plus 1 instead", "If you would
@@ -29,6 +28,7 @@ import { condition } from './condition.js';
 import type { Changed, Recipient } from './damageInstead.js';
 import { aSource, damageReplacements, dealsInstead, preventsAll, recipient } from './damageInstead.js';
 import { predefinedList, tokenPhrase } from './token.js';
+import { moreFirst, moreReplacements } from './replacementMore.js';
 
 type Rep = ReplacementIR;
 const comma = opt(punct(','));
@@ -134,7 +134,7 @@ const countersPut: P<Rep> = map(
 /** "If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead." Any kind; costs and turn-based actions are no effect (CR 614.1a, 122.6). */
 const anyCountersPut: P<Rep> = map(
   seq(lit('if an effect would put one or more counters on'), aThing, comma, lit('it puts twice that many of those counters on'), alt(lit('that permanent'), lit('that creature')), word('instead')),
-  ([, what]): Rep => ({ event: 'counters', match: { what }, apply: { k: 'change', by: 0, times: 2 } }));
+  ([, what]): Rep => ({ event: 'counters', match: { what, effect: true }, apply: { k: 'change', by: 0, times: 2 } }));
 
 /** "If you would put ... put twice that many ... instead", and the opponent's half (CR 122.6, 614.1a). */
 const playerPuts: P<Rep> = alt(
@@ -243,6 +243,8 @@ const noTrigger: P<Rep> = map(
     opt(alt<P<ObjectFilter>[]>(map(lit('of permanents your opponents control'), () => ({ controller: 'opponent' as const })), map(seq(word('of'), filterPhrase), ([, f]) => f.f))), lit('to trigger')),
   ([filter, evs, , of]): Rep => ({ event: 'triggerFires', match: { cause: { ev: evs[0] as 'enters' | 'dies', ...(evs[1] ? { orEv: evs[1] } : {}), what: filter }, ...(of ? { source: of } : {}) }, apply: { k: 'change', by: 0, times: 0 } }));
 
+/** "Room abilities of dungeons you own trigger an additional time" (CR 309.4c, 603.2d). */
+const roomsAgain: P<Rep> = map(lit('room abilities of dungeons you own trigger an additional time'), (): Rep => ({ event: 'triggerFires', match: { rooms: true }, apply: { k: 'change', by: 1 } }));
 const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a triggered ability of'), aThing, lit('to trigger'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
@@ -260,7 +262,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, preventForOwnCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
+export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(map(moreFirst, (r) => [r]), preventsAll, map(alt<P<Rep>[]>(roomsAgain, damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, preventForOwnCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger, moreReplacements), (r) => [r]));
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

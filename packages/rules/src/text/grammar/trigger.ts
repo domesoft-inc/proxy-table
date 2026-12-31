@@ -63,7 +63,7 @@ const THAT_NOUNS: readonly string[] = ['creature', 'permanent', 'attacking', 'bl
  * - a creature type that is not one of the common ones may be a group's own word for several
  *   types, which is the group's to say.
  */
-function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
+export function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
   return (t, i, c) => {
     const r = p(t, i, c);
     const o = r?.v.opposing;
@@ -179,13 +179,15 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('enlists a creature')), ([f]) => ({ ev: 'enlists' as const, filter: f })),   // CR 702.154
   map(lit('~ becomes plotted'), () => ({ ev: 'becomesPlotted' as const, filter: SELF })),   // CR 702.170c: in exile (compile.ts)
   map(seq(subject, lit('becomes monstrous')), ([f]) => ({ ev: 'becomesMonstrous' as const, filter: f })),   // CR 701.37b
-  map(seq(subject, lit('is turned face up')), ([f]) => ({ ev: 'turnedFaceUp' as const, filter: f })),   // CR 708.8
+  // CR 708.8. ("A face-down permanent" that is turned up lies so no more when that is looked at.)
+  map(seq(subject, lit('is turned face up')), ([{ faceDown, ...f }]) => (faceDown === false ? null : { ev: 'turnedFaceUp' as const, filter: f })),
   map(seq(subject, lit('becomes unattached from a permanent')), ([f]) => ({ ev: 'unattached' as const, filter: f })),
   map(seq(subject, word('transforms'), lit('to its back face')), ([f]) => ({ ev: 'transforms' as const, filter: f, toBack: true as const })),
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
   map(seq(subject, word('enters'), theBattlefield, tappedOrNot, underYourControl), ([f, , , how, y]) => ({ ev: 'enters' as const, filter: withController(f, y), ...how })),
   map(seq(subject, lit('dies or is put into exile from the battlefield')), ([f]): TriggerIR => ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] })),
   map(seq(subject, word('dies'), punct(','), lit("if it wasn't sacrificed")), ([f]) => ({ ev: 'dies' as const, filter: f, unsacrificed: true as const })),
+  map(lit('the creature ~ haunts dies'), () => ({ ev: 'dies' as const, subject: 'haunted' as const })),
   map(seq(subject, word('dies')), ([f]) => ({ ev: 'dies' as const, filter: f })),
   // "a creature dealt damage by ~ this turn dies" (CR 603.10a looks back at the turn).
   // "dealt combat damage by": only the damage of the combat damage step counts (CR 510.2).
@@ -333,6 +335,10 @@ const whoseStep: P<'your' | 'each' | 'opponent'> = alt(
 const stepEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "the beginning of each of your main phases": the precombat one and each postcombat one (CR 505.1a).
   map(lit('the beginning of each of your main phases'), () => ({ ev: 'step' as const, step: 'main1' as const, whose: 'your' as const, or: [{ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const }] })),
+  map(lit('the beginning of each of your postcombat main phases'), () => ({ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const })),
+  map(alt(lit("the beginning of combat on each opponent's turn"), lit("the beginning of each opponent's combat step")), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'opponent' as const })),
+  map(seq(lit("the beginning of each other player's"), stepName), ([, s]) => ({ ev: 'step' as const, step: s, whose: 'opponent' as const })),
+  map(seq(lit("the beginning of the chosen player's"), stepName), ([, s]) => ({ ev: 'step' as const, step: s, whose: 'each' as const, player: 'chosen' as const })),
   map(seq(lit('the beginning of'), whoseStep, stepName), ([, w, s]) => ({ ev: 'step' as const, step: s, whose: w })),
   map(alt(lit('the beginning of combat on your turn'), lit('the beginning of your combat on your turn')), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'your' as const })),
   map(lit('the beginning of each combat'), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),

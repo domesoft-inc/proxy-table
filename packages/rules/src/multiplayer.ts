@@ -18,6 +18,7 @@ import type { GameObject, GameState, LossReason, ObjId, Seat, Task } from './sta
 import {
   findObject, isPlaying, livingSeats, makeMoveRequest, objectsIn, playerOf, ZONE_NAMES,
 } from './state.js';
+import { initiativeLeft } from './dungeons.js';
 import { monarchLeft } from './monarch.js';
 import { moveOn } from './priority.js';
 import { dropExtraTurns, dropSkips } from './turnOrder.js';
@@ -58,6 +59,8 @@ export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: re
   for (const l of out) emit(state, 'public', { k: statusFor(l.why), seat: l.seat, why: l.why });
   // CR 726.4: the monarch leaving hands the designation on at that moment.
   monarchLeft(state, lib, seats);
+  // CR 727.4: so does the initiative.
+  initiativeLeft(state, seats);
 
   removeFromGame(state, lib, seats);
   dropTheirWork(state, seats);

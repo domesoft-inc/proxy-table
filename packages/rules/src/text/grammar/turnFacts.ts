@@ -180,7 +180,11 @@ const lastTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(lastTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition, cheaperThanSacrificed,
+const ofTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(atLeast, lit('creatures attacked'), thisTurn), ([n]) => did('creatureAttacked', 'anyone', n)),
+  map(seq(atLeast, lit('creature cards were put into graveyards from anywhere'), thisTurn), ([n]) => did('creatureCardBuried', 'anyone', n)),
+);
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(lastTurn, ofTheTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition, cheaperThanSacrificed,
   map(lit('this did not put it there'), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { notPutByMe: true as const } })));
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */

@@ -62,6 +62,7 @@ import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
 import { chooseValue, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
+import { drawn, takeInitiativeStep, venture } from './effects/dungeons.js';
 import { becomeMonarchStep, dayNightStep, speedUpStep, designate, emblem } from './effects/designations.js';
 import { eachDoes, eachOne, inTurn, setIt } from './effects/inTurn.js';
 import { attackWhat } from './effects/attackWhat.js';
@@ -77,7 +78,8 @@ import { aim, auraTokens, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
 import { cipher } from './effects/cipher.js';
 import { hideaway } from './effects/hideaway.js';
-import { castSuspended, suspend } from './effects/suspend.js';
+import { haunt } from './effects/haunt.js';
+import { castSuspended, gainSuspend, suspend, timeTravel } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
 import { cascade, changeTarget, copySpell, newTargets } from './effects/copies.js';
 import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, setPlayer, shareCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
@@ -85,7 +87,7 @@ import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
 import { vote } from './effects/vote.js';
 import { auraInYard } from './auraYard.js';
-import { cloak } from './cloak.js';
+import { cloak, peek, turnFace } from './cloak.js';
 import { enterWith } from './spellEffects.js';
 import { meld } from './meld.js';
 
@@ -254,6 +256,9 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   becomeMonarch: becomeMonarchStep,
   dayNight: dayNightStep,
   speedUp: speedUpStep,
+  venture,
+  takeInitiative: takeInitiativeStep,
+  _drawn: drawn,
   emblem,
   link,
   draw,
@@ -346,13 +351,13 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   extraTurn, extraPhase, endTurn, endCombat: endTurn, _endTurn: endTurn, skip, removeFromCombat,
   mayCast,
   castNow, putRest, recall, aim, piles,
-  hideaway, cipher, dealOut,
+  hideaway, dealOut,
   replace,
   copySpell,
   changeTarget, newTargets, revealCards,
   keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, shareCounters, _setPlayer: setPlayer,
   cascade,
-  suspend, castSuspended,
+  suspend, castSuspended, gainSuspend, timeTravel, haunt, cipher, turnFace, peek,
   cloak, meld,
 };
 

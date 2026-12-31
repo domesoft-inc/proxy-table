@@ -193,7 +193,8 @@ const copyHead: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(amount, alt(lit('tokens that are copies of'), lit('token copies of'))), ([n]) => n),
 );
 
-const isOne = alt(lit("it's"), lit('it is'), lit('the token is'));
+// (Alone it goes on from the exception before it: "it isn't legendary, is an artifact in addition to its other types, and has myriad".)
+const isOne = alt(lit("it's"), lit('it is'), lit('the token is'), word('is'));
 const isMany = alt(lit("they're"), lit('they are'), lit('the tokens are'));
 const is = alt(isOne, isMany);
 /** The same with the subject said once: "except it isn't legendary and is a Mutant in addition to its other types". */
@@ -252,7 +253,7 @@ const numbered: P<Modification[]> = map(
   ]),
 );
 /** "it's a 3/3 black Zombie creature in addition to its other types": that size and colour, and those types as well (CR 707.9b). */
-const sizedAsWell: P<Modification[]> = map(
+export const sizedAsWell: P<Modification[]> = map(
   seq(is, opt(word('a', 'an')), ptNumbers, opt(many(colorWord, word('and'), 1)), moreTypes, opt(seq(word('with'), lazy(() => granted))),
     alt(map(besidesTypes, () => false), map(lit('in addition to (its|their) other colors and types'), () => true))),
   ([, , [p, tg], colors, ts, w, both]): Modification[] | null => (both && !colors ? null : [

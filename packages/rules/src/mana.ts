@@ -11,6 +11,7 @@
 // asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
 // player makes that mana first (poolFor). Anything else (another creature
 // sacrificed, X tokens tapped) is activated step by step with priority and resolves at once (slowMana).
+import { manaRules, tappedFor } from './tapMade.js';
 import { counterEffects } from './replace.js';
 import { ownWords } from './ownWords.js';
 import { libraryFacts } from './library.js';
@@ -45,6 +46,7 @@ import { wasKicked } from './kicker.js';
 import { activationLimitProblem } from './restrictions.js';
 import { assignUnits, requirementsOf } from './payment.js';
 import { condition } from './triggers.js';
+import { hasRuleOfOwn, ruleBoard } from './rules.js';
 import { moveObject, moveObjects } from './zones.js';
 
 export function refuse(reason: string): Refusal {
@@ -87,7 +89,7 @@ export interface ManaAbilityInfo {
   /** How many units at the end of each option another permanent adds ("is tapped for mana"). */
   bonus?: number;
   /** The permanent that produces each of those units, in order. */
-  bonusFrom?: { source: ObjId; snow: boolean; artifact: boolean }[];
+  bonusFrom?: { source: ObjId | null; snow: boolean; artifact: boolean }[];
   /** What the ability does besides adding mana, carried out with it (CR 605.3b; manaRider.ts). */
   rider?: StepIR[];
   /** The life that takes from the ability's controller, as far as can be told before it happens. */
@@ -215,7 +217,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     riders.add(JSON.stringify(step.whenSpent ?? null));
     // "Add {R} for each charge counter on ~": counted as it resolves, once its cost is paid (CR 605.3b, 608.2h).
     const own = typeof step.n === 'object' && (('countersOn' in step.n && step.n.countersOn.t === 'self') || ('stat' in step.n && step.n.of.t === 'self'));
-    if (own && info.putCounters.some((c) => counterEffects(state, lib, d, c.kind).length > 0)) { bad('the counters its cost puts there change what it adds'); continue; }
+    if (own && info.putCounters.some((c) => counterEffects(state, lib, d, c.kind, undefined, undefined, true).length > 0)) { bad('the counters its cost puts there change what it adds'); continue; }
     const paid = own ? costPaid(d, info) : d;
     const counted = typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(paid.counters, step.n.kind) : null;
     // A count of permanents or a number of its own is worked out as it is activated (CR 605.3b, 608.2h).
@@ -254,6 +256,13 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (info.rider) info.riderLife = riderLife(state, lib, d, info.rider);
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
+  if (info.tap && libraryFacts(lib).tapMade) {
+    const probe = info.x?.made ? tappedFor(state, lib, d, ['C'], [], field) : [];
+    if (probe.length > 1 || (probe[0] && probe[0].made.join() !== 'C')) bad('what it produces is something else, or more');   // effects/mana.ts does it
+    const ways = new Map(options.flatMap((o, k) => tappedFor(state, lib, d, o, info.given[k], field)).map((w) => [w.made.join(',') + '/' + w.given.join(','), w]));
+    info.options = [...ways.values()].map((w) => w.made);
+    info.given = [...ways.values()].map((w) => w.given);
+  }
   if (info.tap && hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
   return info;
 }
@@ -274,39 +283,32 @@ function hasTapBonus(lib: CardLibrary): boolean {
  * field: the characteristics of the battlefield, when the caller reads many lands and has them already.
  */
 function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[]): void {
-  for (const src of field ?? allChars(state, lib, 'battlefield')) {
-    for (const a of src.abilities) {
-      if (a.ir.kind !== 'static') continue;
-      for (const m of a.ir.mods) {
-        if (!('rule' in m) || m.rule.k !== 'tapBonus') continue;
-        const rule = m.rule;
-        const host = findObject(state, src.id)?.attachedTo;
-        if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && src.controller !== d.controller) continue;
-        if (rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
-        if (rule.on === 'yoursForC') {
-          const made = info.options.filter((o) => o.length > 0);
-          const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"C"') : false;
-          if (!inX && !made.some((o) => o.includes('C'))) continue;
-          // One ability that makes {C} in some of the ways it offers only: the mana added would have no one place among them.
-          if (inX || !made.every((o) => o.includes('C'))) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
-        }
-        if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
-        const next = new Map<string, { made: ManaType[]; given: number[] }>();
-        info.options.forEach((o, k) => {
-          if (o.length === 0) return;
-          const given = info.given[k] ?? [];
-          const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : [rule.add];
-          for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(','), { made: [...o, ...x], given });
-        });
-        if (next.size === 0) continue;
-        const added = typeof rule.add === 'string' ? 1 : rule.add.length;
-        info.bonus = (info.bonus ?? 0) + added;
-        const producer = { source: src.id, snow: src.supertypes.includes('snow'), artifact: src.types.includes('artifact') };
-        info.bonusFrom = [...(info.bonusFrom ?? []), ...Array.from({ length: added }, () => producer)];
-        info.options = [...next.values()].map((x) => x.made);
-        info.given = [...next.values()].map((x) => x.given);
-      }
+  for (const { rule, src, controller, source } of manaRules(state, lib, 'tapBonus', field)) {
+    const host = src ? findObject(state, src.id)?.attachedTo : undefined;
+    if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && controller !== d.controller) continue;
+    if (rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
+    if (rule.on === 'yoursForC') {
+      const made = info.options.filter((o) => o.length > 0);
+      const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"C"') : false;
+      if (!inX && !made.some((o) => o.includes('C'))) continue;
+      // One ability that makes {C} in some of the ways it offers only: the mana added would have no one place among them.
+      if (inX || !made.every((o) => o.includes('C'))) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
     }
+    if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
+    const next = new Map<string, { made: ManaType[]; given: number[] }>();
+    info.options.forEach((o, k) => {
+      if (o.length === 0) return;
+      const given = info.given[k] ?? [];
+      const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : [rule.add];
+      for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(','), { made: [...o, ...x], given });
+    });
+    if (next.size === 0) continue;
+    const added = typeof rule.add === 'string' ? 1 : rule.add.length;
+    info.bonus = (info.bonus ?? 0) + added;
+    const producer = { source, snow: src?.supertypes.includes('snow') === true, artifact: src?.types.includes('artifact') === true };
+    info.bonusFrom = [...(info.bonusFrom ?? []), ...Array.from({ length: added }, () => producer)];
+    info.options = [...next.values()].map((x) => x.made);
+    info.given = [...next.values()].map((x) => x.given);
   }
 }
 
@@ -442,8 +444,10 @@ export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
 // ---------------------------------------------------------------------------------------------
 
 /** Whether the creature may use {T} or {Q} (CR 302.6). */
-export function sickForTap(state: GameState, obj: GameObject, d: Derived): boolean {
-  return d.types.includes('creature') && !hasKeyword(d, 'haste') && isSummoningSick(state, obj);
+export function sickForTap(state: GameState, obj: GameObject, d: Derived, lib: CardLibrary): boolean {
+  return d.types.includes('creature') && !hasKeyword(d, 'haste') && isSummoningSick(state, obj)
+    // "You may activate abilities of creatures you control as though those creatures had haste."
+    && !(libraryFacts(lib).activatesHasty && hasRuleOfOwn(state, ruleBoard(state, lib), 'activatesHasty', d));
 }
 
 /**
@@ -460,7 +464,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   if (info.unsupported) return refuse('This mana ability asks more than a payment can (' + info.unsupported + '): activate it when you have priority, before you pay.');
   if (info.tap && obj.status.tapped) return refuse(d.name + ' is already tapped.');
   if (info.untap && !obj.status.tapped) return refuse(d.name + ' is not tapped.');
-  if ((info.tap || info.untap) && sickForTap(state, obj, d)) return refuse(d.name + ' came under your control this turn, so it cannot use {T} yet.');
+  if ((info.tap || info.untap) && sickForTap(state, obj, d, lib)) return refuse(d.name + ' came under your control this turn, so it cannot use {T} yet.');
   if (info.oncePerTurn && obj.usedAbilities.includes(index)) return refuse('That ability was already used this turn.');
   // CR 602.5b: "Activate only during combat", "only twice each turn", "only if ..." hold for mana abilities too (CR 605.1a).
   const ir = d.abilities[index]?.ir;
@@ -581,7 +585,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   }
   if (info.exert) exert(state, seat, id);
   if (info.mill !== undefined) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-millCount(state, lib, seat, info.mill)).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
-  for (const c of info.putCounters) putCounters(state, lib, id, c.kind, c.n, seat);
+  for (const c of info.putCounters) putCounters(state, lib, id, c.kind, c.n, seat, 0, undefined, true);
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
   // "A player of your choice adds {C}": asked at once, except while paying, where only the payer's pool is any use.
   let mine = units;

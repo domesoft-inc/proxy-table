@@ -40,11 +40,13 @@ const counted: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you control exactly'), number, filterPhrase), ([, n, f]) => (f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'controls' as const, filter: f.f, n: ['=', n] as [Comparison, number] })),
   map(seq(lit('you have exactly'), number, word('life')), ([, n]) => versus({ lifeOf: 'you' }, '=', n)),
   map(seq(lit('you have exactly'), number, lit('(card|cards) in'), opt(word('your')), word('hand')), ([, n]) => versus({ cards: 'hand', of: 'you' }, '=', n)),
+  // "There are five colors among permanents you control" (CR 105.2): as many, or more where the words say so.
+  map(seq(lit('there are'), number, lit('colors among'), filterPhrase), ([, n, , f]) => (f.plural && n <= 5 ? versus({ colorsAmong: f.f }, n === 5 ? '>=' : '=', n) : null)),
   map(lit('you have a card in hand'), () => versus({ cards: 'hand', of: 'you' }, '>=', 1)),
 );
 
 /** What the source is not: "~ isn't prepared", "~ isn't a token". */
-const selfIsNot: P<ConditionIR> = map(seq(lit('~'), alt(lit("isn't"), lit('is not')), alt<P<ObjectFilter>[]>(map(word('prepared', 'monstrous', 'renowned', 'suspected'), (w) => ({ designation: w as 'prepared' })), map(lit('a token'), () => ({ token: true })))), ([, , filter]) => not({ c: 'is', what: SELF, filter }));
+const selfIsNot: P<ConditionIR> = map(seq(lit('~'), alt(lit("isn't"), lit('is not')), alt<P<ObjectFilter>[]>(map(word('prepared', 'monstrous', 'renowned', 'suspected', 'solved'), (w) => ({ designation: w as 'prepared' })), map(lit('a token'), () => ({ token: true })))), ([, , filter]) => not({ c: 'is', what: SELF, filter }));
 
 const did = (what: Happening, who: 'you' | 'anyone' | 'thatPlayer'): ConditionIR => ({ c: 'happened', what, who });
 const didnt = alt(lit("didn't"), lit('did not'));

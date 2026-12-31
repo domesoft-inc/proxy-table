@@ -26,7 +26,7 @@ export function hintLabel(hint: ActionHint): string {
       return hint.label.startsWith('Cast ') ? hint.label : a.face === 'back' ? 'Cast (back face)' : 'Cast';
     case 'activate':
       // Suspending a card is no activation (a special action, CR 702.62a): the engine's own words say it.
-      return /^Suspend \d/.test(hint.label) ? hint.label : 'Activate: ' + hint.label;
+      return /^Suspend [\dX]/.test(hint.label) ? hint.label : 'Activate: ' + hint.label;
     case 'manaAbility':
       return 'Mana: ' + hint.label;
     default:
@@ -94,6 +94,7 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
       out.push({ cls: 'r-defense', title: 'Defense: each damage takes one away', text: '⛨' + (obj.counters.defense ?? 0) });
       if (obj.protector !== undefined) out.push({ cls: 'r-protector', title: 'This player protects it: they block for it and cannot attack it', text: 'protected by ' + seatName(names, obj.protector) });
     }
+    for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This permanent is ' + m + '.', text: m });
     if (r.damage > 0) out.push({ cls: 'r-damage', title: 'Damage marked this turn', text: r.damage + ' dmg' });
     if (r.sick) out.push({ cls: 'r-sick', title: 'Summoning sick: it cannot attack or use {T} this turn', text: 'sick' });
     if (r.attacking) out.push({ cls: 'r-attack', title: 'Attacking', text: '⚔ ' + targetName(names, r.attacking) });
@@ -109,6 +110,7 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     }
     if (r.partial) out.push({ cls: 'r-check', title: 'Two effects may depend on each other: check this card', text: 'check' });
   }
+  else if (zone === 'exile') for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This card is ' + m + ': it triggers when that creature dies.', text: m });
   return out;
 }
 
@@ -290,6 +292,8 @@ export function playerMenu(ui: Ui, seat: number): MenuEntry[] {
   entries.push(
     { separator: true },
     p.monarch ? { label: 'No longer the monarch', action: () => void fix({ op: 'monarch', seat: null }) } : { label: 'Make them the monarch', action: () => void fix({ op: 'monarch', seat }) },
+    p.initiative ? { label: 'No longer has the initiative', action: () => void fix({ op: 'initiative', seat: null }) } : { label: 'Give them the initiative', action: () => void fix({ op: 'initiative', seat }) },
+    { label: 'Their dungeon…', action: () => void openFixPanel(rules, { kind: 'dungeon', values: { seat } }) },
     { label: p.blessing ? "Take the city's blessing away" : "Give the city's blessing", action: () => void fix({ op: 'blessing', seat, has: !p.blessing }) },
     { label: 'Give an emblem…', action: () => void openFixPanel(rules, { kind: 'emblem', values: { seat } }) },
     ...(p.emblems ?? []).map((e) => ({ label: 'Remove emblem: ' + e.text.join(' ').slice(0, 60), action: () => void fix({ op: 'removeEmblem', obj: e.id }) })),

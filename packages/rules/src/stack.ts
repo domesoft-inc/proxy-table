@@ -393,6 +393,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, to, 'resolve', to === 'library' ? { pos: 'bottom' } : {}));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (now && now.zone === 'exile') reboundLater(state, now, caster);
+    // CR 702.55a: an instant or sorcery with haunt, put into a graveyard as it resolved.
+    const buried = moved.k === 'moved' && moved.obj !== null && to === 'graveyard' ? findObject(state, moved.obj) : undefined;
+    if (buried?.zone === 'graveyard' && chars(state, lib, buried.id).keywords.includes('haunt')) emit(state, 'public', { k: 'spellBuried', obj: buried.id });
   }
   emit(state, 'public', { k: 'resolve', obj: id });
 }
