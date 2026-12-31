@@ -2238,7 +2238,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'cantBeCountered': return "~ can't be countered";
     case 'additionalCost': return 'As an additional cost to cast ~, ' + (r.optional ? (r.cost.parts.length === 0 && r.cost.mana ? 'you may pay ' : 'you may ') : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + (r.or ? (r.or.parts.length === 0 ? ' or pay ' : ' or ') + costText(r.or).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
     case 'activateLess': return (r.first ? 'The first activated ability you activate' : 'Activated abilities you activate') + (r.yourTurn ? ' during your turn' : '') + (r.first ? ' that targets ' : ' that target ') + aFilter(r.targets) + (r.first ? ' costs {' : ' cost {') + r.n + '} less to activate';
-    case 'abilitiesLess': return (r.sources ? 'Activated abilities of ' + filterText(r.sources, true) : "Abilities you activate that aren't mana abilities") + ' cost {' + (isNum(r.n) ? r.n : 'X') + '} less to activate' + (isNum(r.n) ? '' : ', where X is ' + quantityText(r.n)) + (r.floor ? ". This effect can't reduce the mana in that cost to less than one mana" : '');
+    case 'abilitiesLess': return (r.sources ? (r.powerUp ? 'Power-up' : 'Activated') + ' abilities of ' + filterText(r.sources, true) : "Abilities you activate that aren't mana abilities") + ' cost {' + (isNum(r.n) ? r.n : 'X') + '} less to activate' + (isNum(r.n) ? '' : ', where X is ' + quantityText(r.n)) + (r.floor ? ". This effect can't reduce the mana in that cost to less than one mana" : '');
     case 'equipLess': return 'Equip abilities you activate' + (r.self ? ' that target ~' : '') + ' cost {' + r.n + '} less to activate';
     case 'spellsHave': {
       const one = r.nth !== undefined || r.next === true;
@@ -2516,7 +2516,7 @@ function abilityText(a: AbilityIR): string {
     case 'spell': return (a.way ? 'When cast for its ' + a.way + ' cost: ' : '') + effectText(a.effect);
     case 'activated': {
       const cost = a.loyalty !== undefined ? (a.loyaltyX ? a.loyaltyX + 'X' : a.loyalty > 0 ? '+' + a.loyalty : String(a.loyalty)) : costText(a.cost);
-      let out = (a.exhaust ? 'Exhaust — ' : '') + cost + ': ' + (a.zone === 'hand' ? effectText(a.effect).replace('Return ~ to the battlefield', 'Put ~ from your hand onto the battlefield') : effectText(a.effect)) + (a.xMin ? " X can't be 0." : '');
+      let out = (a.exhaust ? 'Exhaust — ' : a.powerUp ? 'Power-up — ' : '') + cost + ': ' + (a.zone === 'hand' ? effectText(a.effect).replace('Return ~ to the battlefield', 'Put ~ from your hand onto the battlefield') : effectText(a.effect)) + (a.xMin ? " X can't be 0." : '');
       if (a.less) {
         const { n, per, cond } = a.less;
         // "{X} less, where X is the greatest power ...": an amount "for each" has no words for.

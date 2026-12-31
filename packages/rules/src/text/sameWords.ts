@@ -286,6 +286,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spawn|Gith|Aurochs)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
   // A static ability with its condition after "if" (CR 611.3a).
   [/^(This (?:creature|land|artifact|enchantment)|~) (doesn't untap during your untap step|can't be blocked) if (?=[^,.]*\.?$)/gm, '$1 $2 as long as '],
+  // The mana in the cost of each of those abilities.
+  [/\bThis effect can't reduce the mana in that ability's activation cost to less than one mana\b/g, "This effect can't reduce the mana in that cost to less than one mana"],
   // Two instructions, each with the mana it waits for (CR 608.2c).
   [/^You gain X life if (\{[WUBRG]\}) was spent to cast (this spell|~) and X life if (\{[WUBRG]\}) was spent to cast (?:this spell|~)\./gm, 'You gain X life if $1 was spent to cast $2. You gain X life if $3 was spent to cast $2.'],
   [/^(Creatures your opponents control [a-z0-9 /+-]+) if (\{[WUBRG]\}) was spent to cast (this spell|~), and creatures you control ([a-z0-9 /+-]+) if (\{[WUBRG]\}) was spent to cast (?:this spell|~)\./gm, '$1 if $2 was spent to cast $3. Creatures you control $4 if $5 was spent to cast $3.'],

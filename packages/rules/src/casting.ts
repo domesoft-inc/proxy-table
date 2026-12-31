@@ -483,7 +483,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   } else if (ability.limit === 'oncePerTurn' && obj.usedAbilities.includes(index)) {
     return 'That ability can be activated only once each turn.';
   }
-  if ((ability.exhaust || ability.onlyOnce) && obj.exhausted?.includes(index)) return ability.exhaust ? 'That exhaust ability has already been activated.' : 'That ability can be activated only once.';
+  if ((ability.exhaust || ability.powerUp || ability.onlyOnce) && obj.exhausted?.includes(index)) return ability.exhaust ? 'That exhaust ability has already been activated.' : 'That ability can be activated only once.';
   // CR 602.5b: "Activate only during combat", "only twice each turn".
   const limit = activationLimitProblem(state, ability, index, obj.usedAbilities);
   if (limit !== null) return limit;
@@ -972,7 +972,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         // An ability with a number of times a turn is noted every time (restrictions.ts counts them).
         const counted = st.ability?.kind === 'activated' && st.ability.perTurn !== undefined;
         if (source && st.abilityIndex !== null && (counted || (limited && !source.usedAbilities.includes(st.abilityIndex)))) source.usedAbilities.push(st.abilityIndex);
-        if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && (st.ability.exhaust || st.ability.onlyOnce)) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
+        if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && (st.ability.exhaust || st.ability.powerUp || st.ability.onlyOnce)) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
         noteModes(state, st);
         // CR 702.49a: the card is revealed from the hand to activate its ability, so everyone learns which it is.
         if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) {

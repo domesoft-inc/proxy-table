@@ -177,7 +177,8 @@ export const castStatics: P<StaticRead>[] = [
     return s?.kind === 'generic' ? { mods: [rule({ k: 'equipLess', n: s.n, ...(self !== undefined ? { self: true as const } : {}) })] } : null;
   }),
   // "Activated abilities of creatures you control cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana" (CR 601.2f, 602.2b).
-  map(seq(alt<P<{ sources?: ObjectFilter; notMana?: true } | null>[]>(
+  map(seq(alt<P<{ sources?: ObjectFilter; notMana?: true; powerUp?: true } | null>[]>(
+    map(seq(lit('power-up abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { sources: f.f, powerUp: true as const } : null)),
     map(seq(lit('activated abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield' || f.f.zone === 'graveyard') ? { sources: f.f } : null)),
     map(lit("abilities you activate that aren't mana abilities"), () => ({ notMana: true as const })),
   ), word('cost'), alt<P<{ n: number } | 'x'>[]>(map(manaRun, (m) => (m.length === 1 && m[0]?.kind === 'generic' ? { n: m[0].n } : m.length === 1 && m[0]?.kind === 'x' ? 'x' as const : null)), map(word('x'), () => 'x' as const)), lit('less to activate'),

@@ -393,7 +393,7 @@ function oddLabel(s: string): RegExpExecArray | null {
   return m;
 }
 
-const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|forecast)$/i;
+const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|power-up|forecast)$/i;
 const KEYWORD_WITH_DASH = /^(?:waterbend|ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|morph|megamorph|disguise|crew|enchant|protection|level|bestow|partner|impending|prototype)\b/i;
 /** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
 const KEYWORD_ALONE = /^(?:squad|buyback|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|miracle|entwine|disturb|prowl|surge|freerunning|emerge|encore|embalm|eternalize|echo|harmonize|escalate|awaken \d+)$/i;
@@ -424,7 +424,7 @@ export function stripLabel(s: string): { text: string; label?: string } {
   // (Of a keyword list, the keyword that has the dash is the last one: "Flash, ward—Pay 2 life".)
   if (label === '' || KEYWORD_ALONE.test(label) || KEYWORD_WITH_DASH.test(label) || KEYWORD_WITH_DASH.test(label.split(/,\s*/).pop() ?? '') || label.split(/\s+/).length > 8) return { text: s };
   // Words before a dash that the rules give a meaning (unlike an ability word, CR 207.2c): a Case
-  // that is solved (CR 719.3), max speed (CR 702.179), boast (CR 702.142), exhaust (CR 702.177),
+  // that is solved (CR 719.3), max speed (CR 702.179), boast (CR 702.142), exhaust (CR 702.177), power-up (CR 702.193),
   // forecast (CR 702.57). Kept, so the line is not read as though it always applied.
   // Nor who faces a villainous choice (CR 701.55a): that is the beginning of the sentence.
   if (RULES_LABEL.test(label) || /\bfaces? a villainous choice$/i.test(label)) return { text: s };

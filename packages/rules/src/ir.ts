@@ -193,6 +193,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       xMin?: number;
       /** "Exhaust — ...": activated only once for as long as it is that object (CR 702.177a). */
       exhaust?: true;
+      /** "Power-up — ...": activated only once for as long as it is that object, for its permanent's mana cost less on the turn that entered (CR 702.193a). */
+      powerUp?: true;
       /** "Activate only once" (CR 602.5b): the same limit on an ability that is no exhaust ability. */
       onlyOnce?: true;
       /** "Activate only if ..." (CR 602.5): the ability cannot be activated while this does not hold. */
@@ -2026,7 +2028,7 @@ export interface TriggerIR {
   /** For dealtDamage: the damage is dealt to a player, the one whose names ("whenever you're dealt damage", CR 120.3); all the combat damage of one step is one such event (CR 510.2). */
   toPlayer?: true;
   /** For activates: only of this kind: any that is no mana ability (CR 605.1a), a loyalty ability (CR 606.1), an exhaust ability (CR 702.177a). */
-  activated?: 'notMana' | 'loyalty' | 'exhaust';
+  activated?: 'notMana' | 'loyalty' | 'exhaust' | 'powerUp';
   /** For draws: "except the first one they draw in each of their draw steps". */
   pastDrawStep?: true;
   /** For leaves: "without dying": it went anywhere but a graveyard (CR 700.4). */
@@ -2485,7 +2487,7 @@ export type RuleModIR =
    * for the abilities of such objects, whoever activates them, or, without sources, for those its controller activates.
    * notMana: "that aren't mana abilities". floor: "can't reduce the mana in that cost to less than one mana".
    */
-  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter; notMana?: true; floor?: true }
+  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter; /** "Power-up abilities of ...": only those (CR 702.193). */ powerUp?: true; notMana?: true; floor?: true }
   /**
    * "Instant and sorcery spells you cast have storm" (CR 611.3a; spellKeywords.ts). from: only those cast from there.
    * nth: only its controller's nth such spell of the turn; next, in an instruction: it becomes nth, counted from the

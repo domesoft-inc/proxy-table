@@ -230,9 +230,11 @@ export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat
   if (!ir.cost.mana) return ir.cost;
   const off = activationLess(state, lib, seat, source, ir.less) + equipLess(state, lib, seat, ir, null);
   const all = abilitiesLess(state, lib, seat, source, ir);
-  if (off + all.off + all.floored === 0) return ir.cost;
+  const own = powerUpLess(state, lib, source, ir);
+  if (off + all.off + all.floored + own.length === 0) return ir.cost;
   // (An {X} in it is still to be chosen: it is no mana the floor could count on.)
   const sum = split(ir.cost.mana, 0);
+  for (const s of own) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
   return { ...ir.cost, mana: [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest] };
 }
@@ -248,6 +250,14 @@ function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: 
   if (less.cond && condition(state, lib, less.cond, { controller: seat, source }) !== true) return 0;
   const times = less.per === undefined ? 1 : counted(state, lib, less.per, seat, source, 0) ?? 0;
   return less.n * Math.max(0, Math.floor(times));
+}
+
+/** What a power-up ability costs less on the turn its permanent entered: that permanent's mana cost, colours and all (CR 702.193). */
+function powerUpLess(state: GameState, lib: CardLibrary, source: ObjId | null, ir: AbilityOf<'activated'>): readonly CostSymbol[] {
+  if (!ir.powerUp || source === null || !findObject(state, source)) return [];
+  syncTurnLog(state, lib);
+  const d = chars(state, lib, source);
+  return d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(source) ?? false) ? d.manaCost ?? [] : [];
 }
 
 /** Whether an activated ability is the one equip stands for (CR 702.6a; builtin.ts keywordAbilityOf). */
@@ -275,7 +285,7 @@ function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: O
   const out = { off: 0, floored: 0 };
   const at = source !== null && findObject(state, source) ? chars(state, lib, source) : null;
   for (const m of ruleBoard(state, lib).mods) {
-    if (m.rule.k !== 'abilitiesLess' || (m.rule.notMana && ir.mana)) continue;
+    if (m.rule.k !== 'abilitiesLess' || (m.rule.powerUp && !ir.powerUp) || (m.rule.notMana && ir.mana)) continue;
     if (m.rule.sources ? at === null || at.zone !== (m.rule.sources.zone ?? 'battlefield') || !matchesObjectFilter(state, m.rule.sources, at, m.src.controller, m.src.id) : m.src.controller !== seat) continue;
     const n = Math.max(0, Math.floor(counted(state, lib, m.rule.n, m.src.controller, m.src.id, 0) ?? 0));
     if (m.rule.floor) out.floored += n;
@@ -388,6 +398,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
   const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
   const all = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? abilitiesLess(state, lib, obj.controller, sourceOf(state, id), sd.ability) : { off: 0, floored: 0 };
+  if (sd.kind !== 'spell' && sd.ability?.kind === 'activated') for (const s of powerUpLess(state, lib, sourceOf(state, id), sd.ability)) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
