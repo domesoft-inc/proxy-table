@@ -61,7 +61,8 @@ import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
-import { OVERLOAD_TAG, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { SNEAK_TAG } from './dash.js';
+import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 import { prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
 import { PROTOTYPE_TAG, asPrototyped } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
@@ -183,7 +184,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const up = castUpProblem(state, lib, seat, id, face);
   if (up === null || priorityProblem(state, seat) !== null) return up;
   const obj = findObject(state, id);
-  return obj && face === 'front' && (downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0 || insetWays(state, lib, seat, obj).length > 0) ? null : up;
+  return obj && face === 'front' && (sneakWays(state, lib, seat, obj).length > 0 || downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0 || insetWays(state, lib, seat, obj).length > 0) ? null : up;
 }
 
 /**
@@ -202,6 +203,17 @@ function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   if (castForbidden(state, lib, seat, down, obj.zone) !== null) return [];
   if (!flashPermitted(state, lib, seat, down) && sorcerySpeedProblem(state, seat, 'cast this') !== null) return [];
   return faceDownWays(state, lib, seat, obj, abilities, down);
+}
+
+/** The ways seat could cast this card for its sneak cost at a time when it could not be cast otherwise (CR 702.190a): what else forbids it still does. */
+function sneakWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
+  if (!sneakTime(state, seat) || obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
+  const info = faceInfo(state, lib, obj, 'front');
+  if (info === null) return [];
+  const { d, abilities } = faceChars(state, lib, obj, 'front', info);
+  if (!abilities.some((a) => a.kind === 'keyword' && a.kw === 'sneak')) return [];
+  if (castForbidden(state, lib, seat, d, obj.zone) !== null || castOnlyProblem(state, lib, seat, obj, d.name, abilities) !== null) return [];
+  return castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost).filter((w) => w.way?.tag === SNEAK_TAG);
 }
 
 /** The ways seat could cast this card bestowed now (CR 702.103): what forbids it, when and at what is asked of the Aura spell it would be (CR 702.103d). */
@@ -372,8 +384,10 @@ function waysOf(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject,
   const down = face === 'front' ? downWays(state, lib, seat, obj) : [];
   const aura = face === 'front' ? auraWays(state, lib, seat, obj) : [];
   const inset = face === 'front' ? insetWays(state, lib, seat, obj) : [];
-  if (down.length + aura.length + inset.length === 0) return up();
-  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : []), ...down, ...aura, ...inset];
+  const sneaking = face === 'front' ? sneakWays(state, lib, seat, obj) : [];
+  if (down.length + aura.length + inset.length + sneaking.length === 0) return up();
+  // (Among the ways of the card face up the sneak cost is already there.)
+  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : sneaking), ...down, ...aura, ...inset];
 }
 
 /** Why the seat cannot play the land now, or null (CR 116.2a, 305.1-305.3). */

@@ -7,6 +7,7 @@
 // kicker is a cost (kicker.ts). Connive and detain are keyword actions: the reader writes them as
 // instructions (text/grammar/keywordsMore.ts).
 import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from './ir.js';
+import { UNBLOCKED_BACK } from './dash.js';
 import { foretellAbilities } from './foretell.js';
 import { dataSpan, keywordAbility } from './ir.js';
 import { ripple, CASCADE, CASUALTY, CONSPIRE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
@@ -222,7 +223,7 @@ const EXPLOIT: AbilityIR[] = [made('Exploit (when it enters, you may sacrifice a
 /** CR 702.49a-c: activated from the hand while an attacker of yours is unblocked; the card enters attacking what that one attacked. */
 const ninjutsu = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
   kind: 'activated', conf: 'understood', span: dataSpan(a.span.text),
-  cost: { ...a.cost, parts: [...a.cost.parts, { k: 'returnToHand', what: { t: 'choose', filter: { types: ['creature'], controller: 'you', attacking: true, blocked: false } }, n: 1 }] },
+  cost: { ...a.cost, parts: [...a.cost.parts, UNBLOCKED_BACK] },
   mana: false, timing: 'instant', zone: 'hand', shown: true, effect: { steps: [{ op: 'move', what: ME, to: 'battlefield', from: 'hand', under: 'you', tapped: true, attacking: true, asReturned: true }] },
 } satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>]);
 

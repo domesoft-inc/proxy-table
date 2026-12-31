@@ -43,7 +43,7 @@ export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(word('prototype'), cost, dash, tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? tk.p + '/' + tk.t : null))), ([, c, , size]) => (c.mana && c.parts.length === 0 ? { kw: 'prototype' as const, cost: c, arg: size } : null)),
   map(seq(word('warp'), cost), ([, c]) => ({ kw: 'warp' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
-  map(seq(word('blitz', 'foretell', 'plot', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'miracle' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'emerge', cost: c })),
+  map(seq(word('blitz', 'foretell', 'plot', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'sneak', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'miracle' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'sneak' | 'emerge', cost: c })),
   // CR 702.47a: what it can be spliced onto.
   map(seq(lit('splice onto'), alt(map(word('arcane'), () => ({ subtypes: ['Arcane'] })), map(lit('instant or sorcery'), () => ({ types: ['instant' as const, 'sorcery' as const] }))), dash, cost), ([, f, , c]) => ({ kw: 'splice' as const, cost: c, filter: f })),
   // "Emerge from artifact {5}{B}{B}" (CR 702.119b): what is sacrificed.

@@ -6,7 +6,8 @@ import { attackable, defenderFor } from '../combat.js';
 import { makePrompt } from '../agenda.js';
 import type { Answer } from '../prompts.js';
 import { chars } from '../characteristics.js';
-import type { ObjId, Target } from '../state.js';
+import type { GameState, ObjId, Target } from '../state.js';
+import type { CardLibrary } from '../library.js';
 import { clone } from '../clone.js';
 import { findObject, hasType, opponentsOf } from '../state.js';
 import { seatWord } from '../turnOrder.js';
@@ -21,13 +22,17 @@ const same = (a: Target | null, b: Target): boolean => JSON.stringify(a) === JSO
  * never declared as an attacker, so there is no 'attack' event. Outside that combat it just enters.
  */
 export function enterAttacking(run: Run, ids: readonly ObjId[], asked?: Target): void {
-  const { state, lib } = run;
+  putAttacking(run.state, run.lib, ids, asked, run.self ?? run.st.source);
+}
+
+/** The same outside an effect: a spell cast for its sneak cost becomes a permanent that is attacking (CR 702.190b; stack.ts). */
+export function putAttacking(state: GameState, lib: CardLibrary, ids: readonly ObjId[], asked?: Target, source: ObjId | null = null): void {
   const combat = state.turn.combat;
   if (!combat) return;
   for (const id of ids) {
     const d = findObject(state, id)?.zone === 'battlefield' ? chars(state, lib, id) : null;
     if (!d || d.controller !== state.turn.active || !hasType(d, 'creature') || combat.attackers.some((a) => a.id === id)) continue;
-    const src = combat.attackers.find((a) => a.id === (run.self ?? run.st.source)) ?? combat.attackers[0];
+    const src = combat.attackers.find((a) => a.id === source) ?? combat.attackers[0];
     const first = opponentsOf(state, d.controller)[0];
     const target: Target | null = asked ?? src?.target ?? (first !== undefined ? { player: first } : null);
     const defender = target === null ? null : defenderFor(state, lib, target);

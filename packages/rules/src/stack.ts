@@ -27,6 +27,7 @@ import { flashedBack, grantCast } from './castWays.js';
 import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, Seat, Target, TaskOf } from './state.js';
 import { creatureTypesOf, everyCreatureType } from './creatureTypes.js';
+import { putAttacking } from './effects/attackWhat.js';
 import { lastSeen } from './effects/context.js';
 import { cardOf, findObject, getObject, makeMoveRequest, stackTop, stamp } from './state.js';
 import { newId } from './rng.js';
@@ -37,7 +38,7 @@ import { faceDownMark } from './faceDown.js';
 import { SUSPEND_TAG, gainsFrom, hasteFromSuspend } from './suspend.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
-import { WARP_TAG, dashedEnters, hastyWay, warpedEnters } from './dash.js';
+import { SNEAK_TAG, WARP_TAG, dashedEnters, hastyWay, warpedEnters } from './dash.js';
 import { castMarks, paidMarks } from './foretell.js';
 import { carryToPermanent } from './spellEffects.js';
 import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
@@ -285,6 +286,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     });
   }
   const aura = isBestowed(obj);
+  // CR 702.190b: what became of a spell whose sneak cost was paid is tapped and attacks what the creature returned for it was attacking.
+  const sneaked = obj.stack?.way?.tag === SNEAK_TAG;
+  const attacked = obj.stack?.paid.attacked;
   const warpedCopy = obj.kind === 'spellCopy' && obj.stack?.way?.tag === WARP_TAG;
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).
@@ -301,6 +305,11 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     if (auraToken) auraToken.designations = [...(auraToken.designations ?? []), BESTOWED];
     const warping = token !== undefined && warpedCopy ? findObject(state, token) : undefined;
     if (warping) warpedEnters(state, warping);
+    const sneaking = token !== undefined && sneaked ? findObject(state, token) : undefined;
+    if (sneaking) {
+      sneaking.status.tapped = true;
+      if (attacked) putAttacking(state, lib, [sneaking.id], attacked);
+    }
   } else if (obj.kind === 'ability') {
     noteFinalChapter(state, lib, obj);
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).
@@ -335,7 +344,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // CR 709.5e: it enters with the door of the half that was cast unlocked, which unlocks that door.
     const roomCard = cardOf(state, obj);
     const door = roomCard && !obj.status.faceDown && isRoom(getDef(lib, roomCard.def)) ? (face === 'back' ? 1 : 0) : null;
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, ...(door === null ? {} : { door }), attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(isPrototyped(obj) ? { prototyped: true as const } : {}), ...(then === 'tapped' ? { tapped: true } : {}), ...(obj.stack?.enterWith || obj.stack?.way?.enterWith ? { counters: startingWith(obj.stack) } : {}) }));
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, ...(door === null ? {} : { door }), attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(isPrototyped(obj) ? { prototyped: true as const } : {}), ...(then === 'tapped' || sneaked ? { tapped: true } : {}), ...(obj.stack?.enterWith || obj.stack?.way?.enterWith ? { counters: startingWith(obj.stack) } : {}) }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 708.4, 702.37d: a spell cast face down becomes a face-down permanent.
     if (now && down !== null) now.designations = [...(now.designations ?? []), down];
@@ -366,6 +375,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // "If it was cast from exile", "if it was foretold", asked by the permanent's own abilities (CR 607.2, 702.143c).
     if (now && how.length > 0) now.designations = [...(now.designations ?? []), ...how];
     if (now && warped) warpedEnters(state, now);
+    if (now && sneaked && attacked) putAttacking(state, lib, [now.id], attacked);
     if (now && door !== null) emit(state, 'public', { k: 'unlocked', obj: now.id, door });
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
     // CR 702.174b: for a permanent, the gift is given by an ability that triggers as it enters.
