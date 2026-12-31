@@ -1,3 +1,5 @@
+mod pictures;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -10,6 +12,7 @@ pub fn run() {
     // picked once can still be read after a restart.
     .plugin(tauri_plugin_persisted_scope::init())
     .plugin(tauri_plugin_process::init())
+    .plugin(pictures::init())
     .plugin(tauri_plugin_updater::Builder::new().build())
     .setup(|app| {
       if cfg!(debug_assertions) {

@@ -17,6 +17,16 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
   on the computer, matched by content (`migrate.ts`). The player may keep the folder anywhere
   (`library.ts`); the default is `library` in the app's local data folder. **Re-scan cards** on
   the home screen does the same again without a restart (`rescan.ts`).
+- **Card pictures.** The page never reads an original from the card folder. The shell
+  (`packages/desktop/src-tauri/src/pictures.rs`) makes the two copies the screen shows, 672 and 336
+  pixels wide, and serves them at `http://cardpic.localhost/<name>`; the page asks for a picture by its
+  place in the card folder and gets those names (`shellPictures.ts`). Copies are kept in
+  `card-pictures` in the app's local data folder, at most 512 MB, the longest unused going first; the
+  folder can be deleted at any time. A picture the shell refuses (damaged, over 64 MB or 24 million
+  pixels, in ink colours, or in a card folder on a network drive) is read and shrunk by the page, as in
+  a browser. The sizes and rules are those of `data/shrinkImage.ts`: change both together, and raise
+  `RECIPE` in `pictures.rs`. Pictures from Scryfall are in the browser's own storage, not in files, and
+  stay with the page.
 - **Game server.** The app asks every address in the shared folder's `hosts.txt` and uses the first
   in list order that answers (`net/findHost.ts`, the server card in `ui/lobby.ts`). A player can
   type an address of their own, which is tried first.
@@ -141,13 +151,17 @@ To try the app itself there are two ways:
   newer): the shell will not build without the packed server. It has not been built on Linux or WSL: that needs the
   system packages Tauri lists, and cross-compiling to Windows from there does not work.
 
+The shell's own code has tests: `cargo test` in `packages/desktop/src-tauri`, on Windows, after the
+packed server and the client have been built once. `cargo test --release -- --ignored --nocapture`
+prints what making the pictures costs.
+
 The window has `dragDropEnabled: false` in `tauri.conf.json`. Leave it: with the shell's own
 file-drop handling on, Windows never gives the page a drop, and no card can be dragged on the
 table or in the deck editor.
 
 A change that adds something the window asks the shell for (a file, an address, a plugin) needs
 the matching permission in `packages/desktop/src-tauri/capabilities/default.json`, or it fails only
-in the built app. Keep those permissions narrow.
+in the built app. A command of the shell's own is also named in `packages/desktop/src-tauri/build.rs`. Keep those permissions narrow.
 
 ## Releases
 

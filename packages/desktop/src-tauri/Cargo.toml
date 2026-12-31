@@ -30,6 +30,22 @@ tauri-plugin-persisted-scope = "2"
 tauri-plugin-http = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-opener = "2"
+# Card pictures (src/pictures.rs): decoders and encoders in Rust alone, only for the formats card folders hold.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+# One pixel layout only: the others are megabytes of code for pictures no card has.
+fast_image_resize = { version = "6", features = ["image", "only_u8x4"] }
+sha2 = "0.11"
+tokio = { version = "1", features = ["sync"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
+
+# Unoptimised, these take seconds a picture, and a debug build could not be tried.
+[profile.dev.package]
+image = { opt-level = 3 }
+fast_image_resize = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }
+png = { opt-level = 3 }
+image-webp = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }

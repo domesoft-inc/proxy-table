@@ -1,5 +1,5 @@
-// Card art. Custom cards use the player's own `pics\CUSTOM` files (shown through object URLs, never
-// uploaded). Real cards use Scryfall by set and collector number (through a browser-side cache).
+// Card art. Custom cards use the player's own `pics\CUSTOM` files (shown through object URLs, or in the
+// desktop app through addresses of copies the shell made; never uploaded). Real cards use Scryfall by set and collector number (through a browser-side cache).
 // A custom card with no art is `null`, never a Scryfall lookup: Scryfall has no such card.
 import { customImageCandidates, imageFileName, type CardRef } from '@proxytable/shared';
 import {
@@ -18,7 +18,7 @@ import { createShrink, type PictureSize, type Shrink } from './shrinkImage.js';
 /** Where an index finds card art. Created by `loadIndex`; one per index. */
 export interface ImageStore {
   /**
-   * An object URL for a custom card's art in `pics\CUSTOM`, or null when there is none. `names` are
+   * An object URL (in the desktop app, an address of the shell's) for a custom card's art in `pics\CUSTOM`, or null when there is none. `names` are
    * tried in order, each as written and trimmed; the folders named by `sets` are searched before all
    * the other folders. A lookup that finishes (hit or miss) is remembered. It never rejects: a read
    * error (file locked, permission lost) gives null and is not remembered, so the next call retries.
@@ -132,6 +132,14 @@ export function createImageStore(options: ImageStoreOptions): ImageStore {
   }
 
   async function urlFor(hit: { path: string; handle: FileHandleLike }): Promise<Urls> {
+    if (hit.handle.copies) {
+      try {
+        // Not kept in `urls`: they are addresses, with nothing to revoke, and a changed file gets others.
+        return await hit.handle.copies();
+      } catch {
+        // The file is read and its copies are made here, as in a browser.
+      }
+    }
     const file = await hit.handle.getFile();
     const identity = `${hit.path}|${file.lastModified}|${file.size}`;
     let url = urls.get(identity);

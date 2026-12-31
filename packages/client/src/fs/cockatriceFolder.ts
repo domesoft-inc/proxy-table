@@ -5,11 +5,14 @@
 // `pickCockatriceFolder` and `reopenCockatriceFolder` touch browser globals, and they take them as
 // injectable dependencies too.
 import { defaultStore, type KeyValueStore } from '../data/kvStore.js';
+import type { PictureSize } from '../data/shrinkImage.js';
 
 export interface FileHandleLike {
   readonly kind: 'file';
   readonly name: string;
   getFile(): Promise<File>;
+  /** For a picture, in the desktop app only: addresses of small copies made outside the page (desktop/shellPictures.ts). Rejects when there are none to be had; the file itself can then still be read. */
+  copies?(): Promise<Readonly<Record<PictureSize, string>>>;
 }
 
 export interface DirHandleLike {
