@@ -229,7 +229,7 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null);
 
-interface Permission { after?: 'exile' | 'bottom'; payLife?: true; instead?: CostIR; extra?: CostPart[]; then?: 'tapped' | 'haste'; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
+interface Permission { after?: 'exile' | 'bottom'; payLife?: true; instead?: CostIR; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
 
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
@@ -238,13 +238,14 @@ const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape'
 
 /** What a static ability's permission carries over to the way: whose it is, whether it is good for one spell a turn, what it adds. */
 const said = (s: Allowed): Permission => ({
-  via: s.src, ...(s.rule.oncePerTurn || s.rule.eachType ? { once: true as const, key: s.key } : {}), ...(s.rule.extra ? { extra: s.rule.extra } : {}), ...(s.rule.then ? { then: s.rule.then } : {}),
+  via: s.src, ...(s.rule.oncePerTurn || s.rule.eachType ? { once: true as const, key: s.key } : {}), ...(s.rule.extra ? { extra: s.rule.extra } : {}), ...(s.rule.then ? { then: s.rule.then } : {}), ...(s.rule.thenOf ? { thenOf: s.rule.thenOf } : {}),
   ...(s.rule.gains ? { gains: s.rule.gains } : {}), ...(s.as === undefined ? {} : { as: s.as }),
 });
 /** The same, onto the way. */
 function carry(way: CastWay, p: Permission): void {
   if (p.extra) way.extra = clone(p.extra);
   if (p.then) way.then = p.then;
+  if (p.thenOf) way.thenOf = clone(p.thenOf);
   if (p.gains) way.gains = clone(p.gains);
   if (p.after === 'exile') way.exile = true;
   if (p.after === 'bottom') way.bottom = true;

@@ -73,7 +73,7 @@ export function pick(run: Run, step: StepOf<'_pick'>, answers: Answer[] | null):
     return MANUAL('Choose one of them and carry out the instruction (the engine no longer knows which cards there were).');
   }
   const { zone, ...only } = step.only ?? {};
-  const from = (moved ?? objectsOf(run, step.of)).filter((id) => step.only === undefined || ((zone === undefined || findObject(state, id)?.zone === zone)
+  const from = (moved ?? objectsOf(run, step.of)).filter((id) => step.only === undefined || ((zone === undefined || (findObject(state, id)?.zone === zone && (zone !== 'graveyard' || findObject(state, id)?.owner === run.you)))
     && matchesFilter(state, only, chars(state, run.lib, id), { controller: run.you, source: run.self, lki: run.st.sourceLki, lib: run.lib })));
   if (!answers && from.length > 1) {
     return askFor(run, makePrompt(state, {

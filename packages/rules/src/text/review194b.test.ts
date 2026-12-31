@@ -19,6 +19,18 @@ describe('F3: a run of capitals after "create" is no puzzle', () => {
 /** What is said of the whole text, when it was understood; its confidence otherwise. */
 const says = (text: string, isSpell = true): string => { const [a] = compileText(text, isSpell ? { isSpell } : {}); return a === undefined || a.conf !== 'understood' ? String(a?.conf) : explainAbility(a); };
 
+describe('F75: what was exiled, beside a quoted ability that exiles', () => {
+  it('stays a card', () => {
+    expect(says('Exile target card from a graveyard. Target creature gains "When this creature dies, exile target creature." until end of turn. You gain 1 life for each card exiled this way.')).toContain('for each card exiled this way');
+  });
+});
+
+describe('F76: "they put that card into their hand"', () => {
+  it('is said of the player who reveals', () => {
+    expect(says('Target opponent reveals cards from the top of their library until they reveal a creature card. They put that card into their hand and the rest on the bottom of their library in a random order.')).toContain('They put that card into their hand and the rest');
+  });
+});
+
 describe('F77: a mana ability that takes a card from the library', () => {
   const mana = (text: string): unknown => { const [a] = compileText(text, {}); return a?.kind === 'activated' && a.mana; };
   it('is none (CR 605.1a)', () => {
@@ -77,8 +89,23 @@ describe('F100: "that creature connives" of a creature blocked', () => {
   });
 });
 
+describe('F112: a card put onto the battlefield from among those set aside', () => {
+  it('is named before what qualifies it', () => {
+    for (const rest of ['', ' with a +1/+1 counter on it']) {
+      expect(says('Look at the top four cards of your library. You may put a creature card with mana value 3 or less from among them onto the battlefield' + rest + '. Put the rest on the bottom of your library in a random order.')).toContain('a creature card with mana value 3 or less from among them');
+    }
+  });
+});
+
 describe('F113: "a creature with a Badge attached to it"', () => {
   it('is read like the plural (CR 301.5)', () => {
     expect(says('Draw a card for each creature you control with a Badge attached to it.')).toBe('Draw a card for each creature you control with a Badge attached to it.');
+  });
+});
+
+describe('F114: the result of a die in the other branch', () => {
+  it('is still that of the first roll', () => {
+    expect(says('Roll a d6. If you control a Forest, roll two d6. Otherwise, draw cards equal to the result.')).toContain('Otherwise, draw cards equal to the result');
+    expect(says('Roll a d6. If you control a Forest, roll two d6. Otherwise, draw a card. You gain life equal to the result.')).toBe('none');
   });
 });

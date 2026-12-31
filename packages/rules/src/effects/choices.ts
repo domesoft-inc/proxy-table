@@ -5,9 +5,10 @@ import { effectSteps, modalMax, modeTexts } from '../casting.js';
 import type { Modal } from '../modes.js';
 import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
+import type { Derived } from '../state.js';
 import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
-import type { EffectIR, PlayerRef, Quantity, StepIR, TotalStat } from '../ir.js';
+import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { VILLAINOUS_TITLE } from '../promptTitles.js';
@@ -634,8 +635,9 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   const picked: ObjId[][] = Array.isArray(memo.scr) ? (memo.scr as ObjId[][]).map((x) => [...x]) : [];
   // "A card from each graveyard": of a graveyard, the cards that lie there (CR 404.2).
   const yard = step.filter.zone === 'graveyard';
-  const options = (seat: Seat): ObjId[] => ofGreatest(allChars(state, lib, yard ? 'graveyard' : 'battlefield')
-    .filter((d) => (yard ? d.owner : d.controller) === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))), step.greatest).map((d) => d.id);
+  const theirs = (seat: Seat, f: ObjectFilter): Derived[] => allChars(state, lib, yard ? 'graveyard' : 'battlefield')
+    .filter((d) => (yard ? d.owner : d.controller) === seat && matchesObjectFilter(state, { ...f, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+  const options = (seat: Seat): ObjId[] => { const all = theirs(seat, step.filter); return ofGreatest(all, step.greatest, step.greatestOf ? theirs(seat, step.greatestOf) : all).map((d) => d.id); };
   const min = (from: readonly ObjId[]): number => (step.upTo ? 0 : Math.min(n, from.length));
   // "Any number of creatures they control with total power 4 or less" (CR 608.2d): each player's own total.
   const most = step.atMost ? quantity(run, step.atMost.n) : null;

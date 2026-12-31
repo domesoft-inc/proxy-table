@@ -197,7 +197,8 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
     else {
       const had = on(id);
       putCounters(state, run.lib, id, step.kind, n, run.you);
-      if (chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
+      // Only +1/+1 counters are ever asked after ("if you put two or more +1/+1 counters on creatures this way").
+      if (step.kind === '+1/+1' && chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
     }
   }
   for (const seat of playersMeant(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : all, run.you);

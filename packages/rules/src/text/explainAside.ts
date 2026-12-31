@@ -23,7 +23,10 @@ export function castAsideText(s: Extract<StepIR, { op: 'castNow' }>, filterText:
 export function takeAsideText(s: Extract<StepIR, { op: 'chooses' }>, next: StepIR | undefined, filterText: FilterText, article: (w: string) => string): string | null {
   if (next?.op !== 'move' || next.what.t !== 'it') return null;
   const many = s.n !== 1;
-  const kind = (filterText(s.filter, many).replace(/ ?cards?$/, '') + (many ? ' cards' : ' card')).trim();
+  // "A creature card with mana value 3 or less": the noun before what qualifies it.
+  const noun = many ? ' cards' : ' card';
+  const bare = filterText(s.filter, false);
+  const kind = (/\bcards?\b/.test(bare) ? bare.replace(/ ?\bcards?\b/, noun) : bare.replace(/(?= with(?:out)? | that | named |$)/, noun)).trim();
   // Without "up to" one has to be put there: nobody is asked whether.
   return (s.upTo ? 'you may ' : '') + 'put ' + (many ? 'any number of ' + kind : article(kind)) + total(s.atMost) + ' from among them '
     + (next.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (!s.upTo && next.under === 'you' ? ' under your control' : '') + (next.tapped ? ' tapped' : '') + (next.counters ? ' with a ' + next.counters.kind + ' counter on it' : ''));

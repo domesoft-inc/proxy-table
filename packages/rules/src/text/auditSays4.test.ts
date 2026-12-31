@@ -34,7 +34,7 @@ describe('what an explanation left out or named wrongly', () => {
     expect(one('Whenever you sacrifice a nontoken permanent, exile the top card of your library.')).toBe('Whenever you sacrifice a nontoken permanent, exile the top card of your library.');
     expect(one('When ~ enters, you may discard one or more land cards. When you do, return up to that many target nonland permanent cards from your graveyard to your hand.')).toBe('When ~ enters, you may discard one or more land cards. When you do, return up to that many target nonland permanent cards from your graveyard to your hand.');
     expect(one("Return target creature to its owner's hand.", true)).toBe("Return target creature to its owner's hand.");
-    expect(one('Whenever you discard one or more nonland cards, you may exile one of them from your graveyard. If you do, you may cast it this turn.')).toContain('exile one of them from the graveyard.');
+    expect(one('Whenever you discard one or more nonland cards, you may exile one of them from your graveyard. If you do, you may cast it this turn.')).toContain('exile one of them from your graveyard.');
     expect(one("When ~ enters, for each opponent, you may put up to one target creature card from that player's graveyard onto the battlefield under your control.")).toContain("you may return up to one target creature card from that player's graveyard (for each opponent)");
     expect(one("Whenever a nontoken creature you control enters, if it doesn't have the same name as another creature you control or a creature card in your graveyard, draw a card.")).toContain('or a creature card in your graveyard, draw');
   });

@@ -36,6 +36,7 @@ export function chanceEach(q: Quantity): { n: string; tail: string } | null {
 export function chanceCondition(c: ConditionIR): string | null {
   if (c.c !== 'compare' || typeof c.a !== 'object' || !('bound' in c.a)) return null;
   if (c.a.bound === VOTES_CAST) return 'nothing got votes';
+  if (c.a.bound.startsWith(VOTES_CAST + ':')) return 'no ' + c.a.bound.slice(VOTES_CAST.length + 1) + ' got votes';
   if (c.a.bound.startsWith(VOTES) && typeof c.b === 'object' && 'bound' in c.b && c.b.bound.startsWith(AGAINST)) return c.a.bound.slice(VOTES.length) + ' gets more votes' + (c.cmp === '>=' ? ' or the vote is tied' : '');
   if (c.a.bound === CLASH_WON) return 'you win';
   const face = /^rolled:(\d+)$/.exec(c.a.bound);

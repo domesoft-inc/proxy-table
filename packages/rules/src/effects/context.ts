@@ -233,7 +233,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       return left?.e.k !== 'zone' ? [] : (left.e.held ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));
     }
     case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
-    case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined);
+    case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined && (ref.only === undefined || matchesObjectFilter(state, ref.only, chars(state, lib, id), run.you, run.self, filterEnv(run))));
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours, ref.card);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);

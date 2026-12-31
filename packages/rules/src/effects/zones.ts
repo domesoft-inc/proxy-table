@@ -5,7 +5,7 @@ import { randomizeBottom } from './looks.js';
 import { makePrompt } from '../agenda.js';
 import type { Derived } from '../state.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
-import type { Ref, StepIR } from '../ir.js';
+import type { ObjectFilter, Ref, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import { clone } from '../clone.js';
@@ -60,7 +60,8 @@ export function exile(run: Run, step: StepOf<'exile'>): Out {
   const { memo } = run;
   // "until ~ leaves the battlefield", "exiled with ~", "face down" (effects/linked.ts).
   if (step.until || step.linked || step.faceDown) return exileLinked(run, step);
-  const ids = objectsOf(run, step.what).filter((id) => step.from === undefined || findObject(run.state, id)?.zone === step.from);
+  // "From your graveyard": a card is in its owner's (CR 404.2).
+  const ids = objectsOf(run, step.what).filter((id) => { const o = findObject(run.state, id); return step.from === undefined || (o?.zone === step.from && o.owner === run.you); });
   if (step.tokensToo) {
     // Counted before anything moves, so that all go at once; what is face down has no name (CR 201.2a, 708.2).
     const like = ids.map((id) => chars(run.state, run.lib, id)).filter((d) => d.name !== '');
@@ -84,9 +85,9 @@ export function sacrifice(run: Run, step: StepOf<'sacrifice'>): Out {
 }
 
 /** Of some permanents those tied for the greatest power or mana value among them; all of them when nothing is asked. */
-export function ofGreatest(all: Derived[], stat: 'power' | 'manaValue' | undefined): Derived[] {
+export function ofGreatest(all: Derived[], stat: 'power' | 'manaValue' | undefined, among: Derived[] = all): Derived[] {
   if (!stat || all.length === 0) return all;
-  const most = Math.max(...all.map((d) => d[stat] ?? 0));
+  const most = Math.max(...among.map((d) => d[stat] ?? 0));
   return all.filter((d) => (d[stat] ?? 0) === most);
 }
 
@@ -117,9 +118,10 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   if (each === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
   const seats = among ?? players(run, step.who, step.whoRef);
   const fitting = (seat: Seat) => {
-    const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+    const theirs = (f: ObjectFilter): Derived[] => allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...f, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+    const all = theirs(step.filter);
     if (step.rest) return all.filter((d) => !memo.them.includes(d.id));
-    return ofGreatest(all, step.greatest);
+    return ofGreatest(all, step.greatest, step.greatestOf ? theirs(step.greatestOf) : all);
   };
   // "A tenth of the creatures they control, rounded up": of all of them, also one that can't be sacrificed (CR 107.1a).
   const count = (seat: Seat): number => (step.share ? Math[step.share.up ? 'ceil' : 'floor'](fitting(seat).length / step.share.of) : each);

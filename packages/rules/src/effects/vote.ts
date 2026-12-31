@@ -19,6 +19,7 @@ import { MANUAL, askFor, chosenOf, filterEnv } from './context.js';
 export const votesFor = (option: string): string => 'votes:' + option;
 export const votesAgainst = (option: string): string => 'against:' + option;
 export const VOTES_CAST = 'votesCast';
+const PERMANENT_TYPES = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'] as const;
 
 /** Turn order from this player (CR 701.38a, 103.1). */
 function from(run: Run, first: Seat): Seat[] {
@@ -72,6 +73,8 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
   const votes = cast.map(([, v]) => v);
   const count = (v: string): number => votes.filter((x) => x === v).length;
   run.st.bindings[VOTES_CAST] = { n: votes.filter((v) => v !== null).length };
+  // "If no creature got votes": how many went to objects of each type.
+  if (!options) for (const type of PERMANENT_TYPES) run.st.bindings[VOTES_CAST + ':' + type] = { n: votes.filter((v) => v !== null && chars(state, lib, v).types.includes(type)).length };
   if (options) {
     for (const o of options) {
       run.st.bindings[votesFor(o)] = { n: count(o) };

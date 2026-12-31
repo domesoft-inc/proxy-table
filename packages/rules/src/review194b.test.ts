@@ -245,6 +245,26 @@ describe('F87: "attach it to target creature" of an Aura that enchants something
   });
 });
 
+describe('F78: "if you cast an artifact spell this way, that artifact enters tapped"', () => {
+  it('says nothing of the other spells (CR 608.2c)', () => {
+    const lens = thing('Lens', 'Enchantment', 'You may look at the top card of your library any time.\nYou may cast permanent spells from the top of your library. If you cast an artifact spell this way, that artifact enters tapped.');
+    const tapped = (type: string): boolean => {
+      const t = playTable({ libraries: [[written('Test Top', type, '{0}', ''), ...lands()], []], battlefield: [[lens], []] });
+      t.cast(0, 'Test Top');
+      return t.sc.find('Test Top', { zone: 'battlefield' }).status.tapped;
+    };
+    expect([tapped('Artifact'), tapped('Enchantment')]).toStrictEqual([true, false]);
+  });
+});
+
+describe('F79: "exile that card from your graveyard"', () => {
+  it('leaves a card in the graveyard of its owner, who is another player (CR 404.2)', () => {
+    const watch = thing('Watch', 'Enchantment', 'Whenever another creature dies, you may exile that card from your graveyard.');
+    const t = order('Destroy all creatures.', { battlefield: [[watch, ox('Mine')], [ox('Theirs')]] }, say(true));
+    expect([t.sc.find('Test Mine').zone, t.sc.find('Test Theirs').zone]).toStrictEqual(['exile', 'graveyard']);
+  });
+});
+
 describe('F81: "if that creature has greater power than ~"', () => {
   it('speaks of the creature, not of the artifact exiled since (CR 608.2c)', () => {
     const judge = being('Judge', 'Elf', '2/3', 'Whenever another creature enters, exile target noncreature artifact. If that creature has greater power than ~, draw a card.');
@@ -297,6 +317,31 @@ describe('F90: "one or more creatures you control attack and aren\'t blocked, th
     const t = playTable({ libraries: [lands(), lands()], battlefield: [[horn, ox('Ox'), ox('Elk')], []] });
     fight(t, [['Test Ox', 1], ['Test Elk', 1]]);
     expect(t.life(1)).toBe(34);
+  });
+});
+
+describe('F91: "if you put two or more +1/+1 counters on creatures this way"', () => {
+  it('does not count counters of another kind', () => {
+    const drawn = (kind: string): number => order('Put two ' + kind + ' counters on target creature. If you put two or more +1/+1 counters on creatures this way, draw a card.', { battlefield: [[ox('Ox')], []] }, aimAt(['Test Ox'])).hand(0).length;
+    expect([drawn('+1/+1'), drawn('charge')]).toStrictEqual([1, 0]);
+  });
+});
+
+describe('F92: "a creature with the greatest mana value among permanents they control"', () => {
+  it('is no creature when something else has it', () => {
+    const left = (cost: string): number => order('Target opponent sacrifices a creature with the greatest mana value among permanents they control.', { battlefield: [[], [creature('Test Ox', cost, 2, 2), written('Test Relic', 'Artifact', '{8}', '')]] }, aimAt([1])).sc.state.zones.battlefield.length;
+    expect([left('{2}'), left('{8}')]).toStrictEqual([2, 1]);
+  });
+});
+
+describe('F93, F94: a vote for permanents, and what is then said of creatures', () => {
+  const words = 'Starting with you, each player votes for a permanent. If no creature got votes, each player draws a card. Destroy each creature with the most votes or tied for most votes.';
+  const after = (name: string): [string, number] => {
+    const t = order(words, { battlefield: [[ox('Ox'), thing('Relic', 'Artifact', '')], []] }, pick(name));
+    return [t.sc.find(name).zone, t.hand(1).length];
+  };
+  it('asks whether it was a creature (CR 701.38b)', () => {
+    expect([after('Test Ox'), after('Test Relic')]).toStrictEqual([['graveyard', 0], ['battlefield', 1]]);
   });
 });
 
