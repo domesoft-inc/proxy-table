@@ -1,5 +1,5 @@
 // The standing `room` message: small, built once for everyone, and a computer player's deck is
-// dressed by the room, so that nobody needs to be sent what it owns.
+// dressed by the room, so that nobody needs to be sent what it wears.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
 import { lastView, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
@@ -33,9 +33,9 @@ class Person implements Peer {
   }
 }
 
-/** Ann and three computer players of the highest level, who own everything there is. */
+/** Ann and three computer players. */
 function table(): { room: Room; ann: Person } {
-  // Levels and looks are drawn with the room's flavour chance: just under 1 is the top of every draw.
+  // Looks are drawn with the room's flavour chance: just under 1 is the top of every draw.
   const room = rulesRegistry(1, () => 0.999999).reg.create('RULE', 'rules')!;
   const ann = new Person(room, 'Ann');
   for (let i = 0; i < 3; i++) expect(ann.bot({ op: 'add' })).toBeNull();
@@ -45,12 +45,10 @@ function table(): { room: Room; ann: Person } {
 afterEach(() => vi.restoreAllMocks());
 
 describe('the room message', () => {
-  it('says how far a computer player has come, and not everything it owns', () => {
+  it('says how a computer player plays and talks, and nothing of a player level or belongings', () => {
     const { ann } = table();
     expect(ann.info.bots).toHaveLength(3);
-    expect(ann.info.bots![0]!.kit).toMatchObject({ level: expect.any(Number), chests: expect.any(Number), rolls: expect.any(Number) });
-    expect(ann.info.bots![0]!.kit!.level).toBeGreaterThan(100_000);
-    expect(JSON.stringify(ann.info).includes('"items"')).toBe(false);
+    expect(ann.info.bots![0]).toEqual({ seat: 1, level: 'steady', quiet: false, open: true, persona: expect.any(String) });
     expect(JSON.stringify(ann.info).length).toBeLessThan(1000);
   });
 
@@ -102,7 +100,7 @@ describe("a computer player's deck", () => {
     return sent.mock.calls.reduce((n, [m]) => n + (m.t === 'rulesView' ? Object.keys((m as { looks?: object }).looks ?? {}).length : 0), 0);
   };
 
-  it('is dressed by the room in what the computer player owns', () => {
+  it('is dressed by the room', () => {
     const { ann } = table();
     deal(ann);
     const start = (): void => {

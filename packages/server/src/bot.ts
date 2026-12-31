@@ -5,7 +5,7 @@
 import type { ExtraLines } from '@proxytable/shared';
 import { answer, dinged, visibleCard, decide, hearing, notDoneRemark, newMemory, newTalk, refused, remark, type BotLevel, type OwnCard } from '@proxytable/rules/bot';
 import type { Action, SeatView } from '@proxytable/rules';
-import { emotesFor, type Aim, type AnyClientMsg, type AnyServerMsg, type BotKit, type PersonaId, type RulesCard } from '@proxytable/shared';
+import { pickEmote, type Aim, type AnyClientMsg, type AnyServerMsg, type PersonaId, type RulesCard } from '@proxytable/shared';
 import type { TimerId, Timers } from './clock.js';
 
 /** The first computer player at a table. Any more are his colleagues. */
@@ -95,9 +95,8 @@ export interface BotSeatOptions {
 export class BotSeat {
   level: BotLevel;
   quiet = false;
-  /** How it talks, and what it has to show: set by the room when it sits down. */
+  /** How it talks: set by the room when it sits down. */
   persona: PersonaId = 'butler';
-  kit: BotKit | null = null;
   /** The deck it was last given, as it was sent, and whether the room dressed it: for dressing it again when the room's choices change. */
   given: Record<string, unknown> | null = null;
   wears = false;
@@ -288,11 +287,8 @@ export class BotSeat {
     if (this.silent) return;
     const line = remark(before, now, this.talk, this.voice());
     this.say(line);
-    // Now and then one of its emotes follows.
-    if (line !== null && this.options.cosmetics && this.kit && this.flavor() < 0.25) {
-      const wheel = emotesFor(this.kit.items, this.flavor);
-      if (wheel[0] !== undefined) this.say(`:${wheel[0]}:`);
-    }
+    // Now and then an emote follows.
+    if (line !== null && this.options.cosmetics && this.flavor() < 0.25) this.say(`:${pickEmote(this.flavor)}:`);
   }
 
   private readonly flavor = (): number => (this.o.chatter ?? Math.random)();

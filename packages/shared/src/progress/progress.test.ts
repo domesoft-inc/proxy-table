@@ -93,7 +93,7 @@ describe('challenges', () => {
   it('has over twenty-two thousand, worth up to 1,000,000 XP, each with words', () => {
     expect(TEMPLATES.length).toBeGreaterThanOrEqual(22_303);
     expect(BOARD_SIZE).toBe(3);
-    expect([2, 9, 10, 19, 20, 100].map(boardSize)).toEqual([3, 3, 4, 4, 5, 13]);
+    expect([2, 9, 10, 19, 20, 69, 70, 100, 1_000_000].map(boardSize)).toEqual([3, 3, 4, 4, 5, 9, 10, 10, 10]);
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
     expect(Math.max(...TEMPLATES.map((t) => t.xp))).toBe(1_000_000);
     expect(Math.min(...TEMPLATES.map((t) => t.xp))).toBeGreaterThanOrEqual(50);
@@ -243,7 +243,7 @@ describe('a stored profile', () => {
 });
 
 describe('a board that grows with the level', () => {
-  it('gains an entry every ten levels, keeps them when saved, and never runs dry', () => {
+  it('gains an entry every ten levels up to ten entries, and keeps them when saved', () => {
     const p = freshProfile();
     const reach = (level: number): void => {
       while (p.level < level) grantXp(p, costOf(p.level + 1) - p.xp);
@@ -256,7 +256,32 @@ describe('a board that grows with the level', () => {
     expect(p.board).toHaveLength(5);
     expect(normalizeProfile(JSON.parse(JSON.stringify(p))).board).toHaveLength(5);
     reach(600);
-    expect(p.board).toHaveLength(63);
+    expect(p.board).toHaveLength(10);
+  });
+
+  it('is filled at once however high the level', () => {
+    let draws = 0;
+    const random = seeded();
+    const counted = (): number => {
+      draws += 1;
+      if (draws > 1000) throw new Error('The board is still being dealt.');
+      return random();
+    };
+    const p = { ...freshProgress(), rolls: 0, level: 1_000_000_000 };
+    finishGame(p, noStats(), { won: false }, counted);
+    expect(p.board).toHaveLength(10);
+  });
+
+  it('loads a longer board saved before there was a limit: ten stay, the rest wait, and nothing else is lost', () => {
+    const random = seeded();
+    const board: Challenge[] = [];
+    for (let slot = 0; slot < 23; slot++) board.push({ ...deal(slot, board, DECK, random, 200), progress: 1 });
+    const now = { ...freshProfile(), level: 200, xp: 1234, streak: 4, games: 321, rolls: 98_765, chests: ['chest-magic'], deck: DECK, unlocked: ['sportsbook', 'casino'] };
+    const loaded = normalizeProfile(JSON.parse(JSON.stringify({ ...now, board })));
+    expect(loaded).toEqual({ ...now, board: board.slice(0, 10), kept: { board: board.slice(10) } });
+    expect(normalizeProfile(JSON.parse(JSON.stringify(loaded)))).toEqual(loaded);
+    expect(finishGame(loaded, noStats(), { won: true }, random).won).toBe(true);
+    expect(loaded.board).toHaveLength(10);
   });
 });
 
@@ -282,10 +307,10 @@ describe('unlocks', () => {
 });
 
 describe('a level that adds to the challenge board', () => {
-  it('says so, every ten levels', () => {
+  it('says so, every ten levels until the board is full', () => {
     const p = freshProgress();
     const ups: LevelUp[] = [];
-    while (p.level < 20) ups.push(...grantXp(p, costOf(p.level + 1) - p.xp, () => 0.5));
-    expect(ups.filter((up) => up.newChallenge).map((up) => up.level)).toEqual([10, 20]);
+    while (p.level < 100) ups.push(...grantXp(p, costOf(p.level + 1) - p.xp, () => 0.5));
+    expect(ups.filter((up) => up.newChallenge).map((up) => up.level)).toEqual([10, 20, 30, 40, 50, 60, 70]);
   });
 });

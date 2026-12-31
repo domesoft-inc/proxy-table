@@ -283,9 +283,8 @@ In a room on the server, friends can still join a free seat before the start, or
 Good to know:
 
 - He cannot see your hand or your library. He sees what a person in his seat would.
-- **Level and kit.** Each computer player has a hidden player level, shown only on the end-of-game screen, from 1 to 1,000,000 (usually near the
-  players' own, very high ones rare), and wears the card backs, borders and emotes someone of that
-  level would have collected.
+- **Cosmetics.** Each computer player wears a card back, borders, effects and emotes picked at random
+  from everything in the Store. It has no level, no challenges and no XP of its own.
 - **Personality.** Each one gets its own at random; you cannot pick it. Some are kind, some are **very
   rude**: rude, mean and evil ones swear at you. They answer the chat, and each other.
 - **Personalities**, **Bot chat** and **Bot cosmetics** can each be turned off.
@@ -296,6 +295,7 @@ Good to know:
   are used.
 - None of this changes how they play; only **Plays: Gentle / Steady** does.
 - After a game everyone, watchers too, can open each player's XP receipt, with levels by the names.
+  For a computer player they see how its game went (damage dealt, cards drawn and so on) instead.
 - Alone against computer players it is practice: no XP, no Pizza Rolls, no challenges, and nothing in
   your match history. As soon as **two people** play, the game counts for both of them, however many
   computer players fill the other seats. Finished games count in the deck editor's **Record** tab, where
@@ -316,7 +316,9 @@ Your level, XP, win streak, Pizza Rolls, challenges, chests and everything you h
 there. Under the list of rooms the main screen shows your level and Pizza Rolls, with your
 **Inventory** and **Match History**. Your chests are in the Inventory, on its **Chests** tab. Once
 you unlock the challenge board it appears down the right side of the main screen. It starts with
-three challenges and gains one more every ten levels (four at level 10, five at level 20). You can
+three challenges and gains one more every ten levels (four at level 10, five at level 20), until it
+holds ten at level 70. Ten is the most it ever holds. If yours was longer in an earlier version, the
+first ten stay on it. You can
 use the Store, the Inventory and your chests whether or not anybody is hosting.
 
 **New screens arrive as drops.** The **Sportsbook** (level 1) and the **Casino** (level 10) stay hidden
