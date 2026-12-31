@@ -309,6 +309,14 @@ function foundFor(s: Extract<StepIR, { op: 'search' }>): string {
   return s.to === 'hand' ? ' to put into your hand' : s.to === 'battlefield' ? ' to put onto the battlefield' : s.to === 'graveyard' ? ' to put into your graveyard' : s.to === 'exile' ? ' to exile' : '';
 }
 
+/**
+ * How many must be found: as many as said, or as there are, of cards of no stated quality ("search your
+ * library for three cards", CR 701.23d); none where a quality is stated, which nobody else can check (CR 701.23b).
+ */
+function mustFind(s: Extract<StepIR, { op: 'search' }>, max: number): number {
+  return Object.keys(s.filter).length === 0 && !s.upTo && !s.anyNumber && !s.oneOf && !s.sameName && !s.notSelfName && !s.differentNames && !s.shareLandType ? max : 0;
+}
+
 export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answers: Answer[] | null): Out {
   // The search asks once for each of those creatures, not once for each player.
   const seats = step.who === 'controllerOfEach' ? controllersOfEach(run) : players(run, step.who, step.whoRef);
@@ -423,10 +431,11 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
       showTo(state, library, [seat]);
       const from = fits();
       const max = Math.min(n, oneOfEach(from).length);
+      const must = mustFind(step, max);
       return askFor(run, makePrompt(state, {
         seat, title: scr.lib ? 'searching their library' : 'searching', private: true,
-        body: { k: 'chooseObjects', from, min: 0, max, text: 'Choose ' + (step.anyNumber ? 'any number' : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + foundFor(step) + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
-        default: { k: 'chooseObjects', objs: [] },
+        body: { k: 'chooseObjects', from, min: must, max, text: 'Choose ' + (step.anyNumber ? 'any number' : must > 0 ? String(must) : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + foundFor(step) + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
+        default: { k: 'chooseObjects', objs: from.slice(0, must) },
       }));
     }
     const from = fits();
@@ -528,10 +537,11 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
       return askFor(run, asked.map((seat) => {
         showTo(state, [...zoneList(state, 'library', seat)], [seat]);
         const from = fits(seat);
+        const must = mustFind(s, Math.min(n, from.length));
         return makePrompt(state, {
           seat, for: run.obj.id, title: 'searching their library', private: true,
-          body: { k: 'chooseObjects', from, min: 0, max: Math.min(n, from.length), text: 'Choose ' + (s.anyNumber ? 'any number' : 'up to ' + n) + ' of these from your library' + foundFor(s) + '.' },
-          default: { k: 'chooseObjects', objs: [] },
+          body: { k: 'chooseObjects', from, min: must, max: Math.min(n, from.length), text: 'Choose ' + (s.anyNumber ? 'any number' : must > 0 ? String(must) : 'up to ' + n) + ' of these from your library' + foundFor(s) + '.' },
+          default: { k: 'chooseObjects', objs: from.slice(0, must) },
         });
       }), 'parallel');
     }

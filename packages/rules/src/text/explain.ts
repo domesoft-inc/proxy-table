@@ -948,8 +948,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const many = s.n !== 1;
       // "A Forest card and a Plains card": one of each description (StepIR search oneOf).
       const each = s.oneOf ? s.oneOf.map((f) => article(filterText(f)).replace(/( card)?$/, ' card')) : null;
-      // More than one is always "up to": the searcher may find fewer (CR 701.23b).
-      const what = (each ? (each.length === 2 ? each.join(' and ') : each.slice(0, -1).join(', ') + ', and ' + each[each.length - 1]) : s.n === 1 ? article(filterText(s.filter)) : 'up to ' + timesText(s.n) + ' ' + filterText(s.filter).replace(/ card$/, '') + ' cards')
+      // More than one of a stated quality is always "up to": the searcher may find fewer (CR 701.23b, 701.23d).
+      const up = s.upTo || Object.keys(s.filter).length > 0 || s.differentNames || s.shareLandType || s.notSelfName ? 'up to ' : '';
+      const what = (each ? (each.length === 2 ? each.join(' and ') : each.slice(0, -1).join(', ') + ', and ' + each[each.length - 1]) : s.n === 1 ? article(filterText(s.filter)) : up + timesText(s.n) + ' ' + filterText(s.filter).replace(/ card$/, '') + ' cards')
         + (s.notSelfName ? (s.n === 1 && !/cards?$/.test(filterText(s.filter)) ? ' card' : '') + ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '');
       const card = /cards?( not named ~)?( that each have different names)?$/.test(what) ? '' : ' card';
       const me = s.who === 'you';

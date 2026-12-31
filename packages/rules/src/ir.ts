@@ -862,6 +862,8 @@ export type StepIR =
       /** "with an additional +1/+1 counter on it": of each card put onto the battlefield (CR 122.6). */
       counters?: Record<string, number>;
       oneOf?: ObjectFilter[];
+      /** "for up to three cards": said only of cards of no stated quality, where a number alone must be found in full (CR 701.23d; library.ts bareSearch). */
+      upTo?: true;
       /** "If ..., you may put that card onto the battlefield tapped. If you don't, put it into your hand": asked once the card is found and shown, where the condition holds; otherwise it goes to to. */
       mayEnter?: { cond?: ConditionIR; tapped?: true } }
   /**

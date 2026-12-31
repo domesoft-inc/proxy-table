@@ -15,7 +15,7 @@ import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
 import { ifCond } from './condition.js';
-import { filterPhrase, sortFilter } from './filter.js';
+import { bareSearch, filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { amount, count, forEach, thatMany, whereX } from './quantity.js';
 import { itRef } from './target.js';
@@ -171,9 +171,9 @@ const searchWhere: P<Zone[] | undefined> = alt<P<Zone[] | undefined>[]>(
   }),
   map(lit('(your|their) library'), () => undefined),
 );
-const found: P<{ n: Quantity; anyNumber?: true }> = alt<P<{ n: Quantity; anyNumber?: true }>[]>(
+const found: P<{ n: Quantity; anyNumber?: true; upTo?: true }> = alt<P<{ n: Quantity; anyNumber?: true; upTo?: true }>[]>(
   map(lit('any number of'), () => ({ n: 0, anyNumber: true as const })),
-  map(seq(lit('up to'), amount), ([, n]) => ({ n })),
+  map(seq(lit('up to'), amount), ([, n]) => ({ n, upTo: true as const })),
   map(count, (n) => ({ n })),
 );
 const them = alt(seq(word('that', 'those'), word('card', 'cards')), word('it', 'them'));
@@ -267,7 +267,7 @@ const searches: P<Steps> = map(
       op: 'search', who, filter: sortFilter(filter), to: t.to, n: n.n, ...(t.reveal ? { reveal: true as const } : {}), ...(t.tapped ? { tapped: true as const } : {}),
       ...(zones ? { zones } : {}), ...(n.anyNumber ? { anyNumber: true as const } : {}), ...(t.split ? { split: t.split } : {}),
       ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}), ...(alike !== undefined ? { shareLandType: true as const } : {}),
-      ...(t.attached ? { attachTo: { t: 'self' as const } } : {}),
+      ...(t.attached ? { attachTo: { t: 'self' as const } } : {}), ...bareSearch(filter, n.upTo),
     }];
   },
 );
