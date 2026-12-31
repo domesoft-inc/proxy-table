@@ -40,6 +40,7 @@ import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
 import { holdsSecret } from './hidden.js';
+import { evidencePrompt, evidenceTotal, suggestEvidence } from './evidence.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -629,7 +630,7 @@ function checkParts(
       objs = [...(chosen[i] ?? [])];
       // CR 702.122a: crew taps any number, whose power adds up to the total or more.
       const crew = part.k === 'tapOther' ? part.totalPower : undefined;
-      if (crew === undefined && (part.orMore ? objs.length < n : objs.length !== n)) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
+      if (crew === undefined && part.evidence === undefined && (part.orMore ? objs.length < n : objs.length !== n)) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
       for (const id of objs) {
         if (!usable(state, lib, seat, part, source, id, part.what.filter)) return refuse('One of the things chosen to ' + WORD[part.k] + ' does not qualify.');
       }
@@ -641,6 +642,7 @@ function checkParts(
     if (part.k === 'tapOther' && part.totalPower !== undefined && totalPower(state, lib, objs) < part.totalPower) {
       return refuse('Tap creatures with total power ' + part.totalPower + ' or more.');
     }
+    if (part.evidence !== undefined && evidenceTotal(state, lib, objs) < part.evidence) return refuse('Exile cards with total mana value ' + part.evidence + ' or more.');
     objects.push({ part, objs });
   }
   return { ok: true, objects, life, energy, counters, put, mill, exert: exerts };
@@ -819,6 +821,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     if (part.k !== 'toGraveyard' && part.k !== 'toLibrary') into.push(...objs);
   }
   const gone = moves.length > 0 ? moveObjects(state, lib, moves) : [];
+  for (const { part } of parts.objects) if (part.evidence !== undefined) emit(state, 'public', { k: 'evidence', seat });
   const own = gone.find((m) => m.k === 'moved' && m.old === source);
   // CR 400.7j: a public zone only; a card in a hand or a library is found by nobody.
   if (own?.k === 'moved' && own.obj !== null && (own.to === 'exile' || own.to === 'graveyard')) paid.source = own.obj;
@@ -892,10 +895,12 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       continue;   // CR 118.5: an empty hand can be discarded.
     } else if (part.k === 'tapOther' && part.totalPower !== undefined) {
       if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower) === null) return false;
+    } else if (part.evidence !== undefined) {
+      if (suggestEvidence(state, lib, candidatesFor(state, lib, seat, part, source), part.evidence) === null) return false;
     } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'self' ? 1 : n)) return false;
   }
   if (!enoughTogether(removals)) return false;
-  const several = choosingParts(cost, x ?? 0).filter((c) => c.part.k !== 'tapOther' || c.part.totalPower === undefined);
+  const several = choosingParts(cost, x ?? 0).filter((c) => c.part.totalPower === undefined && c.part.evidence === undefined);
   if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
   if (life > 0 && life > playerOf(state, seat).life) return false;
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
@@ -1060,7 +1065,7 @@ export const fromHand = (state: GameState, from: readonly ObjId[]): boolean => f
  * cards in it fit (CR 400.2). null: the payer is asked.
  */
 function onlyChoice(state: GameState, seat: Seat, part: ObjectPart, from: readonly ObjId[], n: number): ObjId[] | null {
-  if (part.k === 'tapOther' && part.totalPower !== undefined) return null;
+  if ((part.k === 'tapOther' && part.totalPower !== undefined) || part.evidence !== undefined) return null;
   if (n === 0) return [];
   if (from.length !== n) return null;
   return !fromHand(state, from) || zoneList(state, 'hand', seat).length === n ? [...from] : null;
@@ -1104,6 +1109,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
     const crewOf = (c: (typeof choose)[number]): number | undefined => (c.part.k === 'tapOther' ? c.part.totalPower : undefined);
     const doable = choose.every((c) => {
       const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
+      if (c.part.evidence !== undefined) return suggestEvidence(state, lib, from, c.part.evidence) !== null;
       const need = crewOf(c);
       return need === undefined ? from.length >= c.n : suggestCrew(state, lib, from, need) !== null;
     });
@@ -1138,7 +1144,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       const openSpread = spread.filter((c) => !(spread.length === 1 && settle(c.i, onlySpread(counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n))));
       if (openChoose.length + openSpread.length === 0) memo = { choose: settled.i, chosen: settled.objs };
       else {
-        const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
+        const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined && c.part.evidence === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
         const prompts: Prompt[] = openChoose.map((c) => {
           const from = left(c.part);
           const need = crewOf(c);
@@ -1149,6 +1155,10 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
               body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need },
               default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need) ?? [] },
             });
+          }
+          const evidence = c.part.evidence;
+          if (evidence !== undefined) {
+            return evidencePrompt(state, lib, ctx.seat, ctx.obj, from, evidence);
           }
           return makePrompt(state, {
             seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard' || fromHand(state, from),

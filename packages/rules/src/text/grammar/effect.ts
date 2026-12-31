@@ -743,6 +743,8 @@ const dig: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('create ~'), punct(','), lit('a legendary 10/10 construct artifact creature token with flying'), punct(','), lit('vigilance'), punct(','), lit('trample'), punct(','), lit('lifelink'), punct(','), lit("and haste that's all colors"), breakWord, lit('when that token leaves the battlefield'), punct(','), lit("return all cards exiled with ~ except ~ to the battlefield tapped under their owners' control")),
     (): Steps => [{ op: 'token', n: 1, spec: { name: '~', colors: ['W', 'U', 'B', 'R', 'G'], supertypes: ['legendary'], types: ['artifact', 'creature'], subtypes: ['Construct'], power: 10, toughness: 10,
       abilities: (['flying', 'vigilance', 'trample', 'lifelink', 'haste'] as const).map((kw) => keywordAbility(kw)) } }, { op: 'returnPaidWith' }]),
+  // Cipher, as sameWords.ts writes it out (CR 702.99a).
+  map(lit('you may exile ~ encoded on a creature you control'), (): Steps => [{ op: 'cipher' }]),
   // "Copy the exiled card. If you do, you may cast the copy": one choice, made as the copy is cast.
   map(seq(opt(lit('you may')), lit('copy the exiled card'), breakWord, lit('if you do'), punct(','), lit('you may cast the copy without paying its mana cost')), (): Steps => [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, free: true, optional: true, copy: true }]),
   // Look deep, show up to two, and where they go depends on the bargain (CR 702.166).
@@ -1189,6 +1191,8 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true
 /** "Pay X life, where X is ...": only with X defined there (settled as the {X} of a mana cost is, CR 107.3c). */
 const xLifeCost: P<CostIR> = map(lit('x life'), (): CostIR => ({ parts: [{ k: 'life', n: { x: true } }] }));
 const mayPay: P<{ who: PlayerRef; cost: CostIR }> = alt(map(seq(opt(who), lit('may pay'), alt(cost, energyCost, lifeCost, xLifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null)),
+  // "You may collect evidence 4" (CR 701.59b): offered as a cost is, only when it can be done.
+  map(seq(lit('you may'), ahead(word('collect')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 && c.parts[0]?.k === 'exile' && c.parts[0].evidence !== undefined ? { who: 'you' as const, cost: c } : null)),
   // "You may remove three quest counters from among permanents you control": spread as such a cost is (CR 118.12, 122.1).
   map(seq(lit('you may'), ahead(word('remove')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 && c.parts[0]?.k === 'removeCounters' && c.parts[0].among !== undefined ? { who: 'you' as const, cost: c } : null)));
 /** "You may pay any amount of {R}", "... any amount of mana": how much is chosen as it is paid (CR 107.3f). */

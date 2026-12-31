@@ -26,6 +26,8 @@ function paidModeKeywords(text: string): string {
  * reads those, and a part it cannot carry out leaves them to the players as any text does.
  */
 function writtenOut(text: string, card: Card): string {
+  // CR 702.99a: the first of the two abilities; the other is the creature's (effects/cipher.ts).
+  text = text.replace(/^Cipher[ \t]*(\([^)\n]*\))?[ \t]*$/gim, 'You may exile ~ encoded on a creature you control.');
   text = text.replace(/^Forecast [—-] ([^:\n]+, Reveal (?:this (?:card|creature|spell)|~) from your hand: [^(\n]+?)[ \t]*(\([^)\n]*\))?$/gim, (_line, ability: string) => ability + ' Activate only during your upkeep and only once each turn.');   // CR 702.57
   const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
   return text.replace(own, (line: string, word: string, rest: string) => {
@@ -101,6 +103,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Bargain (CR 702.166) is an optional additional cost. Not a kicker: nothing that asks for a kicked spell sees it.
   [/^Bargain(?: \([^)\n]*\))?$/gm, 'As an additional cost to cast this spell, you may sacrifice an artifact, enchantment, or token.'],
   [/\b(~|this spell) was bargained\b/gi, "$1's additional cost was paid"],
+  [/\bevidence was collected\b/g, "this spell's additional cost was paid"],
   [/\bit was bargained\b/g, "its additional cost was paid"],
   [/\bwas bargained\b/g, "'s additional cost was paid"],
   // The counter goes on as the card is exiled.

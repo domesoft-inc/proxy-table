@@ -954,6 +954,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const f = b.level ? objFact('becomesLevel', b.level.obj) : null;
       return f && b.level ? [{ ...f, level: b.level.n }] : [];
     }
+    case 'evidence':
+      return [{ ...base, ev: 'collectsEvidence', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'proliferated':
       return [{ ...base, ev: 'proliferates', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'draw':

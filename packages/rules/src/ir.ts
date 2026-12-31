@@ -297,6 +297,8 @@ export type CostPart =
        * total power this much or more; n is then not used (crew.ts).
        */
       totalPower?: number;
+      /** On exile only, "collect evidence N" (CR 701.59a): any number of cards from the payer's graveyard with total mana value N or more; n is then not used (evidence.ts). */
+      evidence?: number;
       /** With totalPower: it is saddle (CR 702.171a), and the source itself is none of them. */
       saddle?: true }
   | { k: 'life'; n: Quantity }
@@ -1213,6 +1215,8 @@ export type StepIR =
   | { op: 'gainSuspend'; what: Ref }
   /** "Exile it haunting target creature" (CR 702.55; effects/haunt.ts). */
   | { op: 'haunt'; what: Ref; on: Ref }
+  /** "You may exile ~ encoded on a creature you control": what cipher does as the spell resolves (CR 702.99a; effects/cipher.ts). */
+  | { op: 'cipher' }
   /** Time travel (CR 701.56), n times. */
   | { op: 'timeTravel'; n?: Quantity }
   /**
@@ -1248,6 +1252,8 @@ export type Ref =
   | { t: 'bound'; name: string }               // a StackData binding by name
   /** The player or planeswalker the source is attacking (CR 508.1b). */
   | { t: 'attackedBySelf' }
+  /** A card encoded on the source, while it is in exile (CR 702.99c; effects/cipher.ts). Never in a text. */
+  | { t: 'encoded'; id: string }
   /** of: only what that player owns ("target player's graveyard"), or controls on the battlefield ("creatures target player controls"). */
   | { t: 'each'; filter: ObjectFilter; of?: Ref; by?: Ref;   // every object that matches when the instruction runs
       /** A note of the reader, taken off again (text/settleThat.ts): the card called them "it" ("for each land you control, ... a copy of it"). */ saidIt?: true }
@@ -1859,7 +1865,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | /** An instant or sorcery with haunt was put into its owner's graveyard as it resolved (CR 702.55a). */ 'spellBuried' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'collectsEvidence' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | /** An instant or sorcery with haunt was put into its owner's graveyard as it resolved (CR 702.55a). */ 'spellBuried' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
     | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */

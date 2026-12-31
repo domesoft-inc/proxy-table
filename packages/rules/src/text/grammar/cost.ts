@@ -101,6 +101,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: f.f }, n: 1, orYours: true as const } })),
   // "Blight 1" (CR 701.68a).
   map(seq(word('blight'), count), ([, n]) => (typeof n !== 'number' || n < 1 ? null : { part: { k: 'counterOn' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const], controller: 'you' as const } }, n: 1, counter: { kind: '-1/-1', n } } })),
+  // "Collect evidence 4" (CR 701.59a).
+  map(seq(lit('collect evidence'), count), ([, n]) => (typeof n !== 'number' || n < 1 ? null : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { controller: 'you' as const, zone: 'graveyard' as const } }, n: 0, evidence: n } })),
   map(lit('exert ~'), () => ({ part: { k: 'exert' as const, n: 1 as const } })),
   map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),
   map(seq(lit('exile ~ from your'), word('graveyard', 'hand')), ([, z]) => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1, from: z as 'graveyard' | 'hand' } })),

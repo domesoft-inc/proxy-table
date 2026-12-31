@@ -154,6 +154,7 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       return c.target(op.on);
     case 'damage': return c.onBattlefield(op.obj) ?? (inRange(op.set, 0, 1000) ? null : 'That is not an amount of damage.');
     case 'choice': return c.onBattlefield(op.obj) ?? chosenProblem(op.chosen, state.seats);
+    case 'encode': return findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can be encoded on a creature.' : op.on === null ? null : c.onBattlefield(op.on);
     case 'haunt': return findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can haunt a creature.' : op.on === null ? null : c.onBattlefield(op.on);
     case 'mark': return c.onBattlefield(op.obj) ?? ((HAND_MARKS as readonly string[]).includes(op.as) ? null : 'There is no such mark.');
     case 'pt':
@@ -549,6 +550,15 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'damage': (findObject(state, op.obj) as GameObject).damage = op.set; return;
     // The choice made as it entered (CR 614.12): what its other abilities read from then on.
     case 'choice': writeChosen(findObject(state, op.obj) as GameObject, op.chosen); return;
+    case 'encode': {
+      for (const id of state.zones.battlefield) {
+        const o = findObject(state, id) as GameObject;
+        const rest = (o.encoded ?? []).filter((x) => x !== op.obj);
+        if (id === op.on) o.encoded = [...rest, op.obj]; else if (rest.length > 0) o.encoded = rest; else delete o.encoded;
+      }
+      stamp(state);
+      return;
+    }
     case 'haunt': {
       const card = findObject(state, op.obj) as GameObject;
       if (op.on === null) delete card.haunting; else card.haunting = op.on;

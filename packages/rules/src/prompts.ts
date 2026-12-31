@@ -95,6 +95,8 @@ export type PromptBody =
       differentNames?: true;
       /** "with total mana value 4 or less" (CR 608.2d): what those chosen have between them; values says what each has (answers.ts checks it). */
       atMost?: { stat: 'power' | 'toughness' | 'manaValue'; n: number; values: Record<ObjId, number> }
+      /** "Collect evidence 4" (CR 701.59a): at least that much between them, with what each has. */
+      atLeast?: { stat: 'manaValue'; n: number; values: Record<ObjId, number> }
       /** "that share a land type" (CR 205.3i): an answer whose cards have no land type in common is refused (answers.ts). */
       shareLandType?: true }
   | { k: 'choosePlayer'; options: Seat[]; text: string }

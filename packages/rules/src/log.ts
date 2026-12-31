@@ -284,6 +284,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     }
     case 'bent': return who(e.seat) + ' ' + e.kind + 'bends.';
     case 'scried': return who(e.seat) + (e.surveil ? ' surveils.' : ' scries.');
+    case 'evidence': return who(e.seat) + ' collects evidence.';
     case 'proliferated': return who(e.seat) + ' proliferates.';
     case 'tap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes tapped.' : by + ' taps ' + obj(e.obj) + '.'; }
     case 'untap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes untapped.' : by + ' untaps ' + obj(e.obj) + '.'; }
@@ -377,6 +378,7 @@ function fixText(state: GameState, lib: CardLibrary, op: FixOp, who: (s: Seat) =
     case 'damage': return 'sets the damage on ' + obj(op.obj) + ' to ' + op.set;
     case 'choice': return hasChoice(readChosen(op.chosen)) ? 'sets what was chosen for ' + obj(op.obj) + ' to ' + chosenWords(readChosen(op.chosen), who) : 'clears what was chosen for ' + obj(op.obj);
     case 'pt': return (op.mode === 'add' ? 'gives ' + obj(op.obj) + ' ' + signed(op.power) + '/' + signed(op.toughness) : 'makes ' + obj(op.obj) + ' ' + op.power + '/' + op.toughness) + until(op.until);
+    case 'encode': return op.on === null ? 'says ' + obj(op.obj) + ' is encoded on nothing' : 'says ' + obj(op.obj) + ' is encoded on ' + obj(op.on);
     case 'haunt': return op.on === null ? 'says ' + obj(op.obj) + ' haunts nothing' : 'says ' + obj(op.obj) + ' haunts ' + obj(op.on);
     case 'mark': return op.on ? 'says ' + obj(op.obj) + ' is ' + op.as : 'says ' + obj(op.obj) + ' is not ' + op.as;
     case 'keyword': return (op.grant ? 'gives ' + obj(op.obj) + ' ' : 'takes ' + op.kw + ' from ' + obj(op.obj)) + (op.grant ? op.kw : '') + until(op.until);

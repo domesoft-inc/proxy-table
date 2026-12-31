@@ -60,6 +60,8 @@ export type FixOp =
   | { op: 'mark'; obj: ObjId; as: HandMark; on: boolean }
   /** Say which creature a card in exile haunts (CR 702.55), or that it haunts none. */
   | { op: 'haunt'; obj: ObjId; on: ObjId | null }
+  /** Say on which creature a card in exile is encoded (CR 702.99), or that it is on none. */
+  | { op: 'encode'; obj: ObjId; on: ObjId | null }
   /** Set the damage marked on a permanent. */
   | { op: 'damage'; obj: ObjId; set: number }
   /** Change power and toughness: add to them (layer 7c) or set them (layer 7b). */

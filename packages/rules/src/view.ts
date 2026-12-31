@@ -42,8 +42,10 @@ function stillHidden(state: GameState, obj: GameObject): boolean {
 function marked(state: GameState, lib: CardLibrary, obj: GameObject): { marks?: string[] } {
   const name = (id: ObjId): string => { const o = findObject(state, id); return !o || o.status.faceDown ? 'a face-down creature' : charsOnBoard(state, lib, id).name; };
   const haunted = obj.haunting !== undefined && findObject(state, obj.haunting)?.zone === 'battlefield' ? ['haunting ' + name(obj.haunting)] : [];
-  const marks = obj.zone === 'exile' ? haunted : obj.zone !== 'battlefield' ? [] : [
+  const encoded = obj.zone !== 'exile' ? [] : state.zones.battlefield.filter((id) => state.objects[id]?.encoded?.includes(obj.id)).map((id) => 'encoded on ' + name(id));
+  const marks = obj.zone === 'exile' ? [...haunted, ...encoded] : obj.zone !== 'battlefield' ? [] : [
     ...SEEN_MARKS.filter((m) => obj.designations?.includes(m)),
+    ...(obj.encoded ?? []).filter((id) => findObject(state, id)?.zone === 'exile').map((id) => 'has ' + name(id) + ' encoded'),
     ...state.zones.exile.filter((id) => state.objects[id]?.haunting === obj.id).map((id) => 'haunted by ' + name(id)),
   ];
   return marks.length > 0 ? { marks } : {};

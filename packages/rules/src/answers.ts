@@ -117,6 +117,11 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       // Fewer choices than the minimum: everything must be chosen.
       const min = Math.min(body.min, body.from.length);
       if (a.objs.length < min || a.objs.length > body.max) return 'Choose ' + (min === body.max ? String(min) : min + ' to ' + body.max) + '.';
+      if (body.atLeast) {
+        const { n, values } = body.atLeast;
+        const total = a.objs.reduce((t, id) => t + (values[id] ?? 0), 0);
+        if (total < n) return 'Those have total mana value ' + total + ': choose cards with total mana value ' + n + ' or more.';
+      }
       return body.atMost ? totalProblem(body.atMost, body.atMost.values, a.objs) : null;
     }
     case 'choosePlayer': {

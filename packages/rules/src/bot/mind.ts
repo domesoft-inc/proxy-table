@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { ENLIST_TITLE, EVIDENCE_TITLE, CIPHER_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -761,6 +761,13 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     const sooner = (o: ObjectView): boolean => o.zone !== 'battlefield' || (o.rules?.keywords ?? []).includes('impending');
     return { k: 'chooseObjects', objs: seen.filter((o) => sooner(o) === (p.title === TIME_LESS_TITLE)).map((o) => o.id) };
   }
+  // Cipher (CR 702.99a): on whoever is most likely to get through; the card would go to the graveyard otherwise.
+  if (p.title === CIPHER_TITLE) {
+    const through = (o: ObjectView): number => ((o.rules?.keywords ?? []).some((k) => ['flying', 'menace', 'shadow', 'fear', 'intimidate', 'skulk', 'horsemanship'].includes(k)) ? 10 : 0) + power(o);
+    return { k: 'chooseObjects', objs: top(seen.filter((o) => power(o) > 0), 1, through).map((o) => o.id) };
+  }
+  // Evidence (CR 701.59a): as few cards as it takes, which is what the question suggests; the engine's own choice.
+  if (p.title === EVIDENCE_TITLE && p.default.k === 'chooseObjects') return p.default;
   // Enlist: the strongest of those that stayed home, when it adds anything.
   if (p.title === ENLIST_TITLE) return { k: 'chooseObjects', objs: top(seen.filter((c) => power(c) > 0), 1, power).map((c) => c.id) };
   if (b.totalPower !== undefined) {

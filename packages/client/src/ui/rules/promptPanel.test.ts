@@ -312,6 +312,17 @@ describe('the question panel', () => {
     expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['h1', 'h2'] });
   });
 
+  it('a choice that must reach a total is not sent below it', () => {
+    const least = { k: 'chooseObjects' as const, from: ['a1', 'b1'], min: 1, max: 2, text: 'Exile cards.', atLeast: { stat: 'manaValue' as const, n: 4, values: { a1: 2, b1: 3 } } };
+    const p = panel(prompt(least, { k: 'chooseObjects', objs: [] }));
+    p.root.button('Dawn Recruit (2)').click();
+    expect(p.root.textContent).toContain('Total 2 of at least 4');
+    expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 2: 4 or more is needed.');
+    p.root.button('Grave Whisperer (3)').click();
+    p.primary();
+    expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['a1', 'b1'] });
+  });
+
   it('a choice with a limit on the total names each with what it counts for, and is not sent above the limit', () => {
     const limit = { k: 'chooseObjects' as const, from: ['a1', 'b1'], min: 0, max: 2, text: 'Choose any number.', atMost: { stat: 'manaValue' as const, n: 4, values: { a1: 2, b1: 3 } } };
     const p = panel(prompt(limit, { k: 'chooseObjects', objs: [] }));

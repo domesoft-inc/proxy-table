@@ -130,6 +130,8 @@ export type EventBody =
   | { k: 'draw'; seat: Seat; n: number }
   /** A player proliferated (CR 701.34), with or without choosing anything. */
   | { k: 'proliferated'; seat: Seat }
+  /** A player collected evidence (CR 701.59a): the cards themselves move in events of their own. */
+  | { k: 'evidence'; seat: Seat }
   /** A player scried or surveilled (CR 701.22, 701.25). */
   | { k: 'scried'; seat: Seat; surveil?: true }
   /** A player waterbent, earthbent, firebent or airbent (CR 701.65-701.67, 702.189). */
