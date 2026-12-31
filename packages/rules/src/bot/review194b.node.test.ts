@@ -6,6 +6,6 @@ import { expect, it } from 'vitest';
 
 it('the computer player is loaded without the engine being loaded before it', () => {
   const door = new URL('./index.ts', import.meta.url).href;
-  const said = execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', 'const m = await import(' + JSON.stringify(door) + '); console.log(typeof m.decide)'], { cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf8' });
+  const said = execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', 'import(process.argv[1]).then((m) => console.log(typeof m.decide))', door], { cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf8' });
   expect(said.trim()).toBe('function');
 }, 30_000);

@@ -5,7 +5,7 @@
 import { makePrompt } from '../agenda.js';
 import type { Ref } from '../ir.js';
 import type { Answer } from '../prompts.js';
-import type { ObjId } from '../state.js';
+import type { ObjId, ZoneName } from '../state.js';
 import { chars } from '../characteristics.js';
 import { findObject } from '../state.js';
 import { matchesFilter } from '../triggers.js';
@@ -52,8 +52,10 @@ function movedTogether(run: Run): ObjId[] | 'lost' | null {
   const ctx = { controller: run.you, source: run.self, lki: st.sourceLki, lib: run.lib };
   const out: ObjId[] = [];
   const leaves = ir.when.ev === 'leavesGraveyard';
+  // "From anywhere": what was sacrificed goes there with what was discarded.
+  const origin = (from: ZoneName | null): boolean => (ir.when.from ? from !== null && ir.when.from.includes(from) : ir.when.ev === 'putIntoGraveyard' ? from !== 'graveyard' : from === first.from);
   for (const { e: b } of state.events) {
-    if (b.k !== 'zone' || b.batch !== first.batch || (leaves ? b.from !== 'graveyard' || b.to === 'graveyard' : b.from !== first.from || b.to !== first.to) || (b.seat !== first.seat && ir.when.whose !== undefined) || b.new === null) continue;
+    if (b.k !== 'zone' || b.batch !== first.batch || (leaves ? b.from !== 'graveyard' || b.to === 'graveyard' : !origin(b.from) || b.to !== first.to) || (b.seat !== first.seat && ir.when.whose !== undefined) || b.new === null) continue;
     const { zone: _z, ...f } = ir.when.filter ?? {};
     if (!matchesFilter(state, f, b.lki, ctx)) continue;
     // Shuffled into a library it can't be found again, and whether it was the one meant is the players' to say.

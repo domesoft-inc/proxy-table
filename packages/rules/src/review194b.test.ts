@@ -1,8 +1,9 @@
 // What a review of the card reader, the effects and the computer player found: each case is an invented
 // card whose words were read or carried out wrongly, played to the end.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, countersOf, fight, pick, playTable, read, readCard, say, written, type PlayTable } from './testing/play.js';
-import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { chars } from './characteristics.js';
+import { aimAt, both, countersOf, fight, pick, playTable, read, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, creature, placed, type CardSpec, type Placement } from './testing/scenario.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = ''): CardSpec => readCard('Test ' + name, 'Creature — ' + type, '{1}', text, pt);
@@ -106,5 +107,32 @@ describe('F32: "creatures you control attack that player this turn if able"', ()
     t.cast(0, 'Test Runner');
     fight(t, [['Test Ox', 1], ['Test Runner', 1]]);
     expect(t.asked.flatMap((p) => (p.body.k === 'attackers' ? [t.names(p.body.must)] : []))).toStrictEqual([['Test Ox', 'Test Runner']]);
+  });
+});
+
+/** A spell of these words cast by the first of so many players, each with these cards in hand and on the battlefield. */
+const order = (words: string, more: { players?: number; hands?: CardSpec[][]; battlefield?: Placement[][] }, choose?: Chooser): PlayTable => {
+  const players = more.players ?? 2;
+  const of = <T>(x: T[][] | undefined, i: number): T[] => x?.[i] ?? [];
+  const seats = Array.from({ length: players }, (_x, i) => i);
+  const t = playTable({ players, libraries: seats.map(() => lands()), hands: seats.map((i) => [...(i === 0 ? [spell('Order', words)] : []), ...of(more.hands, i)]), battlefield: seats.map((i) => of(more.battlefield, i)) });
+  t.cast(0, 'Test Order', choose);
+  return t;
+};
+const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+/** Yes to the question of these seats, no to the others. */
+const only = (...seats: number[]): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: seats.includes(p.seat) } : undefined);
+
+describe('F34: "return one of them" of cards put into your graveyard from anywhere', () => {
+  it('offers those of one moment, whichever zone they came from (CR 603.2c)', () => {
+    const well = thing('Well', 'Enchantment', 'Whenever one or more creature cards are put into your graveyard from anywhere, return one of them to your hand.');
+    // The Elk is seat 0's own card under the control of seat 1, who sacrifices it as seat 0 discards the Ox.
+    const t = order('Each player discards a card or sacrifices a permanent.', { hands: [[ox('Ox')], []], battlefield: [[well, placed(ox('Elk'), { controller: 1 })], []] }, (p, x) => {
+      if (p.body.k !== 'chooseObjects') return undefined;
+      const { from } = p.body;
+      return { k: 'chooseObjects', objs: [from.find((id) => ['Test Ox', 'Test Elk'].includes(x.names([id])[0] ?? '')) as string] };
+    });
+    const offered = t.asked.flatMap((p) => (p.seat === 0 && p.body.k === 'chooseObjects' ? [p.body.from.length] : []));
+    expect([offered[offered.length - 1], t.hand(0).length, t.sc.state.zones.graveyard[0]?.length]).toStrictEqual([2, 1, 2]);
   });
 });
