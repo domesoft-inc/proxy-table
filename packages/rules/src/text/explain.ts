@@ -1901,6 +1901,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.cond.c === 'result' && !c.cond.n && !c.cond.was && !c.cond.hand) return conditionText(c.cond).replace(/^(?:an?|the) /, 'no ');
       return 'not ' + conditionText(c.cond);
     case 'yourTurn': return "it's your turn";
+    case 'extraTurn': return "it's an extra turn";
     case 'beenAttacked': return "you've been attacked this step";
     case 'sparedYou': return 'none of those creatures attacked you';
     case 'sameNamed': return 'it has the same name as ' + c.among.map((f) => (f.zone === undefined || f.zone === 'battlefield' ? 'another ' + filterText(f) : article(filterText(f)) + (f.zone === 'graveyard' && !/graveyard/.test(filterText(f)) ? ' card in your graveyard' : '')).replace(/^((?:a|an) \w+) in (your|a) graveyard$/, '$1 card in $2 graveyard')).join(' or ');

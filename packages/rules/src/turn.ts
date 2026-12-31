@@ -209,8 +209,8 @@ const SKIPPED_AT: Partial<Record<Step, Exclude<SkipWhat, 'turn'>>> = { untap: 'u
  * What makes seat skip this now: a skip waiting for them, which is used up (CR 614.10a), or else a
  * static ability ("skip your draw step"). The name of what says so, or null.
  */
-function skipping(state: GameState, lib: CardLibrary, seat: Seat, what: SkipWhat): string | null {
-  const used = takeSkip(state, seat, what);
+function skipping(state: GameState, lib: CardLibrary, seat: Seat, what: SkipWhat | 'extraTurn'): string | null {
+  const used = what === 'extraTurn' ? null : takeSkip(state, seat, what);
   if (used !== null) return used === '' ? 'an effect' : used;
   if (what === 'turn') return null;
   for (const m of ruleBoard(state, lib).mods) {
@@ -314,7 +314,7 @@ function beginNextTurn(state: GameState, lib: CardLibrary): void {
         endNextTurnEffects(state, skipped);
       }
     }
-    const by = isPlaying(state, next) ? skipping(state, lib, next, 'turn') : null;
+    const by = isPlaying(state, next) ? (extra ? skipping(state, lib, next, 'extraTurn') : null) ?? skipping(state, lib, next, 'turn') : null;
     if (by === null) {
       startTurn(state, lib, next, t.number + 1, extra ? { after: from } : null, rider);
       return;

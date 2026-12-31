@@ -1810,6 +1810,8 @@ export type ConditionIR =
   /** "if its controller is poisoned" (CR 122.1f): of the spell or permanent referred to. */
   | { c: 'controllerPoisoned'; what: Ref }
   | { c: 'yourTurn' }
+  /** "During extra turns": the turn being played is one an effect added (CR 500.7), whoever's it is. */
+  | { c: 'extraTurn' }
   /** Of a trigger on an attack: "none of those creatures attacked you" (CR 508.1b). */
   | { c: 'sparedYou' }
   /** "You've been attacked this step" (CR 508.6): a creature was declared as an attacker of this player this combat. Said only of the declare attackers step. */
@@ -2404,7 +2406,8 @@ export type RuleModIR =
   | { k: 'activatesHasty'; affected: { filter: ObjectFilter } }
   | { k: 'maxHandSize'; who: PlayerRef; n: number | null; /** "Is reduced by seven": so many more or fewer, and n says nothing. */ by?: number }                              // CR 402.2; null is no maximum
   /** "Skip your draw step", "players skip their untap steps" (CR 500.11, 614.10): each such step or phase of those players does not happen. */
-  | { k: 'skip'; who: PlayerRef; what: Exclude<SkipWhat, 'turn'> }
+  /** extraTurn: "if an opponent would begin an extra turn, that player skips that turn instead" (CR 614.10, 500.7). */
+  | { k: 'skip'; who: PlayerRef; what: Exclude<SkipWhat, 'turn'> | 'extraTurn' }
   /**
    * "You may cast creature spells from the top of your library", "you may play lands from your
    * graveyard" (CR 601.2a, 601.3, 305.1): zone 'library' is its top card only. play: "play", so a

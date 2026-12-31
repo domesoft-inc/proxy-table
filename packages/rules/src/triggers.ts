@@ -385,6 +385,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return n === null ? null : isPrime(n);
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
+    case 'extraTurn': return state.turn.extra !== undefined;
     case 'beenAttacked': return (state.turn.combat?.declared ?? []).some((a) => a.seat === ctx.controller);
     case 'sparedYou': return sparedYou(state, ctx.controller);
     case 'sameNamed': {

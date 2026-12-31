@@ -331,6 +331,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('your opponents control'), atLeast, filterPhrase), ([, n, f]) => (f.f.controller !== undefined ? null : { c: 'controls' as const, filter: theirs(f.f), n })),
   map(seq(lit('an opponent controls'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'forPlayer' as const, who: 'anOpponent' as const, cond: { c: 'controls' as const, filter: sortFilter({ ...f.f, controller: 'thatPlayer' }), n } })),
   map(seq(lit('an opponent controls'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural ? null : { c: 'controls' as const, filter: theirs(f.f) })),
+  // One's own turns are counted, extra ones among them (state.ts countTurn).
+  map(seq(lit("it's your first"), punct(','), word('second'), punct(','), lit('or third turn of the game')), () => ({ c: 'all' as const, conds: [{ c: 'yourTurn' as const }, { c: 'compare' as const, a: { yours: 'turnsTaken' as const }, cmp: '<=' as const, b: 3 }] })),
   map(lit("it's your turn"), () => ({ c: 'yourTurn' as const })),
   // "there are thirty or more counters among artifacts and creatures you control" (CR 122.1).
   map(seq(lit('there are'), atLeast, lit('counters among'), filterPhrase), ([, n, , f]) => (f.plural ? { c: 'compare' as const, a: { total: 'counters' as const, of: f.f }, cmp: n[0], b: n[1] } : null)),

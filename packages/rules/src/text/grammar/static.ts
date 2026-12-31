@@ -186,6 +186,7 @@ const changes = (who: Affected): P<StaticIR[]> => (t, i, c) => {
 
 /** After what a static ability does: "as long as ...", "if ...", "during your turn", "during turns other than yours" (CR 611.3a). */
 const heldWhileOther: P<ConditionIR> = alt<P<ConditionIR>[]>(map(seq(alt(lit('as long as'), word('if')), condition), ([, k]) => k),
+  map(lit('during extra turns'), () => ({ c: 'extraTurn' as const })),
   map(alt(lit('during your turn'), lit('on your turn')), () => ({ c: 'yourTurn' as const })), map(alt(lit('during turns other than yours'), lit("during your opponents' turns")), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })));
 const heldWhile: P<ConditionIR> = alt<P<ConditionIR>[]>(asLongAs, heldWhileOther);
 /** "Enchanted creature has shroud as long as it's untapped": "it" is that creature. */
