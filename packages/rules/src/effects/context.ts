@@ -30,7 +30,7 @@ import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
 import { colorsAmong } from '../keywordEnters.js';
 import type { ResultLog } from './results.js';
-import { resultAmount, resultObjects } from './results.js';
+import { damagedObjects, resultAmount, resultObjects } from './results.js';
 import { linkedObjects } from './linked.js';
 
 /** An instruction in the queue: the IR's own, or the reflexive trigger a "when you do" leaves behind (CR 603.12). */
@@ -240,6 +240,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     }
     case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
     case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined && (ref.only === undefined || matchesObjectFilter(state, ref.only, chars(state, lib, id), run.you, run.self, filterEnv(run))));
+    case 'dealt': return damagedObjects(run, ref.creature);
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours, ref.card);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);

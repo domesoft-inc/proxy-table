@@ -871,7 +871,7 @@ export function useShieldCounter(state: GameState, id: ObjId): boolean {
 export function useRegeneration(state: GameState, id: ObjId): boolean {
   const obj = findObject(state, id);
   const shield = obj?.regeneration;
-  if (!obj || !shield || shield.turn !== state.turn.number || shield.n < 1) return false;
+  if (!obj || !shield || shield.turn !== state.turn.number || shield.n < 1 || shield.cant) return false;
   if (shield.n === 1) delete obj.regeneration;
   else shield.n -= 1;
   if (!obj.status.tapped) {

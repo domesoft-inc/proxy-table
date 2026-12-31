@@ -209,6 +209,7 @@ function refText(r: Ref): string {
     case 'convoked': return 'each creature that convoked ~';
     case 'voted': return 'each ' + (r.only ? filterText(r.only) : 'of those') + ' with the most votes or tied for most votes';
     case 'several': return list(r.of.map(refText), 'and');
+    case 'dealt': return (r.creature ? 'a creature' : 'a permanent') + ' dealt damage this way';
     case 'result': return 'each ' + resultNoun(r.of, r.only, false, r.card) + ' this way' + (r.yours ? ' from your graveyard' : '');
     // "the exiled card", "a creature card with mana value X or less exiled with ~", "the chosen creature" (CR 607.2).
     case 'linked':
@@ -780,7 +781,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.random) return one(src + ' damage ' + (eq ?? 'equal to ' + amountText(s.n)) + ' to another creature chosen at random');
       return one((eq ? src + ' damage ' + eq + ' to ' + to : src + ' ' + amountText(s.n).replace(/^that many$/, 'that much') + ' damage to ' + to + amountTail(s.n)) + fixed);
     }
-    case 'regenerate': return one('regenerate ' + refText(s.what));
+    case 'regenerate': return one(s.cant ? refText(s.what) + " can't be regenerated this turn" : 'regenerate ' + refText(s.what));
     case 'keepOnly': return one(s.kinds === 'permanentTypes' ? 'each opponent chooses a permanent they control of each permanent type and sacrifices the rest'
       : 'for each player, choose a creature that player controls. Each player sacrifices all creatures they control not chosen this way');
     case 'lifeToCreatures': return one("each player's life total becomes the number of creatures they control");

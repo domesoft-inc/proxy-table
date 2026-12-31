@@ -53,7 +53,8 @@ export function regenerate(run: Run, step: StepOf<'regenerate'>): Out {
   const ids = objectsOf(run, step.what).filter((id) => findObject(state, id)?.zone === 'battlefield');
   for (const id of ids) {
     const o = getObject(state, id);
-    o.regeneration = { turn: state.turn.number, n: (o.regeneration?.turn === state.turn.number ? o.regeneration.n : 0) + 1 };
+    const now = o.regeneration?.turn === state.turn.number ? o.regeneration : undefined;
+    o.regeneration = { turn: state.turn.number, n: (now?.n ?? 0) + (step.cant ? 0 : 1), ...(step.cant || now?.cant ? { cant: true as const } : {}) };
   }
   memo.them = ids;
   return 'next';

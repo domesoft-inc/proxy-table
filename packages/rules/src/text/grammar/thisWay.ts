@@ -224,7 +224,7 @@ function leaves(s: StepIR): Kind[] {
 /** The one object an instruction acts on, when it can be only one (a single target, the source, what it is attached to). */
 function singleObject(s: StepIR): boolean {
   const r: Ref | undefined = 'what' in s && s.what !== undefined && typeof s.what === 'object' ? s.what : s.op === 'damage' ? s.to : undefined;
-  if (!r) return false;
+  if (!r || (s.op === 'damage' && s.withNext)) return false;
   return r.t === 'self' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1);
 }
 
@@ -240,6 +240,7 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind }[]
   if (typeof rec.result === 'string') out.push({ node: rec, kind: rec.result as Kind });
   else if (rec.c === 'result' && typeof rec.of === 'string') out.push({ node: rec, kind: rec.of as Kind });
   else if (rec.c === 'dealtThisWay') out.push({ node: rec, kind: 'dealt' });
+  else if (rec.t === 'dealt') out.push({ node: rec, kind: 'dealt' });
   else if (rec.t === 'result' && typeof rec.of === 'string') out.push({ node: rec, kind: rec.of as Kind });
   for (const [k, x] of Object.entries(rec)) {
     if (k === 'abilities' || k === 'then' || k === 'otherwise' || k === 'body' || k === 'ifYouDo' || k === 'whenYouDo' || k === 'ifYouDont' || k === 'win' || k === 'lose' || k === 'modes') continue;
@@ -284,7 +285,7 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
   const body = thatManyRemoved(given);
   if (!body.effect) return body;
   const words = JSON.stringify(body.effect);
-  if (!words.includes('"result"') && !words.includes('"dealtThisWay"') && !words.includes('"bound":"amount"')) return body;
+  if (!words.includes('"result"') && !words.includes('"dealtThisWay"') && !words.includes('"t":"dealt"') && !words.includes('"bound":"amount"')) return body;
   const cost: CostIR | undefined = body.kind === 'activated' ? body.cost : undefined;
   // "The mana value of the exiled card" in a trigger that exiles nothing itself: of what another ability of the card exiled (CR 607.2a; text/links.ts keeps it to cards where one does).
   const linked = body.kind === 'triggered' && !/exile/i.test(words.replace(/"of":"exiled"|"ownersOfExiled"/g, '')) && !/exile/i.test(JSON.stringify(body.when ?? {}));
@@ -337,6 +338,7 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
 
   const manual = (s: StepIR): StepIR => ({ op: 'manual', text: cap(tools.effectText({ steps: [s] })) });
 
+  let halfway = false;
   const fix = (steps: readonly StepIR[], seen: Seen): StepIR[] => steps.map((s0): StepIR => {
     let s: StepIR = s0;
     if (s.op === 'if') {
@@ -421,6 +423,10 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
       case 'eachDoes': case 'eachOne': out = { ...out, body: eff(out.body, seen) as EffectIR }; break;
       default:
     }
+    // The second half of one damage instruction (withNext) is not another one.
+    const second = out.op === 'damage' && halfway;
+    if (out.op === 'damage') halfway = out.withNext === true;
+    if (second) return out;
     for (const k of leaves(out)) {
       const had = seen.get(k) ?? { steps: [], since: 0 };
       seen.set(k, { steps: [...had.steps, out], since: had.since + 1 });

@@ -105,6 +105,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
 export function replaceStep(s: Extract<StepIR, { op: 'replace' }>, w: ReplaceWords): string {
   const r = s.rep;
   if (r.event === 'zoneChange' && s.what) return 'if ' + w.ref(s.what) + ' would die this turn, exile it instead';
+  if (r.event === 'zoneChange' && s.dur === 'untilEOT' && r.match.what !== undefined && r.match.what !== 'self') return 'if ' + thing(r.match.what, w) + ' would be put into a graveyard from the battlefield this turn, exile it instead';
   if (r.event === 'damage') {
     if (s.from) return damageWords(r, w.ref(s.from), ' this turn') ?? 'a replacement effect';
     const body = damageWords(r, r.match.source === undefined ? 'a source' : sourceText(r.match.source, w), s.dur === 'untilEOT' ? ' this turn' : '') ?? 'a replacement effect';

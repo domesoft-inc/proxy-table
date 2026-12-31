@@ -194,8 +194,9 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const asked = askShields(run, hits, picks);
   if (asked) return asked;
   memo.random = null;
-  began(run, 'damage');
   const since = memo.struckAt ?? undefined;
+  // The second half of "3 damage to each creature and each player" is the same instruction (CR 608.2c): "this way" speaks of both.
+  if (since === undefined) began(run, 'damage');
   if (step.withNext) memo.struckAt = since ?? state.eventSeq;
   else if (since !== undefined) memo.struckAt = null;
   const dealt = dealDamage(state, lib, hits, false, picks, since);

@@ -348,6 +348,7 @@ const ptChange: P<[Quantity, Quantity]> = tok((tk) => {
   return p === null || t === null ? null : [p, t];
 });
 
+const aReplacement = lazy(() => alt(...replacementClauses));
 /** "up to two target creatures each get ...": the word adds nothing. */
 const each_ = opt(word('each'));
 
@@ -1772,7 +1773,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       // "If ..., X instead": X replaces what the sentence before said (CR 608.2c).
       // Y takes the place of the sentence before, or of the part of it that is plainly meant
       // (instead.ts); when that is not plain the sentence stays by hand, never done on top of X.
-      const instead = at(t, e - 1, word('instead'), c) !== null && e - 1 > cnd.i;
+      // ("If it's a creature, if it would die this turn, exile it instead": the word belongs to the replacement, which hangs on the condition.)
+      const instead = at(t, e - 1, word('instead'), c) !== null && e - 1 > cnd.i && aReplacement(t, cnd.i, c)?.i !== e;
       if (instead) {
         const prev = out.steps.slice(prevFrom);
         const then = shortFor(toks.slice(cnd.i, e - 1), prev, c) ?? chain(text, toks, cnd.i, e - 1, c);

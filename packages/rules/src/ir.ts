@@ -336,6 +336,8 @@ export type StepIR =
   | { op: 'destroy' | 'exile' | 'tap' | 'untap' | 'sacrifice' | 'returnToHand' | 'regenerate'; what: Ref;
       /** On sacrifice only, "its controller sacrifices it": whoever controls it, not only you (CR 701.21a). */
       byController?: true;
+      /** On regenerate only: "it can't be regenerated this turn", the opposite (CR 701.19c). */
+      cant?: true;
       /** On destroy only: "it can't be regenerated" (CR 701.19c). */
       noRegenerate?: true;
       /** On destroy only: the "other" of "destroy all other creatures" is what an earlier instruction did not make. */
@@ -1171,6 +1173,8 @@ export type Ref =
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
   /** card: "a creature card put into a graveyard this way": judged by what the card is there, not by what the permanent was (CR 608.2c, 109.2). */
   | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true; card?: true }
+  /** "A creature dealt damage this way": the permanents the one instruction before that deals damage really dealt it to (CR 120.3, 608.2c). */
+  | { t: 'dealt'; creature?: true }
   /**
    * What a linked ability of the same object exiled or chose (CR 607.2a, 607.2d): "the exiled card",
    * "a creature card exiled with ~" (only), "the chosen creature". Cards still in exile, or permanents

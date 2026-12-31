@@ -257,8 +257,8 @@ export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, you
 }
 
 /** The permanents the damage instruction really dealt damage to, by the ids they have on the battlefield. */
-export function damagedObjects(run: Run): ObjId[] {
-  return [...new Set((run.memo.res?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 ? [d.to.obj] : [])))];
+export function damagedObjects(run: Run, creature?: true): ObjId[] {
+  return [...new Set((run.memo.res?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && (!creature || d.creature) ? [d.to.obj] : [])))];
 }
 
 /** Notes the cards an instruction left for those that follow (Ref aside, effects/aside.ts); hits: the ones it was looking for. */
