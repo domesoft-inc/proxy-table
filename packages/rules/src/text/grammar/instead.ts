@@ -88,6 +88,15 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
     const may = (body: StepIR[], rest?: StepIR[]): StepIR => ({ op: 'may', who: 'you', body: { steps: body }, ...(rest ? { ifYouDont: { steps: rest } } : {}) });
     return [{ ...s, then: { steps: [may(s.then.steps, [may([withIt(offer, ref[0] as Ref)])])] }, otherwise: { steps: [may([offer])] } }];
   }
+  // "Destroy target creature if it has mana value 2 or less. If ..., destroy that creature if it has mana value 4 or less instead":
+  // the target is chosen either way, and which "if" is asked of it hangs on the condition.
+  const [chosen, asked] = prev;
+  if (prev.length === 2 && chosen?.op === 'aim' && chosen.what.t === 'target' && asked?.op === 'if' && !asked.otherwise && asked.then.steps.length === 1 && then.length === 1) {
+    const does = then[0]?.op === 'if' && !then[0].otherwise && then[0].then.steps.length === 1 ? then[0].then.steps[0] : then[0];
+    const acts = does && !NOT_PLAIN.includes(does.op) ? objectRefs(does) : [];
+    if (acts.length !== 1 || acts[0]?.t !== 'it' || /"t":"target"/.test(JSON.stringify([cond, then]))) return null;
+    return [chosen, { op: 'if', cond, then: { steps: [...then] }, otherwise: { steps: [asked] } }];
+  }
   if (prev.some((s) => NOT_PLAIN.includes(s.op)) || then.some((s) => s.op === 'manual')) return null;
   let keep: StepIR[];
   let replaced: StepIR[];

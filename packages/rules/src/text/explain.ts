@@ -231,7 +231,8 @@ const RESULT_WORDS: Readonly<Record<string, string>> = {
 function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean, card = false): string {
   const bare = card || of === 'discarded' || of === 'milled' || of === 'revealed' || (of === 'exiled' && (exiledCards || f?.zone === 'graveyard')) ? 'card' : of === 'countered' || of === 'cast' ? 'spell' : 'permanent';
   const { zone: _z, ...rest } = f ?? {};
-  const noun = Object.keys(rest).length === 0 ? bare + (many ? 's' : '') : bare === 'card' ? cardWords(rest, many) : filterText(rest as ObjectFilter, many);
+  if (rest.name?.startsWith(' ')) delete rest.name;   // (A note of the reader's, thisWay.ts.)
+  const noun = Object.keys(rest).length === 0 ? bare + (many ? 's' : '') : bare === 'card' ? cardWords(rest, many) : filterText(rest as ObjectFilter, many).replace(/^suspected suspected /, 'suspected ').replace(/\bcard(s?)$/, 'permanent$1');
   return noun + ' ' + (RESULT_WORDS[of] ?? of);
 }
 /** A result that is an amount, in words; null for one that counts objects. */
@@ -1742,6 +1743,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.cond.c === 'compare' && c.cond.cmp === '>=' && typeof c.cond.b === 'number' && c.cond.b >= 1 && typeof c.cond.a === 'object' && ('cardTypesIn' in c.cond.a || 'kindsAmong' in c.cond.a)) return conditionText({ ...c.cond, cmp: '<=', b: c.cond.b - 1 });
       if (c.cond.c === 'compare' && typeof c.cond.a === 'object' && 'countersOn' in c.cond.a && c.cond.cmp === '>=' && c.cond.b === 1) return (c.cond.a.countersOn.t === 'self' ? '~' : 'it') + " doesn't have " + article(c.cond.a.kind + ' counter') + ' on it';
       if (c.cond.c === 'is' && /^(?:it's|~ is) /.test(conditionText(c.cond))) return conditionText(c.cond).replace(/^(it's|~ is) /, '$1 not ');
+      if (c.cond.c === 'result' && !c.cond.n && !c.cond.was && !c.cond.hand) return conditionText(c.cond).replace(/^(?:an?|the) /, 'no ');
       return 'not ' + conditionText(c.cond);
     case 'yourTurn': return "it's your turn";
     case 'beenAttacked': return "you've been attacked this step";

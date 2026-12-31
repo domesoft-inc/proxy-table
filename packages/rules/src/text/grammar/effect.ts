@@ -1847,6 +1847,27 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps[out.steps.length - 1] = { ...last, otherwise: body(else_) };
       return;
     }
+    /** Puts Y, toks[y0, y1), in the place of what the sentence before said while cond holds; false when that is not plain. */
+    const inPlace = (cond: ConditionIR, y0: number, y1: number, whole: boolean): boolean => {
+      const prev = out.steps.slice(prevFrom);
+      let then = shortFor(toks.slice(y0, y1), prev, c) ?? chain(text, toks, y0, y1, c);
+      // "Counter that spell unless its controller pays {4}": an instruction of more than clauses.
+      if (then.some((x) => x.op === 'manual')) then = effectBody(text, toks, c, y0, y1).steps;
+      const y = spellDeals(cond, t, y0, { steps: then }).steps;
+      // Said after several sentences, "instead X" is in place of the last only where X is plainly the same kind of instruction.
+      if (whole && prevFrom > 0 && y[0]?.op !== prev[0]?.op) return false;
+      // "It deals 1 damage to ... If ..., it deals 3 damage to ... instead": "it" that deals is the same
+      // source in both sentences, never what the first was dealt to. It is set aside while the two are folded.
+      const dealer = prev.some(itDeals);
+      const folded = dealer ? foldInstead(prev.map(hideDealer), cond, y.map(hideDealer)) : foldInstead(prev, cond, y);
+      if (folded) out.steps = [...out.steps.slice(0, prevFrom), ...(showDealer(folded) as StepIR[])];
+      return folded !== null;
+    };
+    // "That creature gets -13/-13 until end of turn instead if a creature died this turn": the condition said last.
+    for (let u = s + 1; u < e - 1 && out.steps.length > 0; u++) {
+      const c2 = at(t, u, word('instead'), c) === null ? null : effectIf(t, u + 1, c);
+      if (c2 && c2.i === e) { if (inPlace(c2.v, s, u, false)) return; break; }
+    }
     // "If <condition>, ..." and "Then, if <condition>, ..." inside an effect (CR 608.2c).
     const cnd = seq(opt(seq(word('then'), opt(punct(',')))), effectIf, opt(punct(',')))(t, s, c);
     if (cnd && cnd.i < e) {
@@ -1856,17 +1877,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       // ("If it's a creature, if it would die this turn, exile it instead": the word belongs to the replacement, which hangs on the condition.)
       const instead = at(t, e - 1, word('instead'), c) !== null && e - 1 > cnd.i && aReplacement(t, cnd.i, c)?.i !== e;
       if (instead) {
-        const prev = out.steps.slice(prevFrom);
-        const then = shortFor(toks.slice(cnd.i, e - 1), prev, c) ?? chain(text, toks, cnd.i, e - 1, c);
-        const y = spellDeals(cnd.v[1], t, cnd.i, { steps: then }).steps;
-        // "It deals 1 damage to ... If ..., it deals 3 damage to ... instead": "it" that deals is the same
-        // source in both sentences, never what the first was dealt to. It is set aside while the two are folded.
-        const dealer = prev.some(itDeals);
-        const folded = dealer ? foldInstead(prev.map(hideDealer), cnd.v[1], y.map(hideDealer)) : foldInstead(prev, cnd.v[1], y);
-        if (folded) out.steps = [...out.steps.slice(0, prevFrom), ...(showDealer(folded) as StepIR[])];
-        else out.steps.push({ op: 'if', cond: cnd.v[1], then: { steps: [{ op: 'manual', text: sliceText(text, toks, cnd.i, e) }] } });
+        if (!inPlace(cnd.v[1], cnd.i, e - 1, false)) out.steps.push({ op: 'if', cond: cnd.v[1], then: { steps: [{ op: 'manual', text: sliceText(text, toks, cnd.i, e) }] } });
         return;
       }
+      // "If ..., instead X": the same, with the word said first.
+      const insteadFirst = at(t, cnd.i, word('instead'), c);
+      if (insteadFirst !== null && insteadFirst < e && inPlace(cnd.v[1], insteadFirst, e, true)) return;
       // "Create a ... token. If you rolled 6 or higher, instead create that token and a Treasure token": the one token either way, and the other with it.
       const besides = seq(lit('instead create that token and'), ahead(word('a', 'an')))(t, cnd.i, c);
       if (besides && last?.op === 'token' && last.n === 1) {
