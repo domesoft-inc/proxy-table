@@ -241,7 +241,7 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { cards: zone, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
   // "an opponent controls no basic lands": one of them controls none (CR 608.2c).
   map(seq(others, word('controls', 'control'), word('no'), filterPhrase), ([who, , , f]) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null
-    : { c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { count: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' as const }) }, cmp: '=' as const, b: 0 } })),
+    : { c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { count: sortFilter({ ...f.f, controller: 'thatPlayer' as const }) }, cmp: '=' as const, b: 0 } })),
   // "an opponent has drawn four or more cards this turn", "an opponent cast two or more spells this turn": one of them did all of it.
   map(seq(others, opt(word('has', 'have')), alt(map(seq(word('drawn', 'drew'), atLeast, word('cards')), ([, n]) => ({ n, what: 'cardDrawn' as const })), map(seq(word('cast'), atLeast, word('spells')), ([, n]) => ({ n, what: 'spell' as const }))), lit('this turn')), ([who, , { n, what }]) =>
     ({ c: 'forPlayer' as const, who, cond: { c: 'happened' as const, what, who: 'thatPlayer' as const, n } })),

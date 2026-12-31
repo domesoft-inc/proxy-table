@@ -397,6 +397,7 @@ function amountTail(q: Quantity): string {
   if (flips) return flips.tail;
   if (perCastWord(q)) return ' for each word of power used to cast it';
   if (isNum(q) || 'x' in q || 'bound' in q) return '';
+  if ('bound' in q && q.bound === 'paidEnergy') return ' for each {E} paid this way';
   if ('timesAttacked' in q) return ' for each time it has attacked this turn';
   if ('turned' in q) return ' for each ' + turnedText(q, false);
   if ('count' in q && q.counters) return ' for each counter among ' + filterText(q.count, true) + (q.of ? controlledText(q.of) : '');

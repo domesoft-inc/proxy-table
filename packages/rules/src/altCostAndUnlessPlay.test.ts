@@ -13,6 +13,9 @@ describe('reading', () => {
   it.each([
     'You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast.',
     'You may pay {1} rather than pay the mana cost for Rune spells you cast.',
+    "You may pay {B} rather than pay ~'s mana cost if there are thirteen or more creatures on the battlefield.",
+    "You may pay {B} rather than pay ~'s mana cost.",
+    "If an opponent cast three or more spells this turn, you may pay {0} rather than pay ~'s mana cost.",
     'You may pay eight {E} rather than pay the mana cost for permanent spells you cast.',
   ])('is read: %s', (text) => expect(auto(text)).toBe(true));
   it.each([
