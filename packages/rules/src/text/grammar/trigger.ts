@@ -3,7 +3,7 @@
 import type { ObjectFilter, TriggerIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, not, opt, punct, remembered, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { ordinal } from './condition.js';
 import { which } from './castRecord.js';
@@ -15,7 +15,7 @@ import { KNOWN_SUBTYPES } from './vocab.js';
 const SELF: ObjectFilter = { nameIsSelf: true };
 
 /** The object a trigger is about: "~", another card of the pool by its name, or "a(nother) <filter>". */
-export const subject: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+export const subject: P<ObjectFilter> = remembered(alt<P<ObjectFilter>[]>(
   map(lit('~'), () => SELF),
   // "When the chosen creature dies" (linked.ts, CR 607.2d).
   linkedSubject,
@@ -27,7 +27,7 @@ export const subject: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(lit('a commander an opponent controls'), (): ObjectFilter => ({ controller: 'opponent', commander: true })),
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : f.f)),
   map(seq(word('another'), filterPhrase), ([, f]) => (f.plural ? null : sortFilter({ ...f.f, other: true }))),
-);
+));
 
 const underYourControl = opt(lit('under your control'));
 const theBattlefield = opt(lit('the battlefield'));

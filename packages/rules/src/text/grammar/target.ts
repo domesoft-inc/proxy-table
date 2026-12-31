@@ -286,7 +286,7 @@ const targetColored: P<Ref> = map(seq(target, lit('and each other'), filterPhras
 /** What an instruction acts on. */
 export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? oneRef(t, i, c);
 /** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
-export const oneRef: P<Ref> = alt<P<Ref>[]>(
+export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   theChosen,
   map(lit('~'), () => ({ t: 'self' as const })),
   enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
@@ -309,7 +309,7 @@ export const oneRef: P<Ref> = alt<P<Ref>[]>(
   linkedRef,
   eachOfKinds,
   bareEach,
-);
+));
 
 /** What "that ...'s controller" can name. */
 const CONTROLLED = ['creature', 'permanent', 'artifact', 'land', 'enchantment', 'planeswalker', 'spell'] as const;

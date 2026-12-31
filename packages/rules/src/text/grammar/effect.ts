@@ -8,7 +8,7 @@ import { keywordAbility, SAID_BEFORE, SAME_PLAYERS } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex, sliceText } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, seq, tok, whole, word } from './kit.js';
+import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, remembered, seq, tok, whole, word } from './kit.js';
 import { landPermission, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
@@ -171,12 +171,12 @@ const life = (verbs: string[], op: 'gainLife' | 'loseLife'): P<Steps> => longest
 );
 
 /** Who deals the damage: "~" (the source itself, left out of the IR), "it", a target. */
-const damageSource: P<Ref> = alt<P<Ref>[]>(
+const damageSource: P<Ref> = remembered(alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })), itRef, target,
   map(lit('enchanted creature'), () => ({ t: 'enchanted' as const })), map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
   // "each Dragon you control deals 1 damage to that creature": every one of them is a source of its own (CR 120.1).
   eachRef,
-);
+));
 
 /** The source is left out when it is the ability's own source. */
 const withFrom = (s: StepIR & { op: 'damage' }, from: Ref | undefined): StepIR => (from && from.t !== 'self' ? { ...s, to: from.t === 'target' ? otherThanIt(s.to) : s.to, from } : s);

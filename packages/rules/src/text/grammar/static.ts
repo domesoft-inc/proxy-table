@@ -13,7 +13,7 @@ import { givenStatics } from './givenKeywords.js';
 import { castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.js';
 import { castFromMore, castSelfFrom } from './castFromMore.js';
 import { yardPlays } from './yardPlay.js';
-import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, many, map, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
@@ -49,7 +49,7 @@ const manyEquipment: P<Affected> = (t, i, c) => {
   return f && next?.k === 'word' && ['have', 'get', 'are', 'gain', 'lose', "can't"].includes(next.w) ? { v: { filter: f.v.f }, i: f.i } : null;
 };
 
-export const affected: P<Affected> = alt<P<Affected>[]>(
+export const affected: P<Affected> = remembered(alt<P<Affected>[]>(
   manyEquipment,
   // "~ and creatures you control have hexproof": either.
   map(seq(lit('~ and'), filterPhrase), ([, f]) => (f.plural && f.f.controller === 'you' ? { filter: { anyOf: [{ nameIsSelf: true as const }, f.f] } } : null)),
@@ -61,7 +61,7 @@ export const affected: P<Affected> = alt<P<Affected>[]>(
   // "Skeletons you control and other Zombies you control": either.
   map(seq(filterPhrase, word('and'), filterPhrase), ([a, , b]) => (a.plural && b.plural ? { filter: { anyOf: [a.f, b.f] } } : null)),
   map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null)),
-);
+));
 
 const addPT: P<[Quantity, Quantity]> = tok((tk) => {
   if (tk.k !== 'pt' || !/^[+-]\d+$/.test(tk.p) || !/^[+-]\d+$/.test(tk.t)) return null;

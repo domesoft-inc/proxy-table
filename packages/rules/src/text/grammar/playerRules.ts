@@ -14,7 +14,7 @@ import { keywordAbility } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, longest, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, many, map, number, opt, punct, remembered, self, seq, tok, word } from './kit.js';
 import { colorWord } from './vocab.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { manaRun } from './cost.js';
@@ -268,7 +268,7 @@ const nthCountable = (f: ObjectFilter): boolean => Object.keys(f).every((k) => [
   && (f.anyOf ?? []).every(nthCountable) && (f.not === undefined || nthCountable(f.not));
 
 /** "Spells you cast", "Dragon spells your opponents cast", "spells" (everyone's). */
-const castSpells: P<Subject> = alt<P<Subject>[]>(
+const castSpells: P<Subject> = remembered(alt<P<Subject>[]>(
   // "Creature spells you cast with power 4 or greater": the size said after who casts them.
   map(seq(filterPhrase, casters, word('with'), word('power', 'toughness'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
     ([f, who, , s, n, cmp]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && f.f.power === undefined && f.f.toughness === undefined
@@ -281,7 +281,7 @@ const castSpells: P<Subject> = alt<P<Subject>[]>(
     (f.plural && (f.f.zone === 'stack' || f.f.zone === undefined) && f.f.controller === undefined && !(chosen && f.f.chosenType)
       ? { spells: withoutZone(chosen ? { ...f.f, chosenType: true } : f.f), who } : null)),
   map(spells, (f) => ({ spells: f, who: 'eachPlayer' as const })),
-);
+));
 const nthWord: P<number> = alt<P<number>[]>(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3));
 const subject: P<Subject> = alt<P<Subject>[]>(
   map(self, () => ({ spells: {}, who: 'you' as const, self: true as const })),

@@ -57,10 +57,18 @@ function starting<T>(p: P<T>, starts: () => Starts | null): P<T> {
   return p;
 }
 function startsOf(p: Marked<unknown>): Starts | null {
-  if (typeof p.starts === 'function') p.starts = p.starts();
+  if (typeof p.starts === 'function') {
+    const ask = p.starts;
+    // A grammar that refers to itself asks again before it has answered: that inner question gets "anything".
+    p.starts = null;
+    p.starts = ask();
+  }
   return p.starts ?? null;
 }
 const startsWith = (...keys: string[]) => (): Starts => ({ keys: new Set(keys), empty: false });
+
+/** Of a parser that only looks: whatever comes after it is first. */
+const READS_NOTHING = (): Starts => ({ keys: new Set(), empty: true });
 
 /** The name of a token as a first token: a word or a mark by itself, any other kind by its kind. */
 function startKey(tk: Token): string {
@@ -113,8 +121,8 @@ function chooser(ps: readonly P<unknown>[]): (tk: Token | undefined) => readonly
 }
 
 /** Succeeds with v without reading anything. */
-export const pure = <T>(v: T): P<T> => starting((_t, i) => ({ v, i }), () => ({ keys: new Set(), empty: true }));
-export const fail: P<never> = () => null;
+export const pure = <T>(v: T): P<T> => starting((_t, i) => ({ v, i }), READS_NOTHING);
+export const fail: P<never> = starting(() => null, startsWith());
 
 /** One word, any of the given spellings (lower case). Number words match too ("one"). */
 export function word(...alts: string[]): P<string> {
@@ -271,7 +279,7 @@ export function mapAt<A, B>(p: P<A>, f: (a: A, at: number) => B | null): P<B> {
 /** For grammars that refer to themselves. */
 export function lazy<T>(f: () => P<T>): P<T> {
   let p: P<T> | null = null;
-  return (t, i, c) => (p ??= f())(t, i, c);
+  return starting((t, i, c) => (p ??= f())(t, i, c), () => startsOf(p ??= f()));
 }
 
 /**
@@ -296,20 +304,20 @@ export function slot<K extends string, T>(name: K, p: P<T>): P<Record<K, T>> {
 
 /** Succeeds when p would fail, reading nothing. */
 export function not(p: P<unknown>): P<true> {
-  return (t, i, c) => (p(t, i, c) ? null : { v: true, i });
+  return starting((t, i, c) => (p(t, i, c) ? null : { v: true, i }), READS_NOTHING);
 }
 
 /** Succeeds when p would succeed, reading nothing. */
 export function ahead(p: P<unknown>): P<true> {
-  return (t, i, c) => (p(t, i, c) ? { v: true, i } : null);
+  return starting((t, i, c) => (p(t, i, c) ? { v: true, i } : null), READS_NOTHING);
 }
 
 /** The end of the tokens, after an optional full stop. */
-export const end: P<true> = (t, i) => {
+export const end: P<true> = starting((t, i) => {
   let at = i;
   while (t[at]?.k === 'punct' && ['.', ';', ','].includes((t[at] as { p: string }).p)) at++;
   return at >= t.length ? { v: true, i: at } : null;
-};
+}, () => ({ keys: new Set(['.', ';', ',']), empty: true }));
 
 /** p must read every token (a trailing full stop may be left). */
 export function whole<T>(p: P<T>): P<T> {
