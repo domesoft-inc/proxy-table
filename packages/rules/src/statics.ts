@@ -18,7 +18,7 @@
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
 import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
-import { worksIn } from './ir.js';
+import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
 import { faceOf, findDef, isRoom, manaValueOf, printedValues } from './library.js';
 import { chosenFor, chosenOf, wordHolds } from './chosen.js';
@@ -162,6 +162,16 @@ function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat,
   return out;
 }
 
+/** The top card of a player's library or graveyard, by its printed values (CR 109.3); the last of the zone's list. */
+function topCardOf(state: GameState, lib: CardLibrary | undefined, you: Seat, zone: 'library' | 'graveyard'): Printed | null {
+  const obj = state.objects[state.zones[zone][you]?.at(-1) ?? ''];
+  const v = obj && lib ? printedValues(state, lib, obj) : null;
+  return obj && v ? { obj, v, controller: obj.owner, commander: isCommander(state, obj) } : null;
+}
+
+/** The activated abilities of a card away from the battlefield; a land card has the mana ability of each of its basic land types too (CR 305.6). */
+const activatedOf = (v: CopiableValues): AbilityIR[] => [...v.abilities, ...intrinsicAbilities(v).map((x) => x.ir)].filter((x) => x.kind === 'activated');
+
 /** How many those are, by name when that is what is counted ("differently named"). */
 const countedAs = (q: { distinct?: true; sameName?: true }, found: readonly Printed[]): number =>
   (q.distinct ? differentNames(found.map((p) => p.v.name)) : q.sameName ? mostOfAName(found.map((p) => p.v.name)) : found.length);
@@ -176,6 +186,13 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const seat = chosenFor(state, source).player;
     return seat === undefined ? 0 : quantityPrinted(state, { ...rest, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
   }
+  // "The number of lands defending player controls" (CR 508.5): while the source attacks nobody there is none.
+  if ('count' in q && q.count.controller === 'defendingPlayer') {
+    const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
+    return seat === undefined ? 0 : quantityPrinted(state, { ...q, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
+  }
+  if ('ofEach' in q || 'ofSpell' in q) return null;
+  if ('opponentsLife' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => state.players[seat]?.life ?? 0));
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? countedAs(q, cardsIn(state, lib, q.count, you, source, that)) : null;
@@ -314,6 +331,15 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       const n = quantityPrinted(state, c.of, all, you, source, that, lib);
       return n === null ? null : isPrime(n);
     }
+    case 'commonColor': {
+      const of = all.filter((p) => matchesPrinted(c.among, p, you, source, that, all));
+      const count = (color: Color): number => of.filter((p) => p.v.colors.includes(color)).length;
+      return count(c.color) > 0 && of.flatMap((p) => p.v.colors).every((other) => count(other) <= count(c.color));
+    }
+    case 'topCard': {
+      const top = topCardOf(state, lib, you, c.zone);
+      return top !== null && matchesPrinted(c.filter, top, you, source, that);
+    }
     case 'yourTurn': return state.turn.active === you;
     case 'extraTurn': return state.turn.extra !== undefined;
     case 'sparedYou': case 'beenAttacked': case 'sameNamed': return null;
@@ -415,10 +441,15 @@ export interface StaticInfo { index: number | null; first: number }
 const INFO = new WeakMap<ContinuousEffect, StaticInfo>();
 export const staticInfo = (e: ContinuousEffect): StaticInfo | null => INFO.get(e) ?? null;
 
-/** "For each time it has attacked this turn": how often each has (CR 508.1), for layers.ts to read of the permanent it changes. */
-function attackedTimes(state: GameState, q: Quantity): Quantity {
+/** "For each time it has attacked this turn", "for each +1/+1 counter on it": what each has (CR 508.1, 122.1), for layers.ts to read of the permanent it changes. */
+function eachOwn(state: GameState, q: Quantity, all: () => readonly Printed[], you: Seat, source: ObjId): Quantity {
   if (typeof q === 'number') return q;
-  if ('times' in q) return { ...q, of: attackedTimes(state, q.of) };
+  if ('times' in q) return { ...q, of: eachOwn(state, q.of, all, you, source) };
+  if ('ofEach' in q && q.ofEach === 'counters') return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, p.obj.counters[q.kind] ?? 0])) };
+  if ('ofEach' in q && q.ofEach === 'named') {
+    const fits = all().filter((p) => matchesPrinted(q.filter, p, you, source, undefined, all()));
+    return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, fits.filter((o) => o !== p && o.v.name !== '' && o.v.name === p.v.name).length])) };
+  }
   if (!('timesAttacked' in q)) return q;
   const log = readTurnLog(state);
   return { ...q, now: Object.fromEntries((log?.attacked ?? []).map((id) => [id, log?.attackedAgain?.[id] ?? 1])) };
@@ -472,9 +503,26 @@ function abilityEffects(
       const theirs = linkedIds(state, obj.id, 'exiled').flatMap((id) => {
         const card = state.objects[id];
         const v = card && !card.status.faceDown ? printedValues(state, lib, card) : null;
-        // A land card has the mana ability of each of its basic land types too (CR 305.6).
-        return v?.types.includes(wanted) ? [...v.abilities, ...intrinsicAbilities(v).map((x) => x.ir)].filter((x) => x.kind === 'activated') : [];
+        return v && (wanted === 'any' || v.types.includes(wanted)) ? activatedOf(v) : [];
       });
+      if (theirs.length === 0) continue;
+      modify = { k: 'addAbilities', abilities: theirs };
+    }
+    if (modify.k === 'addKeywordsOf') {
+      const { of } = modify;
+      const wanted = keywordsOfKind(modify.kind);
+      const cards = of.linkedTo !== undefined
+        ? linkedIds(state, obj.id, of.linkedTo).flatMap((id) => { const o = state.objects[id]; const v = o && !o.status.faceDown ? printedValues(state, lib, o) : null; return v ? [v] : []; })
+        : cardsIn(state, lib, of, you, obj.id).filter((p) => !p.obj.status.faceDown).map((p) => p.v);
+      const found = new Map<string, AbilityIR>();
+      // A quality chosen as the card entered has not been chosen for a card that is not there.
+      for (const a of cards.flatMap((v) => v.abilities)) if (a.kind === 'keyword' && wanted.includes(a.kw) && !JSON.stringify(a.filter ?? null).includes('"chosen')) found.set(JSON.stringify([a.kw, a.filter ?? null]), a);
+      if (found.size === 0) continue;
+      modify = { k: 'addAbilities', abilities: [...found.values()] };
+    }
+    if (modify.k === 'addActivatedOf' && modify.of === 'topCard') {
+      const top = topCardOf(state, lib, you, 'library');
+      const theirs = top ? activatedOf(top.v) : [];
       if (theirs.length === 0) continue;
       modify = { k: 'addAbilities', abilities: theirs };
     }
@@ -520,7 +568,7 @@ function abilityEffects(
     if (modify.k === 'addAbilities') modify = byGiver(chosenQuality(modify, obj), obj.id);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
-    if (modify.k === 'addPT' && JSON.stringify(modify).includes('"timesAttacked"')) modify = { k: 'addPT', power: attackedTimes(state, modify.power), toughness: attackedTimes(state, modify.toughness) };
+    if (modify.k === 'addPT' && /"(?:timesAttacked|ofEach)"/.test(JSON.stringify(modify))) modify = { k: 'addPT', power: eachOwn(state, modify.power, everyone, you, obj.id), toughness: eachOwn(state, modify.toughness, everyone, you, obj.id) };
     else if (modify.k === 'addPT' || (modify.k === 'setPT' && !ofEach(modify.power))) {
       // CR 613.4: a number that depends on the game is worked out each time.
       const p = modify.power === null ? null : quantityPrinted(state, modify.power, everyone(), you, obj.id, undefined, lib);

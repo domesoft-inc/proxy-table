@@ -4,7 +4,7 @@
 // spell and exile them." You look and choose; the cards and the shuffle are that player's.
 import { allChars } from '../characteristics.js';
 import { matchBody } from '../layers.js';
-import { searchForbidden } from '../playerRules.js';
+import { searchedCards, searchForbidden } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { makePrompt } from '../agenda.js';
 import type { ObjId } from '../state.js';
@@ -25,8 +25,9 @@ export function searchTheirs(run: Run, step: StepOf<'searchTheirs'>, answers: An
   const where = (step.zones ?? ['library']).filter((z) => z !== 'library' || !searchForbidden(state, lib, run.you));
   // "With the same name as that card": the name it has, or last had (CR 201.2, 608.2h). A thing with no name shares none.
   const named = step.sameName === undefined ? undefined : derivedOf(run, step.sameName)?.name.toLowerCase() ?? '';
+  const seen = where.includes('library') ? searchedCards(state, lib, run.you, seat) : [];
   const fits = (zone: 'library' | 'hand' | 'graveyard'): ObjId[] => allChars(state, lib, zone)
-    .filter((d) => d.owner === seat && (named === undefined || (named !== '' && d.name.toLowerCase() === named))
+    .filter((d) => d.owner === seat && (zone !== 'library' || seen.includes(d.id)) && (named === undefined || (named !== '' && d.name.toLowerCase() === named))
       && (memo.nameKind === undefined || !step.filter.chosenName || matchBody(state, memo.nameKind, d, seat, run.self, filterEnv(run)))
       && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
   const from = where.flatMap(fits);
@@ -34,7 +35,7 @@ export function searchTheirs(run: Run, step: StepOf<'searchTheirs'>, answers: An
   const open = step.all && where.includes('graveyard') ? fits('graveyard') : [];
   const must = !step.upTo && !step.anyNumber && !step.all && named === undefined && Object.keys(step.filter).length === 0 ? Math.min(n, from.length) : 0;
   if (!answers) {
-    showTo(state, where.filter((z) => z !== 'graveyard').flatMap((z) => [...zoneList(state, z, seat)]), [run.you]);
+    showTo(state, where.filter((z) => z !== 'graveyard').flatMap((z) => (z === 'library' ? seen : [...zoneList(state, z, seat)])), [run.you]);
     const may = from.filter((id) => !open.includes(id));
     const max = Math.min(n, may.length);
     return askFor(run, makePrompt(state, {

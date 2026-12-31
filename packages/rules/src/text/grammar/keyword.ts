@@ -1,7 +1,7 @@
 // Keyword abilities as written on a card (CR 702): "Flying", "Ward {2}", "Ward—Pay 3 life",
 // "Equip {1}{W}", "Crew 3", "Protection from red", "Enchant creature", "Partner with <name>".
 import type { Quantity } from '../../ir.js';
-import type { AbilityOf, CostIR, KeywordId, ObjectFilter } from '../../ir.js';
+import type { AbilityOf, CostIR, KeywordId, KeywordQuality, ObjectFilter } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lit, map, many, number, opt, punct, seq, word } from './kit.js';
@@ -15,7 +15,7 @@ import { designationKeywords } from './designations.js';
 import { suspendKeywordReads } from './suspend.js';
 
 /** A keyword with its parameter, as the fields of a keyword AbilityIR. */
-export interface KeywordRead { kw: KeywordId; n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string; less?: AbilityOf<'activated'>['less']; limit?: 'oncePerTurn' }
+export interface KeywordRead { kw: KeywordId; n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; quality?: KeywordQuality; arg?: string; less?: AbilityOf<'activated'>['less']; limit?: 'oncePerTurn' }
 
 const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 
@@ -78,6 +78,7 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(lit('hexproof from'), protectionQuality), ([, f]) => ({ kw: 'hexproof' as const, filter: f })),   // CR 702.11d
   // "Enchant player", "Ascend" (designations.ts).
   ...designationKeywords,
+  map(lit('enchant creature with another aura attached to it'), () => ({ kw: 'enchant' as const, filter: { types: ['creature' as const], attached: 'enchanted' as const, attachedOther: true as const } })),
   map(seq(word('enchant'), filterPhrase), ([, f]) => ({ kw: 'enchant' as const, filter: f.f })),
   map(seq(lit('partner with'), restOfLine), ([, name]) => ({ kw: 'partnerWith' as const, arg: name })),
   ...moreKeywordReads,
@@ -87,8 +88,18 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) || kw === 'partner' ? { kw } : null)),
 );
 
+/** What the game says a protection is from (ir.ts KeywordQuality). */
+const quality: P<KeywordQuality> = alt<P<KeywordQuality>[]>(
+  map(lit('each of (its|their) colors'), () => ({ k: 'itsColors' as const })),
+  map(seq(lit('each color among'), filterPhrase), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? { k: 'colorsAmong' as const, of: f.f } : null)),
+  map(seq(lit('each mana value among'), filterPhrase), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? { k: 'manaValuesAmong' as const, of: f.f } : null)),
+  map(lit("each of the exiled card's card types"), () => ({ k: 'exiledTypes' as const })),
+  map(lit('the chosen player'), () => ({ k: 'chosenPlayer' as const })),
+);
+
 /** Keywords a static ability or an effect can grant: plain ones, ward and protection. */
 const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
+  map(seq(word('protection', 'hexproof'), word('from'), quality), ([kw, , q]) => ({ kw: kw as 'protection' | 'hexproof', filter: { colors: [] }, quality: q })),
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
   // "Equipment you control have equip {0}": one more ability beside its own (CR 702.6e).
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),

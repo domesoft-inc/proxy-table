@@ -2,16 +2,16 @@
 // cards" (CR 601.3, 611.2a): the cards exiled from the top of one or of several libraries and the
 // leave to play or cast them for a while, said in any of the orders cards use. The leave is one
 // instruction with the exile (StepIR impulse), so "those cards" can only be the ones it exiled.
-import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
+import type { ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
 import type { Narrow } from './leaveForKind.js';
 import { castAmong, soMany } from './leaveForKind.js';
-import { amount, forEach, whereX } from './quantity.js';
+import { amount, forEach, thatMany, whereX } from './quantity.js';
 
 type Impulse = Extract<StepIR, { op: 'impulse' }>;
 
-const those = alt(lit('those exiled cards'), lit('the exiled (card|cards)'), lit('those cards'), lit('that card'), lit('(the|those) cards exiled this way'), lit('cards exiled this way'), word('it', 'them'));
+const those = alt(lit('those exiled cards'),  lit('the exiled (card|cards)'), lit('those cards'), lit('that card'), lit('(the|those) cards exiled this way'), lit('cards exiled this way'), word('it', 'them'));
 const dur: P<Impulse['dur']> = alt<P<Impulse['dur']>[]>(
   map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const),
   map(lit('until the end of your next turn'), () => 'untilEndOfYourNextTurn' as const),
@@ -41,18 +41,20 @@ const anyMana = map(seq(opt(punct(',')), word('and'), alt(
 const leave: P<Pick<Impulse, 'dur' | 'castOnly' | 'anyMana' | 'only' | 'uses' | 'free'>> = map(seq(alt(
   map(seq(dur, opt(punct(',')), lit('you may'), verb), ([d, , , v]) => ({ dur: d, ...v })),
   map(seq(lit('you may'), verb, dur), ([, v, d]) => ({ dur: d, ...v })),
-), opt(anyMana), opt(lit('without paying (its|their) mana (cost|costs)'))), ([said, any, free]) => {
-  // (Of the very cards that is read as they are exiled, by casts.ts.)
-  if (free && (any !== undefined || (said.uses === undefined && said.only === undefined))) return null;
-  return { ...said, ...(any ? { anyMana: any } : {}), ...(free ? { free: true as const } : {}) };
-});
+), opt(lit('without paying (their|its) mana (costs|cost)')), opt(anyMana)), ([said, free, any]) =>
+  // (Without paying: only as spells of a kind or so many. Of the very cards that is read as they are exiled, by casts.ts.)
+  ((free && !said.castOnly && said.uses === undefined) || (free && any) || (free && said.uses === undefined && said.only === undefined) ? null : { ...said, ...(free ? { free: true as const } : {}), ...(any ? { anyMana: any } : {}) }));
 
 /** Whose library: yours when of is absent. */
 const library: P<{ of?: Ref }> = alt<P<{ of?: Ref }>[]>(
   map(lit('your library'), () => ({})),
+  ...(['opponent', 'player'] as const).map((w) => map(lit('target ' + w + "'s library"), (): { of?: Ref } => ({ of: { t: 'target', i: 0, req: { what: 'player', players: w === 'player' ? 'any' : 'opponent', min: 1, max: 1, text: 'target ' + w } } }))),
+  map(lit("each of those (opponents'|players') libraries"), () => ({ of: { t: 'player' as const, p: 'thosePlayers' as const } })),
   ...(['eachPlayer', 'eachOpponent', 'thatPlayer'] as PlayerRef[]).map((p) => map(lit(p === 'eachPlayer' ? "each player's library" : p === 'eachOpponent' ? "each opponent's library" : "that player's library"), (): { of?: Ref } => ({ of: { t: 'player', p } }))),
 );
 const top: P<Quantity> = alt<P<Quantity>[]>(map(lit('the top card'), () => 1), map(seq(lit('the top'), amount, word('cards')), ([, n]) => n));
+/** "Exile that many cards from the top of your library." */
+const manyHead: P<{ n: Quantity; of?: Ref }> = map(seq(word('exile'), thatMany, lit('cards from the top of'), lazy(() => library)), ([, n, , lib]) => ({ n, ...lib }));
 const isX = (n: Quantity): boolean => typeof n === 'object' && 'x' in n;
 const head: P<{ n: Quantity; of?: Ref }> = map(seq(word('exile'), top, word('of'), library, opt(lazy(() => forEach)), opt(lazy(() => whereX))), ([, n, , lib, each, x]) => {
   if (x !== undefined && !isX(n)) return null;
@@ -67,7 +69,7 @@ const stop = alt(punct('.'), seq(punct(','), word('then', 'and')), punct(','), w
 export const playUntilNext: P<StepIR[]> = map(seq(lit('exile the top card of your library . you may'), word('play', 'cast'), alt(lit('that card'), word('it')), lit('until you exile another card with ~')), ([, v]): StepIR[] =>
   [{ op: 'impulse', who: 'you', n: 1, dur: 'permanent', untilNext: true, ...(v === 'cast' ? { castOnly: true as const } : {}) }]);
 
-export const exiledPlay: P<StepIR[]> = map(seq(head, opt(paidMore), stop, opt(word('then')), leave, not(lit('without paying'))), ([h, more, , , said]): StepIR[] | null => {
+export const exiledPlay: P<StepIR[]> = map(seq(alt(head, manyHead), opt(paidMore), stop, opt(word('then')), leave, not(lit('without paying'))), ([h, more, , , said]): StepIR[] | null => {
   // "One of those cards", of a single card exiled here: another instruction exiled the rest, which this leave would not know.
   if (said.uses !== undefined && h.n === 1 && h.of === undefined) return null;
   const { of, ...top } = h;

@@ -51,12 +51,6 @@ function damagedSoFar(state: GameState, id: ObjId): ObjId[] {
   return [...(log?.damagedBy[id] ?? []), ...since.flatMap(({ e }) => (e.k === 'damage' && 'obj' in e.to && e.to.obj === id ? [e.src] : []))];
 }
 
-/** Whether a card of a graveyard was put there this turn: from the battlefield, from anywhere, or milled (CR 400.7, 701.17). */
-function putThere(state: GameState, id: ObjId, how: true | 'anywhere' | 'milled'): boolean {
-  const log = readTurnLog(state);
-  return how === true ? log?.died?.includes(id) ?? false : log?.intoGraveyard?.some((x) => x.id === id && (how === 'anywhere' || x.milled === true)) ?? false;
-}
-
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
   return f.trait !== undefined || f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
@@ -120,15 +114,15 @@ function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter
 }
 
 /** Whether an Equipment (or an Aura) is attached to the permanent (CR 301.5, 303.4), by the attachment's subtypes. */
-export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enchanted', env: FilterEnv | undefined, by?: Seat, kind?: string): boolean {
+export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enchanted', env: FilterEnv | undefined, by?: Seat, kind?: string, except?: ObjId | null): boolean {
   const subtype = kind !== undefined ? kind.toLowerCase() : what === 'equipped' ? 'equipment' : 'aura';
   const fits = (subs: readonly string[]): boolean => subs.some((s) => s.toLowerCase() === subtype);
-  if (env?.all) return env.all.some((x) => x.zone === 'battlefield' && x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === id && (by === undefined || x.controller === by) && fits(x.subtypes));
+  if (env?.all) return env.all.some((x) => x.id !== except && x.zone === 'battlefield' && x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === id && (by === undefined || x.controller === by) && fits(x.subtypes));
   const lib = env?.lib;
   if (!lib) return false;
   for (const other of state.zones.battlefield) {
     const o = state.objects[other];
-    if (!o || !o.attachedTo || !('obj' in o.attachedTo) || o.attachedTo.obj !== id || (by !== undefined && o.controller !== by)) continue;
+    if (!o || other === except || !o.attachedTo || !('obj' in o.attachedTo) || o.attachedTo.obj !== id || (by !== undefined && o.controller !== by)) continue;
     const v = printedValues(state, lib, o);
     if (v && fits(v.subtypes)) return true;
   }
@@ -152,14 +146,20 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const n = countersOf(d.counters, f.counters.kind);
     if (f.counters.n ? !compare(n, f.counters.n[0], f.counters.n[1]) : n < 1) return false;
   }
-  if (f.trait && !hasTrait(state, f.trait, d, you)) return false;
+  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib)) return false;
   if (f.damaged && !(d.zone === 'battlefield' && d.damage > 0)) return false;
   // CR 702.112b: a designation is the permanent's own, not part of what is computed.
   if (f.designation && !(state.objects[d.id]?.designations ?? []).includes(f.designation)) return false;
   // "that entered this turn": the turn's log has the ids of what came onto the battlefield (turnFacts.ts).
   if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
   if (f.manaValueYard && d.manaValue > (state.zones.graveyard[d.controller]?.length ?? 0)) return false;
-  if (f.diedThisTurn && !(d.zone === 'graveyard' && putThere(state, d.id, f.diedThisTurn))) return false;
+  if (f.diedThisTurn === true && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
+  if (f.diedThisTurn === 'milled') {
+    if (d.zone !== 'graveyard' || !readTurnLog(state)?.intoGraveyard?.some((x) => x.id === d.id && x.milled)) return false;
+  } else if (f.diedThisTurn && f.diedThisTurn !== true) {
+    const from = d.zone === 'graveyard' ? readTurnLog(state)?.buriedFrom?.[d.id] : undefined;
+    if (from === undefined || (f.diedThisTurn === 'library' ? from !== 'library' : f.diedThisTurn === 'elsewhere' && from === 'battlefield')) return false;
+  }
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.basePower !== undefined && d.basePower !== f.basePower) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;
@@ -193,7 +193,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     // An X announced is known before the targets are chosen (CR 601.2b-c).
     const said = f.powerIs.n;
     const n = (typeof said === 'object' && 'x' in said ? env?.x : undefined) ?? env?.amount?.(said) ?? null;
-    const has = f.powerIs.of === 'toughness' ? d.toughness : d.power;
+    const has = f.powerIs.of === 'toughness' ? d.toughness : f.powerIs.of === 'total' ? (d.power === null || d.toughness === null ? null : d.power + d.toughness) : d.power;
     if (n === null || has === null || !compare(has, f.powerIs.cmp, n)) return false;
   }
   if (f.crewedSource && !(source !== null && readTurnLog(state)?.crewedBy?.[source]?.includes(d.id))) return false;
@@ -240,7 +240,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const by = f.attachedBy === 'itsController' ? d.controller : f.attachedBy ? you : undefined;
     // A permanent that has left: what was attached to it as it did (CR 603.10a).
     const kind = (f.attachedKind ?? (f.attached === 'equipped' ? 'equipment' : 'aura')).toLowerCase();
-    if (d.wore ? !d.wore.some((x) => (by === undefined || x.controller === by) && x.subtypes.some((s) => s.toLowerCase() === kind)) : !hasAttached(state, d.id, f.attached, env, by, f.attachedKind)) return false;
+    if (d.wore ? !d.wore.some((x) => (by === undefined || x.controller === by) && x.subtypes.some((s) => s.toLowerCase() === kind)) : !hasAttached(state, d.id, f.attached, env, by, f.attachedKind, f.attachedOther ? source : null)) return false;
   }
   if (f.attachedBy === 'you' && you === undefined) return false;
   if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env)) return false;

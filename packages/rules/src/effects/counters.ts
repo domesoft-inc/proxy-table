@@ -187,7 +187,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
   const given = new Map<Seat, ReturnType<typeof amountPlan>>();
   if (!step.remove && !asked.kinds) {
     for (const seat of playersMeant(run, step.on)) {
-      const plan = amountPlan(playerCounterEffects(state, run.lib, step.kind, run.you), all, picker);
+      const plan = amountPlan(playerCounterEffects(state, run.lib, step.kind, run.you, seat), all, picker);
       if (plan.ask) {
         run.memo.scr = picks;
         return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (' + all + ' ' + step.kind + ')') }));
@@ -222,7 +222,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
     if (!may({ player: seat })) continue;
     const plan = given.get(seat);
     for (const c of plan?.applied ?? []) markUsed(state, c);
-    changeCounters(state, { player: seat }, step.kind, step.remove ? -all : plan?.n ?? playerCounterAmount(state, run.lib, step.kind, all, run.you), run.you);
+    changeCounters(state, { player: seat }, step.kind, step.remove ? -all : plan?.n ?? playerCounterAmount(state, run.lib, step.kind, all, run.you, seat), run.you);
   }
   speakOf(run, step.on, ids);
   return 'next';
@@ -320,7 +320,7 @@ export function proliferate(run: Run, step: StepOf<'proliferate'>, answers: read
     if (a?.k !== 'yesNo' || !a.yes) return;
     const p = state.players[seat];
     if (!p) return;
-    const got = (kind: string): number => playerCounterAmount(state, run.lib, kind, 1, run.you);
+    const got = (kind: string): number => playerCounterAmount(state, run.lib, kind, 1, run.you, seat);
     if (p.poison > 0 && may({ player: seat }, 'poison')) changeCounters(state, { player: seat }, 'poison', got('poison'));
     for (const kind of kinds(p.counters)) if (may({ player: seat }, kind)) changeCounters(state, { player: seat }, kind, got(kind));
   });

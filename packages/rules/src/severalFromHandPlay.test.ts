@@ -38,6 +38,6 @@ it.each(["Look at target player's hand and choose two cards from it. Put them on
   expect(readings(written('Test Odd', 'Sorcery', '{1}', text))).not.toEqual(['understood']);
 });
 it('is said so', () => {
-  const said = (text: string) => explainAbility(readCard('Test Said', 'Sorcery', '{1}', text).extra[0] ?? readCard('Test Said', 'Sorcery', '{1}', text).abilities[0]!);
+  const said = (text: string) => explainAbility(readCard('Test Said', 'Sorcery', '{1}', text).extra[0]!);
   expect(said("Look at target player's hand and choose up to two cards from it. That player discards those cards.")).toBe("Look at target player's hand. Choose up to 2 cards from it. Target player discards those cards.");
 });

@@ -207,6 +207,15 @@ const wouldProliferate: P<Rep> = map(seq(lit('if you would proliferate'), comma,
 
 const loses = (n: number): ReplacementOutcome => ({ k: 'instead', effect: { steps: [{ op: 'loseLife', who: 'thatPlayer', n }] } });
 const wouldScry: P<Rep> = alt<P<Rep>[]>(
+  map(seq(lit('if you would scry a number of cards'), comma, lit('scry that many cards plus one instead')), (): Rep => ({ event: 'scry', match: { player: 'you' }, apply: { k: 'change', by: 1 } })),
+  // The amount is the engine's to fill in: what they would have looked at (effects/replace.ts).
+  map(seq(lit('if you would scry a number of cards'), comma, lit('draw that many cards instead')), (): Rep => ({ event: 'scry', match: { player: 'you' }, apply: { k: 'instead', effect: { steps: [{ op: 'draw', who: 'you', n: 1 }] } } })),
+  // "May" is not asked: whoever looks at more can put it all back as it was.
+  map(seq(lit('you may look at an additional'), number, word('card', 'cards'), lit('each time you surveil')), ([, n]): Rep => ({ event: 'surveil', match: { player: 'you' }, apply: { k: 'change', by: n } })),
+  map(seq(lit('if a creature you control would explore'), comma, alt<P<ReplacementOutcome>[]>(
+    map(seq(lit('instead it explores'), punct(','), lit('then it explores again')), () => ({ k: 'change' as const, by: 0, times: 2 })),
+    map(seq(lit('instead you scry'), number, punct(','), lit('then that creature explores')), ([, n]) => (n !== 1 ? null : { k: 'instead' as const, effect: { steps: [{ op: 'scry' as const, who: 'you' as const, n: 1 }] } })))),
+  ([, , apply]): Rep => ({ event: 'explore', match: { what: { types: ['creature'], controller: 'you' } }, apply })),
   map(seq(word('if', 'whenever'), lit("enchanted creature's controller would scry"), comma,
     alt(map(seq(lit('that player instead loses'), number, word('life')), ([, n]) => n), map(seq(lit('that player loses'), number, lit('life instead')), ([, n]) => n))),
   ([, , , n]): Rep => ({ event: 'scry', match: { attachedController: true }, apply: loses(n) })),

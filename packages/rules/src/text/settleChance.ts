@@ -6,7 +6,7 @@
 //  - "the result", "the chosen number" and "for each flip you won" are read only after the
 //    instruction of the same effect that makes them, and a divided amount only where the engine
 //    asks for the division; anything else is not guessed: the ability stays unread.
-import type { CostIR, CostPart, EffectIR, StepIR } from '../ir.js';
+import type { CostIR, CostPart, EffectIR, Ref, StepIR } from '../ir.js';
 import type { AbilityBody } from './templates/table.js';
 import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
 import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, ROLLED } from './grammar/chanceWords.js';
@@ -61,7 +61,7 @@ const EITHER = [['then', 'otherwise'], ['ifYouDo', 'ifYouDont']] as const;
  * order, branches included), and every divided amount is one the engine asks to be divided: an
  * instruction of the ability itself (or of the "when you do", "if you do" in it), on a target, with a number or X to divide.
  */
-function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
+function wellFounded(effect: EffectIR, given: readonly string[] = [], settled: (n: object) => boolean = () => false): boolean {
   let have = new Set<string>(given);
   let ok = true;
   const visit = (steps: readonly StepIR[], top: 'own' | 'inIt' | false): void => {
@@ -80,7 +80,7 @@ function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
       if ((s.op === 'damage' || s.op === 'counters') && s.divide) {
         const ref = s.op === 'damage' ? s.to : s.on;
         // (An X paid only as the ability resolves is not there to divide when it is announced.)
-        const known = typeof s.n === 'number' || (top === 'own' && typeof s.n === 'object' && ('x' in s.n || 'asCast' in s.n));
+        const known = typeof s.n === 'number' || (top === 'own' && typeof s.n === 'object' && ('x' in s.n || 'asCast' in s.n || settled(s.n)));
         if (!top || ref.t !== 'target' || !known) ok = false;
       }
       if (s.op === 'vote') { for (const n of [...have]) if (n.startsWith(VOTES) || n.startsWith(AGAINST) || n === 'voted') have.delete(n); have.add(VOTES_CAST); if (!s.options) have.add('voted'); for (const o of s.options ?? []) { have.add(VOTES + o); have.add(AGAINST + o); } }
@@ -95,7 +95,7 @@ function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
         if (!inner || key === apart?.[1]) continue;
         const before = new Set(have);
         // "When you do" is an ability of its own, divided as it is put on the stack (CR 603.12a); "If you do" is announced with this one (division.ts).
-        visit(inner.steps, key === 'whenYouDo' && s.op === 'may' ? 'own' : top && ((key === 'ifYouDo' && s.op === 'may') || (key === 'then' && s.op === 'pay')) ? 'inIt' : false);
+        visit(inner.steps, key === 'whenYouDo' && s.op === 'may' ? 'own' : key === 'body' && s.op === 'may' ? top : top && ((key === 'ifYouDo' && s.op === 'may') || (key === 'then' && s.op === 'pay')) ? 'inIt' : false);
         if (key !== apart?.[0]) continue;
         const one = have;
         have = before;
@@ -115,12 +115,23 @@ function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
   return ok;
 }
 
+/**
+ * An amount of a triggered ability that is what it is before anybody divides it (CR 601.2d, 603.3d): "that many", an
+ * amount of the event, and what a permanent that died was as it died (CR 603.10a, 608.2h).
+ */
+const settledBy = (when: Extract<AbilityBody, { kind: 'triggered' }>['when']) => (n: object): boolean => {
+  if (when.or) return false;
+  if ('bound' in n && n.bound === 'amount') return Object.keys(n).length === 1;
+  const of = 'countersOn' in n ? n.countersOn as Ref : 'stat' in n && 'of' in n ? n.of as Ref : null;
+  return when.ev === 'dies' && !when.oneOrMore && (of?.t === 'self' ? when.filter?.nameIsSelf === true : of?.t === 'it');
+};
+
 /** Runs the checks; null when a reading has nothing to stand on (the caller leaves the ability unread). */
 export function settleChance(body: AbilityBody): AbilityBody | null {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const effect: EffectIR = { steps: randomModal(body.effect.steps) };
   // "Whenever you roll a 4 or higher, ... the result": the die the event was about.
-  if (!wellFounded(effect, body.kind === 'triggered' && body.when.ev === 'rolls' && !body.when.or ? [ROLLED] : [])) return null;
+  if (!wellFounded(effect, body.kind === 'triggered' && body.when.ev === 'rolls' && !body.when.or ? [ROLLED] : [], body.kind === 'triggered' ? settledBy(body.when) : undefined)) return null;
   const out = { ...body, effect } as AbilityBody;
   return out.kind === 'activated' ? { ...out, cost: listedSacrifice(out.cost) } : out;
 }

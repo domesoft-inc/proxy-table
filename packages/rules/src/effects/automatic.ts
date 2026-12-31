@@ -49,13 +49,15 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
     // An amount to add is worked out as the damage would be dealt; what the reader takes is what triggers.ts can tell (grammar/damageInstead.ts).
     case 'damage': return ((a.k === 'prevent' || a.k === 'change') && (a.then === undefined || fullyAutomatic(a.then.steps))) || a.k === 'redirect';
     case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities)) || (a.k === 'otherTokens' && a.tokens.every((t) => nested(t.abilities)));
-    case 'counters': return fixed && (rep.match.what !== undefined || rep.match.by !== undefined);
+    case 'counters': return fixed && (rep.match.player === 'you' || rep.match.what !== undefined || rep.match.by !== undefined);
     case 'life': return (fixed && rep.match.life === 'gain') || a.k === 'loseInstead';
     case 'draw': return a.k === 'drawInstead' || (a.k === 'instead' && fullyAutomatic(a.effect.steps)) || (fixed && a.by === 0);
     case 'mill': return fixed;
     case 'triggerFires': return fixed;
     case 'proliferate': return a.k === 'change' && a.times === 2;
-    case 'scry': return a.k === 'instead' && a.effect.steps.length === 1 && a.effect.steps.every((s) => (s.op === 'loseLife' || s.op === 'gainLife') && typeof s.n === 'number' && s.who === 'thatPlayer');
+    case 'surveil': return fixed;
+    case 'explore': return (a.k === 'change' && a.times === 2) || a.k === 'instead';
+    case 'scry': return fixed || a.k === 'instead' && a.effect.steps.length === 1 && a.effect.steps[0]?.op === 'draw' || a.k === 'instead' && a.effect.steps.length === 1 && a.effect.steps.every((s) => (s.op === 'loseLife' || s.op === 'gainLife') && typeof s.n === 'number' && s.who === 'thatPlayer');
     default: return false;
   }
 }

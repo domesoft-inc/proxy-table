@@ -147,7 +147,7 @@ const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) 
 const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 
 /** Whether a static ability under the same control as d says this of it ("... you control"). */
-export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
+export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'blocksTapped' | 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
   return rb.mods.some((m) => m.rule.k === k && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 
@@ -363,9 +363,9 @@ export function mustBeBlocked(state: GameState, rb: RuleBoard, attacker: Derived
   return staticRulesOn(state, rb, 'mustBeBlocked', attacker).length > 0 || combatRulesFor(state, rb, 'mustBeBlocked', attacker).length > 0;
 }
 
-/** Whether every creature able to block this attacker must do so (CR 509.1c). */
-export function isLure(state: GameState, rb: RuleBoard, attacker: Derived): boolean {
-  return staticRulesOn(state, rb, 'lure', attacker).length > 0 || combatRulesOn(state, 'lure', attacker.id).length > 0;
+/** Whether this blocker, if it is able to block the attacker, must do so (CR 509.1c). */
+export function isLure(state: GameState, rb: RuleBoard, attacker: Derived, blocker: Derived): boolean {
+  return staticRulesOn(state, rb, 'lure', attacker).some((m) => m.rule.by === undefined || matchesObjectFilter(state, m.rule.by, blocker, m.src.controller, m.src.id, { all: rb.all })) || combatRulesOn(state, 'lure', attacker.id).length > 0;
 }
 
 /** How many creatures d may block at once (CR 509.1a): one, more by "an additional creature", null for any number. */
@@ -438,19 +438,25 @@ export function attackCost(state: GameState, rb: RuleBoard, d: Derived, target: 
   for (const m of staticRulesOn(state, rb, 'attackCost', d)) {
     // "can't attack you": the player, not their planeswalkers.
     if (!aimedAt(rb, m.rule.defender, target, m.src.controller)) continue;
-    // "{X}, where X is the number of counters on that creature" (CR 107.3): known as the attack is declared.
-    const n = m.rule.perCounters ? Object.values(findObject(state, d.id)?.counters ?? {}).reduce((a, b) => a + b, 0) : 0;
-    const cost: CostIR = m.rule.perCounters ? { ...m.rule.cost, mana: (m.rule.cost.mana ?? []).map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n } : s)) } : m.rule.cost;
+    const cost = ofCounters(state, m.rule, d);
     if (payableByEngine(cost)) costs.push(cost);
   }
   for (const e of combatRulesFor(state, rb, 'attackCost', d)) if (aimedAt(rb, e.rule.defender, target, e.controller) && payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
   return totalOf(costs);
 }
 
+/** "{X}, where X is the number of counters on that creature", "{1} for each +1/+1 counter on it" (CR 107.3): known as the attack or block is declared. */
+function ofCounters(state: GameState, rule: { cost: CostIR; perCounters?: true | string }, d: Derived): CostIR {
+  if (!rule.perCounters) return rule.cost;
+  const all = findObject(state, d.id)?.counters ?? {};
+  const n = rule.perCounters === true ? Object.values(all).reduce((a, b) => a + b, 0) : all[rule.perCounters] ?? 0;
+  return { ...rule.cost, mana: (rule.cost.mana ?? []).map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n } : s)) };
+}
+
 /** What its controller must pay for d to block (CR 509.1d); null when nothing. */
 export function blockCost(state: GameState, rb: RuleBoard, d: Derived): CostIR | null {
   const costs: CostIR[] = [];
-  for (const m of staticRulesOn(state, rb, 'blockCost', d)) if (payableByEngine(m.rule.cost)) costs.push(m.rule.cost);
+  for (const m of staticRulesOn(state, rb, 'blockCost', d)) { const cost = ofCounters(state, m.rule, d); if (payableByEngine(cost)) costs.push(cost); }
   for (const e of combatRulesOn(state, 'blockCost', d.id)) if (payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
   return totalOf(costs);
 }

@@ -22,6 +22,12 @@ const kept = (f: Read, turned: Turned['turned'], who: Turned['who']): Turned | n
   const whose = controller === undefined ? who : controller === 'you' && who === 'anyone' ? 'you' as const : null;
   return whose === null ? null : { turned, filter: sortFilter(rest as ObjectFilter), who: whose };
 };
+/** "Put into your graveyard from the battlefield this turn": whose it was, not who controlled it (CR 404.2). */
+const intoYard = map(seq(lit('put into'), alt(map(word('a'), () => false), map(word('your'), () => true)), lit('graveyard from the battlefield')), ([, own]) => own);
+const buried = (f: Read, own: boolean, mine: boolean): Turned | null => {
+  const q = kept(f, 'died', mine ? 'you' : 'anyone');
+  return q && own ? { ...q, filter: sortFilter({ ...q.filter, owner: 'you' as const }) } : q;
+};
 const under: P<Turned['who']> = map(opt(alt<P<Turned['who']>[]>(map(lit('under your control'), () => 'you' as const), map(alt(lit("under an opponent's control"), lit("under your opponents' control")), () => 'opponent' as const))), (w) => w ?? 'anyone');
 const entered = seq(word('entered'), opt(lit('the battlefield')));
 const thisTurn = lit('this turn');
@@ -29,6 +35,7 @@ const thisTurn = lit('this turn');
 /** "creatures that died this turn", "creatures you controlled that died this turn", "creatures you had enter under your control this turn". */
 const those: P<{ q: Turned; many: boolean }> = alt<P<{ q: Turned; many: boolean }>[]>(
   map(seq(filterPhrase, opt(lit('you controlled')), lit('that died'), under, thisTurn), ([f, mine, , who]) => { const q = kept(f, 'died', mine ? 'you' : who); return q === null || (mine && who !== 'anyone') ? null : { q, many: f.plural === true }; }),
+  map(seq(filterPhrase, opt(lit('you controlled')), opt(lit('that (was|were)')), intoYard, thisTurn), ([f, mine, , own]) => { const q = buried(f, own, mine !== undefined); return q === null ? null : { q, many: f.plural === true }; }),
   map(seq(filterPhrase, word('that'), entered, under, thisTurn), ([f, , , who]) => { const q = kept(f, 'entered', who); return q === null ? null : { q, many: f.plural === true }; }),
   map(seq(filterPhrase, lit('you had enter'), opt(lit('the battlefield')), lit('under your control this turn')), ([f]) => { const q = kept(f, 'entered', 'you'); return q === null ? null : { q, many: f.plural === true }; }),
 );
@@ -49,13 +56,17 @@ const some: P<{ f: Read; n: number }> = alt<P<{ f: Read; n: number }>[]>(
   map(seq(opt(word('a', 'an')), filterPhrase), ([a, f]) => (f.plural || (a === undefined && f.f.other === undefined) ? null : { f, n: 1 })),
 );
 /** "if another Human died under your control this turn", "if two or more creatures entered under your control this turn". */
-export const turnedCondition: P<ConditionIR> = map(seq(some, alt(map(word('died'), () => 'died' as const), map(entered, () => 'entered' as const)), under, thisTurn), ([s, turned, who]) => {
+const buriedCondition: P<ConditionIR> = map(seq(some, opt(lit('you controlled')), word('was', 'were'), intoYard, thisTurn), ([s, mine, , own]) => {
+  const q = buried(s.f, own, mine !== undefined);
+  return q && { c: 'compare' as const, a: q, cmp: '>=' as Comparison, b: s.n };
+});
+export const turnedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(buriedCondition, map(seq(some, alt(map(word('died'), () => 'died' as const), map(entered, () => 'entered' as const)), under, thisTurn), ([s, turned, who]) => {
   const q = kept(s.f, turned, who);
   if (q === null) return null;
   const plain = plainest(q);
   if (typeof plain === 'object' && 'happened' in plain && plain.who !== 'opponents') return { c: 'happened' as const, what: plain.happened, who: plain.who, ...(s.n > 1 ? { n: ['>=', s.n] as [Comparison, number] } : {}) };
   return { c: 'compare' as const, a: q, cmp: '>=' as Comparison, b: s.n };
-});
+}));
 
 /** "If X is 5 or more": the announced X (CR 107.3; settleInTurn.ts keeps it to a spell or cost with an X). */
 export const xCondition: P<ConditionIR> = map(seq(lit('x is'), number, alt(map(alt(lit('or more'), lit('or greater')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))), ([, n, cmp]) => ({ c: 'compare' as const, a: { x: true as const }, cmp, b: n }));

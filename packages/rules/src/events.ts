@@ -143,7 +143,7 @@ export type EventBody =
   /** A player foretold a card (CR 702.143c): which card is not said. */
   | { k: 'foretold'; seat: Seat }
   | { k: 'bent'; seat: Seat; kind: 'water' | 'earth' | 'fire' | 'air' }
-  | { k: 'tap' | 'untap'; obj: ObjId }
+  | { k: 'tap' | 'untap'; obj: ObjId; /** Tapped by an effect: whose (CR 701.26a). */ by?: Seat }
   /** A permanent phased out, or in again (CR 702.26): no zone change, and nothing triggers on it. */
   | { k: 'phase'; obj: ObjId; out: boolean }
   | { k: 'counters'; on: Target; kind: string; delta: number;
@@ -213,7 +213,9 @@ export type EventBody =
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
   | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned';
       /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */
-      x?: number }
+      x?: number;
+      /** Explores: the card revealed was a land card, or was none (CR 701.44a). */
+      land?: boolean }
   /** A player searched their own library (CR 701.23f), or chose modes for a triggered ability as it was put on the stack (CR 700.17). */
   | { k: 'did'; act: 'searches' | 'facesDilemma'; seat: Seat }
   /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */

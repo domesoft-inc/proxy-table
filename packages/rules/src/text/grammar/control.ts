@@ -77,7 +77,7 @@ export const controlStatic: P<{ mods: StaticIR[] }> = map(seq(lit('you control')
  * "As ~ enters, choose an opponent, ~ enters under their control." (CR 110.2, 614.12): a
  * replacement of how the permanent itself enters, with a choice its controller makes.
  */
-export const entersUnder: P<ReplacementIR[]> = map(seq(
+export const entersUnder: P<ReplacementIR[]> = map(alt<P<unknown>[]>(lit('~ enters under the control of an opponent of your choice'), seq(
   lit('as ~ enters'), opt(punct(',')), lit('choose an opponent'), alt(punct(',', '.'), word('and'), seq(punct(','), word('and', 'then'))),
   alt(lit('~ enters'), lit('it enters')), alt(lit('under their control'), lit("under that player's control"), lit("under that opponent's control")),
-), (): ReplacementIR[] => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersUnder', who: 'chosenOpponent' } }]);
+)), (): ReplacementIR[] => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersUnder', who: 'chosenOpponent' } }]);

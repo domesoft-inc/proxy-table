@@ -16,6 +16,7 @@ export interface MoreFact {
   attacked?: number | null;
   attackedOf?: number | null;
   result?: number;
+  explored?: 'land' | 'nonland';
   sides?: number;
   won?: boolean;
   /** Damage: all that one source dealt, or one permanent was dealt, at that moment (CR 510.2). */
@@ -68,6 +69,12 @@ export function moreMatches(state: GameState, when: TriggerIR, fact: MoreFact, e
   if (m.atBattle && !(fact.attacked === null && (fact.attackedOf ?? null) === null)) return false;
   if (m.onlyThere && (state.turn.combat?.attackers ?? []).some((a) => a.id !== fact.subject?.id && a.target !== null && 'player' in a.target && a.target.player === fact.attacked)) return false;
   if (m.chosen && fact.bindings.it === undefined) return false;
+  if (m.explored && fact.explored !== m.explored) return false;
+  if (m.totalPower) {
+    const who = fact.subject?.controller;
+    const mine = (state.turn.combat?.attackers ?? []).flatMap((a) => { const d = findObject(state, a.id) ? env.chars(a.id) : null; return d && d.controller === who ? [d.power ?? 0] : []; });
+    if (!holds(mine.reduce((a, b) => a + b, 0), m.totalPower[0], m.totalPower[1])) return false;
+  }
   if (m.highest && fact.result !== fact.sides) return false;
   if (m.won && !fact.won) return false;
   if (m.spellOfTurn !== undefined && fact.before !== m.spellOfTurn - 1) return false;

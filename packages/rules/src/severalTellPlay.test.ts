@@ -7,7 +7,7 @@ import { chars } from './characteristics.js';
 import { explainAbility } from './text/explain.js';
 
 const cards = (n: number, tag: string) => Array.from({ length: n }, (_, i) => creature('Test ' + tag + ' ' + i, '{1}', 1, 1));
-const cast = (text: string, over: Parameters<typeof playTable>[0], targets: Parameters<typeof aimAt>[0]) => {
+const cast = (text: string, over: NonNullable<Parameters<typeof playTable>[0]>, targets: Parameters<typeof aimAt>[0]) => {
   const t = playTable({ ...over, pools: ['U', ''], hands: [[readCard('Test Word', 'Sorcery', '{U}', text), ...(over.hands?.[0] ?? [])], over.hands?.[1] ?? []] });
   t.cast(0, 'Test Word', aimAt(targets));
   return t;
@@ -45,7 +45,7 @@ it('all the mana is of the one kind chosen, and is said so', () => {
   expect(a).toMatchObject({ kind: 'activated', mana: true });
   expect(explainAbility(a)).toBe('{T}: Add X {G} or X {W}, where X is the number of other creatures you control.');
 });
-it('is said of all of them', () => expect(explainAbility(readCard('Test Said', 'Sorcery', '{U}', 'Any number of target opponents each discard their hands, then draw seven cards.').extra[0]!)).toBe('Each of any number of target opponents discards their hand, then that player draws seven cards.'));
+it('is said of all of them', () => expect(explainAbility(readCard('Test Said', 'Sorcery', '{U}', 'Any number of target opponents each discard their hands, then draw seven cards.').extra[0]!)).toBe('For each of any number of target opponents, that player discards their hand. Any number of target opponents each draw seven cards.'));
 it.each(['Any number of target players each dance.', 'Permanents your opponents control lose hexproof and cycling until end of turn.', "Exile all happy cards from target player's graveyard."])('not: %s', (text) => {
   expect(readings(written('Test Odd', 'Sorcery', '{1}', text))).not.toEqual(['understood']);
 });

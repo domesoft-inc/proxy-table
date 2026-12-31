@@ -8,7 +8,7 @@
 //    opponent who doesn't loses 2 life", "~ deals 5 damage to each opponent who discarded their hand this way".
 // The words are read as told to "that player" (effect.ts chain asks this only for a clause that nothing
 // else reads). text/settleInTurn.ts keeps "who does" to where an instruction before offered something.
-import type { ConditionIR, DoneByEach, PlayerRef, Ref, StepIR } from '../../ir.js';
+import type { ConditionIR, DoneByEach, PlayerRef, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
@@ -33,13 +33,6 @@ const didIt: P<Pick<Who, 'did' | 'act'>> = alt<P<Pick<Who, 'did' | 'act'>>[]>(
 );
 /** "each opponent who controls an artifact": which of them. */
 const whoOfThem: P<Who> = map(seq(everyone, word('who', 'that'), alt<P<Omit<Who, 'who'>>[]>(didIt, map(saidOfPlayer, (cond) => ({ cond })))), ([who, , rest]) => ({ who, ...rest }));
-/** "any number of target players each ...", "... may each ...": told of all who are targeted, each in turn (CR 101.4, 115.1). */
-const severalTargets: P<{ players: 'any' | 'opponent'; may: boolean }> = map(seq(lit('any number of target'), word('players', 'opponents'), opt(word('may')), word('each')), ([, w, may]) => ({ players: w === 'opponents' ? 'opponent' as const : 'any' as const, may: may !== undefined }));
-/** "Their hands" of several is "their hand" of each. */
-const oneEach = (toks: readonly Token[]): Token[] => toks.map((tk, k) => {
-  const before = toks[k - 1];
-  return tk.k === 'word' && before?.k === 'word' && before.w === 'their' && /^(hands|graveyards)$/.test(tk.w) ? { ...tk, w: tk.w.slice(0, -1), raw: tk.raw.slice(0, -1) } : tk;
-});
 /** "for each opponent who doesn't, ...". */
 const forWhom: P<Who> = map(seq(word('for'), whoOfThem, opt(punct(','))), ([, w]) => w);
 
@@ -169,12 +162,6 @@ export function inTurn(toks: readonly Token[], i: number, c: ParseCtx, read: (to
   if (told) return make(told.v, false, toks.slice(told.i));
   const some = whoOfThem(toks, i, c);
   if (some) return make(some.v, false, [...thatPlayer(from), ...toks.slice(some.i)]);
-  const several = severalTargets(toks, i, c);
-  if (several) {
-    const { players: whose, may } = several.v;
-    const whoRef: Ref = { t: 'target', i: 0, req: { what: 'player', players: whose, min: 0, max: 99, text: 'any number of target ' + (whose === 'any' ? 'players' : 'opponents') } };
-    return make({ who: whose === 'any' ? 'targetPlayer' : 'targetOpponent' }, may, [...thatPlayer(from), ...oneEach(thirdPerson(toks.slice(several.i)))])?.map((s) => (s.op === 'eachDoes' ? { ...s, whoRef } : s)) ?? null;
-  }
   const all = everyone(toks, i, c);
   if (all) {
     const may = word('may')(toks, all.i, c);

@@ -11,7 +11,7 @@ import { findObject } from '../state.js';
 import { bentAll } from '../bends.js';
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
-import { searchForbidden } from '../playerRules.js';
+import { searchedCards, searchForbidden } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import type { StepIR, TokenSpec } from '../ir.js';
 import { changeCounters } from './counters.js';
@@ -21,7 +21,7 @@ import { COLORS, hasType, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import { noteSearch } from './acted.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { askFor, chosenOf, derivedOf, moveAll, movedTo, objectsOf, players, showTo, topOf } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, moveAll, movedTo, objectsOf, players, quantity, showTo, topOf } from './context.js';
 import { pay } from '../costs.js';
 import { getObject, opponentsOf, playerOf } from '../state.js';
 import { cantBeMadeToSacrifice } from '../playerRules.js';
@@ -260,7 +260,7 @@ export function keepOnePerColor(run: Run, _step: StepOf<'keepOnePerColor'>, answ
 }
 
 const landsIn = (run: Run, seat: Seat): ObjId[] =>
-  zoneList(run.state, 'library', seat).filter((id) => hasType(chars(run.state, run.lib, id), 'land'));
+  searchedCards(run.state, run.lib, seat, seat).filter((id) => hasType(chars(run.state, run.lib, id), 'land'));
 
 /** Cards with different names, the first of each name kept. */
 function distinctNames(run: Run, ids: readonly ObjId[]): ObjId[] {
@@ -288,11 +288,11 @@ export function opponentSplits(run: Run, _step: StepOf<'opponentSplits'>, answer
     zones.shuffleLibrary(state, lib, you);
     return 'next';
   };
-  if (searchForbidden(state, lib, you)) return finish([]);
+  if (searchForbidden(state, lib, you, you)) return finish([]);
   if (memo.stage === 0) {
     const lands = landsIn(run, you);
     if (!answers) {
-      const library = [...zoneList(state, 'library', you)];
+      const library = searchedCards(state, lib, you, you);
       if (library.length === 0) return finish([]);
       // The whole library is looked at, and the question comes whatever is in it: that there is no land is the searcher's to know (CR 701.23a-b, 400.2).
       noteSearch(state, you);
@@ -337,11 +337,11 @@ export function temptingLands(run: Run, _step: StepOf<'temptingLands'>, answers:
     const lands = landsIn(run, seat);
     // Asked whatever is there: a library without a land is its owner's to know (CR 701.23b, 400.2).
     noteSearch(state, seat);
-    showTo(state, [...zoneList(state, 'library', seat)], [seat]);
+    showTo(state, searchedCards(state, lib, seat, seat), [seat]);
     return pick(run, seat, lands, 0, Math.min(max, lands.length), lands.length === 0 ? 'No card in your library can be chosen.' : max === 1 ? 'Choose a land card to put onto the battlefield.' : 'Choose up to ' + max + ' land cards to put onto the battlefield.', lands.slice(0, max));
   };
   if (memo.at === -1) {
-    if (!searchForbidden(state, lib, you) && hasLibrary(you)) {
+    if (!searchForbidden(state, lib, you, you) && hasLibrary(you)) {
       if (!answers) return search(you, 1);
       put(you, chosenOf(answers, 0).slice(0, 1));
       answers = null;
@@ -366,12 +366,12 @@ export function temptingLands(run: Run, _step: StepOf<'temptingLands'>, answers:
     }
   }
   const more = memo.searched.length;
-  if (more > 0 && !searchForbidden(state, lib, you) && hasLibrary(you)) {
+  if (more > 0 && !searchForbidden(state, lib, you, you) && hasLibrary(you)) {
     if (!answers) return search(you, more);
     put(you, chosenOf(answers, 0).slice(0, more));
   }
   // Only a player who searched shuffles.
-  for (const seat of [...(searchForbidden(state, lib, you) ? [] : [you]), ...memo.searched]) zones.shuffleLibrary(state, lib, seat);
+  for (const seat of [...(searchForbidden(state, lib, you, you) ? [] : [you]), ...memo.searched]) zones.shuffleLibrary(state, lib, seat);
   return 'next';
 }
 
@@ -420,15 +420,17 @@ export function threeOffers(run: Run, _step: StepOf<'threeOffers'>, answers: Ans
 export function shareCounters(run: Run, step: StepOf<'shareCounters'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
   const among = objectsOf(run, { t: 'each', filter: step.filter });
-  if (among.length === 0) return 'next';
+  const total = quantity(run, step.n);
+  if (total === null) return MANUAL('Distribute the ' + step.kind + ' counters (the engine could not work out how many).');
+  if (among.length === 0 || total <= 0) return 'next';
   if (!answers && among.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.self ?? run.obj.id, title: 'sharing out counters',
-      body: { k: 'divide', total: step.n, among: among.map((obj) => ({ obj })), min: 0 },
-      default: { k: 'divide', amounts: among.map((_id, k) => (k === 0 ? step.n : 0)) },
+      body: { k: 'divide', total, among: among.map((obj) => ({ obj })), min: 0 },
+      default: { k: 'divide', amounts: among.map((_id, k) => (k === 0 ? total : 0)) },
     }));
   }
-  const amounts = answers?.[0]?.k === 'divide' ? answers[0].amounts : [step.n];
+  const amounts = answers?.[0]?.k === 'divide' ? answers[0].amounts : [total];
   among.forEach((id, k) => { const n = amounts[k] ?? 0; if (n > 0) putCounters(state, lib, id, step.kind, n, run.you, 0, run.self ?? undefined); });
   return 'next';
 }

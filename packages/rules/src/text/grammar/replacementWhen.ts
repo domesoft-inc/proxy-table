@@ -14,7 +14,7 @@ import { spentCondition } from './spent.js';
 /** "Mana ... was spent to cast it" is a condition of the spell that is entering (replace.ts); condition.ts keeps it to effects. */
 const asked: P<ConditionIR> = alt(condition, spentCondition);
 const first: P<ConditionIR> = alt(whileFirst, map(seq(word('if'), asked, punct(',')), ([, c]) => c));
-const last: P<ConditionIR> = map(seq(opt(punct(',')), alt(word('if'), lit('as long as')), asked), ([, , c]) => c);
+const last: P<ConditionIR> = alt<P<ConditionIR>[]>(map(seq(opt(punct(',')), alt(word('if'), lit('as long as')), asked), ([, , c]) => c), map(lit('during your turn'), () => ({ c: 'yourTurn' as const })));
 
 /**
  * With the condition put on it. What a permanent does as it enters is asked before it is there, so

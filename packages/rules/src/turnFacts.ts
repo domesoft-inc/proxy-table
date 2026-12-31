@@ -75,6 +75,13 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       times[b.obj] = (times[b.obj] ?? 0) + 1;
       return;
     }
+    case 'scried': {
+      if (!inRange(b.seat)) return;
+      const log = turnLog(state);
+      const row = b.surveil ? (log.surveilled ??= zeros()) : (log.scried ??= zeros());
+      row[b.seat] = (row[b.seat] ?? 0) + 1;
+      return;
+    }
     case 'target': {
       if (!inRange(b.controller)) return;
       if (crimeAgainst(state, b.targets, find, b.controller)) {
@@ -128,7 +135,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const list = (turnLog(state).leftGraveyard ??= zeros());
         list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
-      if (b.from !== 'graveyard' && b.to === 'graveyard') (turnLog(state).intoGraveyard ??= []).push({ seq: e.seq, seat: b.seat, types: [...b.lki.types], token: b.lki.kind === 'token', ...(b.lki.kind !== 'token' && ((b.new === null ? null : find(b.new)) ?? b.lki).types.includes('creature') ? { creatureCard: true as const } : {}), ...(b.new !== null ? { id: b.new } : {}), ...(b.cause === 'mill' ? { milled: true as const } : {}) });
+      if (b.from !== 'graveyard' && b.to === 'graveyard') (turnLog(state).intoGraveyard ??= []).push({ seq: e.seq, seat: b.seat, types: [...b.lki.types], token: b.lki.kind === 'token', ...(b.lki.kind !== 'token' && ((b.new === null ? null : find(b.new)) ?? b.lki).types.includes('creature') ? { creatureCard: true as const } : {}), ...(b.new !== null && b.cause === 'mill' ? { id: b.new, milled: true as const } : {}) });
       if (b.from !== 'graveyard' && b.to === 'graveyard' && b.lki.kind !== 'token' && inRange(b.seat)) {
         // The card as it is there: one that was face down or a copy on the battlefield is itself again.
         const card = b.new === null ? null : find(b.new);
@@ -164,6 +171,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       }
       if (b.from === 'hand' && b.to === 'graveyard' && (b.cause === 'discard' || b.cause === 'cycle') && b.new !== null) (turnLog(state).discardedCards ??= []).push(b.new);
       if ((b.from === 'battlefield' || b.part) && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);
+      if (b.to === 'graveyard' && b.new !== null) (turnLog(state).buriedFrom ??= {})[b.new] = b.from;
       return;
     }
     case 'created': {
@@ -189,6 +197,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       };
       add((log.dealtToPlayers ??= {}));
       if (b.combat) add((log.combatDealtToPlayers ??= {}));
+      if (!b.combat && inRange(to)) { const taken = (log.noncombatTaken ??= zeros()); taken[to] = (taken[to] ?? 0) + b.n; }
       const dealer = find(b.src);
       if (dealer) {
         // Kept once for each thing it was as it dealt damage: a creature may change between two times.
@@ -494,6 +503,16 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const blocked = blocks[id] !== undefined;
       const blocker = Object.values(blocks).some((by) => by.includes(id));
       return fact.as === 'blocked' ? blocked : fact.as === 'blocker' ? blocker : blocked || blocker;
+    }
+    case 'fought': {
+      const id = env.idOf(fact.what);
+      if (id === undefined) return null;
+      if (id === null) return false;
+      const { combat } = state.turn;
+      const log = readTurnLog(state);
+      // The log says who attacked this turn; in a later combat phase of it only that combat's own lists do.
+      const attacked = (state.turn.combats ?? 1) === 1 ? log?.attacked.includes(id) ?? false : (combat?.attackers.some((a) => a.id === id) ?? false) || (combat?.declared?.some((a) => a.obj === id) ?? false);
+      return attacked || Object.values(log?.combatBlocks ?? {}).some((by) => by.includes(id));
     }
     case 'exerted': {
       const id = env.idOf(fact.what);

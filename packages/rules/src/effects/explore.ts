@@ -4,6 +4,7 @@
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import type { Answer } from '../prompts.js';
+import { explorations } from '../replace.js';
 import { putCounters } from '../replaceTasks.js';
 import { findObject, hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -18,10 +19,18 @@ export function explore(run: Run, step: StepOf<'explore'>, answers: Answer[] | n
   const seat = it.controller;
   const id = objectsOf(run, step.what)[0];
   const here = id !== undefined && findObject(state, id)?.zone === 'battlefield' ? id : null;
+  if (!answers && !step.settled) {
+    const { times, scries } = explorations(state, lib, it);
+    if (times > 1 || scries > 0) {
+      const first = Array.from({ length: scries }, () => ({ op: 'scry' as const, who: seat === run.you ? 'you' as const : 'controllerOfIt' as const, n: 1 }));
+      return Array.from({ length: times }, () => [...first, { op: 'explore' as const, what: step.what, settled: true as const }]).flat();
+    }
+  }
   if (!answers) {
     const card = topOf(state, seat, 1)[0];
     const land = card !== undefined && hasType(chars(state, lib, card), 'land');
     if (card !== undefined) showTo(state, [card], 'all');
+    if (card !== undefined) memo.saw = land;
     if (land) moveAll(run, [card], 'hand', 'effect');
     else if (here !== null) putCounters(state, lib, here, '+1/+1', 1, seat);
     if (card !== undefined && !land) {
@@ -34,7 +43,7 @@ export function explore(run: Run, step: StepOf<'explore'>, answers: Answer[] | n
   } else if (answers[0]?.k === 'yesNo' && answers[0].yes && typeof memo.scr === 'string' && topOf(state, seat, 1)[0] === memo.scr) {
     moveAll(run, [memo.scr], 'graveyard', 'effect');
   }
-  noteActed(state, here ?? it.id, 'explores');
+  noteActed(state, here ?? it.id, 'explores', typeof memo.saw === 'boolean' ? { land: memo.saw } : {});
   if (here !== null) memo.them = [here];
   return 'next';
 }

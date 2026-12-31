@@ -162,7 +162,8 @@ const wordTok = (w: string, like: Token): Token => ({ k: 'word', w, raw: w, from
 const isWord = (tk: Token | undefined, ...ws: string[]): boolean => tk !== undefined && tk.k === 'word' && ws.includes(tk.w);
 
 /** "enchanted player" or "the monarch" at i: which, or null. */
-function namedAt(t: readonly Token[], i: number, possessive: boolean): 'enchanted' | 'monarch' | null {
+function namedAt(t: readonly Token[], i: number, possessive: boolean): 'enchanted' | 'monarch' | 'chosen' | null {
+  if (!possessive && isWord(t[i], 'the') && isWord(t[i + 1], 'chosen') && isWord(t[i + 2], 'player')) return 'chosen';
   if (isWord(t[i], 'enchanted') && isWord(t[i + 1], possessive ? "player's" : 'player')) return 'enchanted';
   if (isWord(t[i], 'the') && isWord(t[i + 1], possessive ? "monarch's" : 'monarch')) return 'monarch';
   return null;
@@ -176,11 +177,15 @@ export function namedPlayerEvent(base: P<TriggerIR>): P<TriggerIR> {
   return (t, i, c) => {
     const who = namedAt(t, i, false);
     if (who === null) return null;
-    const as = [...t.slice(0, i), wordTok('a', t[i] as Token), wordTok('player', t[i + 1] as Token), ...t.slice(i + 2)];
+    // "The chosen player": one word more, so what is read ends one later (CR 607.2d; text/enterChoice.ts keeps it to cards that choose one).
+    const more = who === 'chosen' ? 1 : 0;
+    const as = [...t.slice(0, i), wordTok('a', t[i] as Token), wordTok('player', t[i + 1] as Token), ...t.slice(i + 2 + more)];
     const r = base(as, i, c);
     // Only an event the reader took as "a player does ...": one of that player's own doing.
     if (!r || r.v.whose !== 'each' || r.v.or || r.v.subject !== undefined || r.v.ev === 'dealsDamage' || r.v.ev === 'dealtDamage') return null;
-    return { v: { ...r.v, player: who }, i: r.i };
+    // (An enchanted "player" that attacks is a creature of the card's own.)
+    if (r.v.ev === 'attacks' && r.v.defender === undefined) return null;
+    return { v: { ...r.v, player: who }, i: r.i + more };
   };
 }
 

@@ -99,6 +99,7 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(lit("can't attack or block alone"), () => [rule(notAlone(who)), rule({ k: 'cantBlockAlone', affected: who })]),
     map(lit("can't attack alone"), () => [rule(notAlone(who))]),
     map(lit("can't block alone"), () => [rule({ k: 'cantBlockAlone', affected: who })]),
+    map(lit('can block as though (it|they) were untapped'), () => [rule({ k: 'blocksTapped', affected: who })]),
     map(lit('must be blocked if able'), () => [rule({ k: 'mustBeBlocked', affected: who })]),
     // CR 508.1g, 509.1d: costs to attack and to block.
     map(seq(cantAttackYours, lit('unless their (controller|controllers)'), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you"))), ([defender, , , mana]) =>
@@ -106,6 +107,9 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     // "Each creature with a counter on it can't attack you unless its controller pays {X}, where X is the number of counters on that creature."
     map(seq(cantAttackYours, lit('unless its controller pays'), manaRun, punct(','), lit('where x is the number of counters on that creature')), ([defender, , mana]) =>
       (many && mana.some((s) => s.kind === 'x') ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender, perCounters: true })] : null)),
+    // "~ can't attack unless you pay {1} for each +1/+1 counter on it."
+    map(seq(alt(map(lit("can't attack or block"), () => ['attackCost' as const, 'blockCost' as const]), map(lit("can't attack"), () => ['attackCost' as const])), lit('unless you pay'), manaRun, lit('for each'), counterKind, lit('counter on it')), ([ks, , mana, , kind]) =>
+      (itself && mana.length === 1 && mana[0]?.kind === 'generic' && mana[0].n === 1 ? ks.map((k) => rule({ k, affected: who, cost: manaCost([{ kind: 'x' }]), perCounters: kind })) : null)),
     map(seq(lit("can't attack or block"), paid), ([, cost]) => [rule({ k: 'attackCost', affected: who, cost }), rule({ k: 'blockCost', affected: who, cost })]),
     map(seq(lit("can't attack"), paid), ([, cost]) => [rule({ k: 'attackCost', affected: who, cost })]),
     map(seq(lit("can't block"), paid), ([, cost]) => [rule({ k: 'blockCost', affected: who, cost })]),
@@ -129,6 +133,7 @@ const LANDWALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk'
 export const combatStatic = (affected: P<Affected>): P<{ mods: StaticIR[] }> =>
   alt<P<{ mods: StaticIR[] }>[]>(
     map(seq(lit('all creatures able to block'), affected, lit('do so')), ([, who]) => ({ mods: [rule({ k: 'lure', affected: who })] })),
+    map(seq(word('all'), filterPhrase, lit('able to block'), affected, lit('do so')), ([, f, , who]) => (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { mods: [rule({ k: 'lure', affected: who, by: f.f })] })),
     // CR 702.14a, 609.4.
     map(lit("creatures with landwalk abilities can be blocked as though they didn't have those abilities"), () => ({ mods: [rule({ k: 'blockedAsWithout', affected: { filter: { types: ['creature'] } }, kws: [...LANDWALKS] })] })),
     // CR 510.1c.
