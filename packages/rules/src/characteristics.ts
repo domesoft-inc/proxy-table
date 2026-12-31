@@ -17,7 +17,7 @@ import { givenToSpell } from './spellKeywords.js';
 import { applyChosen } from './chosen.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { colorsOfCost, halfCosts, manaValueOf, printedValues } from './library.js';
+import { colorsOfCost, frontValue, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
 import { quantitiesAsEntering, staticControl } from './statics.js';
@@ -62,6 +62,8 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
     partial: false,
   };
   setCopiable(d, printedValues(state, lib, obj) ?? NO_VALUES);
+  const front = frontValue(state, lib, obj);
+  if (front !== null) d.manaValue = front;
   // A fused card on the stack has the characteristics of the halves chosen only (CR 709.3b, 702.102c).
   const halves = obj.zone === 'stack' && obj.stack && obj.stack.modes.length > 0 ? halfCosts(d.abilities.map((a) => a.ir)) : null;
   if (halves && obj.stack) {
