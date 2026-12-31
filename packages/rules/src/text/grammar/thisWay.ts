@@ -3,7 +3,8 @@
 // way", "return a creature card discarded this way to the battlefield". The reader only writes down
 // what is said; settleThisWay (after the targets are numbered) keeps a phrase only where exactly one
 // earlier instruction can be meant, and leaves the words by hand anywhere else.
-import type { AbilityIR, Comparison, ConditionIR, CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultAmount, ResultOf, StepIR } from '../../ir.js';
+import type { AbilityIR, Comparison, ConditionIR, CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultAmount, ResultOf, StepIR, TriggerIR } from '../../ir.js';
+import { countsMoved } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, seq, punct, word } from './kit.js';
 import { lex } from '../lexer.js';
@@ -351,6 +352,14 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind; st
 /** The kind of payment that does the same to something as an instruction would. */
 const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile' };
 
+/** The event that is the same deed. */
+const EVENT_DID: Partial<Record<Kind, TriggerIR['ev']>> = { discarded: 'discards', milled: 'mills', sacrificed: 'sacrificed' };
+const sameKind = (a: ObjectFilter | undefined, b: ObjectFilter | undefined): boolean => {
+  const { zone: _a, ...x } = a ?? {};
+  const { zone: _b, ...y } = b ?? {};
+  return JSON.stringify(sortFilter(x)) === JSON.stringify(sortFilter(y));
+};
+
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The one part of a cost that takes an announced number of counters off, when nothing else in the cost has an X. */
@@ -465,6 +474,10 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
           continue;
         }
       }
+      // "Whenever you discard one or more cards, ... for each card discarded this way": of the event itself, as many as there were (CR 603.2c).
+      const heard = body.kind === 'triggered' ? body.when as TriggerIR | undefined : undefined;
+      if (before.length === 0 && node.result === kind && heard && countsMoved(heard) && !heard.or && EVENT_DID[kind] === heard.ev
+        && Object.keys(node).every((k) => k === 'result' || k === 'filter') && sameKind(f, heard.filter)) { delete node.result; delete node.filter; node.bound = 'amount'; continue; }
       // "For each storage counter removed this way" after "Remove any number of storage counters from ~:" is the number announced for the cost (CR 601.2b).
       if (before.length === 0 && kind === 'countersRemoved' && f === undefined && countersPaid(cost)) { delete node.result; node.x = true; continue; }
       return null;
