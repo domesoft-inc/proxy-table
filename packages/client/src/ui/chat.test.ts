@@ -145,3 +145,29 @@ describe('the manual table\'s log', () => {
     ]);
   });
 });
+
+describe('an error shown under the log or the chat', () => {
+  // The notice takes its height from the list above it, as the page lays them out.
+  function squeezed(panel: { element: HTMLElement; notice(text: string): void }, list: string, scrollTop: number) {
+    const element = asFake(panel.element);
+    const box = byClass(element, list);
+    const notices = byClass(element, 'notices');
+    Object.defineProperties(box, {
+      scrollHeight: { get: () => 500 },
+      clientHeight: { get: () => 200 - notices.childNodes.length * 40 },
+    });
+    box.scrollTop = scrollTop;
+    panel.notice('No.');
+    return box.scrollTop;
+  }
+
+  it('leaves a list that was at the bottom still following', () => {
+    expect(squeezed(new ChatPanel(() => ({}) as Ui), 'log', 300)).toBe(500);
+    expect(squeezed(new ChatTab(() => {}), 'ct-lines', 300)).toBe(500);
+  });
+
+  it('does not move a list that was scrolled up to read', () => {
+    expect(squeezed(new ChatPanel(() => ({}) as Ui), 'log', 40)).toBe(40);
+    expect(squeezed(new ChatTab(() => {}), 'ct-lines', 40)).toBe(40);
+  });
+});
