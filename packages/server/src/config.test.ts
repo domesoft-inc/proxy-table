@@ -25,6 +25,11 @@ describe('readConfig', () => {
     expect(readConfig(env)).toEqual({ ok: true, config });
   });
 
+  it.each(['ROOM_TTL_MS', 'SOLO_ROOM_TTL_MS'])('refuses a %s longer than a timer can wait, rather than cutting it short', (name) => {
+    expect(errorsFor({ [name]: '2147483647' })).toEqual([]);
+    expect(errorsFor({ [name]: '2147483648' })).toEqual([`${name} must be at most 2147483647 (got "2147483648").`]);
+  });
+
   it('reads the two limits of a room waiting alone and of its playmats', () => {
     expect(readConfig({ SOLO_ROOM_TTL_MS: '60000', MAX_PLAYMAT_BYTES_PER_ROOM: '2000000' })).toEqual({ ok: true, config: { port: 8787, limits: { soloRoomTtlMs: 60_000, maxPlaymatBytesPerRoom: 2_000_000 } } });
   });

@@ -898,7 +898,7 @@ number stops the program with a message.
 | `PORT` | Port to listen on | 8787 |
 | `HOST` | The one network address to listen on; `127.0.0.1` means this computer only | every address |
 | `MAX_ROOMS` | Rooms open at once. When full, a room nobody is connected to is removed to make space | 500 |
-| `ROOM_TTL_MS` | How long a started game whose connections all dropped waits for someone to come back, in milliseconds. It is not listed meanwhile | 300000 (5 minutes) |
+| `ROOM_TTL_MS` | How long a started game whose connections all dropped waits for someone to come back, in milliseconds. It is not listed meanwhile. At most 2147483647 (about 24 days) | 300000 (5 minutes) |
 | `MAX_SOCKETS_PER_ADDRESS` | Connections at once from one address | 20 |
 | `MAX_ROOM_CREATES_PER_MINUTE` | New rooms one address may make per minute | 10 |
 | `SOLO_ROOM_TTL_MS` | How long a room with one person waits after they drop, in milliseconds. Never longer than `ROOM_TTL_MS` | 300000 (5 minutes) |

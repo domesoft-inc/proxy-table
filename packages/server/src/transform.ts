@@ -23,7 +23,8 @@ export function transform(card: Faced, zone: Zone, raw: unknown): TransformResul
   if (face.name === card.ref.name && face.set === card.ref.set && face.num === card.ref.num) return { changed: false };
   // The original face asked for by name is a return to it, not another face.
   const front = card.front;
-  if (front && face.name === front.name && face.set === front.set && face.num === front.num) return { changed: restoreFace(card) };
+  const unprinted = face.set === '' && face.num === '';
+  if (front && face.name === front.name && (unprinted || (face.set === front.set && face.num === front.num))) return { changed: restoreFace(card) };
   card.front ??= card.ref;
   card.ref = face;
   return { changed: true };

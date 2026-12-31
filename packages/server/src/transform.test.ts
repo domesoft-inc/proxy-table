@@ -44,6 +44,14 @@ describe('transform', () => {
     expect(onTable(game, 1).transformed).toBeUndefined();
   });
 
+  it('takes the original face\'s name with no printing as the way back to it', () => {
+    const { game, front } = table();
+    transform(game, 0, BACK);
+    transform(game, 0, { name: front, set: '', num: '' });
+    expect(onTable(game, 1).transformed).toBeUndefined();
+    expect(onTable(game, 1).ref!.set).not.toBe('');
+  });
+
   it('returns to the original face with a null ref', () => {
     const { game, front } = table();
     transform(game, 0, BACK);

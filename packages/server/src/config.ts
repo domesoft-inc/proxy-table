@@ -27,6 +27,8 @@ const LIMIT_VARIABLES: readonly (readonly [string, keyof LimitOptions])[] = [
   ['MAX_PLAYMAT_BYTES_PER_ROOM', 'maxPlaymatBytesPerRoom'],
 ];
 
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /** Digits only: no sign, fraction, exponent or hex, and not too large to hold exactly. */
 function wholeNumber(raw: string): number | null {
   if (!/^\d+$/.test(raw)) return null;
@@ -53,7 +55,10 @@ export function readConfig(env: Record<string, string | undefined>): ConfigResul
   if (read('HOST') !== '') config.host = read('HOST');
   for (const [name, key] of LIMIT_VARIABLES) {
     const value = number(name, 1, Number.MAX_SAFE_INTEGER, ', 1 or more');
-    if (value !== undefined) config.limits[key] = value;
+    if (value === undefined) continue;
+    // A timer can wait no longer than this: a longer one would be cut short without a word.
+    if (name.endsWith('_TTL_MS') && value > MAX_TIMER_MS) errors.push(`${name} must be at most ${MAX_TIMER_MS} (got "${read(name)}").`);
+    else config.limits[key] = value;
   }
 
   return errors.length > 0 ? { ok: false, errors } : { ok: true, config };

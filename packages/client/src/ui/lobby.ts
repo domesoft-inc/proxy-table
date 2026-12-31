@@ -204,7 +204,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     home = null;
   }
 
-  /** That tokens.xml is missing is said on the first join screen of this page only. */
+  /** That tokens.xml is missing is said until the player first goes into a room. */
   let saidNoTokens = false;
 
   /** The home screen: the room list, live. `error`: why the player is back here. */
@@ -219,7 +219,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     homeError = error;
     const screen = createRoomList({
       cardsReady: index.byName.size,
-      warnings: saidNoTokens ? index.warnings.filter((w) => !w.startsWith('tokens.xml ')) : index.warnings,
+      warnings: saidNoTokens ? index.warnings.filter((w) => !w.startsWith('tokens.xml was not found')) : index.warnings,
       name: playerName || (preferences.getItem(NAME_KEY) ?? ''),
       mode: preferences.getItem(MODE_KEY) === 'rules' ? 'rules' : 'manual',
       hasSeatKey: (room) => seats.seatKey(room) !== undefined,
@@ -240,7 +240,6 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       ...(server.asks ? { server: serverCard() } : {}),
     });
     home = screen;
-    saidNoTokens = true;
     root.replaceChildren(screen.element);
     if (server.asks && search === 'not yet') lookForHost();
     // The desktop app before a server has answered: no list yet.
@@ -589,6 +588,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     const url = local ? '' : activeUrl();
     if (url === null) return showHome('There is no game server to play on yet.');
     closeHome();
+    saidNoTokens = true;
     drop();
     const mine = ++journey;
     offline = local;

@@ -313,6 +313,12 @@ export function seatRows(view: PlayerView): SeatRow[] {
   }));
 }
 
+/** The rules engine deals two to four; the free table can be tried alone. */
+const rulesAlone = (view: PlayerView): boolean => view.settings?.mode === 'rules' && view.players.length < 2;
+
+/** Whether the Ready button takes a press: a vote already cast can always be withdrawn. */
+export const mayVote = (view: PlayerView, voted: boolean): boolean => voted || !rulesAlone(view);
+
 export function startState(view: PlayerView): { canStart: boolean; text: string } {
   const names = (players: PlayerView['players']): string => players.map((p) => p.name).join(', ');
   const waiting = view.players.filter((p) => !p.hasDeck);
@@ -328,8 +334,7 @@ export function startState(view: PlayerView): { canStart: boolean; text: string 
     away.push(`${names(dealtIn)} ${dealtIn.length === 1 ? 'is' : 'are'} disconnected and will be dealt in if the game starts now.`);
   }
 
-  // The rules engine deals two to four; the free table can be tried alone.
-  const alone = view.settings?.mode === 'rules' && view.players.length < 2;
+  const alone = rulesAlone(view);
 
   let lead = '';
   if (waiting.length > 0) lead = `Waiting for a deck from ${names(waiting)}.`;
