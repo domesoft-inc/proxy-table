@@ -219,3 +219,16 @@ describe('an ability finds its source where its cost put it (CR 400.7j)', () => 
     expect([after(line), after(line, true)]).toStrictEqual(['exile', 'battlefield']);
   });
 });
+
+describe('a target named in a part that may not happen', () => {
+  const run = (artifact: boolean): number => {
+    const strike = readCard('Test Strike', 'Instant', '{G}', "Target creature you control gets +2/+0 until end of turn if you control an artifact. Then it deals damage equal to its power to target creature you don't control.");
+    const wall = creature('Test Wall', '{W}', 0, 9);
+    const t = table({ hands: [[strike]], battlefield: [[ox, ...(artifact ? [readCard('Test Lamp', 'Artifact', '{1}', '')] : [])], [wall]] });
+    t.cast(0, 'Test Strike', aimAt(['Test Ox'], ['Test Wall']));
+    return t.sc.find('Test Wall').damage;
+  };
+  it('is still what "it" means after it (CR 601.2c)', () => {
+    expect([run(true) - run(false), run(false) > 0]).toStrictEqual([2, true]);
+  });
+});

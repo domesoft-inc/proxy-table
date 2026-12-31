@@ -110,7 +110,27 @@ const hasObjects = (cost: CostIR | undefined): boolean => cost?.parts.some((p) =
 export interface Settled { body: Body; unclear: string | null }
 
 /** Decides every "that <noun>" of an effect whose targets are numbered, and takes the nouns off. */
-export function settleThat(body: Body): Settled {
+/**
+ * "Target creature you control gets +2/+0 if it's night. Then it deals damage ...": the target is chosen
+ * whether or not the first part happens (CR 601.2c), so "it" in the next instruction is that target by name.
+ */
+function targetOfIf(body: Body): Body {
+  const { effect } = body as { effect?: EffectIR };
+  const [first, next, ...rest] = effect?.steps ?? [];
+  if (!effect || first?.op !== 'if' || first.otherwise || first.then.steps.length !== 1 || !next) return body;
+  const what = (first.then.steps[0] as unknown as Rec).what as Ref | undefined;
+  if (what?.t !== 'target') return body;
+  const swap = (x: unknown): unknown => {
+    if (typeof x !== 'object' || x === null || isEffect(x) || isAbility(x)) return x;
+    if (Array.isArray(x)) return x.map(swap);
+    if ((x as Rec).t === 'it' && (x as Rec).noun === undefined) return what;
+    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, swap(v)]));
+  };
+  return { ...body, effect: { ...effect, steps: [first, swap(next) as StepIR, ...rest] } } as Body;
+}
+
+export function settleThat(said: Body): Settled {
+  const body = targetOfIf(said);
   const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; whose?: string; victim?: unknown; oneOrMore?: true; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
   if (!b.effect) return { body, unclear: null };
   // "Target creature gets +X/+0 until end of turn, where X is its power", of a spell or an ability with no event and no cost that "it" could mean.
