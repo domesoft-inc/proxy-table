@@ -114,7 +114,9 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   const from = (step.of ? playersOfRef(run, step.of) : [seat]).filter((s) => poisoned === undefined || playerOf(state, s).poison >= poisoned);
   if (from.length === 0) return 'next';
   // Face down: only whoever may play it gets to look at it (CR 406.3).
-  const moved = moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {});
+  // Exiled and no more: "the cards exiled this way" are these (effects/results.ts).
+  const moved = step.now && !step.faceDown ? moveNoted(run, 'exiled', from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect')
+    : moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {});
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.now) return 'next';

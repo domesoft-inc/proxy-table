@@ -86,7 +86,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'improvise', 'delve', 'evoke', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'echo', 'monstrosity', 'monstrous', 'adapt', 'populate', 'discover', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
   'rebound', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
-  'blitz', 'foretell', 'foretold', 'plot', 'plotted', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'dethrone', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
+  'blitz', 'foretell', 'foretold', 'plot', 'plotted', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'dethrone', 'ingest', 'provoke', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
   'overload', 'cleave', 'awaken', 'buyback', 'firebending', 'soulbond',
 ]);
 
@@ -144,7 +144,7 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'defender', 'indestructible', 'hexproof', 'shroud', 'flash', 'prowess', 'undying', 'persist', 'cascade',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
   'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk',
-  'battleCry', 'training', 'decayed', 'exploit',
+  'battleCry', 'training', 'decayed', 'ingest', 'provoke', 'exploit',
   'compleated', 'soulbond', 'station', 'convoke', 'umbraArmor', 'forMirrodin',
 ]);
 

@@ -90,6 +90,8 @@ export const MORE_KEYWORDS = [
   'dethrone',
   // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
   'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed',
+  // Through keywordAbilities.ts: ingest (CR 702.115), provoke (702.39).
+  'ingest', 'provoke',
   // Counters on a creature as it enters, and its own abilities to another creature (keywordAbilities.ts, CR 702.165): takes a number.
   'backup',
   // The group's own keyword (keywordAbilities.ts).

@@ -233,7 +233,6 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
-  'provoke', 
   'splice', 'transmute',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
