@@ -133,6 +133,9 @@ describe('the keywords of a card', () => {
 
   it('are listed once, also where the card speaks of them again', () => {
     expect(titles('Kicker {2}\nWhen this creature enters, if it was kicked, draw a card.')).toEqual(['Kicker {2}']);
+    // Two costs joined by "and/or" are both explained.
+    expect(titles('Kicker {1}{R} and/or {1}{G}')).toEqual(['Kicker {1}{R}', 'Kicker {1}{G}']);
+    expect(titles('Flying, kicker {1}{R} and/or {1}{G}')).toEqual(['Flying', 'Kicker {1}{R}', 'Kicker {1}{G}']);
     expect(titles('Multikicker {1}\nIt enters with a counter for each time it was kicked.')).toEqual(['Multikicker {1}']);
   });
 

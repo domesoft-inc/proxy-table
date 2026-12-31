@@ -153,6 +153,13 @@ export class KeywordFinder {
         const left = part.slice(length).replace(/^\.$/, '');
         // "Equip {3}. This ability costs {1} less ..." goes on after the keyword.
         const more = left.startsWith('. ');
+        // "Kicker {1}{R} and/or {1}{G}": one keyword with two costs, each to be explained (CR 702.33b).
+        const second = param.cost !== undefined ? /^ and\/or ((?:\{[^{}]+\})+)\.?$/.exec(left)?.[1] : undefined;
+        if (second !== undefined) {
+          found.push({ entry, param, written, own: true }, { entry, param: { ...param, cost: second }, written, own: true });
+          rest = behind.slice(part.length).replace(/^[,;] ?(?:and )?/, '');
+          continue;
+        }
         if (left !== '' && !more) return null;
         found.push({ entry, param, written, own: true });
         if (more) return { found, rest: behind.slice(length + 2) };
