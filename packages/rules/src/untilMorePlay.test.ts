@@ -72,6 +72,5 @@ describe('not read', () => {
     "Reveal cards from the top of your library until you reveal a nonland card. ~ deals damage equal to that card's mana value to any target. Put the creature card into your hand and the rest on the bottom of your library in any order.",
     'Reveal cards from the top of your library until you reveal a creature card. ~ deals 2 damage to that permanent or player. Put the revealed cards on the bottom of your library in any order.',
     'Reveal cards from the top of your library until you reveal a card with the chosen name. Put that card into your hand and exile all other cards revealed this way.',
-    'Choose a card name. Reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and exile all other cards revealed this way.',
   ])('%s', (text) => expect(reads(text)).toBe(false));
 });

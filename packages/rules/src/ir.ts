@@ -1109,7 +1109,8 @@ export type StepIR =
    * order (CR 401.4). The cards are "it" or "them" for the instructions that follow. What the look
    * showed stops being shown when the spell or ability has finished resolving (CR 701.20a).
    */
-  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; by?: 'you'; reveal?: true; reorder?: true }
+  /** random: that many cards of a hand, taken at random (CR 701.20a); the others stay hidden. */
+  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; random?: Quantity; by?: 'you'; reveal?: true; reorder?: true }
   /**
    * "Reveal cards from the top of your library until you reveal a creature card. Put that card
    * into your hand and the rest on the bottom of your library in a random order" (CR 701.20): the
@@ -1225,7 +1226,8 @@ export type StepOp = StepIR['op'];
 /** One part of a 'become' instruction: a characteristic change and the layer it belongs to (CR 613.1). */
 export interface BecomeMod { layer: Layer; modify: Modification;
   /** "Becomes the color / creature type / basic land type of your choice", "becomes a Plains or an Island" (from): chosen as the instruction runs (CR 608.2d), and put into modify, which is empty until then. */
-  choice?: { k: 'color' | 'creatureType' | 'landType'; from?: string[] } }
+  /** other: "a creature type other than Wall". */
+  choice?: { k: 'color' | 'creatureType' | 'landType'; from?: string[]; other?: string } }
 
 /** The number a reader gives a whoRef that means the players the step before it chose, not new targets (CR 115.1); numberTargets (text/compile.ts) puts theirs in its place. */
 export const SAME_PLAYERS = -1;

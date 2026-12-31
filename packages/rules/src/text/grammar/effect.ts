@@ -27,6 +27,7 @@ import { sortFilter, filterPhrase } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { keywordItems } from './keyword.js';
 import { addChosenMana, addMana, restriction } from './mana.js';
+import { LATER } from './filterMore.js';
 import { digs } from './digs.js';
 import { untils } from './untils.js';
 import { searchMore, searchMoreAcross } from './searchMore.js';
@@ -969,6 +970,7 @@ const ownAmounts = (steps: Steps): boolean => steps.some((s) => ('who' in s && (
 
 /** One clause; the longest reading wins. */
 export const clause: P<Steps> = (t, i, c) => { const r = anyClause(t, i, c); return r && ownAmounts(r.v) ? null : r; };
+LATER.clause = clause;
 const anyClause: P<Steps> = longest<P<Steps>[]>(
   actionWord, preventAll, movesThisWay, lifeOfTargets, cardsOfTargets, sacrificeOfTargets,
   // The clause is read once, and never a second "for each player, " inside it, which would mean nothing.

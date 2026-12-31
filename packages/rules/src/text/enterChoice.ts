@@ -237,6 +237,25 @@ const givesChosenProtection = (m: unknown): boolean => isRec(m) && m.k === 'addA
 /** Whether an effect asks for a creature type as it resolves (StepIR chooseValue). */
 const asksType = (a: AbilityIR): boolean => /"op":"chooseValue","of":"(creatureType|cardName|color)"/.test(JSON.stringify(a)) && a.kind !== 'replacement';
 
+/**
+ * Whether everything a triggered or activated ability says of a choice comes after the one
+ * instruction that makes it (CR 608.2d), in no target (those are chosen before, CR 601.2c), and of
+ * that kind of thing.
+ */
+function choosesFirst(a: AbilityIR): boolean {
+  if (a.kind !== 'triggered' && a.kind !== 'activated') return false;
+  const { effect, ...around } = a;
+  const text = JSON.stringify(effect);
+  const made = [...text.matchAll(/"op":"chooseValue","of":"(creatureType|cardName|color)"/g)];
+  const [one] = made;
+  if (made.length !== 1 || !one || speaks(around) || text.includes('"op":"addMana"') || text.includes('"chosen":true')) return false;
+  let aimed = false;
+  JSON.stringify(effect, (k, v: unknown) => { if (k === 'req' && speaks(v)) aimed = true; return v; });
+  if (aimed || [...speaksOf(effect, new Set())].some((k) => k !== one[1])) return false;
+  const first = text.search(/"chosen(?:Type|Color|Name)":true/);
+  return first < 0 || first > (one.index ?? 0);
+}
+
 /** What a spell has chosen by its first instruction, as it resolves: a creature type or a card name (CR 608.2d). */
 function chosenAtFirst(a: AbilityIR): Kind[] {
   const first = a.kind === 'spell' ? a.effect.steps[0] : undefined;
@@ -274,8 +293,9 @@ export function settleChoices(abilities: readonly AbilityIR[]): AbilityIR[] {
   const have = made(abilities);
   return abilities.map((a): AbilityIR => {
     if (a.kind === 'unread' || a.conf !== 'understood') return a;
-    // Only a spell remembers the type it chose as it resolves (enterChoice.ts rememberType).
-    if (a.kind !== 'spell' && asksType(a)) return { ...a, conf: 'partial', why: 'something is chosen as this resolves, which the engine follows only for a spell' };
+    // An ability writes what it chose into the instructions after the choice (chosen.ts pinChosen); a mana ability runs none of that.
+    if (a.kind !== 'spell' && asksType(a) && !choosesFirst(a)) return { ...a, conf: 'partial', why: 'something is chosen as this resolves, which the engine does not follow here' };
+    if (a.kind !== 'spell' && asksType(a)) return a;
     const needs = [...speaksOf(a, new Set())];
     if (needs.length === 0) return a;
     // "Choose a creature type. ...": a spell makes the choice itself as it resolves, before it speaks of it.

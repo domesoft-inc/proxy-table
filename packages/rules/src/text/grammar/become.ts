@@ -371,7 +371,10 @@ export function settleBecome<T extends { kind: string }>(body: T | null): T | nu
 export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, theyreAlso, itsGoaded];
 
 /** "~ becomes a 2/2 red and white Clown creature until end of turn. It's still a land.": two sentences, one instruction. */
-export const becomeAcross: P<Steps> = map(seq(said(true), opt(punct('.')), stillA), ([steps]) => steps);
+/** "Choose a creature type other than Wall. Target creature becomes that type until end of turn." (CR 205.3m, 608.2d): the choice is part of the change. */
+const becomesThat: P<Steps> = map(seq(opt(word('you')), lit('choose a creature type'), opt(map(seq(lit('other than'), subtype), ([, s]) => s.subtype)), punct('.'), objectRef, word('become', 'becomes'), lit('that type'), opt(duration)), ([, , other, , what, , , dur]): Steps =>
+  [become(what, [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType', ...(other === undefined ? {} : { other }) } }], dur)]);
+export const becomeAcross: P<Steps> = alt(map(seq(said(true), opt(punct('.')), stillA), ([steps]) => steps), becomesThat);
 
 // ---------------------------------------------------------------------------------------------
 // What a static ability does (StaticIR)

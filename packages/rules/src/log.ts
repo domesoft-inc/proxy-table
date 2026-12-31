@@ -323,6 +323,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'roll': return who(e.seat) + ' rolls a d' + e.sides + ': ' + e.result + '.';
     case 'random':
       if (e.what === 'discard') return who(e.seat) + ' discards ' + count(e.n ?? 1, 'card') + ' at random.';
+      if (e.what === 'reveal') return who(e.seat) + ' reveals ' + count(e.n ?? 1, 'card') + ' at random.';
       return 'Chosen at random' + (e.obj === null ? '' : ' for ' + obj(e.obj)) + ': ' + (e.text ?? 'a mode') + '.';
     case 'choice': return who(e.seat) + ' chooses ' + e.text + '.';
     case 'divided': return capital(obj(e.obj)) + ' is divided: ' + e.among.map((t, i) => (e.amounts[i] ?? 0) + ' to ' + target(t)).join(', ') + '.';

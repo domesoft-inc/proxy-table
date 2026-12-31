@@ -858,6 +858,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     case 'discardOrSacrifice': return one((s.andYou ? 'you and ' : '') + PLAYER_WORDS[s.who] + (s.andYou ? ' each discard a card or sacrifice a permanent' : ' discards a card or sacrifices a permanent'));
     case 'discard':
+      if (s.all && s.filter) return one(who(s.who, 'discard', 'discards') + ' all ' + cardsOfKind(s.filter));
       if (s.all) return one(PLAYER_WORDS[s.who] + ' discards their hand');
       if (s.filter && s.upTo) return one(who(s.who, 'discard', 'discards') + ' ' + (s.some ? 'one or more ' : s.n === 99 ? 'any number of ' : 'up to ' + amountText(s.n) + ' ') + cardsOfKind(s.filter));
       if (s.upTo) return one(who(s.who, 'discard', 'discards') + ' ' + (s.some ? 'one or more cards' : s.n === 99 ? 'any number of cards' : 'up to ' + cardsText(s.n)));
@@ -866,6 +867,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.upTo) return one('discard any number of cards');
       if (typeof s.n === 'object' && 'cards' in s.n && s.n.cards === 'hand') return one(s.who === 'you' ? 'discard your hand' : PLAYER_WORDS[s.who] + ' discards their hand');
       if (s.n === 999 && !s.filter) return one(who(s.who, 'discard your hand', 'discards their hand').replace(/^discard /, 'discard '));
+      if (s.random && s.filter && s.n === 1) return one(who(s.who, 'discard', 'discards') + ' ' + article(filterText(s.filter, false).replace(/ ?card$/, '') + ' card') + ' at random');
       if (s.filter) return one(who(s.who, 'discard', 'discards') + ' ' + (s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true)) + (/cards?$/.test(filterText(s.filter)) ? '' : s.n === 1 ? ' card' : ' cards'));
       return one((s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each discard' : who(s.who, 'discard', 'discards')) + ' ' + cardsText(s.n));
     case 'mill': return one((s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each mill' : who(s.who, 'mill', 'mills')) + ' ' + cardsText(s.n));

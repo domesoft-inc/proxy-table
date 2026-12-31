@@ -10,6 +10,8 @@
 // to you until the spell or ability has finished resolving, and the game waits for you to have
 // seen them. Cards revealed on their way elsewhere are shown, the game waits for their
 // controller to go on, and then they move (CR 400.7: as new objects nobody has seen).
+import { emit } from '../events.js';
+import { nextInt } from '../rng.js';
 import { makePrompt } from '../agenda.js';
 import { randomizeBottom } from '../bottom.js';
 export { randomizeBottom } from '../bottom.js';
@@ -64,7 +66,23 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
     memo.them = [];
     return MANUAL('Look at the cards (the engine could not work out how many).');
   }
-  const cardsOf = (seat: Seat): ObjId[] => (step.zone === 'hand' ? [...zoneList(state, 'hand', seat)] : topOf(state, seat, n));
+  const some = step.random === undefined ? undefined : whole(quantity(run, step.random));
+  if (some === null) {
+    memo.them = [];
+    return MANUAL('Reveal the cards at random (the engine could not work out how many).');
+  }
+  // Which ones chance took is settled once, before anybody is asked to go on.
+  const taken = Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : [];
+  if (some !== undefined && !answers) {
+    for (const seat of seats) {
+      const hand = [...zoneList(state, 'hand', seat)];
+      const n1 = Math.min(some, hand.length);
+      if (n1 > 0) emit(state, 'public', { k: 'random', seat, what: 'reveal', obj: run.obj.id, n: n1 });
+      for (let k = 0; k < n1; k++) taken.push(...hand.splice(nextInt(state, hand.length), 1));
+    }
+    memo.scr = taken;
+  }
+  const cardsOf = (seat: Seat): ObjId[] => (some !== undefined ? zoneList(state, 'hand', seat).filter((id) => taken.includes(id)) : step.zone === 'hand' ? [...zoneList(state, 'hand', seat)] : topOf(state, seat, n));
   // Who looks: everyone for a reveal, the controller for "look at target opponent's ...", else the player themself.
   const looker = (seat: Seat): Seat => (step.by === 'you' ? run.you : seat);
   if (step.reorder && seats.length > 1) {

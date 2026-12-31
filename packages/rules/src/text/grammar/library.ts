@@ -13,9 +13,10 @@
 import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
-import { ifCond } from './condition.js';
+import { ahead, alt, end, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
+import { effectIf, ifCond } from './condition.js';
 import { bareSearch, filterPhrase, sortFilter } from './filter.js';
+import { LATER } from './filterMore.js';
 import { player } from './player.js';
 import { amount, count, forEach, thatMany, whereX } from './quantity.js';
 import { ANY_NUMBER, itRef } from './target.js';
@@ -48,6 +49,8 @@ const topN: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('the top'), amount, lit('cards of')), ([, n]) => n),
 );
 
+const atRandom: P<Quantity> = alt(map(lit('a card at random'), () => 1 as Quantity), map(seq(amount, lit('cards at random')), ([n]) => n));
+
 /** "... and put them back in any order" (CR 401.4): the player who looked chooses the order. */
 const backInAnyOrder = seq(opt(punct(',')), opt(word('and', 'then')), lit('put (them|it) back'), opt(seq(lit('on top'), opt(lit('of (your|their|that) library')))), lit('in any order'));
 
@@ -67,6 +70,9 @@ const looks: P<Steps> = alt<P<Steps>[]>(
   // Hands (CR 402.3).
   map(seq(lit('look at'), theirs('hand')), ([, who]): Steps => [fields(who, 'hand', 0, { by: 'you' })]),
   map(seq(player, word('reveals'), lit('their hand')), ([who]): Steps | null => (who === 'you' ? null : [fields(who, 'hand', 0, { reveal: true })])),
+  // "Target opponent reveals a card at random from their hand", "reveal a card at random from your hand".
+  map(seq(player, word('reveals'), atRandom, lit('from their hand')), ([who, , n]): Steps | null => (ONE.includes(who) ? [{ ...fields(who, 'hand', 0, { reveal: true }), random: n }] : null)),
+  map(seq(word('reveal'), atRandom, lit('from your hand')), ([, n]): Steps => [{ ...fields('you', 'hand', 0, { reveal: true }), random: n }]),
   map(lit('reveal your hand'), (): Steps => [fields('you', 'hand', 0, { reveal: true })]),
 );
 
@@ -411,17 +417,36 @@ export { chosen as chosenAmong, howMany as chosenHowMany };
  */
 /** "That player discards that card", "they discard it": what was just chosen (CR 701.9). */
 const discardsIt = seq(alt(lit('that player discards'), lit('they discard'), lit('the player discards')), alt(lit('that card'), word('it')));
+/** "... then discards a card at random": one more, from what is left of the hand. */
+const andOneMore = seq(punct(','), lit('then discards a card at random'));
+
+/**
+ * "Target player reveals their hand and discards all nonland cards.", "... all cards of that color",
+ * "... a creature card at random" (CR 701.9a-b): of the hand everyone then sees.
+ */
+const showsAndDiscards: P<Steps> = map(seq(player, lit('reveals their hand'), stop, opt(alt(word('they'), lit('that player'))), word('discards', 'discard'), alt<P<{ f: ObjectFilter; random?: true }>[]>(
+  map(seq(word('all'), filterPhrase), ([, f]) => { const g = cardOnly(f.f); return g === null || !f.plural ? null : { f: g }; }),
+  map(seq(word('a', 'an'), filterPhrase, lit('at random')), ([, f]) => { const g = cardOnly(f.f); return g === null || f.plural ? null : { f: g, random: true as const }; }),
+)), ([who, , , , , { f, random }]): Steps | null => (!ONE.includes(who) ? null
+  : [fields(who, 'hand', 0, { reveal: true }), { op: 'discard', who, ...(random ? { n: 1, random: true as const } : { n: 0, all: true as const }), ...(Object.keys(f).length > 0 ? { filter: f } : {}) }]));
 
 const ifDone = seq(lit('if you do'), punct(','));
 /** "That player exiles that card, then draws a card", in the words it is explained with too. */
 const exilesIt = seq(alt(lit('that player exiles'), lit('target opponent exiles'), lit('target player exiles'), lit('they exile')), alt(lit('that card'), word('it')), punct(','), lit('then draws a card'));
 
-const fromShownHand: P<Steps> = map(
-  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt<P<{ f: { f: ObjectFilter; plural: boolean }; done: 'exile' | 'exileAndDraw' | 'discard' }>[]>(
+/** "If you don't, put two +1/+1 counters on ...": when nothing was chosen to be discarded. */
+const elseDone: P<Steps> = map(seq(punct('.'), lit("if you don't"), punct(','), (t, i, c) => LATER.clause?.(t, i, c) ?? null, ahead(alt(punct('.'), end))), ([, , , steps]) => (steps[0]?.op !== 'chooses' && JSON.stringify(steps).includes('"t":"it"') ? null : steps));
+const fromShownHand: P<Steps> = map(seq(lazy(() => shownHand), opt(elseDone)), ([steps, other]) => {
+  if (other === undefined) return steps;
+  const [, picks, last] = steps;
+  return picks?.op === 'chooses' && picks.upTo && last?.op === 'discard' ? [...steps, { op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'discarded' } }, then: { steps: other } }] : null;
+});
+const shownHand: P<Steps> = map(
+  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt<P<{ f: { f: ObjectFilter; plural: boolean }; done: 'exile' | 'exileAndDraw' | 'discard' | 'discardTwice' }>[]>(
     // Exiled by you: a sentence after it is one more instruction, not what becomes of the card.
     map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it')), ([, , f]) => ({ f, done: 'exile' as const })),
     map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => ({ f, done: 'exile' as const })),
-    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, opt(ifDone), alt(map(discardsIt, () => 'discard' as const), map(exilesIt, () => 'exileAndDraw' as const))), ([, , f, , , , done]) => ({ f, done })),
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, opt(ifDone), alt(map(seq(discardsIt, andOneMore), () => 'discardTwice' as const), map(discardsIt, () => 'discard' as const), map(exilesIt, () => 'exileAndDraw' as const))), ([, , f, , , , done]) => ({ f, done })),
   )),
   ([shown, , may, { f, done }]): Steps | null => {
     const hand = shown[0];
@@ -430,12 +455,15 @@ const fromShownHand: P<Steps> = map(
     const who = hand.who;
     const does: StepIR = done === 'exile' ? { op: 'exile', what: { t: 'it' } }
       : done === 'exileAndDraw' ? { op: 'exile', what: { t: 'it' }, thenDraw: who } : { op: 'discard', who, n: 1, what: { t: 'it' } };
-    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true }, does];
+    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true }, does, ...(done === 'discardTwice' ? [{ op: 'discard' as const, who, n: 1, random: true as const }] : [])];
   },
 );
 
+/** "If it's a land card, that player discards it.": the card spoken of, if it is in their hand. */
+const thenDiscards: P<Steps> = map(seq(lazy(() => effectIf), punct(','), discardsIt), ([cond]): Steps | null => (cond.c === 'is' && cond.what.t === 'it' ? [{ op: 'if', cond, then: { steps: [{ op: 'discard', who: 'thatPlayer', n: 1, what: { t: 'it' } }] } }] : null));
+
 /** Clauses of one sentence (effect.ts clause). */
-export const libraryClauses: P<Steps>[] = [looks, putAway, revealsAway, searchBoth, searches, chosenVerb];
+export const libraryClauses: P<Steps>[] = [showsAndDiscards, looks, putAway, revealsAway, searchBoth, searches, chosenVerb];
 /** Instructions that run over a full stop (effect.ts acrossSentences). */
 /**
  * "Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may
@@ -454,4 +482,4 @@ const foundThenPlaced: P<Steps> = map(
   },
 );
 
-export const libraryAcross: P<Steps> = alt(sharedKeywords, lazy(() => castTheirs), revealUntil, fromShownHand, choiceFirst, foundThenPlaced);
+export const libraryAcross: P<Steps> = alt(sharedKeywords, lazy(() => castTheirs), revealUntil, showsAndDiscards, thenDiscards, fromShownHand, choiceFirst, foundThenPlaced);

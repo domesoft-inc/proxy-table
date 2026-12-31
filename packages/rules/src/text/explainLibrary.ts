@@ -21,6 +21,7 @@ const POSSESSIVE: Readonly<Partial<Record<PlayerRef, string>>> = {
 
 export function lookText(s: Extract<StepIR, { op: 'look' }>, w: Words): string {
   const back = s.reorder ? ' and put them back in any order' : '';
+  if (s.random !== undefined) return (s.who === 'you' ? 'reveal ' : PLAYER_WORDS[s.who] + ' reveals ') + (s.random === 1 ? 'a card' : w.amountText(s.random) + ' cards') + ' at random from ' + (s.who === 'you' ? 'your' : 'their') + ' hand';
   if (s.zone === 'hand') {
     if (s.reveal) return s.who === 'you' ? 'reveal your hand' : PLAYER_WORDS[s.who] + ' reveals their hand';
     return 'look at ' + (POSSESSIVE[s.who] ?? 'your') + ' hand';

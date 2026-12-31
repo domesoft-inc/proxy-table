@@ -181,6 +181,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(map(lit('it is'), () => IT), map(seq(itWords, word('is', 'was')), ([r]) => r)), isA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has', 'had')), ([r]) => r)), atLeast, counterKind, onIt),
     ([what, n, kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: n[0], b: n[1] })),
+  map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has')), ([r]) => r)), lit('the chosen name')), ([what]) => ({ c: 'is' as const, what, filter: { chosenName: true as const } })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has')), ([r]) => r)), hasA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
 );
 
