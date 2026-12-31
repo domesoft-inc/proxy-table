@@ -661,7 +661,7 @@ function spendText(r: SpendRestrictionIR): string {
 
 function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   if (s.toChosen) return 'a player of your choice adds {C}';
-  if (s.who) { const { who: _who, ...yours } = s; return 'that player adds' + addManaText(yours).slice(3); }
+  if (s.who) { const { who: _who, ...yours } = s; return 'that player adds' + addManaText(yours).slice(3).replace(". You don't lose this mana", ". They don't lose this mana"); }
   let body: string;
   // How many: said outright, all of the one type chosen (CR 106.7).
   const oneOf = (): string => (s.n === 1 ? 'one mana of any ' : (isNum(s.n) ? countText(s.n) : manaAmount(s.n)) + ' mana of any one ');

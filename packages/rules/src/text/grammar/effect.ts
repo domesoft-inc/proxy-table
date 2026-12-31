@@ -406,11 +406,26 @@ const quotedAbilities: P<AbilityIR[]> = (t, i, c) => {
   return nested.length === 0 ? null : { v: nested, i: r.i };
 };
 
+type KeepMana = { keep: 'untilEOT' | 'untilEndOfCombat'; they?: true };
+/** The mana added just before in these steps, kept (CR 500.5): "add {W}{W}{W} and you gain 3 life", "you may sacrifice a creature. If you do, add ..."; null when there is none, or it is another player's than the words say. */
+function keptMana(steps: readonly StepIR[], how: KeepMana): Steps | null {
+  const last = steps[steps.length - 1];
+  if (!last) return null;
+  const put = (s: StepIR): Steps => [...steps.slice(0, -1), s];
+  if (last.op === 'addMana') return last.keep || last.toChosen || (last.who === 'thatPlayer') !== (how.they === true) ? null : put({ ...last, keep: how.keep });
+  if (last.op === 'gainLife' && last.who === 'you') { const before = keptMana(steps.slice(0, -1), how); return before && [...before, last]; }
+  if (last.op === 'may' && last.ifYouDo && !last.ifYouDont && !last.whenYouDo) { const then = keptMana(last.ifYouDo.steps, how); return then && put({ ...last, ifYouDo: { ...last.ifYouDo, steps: then } }); }
+  // Of the mana a won coin flip added ("If you win the flip, add {C}{C}. Until end of turn, you don't lose this mana ...").
+  if (last.op === 'flip' && last.win && !last.lose) { const win = keptMana(last.win.steps, how); return win && put({ ...last, win: { ...last.win, steps: win } }); }
+  return null;
+}
 /** "You don't lose this mana until end of turn" (CR 500.5). */
-const keepMana = alt(
+const keepMana: P<KeepMana> = map(alt(
   seq(alt(lit("you don't lose this mana"), lit('you do not lose this mana')), alt(lit('until end of turn'), lit('until the end of turn'), lit('until the end of the current turn'), lit('until the end of the turn'), lit('as steps and phases end this turn'))),
   seq(lit('until end of turn'), opt(punct(',')), lit("you don't lose this mana as steps and phases end")),
-);
+  map(seq(lit('until end of turn'), punct(','), lit("they don't lose this mana as steps and phases end")), () => 'they' as const),
+  map(seq(lit('until end of combat'), punct(','), lit("you don't lose this mana as steps end")), () => 'combat' as const),
+), (said) => ({ keep: said === 'combat' ? 'untilEndOfCombat' as const : 'untilEOT' as const, ...(said === 'they' ? { they: true as const } : {}) }));
 
 /** A granted keyword as an ability (CR 702), parameters kept. */
 export function kwAbility(k: KeywordRead): AbilityIR {
@@ -2520,18 +2535,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       }
     }
     const kept = keepMana(t, s, c);
-    if (kept && kept.i === e && last && last.op === 'addMana' && !last.keep) {
-      out.steps[out.steps.length - 1] = { ...last, keep: 'untilEOT' };
-      return;
-    }
-    // The same of the mana a won coin flip added ("If you win the flip, add {C}{C}. Until end of turn, you don't lose this mana ...").
-    if (kept && kept.i === e && last && last.op === 'flip' && last.win && !last.lose) {
-      const added = last.win.steps[last.win.steps.length - 1];
-      if (added && added.op === 'addMana' && !added.keep) {
-        out.steps[out.steps.length - 1] = { ...last, win: { steps: [...last.win.steps.slice(0, -1), { ...added, keep: 'untilEOT' }] } };
-        return;
-      }
-    }
+    const held = kept && kept.i === e ? keptMana(out.steps, kept.v) : null;
+    if (held) { out.steps.splice(0, out.steps.length, ...held); return; }
     const r = restriction(t, s, c);
     if (r && r.i === e && last && last.op === 'addMana' && !last.restriction) {
       out.steps[out.steps.length - 1] = { ...last, restriction: r.v };
