@@ -59,7 +59,7 @@ export type QStep = StepIR
   /** "Each player searches their library for ...": all of these players at the same time (effects/cards.ts searchTogether). */
   | { op: '_searchTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'search' }> }
   /** Inside StepIR eachOne: what "it" is from here on. */
-  | { op: '_it'; binding: Run['st']['bindings'][string] | null }
+  | { op: '_it'; binding: Run['st']['bindings'][string] | null; /** What "it" is from here on, where that is not the binding. */ them?: ObjId[] }
   /** The end of the turn, or of the combat phase, put off until the effect's other instructions are done (effects/turns.ts). */
   | { op: '_endTurn'; combat: boolean }
   /** Myriad (effects/myriad.ts): one token attacking what was chosen, then the delayed trigger that exiles the tokens made. */

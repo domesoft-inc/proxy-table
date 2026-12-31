@@ -920,7 +920,9 @@ export type StepIR =
        */
       next?: Pick<Extract<StepIR, { op: 'prevent' }>, 'n' | 'what' | 'player' | 'andPermanents' | 'chosenSource' | 'combat'> }
   /** "Its owner puts it on their choice of the top or bottom of their library" (CR 401.4): that player chooses as it is carried out. */
-  | { op: 'ownerTucks'; what: Ref; /** "on your choice of the top or bottom of its owner's library": the controller of the ability chooses. */ by?: 'you' }
+  | { op: 'ownerTucks'; what: Ref; /** "on your choice of the top or bottom of its owner's library": the controller of the ability chooses. */ by?: 'you';
+      /** "Puts it into their library second from the top or on the bottom." */
+      second?: true }
   /**
    * "Flip a coin. If you win the flip, ... If you lose the flip, ...": the controller flips (CR 705).
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding

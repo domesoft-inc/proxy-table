@@ -97,7 +97,6 @@ const NONLAND: ObjectFilter = { not: { types: ['land'] } };
  * Who connives, where the engine can tell who draws and discards: the permanent's controller does
  * (CR 701.50a), which is "you" for the source of your own ability, for "target creature you
  * control" and for "it" when the event was about a creature you control (settleMore.ts looks).
- * Anything else ("target creature") is left by hand.
  */
 /** What the triggering event was about, unless the effect has spoken of another creature since (text/settleSubject.ts). */
 const EVENT_IT: Ref = { t: 'bound', name: 'it' };
@@ -122,6 +121,9 @@ const connives = (what: Ref, n: number | Quantity | undefined): Steps => [
 const connivesHow: P<Quantity> = alt<P<Quantity>[]>(atLeastOne, map(word('x'), () => ({ x: true as const })));
 const connive: P<Steps> = alt<P<Steps>[]>(
   map(seq(conniver, word('connives', 'connive'), opt(connivesHow)), ([what, , n]): Steps => connives(what, n)),
+  // "Up to one target creature you control connives", "target creature connives": whoever controls it draws and discards (CR 701.50a, effects/inTurn.ts eachOne); with no target, or with one that is not legal any more, nobody does (CR 608.2b).
+  map(seq(target, word('connives'), opt(atLeastOne)), ([what, , n]): Steps | null =>
+    (what.t === 'target' && what.req.what === 'object' && what.req.max === 1 && what.req.filter && (what.req.filter.zone ?? 'battlefield') === 'battlefield' ? [{ op: 'eachOne', what, body: { steps: connives(EVENT_IT, n) } }] : null)),
   // "Each creature that convoked this spell connives", "each creature you control connives": one after the other (CR 701.50a).
   map(seq(objectRef, word('connives', 'connive'), opt(atLeastOne)), ([what, , n]): Steps | null =>
     (what.t === 'convoked' || (what.t === 'each' && what.filter.controller === 'you' && what.of === undefined && (what.filter.zone ?? 'battlefield') === 'battlefield') ? [{ op: 'eachOne', what, body: { steps: connives(EVENT_IT, n) } }] : null)),

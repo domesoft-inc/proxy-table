@@ -1108,7 +1108,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
       return one('until end of turn, all damage that would be dealt to you and creatures you control is dealt to ' + refText(s.to) + ' instead');
     case 'ownerTucks': if (s.by === 'you') return one('put ' + refText(s.what) + " on your choice of the top or bottom of its owner's library");
-      return one('the owner of ' + refText(s.what) + ' puts it on their choice of the top or bottom of their library');
+      return one('the owner of ' + refText(s.what) + (s.second ? ' puts it into their library second from the top or on the bottom' : ' puts it on their choice of the top or bottom of their library'));
     case 'shuffleInto': if (s.by) return one(refText(s.by) + ' shuffles ' + refText(s.what) + ' into their library');
       if (s.what.t === 'several' && s.what.of[0]?.t === 'self' && s.what.of[1] && !(s.what.of[1].t === 'each' && s.what.of[1].filter.zone === 'graveyard')) return one('shuffle ' + refText(s.what) + " into their owners' libraries");
       return s.what.t === 'each' && s.what.filter.zone === 'graveyard' ? one(s.what.of ? refText(s.what.of) + ' shuffles their graveyard into their library' : 'shuffle your graveyard into your library') : one('the owner of ' + refText(s.what) + ' shuffles it into their library');
@@ -1133,7 +1133,12 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'addMana': return one(addManaText(s));
     case 'attach': return one('attach ' + (s.pick === 'what' && s.what.t === 'each' ? article(filterText(s.what.filter)) : refText(s.what)) + ' to ' + (s.pick === 'to' && s.to.t === 'each' ? article(filterText(s.to.filter)) : refText(s.to)));
     case 'manual': return one(s.text);
-    case 'eachOne': return one('for ' + refText(s.what) + ', ' + chainText(s.body.steps));
+    case 'eachOne': {
+      const act = s.what.t === 'target' ? s.body.steps.at(-1) : undefined;
+      const n = s.body.steps[0]?.op === 'draw' ? s.body.steps[0].n : 1;
+      if (act?.op === 'acted' && act.act === 'connives') return one(refText(s.what) + ' connives' + (n === 1 ? '' : ' ' + amountText(n)));
+    }
+      return one('for ' + refText(s.what) + ', ' + chainText(s.body.steps));
     case 'eachDoes': {
       // "Defending player loses 1 life for each creature they control": one player, told of as the card tells it.
       if (!s.who.startsWith('each') && s.who !== 'attackingOpponent') {
