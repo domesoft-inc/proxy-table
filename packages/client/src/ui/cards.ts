@@ -205,6 +205,11 @@ export class CardElements {
 
   constructor(private readonly ui: () => Ui) {}
 
+  /** Whether cards are now drawn at a size that needs the other copy of their pictures. */
+  pictureOutdated(): boolean {
+    return this.picture !== pictureFor(cardSize(), globalThis.devicePixelRatio || 1);
+  }
+
   beginRender(): void {
     pruneSelection(this.ui());
     this.used = new Set();
