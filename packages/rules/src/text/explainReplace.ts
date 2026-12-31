@@ -69,6 +69,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     return "If a card would be put into an opponent's graveyard from anywhere, " + (a.counters ? 'instead exile it with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : 'exile it instead');
   if (a.k === 'loseInstead') return 'If an opponent would gain life, that player loses that much life instead';
   if (r.event === 'zoneChange' && m.what !== undefined && (a.k === 'moveInstead' || a.k === 'returnInstead')) {
+    if (a.k === 'moveInstead' && a.to === 'exile' && m.what === 'self' && m.to === undefined && !a.token) return once + '~ would leave the battlefield, exile it instead of putting it anywhere else';
     const head = once + thing(m.what, w) + ' would die, ';
     // "... instead exile that card and create a 2/2 black Zombie creature token": the token is part of what happens instead.
     if (a.k === 'moveInstead') return a.to !== 'exile' ? null : a.token ? head + 'instead exile that card and create ' + w.token(a.token, 1) : head + 'exile it instead';

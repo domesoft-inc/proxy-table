@@ -20,16 +20,17 @@ import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isTo
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
-import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
-import { withArmor } from '../umbra.js';
+import { asEntering, orderPrompt } from '../replace.js';
+import { settleDestruction, type Saves } from '../destruction.js';
 import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
-import { attach, turnOver } from './permanents.js';
+import { ordersOf, tuck } from './tuck.js';
+import { attach, turnOver, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
 import { noteLinks } from '../linked.js';
 import { movedTo } from './context.js';
 
-export function destroy(run: Run, step: StepOf<'destroy'>): Out {
+export function destroy(run: Run, step: StepOf<'destroy'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   // CR 701.8, 702.12b.
   const all = objectsOf(run, step.what);
@@ -41,9 +42,19 @@ export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const ids = all.filter((id) => {
     if (step.spareThem && memo.them.includes(id)) return false;
     const o = getObject(state, id);
-    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id)) && !useShieldCounter(state, id);
+    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible');
   });
-  const destroyed = moveNoted(run, 'destroyed', withArmor(state, lib, ids, step.noRegenerate === true), 'graveyard', 'destroy');   // CR 702.89a
+  // What stands in for it, and which of several (CR 616.1): asked before anything is destroyed.
+  const asked = memo.scr as { saves: Saves; about: ObjId; options: string[] } | null;
+  const saves: Saves = { ...asked?.saves };
+  if (asked && answers?.[0]?.k === 'replacement') saves[asked.about] = asked.options[answers[0].choice] ?? '';
+  const settled = settleDestruction(state, lib, ids, { noRegenerate: step.noRegenerate === true }, saves);
+  if ('ask' in settled) {
+    memo.scr = { saves, about: settled.about, options: settled.options } as never;
+    return askFor(run, orderPrompt(state, settled.ask, settled.about));
+  }
+  memo.scr = null;
+  const destroyed = moveNoted(run, 'destroyed', settled.goes, 'graveyard', 'destroy');
   // What was not destroyed (indestructible, regenerated, replaced) is still what the text
   // goes on about: "Destroy target permanent. Its controller creates ..." (CR 608.2c).
   memo.them = [...destroyed, ...all.filter((id) => findObject(state, id)?.zone === 'battlefield'), ...vanished(run)];
@@ -267,23 +278,6 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
       over.counters = { ...over.counters, [x.kind]: (over.counters?.[x.kind] ?? 0) + n };
     }
   }
-  if (step.ordered) {
-    // CR 401.4, 101.4: each owner puts theirs in the order they like, without showing it; asked of all before any moves.
-    const owned = apnapOrder(state).map((seat) => ids.filter((id) => getObject(state, id).owner === seat));
-    const asked = owned.map((own) => own.filter((id) => !isToken(getObject(state, id)))).filter((own) => own.length > 1);
-    if (!answers && asked.length > 0) {
-      return askFor(run, asked.map((own) => makePrompt(state, {
-        seat: getObject(state, own[0] as ObjId).owner, title: 'putting cards ' + (step.pos === 'bottom' ? 'on the bottom' : 'on top') + ' of their library', private: true,
-        body: { k: 'chooseObjects', from: own, min: 0, max: own.length, text: step.pos === 'bottom' ? UNDER_IN_ORDER : 'Click them in the order they go back: the first ends up on top. The rest follow in any order.' }, default: { k: 'chooseObjects', objs: [] },
-      })));
-    }
-    ids = owned.flatMap((own) => {
-      const k = asked.findIndex((a) => own.includes(a[0] as ObjId));
-      const first = k < 0 ? [] : [...new Set(chosenOf(answers, k))].filter((id) => own.includes(id));
-      const inOrder = [...first, ...own.filter((id) => !first.includes(id))];
-      return step.pos === 'bottom' ? inOrder : inOrder.reverse();
-    });
-  }
   // CR 303.4f-g: an Aura that is not told what it goes on enchants what its controller chooses, or stays where it is.
   const next = memo.q[1];
   let hosts: Map<ObjId, Target | null> | null = null;
@@ -298,10 +292,19 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     if (said === 'asked') return said;
     if (said.size > 0) { hosts = said; ids = ids.filter((id) => said.get(id) !== null); }
   }
+  // Several on top or on the bottom together: their owner says in which order (CR 401.4), unless that was settled as they were chosen.
+  const end = step.to === 'library' && !step.random && (step.pos === undefined || step.pos === 'top' || step.pos === 'bottom') ? step.pos ?? 'top' : null;
+  if (end !== null && memo.tuck === undefined && ordersOf(run, ids).length > 0) {
+    const { pick: _p, from: _f, ...rest } = step;
+    memo.them = ids;
+    return [{ op: '_order', ids, pos: end }, { ...rest, what: { t: 'it' } }];
+  }
+  const tucked = memo.tuck;
+  delete memo.tuck;
   const onto = new Map([...hosts ?? []].flatMap(([id, to]): [string, Target][] => (to === null ? [] : [[getObject(state, id).card ?? id, to]])));
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
   const there = onBattlefield(state, ids);
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : step.tally && step.to === 'library' ? moveNoted(run, 'tucked', ids, 'library', 'effect', over) : moveAll(run, ids, step.to, 'effect', over);
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : end !== null && tucked && ids.length > 1 ? tuck(run, [...tucked.filter((id) => ids.includes(id)), ...ids.filter((id) => !tucked.includes(id))], end, step.tally ? 'tucked' : undefined) : step.tally && step.to === 'library' ? moveNoted(run, 'tucked', ids, 'library', 'effect', over) : moveAll(run, ids, step.to, 'effect', over);
   for (const id of onto.size === 0 ? [] : moved) {
     const to = onto.get(getObject(state, id).card ?? id);
     if (to && 'obj' in to) attach(state, run.lib, id, to.obj);
@@ -313,6 +316,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   const whom = who === undefined ? undefined : { player: who };
   if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : whom);
   if (step.to === 'battlefield' && step.attacking && !step.asReturned && !whom) chooseAttacked(run, moved);
+  if (step.flipped) for (const id of moved) turnUpsideDown(run, id);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   // CR 702.167c: what was exiled to pay for the craft ability is what it was crafted with.
   if (step.transformed && step.what.t === 'self' && moved[0] !== undefined) {

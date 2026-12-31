@@ -19,7 +19,7 @@ import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES, tapForM
 import { clone } from './clone.js';
 import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
-import { manaValueOf, ownDoors } from './library.js';
+import { copiedValues, manaValueOf, ownDoors } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, DerivedAbility, GameState, Layer, Modification, ObjId, Seat } from './state.js';
 import { findObject, hasSubtype, LAYERS, STEPS } from './state.js';
 import type { StaticInfo } from './statics.js';
@@ -259,8 +259,11 @@ interface Prepared {
   writes: number;
   /** From a static ability: which one of its source, and the first layer it works in (statics.ts). */
   from: StaticInfo | null;
-  /** The parts of one static ability that say the same of the same things in several layers share this (sameObjects). */
-  same?: object;
+  /**
+   * One effect with parts in several places ("each noncreature artifact is a 2/2 artifact creature"), whose description
+   * those parts may change: the same words for all of its parts. What it began to apply to, the later parts go on with (CR 613.6).
+   */
+  one?: string;
 }
 
 /** The active effects by layer (index in LAYERS), and what the layers must know to order them. */
@@ -323,31 +326,6 @@ const changesCharacteristics = (a: AbilityIR): boolean =>
 const grantedStaticApplies = (a: AbilityIR): boolean => a.kind !== 'static' || a.mods.every(givenPartWorks);
 
 /**
- * CR 613.6: an effect that has started to apply goes on with the same objects in its later layers. "Non-Equipment
- * artifacts you control are Equipment and have equip {1}": those that were none keep both parts. Only the parts of
- * one ability whose filter reads something an effect here changes are told so (Prepared.same).
- */
-function sameObjects(lists: readonly Prepared[][]): void {
-  let written = 0;
-  for (const list of lists) for (const p of list) written |= p.writes;
-  const groups = new Map<string, Prepared[]>();
-  for (const list of lists) for (const p of list) {
-    if (p.from === null || p.from.index === null || (p.reads & written) === 0 || !('filter' in p.e.affected)) continue;
-    const key = p.e.source + ':' + p.from.index;
-    groups.set(key, [...(groups.get(key) ?? []), p]);
-  }
-  for (const parts of groups.values()) {
-    if (parts.length < 2) continue;
-    const shared = new Map<string, object>();
-    for (const p of parts) {
-      const said = 'filter' in p.e.affected ? JSON.stringify(p.e.affected.filter) : '';
-      p.same = shared.get(said) ?? {};
-      shared.set(said, p.same);
-    }
-  }
-}
-
-/**
  * The active effects by layer (index in LAYERS): those from characteristic-defining abilities
  * first (ContinuousEffect.cda, CR 613.3), then timestamp order (CR 613.7), ties broken by id so
  * the order never depends on how effects are stored. A setPT with cda is filed under layer 7a
@@ -370,6 +348,15 @@ function planEffects(state: GameState, lib: CardLibrary, derived: readonly Conti
     const list = lists[LAYERS.indexOf(layer)];
     if (!list) continue;
     const from = e.origin === 'static' ? staticInfo(e) : null;
+    // CR 731.2a: what merged with a permanent after it became a copy is there besides: worked out for each such permanent.
+    const merged = e.modify.k === 'copy' && 'locked' in e.affected ? e.affected.locked.filter((id) => findObject(state, id)?.copiedAt?.[e.id] !== undefined) : [];
+    if (merged.length > 0 && e.modify.k === 'copy' && 'locked' in e.affected) {
+      const { values } = e.modify;
+      for (const id of merged) list.push({ e: { ...e, affected: { locked: [id] }, modify: { k: 'copy', values: copiedValues(state, lib, findObject(state, id)!, e.id, values) } }, reads: 0, writes: writesOf(e.modify), from });
+      const others = e.affected.locked.filter((id) => !merged.includes(id));
+      if (others.length > 0) list.push({ e: { ...e, affected: { locked: others } }, reads: 0, writes: writesOf(e.modify), from });
+      continue;
+    }
     // A copy of a Room has the doors it has unlocked itself (CR 709.5, 707.2).
     const target = e.modify.k === 'copy' && e.modify.values.room !== undefined && 'locked' in e.affected ? findObject(state, e.affected.locked[0]!) : undefined;
     const shown = target && e.modify.k === 'copy' ? { ...e, modify: { k: 'copy' as const, values: ownDoors(lib, target, e.modify.values) } } : e;
@@ -379,7 +366,14 @@ function planEffects(state: GameState, lib: CardLibrary, derived: readonly Conti
     if (waitsForAll(e.modify) || asksQuality(e.modify)) gathers = true;
     if (from !== null && from.first >= LAYER_6) statics = true;
   }
-  sameObjects(lists);
+  const parts = new Map<string, Prepared[]>();
+  for (const p of lists.flat()) {
+    if (p.reads === 0 || p.from === null || p.from.index === null || !('filter' in p.e.affected)) continue;
+    const key = p.e.source + '/' + p.from.index + '/' + JSON.stringify(p.e.affected.filter);
+    const had = parts.get(key);
+    if (had) had.push(p); else parts.set(key, [p]);
+  }
+  for (const [key, all] of parts) if (all.length > 1) for (const p of all) p.one = key;
   const ordered = lists.map((list, index) => {
     list.sort(byTimestamp);
     if (index === LAYER_6 && removes && list.some((p) => p.from !== null && p.from.first >= LAYER_6)) return true;
@@ -549,16 +543,16 @@ interface Pass {
   env: FilterEnv;
   settled: Map<ObjId, [number | null, number | null]> | null;
   retype: Set<ObjId>;
-  /** What the first part of an effect with several was applied to (CR 613.6), by Prepared.same. */
-  kept: Map<object, { by: Prepared; ids: Set<ObjId> }>;
+  /** What each effect of several parts began to apply to, by Prepared.one (CR 613.6). */
+  begun: Map<string, Set<ObjId>>;
 }
 
 /** Whether effect p applies to d as d is now (CR 613.5), in the layer with that index. */
 function appliesTo(pass: Pass, p: Prepared, d: Derived, index: number): boolean {
   const affected = p.e.affected;
   if ('locked' in affected) return affected.locked.includes(d.id);
-  const kept = p.same ? pass.kept.get(p.same) : undefined;
-  if (kept && kept.by !== p) return kept.ids.has(d.id);
+  const begun = p.one === undefined ? undefined : pass.begun.get(p.one);
+  if (begun) return begun.has(d.id);
   // CR 613.8: a filter that asks about power or toughness in a layer before they are worked
   // out is judged by what they come to (settled), not by the printed numbers.
   const s = pass.settled !== null && index < FIRST_PT_LAYER && (p.reads & (POWER | TOUGHNESS)) !== 0 ? pass.settled.get(d.id) : undefined;
@@ -599,7 +593,7 @@ function stillExists(pass: Pass, p: Prepared): boolean {
  * characteristic-defining ability and one that is not.
  */
 function dependsOn(pass: Pass, p: Prepared, q: Prepared, index: number): boolean {
-  if (p === q || p.e.cda !== q.e.cda) return false;
+  if (p === q || p.e.cda !== q.e.cda || (p.one !== undefined && p.one === q.one)) return false;
   if (waitsForAll(p.e.modify) && !waitsForAll(q.e.modify)) return true;
   if (index === LAYER_6 && removesAll(q.e.modify) && p.from !== null && p.from.index !== null && p.from.first >= LAYER_6 && p.e.source !== null) {
     const source = pass.base[p.e.source];
@@ -663,7 +657,7 @@ function runLayers(
   state: GameState, lib: CardLibrary, bf: Derived[], base: Record<ObjId, Derived | undefined>, plan: Plan | null, env: FilterEnv,
   settled: Map<ObjId, [number | null, number | null]> | null,
 ): void {
-  const pass: Pass = { state, bf, base, env, settled, retype: new Set<ObjId>(), kept: new Map() };
+  const pass: Pass = { state, bf, base, env, settled, retype: new Set<ObjId>(), begun: new Map() };
   /** The effects of static abilities that permanents were given, found once layer 6 is done (applyGranted). */
   let granted: Prepared[] = [];
   /** What layer 4 made of each permanent's creature types by changeling, kept while layer 6 gives and takes abilities. */
@@ -713,9 +707,12 @@ function runLayers(
     const barred = list.filter((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.barred === true);
     const apply = (p: Prepared, loop: boolean): void => {
       if (index >= LAYER_6 && !stillExists(pass, p)) return;
-      const to = affectedBy(pass, p, index);
-      if (p.same && !pass.kept.has(p.same)) pass.kept.set(p.same, { by: p, ids: new Set(to.map((d) => d.id)) });
-      for (const d of to) {
+      const them = affectedBy(pass, p, index);
+      // (Not where one is only what the text asks for by a changeling it was given: what comes later in this layer may take
+      // that away, and by CR 613.8 would have come first; it is then asked again.)
+      const lent = (d: Derived): boolean => index === LAYER_6 && d.everyCreatureType === true && typedBy4.get(d) !== true;
+      if (p.one !== undefined && !pass.begun.has(p.one) && !them.some(lent)) pass.begun.set(p.one, new Set(them.map((d) => d.id)));
+      for (const d of them) {
         // A keyword counter put on after "loses all abilities" began would still give its keyword
         // (CR 613.7): which came first is not kept, so the permanent says "check this".
         const m = p.e.modify;

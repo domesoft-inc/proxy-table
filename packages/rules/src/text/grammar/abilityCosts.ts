@@ -1,8 +1,9 @@
 // What activated abilities cost more or less (CR 601.2f, 602.2b): "Activated abilities of creatures you control
 // cost {2} less to activate", "Cycling abilities you activate cost {2} less to activate", "Activated abilities
 // cost {2} more to activate unless they're mana abilities"; costs.ts abilitiesLess works them out.
-import type { ObjectFilter, Quantity, RuleModIR, StaticIR } from '../../ir.js';
+import type { ConditionIR, ObjectFilter, PricedKeyword, Quantity, RuleModIR, StaticIR } from '../../ir.js';
 import { manaRun } from './cost.js';
+import { whileFirst } from './condition.js';
 import { filterPhrase } from './filter.js';
 import { alt, lazy, lit, map, opt, punct, seq, word } from './kit.js';
 import type { P } from './kit.js';
@@ -27,7 +28,11 @@ const amount: P<number | 'x'> = alt<P<number | 'x'>[]>(
   map(manaRun, (m): number | 'x' | null => (m.length !== 1 ? null : m[0]?.kind === 'generic' ? m[0].n : m[0]?.kind === 'x' ? 'x' as const : null)), map(word('x'), () => 'x' as const));
 const floorSaid = lit("this effect can't reduce the mana in that cost to less than one mana");
 
-export const abilitiesCost: P<{ mods: StaticIR[] }> = map(seq(
+const less = (sort: NonNullable<Change['sort']>, n: number, more: object): { mods: StaticIR[] } => ({ mods: [{ rule: { k: 'abilitiesLess', n, sort, ...more } }] });
+/** A plain number of generic mana. */
+const some: P<number> = map(amount, (n) => (n === 'x' ? null : n));
+
+const abilityCostChange: P<{ mods: StaticIR[] }> = map(seq(
   alt<P<Partial<Change>>[]>(
     map(lit("abilities you activate that aren't mana abilities"), () => ({ notMana: true as const })),
     map(lit("enchanted artifact's activated abilities"), () => ({ sources: 'holder' as const })),
@@ -52,3 +57,29 @@ export const abilitiesCost: P<{ mods: StaticIR[] }> = map(seq(
   const whose = all ? {} : { ...(sources !== undefined ? { sources } : {}), ...(who !== undefined && (sources !== undefined || who === 'opponents') ? { who } : {}) };
   return { mods: [{ rule: { k: 'abilitiesLess', n: q ?? (n as number), ...rest, ...whose, ...(all ? { everyone: true as const } : {}), ...(more ? { more: true as const } : {}), ...(notMana ? { notMana: true as const } : {}), ...(floor !== undefined ? { floor: true as const } : {}) } }] };
 });
+
+/** "You pay", "your opponents pay"; nothing said: whoever pays. */
+const payer: P<'you' | 'opponents'> = alt(map(lit('you pay'), () => 'you' as const), map(lit('your opponents pay'), () => 'opponents' as const));
+
+/** What the cost of a keyword is made (CR 118.7, 118.9): "Dash costs you pay cost {2} less", "Plotting cards from your hand costs {2} less". */
+const keywordCosts: P<{ mods: StaticIR[]; cond?: ConditionIR }> = alt<P<{ mods: StaticIR[]; cond?: ConditionIR }>[]>(
+  // Those paid as a spell is cast.
+  map(seq(word('flashback', 'buyback', 'dash', 'blitz'), word('costs'), opt(payer), word('cost'), some, word('less', 'more'), opt(forEach)), ([kw, , who, , n, way, each]) =>
+    (each !== undefined && n !== 1 ? null : { mods: [{ rule: { k: 'keywordLess' as const, kw: kw as PricedKeyword, n: each ?? n, ...(way === 'more' ? { more: true as const } : {}), ...(who ? { who } : {}) } }] })),
+  // Those of an ability or a special action (CR 602.2b, 116.2).
+  map(seq(word('equip', 'unlock'), lit('costs you pay cost'), some, word('less')), ([kw, , n]) => less(kw as 'equip', n, {})),
+  map(seq(lit('all morph costs cost'), some, word('more')), ([, n]) => less('morph', n, { more: true, everyone: true })),
+  map(seq(word('plotting'), lit('cards from your hand costs'), some, word('less')), ([, , n]) => less('plot', n, {})),
+  map(seq(word('foretelling'), lit('cards from your hand costs'), some, word('less'), opt(lit("and can be done on any player's turn"))), ([, , n, , any]) =>
+    ({ mods: [...less('foretell', n, {}).mods, ...(any !== undefined ? [{ rule: { k: 'anyTime' as const, sort: 'foretell' as const } }] : [])] })),
+  map(lit('the first card you foretell each turn costs {0} to foretell'), () => ({ mods: [{ rule: { k: 'payNothing' as const, sort: 'foretell' as const, first: 'turn' as const, must: true as const } }] })),
+  // {0} in their place.
+  map(seq(opt(lazy(() => whileFirst)), lit('you may pay {0} rather than pay'), alt<P<StaticIR>[]>(
+    map(seq(lit('the equip cost of the first equip ability you activate'), alt(map(lit('each turn'), () => 'turn' as const), map(lit('during each of your turns'), () => 'yourTurn' as const))), ([, first]) => ({ rule: { k: 'payNothing' as const, sort: 'equip' as const, first } })),
+    map(lit('the cycling cost of the first card you cycle each turn'), () => ({ rule: { k: 'payNothing' as const, sort: 'cycling' as const, first: 'turn' as const } })),
+    map(lit('cycling costs'), () => ({ rule: { k: 'payNothing' as const, sort: 'cycling' as const } })))), ([cond, , mod]) => ({ mods: [mod], ...(cond ? { cond } : {}) })),
+  map(seq(opt(seq(lit('during your turn'), punct(','))), lit('you may activate equip abilities any time you could cast an instant')), ([yours]) =>
+    ({ mods: [{ rule: { k: 'anyTime' as const, sort: 'equip' as const } }], ...(yours ? { cond: { c: 'yourTurn' as const } } : {}) })),
+);
+
+export const abilitiesCost: P<{ mods: StaticIR[]; cond?: ConditionIR }> = alt(abilityCostChange, keywordCosts);

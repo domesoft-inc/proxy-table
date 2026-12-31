@@ -5,6 +5,7 @@
 // not countered (CR 101.2), a commander its owner put into the command zone was not returned to a
 // hand (CR 903.9b), a token that left the battlefield was sacrificed but is no card anywhere
 // (CR 111.8). The record is plain JSON in the resolution's memo (Memo.res).
+import { withOthers } from '../merged.js';
 import { wholeHand } from '../ir.js';
 import { goesTo } from '../castWays.js';
 import { chars } from '../characteristics.js';
@@ -253,9 +254,11 @@ export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, you
   // "A creature card put into a graveyard this way": a land that was a creature for a while is none there.
   const items = card && filter ? (resultItems(run, of) ?? []).filter((x) => x.now !== null && findObject(run.state, x.now) !== undefined && matchBody(run.state, filter, chars(run.state, run.lib, x.now), run.you, run.self, filterEnv(run))) : resultItems(run, of, filter) ?? [];
   for (const x of items) {
-    const o = x.now === null ? undefined : findObject(run.state, x.now);
-    if (!o || o.zone !== x.to || (yours !== undefined && (o.owner === run.you) !== (yours === true))) continue;
-    if (!out.includes(o.id)) out.push(o.id);
+    for (const id of x.now === null ? [] : withOthers(run.state, [x.now])) {
+      const o = findObject(run.state, id);
+      if (!o || o.zone !== x.to || (yours !== undefined && (o.owner === run.you) !== (yours === true))) continue;
+      if (!out.includes(o.id)) out.push(o.id);
+    }
   }
   return out;
 }
@@ -263,6 +266,11 @@ export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, you
 /** The permanents the damage instruction really dealt damage to, by the ids they have on the battlefield. */
 export function damagedObjects(run: Run, creature?: true): ObjId[] {
   return [...new Set((run.memo.res?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && (!creature || d.creature) ? [d.to.obj] : [])))];
+}
+
+/** "If a Dinosaur is dealt damage this way": whether one of those is such a permanent; it is still there, for nothing has been destroyed yet (CR 704.3). */
+export function dealtLike(run: Run, filter?: ObjectFilter): boolean {
+  return damagedObjects(run).some((id) => findObject(run.state, id) !== undefined && (filter === undefined || matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))));
 }
 
 /** Notes the cards an instruction left for those that follow (Ref aside, effects/aside.ts); hits: the ones it was looking for. */

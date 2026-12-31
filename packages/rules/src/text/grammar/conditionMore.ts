@@ -3,6 +3,7 @@
 import type { ConditionIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, seq, word } from './kit.js';
+import { counterKind } from './counterWords.js';
 
 /**
  * "you have more life than each opponent", "you have less life than an opponent" (CR 119.1): your
@@ -25,6 +26,12 @@ export const lifeVersus: P<ConditionIR> = alt(map(
   seq(lit('you attacked with creatures with total power'), number, lit('or (greater|more) this combat')),
   ([, n]): ConditionIR => ({ c: 'compare', a: { yours: 'attackedPower' }, cmp: '>=', b: n }),
 ), map(lit('you have max speed'), (): ConditionIR => ({ c: 'compare', a: { yours: 'speed' }, cmp: '>=', b: 4 })), map(lit('a player attacked you during their last turn'), (): ConditionIR => ({ c: 'compare', a: { yours: 'attackedYouLast' }, cmp: '>=', b: 1 })));
+
+/** "that creature has a +1/+1 counter on it", "that creature had a +1/+1 counter on it" (CR 122.1, 608.2h). */
+export const kindCounterOnIt: P<ConditionIR> = map(
+  seq(alt(word('it'), lit('that (creature|permanent|artifact|land)')), word('has', 'had'), word('a', 'an'), counterKind, lit('counter on it')),
+  ([, , , kind]): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind }, cmp: '>=', b: 1 }),
+);
 
 /** "it has a counter on it", "that creature had counters on it": one or more counters, whatever their kind. */
 export const anyCounterOnIt: P<ConditionIR> = map(

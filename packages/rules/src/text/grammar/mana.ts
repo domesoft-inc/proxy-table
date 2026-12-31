@@ -61,7 +61,9 @@ const anyColor: P<AddBody> = alt<P<AddBody>[]>(
   map(lit('two mana of different colors'), () => ({ choices: COLOR_PAIRS, n: 1 })),
   map(lit('an amount of mana of a chosen color equal to your devotion to that color'), () => ({ choices: 'devotionColor' as const, n: 1 })),
   landsMana,
-  map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, word('among'), filterPhrase), ([, , , , f]) => (f.plural && f.f.controller === 'you' && (f.f.zone ?? 'battlefield') === 'battlefield' ? { choices: { colorsOf: f.f }, n: 1 } : null)),
+  map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, word('among'), filterPhrase), ([, , , , f]) => (f.plural && f.f.controller === 'you' && ['battlefield', 'graveyard'].includes(f.f.zone ?? 'battlefield') ? { choices: { colorsOf: f.f }, n: 1 } : null)),
+  // "Add one mana of any of the exiled card's colors": of the cards ~ exiled (CR 607.2a), none of them when there is none (CR 106.5).
+  map(seq(opt(word('one', 'a')), lit('mana of any of the exiled'), word("card's", "cards'"), word('colors')), () => ({ choices: { colorsOf: { zone: 'exile' as const, linkedTo: 'exiled' as const } }, n: 1 })),
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, lit("in your commander's color identity")), () => ({ choices: 'commanderIdentity' as const, n: 1 })),
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, lit("in your commander's colour identity")), () => ({ choices: 'commanderIdentity' as const, n: 1 })),
   map(seq(number, lit('mana of any one'), colorWord), ([n]) => ({ choices: 'anyColor' as const, n })),

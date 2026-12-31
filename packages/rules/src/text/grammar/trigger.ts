@@ -132,6 +132,7 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(attachedSubject, groupSubject), word('enters', 'enter'), theBattlefield, tappedOrNot, underYourControl), ([a, , , how, y]) =>
     (a.subject ? null : { ev: 'enters' as const, ...a, ...(y === undefined || !a.filter ? {} : { filter: withController(a.filter, y) }), ...how })),
   map(seq(alt(attachedSubject, groupSubject), word('dies', 'die')), ([a]) => ({ ev: 'dies' as const, ...a })),
+  map(seq(attachedSubject, lit('leaves the battlefield')), ([a]) => ({ ev: 'leaves' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(attacks|attack) alone')), ([a]) => (a.oneOrMore ? null : { ev: 'attacks' as const, ...a, alone: true as const })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), lazy(() => which)), ([a, , as]) => ({ ev: 'attacks' as const, ...a, defender: 'player' as const, defenderIs: as })),
   // "Attacks (you) and isn't blocked", "attack you and aren't blocked" (CR 509.3g).
@@ -294,6 +295,7 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     ([w, , , nth]) => ({ ev: 'cast' as const, whose: w, nth })),
   map(seq(whoseWord, word('draw', 'draws'), lit('a card')), ([w]) => ({ ev: 'draws' as const, whose: w })),
   map(seq(whoseWord, word('collect', 'collects'), word('evidence')), ([w]) => ({ ev: 'collectsEvidence' as const, whose: w })),
+  map(seq(whoseWord, lit('(foretell|foretells) a card')), ([w]) => ({ ev: 'foretells' as const, whose: w })),   // CR 702.143c
   map(seq(whoseWord, lit('waterbend'), punct(','), lit('earthbend'), punct(','), lit('firebend'), punct(','), lit('or airbend')), ([w]) => ({ ev: 'bends' as const, whose: w })),
   map(seq(whoseWord, lit('scry or surveil')), ([w]) => ({ ev: 'scries' as const, whose: w })),
   map(seq(whoseWord, word('proliferate', 'proliferates')), ([w]) => ({ ev: 'proliferates' as const, whose: w })),

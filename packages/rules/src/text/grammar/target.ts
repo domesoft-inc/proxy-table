@@ -175,6 +175,8 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
   kindsOfTarget,
   map(seq(fixed, word('target'), filterPhrase, lit('that share a (card|permanent) type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const })),
+  map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type from your graveyard')), ([n, , f]) =>
+    (f.f.zone !== undefined && f.f.zone !== 'graveyard' ? null : req('object', n.min, n.max, { filter: sortFilter({ ...f.f, controller: 'you', zone: 'graveyard' }), share: 'creatureType' as const }))),
   map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'creatureType' as const })),
   map(seq(fixed, word('target'), filterPhrase, lit('that shares a card type with it')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const, shareWithPrevious: true as const })),
   map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
@@ -215,6 +217,21 @@ function phraseText(t: readonly Token[], from: number, to: number): string {
 export const target: P<Ref> = map(targetReq, (r) => ({ t: 'target' as const, i: 0, req: r }));
 
 /** "it", "that creature", "them": what the trigger or the previous instruction was about. */
+/**
+ * "Choose any number of target creatures. Each of those creatures gains persist": every one of them. Not where the
+ * sentence goes on about each by itself ("deals damage equal to its power", "to the other"), which "it" for all of them cannot say.
+ */
+const NEXT_UNTAP = lit("(its|their) (controller's|controllers') next untap (step|steps)");
+const BY_ITSELF = new Set(['its', 'their', 'it', 'other', 'another', 'with', 'that']);
+const saidOfAll: P<true> = (t, i, c) => {
+  for (let k = i; k < t.length; k++) {
+    const tk = t[k];
+    if (tk?.k === 'punct' && tk.p === '.') break;
+    if ((tk?.k === 'pt' && /x/i.test(tk.p + tk.t)) || (tk?.k === 'word' && BY_ITSELF.has(tk.w) && !NEXT_UNTAP(t, k, c))) return null;
+  }
+  return { v: true, i };
+};
+const eachOfThose = seq(lit('each of'), alt(word('them'), seq(word('those'), word('creatures', 'permanents', 'tokens'))), saidOfAll);
 export const itRef: P<Ref> = alt<P<Ref>[]>(
   // "that creature": the noun is noted, and settleThat.ts decides which earlier thing it means.
   thatRef('creature', 'permanent', 'card', 'token', 'spell', 'land', 'artifact', 'enchantment'),
@@ -225,6 +242,7 @@ export const itRef: P<Ref> = alt<P<Ref>[]>(
   map(alt(
     word('it', 'itself', 'them'),
     seq(word('that', 'those'), word('creatures', 'permanents', 'cards', 'tokens', 'player')),
+    eachOfThose,
     // The ones just created (compile.ts keeps "it" to what there is).
     lit('the tokens'),
   ), () => ({ t: 'it' as const })),
@@ -313,8 +331,10 @@ const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(wor
   (other.t === 'target' && other.req.what !== 'object' ? null : { t: 'several', of: [{ t: 'self' }, other] }));
 
 /** "target creature and all other creatures with the same name as that creature" (CR 201.2). */
-const targetAlike: P<Ref> = map(seq(target, word('and'), alt(lit('all other'), lit('each other')), filterPhrase, lit('with the same name as that'), word('creature', 'permanent', 'artifact', 'enchantment', 'land', 'token')), ([r, , how, f]): Ref | null =>
-  (r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other || f.plural !== (how === 'all other') ? null : { ...r, alike: f.f }));
+const targetAlike: P<Ref> = map(seq(target, word('and'), alt(lit('all other'), lit('each other')), filterPhrase), ([r, , how, f]): Ref | null => {
+  const { sharesNameWith: of, ...alike } = f.f;
+  return of?.t !== 'it' || r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || (alike.zone ?? 'battlefield') !== 'battlefield' || alike.other || alike.notRef || f.plural !== (how === 'all other') ? null : { ...r, alike };
+});
 
 /** "target creature and each other creature that shares a color with it" (CR 105.2). */
 const targetColored: P<Ref> = map(seq(target, lit('and each other'), filterPhrase, lit('that shares a color with it')), ([r, , f]): Ref | null =>

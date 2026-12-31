@@ -4,6 +4,7 @@
 import { advance } from './testing/advance.js';
 import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
+import { validateAnswer } from './answers.js';
 import { chars } from './characteristics.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { aimAt, blockChoices, both, countersOf, fight, pick, playTable, readCard, readings, written } from './testing/play.js';
@@ -134,6 +135,21 @@ describe('Casualty and conspire (CR 702.153, 702.78)', () => {
     };
     expect([run(true), run(false)]).toStrictEqual([[[0, 5], [1, 3]], [[1, 3]]]);
   });
+  it('casualty X: its caster chooses X first, and then sacrifices a creature with power X or greater (CR 601.2b)', () => {
+    const planner = written('Test Planner', 'Legendary Planeswalker — Tamiyo', '{B}', "Casualty X. The copy isn't legendary and has starting loyalty X.\n[+1]: You gain 1 life.", { loyalty: '3' });
+    const t = table({ battlefield: [[creature('Test Giant', '{W}', 5, 5), ox, mouse]], hands: [[planner]] });
+    const from: string[][] = [];
+    const most: number[] = [];
+    t.cast(0, 'Test Planner', both((p, u) => {
+      if (p.body.k === 'chooseNumber') { most.push(p.body.max); return { k: 'chooseNumber', n: 2 }; }
+      if (p.body.k !== 'chooseObjects') return undefined;
+      from.push(u.names(p.body.from).sort());
+      return undefined;
+    }, both(pick('Test Ox'), say(true))));
+    expect([most, from]).toStrictEqual([[5], [['Test Giant', 'Test Ox']]]);
+    const loyal = t.sc.state.zones.battlefield.flatMap((id) => { const d = chars(t.sc.state, t.sc.lib, id); return d.types.includes('planeswalker') ? [d.counters.loyalty] : []; }).sort();
+    expect([loyal, t.sc.find('Test Ox').zone]).toStrictEqual([[2, 3], 'graveyard']);
+  });
   it('conspire taps two creatures that share a color with the spell', () => {
     const plot = readCard('Test Plot', 'Sorcery', '{W}', 'You gain 3 life.\nConspire');
     const t = table({ battlefield: [[ox, mouse]], hands: [[plot]] });
@@ -231,6 +247,27 @@ describe('Craft (CR 702.167)', () => {
     const spark = (name: string, cost = '{R}') => written(name, 'Instant', cost, 'Draw a card.');
     expect([can([spark('Spark A'), spark('Spark B')]), can([spark('Spark A'), spark('Blue Spark', '{U}')]), can([spark('Spark A')])]).toStrictEqual([true, false, false]);
   });
+  it('two that share a card type: no others are taken (CR 205.2a)', () => {
+    const kiln = front('two that share a card type');
+    const rite = written('Test Rite', 'Sorcery', '{B}', 'Draw a card.');
+    const golem = written('Test Golem', 'Artifact Creature — Golem', '{1}', '', { pt: '1/1' });
+    const bauble = written('Test Bauble', 'Artifact', '{1}', '');
+    expect(readings(kiln)).toStrictEqual(['understood']);
+    const can = (yard: CardSpec[]) => { const t = table({ battlefield: [[kiln, ox]], graveyards: [yard] }); return playableActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'activate'); };
+    // Not the artifact itself, which is exiled besides: a bauble alone finds no other.
+    expect([can([rite]), can([bauble]), can([mouse]), can([golem]), can([rite, bauble])]).toStrictEqual([false, false, true, true, false]);
+    const t = table({ battlefield: [[kiln, ox]], graveyards: [[rite, golem, bauble]] });
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Kiln // Test Forge'), ability: 0 });
+    t.settle((p) => {
+      if (p.body.k !== 'chooseObjects') return undefined;
+      const objs = (...names: string[]) => ({ k: 'chooseObjects' as const, objs: names.map((n) => t.sc.id(n)) });
+      expect(p.body.from).not.toContain(t.sc.id('Test Rite'));
+      expect([validateAnswer(t.sc.state, t.sc.lib, p, objs('Test Ox', 'Test Bauble')), validateAnswer(t.sc.state, t.sc.lib, p, p.default as never)]).toStrictEqual([expect.stringContaining('no card type in common'), null]);
+      return objs('Test Golem', 'Test Bauble');
+    });
+    expect([zoneOf(t, 'Test Golem'), zoneOf(t, 'Test Bauble'), zoneOf(t, 'Test Ox'), forge(t)?.name]).toStrictEqual(['exile', 'exile', 'battlefield', 'Test Forge']);
+    expect(readings(front('two that share a color'))).toContain('none');
+  });
   it('remembers what it was crafted with, and only while that stays in exile (CR 702.167c)', () => {
     const red = written('Test Red', 'Creature — Imp', '{1}{R}', '', { pt: '2/2' });
     const blue = written('Test Blue', 'Creature — Drake', '{2}{U}', '', { pt: '5/1' });
@@ -253,7 +290,7 @@ describe('Craft (CR 702.167)', () => {
   });
   it('leaves other materials by hand, and a Room is still a kind of enchantment', () => {
     expect(readings(written('Test Imp', 'Creature — Imp', '{B}', '{T}, Sacrifice a Room: Draw a card.', { pt: '1/1' }))).toStrictEqual(['understood']);
-    expect(readings(written('Test Kiln', 'Artifact', '{1}', 'Craft with two that share a card type {6}'))).toStrictEqual(['none']);
+    expect(readings(written('Test Kiln', 'Artifact', '{1}', 'Craft with two that share a creature type {6}'))).toStrictEqual(['none']);
   });
 });
 

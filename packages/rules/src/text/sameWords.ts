@@ -27,10 +27,14 @@ function craftParts(said: string): string[] | null {
   const each = /^an? [A-Z][a-z]+(?:, an? [A-Z][a-z]+)+,? and an? [A-Z][a-z]+$/.test(said) ? said.split(/,? and |, /).filter((x) => x !== '') : null;
   if (each) return each.map((x) => 'Exile ' + x + FROM);
   if (/^one or more$/i.test(said)) return ['Exile one or more things' + FROM];
+  if (/^two that share a card type$/i.test(said)) return ['Exile two things that share a card type' + FROM];
   if (/^(?:one|two|three|four|five|six) or more [\w /]+ cards$/i.test(said)) return ['Exile ' + said + ' from your graveyard'];
   const m = /^((?:one|two|three|four|five|six) or more |two |three |four |five |six )?([A-Za-z]+)$/i.exec(said);
   return m ? ['Exile ' + (m[1] ?? (/^[aeiou]/i.test(m[2] as string) ? 'an ' : 'a ')) + m[2] + FROM] : null;
 }
+
+/** CR 702.101a. What is gained is all the life that was lost. */
+const EXTORT = 'Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain life equal to the life lost this way.';
 
 /**
  * Keywords that are a short way of writing whole abilities, written out (CR 702): the reader then
@@ -40,9 +44,16 @@ function writtenOut(text: string, card: Card): string {
   // CR 702.99a: the first of the two abilities; the other is the creature's (effects/cipher.ts).
   text = text.replace(/^Cipher[ \t]*(\([^)\n]*\))?[ \t]*$/gim, 'You may exile ~ encoded on a creature you control.');
   text = text.replace(/^Forecast [—-] ([^:\n]+, Reveal (?:this (?:card|creature|spell)|~) from your hand: [^(\n]+?)[ \t]*(\([^)\n]*\))?$/gim, (_line, ability: string) => ability + ' Activate only during your upkeep and only once each turn.');   // CR 702.57
+  // "Sacrifice this unless you pay its mana cost" (CR 202.1): what it is, a copy of the card has too. An {X} there is no plain cost.
+  const ownCost = /^(?:\{[^}]+\}|\d+|[WUBRGC])+$/.test(card.manaCost) && !/x/i.test(card.manaCost) ? (card.manaCost.match(/\{[^}]+\}|\d+|[WUBRGC]/g) ?? []).map((m) => (m.startsWith('{') ? m : '{' + m + '}')).join('') : '';
+  if (ownCost !== '') text = text.replace(/\bunless you pay (?:its|~'s) mana cost\b/g, (whole, at: number, all: string) =>
+    // In an ability given to something else it is the cost of that.
+    ((all.slice(0, at).match(/"/g) ?? []).length % 2 === 1 ? whole : 'unless you pay ' + ownCost));
+  text = text.replace(/^Extort[ \t]*(\([^)\n]*\))?[ \t]*$/gim, EXTORT);
   const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft|reinforce)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
   return text.replace(own, (line: string, word: string, rest: string) => {
-    const cost = rest.replace(/\.$/, '').trim();
+    // "Cumulative upkeep {W} or {U}": which of the two is chosen for each age counter by itself (CR 702.24a), as for a hybrid symbol.
+    const cost = rest.replace(/\.$/, '').trim().replace(/^\{([WUBRG])\} or \{([WUBRG])\}$/, '{$1/$2}');
     const symbols = /^(?:\{[^}]+\})+$/.test(cost);
     switch (word.toLowerCase()) {
       case 'cumulative upkeep': return cumulativeUpkeep(cost) ?? line;
@@ -104,6 +115,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
   [/^Each creature spell you cast costs (\{\d+\}) less to cast if it has mutate\./gm, 'Creature spells with mutate you cast cost $1 less to cast.'],
   [/^(This creature|~) has ([a-z ]+?) if it devoured a creature\./gm, 'As long as ~ devoured a creature, ~ has $2.'],
+  // Keywords that are short for a whole ability, given to others: the ability itself in quotes (CR 702.107a, 702.101a, 702.43a).
+  [/\b(have|has) outlast ((?:\{[^}\n]+\})+)(?=\.|[ \t]*\(|$)\.?/gm, '$1 "$2, {T}: Put a +1/+1 counter on this creature. Activate only as a sorcery."'],
+  [/\b(have|has) extort(?=\.|[ \t]*\(|$)\.?/gm, '$1 "' + EXTORT + '"'],
+  [/\b(have|has) modular 1(?=\.|[ \t]*\(|$)\.?/gm, '$1 "This creature enters with a +1/+1 counter on it." and "When this creature dies, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on this creature."'],
   // "The exiled cards used to craft it" (CR 702.167c; grammar/linked.ts craftedSuffix).
   [/\bthe exiled cards used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'cards used to craft ~'],
   [/\bthe exiled card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'the card used to craft ~'],
@@ -278,6 +293,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^(Return all) creatures (to their owners' hands) except for (\w+?)s, (\w+?)s, (\w+?)e?s, and (\w+?)s\./gm, '$1 non-$3, non-$4, non-$5, non-$6 creatures $2.'],
   [/^(Target player draws cards equal to half the number of cards in their library) and loses half their life\. Round (up|down) each time\./gm, '$1, rounded $2. That player loses half their life, rounded $2.'],
   // "~'s owner shuffles it into their library" (CR 701.24).
+  [/^(When (?:~|this (?:artifact|creature|enchantment|land|permanent)) (?:is put into a graveyard from the battlefield|dies)), its owner shuffles it into their library\./gm, "$1, shuffle ~ into its owner's library."],
   [/, (?:this creature|~)'s owner shuffles it into their library\./g, ", shuffle ~ into its owner's library."],
   [/\bProliferate twice\./g, 'Proliferate, then proliferate.'],
   [/^You may cast ([A-Za-z]+) spells and ([A-Za-z]+) spells as though they had flash\./gm, 'You may cast $1 spells as though they had flash.\nYou may cast $2 spells as though they had flash.'],
@@ -295,8 +311,13 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b([Ff]or each flip you) win,/g, '$1 won,'],
   // "Exile the token at end of combat": the one just created.
   [/(\b[Cc]reate [^\n]*?\btoken\b[^\n]*?\. (?:At the beginning [^.,\n]*, )?)([Ss]acrifice|[Ee]xile) the token\b/g, '$1$2 that token'],
-  // "A creature card with lesser power", where the event is the card's own: than the card's.
-  [/^(When(?:ever)? (?:~|this creature) (?:enters|attacks)[^\n]*? creature(?: card)?(?: an opponent controls| you control)?) with lesser power\b/gm, "$1 with power less than ~'s power"],
+  // "A creature card with lesser power", "with equal or lesser toughness": than that of the one creature the event is about (CR 608.2h).
+  [/^(When(?:ever)? (?:~|this creature) (?:enters|attacks)[^\n]*? creature(?: card)?(?: an opponent controls| you control| that player controls)?) with lesser power\b/gm, "$1 with power less than ~'s power"],
+  [/^(When(?:ever)? (?:~|this creature|(?:~ or )?another (?:nontoken )?creature you control|a (?:nontoken )?creature you control) dies, [^\n]*? creature card) with lesser (power|toughness)\b/gm, "$1 with $2 less than that creature's $2"],
+  [/^(When(?:ever)? (?:~|this creature|(?:~ or )?another (?:nontoken )?creature you control|a (?:nontoken )?creature you control) dies, [^\n]*? creature card) with equal or lesser (power|toughness)\b/gm, "$1 with $2 less than or equal to that creature's $2"],
+  [/^(When(?:ever)? [^\n,]*?\bcreature [^\n,]*dies, [^\n]*?) with lesser (power|toughness|mana value) than the creature that died\b/gm, "$1 with $2 less than that creature's $2"],
+  [/^(When(?:ever)? [^\n,]*?\bcreature [^\n,]*dies, [^\n]*?)\bthe (power|toughness|mana value) of the creature that died\b/gm, "$1that creature's $2"],
+  [/\breturn to your hand target ([a-z]+ card) in your graveyard( with lesser mana value)?/g, 'return target $1$2 from your graveyard to your hand'],
   // CR 712: a card that calls its creature "him" or "her".
   [/\b([Ee]xile) ([^.,]+), then return (?:him|her) to the battlefield transformed under (?:his|her) owner's control/g, "$1 $2, then return it to the battlefield transformed under its owner's control"],
   // CR 701.10b, the shorter way of saying it.
@@ -372,6 +393,18 @@ const SAME_AS: readonly [RegExp, string][] = [
   // "Protection from Vampires, from Werewolves, and from Zombies", "hexproof from artifacts, creatures, and enchantments": one ability for each (CR 702.16g, 702.11f).
   [/\b([Pp]rotection|[Hh]exproof) from ([a-z]+|[A-Z][a-z]+), (?:from )?([a-z]+|[A-Z][a-z]+), and (?:from )?([a-z]+|[A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3, $1 from $4'],
   [/\b([Pp]rotection|[Hh]exproof) from ([A-Z][a-z]+) and from ([A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3'],
+  // "Has base power and toughness 4/5 until end of turn and gains wither until end of turn": both for the turn (CR 611.2a).
+  [/\b((?:has|have) base power and toughness \d+\/\d+) until end of turn and (gains? [a-z ,]+ until end of turn)\b/g, '$1 and $2'],
+  // What the permanent itself exiled (CR 607.2a), said of "it" where nothing else could have exiled anything.
+  [/^((?![^\n]*\btarget (?:permanent|artifact|enchantment|creature)\b)[^\n]*?\bexiled with )(?:it|this (?:creature|artifact|enchantment|land|permanent))\b/gm, '$1~'],
+  [/\beach player returns to the battlefield all cards they own exiled with ~/g, "return all cards exiled with ~ to the battlefield under their owners' control"],
+  [/\bput each permanent card exiled with ~ onto the battlefield under the control of that card's owner/g, "return all cards exiled with ~ to the battlefield under their owners' control"],
+  [/\beach player returns to their hand all cards they own exiled with ~/g, "return all cards exiled with ~ to their owners' hands"],
+  [/\bput each card exiled with ~ into its owner's hand/g, "return all cards exiled with ~ to their owners' hands"],
+  [/\bchoose a card at random exiled with ~ and put (?:that card|it)\b/g, 'put a card exiled with ~ at random'],
+  // ("... one of them", "put them": of the cards, which nothing else in the sentence would say.)
+  [/\bif (?:a card is|there are cards) exiled with ~(?![^\n]*\b(?:them|those|it|they)\b)/g, 'if there are one or more cards exiled with ~'],
+  [/\bput a card you own exiled with ~ into your hand/g, "return a card you own exiled with ~ to its owner's hand"],
   // Said in a longer way.
   [/\b([Dd])iscard all the cards in your hand\b/g, '$1iscard your hand'],
   [/\bTarget ((?:nonland |noncreature |nonartifact |attacking |tapped )?[a-z]+(?: or [a-z]+)?)'s owner (puts|shuffles) it\b/g, 'The owner of target $1 $2 it'],
@@ -422,6 +455,15 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Each has it of itself (CR 702.11b-c).
   [/^(During your turn, |As long as [^,.\n]+, )?[Yy]ou and (~|this creature) have hexproof\.$/gm, '$1you have hexproof.\n$1$2 has hexproof.'],
   [/protection from ([a-z]+) and from each color\b/gi, 'protection from $1 and protection from each color'],
+  // The target is chosen as the spell is cast or the ability activated, not as the creature dies (CR 601.2c, 603.7c).
+  [/\bWhen (target creature[^.,"\n]*?) dies this turn, /g, 'Choose $1. When that creature dies this turn, '],
+  // One choice for all of them, made as it resolves (CR 608.2d).
+  [/\b([Cc]hoose) ((?:[a-z ]+, )*[a-z ]+,? or (?![a-z ]*(?:random|protection))[a-z ]+)\. ([^.\n"]+? gains?) that ability until end of turn\./g, '$3 your choice of $2 until end of turn.'],
+  // The card that was the one thing returned (CR 608.2h).
+  [/^((?:Return target [^.\n]*? card [^.\n]*?\.) [^.\n]*?)\bthe (power|toughness|mana value) of the card returned this way\b/gm, "$1that card's $2"],
+  [/\b([Tt]his creature) and each creature it's blocking\b/g, '$1 and each creature blocked by $1'],
+  [/\b(target creature [^.,"\n]*?)that's attacking you\b/g, '$1attacking you'],
+  [/\b(If [^.\n]*?, )you incubate\b/g, '$1incubate'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
 
@@ -432,6 +474,16 @@ const SAME_AS: readonly [RegExp, string][] = [
 function sameForEach(text: string): string {
   return text.replace(/^([^\n."]*\bflying\b[^\n."]*\.) The same is true for ((?:[a-z ]+, )+and [a-z ]+)\.$/gm, (_line, first: string, list: string) =>
     [first, ...list.split(/, (?:and )?/).map((kw) => first.replace(/\bflying\b/g, kw.trim()))].join('\n'));
+}
+
+/** The text with "~" where the card says its own name, whole or up to the comma (CR 201.5); not where a name is what is meant ("named ...", "Ember's Coil"). */
+export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
+  const short = card.name.split(',')[0] as string;
+  return [card.name, short].reduce((t, name) => {
+    if (name.length < 3 || !/^[A-Z]/.test(name)) return t;
+    const own = new RegExp('(?<![\\w-]|\\b[Nn]amed |\\b[Cc]reate )' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "(?![\\w-]|'s [A-Z]| [A-Z])", 'g');
+    return t.replace(own, '~');
+  }, card.text);
 }
 
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */

@@ -7,6 +7,7 @@ import type { Comparison, ConditionIR, ObjectFilter, Quantity, Ref } from '../..
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { cardName } from './named.js';
 import { counterKind } from './counterWords.js';
 import { withoutZone } from './otherPlayers.js';
 
@@ -42,6 +43,9 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
     (more.length === 0 ? compare({ count: first }, '>=', 1) : { c: 'all', conds: [first, ...more].map((f) => compare({ count: f }, '>=', 1)) })),
   map(lit('there are no cards in your graveyard'), () => compare({ cards: 'graveyard', of: 'you' }, '<=', 0)),
   map(seq(lit('there are'), atLeast, alt(lit('cards in a single graveyard'), lit('cards in a graveyard'))), ([, [cmp, n]]): ConditionIR | null => (cmp !== '>=' ? null : { c: 'forPlayer', who: 'aPlayer', cond: compare({ cards: 'graveyard', of: 'thatPlayer' }, cmp, n) })),
+  // "you control creatures named Mine Ember and Gate Ember": one of each (CR 201.2).
+  map(seq(lit('you control creatures named'), cardName, word('and'), cardName), ([, a, , b]): ConditionIR =>
+    ({ c: 'all', conds: [a, b].map((name) => ({ c: 'controls' as const, filter: { types: ['creature' as const], controller: 'you' as const, name } })) })),
   map(seq(lit('no opponent controls'), word('a', 'an'), things), ([, , f]) => (f.plural ? null : nobodys(f.f))),
   map(seq(alt(lit('your opponents control no'), lit('no opponent controls any')), things), ([, f]) => (f.plural ? nobodys(f.f) : null)),
   // "a creature has a -1/-1 counter on it": anybody's.

@@ -81,6 +81,14 @@ const spellKind: P<ObjectFilter> = map(filterPhrase, (f) => {
 export const castMilled: P<Steps> = map(seq(lit('you may cast'), word('a', 'an'), spellKind, alt(lit('from among them'), lit('from among the milled cards'), lit('from among the cards milled this way')), free), ([, , only]) =>
   [{ op: 'castNow', what: { t: 'result', of: 'milled' }, free: true, optional: true, ...(Object.keys(only).length > 0 ? { only } : {}) }]);
 /**
+ * "For each player, you may cast a card that player milled this way without paying its mana cost", after each player milled
+ * (CR 608.2g): of each player's own milled cards one, in turn order (CR 101.4). A land is no spell and is never offered (CR 305.9).
+ */
+export const castEachMilled: P<Steps> = map(seq(lit('for each'), word('player', 'opponent'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('that player milled this way'), free), ([, who, , , , f]): Steps | null => {
+  if (f.plural || Object.keys(f.f).some((k) => !['types', 'subtypes', 'colors', 'supertypes', 'manaValue', 'not'].includes(k))) return null;
+  return [{ op: 'eachDoes', who: who === 'player' ? 'eachPlayer' : 'eachOpponent', body: { steps: [{ op: 'castNow', what: { t: 'result', of: 'milled' }, whose: 'thatPlayer', free: true, optional: true, ...(Object.keys(f.f).length > 0 ? { only: f.f } : {}) }] } }];
+});
+/**
  * "Target opponent [whose turn it is] may cast a spell from their hand without paying its mana cost" (CR 608.2g),
  * with what you do when they did and when they did not.
  */

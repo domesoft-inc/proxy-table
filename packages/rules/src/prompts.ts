@@ -92,6 +92,8 @@ export type PromptBody =
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string;
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */
       totalPower?: number;
+      /** "may put two": as many as there may be, or none (CR 608.2d, 609.3). */
+      allOrNone?: true;
       /** "that each have different names" (CR 201.2a): an answer with two cards of one name is refused (answers.ts). */
       differentNames?: true;
       /** "with total mana value 4 or less" (CR 608.2d): what those chosen have between them; values says what each has (answers.ts checks it). */
@@ -99,7 +101,9 @@ export type PromptBody =
       /** Collect evidence (CR 701.59a): what those chosen must have between them, or more; values as for atMost. */
       atLeast?: { stat: 'power' | 'toughness' | 'manaValue'; n: number; values: Record<ObjId, number> }
       /** "that share a land type" (CR 205.3i): an answer whose cards have no land type in common is refused (answers.ts). */
-      shareLandType?: true }
+      shareLandType?: true;
+      /** "Two that share a card type" (CR 205.2a): an answer whose cards have no card type in common is refused (answers.ts). */
+      shareCardType?: true }
   | { k: 'choosePlayer'; options: Seat[]; text: string }
   | { k: 'chooseColor'; options: Color[]; text: string }
   | { k: 'chooseNumber'; min: number; max: number; text: string }

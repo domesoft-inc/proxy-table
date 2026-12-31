@@ -140,6 +140,8 @@ export type EventBody =
   /** A player waterbent, earthbent, firebent or airbent (CR 701.65-701.67, 702.189). */
   /** Cards were exiled to collect evidence (CR 701.59a). */
   | { k: 'evidence'; seat: Seat }
+  /** A player foretold a card (CR 702.143c): which card is not said. */
+  | { k: 'foretold'; seat: Seat }
   | { k: 'bent'; seat: Seat; kind: 'water' | 'earth' | 'fire' | 'air' }
   | { k: 'tap' | 'untap'; obj: ObjId }
   /** A permanent phased out, or in again (CR 702.26): no zone change, and nothing triggers on it. */
@@ -206,7 +208,8 @@ export type EventBody =
   /** A spell or ability on the stack, cast or put there complete, has these targets (CR 115.1, 601.2c, 603.3d). */
   | { k: 'target'; obj: ObjId; controller: Seat; targets: Target[] }
   /** A permanent turned to its other face (CR 701.27). */
-  | { k: 'transform'; obj: ObjId }
+  /** flipped: a flip card's permanent was flipped, which is no transforming (CR 710.4, 701.27). */
+  | { k: 'transform'; obj: ObjId; flipped?: true }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
   | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned';
       /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */
@@ -250,7 +253,7 @@ export type EventBody =
    * A designation of a player changed (CR 726, 702.131c): seat became the monarch (null: there is
    * no monarch any more), or got the city's blessing (null with from: a fix took it from that seat).
    */
-  | { k: 'designation'; as: 'monarch' | 'cityBlessing' | 'initiative'; seat: Seat | null; from?: Seat }
+  | { k: 'designation'; as: 'monarch' | 'cityBlessing' | 'initiative' | 'enduringStory'; seat: Seat | null; from?: Seat }
   /**
    * A spell or ability with instructions was carried out and the game is as it was before: no
    * card moved, no number changed, no effect began. Often that is right (nothing to destroy, X is

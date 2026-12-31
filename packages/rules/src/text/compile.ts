@@ -11,7 +11,7 @@ import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, AbilityOf, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import { SACRIFICED } from './grammar/quantity.js';
 import type { ManaType } from '../state.js';
-import { inKnownWords } from './sameWords.js';
+import { inKnownWords, selfSaid } from './sameWords.js';
 import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS, shiftTargets } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
@@ -76,7 +76,7 @@ import type { AbilityBody } from './templates/table.js';
 import { COMPILED_TEMPLATES } from './templates/table.js';
 import { filterPhrase, sortFilter, betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
-import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
+import { settleDesignations, settleEnchantPlayer, settleFlips } from './settleDesignations.js';
 import { halvesOf } from '../halves.js';
 
 /**
@@ -504,9 +504,9 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'unattach': return { ...s, from: ref(s.from) };
       case 'tapByControl': return { ...s, each: s.each.map(ref) };
       case 'regenerate': return { ...s, what: ref(s.what) };
-      case 'rule': case 'transform': case 'mayCast': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
+      case 'rule': case 'transform': case 'flipOver': case 'mayCast': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
       case 'castNow': return { ...s, what: ref(s.what), ...(s.byRef ? { byRef: ref(s.byRef) } : {}) };
-      case 'combatRule': { const what = ref(s.what); return s.rule.k === 'mustBlock' && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
+      case 'combatRule': { const what = ref(s.what); return (s.rule.k === 'mustBlock' || s.rule.k === 'cantBlockIt') && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
       case 'becomeBlocked': return { ...s, what: ref(s.what) };
       case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;
       case 'damage': return s.from ? { ...s, from: ref(s.from), to: ref(s.to) } : { ...s, to: ref(s.to) };
@@ -622,6 +622,15 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           st.named = was;
           break;
         }
+        if (s.op === 'pay' && s.then && !s.together && (s.who === 'eachOpponent' || s.who === 'eachPlayer')) {
+          // "If a player does, ... that player": the one who paid or accepted, and nobody where nobody did.
+          const was = st.named;
+          st.named = true;
+          const then = eff(s.then) as EffectIR;
+          st.named = was;
+          out = { ...s, then, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
+          break;
+        }
         out = { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) } as StepIR; break;
       case 'modal': {
         // "That player" in an option is the one who faces the choice (CR 701.55a).
@@ -732,7 +741,9 @@ function settleResults(body: AbilityBody): AbilityBody {
   const settle = (cond: Extract<StepIR, { op: 'if' }>['cond'], prev: StepIR | undefined): typeof cond => {
     // "If you can't choose an opponent this way": only where one was to be chosen.
     if (cond.c === 'nobodyChosen') return words.includes('"op":"choosePlayer"') ? cond : { c: 'manual', text: "you can't choose a player this way" };
+    if (cond.c === 'couldNot' && cond.they) return prev && (prev.op === 'playerSacrifices' || prev.op === 'discard') && !/^you|^each/.test(prev.who) ? cond : { c: 'manual', text: "that player can't" };
     if (cond.c === 'couldNot') return prev && !NOT_PLAIN.includes(prev.op) ? cond : { c: 'manual', text: "you can't" };
+    if (cond.c === 'not' && cond.cond.c === 'unpaid') return prev && prev.op === 'counter' && prev.unless ? cond : { c: 'manual', text: 'they do' };
     if (cond.c === 'unpaid') return prev && prev.op === 'counter' && prev.unless ? cond : { c: 'manual', text: "they don't" };
     if (cond.c === 'is' && cond.what.t === 'bound' && cond.what.name === THAT_TARGET) {
       const refs = prev ? targetRefsOf(prev) : [];
@@ -749,7 +760,9 @@ function settleResults(body: AbilityBody): AbilityBody {
       case 'process': return { ...s, body: eff(s.body) as EffectIR };
       case 'flip': return { ...s, ...(s.win ? { win: eff(s.win) as EffectIR } : {}), ...(s.lose ? { lose: eff(s.lose) as EffectIR } : {}) };
       case 'pay': return { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
-      case 'if': return { ...s, cond: settle(s.cond, steps[i - 1]), then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
+      // "If the player does, ...": the "if you can't" of effects.ts, which looks at the instruction before, the other way round.
+      case 'if': if (s.cond.c === 'not' && s.cond.cond.c === 'couldNot' && !s.otherwise) return fix([...steps.slice(0, i), { op: 'if', cond: s.cond.cond, then: { steps: [] }, otherwise: s.then }])[i] as StepIR;
+        return { ...s, cond: settle(s.cond, steps[i - 1]), then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
       case 'modal': return { ...s, modes: s.modes.map((m) => eff(m) as EffectIR) };
       case 'delayed': return { ...s, body: eff(s.body) as EffectIR };
       default: return s;
@@ -1671,7 +1684,7 @@ function staticVariants(text: string, toks: readonly Token[], c: ParseCtx): Abil
     if (!cond || !end(toks, cond.i, c)) continue;
     const left = whole(staticAbility)(toks.slice(0, u), 0, c);
     if (!left || left.v.cond) continue;
-    if (!left.v.mods.every((m) => 'rule' in m && ['cantAttack', 'cantBlock', 'mustAttack', 'mustAttackMost'].includes(m.rule.k))) continue;
+    if (!left.v.mods.every((m) => 'rule' in m && ['cantAttack', 'cantBlock', 'mustAttack', 'mustAttackMost', 'doesntUntap'].includes(m.rule.k))) continue;
     return [{ kind: 'static', mods: left.v.mods, cond: cond.v }];
   }
   const first = ifAttached(toks, 0, c);
@@ -2251,10 +2264,17 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
 function inOtherWords(face: CompiledFace & { notes: string[] }, card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): CompiledFace & { notes: string[] } {
   const unknown = (f: CompiledFace): number => f.abilities.filter((a) => a.conf !== 'understood').length;
   if (unknown(face) === 0 || cardOverride(file, opts.as ?? card.name)) return face;
-  const text = inKnownWords(card);
-  if (text === card.text) return face;
-  const other = compileFaceAsPrinted({ ...card, text }, file, opts);
-  return unknown(other) < unknown(face) ? other : face;
+  let best = face;
+  const seen = new Set([card.text]);
+  // Then also with "~" for its own name, which is how those words speak of the card itself.
+  for (const said of [card.text, selfSaid(card)]) {
+    const text = inKnownWords({ ...card, text: said });
+    if (text === said || seen.has(text) || unknown(best) === 0) continue;
+    seen.add(text);
+    const other = compileFaceAsPrinted({ ...card, text }, file, opts);
+    if (unknown(other) < unknown(best)) best = other;
+  }
+  return best;
 }
 
 /** "Create Frame, a legendary ... token" on Frame Core: the name the text itself gives, its own whole name or the short one (CR 111.4). */
@@ -2436,7 +2456,7 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   const settled = settleChoices(markPuts(abilities));
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
-  const linked = settleBackup(settleEnchantPlayer(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false)))), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
+  const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false))), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
   const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or].some(sacrificeIn)));
   const spellCosts = linked.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'additionalCost' ? [m.rule.cost, m.rule.or].filter((x): x is CostIR => x !== undefined) : []));

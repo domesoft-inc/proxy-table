@@ -25,12 +25,12 @@ import { chosenFor, chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
-import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
+import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
-import { hasBlessing } from './blessing.js';
+import { hasBlessing, hasStory } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
 import { hasCompleted, initiativeOf } from './dungeons.js';
@@ -406,7 +406,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Said of a resolving effect only (effects/flow.ts).
-    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     case 'castHow': return castHow(state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);
@@ -425,7 +425,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'theirTurn': return that === undefined ? null : state.turn.active === that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
     case 'completedDungeon': return hasCompleted(state, you, c.name);
-    case 'designated': return c.as === 'initiative' ? initiativeOf(state) === you : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
+    case 'designated': return c.as === 'enduringStory' ? hasStory(state, you) : c.as === 'initiative' ? initiativeOf(state) === you : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     // CR 712.4a is asked by triggers only (compile.ts settleOwnWords).
     case 'ownAll': case 'manual': return null;
   }
@@ -685,12 +685,13 @@ function abilitiesOf(state: GameState, lib: CardLibrary, o: GameObject): readonl
   // Either door of a Room may hold the ability (CR 709.5): which are unlocked is asked of its values afterwards.
   const room = (o.copyOf ?? o.tokenDef?.values)?.room;
   if (room !== undefined) return doors(findDef(lib, room));
-  if (o.copyOf) return o.copyOf.abilities;
-  if (o.tokenDef) return ((o.face === 'back' && o.tokenDef.back) || o.tokenDef.values).abilities;
+  const up = (values: { abilities: readonly AbilityIR[]; lower?: LowerHalf }): readonly AbilityIR[] => (o.status.flipped && values.lower ? values.lower : values).abilities;   // CR 710.2
+  if (o.copyOf) return up(o.copyOf);
+  if (o.tokenDef) return up((o.face === 'back' && o.tokenDef.back) || o.tokenDef.values);
   const card = o.card === null ? undefined : state.cards[o.card];
   const def = card ? findDef(lib, card.def) : undefined;
   if (def && isRoom(def)) return doors(def);
-  return def ? faceOf(def, o.face).abilities : NONE;
+  return def ? up(faceOf(def, o.face)) : NONE;
 }
 
 const DOORS = new WeakMap<CardDef, readonly AbilityIR[]>();

@@ -1,5 +1,5 @@
 // Counters on permanents and players, and proliferate (CR 122, 701.34).
-import { playerCounterAmount } from '../replace.js';
+import { amountPlan, markUsed, orderPrompt, playerCounterAmount, playerCounterEffects } from '../replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
@@ -180,6 +180,22 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
   const all = whole(quantity(run, step.n));
   if (all === null) return MANUAL('Put or remove the counters (the engine could not work out how many).');
   const ids = objectsOf(run, step.on);
+  // What players get, in the order each chose where two or more effects change it (CR 616.1; picks in memo.scr), before any is put.
+  const picks = Array.isArray(run.memo.scr) ? [...(run.memo.scr as number[])] : [];
+  if (answers?.[0]?.k === 'replacement') picks.push(answers[0].choice);
+  const picker = { picks, used: 0 };
+  const given = new Map<Seat, ReturnType<typeof amountPlan>>();
+  if (!step.remove && !asked.kinds) {
+    for (const seat of playersMeant(run, step.on)) {
+      const plan = amountPlan(playerCounterEffects(state, run.lib, step.kind, run.you, seat), all, picker);
+      if (plan.ask) {
+        run.memo.scr = picks;
+        return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (' + all + ' ' + step.kind + ')') }));
+      }
+      given.set(seat, plan);
+    }
+    if (picks.length > 0) run.memo.scr = null;
+  }
   // Counters that were not there were not removed (CR 609.3).
   if (step.remove) began(run, 'countersRemoved');
   if (step.remove) for (const id of ids) resultLog(run).countersRemoved += Math.min(all, countersOn(getObject(state, id), step.kind));
@@ -202,7 +218,12 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       if (step.kind === '+1/+1' && chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
     }
   }
-  for (const seat of playersMeant(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : playerCounterAmount(state, run.lib, step.kind, all, run.you, seat), run.you);
+  for (const seat of playersMeant(run, step.on)) {
+    if (!may({ player: seat })) continue;
+    const plan = given.get(seat);
+    for (const c of plan?.applied ?? []) markUsed(state, c);
+    changeCounters(state, { player: seat }, step.kind, step.remove ? -all : plan?.n ?? playerCounterAmount(state, run.lib, step.kind, all, run.you, seat), run.you);
+  }
   speakOf(run, step.on, ids);
   return 'next';
 }

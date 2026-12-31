@@ -29,6 +29,7 @@ type Steps = StepIR[];
 /** "Ascend" (CR 702.131), and an enchant ability that names players (CR 702.5d; casting.ts and sba.ts read arg). */
 export const designationKeywords: P<KeywordRead>[] = [
   map(seq(word('ascend')), () => ({ kw: 'ascend' as const })),
+  map(seq(word('storied')), () => ({ kw: 'storied' as const })),
   map(seq(word('enchant'), word('player', 'opponent')), ([, who]) => ({ kw: 'enchant' as const, arg: who })),
 ];
 
@@ -101,6 +102,7 @@ const INITIATIVE: ConditionIR = { c: 'designated', as: 'initiative' };
 /** The name of one of the dungeons (dungeons.ts). */
 const dungeonName: P<string> = alt<P<string>[]>(...DUNGEON_NAMES.map((n) => map(lit(n.toLowerCase()), () => n)));
 const BLESSING: ConditionIR = { c: 'designated', as: 'cityBlessing' };
+const STORY: ConditionIR = { c: 'designated', as: 'enduringStory' };
 const no = (cond: ConditionIR): ConditionIR => ({ c: 'not', cond });
 
 /** "you're the monarch", "you have the city's blessing", and their negations. */
@@ -109,6 +111,8 @@ export const designationCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit("you're the monarch"), lit('you are the monarch')), () => MONARCH),
   map(alt(lit("you don't have the city's blessing"), lit("you do not have the city's blessing")), () => no(BLESSING)),
   map(lit("you have the city's blessing"), () => BLESSING),
+  map(alt(lit("you don't have an enduring story"), lit('you do not have an enduring story')), () => no(STORY)),
+  map(lit('you have an enduring story'), () => STORY),
   map(seq(alt(lit("it's"), lit('it is')), word('day', 'night')), ([, is]) => ({ c: 'dayNight' as const, is: is as 'day' | 'night' })),
   map(seq(alt(lit("it's not"), lit("it isn't")), word('day', 'night')), ([, is]) => no({ c: 'dayNight', is: is as 'day' | 'night' })),
   map(alt(lit("it's neither day nor night"), lit('it is neither day nor night')), () => ({ c: 'dayNight' as const, is: 'neither' as const })),

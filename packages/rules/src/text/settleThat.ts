@@ -31,7 +31,7 @@ const BRANCHES: ReadonlySet<string> = new Set(['if', 'may', 'pay', 'modal', 'fli
  * Of those branches, only one runs: what one names, another cannot mean. Not of "may", whose "if you
  * do" follows what was done, nor of several modes or coins.
  */
-const oneOnly = (s: StepIR): boolean => s.op === 'if' || s.op === 'pay' || (s.op === 'flip' && s.n === undefined) || (s.op === 'modal' && s.max === 1 && s.maxIf === undefined);
+const oneOnly = (s: StepIR): boolean => s.op === 'if' || s.op === 'pay' || (s.op === 'flip' && s.n === undefined && !s.untilLost) || (s.op === 'modal' && s.max === 1 && s.maxIf === undefined);
 /** What is set up for later has targets of its own (CR 603.7, 603.12): an earlier target cannot be named in it. */
 const LATER: ReadonlySet<string> = new Set(['whenYouDo', 'atEndStep']);
 /** Trigger events about a player, a step or the state of the game: they name no object (triggers.ts factsOf gives them no "it"). */

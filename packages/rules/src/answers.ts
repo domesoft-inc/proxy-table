@@ -11,7 +11,7 @@ import { PROMPT_OWNER } from './contracts.js';
 import * as costs from './costs.js';
 import { chars } from './characteristics.js';
 import { crewAnswerProblem } from './crew.js';
-import { withSharedType } from './landTypes.js';
+import { shareCardType, withSharedType } from './landTypes.js';
 import * as mulligan from './mulligan.js';
 import type { CardLibrary } from './library.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
@@ -119,6 +119,7 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       // Fewer choices than the minimum: everything must be chosen.
       const min = Math.min(body.min, body.from.length);
       if (a.objs.length < min || a.objs.length > body.max) return 'Choose ' + (min === body.max ? String(min) : min + ' to ' + body.max) + '.';
+      if (body.allOrNone && a.objs.length > 0 && a.objs.length < body.max) return 'Choose ' + body.max + ', or none.';
       if (body.atLeast) return shortProblem(body.atLeast, body.atLeast.values, a.objs);
       return body.atMost ? totalProblem(body.atMost, body.atMost.values, a.objs) : null;
     }
@@ -166,6 +167,12 @@ function landTypeProblem(state: GameState, lib: CardLibrary, prompt: Prompt, ans
   return withSharedType(state, lib, there).length === there.length ? null : 'Those have no land type in common: choose cards that share one.';
 }
 
+/** Why a choice of cards that must "share a card type" is no answer (CR 205.2a), or null. */
+function cardTypeProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
+  if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.shareCardType) return null;
+  return shareCardType(state, lib, answer.objs.filter((id) => findObject(state, id) !== undefined)) ? null : 'Those have no card type in common: choose cards that share one.';
+}
+
 /** The longest free text a player may answer with (a creature type, a name). */
 export const MAX_FREE_TEXT = 200;
 
@@ -181,6 +188,8 @@ export const validateAnswer: AnswersModule['validateAnswer'] = (state: GameState
   if (names !== null) return names;
   const lands = landTypeProblem(state, lib, prompt, answer);
   if (lands !== null) return lands;
+  const kinds = cardTypeProblem(state, lib, prompt, answer);
+  if (kinds !== null) return kinds;
   const owner = PROMPT_OWNER[prompt.body.k];
   if (owner === undefined) return null;
   const check = ownerCheckers()[owner];

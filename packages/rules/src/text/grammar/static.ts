@@ -98,7 +98,9 @@ const onEach = alt(word('it', 'them'), lit('that creature'));
 const forEachOwn: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), lazy(() => counterKind), lit('counter on'), onEach), ([, kind]): Quantity => ({ ofEach: 'counters', kind })),
   map(lit('for each of (its|their) colors'), (): Quantity => ({ ofEach: 'colors' })),
-  map(seq(lit('for each other'), lazy(() => filterPhrase), lit('with the same name as'), onEach), ([, f]): Quantity | null => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { ofEach: 'named', filter: f.f })),
+  // (The description takes "with the same name as that creature" along with it: here that creature is each one that gets the bonus.)
+  map(seq(lit('for each other'), lazy(() => filterPhrase)), ([, { f: { sharesNameWith, ...f }, plural }]): Quantity | null =>
+    (plural || sharesNameWith?.t !== 'it' || (f.zone ?? 'battlefield') !== 'battlefield' ? null : { ofEach: 'named', filter: f })),
 );
 
 /** One change: "gets +1/+1", "has flying and ward {2}", "can't block", "attacks each combat if able". */

@@ -118,7 +118,8 @@ describe('cards between zones (CR 121, 701.9, 701.13, 701.22, 701.25)', () => {
 
   it('look at the top cards and take one (dig); the rest go to the bottom', () => {
     const t = playTable({ hands: [[rite([{ op: 'dig', who: 'you', n: 3, take: 1, to: 'hand', rest: 'bottom' }])], []], libraries: [[a, b, c, forest], []] });
-    t.cast(0, 'Test Rite', pick('Card B'));
+    // Then in which order the others go under (CR 401.4): as they are.
+    t.cast(0, 'Test Rite', (p, x) => (p.body.k === 'chooseObjects' && p.body.min === 0 ? undefined : pick('Card B')(p, x)));
     expect(t.names(t.hand(0))).toStrictEqual(['Card B']);
     expect(t.names(t.sc.state.zones.library[0] ?? []).at(-1)).toBe('Forest');
     expect(t.sc.state.zones.library[0]).toHaveLength(3);

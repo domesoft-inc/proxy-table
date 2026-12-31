@@ -84,22 +84,17 @@ describe('Miracle (CR 702.94)', () => {
     t.cast(0, 'Test Study', (p, u) => (p.body.k === 'x' ? { k: 'x', x: 2 } : say(true)(p, u)));
     expect(t.life(0)).toBe(42);
   });
-  it('stops a player whose deck has such a card at every first draw, so that the stop says nothing of the card', () => {
-    const plainOne = basic('Forest', 'First Wood');
-    const told = (first: typeof wonder, last: typeof wonder) => {
-      const t = playTable({ hands: [[study, again]], libraries: [[first, ...woods, last], woods] });
-      let others = '';
-      t.cast(0, 'Test Study', (p, u) => { if (p.title === 'drawing a card') others = JSON.stringify(viewFor(u.sc.state, u.sc.lib, 1)); return undefined; });
-      return { others, asked: t.asked.filter((p) => p.body.k !== 'pay'), hand: t.hand(0).length };
-    };
-    const [plain, miracle] = [told(plainOne, wonder), told(wonder, plainOne)];
-    expect(plain.asked).toMatchObject([{ seat: 0, private: true, title: 'drawing a card', body: { k: 'chooseObjects', from: [], max: 0 } }]);
-    expect([plain.others !== '', plain.hand]).toStrictEqual([true, 3]);
-    expect(plain.others).toBe(miracle.others);
-    // Without such a card in the deck there is no stop.
-    const none = playTable({ hands: [[study]], libraries: [woods, woods] });
-    none.cast(0, 'Test Study');
-    expect(none.asked.filter((p) => p.body.k !== 'pay')).toStrictEqual([]);
+  it('stops the player only when the first card drawn has miracle, whatever else the deck holds', () => {
+    const t = playTable({ hands: [[study, again]], libraries: [[basic('Forest', 'First Wood'), wonder, ...woods], woods] });
+    t.cast(0, 'Test Study');
+    t.cast(0, 'Test Study Again');
+    expect(t.asked.filter((p) => p.body.k !== 'pay')).toStrictEqual([]);
+    expect([t.sc.find('Test Wonder').zone, t.sc.find('Test Wonder').revealedTo]).toStrictEqual(['hand', []]);
+    // Drawn first, it is asked about once, and the later draws of the turn go on without a stop.
+    const u = table([wonder]);
+    u.cast(0, 'Test Study');
+    u.cast(0, 'Test Study Again');
+    expect(u.asked.filter((p) => p.body.k !== 'pay')).toMatchObject([{ seat: 0, private: true, title: 'drawing a card', body: { k: 'yesNo' } }]);
   });
   it('is left by hand on a land, and with a cost that is not one', () => {
     expect(readings(written('Test Field', 'Land', '', 'Miracle {W}'))).toStrictEqual(['none']);

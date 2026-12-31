@@ -20,7 +20,7 @@ import { findObject, isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
-import { damagedObjects, mostDealtTo, resultItems, resultObjects } from './results.js';
+import { damagedObjects, dealtLike, mostDealtTo, resultItems, resultObjects } from './results.js';
 import { resolvedTimes, turnFact } from '../turnFacts.js';
 
 /** What a spell that is on the stack no more targeted, from the last event that announced it; nothing when it had no target. */
@@ -88,6 +88,12 @@ export function flip(run: Run, step: StepOf<'flip'>): Out {
     if (n === null || n > MAX_FLIPS) return MANUAL('Flip the coins (the engine could not work out how many).');
     let wins = 0;
     for (let k = 0; k < n; k++) if (once()) wins += 1;
+    run.st.bindings.flipsWon = { n: wins };
+    return 'next';
+  }
+  if (step.untilLost) {
+    let wins = 0;
+    while (wins < MAX_FLIPS && once()) wins += 1;
     run.st.bindings.flipsWon = { n: wins };
     return 'next';
   }
@@ -258,6 +264,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     case 'stillThere': return objectsOf(run, { t: 'aside' }).length > 0;
     case 'nobodyChosen': return run.memo.nobody === true;
     case 'couldNot': return typeof run.memo.did === 'boolean' ? !run.memo.did : null;
+    case 'someoneDid': return run.memo.accepted === undefined ? null : run.memo.accepted.length > 0;
     case 'unpaid': return typeof run.memo.paid === 'boolean' ? !run.memo.paid : null;
     // What an earlier instruction of this effect really did (results.ts, CR 608.2c).
     case 'result': {
@@ -274,6 +281,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       return units === null ? null : spentFrom(run.state, run.lib, units, cond.filter, run.you);
     }
     case 'dealtThisWay': {
+      if (cond.who === 'object') return dealtLike(run, cond.filter);
       const seats = cond.who === 'you' ? [run.you] : cond.who === 'anOpponent' ? players(run, 'eachOpponent') : players(run, 'eachPlayer');
       const most = mostDealtTo(run, seats);
       const [cmp, n] = cond.n;

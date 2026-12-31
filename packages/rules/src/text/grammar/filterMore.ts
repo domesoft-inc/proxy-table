@@ -13,6 +13,9 @@ import { counterKind } from './counterWords.js';
 import { chanceAmount } from './chanceWords.js';
 import { colorWord, keywordName } from './vocab.js';
 
+/** CR 700.6. */
+export const HISTORIC: ObjectFilter[] = [{ types: ['artifact'] }, { supertypes: ['legendary'] }, { subtypes: ['Saga'] }];
+
 type Part = Partial<ObjectFilter>;
 
 /** An adjective before the noun: "damaged", "multicolored", "monocolored". */
@@ -21,7 +24,7 @@ export function moreAdjective(tk: Token): Part | null {
   if (tk.w === 'damaged') return { damaged: true };
   if (tk.w === 'multicolored' || tk.w === 'multicolor') return { colorCount: ['>=', 2] };
   // CR 700.6, 700.9.
-  if (tk.w === 'historic') return { anyOf: [{ types: ['artifact'] }, { supertypes: ['legendary'] }, { subtypes: ['Saga'] }] };
+  if (tk.w === 'historic') return { anyOf: HISTORIC };
   if (tk.w === 'modified') return { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] };
   if (tk.w === 'kicked') return { trait: { kicked: true } };   // CR 702.33d
   if (tk.w === 'suspected') return { designation: 'suspected' };   // CR 701.60b
@@ -74,6 +77,11 @@ const other: P<Ref> = alt<P<Ref>[]>(
   map(alt(lit('its own'), word('it'), lit('that creature')), (): Ref => ({ t: 'it' })),
   map(lit('equipped creature'), (): Ref => ({ t: 'equipped' })),
   map(lit('enchanted creature'), (): Ref => ({ t: 'enchanted' })),
+);
+/** What the sentence is about, called by what it is. */
+const thatOne: P<Ref> = alt<P<Ref>[]>(
+  map(lit('(that|the) (spell|card|permanent|land|token|artifact|enchantment|creature)'), (): Ref => ({ t: 'it' })),
+  map(lit('the sacrificed (creature|permanent|artifact)'), (): Ref => ({ t: 'bound', name: 'sacrificed' })),
 );
 const stat: P<'power' | 'toughness'> = map(word('power', 'toughness'), (w) => w as 'power' | 'toughness');
 const than: P<Comparison> = alt<P<Comparison>[]>(
@@ -165,7 +173,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('with'), number, lit('or more'), opt(word('different')), word('colors')), ([, n]): Part => ({ colorCount: ['>=', n] })),
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), word('exactly'), number, word('colors', 'color')), ([, , n]): Part => ({ colorCount: ['=', n] })),
   // "that dealt damage to it this turn" (CR 120.3).
-  map(seq(lit('that dealt damage to'), other, lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
+  map(seq(lit('that dealt damage to'), alt(other, map(word('you'), (): Ref => ({ t: 'player', p: 'you' }))), lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
   map(lit('with {X} in (its|their) mana (cost|costs)'), (): Part => ({ xCost: true })),
   // "creatures you control named ~"; "a card named ~" is a search's own (library.ts), but not "a card named ~ from your graveyard".
   (t, i, c) => { const b = t[i - 1]; const a = t[i + 2]; return b?.k === 'word' && /^cards?$/.test(b.w) && !(a?.k === 'word' && a.w === 'from') ? null : map(lit('named ~'), (): Part => ({ namedAsSelf: true }))(t, i, c); },
@@ -189,6 +197,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
   // ("The sacrificed creature": as it last was, quantity.ts SACRIFICED; settleMore.ts says where that is known.)
   map(seq(lit('that (share|shares) a creature type with'), alt(other, map(lit('the sacrificed (creature|permanent)'), (): Ref => ({ t: 'bound', name: 'sacrificed' })))), ([, ref]): Part => ({ sharesTypeWith: ref })),
+  // "with the same name as that spell", "that have the same name as it" (CR 201.2a).
+  map(seq(alt(lit('with the same name as'), lit('that (have|has) the same name as')), alt(other, thatOne)), ([, ref]): Part => (ref.t === 'self' ? { sameNameAsSource: true } : { sharesNameWith: ref })),
+  map(seq(alt(lit("that don't have the same name as"), lit("that doesn't have the same name as")), alt(other, thatOne)), ([, ref]): Part => ({ not: { sharesNameWith: ref } })),
   map(seq(lit('that (share|shares) a card type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref, cardTypes: true })),
   // "with greater power than its own", "with higher toughness than it": the same stat of both.
   map(seq(word('with'), more, stat, word('than'), other), ([, cmp, s, , of]): Part => ({ powerVs: versus(s, cmp, of, s) })),

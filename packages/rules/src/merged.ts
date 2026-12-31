@@ -53,6 +53,11 @@ export function partsOf(obj: GameObject): Omit<MergedPart, 'nth'>[] {
   return [topPart(obj), ...(obj.pile ?? [])].map(({ nth: _nth, ...part }) => part);
 }
 
+/** CR 731.3c: these objects, and with one that was part of a merged permanent the others that left the battlefield with it. */
+export function withOthers(state: GameState, ids: readonly ObjId[]): ObjId[] {
+  return [...new Set(ids.flatMap((id) => [id, ...(state.objects[id]?.together ?? []).filter((x) => state.objects[x] !== undefined)]))];
+}
+
 /** Every card of the permanent, the top one first. */
 export function cardKeysOf(obj: GameObject): string[] {
   return [obj.card, ...(obj.pile ?? []).map((p) => p.card)].filter((k): k is string => k !== null);
@@ -105,6 +110,13 @@ export function splitByHand(state: GameState, obj: GameObject): ObjId[] {
     if (card) card.obj = made.id;
     out.push(made.id);
   }
+  // A copy effect that was there before the card on top stays with the uppermost card it made a copy (CR 731.2a).
+  for (const [id, since] of Object.entries(obj.copiedAt ?? {})) {
+    const effect = (obj.nth ?? 0) > since ? state.effects.find((e) => e.id === id) : undefined;
+    const at = (obj.pile ?? []).findIndex((p) => p.nth <= since);
+    if (effect && 'locked' in effect.affected) effect.affected = { locked: effect.affected.locked.map((x) => (x === obj.id ? out[at] ?? x : x)) };
+  }
+  delete obj.copiedAt;
   delete obj.pile;
   delete obj.nth;
   delete obj.mutated;
