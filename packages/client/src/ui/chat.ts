@@ -38,6 +38,14 @@ export function logText(entry: LogEntry): string {
   return entry.kind === 'line' && entry.count > 1 ? `${entry.text} ×${entry.count}` : entry.text;
 }
 
+interface Line {
+  key: string;
+  /** A heading for a turn. */
+  turn: boolean;
+  make: () => HTMLElement;
+}
+const line = (of: { kind: string }, text: string, make: () => HTMLElement): Line => ({ key: `${of.kind}|${text}`, turn: of.kind === 'turn', make });
+
 export class ChatPanel {
   readonly element: HTMLElement;
   private readonly list = h('div.log');
@@ -46,7 +54,7 @@ export class ChatPanel {
   /** Rules rooms: show every step and mana line (otherwise one heading per turn). */
   private everyStep = true;
   private shownSteps = true;
-  private lines: { key: string; el: HTMLElement }[] = [];
+  private lines: { key: string; turn: boolean; el: HTMLElement }[] = [];
   /** The pointer is on a card name: the log holds still under it. */
   private pointing = false;
   /** False until the first log arrives, so joining a game does not replay its emotes. */
@@ -75,20 +83,37 @@ export class ChatPanel {
 
   /**
    * Lines already on screen stay as they are, so that a name being pointed at is not replaced. The
-   * log grows at the end and drops off the front: find how far it has moved on, and keep those.
+   * log grows at the end and drops off the front: find how far it has moved on, and keep those. The
+   * headings of turns are matched by themselves: the oldest turn's moves down as its lines go.
    */
-  private keep(wanted: readonly { key: string; make: () => HTMLElement }[]): HTMLElement[] {
-    const old = this.lines;
+  private keep(wanted: readonly Line[]): HTMLElement[] {
+    const old = this.lines.filter((l) => !l.turn);
+    const lines = wanted.filter((l) => !l.turn);
     let from = 0;
+    let first = 0;
     let same = 0;
-    for (; from < old.length; from++) {
-      same = 0;
-      while (same < wanted.length && from + same < old.length && old[from + same]!.key === wanted[same]!.key) same++;
-      // All that is left of the old log, but perhaps its last line (a repeat count goes up).
-      if (same > 0 && same >= old.length - from - 1) break;
-      same = 0;
+    // The first line may read differently (its repeat count goes down as the oldest go): then from the second.
+    search: for (first = 0; first < 2; first++) {
+      for (from = 0; from < old.length; from++) {
+        same = 0;
+        while (first + same < lines.length && from + same < old.length && old[from + same]!.key === lines[first + same]!.key) same++;
+        // All that is left of the old log, but perhaps its last line (a repeat count goes up).
+        if (same > 0 && same >= old.length - from - 1) break search;
+        same = 0;
+      }
     }
-    this.lines = wanted.map((w, i) => ({ key: w.key, el: i < same ? old[from + i]!.el : w.make() }));
+    const headings = new Map(this.lines.filter((l) => l.turn).map((l) => [l.key, l.el]));
+    let at = -first;
+    this.lines = wanted.map(({ key, turn, make }) => {
+      if (!turn) {
+        const el = at >= 0 && at < same ? old[from + at]!.el : make();
+        at++;
+        return { key, turn, el };
+      }
+      const el = headings.get(key) ?? make();
+      headings.delete(key);
+      return { key, turn, el };
+    });
     return this.lines.map((l) => l.el);
   }
 
@@ -110,18 +135,16 @@ export class ChatPanel {
     this.heard = true;
     const link = nameLinker(this.ui(), this.seen);
     const atBottom = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 24;
-    type Line = { key: string; make: () => HTMLElement };
-    const line = (key: string, make: () => HTMLElement): Line => ({ key, make });
     // Emotes are still played above as they arrive; the lines themselves stay out of the log.
     const happened = log.filter((text) => !isChatLine(text, names));
     const wanted = rules
       ? compactLog(happened, this.everyStep).map((e) =>
-          line(`${e.kind}|${e.text}`, () =>
+          line(e, e.text, () =>
             e.kind === 'turn' ? h('div.log-line.log-turn', null, e.text) : h('div.log-line', { class: e.kind === 'detail' ? 'log-detail' : '' }, ...link(e.text)),
           ),
         )
       : groupLog(happened).map((e) =>
-          line(`${e.kind}|${logText(e)}`, () =>
+          line(e, logText(e), () =>
             e.kind === 'turn'
               ? h('div.log-line.log-turn', { role: 'separator' }, e.text)
               : h('div.log-line', { title: e.count > 1 ? `${e.count} times in a row` : '' }, ...link(logText(e))),

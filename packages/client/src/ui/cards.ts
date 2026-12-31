@@ -7,12 +7,13 @@ import { cardSize } from './cardSize.js';
 import { TABLE_WIDTH, type PictureSize } from '../data/shrinkImage.js';
 import { motionLevel } from './motion.js';
 import { showKeywords } from './fx/card.js';
-import { h, setChildren } from './dom.js';
+import { setBadges, type Badge } from './badges.js';
+import { h } from './dom.js';
 import { escapeLayer } from './escape.js';
 import { clearSelection, isSelected, pruneSelection, selection, selectionMenu, selectionSize, toggleSelection } from './selection.js';
 import { counterRow, openMenu, type MenuEntry } from './menus.js';
 import { faceOf } from './rules/adapter.js';
-import { rulesBadges, rulesCardMenu, rulesClasses, rulesClick, rulesTitle } from './rules/cardRules.js';
+import { rulesLabels, rulesCardMenu, rulesClasses, rulesClick, rulesTitle } from './rules/cardRules.js';
 import type { Slot, Ui } from './uiTypes.js';
 import { reportEntry } from './rules/reportDialog.js';
 import { doubleClickTarget, flipRef, flipTarget, lookup, refKey, relatedTokenNames, tokenRefFor, transformChoice } from './viewModel.js';
@@ -292,33 +293,33 @@ export class CardElements {
     const name = shown.ref?.name ?? 'Face-down card';
     el.title = info ? `${name}: ${info.reason}` : card.faceDown && mine ? `${name} (face-down)` : name;
 
-    const badges: HTMLElement[] = [];
+    const badges: Badge[] = [];
     if (info && info.verdict.status !== 'castable' && zone !== 'battlefield') {
       // The face already carries the "missing in your database" tag.
-      badges.push(h('span.badge.why', null, info.reason.replace(/: missing in your database$/, '')));
+      badges.push({ cls: 'why', text: info.reason.replace(/: missing in your database$/, '') });
     } else if (info?.verdict.status === 'castable' && (info.verdict.lifeCost > 0 || info.verdict.maxX !== undefined)) {
-      badges.push(h('span.badge.why.ok', null, info.reason.replace(/^castable,? ?/, '')));
+      badges.push({ cls: 'why ok', text: info.reason.replace(/^castable,? ?/, '') });
     }
     for (const [kind, n] of Object.entries(card.counters)) {
       if (n === 0) continue;
-      badges.push(kind === 'tax' ? h('span.badge.tax', { title: 'Commander tax' }, `tax ${n}`) : h('span.badge.counter', { title: `${kind} counters: ${n}` }, counterLabel(kind, n)));
+      badges.push(kind === 'tax' ? { cls: 'tax', title: 'Commander tax', text: `tax ${n}` } : { cls: 'counter', title: `${kind} counters: ${n}`, text: counterLabel(kind, n) });
     }
-    if (card.token) badges.push(h('span.badge.tok', null, 'token'));
+    if (card.token) badges.push({ cls: 'tok', text: 'token' });
     if (!ui.rules && zone === 'battlefield' && card.attacking !== undefined) {
       const whom = ui.view.players.find((p) => p.seat === card.attacking)?.name ?? 'a player';
-      badges.push(h('span.badge.r-attack', { title: `Attacking ${whom}` }, `⚔ ${whom}`));
+      badges.push({ cls: 'r-attack', title: `Attacking ${whom}`, text: `⚔ ${whom}` });
     }
-    if (card.faceDown && mine) badges.push(h('span.badge.fd', null, card.ref?.name ?? 'face-down'));
+    if (card.faceDown && mine) badges.push({ cls: 'fd', text: card.ref?.name ?? 'face-down' });
     if (ui.rules) {
-      badges.push(...rulesBadges(ui.rules, card, zone));
+      badges.push(...rulesLabels(ui.rules, card, zone));
       for (const [cls, on] of Object.entries(rulesClasses(ui.rules, card))) el.classList.toggle(cls, on);
       el.title = rulesTitle(ui.rules, card) ?? el.title;
     }
     if (!ui.rules && zone === 'battlefield' && !card.faceDown) {
       const pt = countedPt(data?.pt, card.counters);
-      if (pt !== null) badges.push(h('span.badge.r-pt', { class: pt === data?.pt ? '' : 'changed', title: 'Power/toughness' }, pt));
+      if (pt !== null) badges.push({ cls: pt === data?.pt ? 'r-pt' : 'r-pt changed', title: 'Power/toughness', text: pt });
     }
-    setChildren(entry.badges, badges);
+    setBadges(entry.badges, badges);
     this.flipControl(entry, slot, card, zone, opts, other === null ? null : turned ? data!.name : other);
     // What it is on, for the chain (chains.ts).
     const on = zone !== 'battlefield' ? undefined : ui.rules ? ui.rules.object(card.iid)?.rules?.attachedTo : card.attachedTo !== undefined ? { obj: card.attachedTo } : undefined;

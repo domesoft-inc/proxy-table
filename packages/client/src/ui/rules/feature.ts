@@ -7,7 +7,7 @@ import type { StackItemView } from '@proxytable/rules';
 import { cardInfo, pileOf } from '../cards.js';
 import { liveEffects } from '../fx/live.js';
 import { cardSize } from '../cardSize.js';
-import { h } from '../dom.js';
+import { eachBelow, h } from '../dom.js';
 import { escapeLayerOpen } from '../escape.js';
 import { buildPreview, placePreview, previewSize } from '../hoverZoom.js';
 import { isConfirmOpen } from '../confirm.js';
@@ -33,20 +33,11 @@ const NOTICE_MS = 6000;
 /** Cards settle into place (tapping, entering) for about this long: the arrows are measured again after it. */
 const SETTLE_MS = 240;
 
-/** Every element below el, in document order (the tests' stand-in DOM has no querySelectorAll). */
-function walk(el: Element, visit: (el: HTMLElement) => void): void {
-  for (const node of Array.from(el.childNodes)) {
-    const child = node as HTMLElement;
-    if (!child.classList) continue;
-    visit(child);
-    walk(child, visit);
-  }
-}
-
 function findEl(root: Element, matches: (el: HTMLElement) => boolean): HTMLElement | null {
   let found: HTMLElement | null = null;
-  walk(root, (el) => {
-    if (!found && matches(el)) found = el;
+  eachBelow(root, (el) => {
+    if (matches(el)) found = el;
+    return found !== null;
   });
   return found;
 }
@@ -101,7 +92,7 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
   const cardEls = (): Map<string, HTMLElement> => {
     const map = new Map<string, HTMLElement>();
     const piled = new Map<string, HTMLElement>();
-    walk(parts.main, (el) => {
+    eachBelow(parts.main, (el) => {
       const id = el.dataset?.iid;
       if (!id || !el.classList.contains('card')) return;
       const onField = cardInfo(el)?.zone === 'battlefield';
@@ -142,7 +133,9 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
   const drawArrows = (): void => {
     const view = rules.view;
     if (!layer.element || !view) return;
-    const els = cardEls();
+    // Looked for only when an arrow needs one: most of the time there is none.
+    let all: Map<string, HTMLElement> | undefined;
+    const els = { get: (id: string): HTMLElement | undefined => (all ??= cardEls()).get(id) };
     const origin = parts.root.getBoundingClientRect();
     const box = (end: ArrowEnd): Box | null => {
       const el = 'obj' in end ? (els.get(end.obj) ?? stack.item(end.obj)) : 'player' in end ? seatPlate(end.player) : stack.item(end.stack);
