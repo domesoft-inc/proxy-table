@@ -37,4 +37,16 @@ describe('at the table', () => {
     const n = rolled(fight(t, [['Test Wyrm', 1]], [], (p) => { if (p.body.k === 'targets') offered.push(p.body.reqs[0]?.max ?? -1); return undefined; }));
     expect([n.length, offered, byHand(t)]).toEqual([1, n, 0]);
   });
+  it('cards from a graveyard up to the result in all, and never more', () => {
+    const wyrm = readCard('Test Wyrm', 'Creature — Dragon', '{1}', 'Whenever this creature deals combat damage to a player, roll a d4. When you do, put any number of target creature cards with total mana value X or less from graveyards onto the battlefield under your control, where X is the result.', '3/3');
+    const dead = Array.from({ length: 5 }, (_, i) => readCard('Test Dead ' + i, 'Creature — Zombie', '{1}', '', '1/1'));
+    const t = playTable({ hands: [[], []], battlefield: [[wyrm], []], graveyards: [[], dead] });
+    let caps: unknown;
+    const n = rolled(fight(t, [['Test Wyrm', 1]], [], (p) => {
+      if (p.body.k !== 'targets') return undefined;
+      caps = p.body.reqs[0]?.atMost?.n;
+      return { k: 'targets', chosen: [(p.body.legal[0] ?? []).slice(0, Number(caps))] };
+    }));
+    expect([caps, t.names(t.sc.state.zones.battlefield).filter((x) => x.startsWith('Test Dead')).length, byHand(t)]).toEqual([n[0], n[0], 0]);
+  });
 });
