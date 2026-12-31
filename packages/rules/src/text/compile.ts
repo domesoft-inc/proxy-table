@@ -942,6 +942,9 @@ function settleOwnWords(body: AbilityBody): AbilityBody {
 function goesOnFrom(above: string, line: string): string | null {
   const said = line.trim();
   if (/^if\b.*\binstead\.?$/i.test(said)) return said;
+  // "Threshold — If C, instead Y." on a line of its own: Y in the place of all that is printed above it.
+  const first = /^(if [^."]+?), instead (?!of\b)([^"]+)$/i.exec(said);
+  if (first) return cap(first[1] as string) + ', instead of all that ' + (first[2] as string);
   const late = /^([^."]+?) instead (if [^."]+)\.?$/i.exec(said);
   if (late) {
     const card = /^return target [^.]*card from your graveyard to your hand\.?$/i.test(above.trim());

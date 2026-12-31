@@ -1480,6 +1480,9 @@ function shortFor(y: readonly Token[], prev: readonly StepIR[], c: ParseCtx): St
   const dmg = whole(seq(opt(alt(lit('~'), word('it'))), word('deal', 'deals'), amount, word('damage')))(y, 0, c);
   const wasDmg = only('damage');
   if (dmg && wasDmg) return [{ ...wasDmg, n: dmg.v[2] }];
+  // "Instead ~ deals 6 damage to that permanent or player and the damage can't be prevented": to whatever the one target was (CR 115.4, 615.12).
+  const fixed = whole(seq(opt(alt(lit('~'), word('it'))), word('deals'), amount, lit('damage to that permanent or player'), opt(lit("and the damage can't be prevented"))))(y, 0, c);
+  if (fixed && wasDmg && !wasDmg.from && wasDmg.to.t === 'target' && wasDmg.to.req.what === 'any' && wasDmg.to.req.max === 1) return [{ ...wasDmg, n: fixed.v[2], ...(fixed.v[4] ? { unpreventable: true as const } : {}) }];
   const made = whole(seq(word('create'), amount, opt(alt(lit('of them'), lit('of those tokens')))))(y, 0, c);
   const wasToken = only('token');
   if (made && wasToken && typeof wasToken.n === 'number') return [{ ...wasToken, n: made.v[1] }];
@@ -1875,6 +1878,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps[out.steps.length - 1] = lastCast.op === 'delayed' ? { ...lastCast, body: { steps: [...lastCast.body.steps.slice(0, -1), kept] } } : kept;
       return;
     }
+    // "You may cast target instant card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead": the same of a permission.
+    if (lastCast?.op === 'mayCast' && !lastCast.after && !lastCast.play && whole(ifYardExile)) { out.steps[out.steps.length - 1] = { ...lastCast, after: 'exile' }; return; }
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win ? { ...l, win: body(won) } : null))) return;
@@ -1910,19 +1915,20 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       return;
     }
     /** Puts Y, toks[y0, y1), in the place of what the sentence before said while cond holds; false when that is not plain. */
-    const inPlace = (cond: ConditionIR, y0: number, y1: number, whole: boolean): boolean => {
-      const prev = out.steps.slice(prevFrom);
+    const inPlace = (cond: ConditionIR, y0: number, y1: number, whole: boolean, all = false): boolean => {
+      const from = all ? 0 : prevFrom;
+      const prev = out.steps.slice(from);
       let then = shortFor(toks.slice(y0, y1), prev, c) ?? chain(text, toks, y0, y1, c);
       // "Counter that spell unless its controller pays {4}": an instruction of more than clauses.
       if (then.some((x) => x.op === 'manual')) then = effectBody(text, toks, c, y0, y1).steps;
       const y = spellDeals(cond, t, y0, { steps: then }).steps;
       // Said after several sentences, "instead X" is in place of the last only where X is plainly the same kind of instruction.
-      if (whole && prevFrom > 0 && y[0]?.op !== prev[0]?.op) return false;
+      if (whole && from > 0 && y[0]?.op !== prev[0]?.op) return false;
       // "It deals 1 damage to ... If ..., it deals 3 damage to ... instead": "it" that deals is the same
       // source in both sentences, never what the first was dealt to. It is set aside while the two are folded.
       const dealer = prev.some(itDeals);
-      const folded = dealer ? foldInstead(prev.map(hideDealer), cond, y.map(hideDealer)) : foldInstead(prev, cond, y);
-      if (folded) out.steps = [...out.steps.slice(0, prevFrom), ...(showDealer(folded) as StepIR[])];
+      const folded = dealer ? foldInstead(prev.map(hideDealer), cond, y.map(hideDealer), all) : foldInstead(prev, cond, y, all);
+      if (folded) out.steps = [...out.steps.slice(0, from), ...(showDealer(folded) as StepIR[])];
       return folded !== null;
     };
     // "That creature gets -13/-13 until end of turn instead if a creature died this turn": the condition said last.
@@ -1944,6 +1950,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       }
       // "If ..., instead X": the same, with the word said first.
       const insteadFirst = at(t, cnd.i, word('instead'), c);
+      // ("Instead of all that": compile.ts, of a line of its own.)
+      const ofAll = insteadFirst === null ? null : at(t, insteadFirst, lit('of all that'), c);
+      if (ofAll !== null && ofAll < e) {
+        if (!inPlace(cnd.v[1], ofAll, e, true, true)) out.steps.push({ op: 'manual', text: sliceText(text, toks, s, e) });
+        return;
+      }
       if (insteadFirst !== null && insteadFirst < e && inPlace(cnd.v[1], insteadFirst, e, true)) return;
       // "Create a ... token. If you rolled 6 or higher, instead create that token and a Treasure token": the one token either way, and the other with it.
       const besides = seq(lit('instead create that token and'), ahead(word('a', 'an')))(t, cnd.i, c);
