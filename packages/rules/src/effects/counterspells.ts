@@ -91,7 +91,9 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
     if (picked && part === toPick(run, seat, cost, source)?.part) return picked;
     return costs.candidatesFor(state, lib, seat, part, source).slice(0, n);
   });
-  return costs.payCost(state, lib, seat, cost, source, { plan, x: null, chosen }, null).ok;
+  // A card discarded for an opponent's "unless you discard a card" counts as discarded because of their spell or ability:
+  // it is what their effect asked for, no cost of one's own. (Decision pending, see the questions issue.)
+  return costs.payCost(state, lib, seat, cost, source, { plan, x: null, chosen, by: run.you }, null).ok;
 }
 
 /** The first part of a cost with more things to pay it with than it takes: which ones is the payer's choice (CR 601.2b, 118.3). */

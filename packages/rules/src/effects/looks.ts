@@ -18,6 +18,7 @@ import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, zoneList } from '../state.js';
+import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
 import { ableToEnter, thenEnchant } from './aside.js';
@@ -197,6 +198,7 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     return 'next';
   }
   const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
+  if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
   else if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
   else {

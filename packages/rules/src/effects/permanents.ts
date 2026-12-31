@@ -23,7 +23,7 @@ import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, handedOn, objectsOf, playersOfRef, quantity, spokenOf } from './context.js';
+import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, handedOn, objectsOf, playersOfRef, quantity, spokenOf, tiedDur } from './context.js';
 import { began, noteHere } from './results.js';
 import { boundToDay, showOtherFace } from '../dayNight.js';
 
@@ -225,7 +225,8 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
     return 'next';
   }
   // The source it lasts with (CR 611.2b): control.ts ends it when that has gone.
-  const tied = run.self !== null && (step.dur === 'whileSource' || step.dur === 'whileYouControlSource') ? { source: run.self, youControl: step.dur === 'whileYouControlSource' } : undefined;
+  const lasts = tiedDur(step.dur);
+  const tied = run.self !== null && lasts ? { source: run.self, ...lasts } : undefined;
   addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur), undefined, tied);
   memo.them = ids;
   return 'next';

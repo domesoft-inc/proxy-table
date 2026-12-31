@@ -102,6 +102,8 @@ export type EventBody =
    * "when equipped creature dies" looks back at what it was attached to).
    */
   | { k: 'zone'; from: ZoneName; to: ZoneName; old: ObjId; new: ObjId | null; card: CardKey | null; seat: Seat; cause: MoveCause; lki: Derived; batch: number; held?: ObjId[];
+      /** A discard: whose spell or ability caused it (MoveRequest.by). */
+      by?: Seat;
       /** A discard for the card's own cycling: the X announced for it. */
       x?: number;
       /** Sacrificed as this permanent entered (MoveRequest.asEnters). */

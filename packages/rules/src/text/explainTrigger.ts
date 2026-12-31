@@ -60,6 +60,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
     case 'draws': return w.pastDrawStep ? 'Whenever ' + who + ' draw' + s + ' a card except the first one drawn in each of their draw steps' : null;
     case 'leaves': return w.undying ? 'Whenever ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true) + ' leave' : thing + ' leaves') + ' the battlefield without dying' : null;
     case 'discards': if (w.cycled) return 'When you cycle ~';
+      if (w.causedBy) return (w.itself ? 'When' : 'Whenever') + ' a spell or ability an opponent controls causes you to discard ' + (w.itself ? '~' : card(false));
       if (w.cycling) return 'Whenever ' + who + ' cycle' + s + ' ' + card(false);
       return 'Whenever ' + who + ' discard' + s + ' ' + card(w.oneOrMore === true);
     case 'rolls': return 'Whenever ' + who + ' roll' + s + ' a ' + (w.result ? w.result[1] + (w.result[0] === '>=' ? ' or higher' : w.result[0] === '<=' ? ' or lower' : '') : 'die');

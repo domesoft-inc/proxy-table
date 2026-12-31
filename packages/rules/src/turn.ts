@@ -17,16 +17,17 @@ import { emptyPools } from './mana.js';
 import { drawCards } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { performSBAs } from './sba.js';
-import type { EffectDuration, GameState, Seat, Step, TaskOf } from './state.js';
+import type { EffectDuration, GameState, Seat, Step, Task, TaskOf } from './state.js';
 import { readTurnLog, countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, nextSeat, objectsIn, phaseOf, playerOf, STEPS, task, untapOrUnstun, zoneList } from './state.js';
 import type { ExtraTurnRider } from './state.js';
 import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
 import { dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
 import { laterEnds } from './later.js';
-import { hasRule, hasRuleOfOwn, maxHandSize, ruleBoard } from './rules.js';
+import { maxHandSize, ruleBoard } from './rules.js';
 import { collect } from './triggers.js';
 import { phasingStep } from './phasing.js';
+import { runUntap, UNTAP, untapStep } from './untapStep.js';
 import * as zones from './zones.js';
 import { checkDayNight } from './dayNight.js';
 
@@ -60,7 +61,7 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
       if (active !== null) {
         phasingStep(state, lib, active);
         if (t.castBefore !== undefined) { checkDayNight(state, lib, t.castBefore); delete t.castBefore; }
-        untapAll(state, lib, active);
+        untapStep(state, lib, active);
       }
       return;
     case 'draw':
@@ -115,31 +116,6 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
   }
 }
 
-
-/** CR 502.3: the active player's permanents untap, all at once. */
-function untapAll(state: GameState, lib: CardLibrary, seat: Seat): void {
-  const rb = ruleBoard(state, lib);
-  const own = controlledBy(state, lib, seat);
-  // "Untap all artifacts you control during each other player's untap step": those untap with them.
-  // ("Doesn't untap during its controller's untap step" says nothing of this step.)
-  const others = [...rb.byId.values()].filter((d) => d.controller !== seat && hasRuleOfOwn(state, rb, 'untapsWithOthers', d)).map((d) => findObject(state, d.id)).filter((o) => o !== undefined);
-  const mine = [...own, ...others];
-  for (const obj of mine) {
-    if (!obj.status.tapped) continue;
-    // CR 502.3: "doesn't untap during its controller's untap step".
-    const d = rb.byId.get(obj.id);
-    if (d && d.controller === seat && hasRule(state, rb, 'doesntUntap', d)) continue;
-    // CR 122.1d: a stun counter is removed instead.
-    if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: obj.id });
-    else emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: 'stun', delta: -1 });
-  }
-  // "... during its controller's next untap step": this was that step.
-  const ids = new Set(own.map((o) => o.id));
-  state.ruleEffects = state.ruleEffects
-    .map((e) => (e.duration === 'nextUntap' && e.untapOf === undefined ? { ...e, objs: e.objs.filter((id) => !ids.has(id)) } : e))
-    .filter((e) => e.duration !== 'nextUntap' || e.untapOf !== seat)
-    .filter((e) => e.duration !== 'nextUntap' || e.match !== undefined || e.objs.some((id) => findObject(state, id) !== undefined));
-}
 
 // ---------------------------------------------------------------------------------------------
 // Moving between steps and turns
@@ -488,6 +464,7 @@ export function expire(state: GameState, ends: (duration: EffectDuration) => boo
 // ---------------------------------------------------------------------------------------------
 
 export const runTask: TurnModule['runTask'] = (state, lib, t) => {
+  if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === UNTAP) { runUntap(state, lib, t as Task); return; }
   switch (t.k) {
     case 'beginGame': return openingActions(state, lib, t) ? undefined : beginGame(state, lib);   // CR 103.6, then 103.8
     case 'turnBasedAction': return performTurnBasedActions(state, lib, t.step);

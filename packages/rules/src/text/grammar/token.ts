@@ -5,7 +5,7 @@ import type { AbilityIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TokenSpe
 import { keywordAbility } from '../../ir.js';
 import type { CardType, Supertype } from '../../state.js';
 import type { P } from './kit.js';
-import { ahead, alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lit, many, map, not, opt, punct, seq, tok, word } from './kit.js';
 import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
@@ -15,7 +15,7 @@ import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtype,
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
 export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen', 'Incubator', 'Lander'];
 
-export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer'; attachTo?: Ref }
+export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' | 'thatPlayer'; attachTo?: Ref }
 
 const tokenWord = word('token', 'tokens');
 
@@ -186,15 +186,16 @@ const named: P<TokenSpec> = map(seq(predefined, opt(word('artifact')), tokenWord
 
 const tappedAndAttackingWords = alt(lit("that's tapped and attacking"), lit('that are tapped and attacking'), lit('tapped and attacking'));
 /** "... tapped and attacking", and whom when it is said: "attacking defending player" is that player, not a planeswalker the source attacks (CR 506.2). */
-const tappedAndAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' }> = alt(map(
+const tappedAndAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' | 'thatPlayer' }> = alt(map(
   // "creates a tapped ... token that's attacking that opponent": of a trigger that says who was attacked (compile.ts attackedWords).
   lit("that's attacking defending player"), () => ({ attacking: true as const, attackingWho: 'defendingPlayer' as const })), map(
-  seq(tappedAndAttackingWords, opt(alt(lit('defending player'), lit('the defending player')))),
-  ([, whom]) => ({ tapped: true as const, attacking: true as const, ...(whom !== undefined ? { attackingPlayer: true as const } : {}) }),
+  // "attacking that player": the one the event, or the "for each opponent" before it, is about.
+  seq(tappedAndAttackingWords, opt(alt(map(alt(lit('defending player'), lit('the defending player')), () => 'defending' as const), map(seq(lit('that (player|opponent)'), not(lit('or a planeswalker'))), () => 'that' as const)))),
+  ([, whom]) => ({ tapped: true as const, attacking: true as const, ...(whom === 'defending' ? { attackingPlayer: true as const } : whom === 'that' ? { attackingWho: 'thatPlayer' as const } : {}) }),
 ));
 
 /** "... tokens with flying that are attacking": attacking, and untapped unless said (CR 508.4). */
-const onlyAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' }> = map(lit('that are attacking'), () => ({ attacking: true as const }));
+const onlyAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' | 'thatPlayer' }> = map(alt(lit('that are attacking'), lit("that's attacking")), () => ({ attacking: true as const }));
 
 /** "attached to target creature": the token enters attached (CR 303.4f, 301.5). */
 const attachedTo: P<Ref> = map(seq(lit('attached to'), objectRef), ([, r]) => (r.t === 'each' ? null : r));
@@ -252,7 +253,7 @@ export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
     if (ta?.attacking || tapped === 'attacking') out.attacking = true;
     if (ta?.attackingPlayer) out.attackingPlayer = true;
     if (ta?.attackingWho) {
-      if (tapped !== 'tapped') return null;
+      if (ta.attackingWho === 'defendingPlayer' && tapped !== 'tapped') return null;
       out.attackingWho = ta.attackingWho;
     }
     if (to) out.attachTo = to;

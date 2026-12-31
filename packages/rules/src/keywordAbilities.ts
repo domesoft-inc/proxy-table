@@ -273,6 +273,21 @@ const DETHRONE: AbilityIR[] = [made('Dethrone (when it attacks the player with t
   effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
 })];
 
+/** CR 702.115a. */
+const INGEST: AbilityIR[] = [made('Ingest (when it deals combat damage to a player, that player exiles the top card of their library)', {
+  kind: 'triggered', when: { ev: 'dealsDamage', filter: SELF, whose: 'each', combat: true }, optional: false,
+  effect: { steps: [{ op: 'impulse', who: 'you', n: 1, of: { t: 'player', p: 'thatPlayer' }, dur: 'untilEOT', now: true }] },
+})];
+
+/** CR 702.39a: the choice is made as it resolves, and the creature untaps only when it is made to block. */
+const PROVOKE: AbilityIR[] = [made('Provoke (when it attacks, you may have target creature defending player controls untap and block it if able)', {
+  kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
+  effect: { steps: [{ op: 'may', who: 'you', body: { steps: [
+    { op: 'untap', what: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], controller: 'defendingPlayer' }, min: 1, max: 1, text: 'target creature defending player controls' } } },
+    { op: 'combatRule', what: { t: 'it' }, rule: { k: 'mustBlock', whom: ME }, dur: 'untilEOT', thisCombat: true },
+  ] } }] },
+})];
+
 /** CR 702.165a: the counters, and to another creature than itself the abilities printed below (text/settleBackup.ts puts them with the keyword). */
 function backup(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   if (!a.n || !a.gives) return NONE;
@@ -363,7 +378,7 @@ function levelUpAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
 
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'saddle', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'madness', 'miracle', 'casualty', 'conspire', 'levelUp', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'madness', 'miracle', 'casualty', 'conspire', 'levelUp', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'ingest', 'provoke', 'exploit', 'ninjutsu'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -383,6 +398,8 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'miracle': return miracleAbilities(a);
     case 'madness': return madnessAbilities(a);
     case 'dethrone': return DETHRONE;
+    case 'ingest': return INGEST;
+    case 'provoke': return PROVOKE;
     case 'battleCry': return BATTLE_CRY;
     case 'training': return TRAINING;
     case 'decayed': return DECAYED;

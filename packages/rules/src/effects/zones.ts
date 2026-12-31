@@ -1,6 +1,6 @@
 // Moving permanents and cards: destroy, exile, sacrifice, return to hand, put somewhere (CR 701.8,
 // 701.21, 400).
-import { chooseAttacked } from './attackWhat.js';
+import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import { randomizeBottom } from './looks.js';
 import { noteBend } from '../bends.js';
 import { makePrompt } from '../agenda.js';
@@ -183,26 +183,6 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   });
 }
 
-/**
- * CR 508.4: a creature put onto the battlefield attacking, in its controller's combat, attacks
- * what the source attacks, else what the first attacker attacks, else the first opponent, until its controller has chosen (attackWhat.ts). It was
- * never declared as an attacker, so there is no 'attack' event. Outside that combat it just enters.
- */
-function enterAttacking(run: Run, ids: readonly ObjId[], asked?: Target): void {
-  const { state, lib } = run;
-  const combat = state.turn.combat;
-  if (!combat) return;
-  for (const id of ids) {
-    const d = findObject(state, id)?.zone === 'battlefield' ? chars(state, lib, id) : null;
-    if (!d || d.controller !== state.turn.active || !hasType(d, 'creature') || combat.attackers.some((a) => a.id === id)) continue;
-    const src = combat.attackers.find((a) => a.id === (run.self ?? run.st.source)) ?? combat.attackers[0];
-    const first = opponentsOf(state, d.controller)[0];
-    const target: Target | null = asked ?? src?.target ?? (first !== undefined ? { player: first } : null);
-    const defender = target === null ? null : defenderFor(state, lib, target);
-    if (target !== null && defender !== null) combat.attackers.push({ id, target: clone(target), defender, blockedBy: [], blocked: false });
-  }
-}
-
 /** What an instruction about where things go moves. The spell or ability that is resolving goes where it does in the end (CR 608.2n), unless it is told to go by itself: "return ~ to its owner's hand". */
 const movable = (run: Run, id: ObjId, what: Ref): boolean => id !== run.obj.id || (what.t === 'self' && run.st.kind === 'spell');
 
@@ -309,8 +289,11 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     else if (to) getObject(state, id).attachedTo = { ...to };
   }
   if (step.to === 'library' && step.random) for (const seat of new Set(moved.map((id) => getObject(state, id).owner))) randomizeBottom(state, seat, moved.filter((id) => getObject(state, id).owner === seat));
-  if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : undefined);
-  if (step.to === 'battlefield' && step.attacking && !step.asReturned) chooseAttacked(run, moved);
+  // "tapped and attacking that opponent": nothing to choose (CR 508.4).
+  const who = step.attackingWho === undefined ? undefined : players(run, step.attackingWho)[0];
+  const whom = who === undefined ? undefined : { player: who };
+  if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : whom);
+  if (step.to === 'battlefield' && step.attacking && !step.asReturned && !whom) chooseAttacked(run, moved);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = [...moved, ...withoutObject(state, there)];
   return step.pick && step.to === 'battlefield' && !step.attachTo ? thenEnchant(run, moved) : 'next';

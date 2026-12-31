@@ -849,6 +849,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     const m = c.rep.match;
     // A copy of a spell and a token are no cards.
     if (m.anywhere === 'any') return obj.kind === 'card' || obj.kind === 'token';
+    if (m.discardedBy && (obj.zone !== 'hand' || req.cause !== 'discard' || req.by === undefined || req.by === obj.owner)) return false;
     if (m.anywhere === 'self') return c.source === me.id;
     if (m.anywhere === 'yours' || m.anywhere === 'yoursAll') return (obj.kind === 'card' || (m.anywhere === 'yoursAll' && obj.kind === 'token')) && c.controller !== null && obj.owner === c.controller;
     if (m.anywhere !== undefined) return obj.kind === 'card' && c.controller !== null && obj.owner !== c.controller;
@@ -873,8 +874,8 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
       if (m.from && !m.from.includes(obj.zone)) return false;
       return !(c.rep.apply.k === 'moveInstead' && c.rep.apply.to === cur.to);
     });
-    // Outside the battlefield all of them say the same, so there is no order to choose (CR 616.1).
-    const next = chooseNext(elsewhere ? cands.slice(0, 1) : cands, p);
+    // Outside the battlefield all of them say the same, so there is no order to choose (CR 616.1); not with a card that enters instead.
+    const next = chooseNext(elsewhere && !cands.some((c) => c.rep.match.discardedBy) ? cands.slice(0, 1) : cands, p);
     if (!next) break;
     if ('ask' in next) return { ask: { seat: me.controller, options: next.ask } };
     const a = next.one.rep.apply;

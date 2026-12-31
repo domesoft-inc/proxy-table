@@ -28,7 +28,7 @@ import { aimedCard, objectRef, target } from './target.js';
 import { castMilled } from './aside.js';
 
 type Steps = StepIR[];
-type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn';
+type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'whileSource' | 'whileYouControlSource';
 interface StaticRead { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' }
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 const dash = opt(alt(punct('—'), punct('-'), punct(':')));
@@ -275,6 +275,9 @@ const dur: P<Dur> = alt(
   // Through that turn's cleanup step (CR 611.2b, 514.2).
   map(lit('until the end of your next turn'), () => 'untilEndOfYourNextTurn' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
+  // CR 611.2b: over as the source leaves, or as another player takes it.
+  map(lit('for as long as you control ~'), () => 'whileYouControlSource' as const),
+  map(lit('for as long as ~ remains on the battlefield'), () => 'whileSource' as const),
 );
 const unpaid = alt(lit('without paying its mana cost'), lit('without paying their mana costs'), lit('without paying their mana cost'));
 const IT: Ref = { t: 'it' };
