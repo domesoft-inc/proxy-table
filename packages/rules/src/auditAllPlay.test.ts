@@ -172,3 +172,14 @@ describe('"Target player shuffles" (CR 701.24, 115.1)', () => {
     expect(after[1]).not.toEqual(before[1]);
   });
 });
+
+describe('"Prevent the next X damage that would be dealt to target creature ... deals that much damage to any target" (CR 115.3, 615.5)', () => {
+  it('has two targets, and the damage goes to the second', () => {
+    const reward = readCard('Test Reward', 'Instant', '{W}', 'Prevent the next X damage that would be dealt to target creature this turn, where X is your devotion to white. If damage is prevented this way, ~ deals that much damage to any target.');
+    const bolt = readCard('Test Zap', 'Instant', '{R}', '~ deals 2 damage to any target.');
+    const t = playTable({ libraries: libraries(), hands: [[reward, bolt], []], battlefield: [[readCard('Test Saint', 'Creature — Bear', '{W}{W}{W}', '', '2/2')], []] });
+    t.cast(0, 'Test Reward', aimAt(['Test Saint'], [1]));
+    t.cast(0, 'Test Zap', aimAt(['Test Saint']));
+    expect([t.sc.find('Test Saint').zone, t.life(0), t.life(1), byHand(t)]).toEqual(['battlefield', 40, 38, 0]);
+  });
+});

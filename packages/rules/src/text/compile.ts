@@ -511,7 +511,11 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'combatRule': { const what = ref(s.what); return (s.rule.k === 'mustBlock' || s.rule.k === 'cantBlockIt') && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
       case 'becomeBlocked': return { ...s, what: ref(s.what) };
       case 'shuffle': return who(s);
-      case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;
+      case 'prevent': {
+        const w = s.what ? { ...s, what: ref(s.what) } : s;
+        // "~ deals that much damage to any target": a target of its own, named after the one protected (CR 115.3).
+        return w.after && 'strikes' in w.after && w.after.strikes !== 'sourceController' ? { ...w, after: { ...w.after, strikes: ref(w.after.strikes) } } : w;
+      }
       case 'damage': return s.from ? { ...s, from: ref(s.from), to: ref(s.to) } : { ...s, to: ref(s.to) };
       case 'exile': { const what = ref(s.what); return s.holder ? { ...s, what, holder: ref(s.holder) } : { ...s, what }; }
       case 'aim': return { ...s, what: (aimed = ref(s.what)) };
