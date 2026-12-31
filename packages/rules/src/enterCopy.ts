@@ -74,12 +74,13 @@ function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjI
   const of = findObject(state, model);
   const seen = of ? copiableValuesOf(state, lib, of) : null;
   const own = printedName(state, lib, obj);
-  const mine = c.keepAbilities || c.keepSize ? chars(state, lib, obj.id) : null;
+  // (Its own card's, not what other effects give it just now: they apply to the copy again, CR 707.2.)
+  const mine = c.keepAbilities || c.keepSize ? copiableValuesOf(state, lib, obj) : null;
   let values = seen === null ? null : withExceptions(seen, c.except ?? []);
   if (values !== null && c.keepName && own !== null) values = { ...values, name: own, ...(values.room === undefined ? {} : { ownName: own }) };   // CR 707.9b
   // "It has ~'s other abilities", "its power and toughness are equal to ~'s": part of what it copies as (CR 707.9b).
-  if (values !== null && c.keepAbilities && mine) values = { ...values, abilities: [...values.abilities, ...mine.abilities.flatMap(({ ir }) => (ir.kind === 'replacement' && ir.rep.apply.k === 'entersAsCopy' ? [] : [clone(ir)]))] };
-  if (values !== null && c.keepSize && mine && mine.power !== null && mine.toughness !== null) values = withExceptions(values, [{ k: 'setPT', power: mine.power, toughness: mine.toughness }]);
+  if (values !== null && c.keepAbilities && mine) values = { ...values, abilities: [...values.abilities, ...mine.abilities.flatMap((ir) => (ir.kind === 'replacement' && ir.rep.apply.k === 'entersAsCopy' ? [] : [clone(ir)]))] };
+  if (values !== null && c.keepSize && mine && mine.power && mine.toughness) values = withExceptions(values, [{ k: 'setPT', power: mine.power.n, toughness: mine.toughness.n }]);
   if (values === null || !seen) {
     emit(state, 'public', { k: 'note', text: (own ?? 'It') + ' enters as a copy, but the engine cannot tell of what: set what it is by hand.' });
     return [];

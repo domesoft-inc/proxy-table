@@ -275,7 +275,7 @@ export function playerCounterAmount(state: GameState, lib: CardLibrary, kind: st
   const times = (c: Applicable): number => (c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1);
   const sign = kind === 'poison' || kind === 'rad' ? 1 : -1;
   const order = [...cands].sort((a, b) => sign * (times(a) - times(b)));
-  return order.reduce((total, c) => (c.rep.apply.k === 'change' ? Math.floor(total * (c.rep.apply.times ?? 1)) : total), n);
+  return order.reduce((total, c) => (c.rep.apply.k === 'change' ? Math.max(0, Math.floor(total * (c.rep.apply.times ?? 1)) + (typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0)) : total), n);
 }
 
 /** The effects on life this player would gain (CR 119.9, 614.1a). */

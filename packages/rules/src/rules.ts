@@ -32,7 +32,7 @@ export interface RuleBoard {
   /** Static rule changes whose condition holds, with the permanent they come from. */
   mods: { rule: RuleModIR; src: Derived }[];
   /** "~ can't attack unless defending player controls an Island": asked of each player it could attack, for before it attacks nobody is that player (CR 508.1c, 508.5). */
-  byDefender: { rule: AffectingRule; src: Derived; cond: ConditionIR }[];
+  byDefender: { rule: AffectingRule; src: Derived; cond: ConditionIR; /** Of a rule about others that attack: those of whose defending player it holds now. */ shielded?: ObjId[] }[];
 }
 
 /** A question being answered that asks for the board again and again while nothing changes, and the board once it was read. */
@@ -74,6 +74,14 @@ export function ruleBoard(state: GameState, lib: CardLibrary, given?: Derived[])
   return readBoard(state, lib, given ?? allChars(state, lib, 'battlefield'));
 }
 
+/** "Creatures you control can't be blocked as long as defending player controls ...": of each attacking creature, by whom that one attacks (CR 508.5a). */
+const ofEach = (r: AffectingRule): boolean => r.k === 'cantBeBlocked' && !('t' in r.affected && r.affected.t === 'self');
+
+/** The attacking creatures whose own defending player the condition holds of. */
+function shieldedAgainst(state: GameState, lib: CardLibrary, m: RuleBoard['byDefender'][number]): ObjId[] {
+  return (state.turn.combat?.attackers ?? []).filter((a) => condition(state, lib, m.cond, { controller: m.src.controller, source: m.src.id, defender: a.defender }) === true).map((a) => a.id);
+}
+
 function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoard {
   const mods: RuleBoard['mods'] = [];
   const byDefender: RuleBoard['byDefender'] = [];
@@ -88,12 +96,17 @@ function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoar
       if (!ir.mods.some((m) => 'rule' in m)) continue;
       // CR 611.3a: a condition the engine cannot tell is left to the players, not guessed.
       if (ir.cond && condition(state, lib, ir.cond, { controller: src.controller, source: src.id }) !== true) {
-        if (JSON.stringify(ir.cond).includes('"defendingPlayer"')) for (const m of ir.mods) if ('rule' in m && m.rule.k === 'cantAttack' && !m.rule.defender) byDefender.push({ rule: m.rule, src, cond: ir.cond });
+        if (JSON.stringify(ir.cond).includes('"defendingPlayer"')) for (const m of ir.mods) if ('rule' in m && 'affected' in m.rule && (ofEach(m.rule) || (m.rule.k === 'cantAttack' && !m.rule.defender))) byDefender.push({ rule: m.rule, src, cond: ir.cond });
         continue;
       }
-      for (const m of ir.mods) if ('rule' in m) mods.push({ rule: m.rule, src });
+      for (const m of ir.mods) if ('rule' in m) {
+        if (ir.cond && 'affected' in m.rule && ofEach(m.rule) && JSON.stringify(ir.cond).includes('"defendingPlayer"')) byDefender.push({ rule: m.rule, src, cond: ir.cond });
+        else mods.push({ rule: m.rule, src });
+      }
     }
   }
+  // What is said of other attacking creatures is asked of the player each of them attacks (CR 508.5a).
+  for (const m of byDefender) if (m.rule.k === 'cantBeBlocked') m.shielded = shieldedAgainst(state, lib, m);
   return { all, byId: new Map(all.map((d) => [d.id, d])), mods, byDefender };
 }
 
@@ -115,7 +128,8 @@ export function affects(state: GameState, rule: AffectingRule, src: Derived, d: 
 
 /** Whether a rule about objects applies to d right now: from a static ability or from a resolved effect. */
 export function hasRule(state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): boolean {
-  return state.ruleEffects.some(effectSays(state, rb, k, d)) || rb.mods.some(staticSays(state, rb, k, d));
+  return state.ruleEffects.some(effectSays(state, rb, k, d)) || rb.mods.some(staticSays(state, rb, k, d))
+    || rb.byDefender.some((m) => m.rule.k === k && m.shielded?.includes(d.id) === true && affects(state, m.rule, m.src, d, rb.all));
 }
 
 /** How many effects say so: each is a requirement of its own (CR 508.1d). */

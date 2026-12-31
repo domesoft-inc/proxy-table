@@ -17,7 +17,12 @@ type By = { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison };
 const pluralFilter: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural ? f.f : null));
 
 /** A list of keywords read as one description ("with flying or reach", filterMore.ts) is a kind for each here. */
-const eachKind = ({ anyOf, ...f }: ObjectFilter): ObjectFilter[] => (anyOf?.every((g) => Object.keys(g).join() === 'keyword') ? anyOf.map((g) => sortFilter({ ...f, ...g })) : [anyOf ? { ...f, anyOf } : f]);
+const eachKind = ({ anyOf, ...f }: ObjectFilter): ObjectFilter[] => {
+  if (!anyOf) return [f];
+  if (anyOf.every((g) => Object.keys(g).join() === 'keyword')) return anyOf.map((g) => sortFilter({ ...f, ...g }));
+  // "Walls and/or creatures with flying": the keyword is said of the kind it stands beside, the last one, not of the Walls.
+  return Object.keys(f).join() === 'keyword' ? anyOf.map((g, i) => (i === anyOf.length - 1 ? sortFilter({ ...g, ...f }) : g)) : [{ ...f, anyOf }];
+};
 
 /** "except by creatures with flying or reach", "except by creatures with flying or Dragons": two or more kinds that may block. */
 const exceptList: P<By> = (t, i, c) => {

@@ -34,7 +34,7 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
   if (r.event === 'zoneChange' && a.k === 'moveInstead' && m.anywhere === 'any' && m.what !== undefined) return 'If ' + thing(m.what) + ' card would be put into a graveyard from anywhere, exile it instead';
   if (r.event === 'zoneChange' && a.k === 'moveInstead' && m.anywhere === undefined && m.what !== undefined && !a.token && !a.life && !a.linked && !a.shuffle && (a.to !== 'exile' || a.counters || a.then || Object.keys(m.what).length === 0 || (m.what !== 'self' && m.what.damagedBySource))) {
     const goes = a.to === 'exile' ? 'exile it' + (a.counters ? counters(a.counters) : '') : a.to === 'hand' ? "return it to its owner's hand" : 'put it on ' + (a.pos === 'bottom' ? 'the bottom of' : 'top of') + " its owner's library";
-    return 'If ' + thing(m.what) + (Object.keys(m.what).length === 0 ? ' would be put into a graveyard, ' : ' would die, ') + goes + ' instead' + (a.then ? '. When you do, ' + effect(a.then) : '');
+    return 'If ' + thing(m.what) + (Object.keys(m.what).length === 0 ? ' would be put into a graveyard, ' : ' would die, ') + goes + ' instead' + (a.then ? '. When you do, ' + effect(a.then).replace(/\.$/, '').replace(/^[A-Z]/, (l) => l.toLowerCase()) : '');
   }
   if (r.event === 'life' && a.k === 'change' && (a.times === 0 || m.player === 'eachPlayer')) return a.times === 0 ? 'If a player would gain life, that player gains no life instead' : null;
   if (r.event === 'mill' && a.k === 'change' && a.by !== 0 && typeof a.by === 'number') return 'If an opponent would mill one or more cards, they mill that many cards plus ' + num(a.by) + ' instead';
