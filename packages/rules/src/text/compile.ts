@@ -234,10 +234,10 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'banding', 'flanking', 'evolve', 'extort',
   'provoke', 
   'splice', 'transmute',
-  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 
-  'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
+  'champion', 'affinity', 'bloodthirst', 'cipher', 'cumulative upkeep', 
+  'enlist', 'haunt', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge',
-  'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'craft',
+  'tribute', 'undaunted', 'bargain', 'boast', 'craft',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 
@@ -1218,11 +1218,14 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }
   // "When ~ enters and whenever you cast a noncreature spell, ...", "... and at the beginning of ...": two abilities with one effect (CR 603.2).
-  const joined = /^(when(?:ever)? ~ (?:enters|dies|attacks)) and ((?:whenever|when|at the beginning of) [^,.]+?)(,.*)$/is.exec(text);
+  // "Whenever an enchantment you control enters and whenever you fully unlock a Room, ..." likewise.
+  const joined = /^(when(?:ever)? (?:~|(?:(?:~ or )?another|an?) [^,.]+? you control) (?:enters|dies|attacks)) and ((?:whenever|when|at the beginning of) [^,.]+?)(,.*)$/is.exec(text);
   if (joined) {
     const a = readAbility((joined[1] as string) + joined[3], modes, f, c);
     const b = readAbility(cap((joined[2] as string).replace(/^(when(?:ever)?) it\b/i, '$1 ~')) + joined[3], modes, f, c);
-    if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
+    if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered'
+      // Once each turn is once for both of them.
+      && a.bodies[0].limit === undefined && b.bodies[0].limit === undefined) return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }
   // "Whenever ~ attacks for the first time each turn, ...": the event, and the ability triggers only
   // once each turn (CR 603.2h). Only for an event about the card itself, which as a new object

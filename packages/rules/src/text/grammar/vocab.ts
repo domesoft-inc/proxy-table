@@ -86,7 +86,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'improvise', 'delve', 'evoke', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'echo', 'monstrosity', 'monstrous', 'adapt', 'populate', 'discover', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
   'rebound', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
-  'blitz', 'foretell', 'foretold', 'plot', 'plotted', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'saddle', 'saddled', 'saddles', 'prototype', 'daybound', 'nightbound', 'dethrone', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
+  'blitz', 'foretell', 'foretold', 'plot', 'plotted', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'saddle', 'saddled', 'saddles', 'suspect', 'suspected', 'warped', 'jump-start', 'casualty', 'conspire', 'champion', 'unlock', 'bolster', 'prototype', 'daybound', 'nightbound', 'dethrone', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
   'overload', 'cleave', 'awaken', 'buyback', 'firebending', 'soulbond',
 ]);
 

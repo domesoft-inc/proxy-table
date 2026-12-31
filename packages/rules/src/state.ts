@@ -403,6 +403,8 @@ export interface PaidRecord {
   discarded: ObjId[];
   exiled: ObjId[];
   returned: ObjId[];
+  /** What the source itself became, where the cost moved it to a public zone: the ability finds it there (CR 400.7j). */
+  source?: ObjId;
   /** What a creature returned as a cost was attacking as it left (ninjutsu, CR 702.49c). */
   attacked?: Target;
 }
@@ -833,6 +835,8 @@ export interface TurnLog {
   /** The "once during each of your turns, you may cast ..." permissions used this turn: each by its permanent and which of that permanent's it is (castWays.permissionKey). */
   castPermissionsUsed?: string[];
   // What turnFacts.ts keeps besides; each is absent until it first happens in the turn.
+  /** Nonland permanents that left the battlefield, and spells cast for their warp cost (Happening void). */
+  voided?: number;
   /** Cards each seat drew (CR 121.1). */
   cardsDrawn?: number[];
   /** How many times each seat lost life (CR 119.3), whatever the amounts. */
@@ -935,6 +939,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   const log = readTurnLog(state);
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
+  if (what === 'void') return log.voided ?? 0;
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);

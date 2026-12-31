@@ -29,7 +29,7 @@ import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { chosenOf } from './chosen.js';
 import { applyBestow } from './bestow.js';
 import { givenPartWorks } from './effects/automatic.js';
-import { keywordCounterAbilities } from './keywordCounters.js';
+import { keywordCounterAbilities, suspectedAbilities } from './keywordCounters.js';
 
 // ---------------------------------------------------------------------------------------------
 // Building blocks shared with characteristics.ts
@@ -618,7 +618,7 @@ function runLayers(
     if (layer === '6') {
       // CR 122.1b, 613.1f: keyword counters (keywordCounters.ts).
       for (const d of bf) {
-        const given = keywordCounterAbilities(d);
+        const given = [...keywordCounterAbilities(d), ...suspectedAbilities(state.objects[d.id]?.designations)];
         if (given.length > 0) { d.abilities = [...d.abilities, ...given]; d.keywords = keywordsOf(d.abilities); }
         typedBy4.set(d, d.everyCreatureType === true);
         givenChangeling(d);

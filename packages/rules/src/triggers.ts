@@ -15,7 +15,7 @@
 import { extraTriggers, triggerStopped } from './replace.js';
 import { auraInYard } from './auraYard.js';
 import { hasBlessing } from './blessing.js';
-import { SQUAD, onlyIfPaid } from './copyKeywords.js';
+import { onlyIfPaid, paidKeyword } from './copyKeywords.js';
 import { castBy, castFromZone } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
@@ -537,6 +537,8 @@ interface Fact {
   lore?: [number, number];
   /** Which door of a Room was unlocked. */
   door?: number;
+  /** For an unlocking: with it both doors are unlocked (CR 709.5i). */
+  full?: boolean;
   /** For a block: the creature on the other side, the attacker for "blocks" and the blocker for "becomes blocked". */
   opposing?: Derived | null;
   /** The zone the object came from: for a zone change, a spell cast and a land played. */
@@ -889,7 +891,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     }
     case 'unlocked': {
       const f = objFact('unlocks', b.obj);
-      if (f) f.door = b.door;
+      if (f) { f.door = b.door; f.full = b.full === true; }
       return f ? [f] : [];
     }
     case 'attackTriggered': {
@@ -1024,6 +1026,7 @@ function nthThatFits(state: GameState, lib: CardLibrary, filter: ObjectFilter, f
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
   if (when.door !== undefined && when.door !== fact.door) return false;
+  if (when.full && !fact.full) return false;
   if (when.toBack && (!fact.subject || findObject(state, fact.subject.id)?.face !== 'back')) return false;
   if (when.untapped && fact.enteredTapped !== false) return false;
   if (when.tapped && fact.enteredTapped !== true) return false;
@@ -1439,7 +1442,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             once.add(key);
           }
           // CR 702.56b, 702.157b: each instance of replicate and squad counts the payments made for it.
-          const paid = onlyIfPaid(ir) && fact.paidEach ? paidForInstance(c.d.abilities, index, ir === SQUAD[0] ? 'squad' : 'replicate', fact.paidEach) : fact.paid;
+          const costOf = paidKeyword(ir);
+          const paid = costOf !== null && fact.paidEach ? paidForInstance(c.d.abilities, index, costOf, fact.paidEach) : fact.paid;
           if (onlyIfPaid(ir) && !paid) return;
           // A trigger that is stopped spends no "once each turn" (CR 603.2g).
           if (triggerStopped(state, lib, c.d, lent(), causedBy(when, fact, e, ctx))) return;

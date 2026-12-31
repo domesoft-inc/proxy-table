@@ -12,8 +12,9 @@ import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import type { AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, StepIR } from './ir.js';
 import { GIFTS, namesObjects } from './ir.js';
+import type { PaidKeyword } from './copyKeywords.js';
 import type { CardLibrary } from './library.js';
-import type { GameObject, GameState, ObjId, Seat, StackData, Task } from './state.js';
+import type { Derived, GameObject, GameState, ObjId, Seat, StackData, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
 import { canPay, partsProblem } from './costs.js';
 import { cannotPayPrompt } from './castWays.js';
@@ -90,12 +91,26 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
  */
 const ofParts = (cost: CostIR): CostIR => ({ parts: cost.parts });
 
+/** One of the costs below; once: it is paid once or not at all. */
+interface Repeatable { cost: CostIR; kw: string; name: string; once?: true }
+
+/** Casualty (CR 702.153a) and conspire (CR 702.78a): a cost that may be paid once, for a copy. */
+function copyCosts(d: Derived): Repeatable[] {
+  return d.abilities.flatMap(({ ir }): Repeatable[] => {
+    if (ir.kind !== 'keyword') return [];
+    if (ir.kw === 'casualty' && ir.n !== undefined) return [{ kw: 'casualty', name: 'Casualty ' + ir.n, once: true, cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { types: ['creature'], power: ['>=', ir.n] } }, n: 1 }] } }];
+    // A spell of no color shares none, so nothing can be tapped for it.
+    if (ir.kw === 'conspire' && d.colors.length > 0) return [{ kw: 'conspire', name: 'Conspire', once: true, cost: { parts: [{ k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], colors: [...d.colors], tapped: false } }, n: 2 }] } }];
+    return [];
+  });
+}
+
 /** The costs of squad, replicate and multikicker, which may be paid any number of times: each instance is paid separately (CR 702.157a-b, 702.56a-b, 702.33c). */
-function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; kw: string; name: string }[] {
+function repeatable(state: GameState, lib: CardLibrary, id: ObjId): Repeatable[] {
   const less = chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'sacrificeForLess'));
-  const given: { cost: CostIR; kw: string; name: string }[] = less ? [{ kw: FOR_LESS, name: 'Sacrifice', cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { not: { types: ['land'] } } }, n: 1 }] } }] : [];
+  const given: Repeatable[] = less ? [{ kw: FOR_LESS, name: 'Sacrifice', cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { not: { types: ['land'] } } }, n: 1 }] } }] : [];
   return given.concat(chars(state, lib, id).abilities.flatMap(({ ir }) => (ir.kind === 'keyword' && (ir.kw === 'squad' || ir.kw === 'replicate' || ir.kw === 'multikicker') && ir.cost && readable(ir.cost)
-    ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : [])));
+    ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : [])), copyCosts(chars(state, lib, id)));
 }
 
 /** "You may sacrifice any number of ...; this spell costs {1} less for each", among the costs paid any number of times. */
@@ -108,7 +123,7 @@ export const givenForLess = (st: StackData | null | undefined): number => (st?.t
 const timesOf = (st: StackData | null | undefined): number[] => (st?.timesEach ? st.timesEach.map((x) => x.n) : [st?.times ?? 0]);
 
 /** How often the instance of squad or replicate an ability stands for was paid: the ability at this place among those the object has (CR 702.56b, 702.157b). */
-export function paidForInstance(abilities: readonly { ir: AbilityIR }[], index: number, kw: 'squad' | 'replicate', each: readonly { kw: string; n: number }[]): number {
+export function paidForInstance(abilities: readonly { ir: AbilityIR }[], index: number, kw: PaidKeyword, each: readonly { kw: string; n: number }[]): number {
   const nth = abilities.slice(0, index).filter((a) => a.ir === abilities[index]?.ir).length;
   return each.filter((x) => x.kw === kw)[nth]?.n ?? 0;
 }
@@ -147,10 +162,10 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
   }
   const ways = repeatable(state, lib, id);
   const paid = Array.isArray(t.memo.paid) ? t.memo.paid.filter((n): n is number => typeof n === 'number') : [];
-  const most = (): number => { const way = ways[paid.length]; return way ? timesPayable(state, lib, obj.controller, way.cost, id, paid.flatMap((n, i) => Array.from({ length: n }, () => (ways[i] as { cost: CostIR }).cost))) : 0; };
+  const most = (): number => { const way = ways[paid.length]; return way ? Math.min(way.once ? 1 : MOST_TIMES, timesPayable(state, lib, obj.controller, way.cost, id, paid.flatMap((n, i) => Array.from({ length: n }, () => (ways[i] as { cost: CostIR }).cost)))) : 0; };
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
-    paid.push(answer?.k === 'chooseNumber' ? Math.min(most(), Math.max(0, Math.trunc(answer.n))) : 0);
+    paid.push(answer?.k === 'yesNo' ? (answer.yes ? 1 : 0) : answer?.k === 'chooseNumber' ? Math.min(most(), Math.max(0, Math.trunc(answer.n))) : 0);
   }
   // One question for each instance; one that cannot be paid even once is not asked for.
   while (paid.length < ways.length && most() === 0) {
@@ -159,6 +174,13 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
     paid.push(0);
   }
   const way = ways[paid.length];
+  if (way?.once) {
+    ask(state, makePrompt(state, {
+      seat: obj.controller, for: obj.id, title: 'choosing whether to pay for a copy',
+      body: { k: 'yesNo', text: way.name + ': ' + costText(way.cost) + ' as you cast ' + chars(state, lib, id).name + '? If you do: copy that spell.' }, default: { k: 'yesNo', yes: false },
+    }), { ...t, stage: 1, memo: { ...t.memo, ...(paid.length > 0 ? { paid } : {}) } });
+    return;
+  }
   if (way) {
     ask(state, makePrompt(state, {
       seat: obj.controller, for: obj.id, title: 'choosing how often to pay a cost',

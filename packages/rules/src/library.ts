@@ -304,7 +304,7 @@ export function roomValues(def: CardDef, unlocked: readonly number[]): CopiableV
   const names = def.faces.map((f) => f.name);
   const doors = [0, 1].filter((i) => unlocked.includes(i));
   const base = faceValues(def.faces[0] as FaceDef);
-  const abilities = doors.flatMap((i) => (def.faces[i] as FaceDef).abilities.map((a): AbilityIR => (a.kind === 'triggered' && a.when.ev === 'unlocks' ? { ...a, when: { ...a.when, door: i as 0 | 1 } } : a)));
+  const abilities = doors.flatMap((i) => (def.faces[i] as FaceDef).abilities.map((a): AbilityIR => (a.kind === 'triggered' && a.when.ev === 'unlocks' && a.when.filter?.nameIsSelf ? { ...a, when: { ...a.when, door: i as 0 | 1 } } : a)));
   for (const i of [0, 1] as const) {
     if (unlocked.includes(i)) continue;
     const text = 'Unlock ' + (names[i] ?? 'the door');

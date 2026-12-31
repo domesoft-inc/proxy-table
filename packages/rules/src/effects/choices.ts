@@ -504,6 +504,11 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const zone = step.filter.zone ?? 'battlefield';
   const scr: { yard?: Seat } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as { yard?: Seat }) : {};
   let from = choiceAmong(run, step, seat, memo.q[1]);
+  if (step.least && from.length > 0) {
+    const size = (id: ObjId): number => chars(state, lib, id).toughness ?? 0;
+    const least = Math.min(...from.map(size));
+    from = from.filter((id) => size(id) === least);
+  }
   if (step.any && zone === 'graveyard' && step.filter.controller === undefined) {
     // "from a graveyard": the cards of one graveyard (CR 404.2), named first when several hold cards that fit.
     const yards = [...new Set(from.map((id) => getObject(state, id).owner))];

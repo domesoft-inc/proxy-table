@@ -394,7 +394,7 @@ const attachedIn = (state: GameState, lib: CardLibrary) => (f: ObjectFilter, d: 
 /** Whether seat may use this object for the part: where it is, whose it is, what it is, whether it is tapped. */
 function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart, source: ObjId | null, id: ObjId, filter: ObjectFilter | null): boolean {
   const obj = findObject(state, id);
-  if (!obj || obj.zone !== zoneOfPart(part)) return false;
+  if (!obj || (obj.zone !== zoneOfPart(part) && !(part.orYard && obj.zone === 'graveyard'))) return false;
   if (part.what.t === 'choose' && part.what.only !== undefined && part.what.only !== id) return false;
   // What the source itself exiled may be anybody's card (CR 607.2a).
   if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat : obj.owner !== seat && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
@@ -419,7 +419,7 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   if (part.what.t === 'self') return source !== null && usable(state, lib, seat, part, source, source, null) ? [source] : [];
   const zone = zoneOfPart(part);
   // A spell is not in hand any more when its costs are paid (CR 601.2a): it cannot be discarded to itself.
-  const ids = zoneList(state, zone, seat).filter((id) => zone !== 'hand' || id !== source);
+  const ids = [...zoneList(state, zone, seat), ...(part.orYard ? zoneList(state, 'graveyard', seat) : [])].filter((id) => zone !== 'hand' || id !== source);
   return ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
 }
 
@@ -594,7 +594,7 @@ function checkParts(
       objs = [...(chosen[i] ?? [])];
       // CR 702.122a: crew taps any number, whose power adds up to the total or more.
       const crew = part.k === 'tapOther' ? part.totalPower : undefined;
-      if (crew === undefined && objs.length !== n) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
+      if (crew === undefined && (part.orMore ? objs.length < n : objs.length !== n)) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
       for (const id of objs) {
         if (!usable(state, lib, seat, part, source, id, part.what.filter)) return refuse('One of the things chosen to ' + WORD[part.k] + ' does not qualify.');
       }
@@ -773,7 +773,10 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     const into = part.k === 'sacrifice' ? paid.sacrificed : part.k === 'discard' ? paid.discarded : part.k === 'exile' ? paid.exiled : paid.returned;
     if (part.k !== 'toGraveyard' && part.k !== 'toLibrary') into.push(...objs);
   }
-  if (moves.length > 0) moveObjects(state, lib, moves);
+  const gone = moves.length > 0 ? moveObjects(state, lib, moves) : [];
+  const own = gone.find((m) => m.k === 'moved' && m.old === source);
+  // CR 400.7j: a public zone only; a card in a hand or a library is found by nobody.
+  if (own?.k === 'moved' && own.obj !== null && (own.to === 'exile' || own.to === 'graveyard')) paid.source = own.obj;
   return { ok: true, paid };
 };
 
@@ -1102,7 +1105,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
           }
           return makePrompt(state, {
             seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard' || fromHand(state, from),
-            body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
+            body: { k: 'chooseObjects', from, min: c.n, max: c.part.orMore ? from.length : c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
             default: { k: 'chooseObjects', objs: each?.[choose.indexOf(c)] ?? from.slice(0, c.n) },
           });
         });

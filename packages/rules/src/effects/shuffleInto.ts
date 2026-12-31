@@ -4,13 +4,13 @@ import type { Seat } from '../state.js';
 import { chars } from '../characteristics.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { IT_OWNER, askFor, moveAll, objectsOf, onBattlefield, withoutObject } from './context.js';
+import { IT_OWNER, askFor, moveAll, objectsAfterCost, objectsOf, onBattlefield, withoutObject } from './context.js';
 import { makePrompt } from '../agenda.js';
 import type { Answer } from '../prompts.js';
 
 export function shuffleInto(run: Run, step: Extract<StepIR, { op: 'shuffleInto' }>): Out {
   const { state, lib, memo } = run;
-  const ids = objectsOf(run, step.what);
+  const ids = objectsAfterCost(run, step.what);
   // A graveyard shuffled into its library, or "any number of target cards" from it: the shuffle happens even when nothing
   // was there or none was chosen (CR 701.24c, 701.24d).
   const from = step.what.t === 'each' ? step.what.filter : step.what.t === 'target' && step.what.req.what === 'object' ? step.what.req.filter : undefined;

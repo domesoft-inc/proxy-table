@@ -9,7 +9,7 @@
 import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from './ir.js';
 import { foretellAbilities } from './foretell.js';
 import { dataSpan, keywordAbility } from './ir.js';
-import { CASCADE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
+import { CASCADE, CASUALTY, CONSPIRE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, saddleAbilities, suspendAbilities } from './keywordCrewSuspend.js';
 
 type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
@@ -363,7 +363,7 @@ function levelUpAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
 
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'saddle', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'madness', 'miracle', 'levelUp', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'madness', 'miracle', 'casualty', 'conspire', 'levelUp', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -399,6 +399,8 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'cascade': return CASCADE;
     case 'squad': return SQUAD;
     case 'replicate': return REPLICATE;
+    case 'casualty': return CASUALTY;
+    case 'conspire': return CONSPIRE;
     case 'firebending': return firebending(a);
     case 'vanishing': return VANISHING;
     case 'livingWeapon': return LIVING_WEAPON;

@@ -137,6 +137,11 @@ export const castStatics: P<StaticRead>[] = [
   // "Artifact spells you cast have replicate {2}{U}" (CR 702.56a, 611.3a): said of the spell on the stack, where the cost is asked and the ability triggers (spellKeywords.ts).
   map(seq(spells, lit('you cast have replicate'), dash, cost), ([f, , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
     : { mods: [rule({ k: 'spellsHave', spells: f, ability: keywordAbility('replicate', { cost: c }) })] })),
+  // "Each noncreature spell you cast has conspire" (CR 702.78a).
+  map(seq(word('each'), filterPhrase, lit('you cast has conspire')), ([, f]) => {
+    const { zone, ...which } = f.f;
+    return f.plural || zone !== 'stack' || which.controller !== undefined ? null : { mods: [rule({ k: 'spellsHave', spells: sortFilter(which), ability: keywordAbility('conspire') })] };
+  }),
   // "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a).
   map(seq(spells, lit('you cast from your hand'), alt(lit('gain evoke'), lit('have evoke')), dash, cost, opt(lit('as you cast them'))), ([f, , , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
     : { mods: [rule({ k: 'spellsEvoke', spells: f, cost: c })] })),

@@ -19,7 +19,7 @@ import { grantCast } from '../castWays.js';
 import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
-import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
+import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
 import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
 import { withArmor } from '../umbra.js';
 import { moveNoted, resultLog, vanished } from './results.js';
@@ -206,9 +206,11 @@ function enterAttacking(run: Run, ids: readonly ObjId[], asked?: Target): void {
 /** What an instruction about where things go moves. The spell or ability that is resolving goes where it does in the end (CR 608.2n), unless it is told to go by itself: "return ~ to its owner's hand". */
 const movable = (run: Run, id: ObjId, what: Ref): boolean => id !== run.obj.id || (what.t === 'self' && run.st.kind === 'spell');
 
+const toMove = (run: Run, what: Ref): ObjId[] => objectsAfterCost(run, what).filter((id) => movable(run, id, what) || id === run.st.paid.source);
+
 export function returnToHand(run: Run, step: StepOf<'returnToHand'>): Out {
   const { state, memo } = run;
-  const ids = objectsOf(run, step.what).filter((id) => movable(run, id, step.what));
+  const ids = toMove(run, step.what);
   const there = onBattlefield(state, ids);
   memo.them = moveNoted(run, 'returned', ids, 'hand', 'effect');
   memo.them.push(...withoutObject(state, there));
@@ -224,7 +226,7 @@ function movedFor(step: StepOf<'move'>, many: boolean): string {
 
 export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  let ids = objectsOf(run, step.what).filter((id) => movable(run, id, step.what));
+  let ids = toMove(run, step.what);
   // "Return ~ from your graveyard": a card that is no longer there stays where it is (CR 400.7).
   if (step.from !== undefined) ids = ids.filter((id) => getObject(state, id).zone === step.from);
   // An Aura with nothing to enchant can't be the one that is put there (CR 303.4g).

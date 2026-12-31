@@ -1,7 +1,7 @@
 // Keyword counters (CR 122.1b): a counter named for one of a short list of keywords gives the
 // permanent it is on that keyword, in layer 6 (CR 613.1f). Any number of them is one keyword.
-import type { KeywordId } from './ir.js';
-import { keywordAbility } from './ir.js';
+import type { AbilityIR, KeywordId } from './ir.js';
+import { dataSpan, keywordAbility } from './ir.js';
 import type { Derived, DerivedAbility } from './state.js';
 
 /** The counters CR 122.1b names, by the kind a "put a ... counter" instruction gives them, for the keywords the engine has. */
@@ -31,3 +31,11 @@ export function keywordCounterAbilities(d: Pick<Derived, 'counters'>): DerivedAb
   }
   return out;
 }
+
+/** What a suspected permanent has for as long as it is (CR 701.60c); given where keyword counters give theirs, and with the same order left out. */
+const SUSPECTED: readonly AbilityIR[] = [
+  keywordAbility('menace'),
+  { kind: 'static', conf: 'understood', span: dataSpan("This creature can't block."), mods: [{ rule: { k: 'cantBlock', affected: { t: 'self' } } }] },
+];
+export const suspectedAbilities = (designations: readonly string[] | undefined): DerivedAbility[] =>
+  (designations?.includes('suspected') ? SUSPECTED.map((ir) => ({ ir, origin: { k: 'rule' as const, rule: 'counter:suspected' } })) : []);

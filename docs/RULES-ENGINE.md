@@ -1388,6 +1388,13 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
   that uses no stack (CR 709.5e). A Room copied or put onto the battlefield uncast has no door unlocked.
 - `text/sameWords.ts`: the same thing said in words the grammar knows. A card is read as printed first; only when an ability
   of it is not understood is it read again with these words, and that reading is taken only when it leaves fewer unread.
+  Keywords that stand for whole abilities are written out there: modular, outlast, scavenge, boast, provoke, champion, craft
+  (CR 702.43, 702.107, 702.97, 702.142, 702.39, 702.72, 702.167).
+- Casualty and conspire (CR 702.153, 702.78): the cost is asked for in `kicker.ts`, the copy is a trigger of `copyKeywords.ts`.
+  Jump-start (CR 702.133) is a way to cast from the graveyard (`castWays.ts`). Suspected (CR 701.60) is a designation whose
+  menace and "can't block" are in `keywordCounters.ts`; bolster (CR 701.39) picks in `effects/choices.ts`.
+- What a cost did to the ability's own source (`PaidRecord.source`): the ability finds the card where the cost put it, now or
+  in what it sets up for later (CR 400.7j).
 - Escalate, devour, dredge, impending, harmonize and flanking (CR 702.120, 702.82, 702.52, 702.176,
   702.180, 702.25): `casting.ts`, `keywordEnters.ts`, `replaceTasks.ts`, `keywordAbilities.ts`.
 - Costs may discard a whole hand (`all`), mill (`mill`) or put counters on the source

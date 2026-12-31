@@ -26,7 +26,7 @@ function paidModeKeywords(text: string): string {
  * reads those, and a part it cannot carry out leaves them to the players as any text does.
  */
 function writtenOut(text: string, card: Card): string {
-  const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
+  const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|provoke|champion|craft)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
   return text.replace(own, (line: string, word: string, rest: string) => {
     const cost = rest.replace(/\.$/, '').trim();
     const symbols = /^(?:\{[^}]+\})+$/.test(cost);
@@ -37,6 +37,14 @@ function writtenOut(text: string, card: Card): string {
       // CR 702.107a, 702.97a.
       case 'outlast': return symbols ? cost + ', {T}: Put a +1/+1 counter on ~. Activate only as a sorcery.' : line;
       case 'scavenge': return symbols ? cost + ", Exile ~ from your graveyard: Put a number of +1/+1 counters equal to ~'s power on target creature. Activate only as a sorcery." : line;
+      // CR 702.39a, 702.72a.
+      case 'provoke': return cost === '' ? 'Whenever ~ attacks, you may have target creature defending player controls block it this combat if able. If you do, untap that creature.' : line;
+      case 'champion': return /^an? [\w ]+$/.test(cost) ? 'When ~ enters, champion ' + cost + ".\nWhen ~ leaves the battlefield, return the exiled card to the battlefield under its owner's control." : line;
+      // CR 702.167a.
+      case 'craft': {
+        const c = /^with (one or more |two |three |four |five |six )?([A-Za-z]+) ((?:\{[^}]+\})+)$/i.exec(cost);
+        return c ? c[3] + ', Exile ~, Exile ' + (c[1] ?? (/^[aeiou]/i.test(c[2] as string) ? 'an ' : 'a ')) + c[2] + " from among your permanents and graveyard: Return ~ to the battlefield transformed under its owner's control. Activate only as a sorcery." : line;
+      }
       case 'modular': return /^\d+$/.test(cost) ? '~ enters with ' + cost + ' +1/+1 counter' + (cost === '1' ? '' : 's') + ' on it.\nWhen ~ dies, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on ~.' : line;
       default: return line;
     }
@@ -143,6 +151,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // "It's still a Cave land": the land types are kept either way (CR 205.1b).
   [/\bit's still a (?:Cave|Gate|Desert) land\b/gi, "It's still a land"],
   [/\bif it was a permanent card\b/gi, "if it's a permanent card"],
+  // Another besides the one drawn before.
+  [/\bdraw another card\b/g, 'draw a card'],
   // Convoke given to spells as they are cast (CR 702.51a) is a keyword the spells on the stack have.
   [/\bspells you cast have convoke\b/g, 'spells you control have convoke'],
   // "Whenever X and whenever Y" triggers on either (CR 603.2).

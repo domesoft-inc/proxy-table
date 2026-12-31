@@ -85,7 +85,7 @@ export const MORE_KEYWORDS = [
   // Cast face down as a 2/2 for {3} and turned up later (faceDown.ts, CR 702.37, 702.168): each takes the cost of turning it up.
   'morph', 'megamorph', 'disguise',
   // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
-  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'levelUp', 'miracle', 'saddle', 'prototype', 'startEngines', 'daybound', 'nightbound',
+  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'levelUp', 'jumpStart', 'casualty', 'conspire', 'miracle', 'saddle', 'prototype', 'startEngines', 'daybound', 'nightbound',
   // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
   'dethrone',
   // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
@@ -271,6 +271,10 @@ export type CostPart =
       counter?: { kind: string; n: number };
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
+      /** On exile only, craft (CR 702.167a-b): from among the permanents you control and the cards in your graveyard. */
+      orYard?: true;
+      /** With orYard, "one or more": n is the least, and any number more may go. */
+      orMore?: true;
       /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
       all?: true;
       /** On discard only, "discard a card at random" (CR 701.9b): the game's generator picks as the cost is paid. */
@@ -1045,6 +1049,8 @@ export type StepIR =
       atMost?: { stat: TotalStat; n: Quantity };
       /** "with the greatest mana value among creatures they control": only among those tied for it (of a group). */
       greatest?: 'power' | 'manaValue'; /** With greatest: "among permanents they control", not only among what may be chosen. */ greatestOf?: ObjectFilter;
+      /** Bolster: only among those tied for the least toughness, of one player's (CR 701.39a). */
+      least?: 'toughness';
       /** "Choose a creature at random": the seeded generator chooses (CR 706.2 is of dice; this is no decision of a player's). */
       random?: true }
   /**
@@ -1257,7 +1263,9 @@ export const GIFTS = { 'a food': 'a Food', 'a treasure': 'a Treasure', 'a tapped
 
 export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'plotted' | 'level2' | 'level3'
   /** Until end of turn (CR 702.171b; turn.ts takes it off). */
-  | 'saddled';
+  | 'saddled'
+  /** CR 701.60: it has menace and "This creature can't block" (keywordCounters.ts). */
+  | 'suspected';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
@@ -1593,6 +1601,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
    */
   /** permanentDied: permanents put into a graveyard from the battlefield, tokens included, by who controlled them. */
   | 'permanentDied'
+  /** void: nonland permanents that left the battlefield and spells that were warped, whoever's (the void ability word, CR 207.2c; 702.185). */
+  | 'void'
   /** cardLeftGraveyard: cards that left the player's graveyard (CR 400.7). counterOnCreature: times the player put counters on a creature (CR 122.6). */
   | 'cardLeftGraveyard' | 'counterOnCreature'
   /** buriedUnplayed: cards put into the player's graveyard from their hand or library (CR 404.1). */
@@ -1835,6 +1845,8 @@ export interface TriggerIR {
   result?: [Comparison, number];
   /** "When you unlock this door": set as a Room is put together, not by the reader. */
   door?: 0 | 1;
+  /** unlocks only, "whenever you fully unlock a Room": the other door was open already (CR 709.5i). */
+  full?: true;
   /** "Whenever one or more ...": once for everything that happened at the same time (CR 603.2c). */
   oneOrMore?: true;
   /** "attacks alone", "blocks alone": no other creature was declared as an attacker, or as a blocker, with it (CR 506.5). */
