@@ -87,8 +87,8 @@ const counterHolder: P<Ref> = alt<P<Ref>[]>(
 );
 
 /** "basic land types among lands you control", "different mana values among cards in your graveyard" (kinds.ts). */
-const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (value|values)'), () => 'manaValue' as const)), word('among'), filterPhrase), ([, kind, , f]) =>
-  (f.plural && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
+const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (value|values)'), () => 'manaValue' as const), map(word('power', 'powers'), () => 'power' as const)), word('among'), filterPhrase), ([said, kind, , f]) =>
+  (f.plural && (kind !== 'power' || said !== undefined) && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
 
 /** The binding of how often multikicker was paid (copyKeywords.ts TIMES_PAID). */
 const TIMES_KICKED = 'timesPaid';

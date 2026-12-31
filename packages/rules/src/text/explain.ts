@@ -266,7 +266,7 @@ export function quantityText(q: Quantity): string {
   if ('bound' in q) return chanceQuantity(q) ?? (q.bound === 'lookedAt' ? 'the number of cards looked at while scrying this way' : q.bound === 'castMana' ? 'the amount of mana spent to cast that spell' : q.bound === 'timesPaid' ? 'the number of times it was kicked' : 'that many');
   if ('count' in q && q.counters) return 'the number of counters among ' + filterText(q.count, true) + (q.of ? controlledText(q.of) : '');
   if ('count' in q && q.sameName) return 'the most ' + filterText(q.count, true) + ' with the same name';
-  if ('count' in q) return 'the number of ' + (q.distinct ? 'differently named ' : '') + countedText(q.count, true) + (q.of ? controlledText(q.of, q.count) : '');
+  if ('count' in q) return 'the number of ' + (q.distinct ? 'differently named ' : '') + countedText(q.of ? theirsOnly(q.count) : q.count, true) + (q.of ? controlledText(q.of, q.count) : '');
   if ('wore' in q) return 'the number of ' + (/ment$/.test(q.wore) ? q.wore : q.wore + 's') + (q.by ? ' you controlled' : '') + ' that were attached to it';
   if ('stat' in q) {
     if ((q.of.t === 'result' && q.of.of === 'exiled') || (q.of.t === 'linked' && q.of.key === 'exiled' && q.of.only === undefined && q.of.mvX === undefined)) return 'the ' + (q.stat === 'manaValue' ? 'mana value' : q.stat) + ' of the exiled card';
@@ -346,8 +346,10 @@ function countedText(f: ObjectFilter, many: boolean): string {
 }
 
 /** Whose things a count is of. */
+/** Whose graveyard it is comes after the cards (controlledText), so the cards are named without a zone. */
+const theirsOnly = (f: ObjectFilter): ObjectFilter => { const { zone, ...rest } = f; return zone === 'graveyard' && Object.keys(rest).length > 0 ? rest : f; };
 const controlledText = (of: Ref, f?: ObjectFilter): string => {
-  const whose = of.t === 'it' ? 'its controller' : of.t === 'target' ? of.req.text : 'target player';
+  const whose = of.t === 'it' ? 'its controller' : of.t === 'target' ? of.req.text : of.t === 'player' ? PLAYER_WORDS[of.p] : 'target player';
   return f?.zone === 'hand' || f?.zone === 'graveyard' ? ' in ' + whose + "'s " + f.zone : ' ' + whose + ' controls';
 };
 
@@ -378,7 +380,7 @@ function whoText(c: ConditionIR, many: boolean): string {
 }
 
 /** " spent to cast it", " spent to activate this ability" (Quantity spent, ConditionIR spentFrom). */
-const KIND_NAMES = { manaValue: 'mana value', basicLandType: 'basic land type' } as const;
+const KIND_NAMES = { manaValue: 'mana value', power: 'different power', basicLandType: 'basic land type' } as const;
 const spentOn = (of: 'this' | 'source' | 'spell'): string => (of === 'this' ? ' spent to activate this ability' : ' spent to cast it');
 
 /** "two", "X"; for a count of things. */
@@ -413,7 +415,7 @@ function amountTail(q: Quantity): string {
   if ('timesAttacked' in q) return ' for each time it has attacked this turn';
   if ('turned' in q) return ' for each ' + turnedText(q, false);
   if ('count' in q && q.counters) return ' for each counter among ' + filterText(q.count, true) + (q.of ? controlledText(q.of) : '');
-  if ('count' in q) return ' for each ' + (q.distinct ? 'differently named ' : '') + countedText(q.count, false) + (q.of ? controlledText(q.of, q.count) : '');
+  if ('count' in q) return ' for each ' + (q.distinct ? 'differently named ' : '') + countedText(q.of ? theirsOnly(q.count) : q.count, false) + (q.of ? controlledText(q.of, q.count) : '');
   if ('kindsAmong' in q) return ' for each ' + KIND_NAMES[q.kind] + ' among ' + filterText(q.kindsAmong, true);
   if ('party' in q) return ' for each creature in your party';
   if ('playersWho' in q) return ' for each ' + (q.among === 'opponents' ? 'opponent ' : 'player ') + whoText(q.playersWho, false);

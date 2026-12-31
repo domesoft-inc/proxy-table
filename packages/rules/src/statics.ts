@@ -166,6 +166,13 @@ const countedAs = (q: { distinct?: true; sameName?: true }, found: readonly Prin
 /** A number for a static ability; null when it cannot be worked out here. */
 function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, lib?: CardLibrary): number | null {
   if (typeof q === 'number') return q;
+  if ('count' in q && q.of !== undefined) {
+    // "The number of nonbasic lands the chosen player controls": nobody chosen, nothing of theirs (CR 607.2d).
+    if (q.of.t !== 'player' || q.of.p !== 'chosenPlayer') return null;
+    const { of: _of, ...rest } = q;
+    const seat = chosenFor(state, source).player;
+    return seat === undefined ? 0 : quantityPrinted(state, { ...rest, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
+  }
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? countedAs(q, cardsIn(state, lib, q.count, you, source, that)) : null;

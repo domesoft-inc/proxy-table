@@ -315,6 +315,7 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('each other opponent'), () => ({ t: 'player' as const, p: 'eachOtherOpponent' as const })),
   map(lit('each player'), () => ({ t: 'player' as const, p: 'eachPlayer' as const })),
   map(lit('defending player'), () => ({ t: 'player' as const, p: 'defendingPlayer' as const })),
+  map(lit('the chosen (player|opponent)'), () => ({ t: 'player' as const, p: 'chosenPlayer' as const })),
   map(lit('its controller'), () => ({ t: 'player' as const, p: 'controllerOfIt' as const })),
   // The noun is kept until settleThat.ts has seen that "it" is such a thing.
   map(seq(word('that', 'the'), word(...CONTROLLED.map((n) => n + "'s")), word('controller')), ([, w]) => ({ t: 'player' as const, p: 'controllerOfIt' as const, noun: CONTROLLED.find((n) => w === n + "'s") ?? 'permanent' })),
