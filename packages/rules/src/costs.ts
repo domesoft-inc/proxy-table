@@ -30,8 +30,8 @@ import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, tally, turnLog, zoneList } from './state.js';
-import { single } from './swarm.js';
+import { emptyPaid, findObject, getObject, howMany, makeMoveRequest, playerOf, readTurnLog, tally, turnLog, zoneList } from './state.js';
+import { loosen, MAX_SWARM_TRIGGERS, single } from './swarm.js';
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
@@ -421,6 +421,12 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   return ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
 }
 
+/** These, a swarm as often as it has tokens to choose from (swarm.ts), up to n: so many are taken out of it before the question (runTask). */
+const apiece = (state: GameState, ids: readonly ObjId[], n: number): ObjId[] => ids.flatMap((id) => {
+  const many = howMany(findObject(state, id));
+  return many === 1 ? [id] : Array.from({ length: Math.max(1, Math.min(many, n, MAX_SWARM_TRIGGERS)) }, () => id);
+});
+
 /** Different objects for every part that has to be chosen for, or null when there are not enough of them: one permanent never pays for two parts (CR 118.3). Kuhn's matching, over a handful of candidates. */
 export function apart(wants: readonly { from: readonly ObjId[]; n: number }[]): ObjId[][] | null {
   const slots = wants.flatMap((w, k) => Array.from({ length: w.n }, () => k));
@@ -705,7 +711,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   // A cost is paid with one permanent at a time: one out of a swarm (swarm.ts).
   if ((cost.tap || cost.untap) && source !== null) single(state, source);
   for (const c of parts.counters) single(state, c.on);
-  for (const { objs } of parts.objects) for (const id of objs) single(state, id);
+  for (const { part, objs } of parts.objects) if (!part.all) for (const id of objs) single(state, id);
   const paid: PaidRecord = emptyPaid();
   for (const tap of plan.taps) {
     const info = checkActivation(state, lib, seat, tap.source, tap.ability);
@@ -815,12 +821,16 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     } else if (part.all) {
       continue;   // CR 118.5: an empty hand can be discarded.
     } else if (part.k === 'tapOther' && part.totalPower !== undefined) {
-      if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower) === null) return false;
-    } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'self' ? 1 : n)) return false;
+      if (suggestCrew(state, lib, apiece(state, candidatesFor(state, lib, seat, part, source), part.totalPower), part.totalPower) === null) return false;
+    } else if (apiece(state, candidatesFor(state, lib, seat, part, source), n).length < (part.what.t === 'self' ? 1 : n)) return false;
   }
   if (!enoughTogether(removals)) return false;
   const several = choosingParts(cost, x ?? 0).filter((c) => c.part.k !== 'tapOther' || c.part.totalPower === undefined);
-  if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
+  if (several.length > 1) {
+    const all = several.reduce((sum, c) => sum + c.n, 0);
+    const each = (ids: readonly ObjId[]): ObjId[] => { const seen = new Map<ObjId, number>(); return apiece(state, ids, all).map((id) => { const k = seen.get(id) ?? 0; seen.set(id, k + 1); return k === 0 ? id : id + '#' + k; }); };
+    if (apart(several.map((c) => ({ from: each(candidatesFor(state, lib, seat, c.part, source)), n: c.n }))) === null) return false;
+  }
   if (life > 0 && life > playerOf(state, seat).life) return false;
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
   const extra: PlanExtra = { exclude: [...(cost.tap && source !== null ? [source] : []), ...bent], reserveLife: life, ...(target ? { target } : {}) };
@@ -1026,6 +1036,12 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
     if (isEmptyCost(t.cost)) { finish(state, ctx, emptyPaid()); return; }
     const choose = choosingParts(t.cost, ctx.x);
     const crewOf = (c: (typeof choose)[number]): number | undefined => (c.part.k === 'tapOther' ? c.part.totalPower : undefined);
+    // Several out of one swarm (swarm.ts) are several to choose from; those that stand alone already count.
+    const wanted = choose.reduce((sum, c) => sum + (crewOf(c) ?? c.n), 0);
+    if (wanted > 1) {
+      const of = [...new Set(choose.flatMap((c) => candidatesFor(state, lib, ctx.seat, c.part, ctx.source)))];
+      loosen(state, of, wanted - of.filter((id) => howMany(findObject(state, id)) === 1).length);
+    }
     const doable = choose.every((c) => {
       const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
       const need = crewOf(c);

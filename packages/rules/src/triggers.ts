@@ -961,7 +961,7 @@ export function stillAttacking(state: GameState, lib: CardLibrary, when: Trigger
   const those = Object.entries(bindings).flatMap(([name, b]) => ((name === 'it' || /^also\d+$/.test(name)) && 'obj' in b ? [b.obj] : []));
   const left = (state.turn.combat?.attackers ?? []).filter((a) => those.includes(a.id) && findObject(state, a.id) !== undefined && a.target !== null
     && ('player' in a.target ? a.target.player === you : theirWalker(state, lib, a.target.obj, you)));
-  return compare(left.length, when.attackers[0], when.attackers[1]);
+  return compare(tally(left.map((a) => findObject(state, a.id) ?? {})), when.attackers[0], when.attackers[1]);
 }
 
 /** Said of the swarm itself, or of an amount it made up together: done once, it is done for all of them. */
@@ -972,15 +972,29 @@ const OF_SUBJECT = /"t":"(it|bound)"|"bound":/;
  * How often an ability triggers because the permanent that has it, or the one the event is about, stands
  * for many (swarm.ts): each of them is an event, and has the ability (CR 603.2c). "Whenever a creature
  * dies, each opponent loses 1 life" is wanted once for each; what is done to the swarm itself ("put a
- * counter on it") once does it for them all. many: how many times the rules would have it.
+ * counter on it") once does it for them all. times: how often it triggers with its whole effect; more: how
+ * often besides, with the part of it (rest) that speaks of neither ("put a counter on it. You gain 1 life"
+ * gives 1 life for each); many: how many times the rules would have it. events: how many there were for each.
+ * left: how often each of them may still trigger this turn; used: how often each did.
  */
-function swarmTimes(ir: AbilityOf<'triggered'>, source: Derived, subject: Derived | null, together: boolean): { times: number; many: number } {
+function swarmTimes(ir: AbilityOf<'triggered'>, source: Derived, subject: Derived | null, together: boolean, events: number, left: number): { times: number; more: number; rest: EffectIR | null; many: number; used: number } {
   const has = howMany(source);
   const about = together || subject === null || subject.id === source.id ? 1 : howMany(subject);
-  if (has === 1 && about === 1) return { times: 1, many: 1 };
+  if (has === 1 && about === 1) { const n = Math.min(events, left); return { times: n, more: 0, rest: null, many: n, used: n }; }
   const effect = JSON.stringify(ir.effect);
   const own = subject?.id === source.id && OF_SUBJECT.test(effect);
-  return { times: (own || OF_ITSELF.test(effect) ? 1 : has) * (OF_SUBJECT.test(effect) ? 1 : about), many: Math.min(MAX_SWARM, has * about) };
+  const times = Math.min(events * (OF_SUBJECT.test(effect) ? 1 : about), left) * (own || OF_ITSELF.test(effect) ? 1 : has);
+  const used = Math.min(events * about, left);
+  const many = Math.min(MAX_SWARM, used * has);
+  const rest = times < many ? ofNeither(ir.effect) : null;
+  return { times: Math.min(times, MAX_SWARM_TRIGGERS), more: rest ? Math.max(0, Math.min(many, MAX_SWARM_TRIGGERS) - times) : 0, rest, many, used };
+}
+
+/** The instructions of an effect that speak of neither the source nor the subject, when they do not hang on one that does. */
+function ofNeither(effect: EffectIR): EffectIR | null {
+  const steps = effect.steps.filter((s) => { const text = JSON.stringify(s); return !OF_ITSELF.test(text) && !OF_SUBJECT.test(text); });
+  if (steps.length === 0 || steps.length === effect.steps.length) return null;
+  return /"t":"(result|aside)"|"c":"(result|couldNot|unpaid|nobodyChosen|castThisWay|stillThere|dealtThisWay)"|"result":|"samePut"/.test(JSON.stringify(steps)) ? null : { ...effect, steps };
 }
 
 /** The creatures a player attacks or blocks with, for "attacks with three or more" (CR 508.1, 509.1). */
@@ -1527,15 +1541,16 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             }
           }
           const once_ = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined;
-          const swarm = swarmTimes(ir, c.d, fact.subject, once_ !== undefined && once_ !== false);
-          const wanted = Math.min((once_ ? 1 : fact.times) * swarm.times, left);
-          const times = swarm.many > 1 ? Math.min(wanted, MAX_SWARM_TRIGGERS) : wanted;
-          if (swarm.many > 1 && (times < wanted || swarm.times < swarm.many)) emit(state, 'public', { k: 'note', text: c.d.name + ' triggers ' + (times === 1 ? 'once' : times + ' times') + ' for a stack of ' + swarm.many + ' tokens. If that is not enough, set the rest with a fix.' });
-          if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);
+          const swarm = swarmTimes(ir, c.d, fact.subject, once_ !== undefined && once_ !== false, once_ ? 1 : fact.times, left);
+          const stack = howMany(c.d) > 1 || howMany(fact.subject) > 1;
+          const times = swarm.times + (wholeByHand ? 0 : swarm.more);
+          if (stack && times < swarm.many) emit(state, 'public', { k: 'note', text: c.d.name + ' triggers ' + (times === 1 ? 'once' : times + ' times') + ' for a stack of ' + swarm.many + ' tokens. If that is not enough, set the rest with a fix.' });
+          if (several) noteTriggered(state, c.d.id, index, several, fact.player, swarm.used);
           for (let i = 0; i < times; i++) {
+            const does = i < swarm.times || swarm.rest === null ? effect : swarm.rest;
             add({
               controller: ctx.controller, source: c.d.id, sourceLki: clone(c.d), abilityIndex: index,
-              ability: wholeByHand ? { ...clone(ir), effect: { steps: [{ op: 'manual', text: ir.span.text }] } } : clone({ ...ir, effect }),
+              ability: wholeByHand ? { ...clone(ir), effect: { steps: [{ op: 'manual', text: ir.span.text }] } } : clone({ ...ir, effect: does }),
               delayed: null, builtin: null, event: e.seq, confidence: wholeByHand ? 'none' : confidence, text: ir.span.text,
               // "that creature" after "blocks a creature" / "becomes blocked by a creature" is the other one.
               bindings: {
@@ -1723,7 +1738,12 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   if (reqs.length === 0) return;
   const legal = reqs.map((req) => {
     const all = req.max === 0 ? [] : targetCandidates(state, lib, obj, req);
-    return req.byChance && all.length > 1 ? [all[nextInt(state, all.length)] as Target] : all;
+    if (!req.byChance || all.length < 2) return all;
+    emit(state, 'public', { k: 'note', text: 'The target is chosen at random.', chance: true });
+    // (One token of a swarm is as likely as any other permanent, swarm.ts.)
+    const sizes = all.map((t) => ('obj' in t ? howMany(findObject(state, t.obj)) : 1));
+    let at = nextInt(state, sizes.reduce((a, n) => a + n, 0));
+    return [all[sizes.findIndex((n) => (at -= n) < 0)] as Target];
   });
   const first = firstTargets(reqs, legal);
   if (first === null) {

@@ -20,6 +20,7 @@ import { payCost, planDeclarationPayment, planTakes } from './costs.js';
 import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
 import { matchBody } from './layers.js';
 import { condition } from './triggers.js';
+import type { Hit } from './damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from './damage.js';
 import { emit } from './events.js';
 import type { Enlisted } from './enlist.js';
@@ -301,7 +302,7 @@ function askDeclarationCost(state: GameState, lib: CardLibrary, seat: Seat, cost
  * of its targets when that makes room, so the count is the greatest there is. Those with the most
  * requirements (weight) are placed first, so that the most requirements are obeyed.
  */
-export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly AttackOption[], must: readonly ObjId[], weight: (id: ObjId) => number = () => 1): AnswerOf<'attackers'>['attacks'] {
+export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly AttackOption[], must: readonly ObjId[], weight: (id: ObjId) => number = () => 1, size: (id: ObjId) => number = () => 1): AnswerOf<'attackers'>['attacks'] {
   const limit = (t: Target): number => ('obj' in t ? Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'attackLimit' && m.src.id === t.obj ? [m.rule.n] : []))) : Infinity);
   const placed = new Map<ObjId, Target>();
   // A target that costs nothing to attack comes first; one that costs is only asked for when nothing is free (CR 508.1d).
@@ -316,8 +317,10 @@ export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly A
       const key = JSON.stringify(t);
       if (tried.has(key)) continue;
       tried.add(key);
-      const there = [...placed].filter(([, at]) => sameTarget(at, t)).map(([who]) => who);
-      if (there.length < limit(t) || there.some((who) => place(who, tried))) {
+      // A swarm attacks as many as it stands for (swarm.ts).
+      const there = (): ObjId[] => [...placed].filter(([who, at]) => who !== id && sameTarget(at, t)).map(([who]) => who);
+      const room = (): boolean => there().reduce((n, who) => n + size(who), size(id)) <= limit(t);
+      if (room() || (size(id) <= limit(t) && there().some((who) => place(who, tried) && room()))) {
         placed.set(id, t);
         return true;
       }
@@ -356,10 +359,10 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   }
   // CR 508.1d: as many requirements as the limits allow (CR 508.1c): a creature is excused only when
   // everything it could attack is already full of others that had to attack.
-  const weights = new Map(body.must.map((id) => [id, Math.max(1, requirementsOn(state, b, rb, now.find((o) => o.id === id)))]));
+  const weights = new Map(body.must.map((id) => [id, forEach(Math.max(1, requirementsOn(state, b, rb, now.find((o) => o.id === id))), at(b, id))]));
   const weight = (id: ObjId): number => weights.get(id) ?? 0;
   const obeyed = (attacks: readonly { id: ObjId }[]): number => attacks.reduce((n, a) => n + weight(a.id), 0);
-  const most = mostForced(rb, now, body.must, weight);
+  const most = mostForced(rb, now, body.must, weight, (id) => howMany(at(b, id)));
   if (obeyed(answer.attacks) < obeyed(most)) {
     const missing = most.find((m) => !seen.has(m.id)) ?? body.must.map((id) => ({ id })).find((m) => !seen.has(m.id));
     return nameOf(b, missing?.id ?? '') + ' attacks this combat if able.';
@@ -367,9 +370,20 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   return null;
 }
 
+/** "No more than N creatures can attack ~" (CR 508.1c): a swarm that is more than N attacks it with some of its own, so that many stand alone (swarm.ts). */
+function loosenForLimits(state: GameState, lib: CardLibrary): void {
+  const b = board(state, lib);
+  const most = Math.max(0, ...ruleBoard(state, lib, Object.values(b)).mods.map((m) => (m.rule.k === 'attackLimit' ? m.rule.n : 0)));
+  if (most === 0) return;
+  const able = attackOptions(state, lib).map((o) => o.id);
+  const alone = able.filter((id) => howMany(at(b, id)) === 1).length;
+  if (alone < most) loosen(state, able, most);
+}
+
 function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareAttackers'>): void {
   const combat = ensureCombat(state);
   if (combat.attackersDeclared) return;
+  loosenForLimits(state, lib);
   const options = attackOptions(state, lib);
   if (options.length === 0) {
     combat.attackersDeclared = true;   // no possible attacker: none is declared
@@ -379,7 +393,7 @@ function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareA
   const b = board(state, lib);
   const rb = ruleBoard(state, lib, Object.values(b));
   const must: ObjId[] = mustAttack(state, b, rb, options);
-  const forced = mostForced(rb, options, must, (id) => requirementsOn(state, b, rb, options.find((o) => o.id === id)));
+  const forced = mostForced(rb, options, must, (id) => forEach(requirementsOn(state, b, rb, options.find((o) => o.id === id)), at(b, id)), (id) => howMany(at(b, id)));
   // "Pass to end of turn": no attack, unless one must be made and there is something to choose.
   if (must.length === 0 && skipsAttack(state)) {
     declareThese(state, lib, [], [], {});
@@ -576,7 +590,8 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
   }));
   // CR 702.111b: an attacker that too few of these creatures could block can't be blocked by them at all.
   for (const a of attackers) {
-    const could = options.filter((o) => o.canBlock.includes(a.id)).length;
+    // Each of a swarm can block (swarm.ts); as many as it takes are taken out of it before the question (loosenForBlocks).
+    const could = tally(options.filter((o) => o.canBlock.includes(a.id)).map((o) => at(b, o.id) ?? {}));
     const need = fewestBlockers(state, rb, at(b, a.id) as Derived);
     // (Menace on a creature that no more than one may block: nothing can block it, CR 509.1b.)
     if (could < need || mostBlockers(state, rb, at(b, a.id) as Derived) < need) {
@@ -803,6 +818,9 @@ function loosenForBlocks(state: GameState, lib: CardLibrary, seat: Seat): void {
   const b = board(state, lib);
   const groups = [[...new Set(options.flatMap((o) => o.canBlock))], options.map((o) => o.id)];
   const many = groups.map((ids) => tally(ids.map((id) => at(b, id) ?? {})));
+  // An attacker with menace takes two blockers, so that many for each.
+  const rb = ruleBoard(state, lib, Object.values(b));
+  many[0] = (many[0] ?? 0) * Math.max(1, ...(groups[0] ?? []).map((id) => fewestBlockers(state, rb, at(b, id) as Derived)));
   groups.forEach((ids, side) => {
     const like = (id: ObjId): string => { const d = at(b, id); return [d?.name, d?.controller, d?.power, d?.toughness].join('|'); };
     for (const id of ids) {
@@ -1050,24 +1068,27 @@ function assignProblem(body: PromptBodyOf<'assignDamage'>, answer: AnswerOf<'ass
 }
 
 /** The hits of every assignment, dealt at once (CR 510.2, 120.3): one simultaneous damage event. */
-function hitsOf(state: GameState, lib: CardLibrary, plan: readonly Assignment[]): { src: Derived; to: Target; n: number }[] {
+function hitsOf(state: GameState, lib: CardLibrary, plan: readonly Assignment[]): Hit[] {
   // Characteristics as damage is dealt; nothing changes them until the event is over.
   const b = board(state, lib);
-  const hits: { src: Derived; to: Target; n: number }[] = [];
+  const hits: Hit[] = [];
   const combat = state.turn.combat;
   const inCombat = (id: ObjId): boolean => combat !== null && (combat.attackers.some((x) => x.id === id) || combat.blockers.some((x) => x.id === id));
   for (const a of plan) {
     const src = at(b, a.src);
     if (!src || !inCombat(a.src)) continue;
+    // Of a swarm (swarm.ts) as many deal it as that takes.
+    const each = a.amounts.reduce((x, y) => x + y, 0) / howMany(src);
+    const by = (n: number): { sources?: number } => (howMany(src) > 1 && each > 0 ? { sources: Math.min(howMany(src), Math.ceil(n / each)) } : {});
     a.to.forEach((to, i) => {
       const n = a.amounts[i] ?? 0;
       if (n <= 0) return;   // CR 120.8
       if ('player' in to) {
-        if (isPlaying(state, to.player)) hits.push({ src, to, n });
+        if (isPlaying(state, to.player)) hits.push({ src, to, n, ...by(n) });
         return;
       }
       const r = at(b, to.obj);
-      if (r && (hasType(r, 'creature') || hasType(r, 'planeswalker') || hasType(r, 'battle'))) hits.push({ src, to, n });   // CR 120.1a
+      if (r && (hasType(r, 'creature') || hasType(r, 'planeswalker') || hasType(r, 'battle'))) hits.push({ src, to, n, ...by(n) });   // CR 120.1a
     });
   }
   return hits;

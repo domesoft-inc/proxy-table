@@ -28,7 +28,7 @@ import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
 import { holdsSecret } from '../hidden.js';
-import { loosen, LOOSE, readyToChoose } from '../swarm.js';
+import { loosen, LOOSE, MAX_SWARM_TRIGGERS, readyToChoose, separate } from '../swarm.js';
 
 /**
  * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
@@ -393,6 +393,26 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
 }
 
 /**
+ * Up to n of these, chosen by the generator (rng.ts), and said to all. Each token of a swarm is as likely as any
+ * other permanent; one that is drawn is taken out of it (swarm.ts), and the others may be drawn next.
+ */
+export function drawAtRandom(run: Run, from: readonly ObjId[], n: number): ObjId[] {
+  const { state } = run;
+  const able = [...from];
+  const drawn: ObjId[] = [];
+  while (drawn.length < n && able.length > 0) {
+    let at = nextInt(state, tally(able.map((id) => getObject(state, id))));
+    const i = able.findIndex((id) => (at -= howMany(getObject(state, id))) < 0);
+    const id = able[i] as ObjId;
+    const rest = separate(state, id, 1);
+    if (rest === null) able.splice(i, 1); else able[i] = rest;
+    drawn.push(id);
+  }
+  for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, run.lib, id).name + ' is chosen at random.', chance: true });
+  return drawn;
+}
+
+/**
  * "Choose an opponent", "choose a player" (CR 608.2d): the controller chooses among the players
  * still in the game (CR 800.4a), and the choice becomes "that player" for the rest of the effect
  * and for anything it sets up (the 'player' binding travels with reflexive and delayed triggers).
@@ -405,7 +425,8 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   const spared = (s: Seat): boolean => !(playerOf(state, run.you).lastCombat ?? []).some((a) => a.obj === run.self && a.seat === s);
   const options = step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : step.notAttacked ? seats.filter(spared) : seats;
   const what = step.from === 'opponent' ? 'an opponent' : 'a player';
-  if (step.random && options.length > 1) options.splice(0, options.length, options[nextInt(state, options.length)] as Seat);
+  const chance = step.random === true && options.length > 1;
+  if (chance) options.splice(0, options.length, options[nextInt(state, options.length)] as Seat);
   if (!answers && options.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing ' + what,
@@ -417,7 +438,7 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   delete run.memo.nobody;
   if (chosen === undefined) { delete run.st.bindings.player; run.memo.nobody = true; } else {
     run.st.bindings.player = { player: chosen };
-    emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen });
+    emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen, ...(chance ? { chance: true as const } : {}) });
   }
   return 'next';
 }
@@ -527,7 +548,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   let lot = answers ? (scr.lot ?? []).filter((id) => from.includes(id)) : [];
   if (!answers && zone === 'battlefield' && !step.differentNames && from.some((id) => howMany(getObject(state, id)) > 1)) {
     if (step.upTo) loosen(state, from, Math.min(n, LOOSE));
-    else lot = readyToChoose(state, from, n);
+    else if (!step.random || n > MAX_SWARM_TRIGGERS) lot = readyToChoose(state, from, n);
     from = choiceAmong(run, step, seat, memo.q[1]).filter((id) => !taken.includes(id));
     if (lot.length > 0) memo.scr = { ...scr, lot };
   }
@@ -535,11 +556,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const left = n - tally(lot.map((id) => getObject(state, id)));
   // "At random": the generator chooses (rng.ts), and nobody is asked.
   if (step.random) {
-    const able = [...from];
-    const drawn: ObjId[] = [];
-    while (drawn.length < left && able.length > 0) drawn.push(able.splice(nextInt(state, able.length), 1)[0] as ObjId);
-    for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is chosen at random.' });
-    memo.them = [...lot, ...drawn];
+    memo.them = [...lot, ...drawAtRandom(run, from, left)];
     return 'next';
   }
   const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => chars(state, lib, id).name);
@@ -686,15 +703,11 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
     if (n <= 0 || all.length === 0 || (!step.upTo && size(all) <= n)) { picked.push(n <= 0 ? [] : all); continue; }
     let lot: ObjId[] = [];
     if (step.upTo && !yard) loosen(state, all, Math.min(n, LOOSE));
-    else if (!yard) lot = readyToChoose(state, all, n);
+    else if (!yard && (!step.random || n > MAX_SWARM_TRIGGERS)) lot = readyToChoose(state, all, n);
     const from = options(seat).filter((id) => !lot.includes(id));
     const asked = n - size(lot);
     if (step.random) {
-      const left = [...from];
-      const drawn: ObjId[] = [];
-      while (drawn.length < asked && left.length > 0) drawn.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
-      for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is chosen at random.' });
-      picked.push([...lot, ...drawn]);
+      picked.push([...lot, ...drawAtRandom(run, from, asked)]);
       continue;
     }
     memo.scr = { picked, lot };

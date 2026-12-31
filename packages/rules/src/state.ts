@@ -1952,7 +1952,7 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
 
   // Swarms (swarm.ts).
   for (const o of Object.values(state.objects)) {
-    if (o.many !== undefined && (!Number.isInteger(o.many) || o.many < 2 || o.kind !== 'token' || o.zone !== 'battlefield')) say('object ' + o.id + ' in ' + o.zone + ' stands for ' + o.many);
+    if (o.many !== undefined && (!Number.isInteger(o.many) || o.many < 2 || o.kind !== 'token' || (o.zone !== 'battlefield' && o.zone !== 'phased'))) say('object ' + o.id + ' in ' + o.zone + ' stands for ' + o.many);
   }
 
   // Players.

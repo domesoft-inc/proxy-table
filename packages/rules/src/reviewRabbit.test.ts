@@ -72,6 +72,8 @@ describe('as many attack requirements as the limits allow (CR 508.1d)', () => {
     const rb = { mods: [1, 2].map((n) => ({ rule: { k: 'attackLimit', n: 1 }, src: { id: 'w' + n } })) };
     const options = [{ id: 'a', targets: [{ obj: 'w1' }, { obj: 'w2' }] }, { id: 'b', targets: [{ obj: 'w1' }] }];
     expect(mostForced(rb as never, options as never, ['a', 'b'])).toEqual([{ id: 'a', target: { obj: 'w2' } }, { id: 'b', target: { obj: 'w1' } }]);
+    // A swarm counts as many as it stands for (swarm.ts).
+    expect(mostForced(rb as never, options as never, ['a', 'b'], () => 1, (id) => (id === 'b' ? 80 : 1)).map((x) => x.id)).toEqual(['a']);
   });
 });
 

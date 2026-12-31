@@ -12,11 +12,11 @@ import type { Answer, Prompt } from '../prompts.js';
 import { clone } from '../clone.js';
 import { defenderFor } from '../combat.js';
 import { emit } from '../events.js';
-import { nextInt } from '../rng.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeSacrificed } from '../playerRules.js';
 import { grantCast } from '../castWays.js';
 import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf, tally } from '../state.js';
+import { drawAtRandom } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
@@ -252,10 +252,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     const max = Math.min(n, ids.length);
     const min = step.pick.upTo ? 0 : max;
     if (step.pick.random) {
-      const left = [...ids];
-      ids = [];
-      while (ids.length < max) ids.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
-      for (const id of ids) emit(state, 'public', { k: 'note', text: chars(state, run.lib, id).name + ' is chosen at random.' });
+      ids = drawAtRandom(run, ids, max);
     } else if (!answers && max > 0 && (min < max || ids.length > max)) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',

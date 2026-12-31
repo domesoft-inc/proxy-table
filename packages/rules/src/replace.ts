@@ -223,10 +223,11 @@ function seatFits(state: GameState, lib: CardLibrary, c: Applicable, seat: Seat)
 // Amounts: counters, life, cards drawn (CR 614.1a "that much plus 1", "twice that many")
 // ---------------------------------------------------------------------------------------------
 
-const changed = (n: number, rep: ReplacementIR): number => {
+/** sources: so many deal n between them, and each is changed (damage.ts Hit). */
+const changed = (n: number, rep: ReplacementIR, sources = 1): number => {
   if (rep.apply.k !== 'change') return n;
   const by = typeof rep.apply.by === 'number' ? rep.apply.by : 0;
-  return Math.max(0, Math.floor(n * (rep.apply.times ?? 1)) + by);
+  return Math.max(0, Math.floor(n * (rep.apply.times ?? 1)) + by * sources);
 };
 
 /**
@@ -469,7 +470,7 @@ export function tokenPlan(
 // ---------------------------------------------------------------------------------------------
 
 /** One hit as the planner needs it (damage.ts Hit). */
-export interface ReplHit { src: Derived; to: Target; n: number; unpreventable?: true }
+export interface ReplHit { src: Derived; to: Target; n: number; unpreventable?: true; /** How many alike sources deal n between them (damage.ts Hit). */ sources?: number }
 /** A change to what is left of a hit after prevention. */
 export interface DamageChange { times: number; by: number }
 
@@ -563,7 +564,7 @@ export function damagePlan(
       if (c === null) { prevention = false; late = true; continue; }
       left = left.filter((x) => x !== c);
       if (late) (plan.after[i] as DamageChange[]).push({ times: c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1, by: c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0 });
-      else plan.n[i] = changed(plan.n[i] as number, c.rep);
+      else plan.n[i] = changed(plan.n[i] as number, c.rep, hit.sources);
     }
   });
   plan.used = p.used;

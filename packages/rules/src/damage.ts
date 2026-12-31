@@ -21,9 +21,12 @@ import { protectedFrom } from './rules.js';
 import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
 import { tokensAtOnce } from './zones.js';
 import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from './state.js';
+import { forEach } from './swarm.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
 export interface Hit { src: Derived; to: Target; n: number;
+  /** src stands for so many (swarm.ts), which deal n between them: what is done to the damage of one source is done for each. */
+  sources?: number;
   /** CR 615.12: this damage can't be prevented (prevention effects and protection do nothing to it). */
   unpreventable?: true;
   /** This is prevented damage being dealt back: it is not dealt back again, or two such shields would never end. */
@@ -43,7 +46,7 @@ function toxicOf(d: Derived): number {
  */
 function prevented(state: GameState, lib: CardLibrary, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): number {
   const p = prevention(state, lib, board, hit, target, combat);
-  return p.all ? hit.n : Math.min(hit.n, p.stop);
+  return p.all ? hit.n : Math.min(hit.n, p.stop * (hit.sources ?? 1));
 }
 
 /** The static abilities that prevent damage of this hit (CR 604.2, 615.1), and whose they are. */
@@ -144,7 +147,7 @@ function preventionCounters(state: GameState, board: readonly Derived[], hit: Hi
   if (left <= 0) return out;
   for (const p of staticPreventions(state, board, hit, target, combat)) {
     if (p.countersOnIt === undefined) continue;
-    const n = p.n === 'all' ? left : Math.min(p.n, left);
+    const n = p.n === 'all' ? left : Math.min(p.n * (hit.sources ?? 1), left);
     if (n <= 0) continue;
     out.push({ kind: p.countersOnIt, n, src: p.src });
     left -= n;
@@ -345,11 +348,12 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     }
     if (n <= 0) { dealt.push(0); continue; }
     // The changes its affected player put after prevention apply to what is left (CR 616.1e).
-    for (const c of changes.after[dealt.length] ?? []) n = Math.max(0, Math.floor(n * c.times) + c.by);
+    for (const c of changes.after[dealt.length] ?? []) n = Math.max(0, Math.floor(n * c.times) + c.by * Math.min(hit.sources ?? 1, n));
     dealt.push(n);
     const src = hit.src;
     const tally = bySource.get(src.id) ?? { src, n: 0 };
-    tally.n += n;
+    // Each of a swarm that is hit is dealt it (swarm.ts, CR 120.3f).
+    tally.n += forEach(n, target);
     bySource.set(src.id, tally);
     const infect = src.keywords.includes('infect');
     if ('player' in hit.to) {
@@ -372,7 +376,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
         emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'damage' });
       }
       if (card !== null) p.commanderDamage[card] = (p.commanderDamage[card] ?? 0) + n;   // CR 903.10a
-      const toxic = combat ? toxicOf(src) : 0;
+      const toxic = combat ? toxicOf(src) * (hit.sources ?? 1) : 0;
       if (toxic > 0 && !noPoison) {
         // CR 702.164c, 120.3g.
         const given = playerCounterAmount(state, lib, 'poison', toxic, src.controller);

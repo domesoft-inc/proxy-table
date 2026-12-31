@@ -160,7 +160,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       const held = getObject(state, id).counters;
       for (const kind of Object.keys(held)) {
         if (step.kind !== '*' && kind !== step.kind) continue;
-        resultLog(run).countersRemoved += held[kind] ?? 0;
+        resultLog(run).countersRemoved += forEach(held[kind] ?? 0, getObject(state, id));
         changeCounters(state, { obj: id }, kind, -(held[kind] ?? 0), run.you);
       }
     }
@@ -183,7 +183,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
   const ids = objectsOf(run, step.on);
   // Counters that were not there were not removed (CR 609.3).
   if (step.remove) began(run, 'countersRemoved');
-  if (step.remove) for (const id of ids) resultLog(run).countersRemoved += Math.min(all, countersOn(getObject(state, id), step.kind));
+  if (step.remove) for (const id of ids) resultLog(run).countersRemoved += forEach(Math.min(all, countersOn(getObject(state, id), step.kind)), getObject(state, id));
   else began(run, 'countersPut');
   const on = (id: ObjId): number => getObject(state, id).counters[step.kind] ?? 0;
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.

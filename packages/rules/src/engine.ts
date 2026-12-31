@@ -151,10 +151,11 @@ function playLoop(draft: GameState, lib: CardLibrary): { state: GameState; event
   const ran = loops.run(draft, lib, (s, seat, action) => {
     const from = s.eventSeq;
     const done = perform(s, seat, action);
-    final ||= done.ok && eventsSince(s, from).some(isFinal);
+    // (On that state: a round that was only tried is thrown away with what it showed.)
+    if (done.ok && eventsSince(s, from).some(isFinal)) loops.markShown(s);
     return done;
   });
-  return { ...ran, final };
+  return { ...ran, final: loops.wasShown(ran.state) };
 }
 
 /** Plays an action on the state itself, for loops.ts. */

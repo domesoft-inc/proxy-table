@@ -485,10 +485,24 @@ function abilityEffects(
       if ((modify.power !== null && p === null) || (modify.toughness !== null && t === null)) continue;
       modify = modify.k === 'addPT' ? { k: 'addPT', power: p ?? 0, toughness: t ?? 0 } : { k: 'setPT', power: p, toughness: t };
     }
-    const e = effect(obj, key + '/' + j, mod.layer, affected, modify, you, false);
-    e.timestamp = timestamp;
-    INFO.set(e, { index, first });
-    out.push(e);
+    const put = (part: string, to: typeof affected, what: typeof modify): void => {
+      const e = effect(obj, key + '/' + j + part, mod.layer, to, what, you, false);
+      e.timestamp = timestamp;
+      INFO.set(e, { index, first });
+      out.push(e);
+    };
+    // Each of a swarm has the ability (swarm.ts): what it adds, it adds so many times; to "other creatures" also to its own, from all but itself.
+    const many = howMany(obj);
+    const filter = 'filter' in affected ? affected.filter : null;
+    const by = (n: number): typeof modify => (modify.k === 'addPT' && typeof modify.power === 'number' && typeof modify.toughness === 'number' ? { ...modify, power: modify.power * n, toughness: modify.toughness * n } : modify);
+    if (many === 1 || filter === null) put('', affected, modify);
+    else {
+      put('', affected, by(many));
+      if (filter.other) {
+        const { other: _o, ...rest } = filter;
+        put('own', { ...affected, filter: { ...rest, nameIsSelf: true } }, by(many - 1));
+      }
+    }
   }
   return out;
 }

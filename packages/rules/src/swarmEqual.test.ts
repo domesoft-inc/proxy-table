@@ -9,7 +9,7 @@ import { goOn } from './engine.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject } from './state.js';
 import { howMany, stamp, tally } from './state.js';
-import { setMany } from './swarm.js';
+import { canSwarm, separate, setMany } from './swarm.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
 import { readCard } from './testing/play.js';
 import { basic, creature, expectInvariants, scenario, type CardSpec } from './testing/scenario.js';
@@ -106,6 +106,50 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     expect(swarm).toEqual(single);
   });
 
+  it.each<[string, string[]]>([
+    ['more damage from each source', ['If a source you control would deal damage to an opponent, it deals that much damage plus 1 instead.', '{0}: Each creature you control deals 1 damage to each opponent.']],
+    ['an ability of each that does two things', ['Creatures you control have "When this creature becomes tapped, put a +1/+1 counter on it. You gain 1 life."', '{0}: Tap all creatures you control.']],
+    ['a cost of thirty', ['Sacrifice thirty creatures: You gain 1 life.']],
+    ['counters taken off', ['{0}: Remove a +1/+1 counter from each creature you control. You gain 1 life for each counter removed this way.']],
+  ])('%s', (_name, texts) => {
+    const [swarm, single] = [true, false].map((many) => {
+      const t = table([kiln, ...texts.map((x, i) => device(x, i === texts.length - 1 ? 'Device' : 'Helper'))]);
+      t.crowd(80, many, 2);
+      const before = t.sum();
+      t.use('Device');
+      expect(t.sum()).not.toEqual(before);
+      expectInvariants(t.sc.state, t.sc.lib);
+      return t.sum();
+    });
+    expect(swarm).toEqual(single);
+  });
+
+  it('each of them adds what its static ability adds', () => {
+    for (const text of ['Creatures you control get +1/+1.', 'Other creatures you control get +1/+1.']) {
+      const [swarm, single] = [true, false].map((many) => {
+        const t = table([kiln, creature('Bear', '{1}', 2, 2)]);
+        t.crowd(30, many);
+        for (const o of t.frogs()) { o.tokenDef!.values.abilities = device(text).extra; expect(canSwarm(o)).toBe(true); }
+        stamp(t.sc.state);
+        return [t.sum().sizes, chars(t.sc.state, t.sc.lib, t.sc.id('Bear')).power];
+      });
+      expect(swarm).toEqual(single);
+      expect(swarm![1]).toBe(32);
+    }
+  });
+
+  it('what is said of a swarm stays with both parts, and one that tells itself from others stands alone', () => {
+    const t = table([kiln]);
+    t.crowd(80, true);
+    const one = t.frogs()[0]!;
+    t.sc.state.ruleEffects.push({ id: 'r1', rule: 'cantBlock', objs: [one.id], controller: 0, duration: 'nextUntap', createdTurn: 1 });
+    const rest = separate(t.sc.state, one.id, 1)!;
+    expect(t.sc.state.ruleEffects[0]!.objs).toEqual([one.id, rest]);
+    expect(canSwarm(one)).toBe(true);
+    one.tokenDef!.values.abilities = device('Whenever another creature dies, you gain 1 life.').extra;
+    expect(canSwarm(one)).toBe(false);
+  });
+
   it('also where more must be sacrificed than are chosen one by one', () => {
     for (const [have, go] of [[1000, 400], [401, 400], [400, 400], [300, 150], [50, 400]] as const) {
       const t = table([kiln, device('{0}: Each player sacrifices X creatures, where X is your life total.')]);
@@ -159,6 +203,29 @@ describe('a loop repeated by the shortcut comes to the same as by hand', () => {
   it('with tokens that are bigger each time', () => {
     const { sizes } = both([device('{0}: Create an X/X green Ooze creature token, where X is the number of creatures you control plus one.')], ['Device'], 40);
     expect(Object.keys(sizes)).toHaveLength(43);
+  });
+
+  it('and does not count past what happens only between two numbers', () => {
+    const spring = device('{0}: You gain 1 life.', 'Spring');
+    const pond = device('Whenever you gain life, if you have 500 or more life, create a 1/1 green Frog creature token.', 'Pond');
+    const ir = pond.extra[0]!;
+    if (ir.kind !== 'triggered' || !ir.ifCond) throw new Error('not read');
+    ir.ifCond = { c: 'all', conds: [ir.ifCond, { c: 'not', cond: { c: 'compare', a: { yours: 'life' } as never, cmp: '>=', b: 511 } }] };
+    const t = table([spring, pond]);
+    for (let i = 0; i < 3; i++) t.use('Spring');
+    t.loop(600);
+    // It stops where the first of them comes, which still waits on the stack.
+    for (let i = 0; i < 40 && t.sc.state.zones.stack.length > 0; i++) if (!t.answer()) t.d.pass(t.sc.state.turn.priority!);
+    const life = t.sc.state.players[0]!.life;
+    expect(life).toBeGreaterThan(480);
+    expect(tally(t.frogs())).toBe(Math.max(0, Math.min(life, 510) - 499));
+  });
+
+  it('and one that ends by itself is not called endless', () => {
+    const t = table([device('{0}: You gain 1 life.', 'Spring'), device('Whenever you gain life, if you have 412 or less life, you gain 1 life.', 'Well')]);
+    t.use('Spring');
+    expect(t.sc.state.stage).toBe('playing');
+    expect(t.sc.state.players[0]!.life).toBe(413);
   });
 
   it('and never uses up a creature that only has the name of what was used up', () => {

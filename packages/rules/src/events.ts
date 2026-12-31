@@ -191,7 +191,8 @@ export type EventBody =
   /** How a spell or ability on the stack divides its amount among its targets (CR 601.2d): amounts[i] goes to among[i]. */
   | { k: 'divided'; obj: ObjId; controller: Seat; among: Target[]; amounts: number[] }
   /** A player chose a player for a resolving spell or ability ("choose an opponent", CR 608.2d). */
-  | { k: 'chosen'; seat: Seat; player: Seat }
+  /** chance: the generator chose, not the player (also of a note): a loop with it is not one that repeats (loops.ts). */
+  | { k: 'chosen'; seat: Seat; player: Seat; chance?: true }
   | { k: 'reveal'; to: Seat[] | 'all'; objs: ObjId[] }
   /** A spell or ability on the stack, cast or put there complete, has these targets (CR 115.1, 601.2c, 603.3d). */
   | { k: 'target'; obj: ObjId; controller: Seat; targets: Target[] }
@@ -216,7 +217,7 @@ export type EventBody =
    * what a "go to a step" fix did to the combat and to the question that was open. text is a
    * whole sentence, written by the engine, that names no card and no player.
    */
-  | { k: 'note'; text: string }
+  | { k: 'note'; text: string; chance?: true }
   /**
    * A designation of a player changed (CR 726, 702.131c): seat became the monarch (null: there is
    * no monarch any more), or got the city's blessing (null with from: a fix took it from that seat).

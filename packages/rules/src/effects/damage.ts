@@ -1,7 +1,6 @@
 // Life, damage, fights and prevention (CR 119, 120, 615, 701.14).
 import { howMany, tally } from '../state.js';
 import { chars } from '../characteristics.js';
-import { nextInt } from '../rng.js';
 import { clone } from '../clone.js';
 import { forEach } from '../swarm.js';
 import type { Hit } from '../damage.js';
@@ -17,6 +16,7 @@ import { gainLife } from '../replaceTasks.js';
 import { lifeLocked } from '../playerRules.js';
 import type { Derived, ObjId, PreventionShield, Seat } from '../state.js';
 import { hasType } from '../state.js';
+import { drawAtRandom } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { makePrompt } from '../agenda.js';
 import { MANUAL, askFor, chosenOf, derivedOf, lostTarget, objectsOf, players, playersMeant, quantity, sourceDerived, speakOf, whole } from './context.js';
@@ -101,7 +101,11 @@ function spillOver(run: Run, hits: Hit[], pre: ReadonlyMap<ObjId, { left: number
     const over = enough.length === 0 ? 0 : Math.max(0, h.n - Math.min(...enough));
     if (over <= 0) continue;
     h.n -= over;
-    hits.push({ ...h, to: { player: chars(run.state, run.lib, h.to.obj).controller }, n: over });
+    // Of a swarm (swarm.ts) as many deal each part as that takes.
+    const each = (h.n + over) / (h.sources ?? 1);
+    const by = (n: number): { sources?: number } => (h.sources === undefined ? {} : { sources: Math.min(h.sources, Math.ceil(n / each)) });
+    hits.push({ ...h, to: { player: chars(run.state, run.lib, h.to.obj).controller }, n: over, ...by(over) });
+    Object.assign(h, by(h.n));
   }
 }
 
@@ -136,7 +140,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   }
   const amountOf = (from: Derived): number => (own !== null ? ownOf(from) : each !== null ? each.get(from.id) ?? 0 : n ?? 0);
   // Each of a swarm among several sources deals it (swarm.ts); to itself each deals its own only.
-  const ofAll = (from: Derived): number => (group === null ? amountOf(from) : forEach(amountOf(from), from));
+  const ofAll = (from: Derived): { n: number; sources?: number } => (group === null || howMany(from) === 1 ? { n: amountOf(from) } : { n: forEach(amountOf(from), from), sources: howMany(from) });
   // "Divided as you choose among ...": the shares announced with the targets (CR 601.2d, division.ts).
   const shares = step.divide ? dividedShares(state, lib, run.obj, step.to) : undefined;
   if (shares === null) return MANUAL('Deal the damage, divided as the card says (the engine could not tell how it was divided).');
@@ -165,16 +169,17 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     memo.random = {};
     for (const from of sources) {
       const able = objs.filter((id) => id !== from.id);
-      if (able.length > 0) memo.random[from.id] = able[nextInt(state, able.length)] as ObjId;
+      const drawn = drawAtRandom(run, able, 1)[0];
+      if (drawn !== undefined) memo.random[from.id] = drawn;
     }
   }
   const struck = memo.random ?? null;
   const hits: Hit[] = step.random ? sources.flatMap((from) => {
     const id = struck?.[from.id];
-    return id === undefined ? [] : [{ src: from, to: { obj: id }, n: ofAll(from), ...fixed }];
+    return id === undefined ? [] : [{ src: from, to: { obj: id }, ...ofAll(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
-    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: itself ? amountOf(from) : ofAll(from), ...fixed })),
-    ...playersMeant(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: ofAll(from), ...fixed })),
+    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, ...(itself ? { n: amountOf(from) } : ofAll(from)), ...fixed })),
+    ...playersMeant(run, step.to).map((seat) => ({ src: from, to: { player: seat }, ...ofAll(from), ...fixed })),
   ]);
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
   // for a creature, the loyalty of a planeswalker, the defense of a battle.

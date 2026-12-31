@@ -9,6 +9,7 @@
 // Loops keep some tokens apart from the swarm (LOOSE), so that several can block or be sacrificed at once.
 import { clone } from './clone.js';
 import { freshId } from './freshIds.js';
+import type { AbilityIR } from './ir.js';
 import { newId } from './rng.js';
 import type { ContinuousEffect, DelayedTrigger, GameObject, GameState, ObjId } from './state.js';
 import { findObject, howMany, isSummoningSick, tally } from './state.js';
@@ -27,10 +28,22 @@ export function setMany(obj: { many?: number }, n: number): void {
   if (n > 1) obj.many = n; else delete obj.many;
 }
 
-/** Whether this can stand for many: a token on the battlefield that nothing ties to one other object, and that is not legendary (CR 704.5j). */
+/**
+ * Whether an ability tells the permanent that has it from the others ("whenever another creature dies"), or changes a rule or an
+ * event anew for each: one object cannot stand for many of those. (What a static ability adds is counted for each, statics.ts.)
+ */
+function speaksOfOthers(a: AbilityIR): boolean {
+  const tells = (v: unknown): boolean => (JSON.stringify(v) ?? '').includes('"other":true');
+  if (a.kind === 'static') return tells(a.cond) || a.mods.some((m) => ('rule' in m ? tells(m) || !('affected' in m.rule) || !('t' in m.rule.affected) || m.rule.affected.t !== 'self' : tells(m.modify)));
+  if (tells(a)) return true;
+  return a.kind === 'replacement' && a.rep.match.what !== 'self';
+}
+
+/** Whether this can stand for many: a token on the battlefield that nothing ties to one other object, that is not legendary (CR 704.5j), and whose abilities are about itself. */
 export const canSwarm = (obj: GameObject): boolean =>
   obj.kind === 'token' && obj.zone === 'battlefield' && obj.attachedTo === null && !obj.paired && !obj.linked && !obj.copyOf?.supertypes.includes('legendary')
-  && !(obj.tokenDef?.values.supertypes.includes('legendary') ?? false) && !(obj.tokenDef?.values.types.includes('battle') ?? false);
+  && !(obj.tokenDef?.values.supertypes.includes('legendary') ?? false) && !(obj.tokenDef?.values.types.includes('battle') ?? false)
+  && ![obj.copyOf, obj.tokenDef?.values, obj.tokenDef?.back].some((v) => v?.abilities.some(speaksOfOthers));
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -57,7 +70,7 @@ const bound = (d: DelayedTrigger, id: ObjId): boolean => JSON.stringify(d.bindin
 const locks = (e: ContinuousEffect, id: ObjId): boolean => 'locked' in e.affected && e.affected.locked.includes(id);
 
 /** Whether an effect or a delayed trigger ("exile it at the beginning of the next end step") speaks of this very object. */
-export const spokenOf = (state: GameState, id: ObjId): boolean => state.delayed.some((d) => bound(d, id)) || state.effects.some((e) => locks(e, id));
+export const spokenOf = (state: GameState, id: ObjId): boolean => state.delayed.some((d) => bound(d, id)) || state.effects.some((e) => locks(e, id)) || state.ruleEffects.some((r) => r.objs.includes(id));
 
 /** Everything that speaks of one object and lasts, for another just like it: an effect on that one alone is made again, one on several takes it in. */
 export function speakAlso(state: GameState, from: ObjId, to: ObjId): void {
@@ -66,6 +79,8 @@ export function speakAlso(state: GameState, from: ObjId, to: ObjId): void {
     if (e.affected.locked.length > 1) e.affected.locked.push(to);
     else state.effects.push({ ...clone(e), id: newId(state, 'e', (id) => state.effects.some((x) => x.id === id)), affected: { locked: [to] } });
   }
+  // Goaded, "can't block this turn", "doesn't untap" (RuleEffect).
+  for (const r of state.ruleEffects) if (r.objs.includes(from)) r.objs.push(to);
   for (const d of [...state.delayed]) {
     if (!bound(d, from)) continue;
     const bindings = JSON.parse(JSON.stringify(d.bindings).split('"' + from + '"').join('"' + to + '"')) as DelayedTrigger['bindings'];
