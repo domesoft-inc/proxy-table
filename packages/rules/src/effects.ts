@@ -56,7 +56,7 @@ import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
 import { ifStep, flip, reflexive, delayed, grantRebound } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
-import { pick, splitOneOf } from './effects/pick.js';
+import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
 import { chooseValue, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
@@ -159,7 +159,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     const step = memo.q[0];
     if (!step) break;
     // "One of them": the pick first, then the instruction about what was picked (effects/pick.ts).
-    const split = answers === null ? splitOneOf(step) : null;
+    const split = answers === null ? splitOneOf(step) ?? splitToken(run, step) : null;
     if (split) { memo.q.splice(0, 1, ...split); continue; }
     if (step.op === 'if' && step.cond.c === 'couldNot' && typeof memo.pre === 'number') {
       memo.did = fingerprint(state, obj.id) !== memo.pre;
@@ -327,6 +327,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   may,
   _reflexive: reflexive,
   _pick: pick,
+  _whichToken: whichToken,
   _player: bindPlayer,
   eachDoes, _inTurn: inTurn, eachOne, _it: setIt,
   delayed,

@@ -2,7 +2,7 @@
 // (issue 189), each played with invented cards.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, countersOf, fight, playTable, readCard, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, commander, creature, placed, token, type CardSpec, type Placed } from './testing/scenario.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
@@ -187,5 +187,68 @@ describe('decision 3: "whenever ~ deals damage" triggers once for all it damages
   it('first strike and regular damage are two events (CR 510.4)', () => {
     const t = table([being('Wolf', '2/2', 'Double strike\n' + GAIN)]);
     expect([triggers(fight(t, [['Test Wolf', 1]])), lives(t)]).toStrictEqual([2, [44, 36]]);
+  });
+});
+
+describe('decision 5: "that token" where several were created is the one its player chooses (CR 608.2d, 614.1a)', () => {
+  const banner = thing('Banner', 'Enchantment', 'If one or more tokens would be created under your control, twice that many of those tokens are created instead.');
+  const strap = thing('Strap', 'Artifact — Equipment', 'Equipped creature gets +1/+1.\nEquip {1}');
+  const web = thing('Web', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature has reach.');
+  const root = thing('Root', 'Enchantment — Aura', 'Enchant land\nEnchanted land has hexproof.');
+  const RETURN = 'Create a 2/1 white Inkling creature token with flying. When you do, return up to one target Aura or Equipment card from your graveyard to the battlefield attached to that token.';
+  const last: Chooser = (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(-1) } : undefined);
+  const tokens = (t: PlayTable, name = 'Inkling'): string[] => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name);
+  const asks = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.seat + ': ' + p.body.text] : []));
+  const cast = (text: string, choose: Chooser, o: { with?: (CardSpec | Placed)[]; grave?: CardSpec[]; foes?: CardSpec[] } = {}): PlayTable => {
+    const t = playTable({ hands: [[spell('Call', text)], []], libraries: [lands(), lands()], battlefield: [o.with ?? [banner], o.foes ?? []], graveyards: [o.grave ?? [], []] });
+    t.cast(0, 'Test Call', choose);
+    return t;
+  };
+  const hostAt = (t: PlayTable, name: string, token = 'Inkling'): number => { const on = t.sc.find(name).attachedTo; return on && 'obj' in on ? tokens(t, token).indexOf(on.obj) : -1; };
+
+  it('the card returned goes on the token its player picks, and the question says what goes there', () => {
+    for (const card of [strap, web]) {
+      const t = cast(RETURN, both(aimAt([card.card.name]), last), { grave: [card] });
+      expect([tokens(t).length, hostAt(t, card.card.name), asks(t)]).toStrictEqual([2, 1, ['0: Several tokens were created. Choose which one ' + card.card.name + ' is attached to.']]);
+    }
+  });
+  it('asks nothing with one token, with nothing returned, or for an Aura that can go on neither', () => {
+    const one = cast(RETURN, aimAt(['Test Strap']), { with: [], grave: [strap] });
+    expect([hostAt(one, 'Test Strap'), asks(one)]).toStrictEqual([0, []]);
+    expect(asks(cast(RETURN, aimAt([]), { grave: [strap] }))).toStrictEqual([]);
+    const none = cast(RETURN, aimAt(['Test Root']), { grave: [root] });
+    expect([none.sc.find('Test Root').zone, asks(none)]).toStrictEqual(['graveyard', []]);
+  });
+  it('"return target Equipment card, then attach it to that token": with one token and with two', () => {
+    const text = 'Create a 1/1 black Inkling creature token. When you do, return target Equipment card from your graveyard to the battlefield, then attach it to that token.';
+    const one = cast(text, aimAt(['Test Strap']), { with: [], grave: [strap] });
+    expect([hostAt(one, 'Test Strap'), asks(one)]).toStrictEqual([0, []]);
+    const two = cast(text, both(aimAt(['Test Strap']), last), { grave: [strap] });
+    expect([hostAt(two, 'Test Strap'), asks(two)]).toStrictEqual([1, ['0: Several tokens were created. Choose which one Test Strap is attached to.']]);
+  });
+  it('an Equipment that enters with a token attaches to the one picked, by its words and by keyword', () => {
+    for (const [words, token] of [['When ~ enters, create a 1/1 white Soldier creature token, then attach ~ to it.', 'Soldier'], ['Job select', 'Hero']] as const) {
+      const kit = readCard('Test Kit', 'Artifact — Equipment', '{0}', words + '\nEquip {2}');
+      const t = playTable({ hands: [[kit], []], libraries: [lands(), lands()], battlefield: [[banner], []] });
+      t.cast(0, 'Test Kit', last);
+      expect([hostAt(t, 'Test Kit', token), asks(t)]).toStrictEqual([1, ['0: Several tokens were created. Choose which one Test Kit is attached to.']]);
+    }
+  });
+  it('a Role attached to the token, and a token that fights', () => {
+    const role = cast('Create a 1/1 white Inkling creature token. Create a Monster Role token attached to it.', last);
+    expect(asks(role)).toStrictEqual(['0: Several tokens were created. Choose which one the Monster Role token is attached to.']);
+    const t = cast('Create a 3/3 green Inkling creature token. It fights target creature you do not control.', both(aimAt(['Test Ox']), last), { foes: [ox('Ox', 1, 9)] });
+    expect([tokens(t).map((id) => t.sc.state.objects[id]?.damage), asks(t)]).toStrictEqual([[0, 1], ['0: Several tokens were created. Choose which one fights.']]);
+  });
+  it('the token that deals damage: one of them, once', () => {
+    const text = (n: string): string => 'Create a 4/4 red Inkling creature token. When you do, it deals damage equal to its power to ' + n + '.';
+    const t = cast(text('any target'), both(aimAt([1]), last));
+    expect([lives(t), asks(t)]).toStrictEqual([[40, 36], ['0: Several tokens were created. Choose which one deals the damage.']]);
+    const none = cast(text('up to one target creature'), aimAt([]));
+    expect([tokens(none).length, asks(none)]).toStrictEqual([2, []]);
+  });
+  it('what can be done to every one of them still is, unasked', () => {
+    const t = cast('Create a 1/1 white Inkling creature token. That token gains haste until end of turn. Put a +1/+1 counter on it.', last);
+    expect([tokens(t).map((id) => { const d = chars(t.sc.state, t.sc.lib, id); return [d.power, d.keywords.includes('haste')]; }), asks(t)]).toStrictEqual([[[2, true], [2, true]], []]);
   });
 });

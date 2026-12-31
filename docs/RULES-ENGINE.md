@@ -144,7 +144,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `piles.ts` | piles (one player separates cards into two piles, another chooses one of them, CR 701.33) |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
-| `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`) |
+| `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`); `_whichToken` (which one is "that token" where an effect that doubles tokens made several: asked by an instruction only one can carry out, such as attaching something to it, fighting or dealing damage; what can be done to all is done to all, unasked) |
 | `reselect.ts` | reselect (what an attacking creature attacks is chosen again, CR 508.7) |
 | `ring.ts` | ringTempts (the Ring's level and its bearer; the emblem's abilities are in `src/ring.ts`, CR 701.54) |
 | `dealOut.ts` | dealOut (one of the top cards to each place named: hand, bottom, graveyard, exile; only who looks sees them) |

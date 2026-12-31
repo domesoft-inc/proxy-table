@@ -42,6 +42,8 @@ export type QStep = StepIR
   | { op: '_reflexive'; effect: EffectIR; text: string; /** Only when the instruction before really acted on something: what it left as "it". */ ifThem?: true; /** "That many" in it: how many of these were done (StepIR may). */ tally?: ResultOf }
   /** The controller picks one of what of names; it becomes "it" for the instruction that follows (Ref oneOf, effects/pick.ts). */
   | { op: '_pick'; of: Ref; only?: ObjectFilter }
+  /** "That token", where the instruction before made several (effects/pick.ts splitToken): which one it is for the instruction that follows, which the words what are of. handed: of what a "when you do" was handed. */
+  | { op: '_whichToken'; ids: ObjId[]; what: string; handed?: true }
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */

@@ -22,7 +22,7 @@ import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, objectsOf, playersOfRef, quantity, spokenOf } from './context.js';
+import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, handedOn, objectsOf, playersOfRef, quantity, spokenOf } from './context.js';
 import { began, noteHere } from './results.js';
 
 export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Answer[] | null): Out {
@@ -265,7 +265,8 @@ export function transform(run: Run, step: StepOf<'transform'>): Out {
 export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
   let what = objectsOf(run, step.what)[0];
-  let to = objectsOf(run, step.to)[0];
+  // "Return target Equipment card to the battlefield, then attach it to that token": the token the ability was handed, no longer what "it" is.
+  let to = step.what.t === 'it' && step.to.t === 'it' ? handedOn(run.st.bindings).find((id) => id !== what && findObject(state, id)?.zone === 'battlefield') : objectsOf(run, step.to)[0];
   // "an Equipment you control", "to a creature you control": chosen as this is carried out, not targeted (CR 608.2d, 701.3).
   const open = step.pick === undefined ? null : step[step.pick];
   if (open) {
