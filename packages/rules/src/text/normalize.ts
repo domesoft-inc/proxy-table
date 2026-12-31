@@ -329,7 +329,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
       const lineStart = at === 0 || src[at - 1] === '\n';
       if (lineStart && src[at + hit.length] === ':') return hit;
       if (keywordThere(src, at, hit) || saysOther(src, at, hit, names, false)) return hit;
-      // "Enchanted permanent is a Sol Ring" on Ember Ring: another card's name.
+      // "Enchanted permanent is a <card name>": another card's name, not a list of types.
       const other = /\bis an? ([A-Z][\w'-]*) $/.exec(src.slice(Math.max(0, at - 40), at));
       if (other && !names.words.includes((other[1] as string).toLowerCase())) return hit;
       // A line that is nothing but the word is a keyword line, not a sentence about the card.
