@@ -189,6 +189,9 @@ table or in the deck editor.
 A change that adds something the window asks the shell for (a file, an address, a plugin) needs
 the matching permission in `packages/desktop/src-tauri/capabilities/default.json`, or it fails only
 in the built app. A command of the shell's own is also named in `packages/desktop/src-tauri/build.rs`. Keep those permissions narrow.
+The shell's own commands in `lib.rs` need none: Tauri lets the app's window call them as long as
+`build.rs` declares no `AppManifest`, and each checks what it is asked. A plugin written in the shell
+(`pictures`) does need its line.
 
 ## Releases
 
