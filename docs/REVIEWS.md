@@ -26,6 +26,15 @@ Documentation is the exception: CodeRabbit does not read `docs/` or the Markdown
 of the repository, so a pull request that changes nothing else needs no review and may be merged
 once its checks pass. Put `[skip review]` in its title so no review is spent on it.
 
+A pull request that only raises the version (the top `package.json` and `package-lock.json`, nothing
+else) is the other exception: it gets `[skip review]` in its title too and may be merged once `test`
+passes. It should be rare. The version belongs in the pull request that carries the change being
+released, as its last commit, where it is reviewed along with the rest; a version-only pull request
+is for work that is already on `main`.
+
+Nothing else skips review. A one-line code fix, a settings file or a workflow is reviewed like any
+other change.
+
 When a finding is left, say so in a reply on the thread, with the reason, and resolve the thread. If the finding
 is real but put off, open an issue for it and link the issue in the reply. Never leave a thread
 unanswered, and never resolve one without a reply.
@@ -51,9 +60,12 @@ check the claim rather than assume either way.
   access token (fine-grained, this repository only, "Pull requests: Read and write"); its comments
   then appear under that person's name. Without the secret, or once the token has expired, ask by
   hand.
-- **At most 100 files.** CodeRabbit refuses a larger pull request. Lockfiles and recorded snapshots do
-  not count, and neither does documentation (see `path_filters` in `.coderabbit.yaml`). Split a larger
-  change into pull requests that each stay under the limit.
+- **At most 500 files.** CodeRabbit refuses a larger pull request with a "Review skipped: too many
+  files" comment that gives the count and the limit (it was 100 until late 2026; go by what the
+  comment says). Lockfiles and recorded snapshots do not count, and neither does documentation (see
+  `path_filters` in `.coderabbit.yaml`). Split a larger change into pull requests that each stay
+  under the limit; changing a pull request's base to an earlier branch of the same work is the
+  simplest split.
 - **Stacked pull requests.** For a pull request whose base is another branch, merge the base first, then retarget the second one to `main` before merging it: a stacked
   pull request merged after its base lands in the base branch, not in `main`.
 
