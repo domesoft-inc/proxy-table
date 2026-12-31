@@ -1154,8 +1154,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     if (s.after && 'counters' in s.after) return one('if damage would be dealt to ' + (s.what ? refText(s.what) : 'it') + ' this turn, prevent that damage and put that many ' + s.after.counters + ' counters on it');
     if (s.player || s.sources || s.thisCombat) {
       const side = s.side === 'to' ? ' to ' : s.side === 'by' ? ' by ' : ' to and dealt by ';
-      const from = !s.sources ? '' : Object.keys(s.sources).join() === 'controller' ? " by sources you don't control" : ' by ' + filterText(s.sources, true);
-      return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt' + (s.player ? ' to you' : s.what ? side + refText(s.what) : '') + (s.thisCombat ? ' this combat' : ' this turn') + from);
+      const from = !s.sources ? '' : Object.keys(s.sources).join() === 'controller' ? " by sources you don't control" : ' by ' + (s.sources.types ? filterText(s.sources, true) : filterText(s.sources, true).replace(/permanents/, 'sources'));
+      return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt' + (s.player ? (s.player === 'eachPlayer' ? ' to players' : ' to you') : s.what ? side + refText(s.what) : '') + (s.thisCombat ? ' this combat' : ' this turn') + from);
     }
     return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt this turn'
       + (s.what ? (s.side === 'to' ? ' to ' : s.side === 'by' ? ' by ' : ' to and dealt by ') + refText(s.what) : ''));

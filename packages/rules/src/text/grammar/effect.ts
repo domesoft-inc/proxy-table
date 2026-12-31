@@ -961,14 +961,25 @@ const preventSide: P<'to' | 'by' | 'both'> = alt<P<'to' | 'by' | 'both'>[]>(
   map(alt(lit('to and dealt by'), lit('to and by'), lit('by and dealt to')), () => 'both' as const),
   map(word('to'), () => 'to' as const), map(word('by'), () => 'by' as const),
 );
+/** "red sources", "black or red sources", "non-Human sources": whatever the damage comes from, a permanent, a spell or a card elsewhere (CR 609.7). */
+const kindOfSources: P<ObjectFilter> = (t, i, c) => {
+  const at = t.findIndex((tk, k) => k > i && k <= i + 4 && tk.k === 'word' && tk.w === 'sources');
+  if (at < 0) return null;
+  const f = filterPhrase([...t.slice(0, at), { ...(t[at] as Token & { k: 'word' }), w: 'permanents', raw: 'permanents' }], i, c);
+  if (!f || f.i !== at + 1 || !f.v.plural || f.v.f.controller !== undefined) return null;
+  const { zone: _permanents, ...kind } = f.v.f;
+  return Object.keys(kind).length > 0 ? { v: kind, i: f.i } : null;
+};
 /** "by sources you don't control", "by creatures with power 3 or less": which damage is prevented (CR 609.7). */
 const preventSources: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(alt(lit("by sources you don't control"), lit('by sources your opponents control'), lit('by sources an opponent controls')), () => ({ controller: 'opponent' as const })),
+  map(seq(word('by'), kindOfSources), ([, f]) => f),
   map(seq(word('by'), filterPhrase), ([, f]) => (f.plural && f.f.zone === undefined ? f.f : null)),
 );
 /** The damage prevented by "to you", or to one thing by certain sources; the time is said apart. */
 const preventTo: P<Pick<Extract<StepIR, { op: 'prevent' }>, 'what' | 'player' | 'side'>> = alt<P<Pick<Extract<StepIR, { op: 'prevent' }>, 'what' | 'player' | 'side'>>[]>(
   map(lit('to you'), () => ({ player: 'you' as const, side: 'to' as const })),
+  map(lit('to players'), () => ({ player: 'eachPlayer' as const, side: 'to' as const })),
   map(seq(word('to'), objectRef), ([, what]) => ({ what, side: 'to' as const })),
 );
 /** "Prevent all [combat] damage that would be dealt": how each of these sentences begins. */
@@ -986,6 +997,7 @@ const preventAll: P<Steps> = alt(
     one({ ...lead, what, side, thisCombat: true as const })),
   map(seq(preventLead, preventTo, THIS_TURN, opt(preventSources)), ([lead, to, , sources]) =>
     (to.what && !sources ? null : one({ ...lead, ...to, ...(sources ? { sources } : {}) }))),
+  map(seq(preventLead, THIS_TURN, word('by'), kindOfSources), ([lead, , , sources]) => one({ ...lead, sources })),
   map(seq(preventLead, THIS_TURN, preventSide, objectRef), ([lead, , side, what]) => one({ ...lead, what, side })),
   map(seq(preventLead, preventSide, objectRef, THIS_TURN), ([lead, side, what]) => one({ ...lead, what, side })),
   map(seq(preventLead, THIS_TURN), ([lead]) => one({ ...lead })),
