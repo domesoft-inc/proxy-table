@@ -85,7 +85,7 @@ export const MORE_KEYWORDS = [
   // Cast face down as a 2/2 for {3} and turned up later (faceDown.ts, CR 702.37, 702.168): each takes the cost of turning it up.
   'morph', 'megamorph', 'disguise',
   // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
-  'foretell',
+  'foretell', 'plot',
   // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
   'dethrone',
   // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
@@ -200,6 +200,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       special?: { k: 'suspend'; n: number }
         /** Foretelling the card (foretell.ts, CR 702.143a). */
         | { k: 'foretell' }
+        /** Plotting the card (plot.ts, CR 702.170a). */
+        | { k: 'plot' }
       /** Turning a face-down permanent face up, any time its controller has priority (CR 701.58b, 702.37e, 116.2b; cloak.ts); mega: with a +1/+1 counter (CR 702.37b). */
         | { k: 'turnUp'; mega?: true }
         /** Unlocking a Room's locked door for its mana cost, as a sorcery (CR 709.5e). */
@@ -1206,7 +1208,7 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
 export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp';
-export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'level2' | 'level3';
+export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'plotted' | 'level2' | 'level3';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
@@ -1703,7 +1705,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
     | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */

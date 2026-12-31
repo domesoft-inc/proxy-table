@@ -319,9 +319,18 @@ const NUMBERED = { annihilator, afflict, bushido, rampage, renown, mobilize, hid
 
 const BY_N = new Map<string, AbilityIR[]>();
 
+/** The special action of plot, written as an activated ability that never uses the stack (CR 702.170a; plot.ts). */
+function plotAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  if (!a.cost) return [];
+  return [{
+    kind: 'activated', conf: 'understood', span: dataSpan(a.span.text), cost: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost,
+    effect: { steps: [] }, mana: false, timing: 'sorcery', zone: 'hand', special: { k: 'plot' },
+  }];
+}
+
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -336,6 +345,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'flanking': return FLANKING;
     case 'impending': return IMPENDING;
     case 'foretell': return foretellAbilities(a);
+    case 'plot': return plotAbilities(a);
     case 'dethrone': return DETHRONE;
     case 'battleCry': return BATTLE_CRY;
     case 'training': return TRAINING;

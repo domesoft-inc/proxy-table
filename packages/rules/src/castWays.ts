@@ -101,6 +101,7 @@ function seesHidden(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObj
 function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
   return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && (e.objs.includes(id) || (e.cast?.linked === true && linkedIds(state, e.cast.source ?? null, 'exiled').includes(id)))
     && (!e.cast?.laterTurn || state.turn.number > e.createdTurn)
+    && (!e.cast?.asSorcery || sorceryNow(state, seat, id))
     && (!e.cast?.commanderTurns || (readTurnLog(state)?.commanderAttacked?.includes(seat) ?? false)));
 }
 

@@ -239,7 +239,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'craft', 'daybound',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
-  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning',
+  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'freerunning',
 ];
 
 /** A CR keyword without a KeywordId: its name, or null. */
@@ -1300,7 +1300,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
       steps = [{ ...steps[0], what: cond[0].what } as StepIR, ...steps.slice(1)];
     }
     const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;
-    const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps } };
+    const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps }, ...(when.ev === 'becomesPlotted' ? { zone: 'exile' as const } : {}) };   // CR 702.170c: the card is in exile
     const body: AbilityBody = eff.oncePerTurn ? { ...plain, limit: 'oncePerTurn' } : limited.limit ? { ...plain, limit: limited.limit } : plain;
     // The comma that ends the event, or its condition (CR 603.1). Without it the words that follow
     // may still be part of the event ("attacks you or a planeswalker you control"): the ability is

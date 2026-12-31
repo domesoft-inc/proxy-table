@@ -419,6 +419,8 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
   const crew = Number(/^crew (\d+)/.exec(words)?.[1] ?? 0);
   if (crew > creaturesOf(t, t.me).filter((c) => !c.tapped && c.id !== obj.id).reduce((n, c) => n + power(c), 0)) return 0;
   if (/^crew\b/.test(words)) return main && v.turn.step === 'main1' && times === 0 && !obj.tapped && !is(obj, 'creature') ? 2 : 0;
+  // Plotting (CR 702.170): with the mana nothing else of the turn wanted; the card is cast for nothing on a later one.
+  if (/^plot\b/.test(words)) return main && v.turn.step === 'main2' ? 1.4 : 0;
   if (/^cycling\b|cycling \{/.test(words)) return !main && v.turn.step === 'end' ? (boardOf(t, t.me).filter((l) => is(l, 'land')).length < 5 ? 1.2 : 0.6) : 0;
 
   // The card a hideaway permanent hid (CR 702.75a): free, so worth nearly anything, once what it waits for has happened.
