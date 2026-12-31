@@ -23,6 +23,7 @@ type HowMany = { min: number; max: number; upTo?: Quantity; exactly?: true };
 const howMany: P<HowMany> = alt<P<HowMany>[]>(
   // "up to X target creatures": X is announced, or said by "where X is ..." (effect.ts defineX puts it here).
   map(lit('up to x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const } })),
+  map(lit('up to that many'), () => ({ min: 0, max: ANY_NUMBER, upTo: { bound: 'amount' as const } })),
   // "X target creatures": exactly that many; both bounds come down to it (division.ts announcedReqs).
   map(word('x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const }, exactly: true as const })),
   // "up to that many target creatures": the number the ability was handed (settleAmount.ts says where there is one).
@@ -97,6 +98,12 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
     map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
       ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
     map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
+    // A permanent or a spell, one target of either kind.
+    map(seq(fixed, opt(word('another', 'other')), word('target'), alt<P<ObjectFilter>[]>(
+      map(alt(lit('creature or spell'), lit('spell or creature')), () => ({ types: ['creature' as const] })),
+      map(alt(lit('spell or nonland permanent'), lit('nonland permanent or spell')), () => ({ not: { types: ['land' as const] } })),
+      map(alt(lit('spell or permanent'), lit('permanent or spell')), () => ({})),
+    )), ([n, other, , f]) => req('object', n.min, n.max, { filter: { zone: 'stack' }, or: other ? sortFilter({ ...f, other: true }) : f })),
     // "noncreature artifact or noncreature enchantment": the same words refused of both kinds.
     map(seq(fixed, word('target'), filterPhrase, word('or'), filterPhrase), ([n, , a, , b]) => {
       const { types: ta, not: na, ...ra } = a.f;
@@ -110,6 +117,8 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
       ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined && n.max === 1 ? req('object', n.min, n.max, { filter: { zone: 'stack' }, or: b.f }) : null)),
     map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
     kindsOfTarget,
+    map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'creatureType' as const })),
+    map(seq(fixed, word('target'), filterPhrase, lit('that shares a card type with it')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const, shareWithPrevious: true as const })),
     map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
       ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) })),
     map(seq(fixed, word('target'), word('another', 'other'), filterPhrase),
@@ -156,6 +165,12 @@ export const severalTargets: P<Ref> = map(seq(target, many(map(seq(alt(seq(punct
   const of = [a, ...more];
   return more.length > 0 && of.every((r) => r.t === 'target' && r.req.what === 'object') ? { t: 'several', of } : null;
 });
+
+/** "creatures target player controls", "each creature target opponent controls". */
+const theyControl: P<Ref> = map(
+  seq(opt(word('each', 'all')), filterPhrase, alt(map(lit('target player controls'), () => 'any' as const), map(lit('target opponent controls'), () => 'opponent' as const))),
+  ([, f, players]): Ref | null => (f.f.controller !== undefined || f.f.zone !== undefined ? null
+    : { t: 'each', filter: f.f, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } }));
 
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
 export const eachRef: P<Ref> = alt<P<Ref>[]>(
@@ -235,6 +250,7 @@ export const oneRef: P<Ref> = alt<P<Ref>[]>(
   lazy(() => votedRef),
   map(alt(lit('each creature that convoked this spell'), lit('each creature that convoked ~')), () => ({ t: 'convoked' as const })),
   eachExcept,
+  theyControl,
   eachRef,
   itRef,
   // "the exiled card", "the chosen creature" (linked.ts, CR 607.2).
@@ -259,6 +275,7 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('you'), () => ({ t: 'player' as const, p: 'you' as const })),
   map(lit('that player'), () => ({ t: 'bound' as const, name: 'player' })),
   map(lit('~'), () => ({ t: 'self' as const })),
+  theyControl,
   eachRef,
   // "deals 1 damage to itself": the one that deals it, also when a trigger or an earlier instruction spoke of something else (CR 608.2h).
   map(word('itself'), () => ({ t: 'it' as const, itself: true as const })),

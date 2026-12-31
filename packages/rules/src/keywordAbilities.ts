@@ -105,6 +105,16 @@ function mobilize(n: number): AbilityIR[] {
   })];
 }
 
+/** CR 702.189a: red mana when it attacks, which stays until the end of combat. */
+function firebending(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  const n = a.x ?? a.n;
+  if (n === undefined) return NONE;
+  return [made('Firebending ' + (a.n ?? 'X') + ' (when it attacks, add that much {R}; it lasts until end of combat)', {
+    kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
+    effect: { steps: [{ op: 'addMana', choices: [['R']], n, keep: 'untilEndOfCombat', firebend: true }] },
+  })];
+}
+
 /** CR 702.75a: effects/hideaway.ts. */
 function hideaway(n: number): AbilityIR[] {
   return [made('Hideaway ' + n + ' (when it enters, look at the top ' + n + ' cards of your library, exile one face down, and put the rest on the bottom in a random order)', {
@@ -135,6 +145,11 @@ const IMPENDING: AbilityIR[] = [made('Impending (at the beginning of your end st
   ifCond: { c: 'all', conds: [{ c: 'is', what: ME, filter: { designation: 'impended' } }, { c: 'compare', a: { countersOn: ME, kind: 'time' }, cmp: '>=', b: 1 }] },
   effect: { steps: [{ op: 'counters', kind: 'time', n: 1, on: ME, remove: true }] },
 })];
+/** CR 702.95a: when it, or another creature of yours, enters, the two may be paired. */
+const SOULBOND: AbilityIR[] = [
+  made('Soulbond (you may pair it with another unpaired creature as it enters)', { kind: 'triggered', when: { ev: 'enters', filter: SELF }, ifCond: { c: 'is', what: ME, filter: { unpaired: true } }, optional: false, effect: { steps: [{ op: 'pair' }] } }),
+  made('Soulbond (you may pair it with a creature of yours that enters)', { kind: 'triggered', when: { ev: 'enters', filter: { types: ['creature'], controller: 'you', other: true } }, ifCond: { c: 'is', what: ME, filter: { unpaired: true } }, optional: false, effect: { steps: [{ op: 'pair', withIt: true }] } }),
+];
 const bigger = (stat: 'power' | 'toughness'): ConditionIR => ({ c: 'compare', a: { stat, of: IT }, cmp: '>', b: { stat, of: ME } });
 
 /** The way a spell cast for its evoke cost is marked (StackData.way). */
@@ -293,7 +308,7 @@ const NUMBERED = { annihilator, afflict, bushido, rampage, renown, mobilize, hid
 const BY_N = new Map<string, AbilityIR[]>();
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'evoke',
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond', 'evoke',
   'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
@@ -301,6 +316,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
   switch (a.kw) {
     case 'melee': return MELEE;
     case 'mentor': return MENTOR;
+    case 'soulbond': return SOULBOND;
     case 'evolve': return EVOLVE;
     case 'exploit': return EXPLOIT;
     case 'ninjutsu': return ninjutsu(a);
@@ -325,6 +341,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'cascade': return CASCADE;
     case 'squad': return SQUAD;
     case 'replicate': return REPLICATE;
+    case 'firebending': return firebending(a);
     case 'vanishing': return VANISHING;
     case 'livingWeapon': return LIVING_WEAPON;
     case 'unearth': return unearth(a);

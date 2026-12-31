@@ -14,7 +14,13 @@ export function enchantedPlayer(state: GameState, source: ObjId | null, lki?: De
 }
 
 /** Whether the player an event is about is the one a trigger names (TriggerIR.player). */
-export function eventPlayerIs(state: GameState, who: 'enchanted' | 'monarch', player: Seat | null, source: ObjId | null, lki?: Derived | null): boolean {
+export function eventPlayerIs(state: GameState, who: 'enchanted' | 'monarch' | 'attachedController', player: Seat | null, source: ObjId | null, lki?: Derived | null): boolean {
   if (player === null) return false;
+  // "Enchanted creature's controller": whoever controls what the source is attached to now, or last did.
+  if (who === 'attachedController') {
+    const src = source === null ? undefined : findObject(state, source);
+    const to = src && src.zone === 'battlefield' ? src.attachedTo : lki?.attachedTo ?? null;
+    return to !== null && 'obj' in to && findObject(state, to.obj)?.controller === player;
+  }
   return (who === 'monarch' ? monarchOf(state) : enchantedPlayer(state, source, lki)) === player;
 }

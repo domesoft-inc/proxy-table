@@ -19,6 +19,8 @@ const enterTapped = (unlessReveal: ObjectFilter, unless?: ConditionIR): Replacem
   [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' }, unlessReveal, ...(unless ? { unless } : {}) }];
 
 export const revealOrTapped: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
+  map(seq(lit('as ~ enters'), punct(','), lit('you may pay'), number, lit('life'), punct('.'), alt(lit("if you don't"), lit('if you do not')), punct(','), alt(lit('~ enters tapped'), lit('it enters tapped'))),
+    ([, , , n]): ReplacementIR[] => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' }, unlessPayLife: n }]),
   map(seq(lit('as ~ enters'), punct(','), lit('you may reveal'), fromHand, punct('.'), lit('~ enters tapped unless you revealed'), word('a', 'an'), filterPhrase, lit('this way'),
     opt(seq(word('or'), condition))), ([, , , card, , , , again, , or]) => (!again.plural && same(card, again.f) ? enterTapped(card, or?.[1]) : null)),
   map(seq(lit('as ~ enters'), punct(','), lit('you may reveal'), fromHand, punct('.'), alt(lit("if you don't"), lit('if you do not')), punct(','), lit('~ enters tapped')),

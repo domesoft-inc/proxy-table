@@ -16,7 +16,7 @@ import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
 import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
-import { askUntapInstead, deferDraw, drawCount, drawsLater, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
+import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
 import { preparedAfterEntering } from './prepared.js';
@@ -210,7 +210,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
       if ('obj' in other.attachedTo && other.attachedTo.obj === old.id) {
         unattach(other);
         held.push(other.id);
-        emit(state, 'public', { k: 'attach', obj: other.id, to: null });
+        emit(state, 'public', { k: 'attach', obj: other.id, to: null, from: old.id });
       }
     }
   }
@@ -241,9 +241,11 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
       const target = req.attachTo;
       if (target !== null) {
         const ok = 'obj' in target
-          ? findObject(state, target.obj)?.zone === 'battlefield'
+          // A graveyard card too ("enchant creature card in a graveyard", CR 303.4a); the state-based check removes any other Aura put there.
+          ? ['battlefield', 'graveyard'].includes(findObject(state, target.obj)?.zone ?? '')
           : Number.isInteger(target.player) && target.player >= 0 && target.player < state.seats;
         if (ok) created.attachedTo = clone(target);
+        if (ok && 'obj' in target && findObject(state, target.obj)?.zone === 'graveyard') created.onGraveyard = true;
       }
     }
     // "Exile it with a void counter on it" (CR 122.1: a card in exile can have counters).
@@ -251,6 +253,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     // Face down is a status of permanents and spells, and the way of exiling face down (CR 406.3, 708).
     if (req.faceDown && (to === 'battlefield' || to === 'stack' || to === 'exile')) created.status.faceDown = true;
     if (req.faceDown && req.onlyFor && to === 'exile') created.onlyFor = [...req.onlyFor];
+    if (req.putBy !== undefined && to === 'battlefield') created.putBy = req.putBy;
     // Casting fills the stack data (casting.ts); until then the object is a spell nobody has read.
     if (to === 'stack') created.stack = makeStackData({ kind: 'spell', text: '', confidence: 'none', castFrom: from });
     state.objects[created.id] = created;
@@ -357,6 +360,7 @@ function moveOne(
     && entersAsCopy(state, lib, obj, leaving.req.controller ?? obj.owner);
   const entering = copier ? { req: leaving.req, later: [], reveal: [] } : replaceEntering(state, lib, obj, leaving.req, leaving.returned, enteredTogether(state, batchNo));
   // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
+  if (leaving.life) gainLife(state, lib, leaving.life.seat, leaving.life.n);
   const instead = leaving.token;
   if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, 1);
   req = entering.req;
@@ -379,7 +383,15 @@ function moveOne(
   const spell = obj.zone === 'stack' ? obj.stack : null;
   const was = obj.zone === 'battlefield' && req.to !== 'battlefield' ? copiableValuesOf(state, lib, obj) : null;
   if (was !== null) rememberValues(state, obj, was);
-  const result: MoveResult = carryOut(state, lib, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
+  const last = lki ?? lastKnown(state, lib, obj.id);
+  // CR 608.2h: an ability whose source leaves remembers it as it was then, not as it was when activated.
+  if (obj.zone === 'battlefield' && req.to !== 'battlefield') {
+    for (const id of state.zones.stack) {
+      const waiting = findObject(state, id)?.stack;
+      if (waiting && waiting.kind !== 'spell' && waiting.source === obj.id) waiting.sourceLki = clone(last);
+    }
+  }
+  const result: MoveResult = carryOut(state, lib, req, last, batch, batchNo);
   // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
   // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
   if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {

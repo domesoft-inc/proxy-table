@@ -14,6 +14,8 @@ export function castBy(state: GameState, id: ObjId): Seat | false | null {
     if (!b) continue;
     if (spell === null) {
       if (b.k === 'created' && b.obj === id) return false;
+      // A spell asking about itself as it resolves (rebound).
+      if (b.k === 'cast' && b.obj === id) return b.controller;
       if (b.k !== 'zone' || b.new !== id || b.to !== 'battlefield') continue;
       if (b.from !== 'stack' || b.cause !== 'resolve') return false;
       spell = b.old;

@@ -31,6 +31,11 @@ export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (reado
     const of = (t: Target): number => (req.groups ?? []).findIndex((g) => 'obj' in t && g.includes(t.obj));
     const seen = (chosen[i] ?? []).map(of).filter((g) => g >= 0);
     if (new Set(seen).size < seen.length) return 'Choose at most one target each of those players controls for ' + req.text + '.';
+    if (req.share) {
+      const among = [...(req.shareWithPrevious ? chosen[i - 1] ?? [] : []), ...(chosen[i] ?? [])];
+      const lists = among.flatMap((t) => ('obj' in t ? [req.kinds?.[t.obj] ?? []] : []));
+      if (lists.length > 1 && !(lists[0] as string[]).some((k) => lists.every((l) => l.includes(k)))) return 'The targets for ' + req.text + ' have to share a ' + (req.share === 'creatureType' ? 'creature type.' : 'card type.');
+    }
     const together = togetherProblem(req, chosen[i] ?? []);
     if (together !== null) return together;
     if (!req.apart) continue;
@@ -59,7 +64,7 @@ export function firstTargets(reqs: readonly TargetReq[], legal: readonly (readon
   const first = legal.map((list, i) => list.filter((t, k) => !list.slice(0, k).some((u) => sameGroup(reqs[i] as TargetReq, t, u))));
   if (reqs.some((req, i) => (first[i] ?? []).length < req.min)) return null;
   const plain = reqs.map((req, i) => (first[i] ?? []).slice(0, req.min));
-  if (!reqs.some((r) => r.apart)) return plain;
+  if (!reqs.some((r) => r.apart || r.share)) return plain;
   const found = search(reqs, legal);
   if (found !== 'gaveUp') return found;
   // How many later "another target"s could take t: the fewer, the earlier it is tried.
@@ -89,6 +94,7 @@ function search(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[
       // Every step counts, not only a finished choice: a choice that cannot be finished is work too.
       if (++tries > MAX_TRIES) return false;
       if (picked.length === req.min) {
+        if (req.share && apartProblem(reqs.slice(0, i + 1), [...out, picked]) !== null) return false;
         out[i] = picked;
         if (fill(i + 1)) return true;
         out.length = i;

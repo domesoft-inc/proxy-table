@@ -18,7 +18,7 @@ const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 
 const ONE_PLAYER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
 
 /** Verbs that go on with the subject of the clause before: "..., searches", "..., then shuffles". */
-const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'sacrifices', 'mills', 'creates', 'scries', 'surveils', 'puts', 'returns']);
+const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'sacrifices', 'mills', 'creates', 'scries', 'surveils', 'puts', 'returns', 'gets']);
 
 /**
  * The words of the player a step was told of, as tokens placed at offset at, when the token after
@@ -60,6 +60,8 @@ export const search: P<Steps> = map(
 );
 
 export const shuffle: P<Steps> = alt<P<Steps>[]>(
+  // "You may have that player shuffle": the choice is yours, the library theirs.
+  map(seq(lit('have that player'), word('shuffle', 'shuffles'), opt(alt(lit('that library'), lit('their library')))), (): Steps => [{ op: 'shuffle', who: 'thatPlayer' }]),
   map(seq(player, word('shuffles'), opt(lit('their library'))), ([p]): Steps | null => (p === 'you' ? null : [{ op: 'shuffle', who: p }])),
   map(alt(lit('shuffle your library'), lit('shuffle')), (): Steps => [{ op: 'shuffle', who: 'you' }]),
 );
@@ -83,6 +85,7 @@ export const given: P<Given> = alt<P<Given>[]>(
   map(seq(alt(word('half'), map(seq(word('a'), word('third', 'quarter', 'fourth', 'fifth', 'tenth')), ([, w]) => w)), opt(word('of')), word('the'), filterPhrase, opt(lit('they control')), opt(lit('of their choice')), punct(','), word('rounded'), word('up', 'down')), ([w, , , f, , , , , way]): Given | null =>
     (f.plural ? { filter: f.f, n: 0, share: { of: SHARES[w] as number, up: way === 'up' } } : null)),
   map(seq(word('all'), filterPhrase, lit('they control that are one or more colors')), ([, f]): Given | null => (f.f.not || f.f.colorless ? null : { filter: { ...f.f, not: { colorless: true } }, n: 0, all: true })),
+  map(seq(count, filterPhrase, lit('with the greatest mana value among creatures and planeswalkers they control')), ([n, f]): Given => ({ filter: f.f, n, greatest: 'manaValue' })),
   map(seq(word('all'), filterPhrase, opt(lit('they control'))), ([, f]): Given => ({ filter: f.f, n: 0, all: true })),
   // "a permanent of their choice that shares a card type with it": with what you sacrificed just before, as it last was
   // (quantity.ts SACRIFICED); text/settleMore.ts leaves it by hand where nothing was.

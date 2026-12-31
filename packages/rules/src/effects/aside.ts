@@ -111,7 +111,7 @@ export function auraTokens(run: Run, step: StepOf<'_auraTokens'>, answers: Answe
  * (null; CR 303.4g). An Aura whose enchant ability the engine cannot judge has no entry. 'asked':
  * a question is open, and the answers so far are kept in the memo.
  */
-export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null, beside: readonly ObjId[] = []): Map<ObjId, Target | null> | 'asked' {
+export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null, beside: readonly ObjId[] = [], creaturesOnly = false): Map<ObjId, Target | null> | 'asked' {
   const { state, memo } = run;
   const kept = memo.scr as { hosts?: [ObjId, Target | null][] } | null;
   const done = new Map<ObjId, Target | null>(kept && Array.isArray(kept.hosts) ? kept.hosts : []);
@@ -119,8 +119,9 @@ export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) =
   for (const id of ids) {
     if (done.has(id)) continue;
     const seat = seatOf(id);
-    const hosts = hostsFor(run, id, seat, beside);
-    if (hosts === null) continue;
+    const all = hostsFor(run, id, seat, beside);
+    if (all === null) continue;
+    const hosts = creaturesOnly ? all.filter((h) => 'obj' in h && chars(state, run.lib, h.obj).types.includes('creature')) : all;
     const a = given?.[0];
     given = null;
     const said: Target | undefined = a?.k === 'chooseObjects' && a.objs[0] !== undefined ? { obj: a.objs[0] } : a?.k === 'choosePlayer' ? { player: a.seat } : undefined;

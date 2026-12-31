@@ -10,6 +10,7 @@ import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import type { ManaType } from '../state.js';
+import { inKnownWords } from './sameWords.js';
 import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
@@ -76,7 +77,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 58;
+export const COMPILER_VERSION = 59;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -138,6 +139,8 @@ export interface CompileOptions {
   names?: readonly string[];
   /** The name the override file knows the card by, when card is one part of it (halves.ts). */
   as?: string;
+  /** Reading one of the two texts of a cleave card. */
+  asWay?: true;
 }
 
 /** What one face is read with. */
@@ -208,22 +211,22 @@ export function fuzzyKeyword(text: string): string | null {
 
 /** "Gloomstep", "Night Watch", "Rally 2", "Toll {2}": a line that looks like one keyword with a parameter. */
 const KEYWORD_SHAPE = /^([A-Za-z][A-Za-z'-]*(?: [A-Za-z][A-Za-z'-]*){0,2})(?:\s+(\d+|X|(?:\{[^}]+\})+))?\.?$/;
-const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain|gains|lose|loses|get|gets|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|scry|surveil|mill|investigate|proliferate|explore|connive|amass|populate|transform|choose|flip|equipped|enchanted)\b/i;
+const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain|gains|lose|loses|get|gets|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|scry|surveil|mill|investigate|proliferate|explore|connive|earthbend|airbend|waterbend|amass|populate|transform|choose|flip|equipped|enchanted)\b/i;
 
 /**
  * CR 702 keywords the IR has no KeywordId for yet (see gaps.ts). A list naming one of them is
  * still a keyword list: the others are read, this one is left by hand.
  */
 export const OTHER_KEYWORDS: readonly string[] = [
-  'multikicker', 'suspend',
+  'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
   'provoke', 'emerge', 'entwine',
-  'madness', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
+  'madness', 'prowl', 'splice', 'surge', 'transmute',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
-  'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond',
-  'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'cleave', 'craft', 'daybound',
+  'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge',
+  'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'craft', 'daybound',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning',
@@ -429,6 +432,8 @@ function numberEffect(effect: EffectIR): EffectIR {
     return JSON.stringify(read).includes('"count"') ? Object.fromEntries(Object.entries(read).map(([k, x]) => [k, counted(x, k)])) as unknown as StepIR : read;
   };
   const own = (s: StepIR): StepIR => {
+    // "Target player gets a poison counter": the player is a target here too.
+    if (s.op === 'counters' && s.on.t === 'player' && (s.on.p === 'targetPlayer' || s.on.p === 'targetOpponent')) return { ...s, on: who({ who: s.on.p } as { who: PlayerRef; whoRef?: Ref }).whoRef as Ref };
     switch (s.op) {
       case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }
@@ -445,6 +450,9 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'spreadCounters': return { ...s, from: ref(s.from) };
       case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
+      case 'phaseOut': case 'changeTarget': case 'colorShield': return { ...s, what: ref(s.what) };
+      case 'unattach': return { ...s, from: ref(s.from) };
+      case 'tapByControl': return { ...s, each: s.each.map(ref) };
       case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'mayCast': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
       case 'castNow': return { ...s, what: ref(s.what), ...(s.byRef ? { byRef: ref(s.byRef) } : {}) };
@@ -578,7 +586,9 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
         // "Choose an opponent. That player ...": the player chosen as the effect resolves.
         if (s.op === 'choosePlayer') st.named = true;
-        if (!st.named && own.includes('"thatPlayer"')) {
+        // "Target player discards a card for each poison counter they have": "they" is the player of this very instruction.
+        const ofItself = 'who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent');
+        if (!st.named && !ofItself && own.includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
           // "Tap target creature an opponent controls. Creatures that player controls ...": the controller of that creature.
@@ -789,7 +799,8 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (/\bthe amassed army's\b/i.test(span.text) && !/\bamass \w+ (?:\d+|x)\. when you do, [^"]*the amassed army's/i.test(span.text)) return unread(span.text, span, 'which Army is meant');
   const more = settleDesignations(settleMore(settleThatPlayer(aimed), span.text));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
-  const chance = more === null ? null : settleAmount(more) === null || settleCast(more) === null || settleExiled(more) === null ? null : settleChance(more);
+  const cast = more === null ? null : settleCast(more);
+  const chance = more === null || cast === null || settleAmount(more) === null || settleExiled(more) === null ? null : settleChance(cast);
   // "Spent to cast it" only where "it" is surely the ability's own source (grammar/spent.ts).
   // And "it becomes" right after the ability spoke of its own source is that source (grammar/become.ts).
   // An extra turn or phase in a sentence of its own after "If you do, ..." (settleTurns.ts).
@@ -979,12 +990,23 @@ function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n:
 }
 
 function readActivated(printed: string, lexed: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody | null {
+  // "X can't be 0.": the least X that may be announced.
+  const zero = /\s*X can't be 0\./.exec(printed);
+  if (zero) {
+    const text = printed.replace(zero[0], '');
+    const body = readActivated(text, lex(text), colon, c, modes);
+    return body && body.kind === 'activated' ? { ...body, xMin: 1 } : null;
+  }
   const said = LESS_TO_ACTIVATE.exec(printed);
   const less = said ? abilityLess(said[2] as string, said[3] as string, said[4] as string, c) : null;
   if (said && !less) return null;
   const text = said ? (said[1] as string) + printed.slice(said[0].length) : printed;
   const toks = said ? lex(text) : lexed;
-  const before = toks.slice(0, colon);
+  let before = toks.slice(0, colon);
+  // "Exhaust — cost: effect": once only (CR 702.177a).
+  const lead = before[0];
+  const exhaust = lead?.k === 'word' && lead.w === 'exhaust' && before[1]?.k === 'punct';
+  if (exhaust) before = before.slice(2);
   const first = before[0];
   // A loyalty ability: "+1:", "-2:", "0:" (CR 606.4).
   let loyalty: number | undefined;
@@ -1038,7 +1060,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // CR 605.1a: no target, it could add mana as it resolves, and it is no loyalty ability. Whatever else
   // it does happens with it (manaRider.ts). A line with words nobody read is not one the engine runs by itself.
   const mana = loyalty === undefined && steps.some(addsMana) && !hasOwnTarget(effect) && !tapsAnyNumber && !library && !JSON.stringify(effect).includes('"op":"manual"');
-  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}) };
+  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}), ...(exhaust ? { exhaust: true as const } : {}) };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).
   if (pieces.parts.some((p) => p.k === 'discard' && p.what.t === 'self')) {
@@ -1046,6 +1068,10 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     if (mana) return null;
     body.zone = 'hand';
   }
+  // Paid for by exiling itself from the graveyard, so it works from there (CR 113.6).
+  if (/\bexile ~ from your graveyard\b/i.test(text.slice(0, toks[colon]?.from ?? 0))) body.zone = 'graveyard';
+  // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
+  if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(text)) body.zone = 'hand';
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
   const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.who ? { who: eff.who } : {}) };
@@ -1073,7 +1099,8 @@ const groupTrigger: P<Extract<AbilityIR, { kind: 'triggered' }>['when']> = (t, i
 };
 /** "Whenever a creature becomes tapped, if it's the first time that creature has become tapped this turn": which of the events it is (CR 603.2h), true for good once it is. */
 const firstTapped = seq(punct(','), lit("if it's the first time"), alt(word('it'), lit('that (creature|permanent|artifact|land)')), lit('has become tapped this turn'));
-const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(firstTapped), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([event, during, first, comma, said]) => {
+const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(lit("during a turn that isn't theirs")), opt(duringTurn), opt(firstTapped), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([heard, notTheirs, during, first, comma, said]) => {
+  const event: typeof heard = notTheirs === undefined ? heard : { ...heard, turn: 'notTheirs' };
   if (first && (event.ev !== 'tapped' || event.or || event.oneOrMore)) return null;
   const when = first ? { ...event, nth: 1 } : event;
   // What only the event can answer is asked only of an event that does (eventConditions.ts).
@@ -1123,7 +1150,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (/^(?:as an additional cost to cast|~ can't be countered|this spell can't be countered)/i.test(text)) return null;
   // "Whenever ~ enters or attacks", "attacks or blocks", "blocks or becomes blocked": two events, so
   // two abilities with the same effect (CR 603.2).
-  const two = /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (attacks|blocks|dies|becomes blocked|becomes monstrous|leaves the battlefield|becomes the target of a spell(?: or ability)?(?: an opponent controls)?)\b(.*)$/is.exec(text);
+  const two = /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (attacks|blocks|dies|becomes blocked|becomes monstrous|leaves the battlefield|deals combat damage to a player|becomes the target of a spell(?: or ability)?(?: an opponent controls)?)\b(.*)$/is.exec(text);
   if (two) {
     const a = readAbility(two[1] + ' ' + two[2] + two[4], modes, f, c);
     const b = readAbility(two[1] + ' ' + two[3] + two[4], modes, f, c);
@@ -1296,6 +1323,8 @@ function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
   if (aura) return { k: 'tapBonus', on: 'enchanted', add: [...(aura[1] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
   if (/^Whenever enchanted land is tapped for mana, its controller adds an additional one mana of any color\.?$/i.test(text)) return { k: 'tapBonus', on: 'enchanted', add: 'anyColor' };
   if (/^Whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(text)) return { k: 'tapBonus', on: 'yoursForC', add: ['C'] };
+  const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
+  if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
   return /^Whenever you tap a land for mana, add one mana of any type that land produced\.?$/i.test(text) ? { k: 'tapBonus', on: 'yours', add: 'produced' } : null;
 }
 
@@ -1442,7 +1471,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   if (mobilized) piece = { ...piece, text: 'Whenever ~ attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is ' + (mobilized[1] as string) + '. Sacrifice them at the beginning of the next end step.', reminders: [] };
   // "... where X is Y. It's still a land.": the second sentence says of the first what "in addition to its other types" says (CR 205.1b), where the sentence's own X can reach it.
   const stillLand = /(becomes an? X\/X [^.]*?) until end of turn(, where X is [^.]+)\. It's still a land\./i;
-  if (stillLand.test(piece.text)) piece = { ...piece, text: piece.text.replace(stillLand, '$1 in addition to its other types until end of turn$2.') };
+  if (stillLand.test(piece.text)) piece = { ...piece, text: piece.text.replace(stillLand, '$1 in addition to its other card types until end of turn$2.') };
+  const leading = /until end of turn, (~ becomes an? X\/X [^.]*?)(, where X is [^.]+)\. It's still a land\./i;
+  if (leading.test(piece.text)) piece = { ...piece, text: piece.text.replace(leading, '$1 in addition to its other card types until end of turn$2.') };
   // "..., you may A. If C, instead you may B.": the trigger is read with A, and its effect is then B while C holds and A otherwise (CR 608.2c).
   const upgraded = /^(.*?, )you may ([^.]+)\. (If [^.]+?), instead you may ([^.]+)\.$/i.exec(piece.text);
   if (upgraded) {
@@ -1453,7 +1484,18 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     const only = base[0];
     if (base.length === 1 && only && only.kind === 'triggered' && only.conf === 'understood' && !steps.some((s) => s.op === 'manual')) return [{ ...only, optional: false, effect: { steps }, span }];
   }
+  // "A card from it with mana value 3 or less": the description goes before "from it".
+  piece = { ...piece, text: piece.text.replace(/\b((?:non[a-z]+,? )*card) from it (with mana value \d+ or (?:less|greater))/gi, '$1 $2 from it') };
+  // A card whose name joins two says "attack" of itself.
+  piece = { ...piece, text: piece.text.replace(/^Whenever ~ attack,/, 'Whenever ~ attacks,') };
+  // "Attacks you and/or one or more planeswalkers you control" is one attack on either (CR 508.1).
+  piece = { ...piece, text: piece.text.replace(/\battacks you and\/or one or more planeswalkers you control\b/i, 'attacks you or a planeswalker you control') };
   // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
+  // "..., then discard a card unless her additional cost was paid" is the same instruction said with its condition first.
+  piece = { ...piece, text: piece.text.replace(/, then ([^.,]+?) unless (?:~'s|~|her|his|its|this spell's) additional cost was paid\./i, ". If ~'s additional cost wasn't paid, $1.") };
+  piece = { ...piece, text: piece.text.replace(/\bchoose up to one target creature, then airbend all other creatures\./i, 'Airbend all creatures other than up to one target creature.') };
+  // "If that spell is a Lesson, put an additional counter": the same earthbend with one more counter.
+  piece = { ...piece, text: piece.text.replace(/\bearthbend (\d+)\. If that spell is (an? \w+), put an additional \+1\/\+1 counter on that land\./i, (_m, n: string, kind: string) => 'if that spell is ' + kind + ', earthbend ' + (Number(n) + 1) + '. Otherwise, earthbend ' + n + '.') };
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
   // "Whenever ..., if this card is in your graveyard, you may return it to ...": from there, which is what makes it trigger there and do nothing elsewhere (CR 113.6b, 603.4).
   piece = { ...piece, text: piece.text.replace(/^((?:When|Whenever|At) [^."]+), if (?:~|this card) is in your graveyard, (you may )?return it to (?=the battlefield|your hand)/, (_m, when: string, may: string | undefined) => when + ', ' + (may ?? '') + 'return ~ from your graveyard to ') };
@@ -1779,10 +1821,49 @@ function withOverload(face: CompiledFace & { notes: string[] }, card: Card, file
   return { ...face, abilities: face.abilities.map((a) => (a.kind === 'spell' ? { ...a, overload: effects[own.indexOf(a)] as EffectIR } : a)) };
 }
 
+/**
+ * Cleave (CR 702.148): the card is read twice, as printed and with its text changed (the words in
+ * square brackets left out). The second reading's
+ * instructions are kept beside the first, marked for that cost. Unless both read whole, the
+ * keyword is left to the players, so the cost is never offered for half a reading.
+ */
+function cleaved(card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): (CompiledFace & { notes: string[] }) | null {
+  if (!/^cleave\b/im.test(card.text)) return null;
+  const rest = card.text.split('\n').filter((l) => !/^cleave\b/i.test(l)).join('\n');
+  const printed = card.text.replace(/[[\]]/g, '');
+  const other = rest.replace(/\s*\[[^\]]*\]/g, '');
+  const base = compileFace({ ...card, text: printed }, file, { ...opts, asWay: true });
+  const second = compileFace({ ...card, text: other }, file, { ...opts, asWay: true });
+  const added = second.abilities.flatMap((a): AbilityIR[] => (a.kind === 'spell' ? [{ ...a, way: 'cleave' }] : []));
+  const whole = added.length > 0 && second.summary === 'understood' && second.abilities.every((a) => a.kind !== 'unread');
+  const abilities = whole ? [...base.abilities, ...added]
+    : base.abilities.map((a) => (a.kind === 'keyword' && a.kw === 'cleave' ? unread(a.span.text, a.span, 'the changed text did not read') : a));
+  return { abilities, summary: whole ? base.summary : minConfidence(base.summary, 'none'), notes: base.notes };
+}
+
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
   const card = applyCharOverrides(printed, file);
-  const face = compileFaceAsPrinted(card, file, opts);
+  const twice = opts.asWay ? null : cleaved(card, file, opts);
+  if (twice) return twice;
+  const face = inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts);
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
+}
+
+/** The face read once more in the words the reader knows (sameWords.ts), when that understands more of it; never a card somebody wrote an override for, whose lines are known by their numbers. */
+function inOtherWords(face: CompiledFace & { notes: string[] }, card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): CompiledFace & { notes: string[] } {
+  const unknown = (f: CompiledFace): number => f.abilities.filter((a) => a.conf !== 'understood').length;
+  if (unknown(face) === 0 || cardOverride(file, opts.as ?? card.name)) return face;
+  const text = inKnownWords(card);
+  if (text === card.text) return face;
+  const other = compileFaceAsPrinted({ ...card, text }, file, opts);
+  return unknown(other) < unknown(face) ? other : face;
+}
+
+/** "Create Frame, a legendary ... token" on Frame Core: the name the text itself gives, its own whole name or the short one (CR 111.4). */
+function calledInText(card: Card): string {
+  const short = card.name.split(card.name.includes(',') ? ',' : ' ')[0] ?? card.name;
+  const creates = (name: string): boolean => card.text.toLowerCase().includes('create ' + name.toLowerCase() + ', a');
+  return !creates(card.name) && creates(short) ? short : card.name;
 }
 
 /**
@@ -1790,10 +1871,10 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
  * whatever the object that has the ability is called by then (CR 201.2, 201.5): a copy of it may have another
  * name (CR 707.9b). A text read alone has no name to put there, and is held to its source's.
  */
-function namedAsPrinted<T>(v: T, name: string): T {
+function namedAsPrinted<T>(v: T, name: string, called = name): T {
   if (name === '~' || typeof v !== 'object' || v === null) return v;
-  if (Array.isArray(v)) return v.map((x) => namedAsPrinted(x, name)) as T;
-  return Object.fromEntries(Object.entries(v).map(([k, x]) => (k === 'namedAsSelf' ? ['name', name] : k === 'notSelfName' ? [k, name] : k === 'name' && x === '~' ? [k, name] : [k, namedAsPrinted(x, name)]))) as T;
+  if (Array.isArray(v)) return v.map((x) => namedAsPrinted(x, name, called)) as T;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => (k === 'namedAsSelf' ? ['name', name] : k === 'notSelfName' ? [k, name] : k === 'name' && x === '~' ? [k, called] : [k, namedAsPrinted(x, name, called)]))) as T;
 }
 
 function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefined, opts: CompileOptions): CompiledFace & { notes: string[] } {
@@ -1928,7 +2009,7 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     }
   }
   // What speaks of a choice made as the card enters is kept only where that choice is made and followed (enterChoice.ts).
-  const settled = settleChoices(abilities);
+  const settled = settleChoices(markPuts(abilities));
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
   const linked = settleBackup(settleEnchantPlayer(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false)))), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
@@ -1946,7 +2027,13 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     used += own;
   });
   const summary = guarded.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood');
-  return { abilities: guarded.map((a) => namedAsPrinted(a, card.name)), summary, notes: [...new Set(f.notes)] };
+  return { abilities: guarded.map((a) => namedAsPrinted(a, card.name, calledInText(card))), summary, notes: [...new Set(f.notes)] };
+}
+
+/** "If this did not put it there": what the ability's moves put onto the battlefield is marked. */
+function markPuts(abilities: AbilityIR[]): AbilityIR[] {
+  return abilities.map((a) => (a.kind === 'triggered' && JSON.stringify(a.ifCond ?? null).includes('"notPutByMe"')
+    ? JSON.parse(JSON.stringify(a).split('"op":"move",').join('"op":"move","markSource":true,')) as AbilityIR : a));
 }
 
 function lowerKeys(r: Record<string, string>): KeywordBook {

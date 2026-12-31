@@ -3,6 +3,7 @@
 // control, twice that many of those tokens are created instead".
 import type { Duration, ObjectFilter, Quantity, Ref, ReplacementIR, StepIR, TokenSpec } from '../ir.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** What explain.ts lends: its own words for descriptions, references, durations and tokens. */
 export interface ReplaceWords {
@@ -49,6 +50,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   const once = r.limit === 'oncePerTurn' ? 'Once each turn, if ' : 'If ';
   if (r.event === 'zoneChange' && m.anywhere !== undefined && a.k === 'moveInstead')
     return "If a card would be put into an opponent's graveyard from anywhere, " + (a.counters ? 'instead exile it with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : 'exile it instead');
+  if (a.k === 'loseInstead') return 'If an opponent would gain life, that player loses that much life instead';
   if (r.event === 'zoneChange' && m.what !== undefined && (a.k === 'moveInstead' || a.k === 'returnInstead')) {
     const head = once + thing(m.what, w) + ' would die, ';
     // "... instead exile that card and create a 2/2 black Zombie creature token": the token is part of what happens instead.
@@ -87,6 +89,11 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     const s = a.effect.steps[0];
     if (!s || s.op !== 'loseLife' || typeof s.n !== 'number') return null;
     return m.attachedController ? "If enchanted creature's controller would scry, that player loses " + s.n + ' life instead' : 'If you would scry, you lose ' + s.n + ' life instead';
+  }
+  if (r.event === 'triggerFires' && m.cause && a.k === 'change' && a.times === 0) {
+    const how = [m.cause.ev, ...(m.cause.orEv ? [m.cause.orEv] : [])].map((e) => (e === 'enters' ? 'entering' : 'dying')).join(' or ');
+    const what = Object.keys(m.cause.what).length === 0 ? 'a permanent' : thing(m.cause.what, w);
+    return cap(what) + ' ' + how + " doesn't cause abilities" + (m.source !== undefined ? ' of ' + thing(m.source, w) : '') + ' to trigger';
   }
   if (r.event === 'triggerFires' && m.drawn && m.source !== undefined) return 'If a player drawing a card causes a triggered ability of ' + thing(m.source, w) + ' to trigger, that ability triggers an additional time';
   if (r.event === 'triggerFires' && m.cause && m.source !== undefined) return 'If ' + (m.cause.ev === 'cast' ? 'you' : thing(m.cause.what, w)) + (m.cause.ev === 'cast' ? ' casting or copying ' + thing({ ...m.cause.what, controller: 'any' }, w) : m.cause.ev === 'enters' ? ' entering' : m.cause.ev === 'attacks' ? ' attacking' : ' dying') + ' causes a triggered ability of ' + thing(m.source, w) + ' to trigger, that ability triggers an additional time';

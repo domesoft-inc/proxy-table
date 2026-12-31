@@ -75,6 +75,7 @@ const looks: P<Steps> = alt<P<Steps>[]>(
 /** "put that card into your graveyard", "put it on the bottom of your library": a card always goes to its owner's (CR 400.3). */
 const putAway: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('put'), itRef, lit("into (your|their|its) (graveyard|owner's)"), opt(word('graveyard'))), ([, what]): Steps => [{ op: 'move', what, to: 'graveyard' }]),
+  map(lit("put the revealed cards into their owners' graveyards"), (): Steps => [{ op: 'move', what: { t: 'it' }, to: 'graveyard' }]),
   map(seq(word('put'), itRef, lit("into that player's graveyard")), ([, what]): Steps => [{ op: 'move', what, to: 'graveyard' }]),
   map(seq(word('put'), itRef, lit('on the bottom of (your|their|that) library')), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'bottom' }]),
   map(seq(word('put'), itRef, lit("on the bottom of that player's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'bottom' }]),
@@ -185,11 +186,12 @@ const and = opt(word('and', 'then'));
 /** "reveal it", "reveal them", and "reveal" with its object left out before "and put it ...". */
 const reveals = seq(comma, and, word('reveal', 'reveals'), opt(them));
 
-interface Tail { to: Search['to']; tapped?: true; reveal?: true; split?: NonNullable<Search['split']> }
+interface Tail { attached?: true; to: Search['to']; tapped?: true; reveal?: true; split?: NonNullable<Search['split']> }
 const tail: P<Tail> = alt<P<Tail>[]>(
   // "put one of them into your hand and the other onto the battlefield tapped".
   map(seq(opt(reveals), comma, and, word('put', 'puts'), word('one'), opt(lit('of them')), where, opt(punct(',')), word('and'), opt(word('put')), opt(word('the')), word('other'), where),
     ([rv, , , , , , first, , , , , , second]): Tail => ({ to: second.to, ...(second.tapped ? { tapped: true as const } : {}), ...(rv ? { reveal: true as const } : {}), split: [{ to: first.to, n: 1, ...(first.tapped ? { tapped: true as const } : {}) }] })),
+  map(seq(opt(reveals), comma, and, word('put', 'puts'), them, lit('onto the battlefield attached to ~')), (): Tail => ({ to: 'battlefield', attached: true })),
   map(seq(opt(reveals), comma, and, word('put', 'puts'), them, where),
     ([rv, , , , , w]): Tail => ({ to: w.to, ...(w.tapped ? { tapped: true as const } : {}), ...(rv ? { reveal: true as const } : {}) })),
   // "and put it into your graveyard": there for everyone to see (CR 404.2).
@@ -265,6 +267,7 @@ const searches: P<Steps> = map(
       op: 'search', who, filter: sortFilter(filter), to: t.to, n: n.n, ...(t.reveal ? { reveal: true as const } : {}), ...(t.tapped ? { tapped: true as const } : {}),
       ...(zones ? { zones } : {}), ...(n.anyNumber ? { anyNumber: true as const } : {}), ...(t.split ? { split: t.split } : {}),
       ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}), ...(alike !== undefined ? { shareLandType: true as const } : {}),
+      ...(t.attached ? { attachTo: { t: 'self' as const } } : {}),
     }];
   },
 );
@@ -381,16 +384,27 @@ export { chosen as chosenAmong, howMany as chosenHowMany };
  * "Target opponent reveals their hand. You may exile a nonland card from it.", "... You choose a
  * nonland card from it. Exile that card.": chosen as the effect resolves among the cards shown (CR 608.2d).
  */
+/** "That player discards that card", "they discard it": what was just chosen (CR 701.9). */
+const discardsIt = seq(alt(lit('that player discards'), lit('they discard'), lit('the player discards')), alt(lit('that card'), word('it')));
+
+const ifDone = seq(lit('if you do'), punct(','));
+/** "That player exiles that card, then draws a card", in the words it is explained with too. */
+const exilesIt = seq(alt(lit('that player exiles'), lit('target opponent exiles'), lit('target player exiles'), lit('they exile')), alt(lit('that card'), word('it')), punct(','), lit('then draws a card'));
+
 const fromShownHand: P<Steps> = map(
   seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt(
     map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it')), ([, , f]) => f),
     map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => f),
-  )),
-  ([shown, , may, f]): Steps | null => {
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), ahead(seq(stop, opt(ifDone), alt(discardsIt, exilesIt)))), ([, , f]) => f),
+  ), opt(seq(stop, opt(ifDone), alt(map(discardsIt, () => false), map(exilesIt, () => true))))),
+  ([shown, , may, f, then]): Steps | null => {
     const hand = shown[0];
     const filter = cardOnly(f.f);
     if (shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || f.plural || filter === null) return null;
-    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true }, { op: 'exile', what: { t: 'it' } }];
+    const who = hand.who;
+    const does: StepIR = then === undefined ? { op: 'exile', what: { t: 'it' } }
+      : then[2] ? { op: 'exile', what: { t: 'it' }, thenDraw: who } : { op: 'discard', who, n: 1, what: { t: 'it' } };
+    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true }, does];
   },
 );
 

@@ -7,6 +7,9 @@
 //
 // The caster keeps turn.priority while casting (CR 117.3c gives it back anyway); nothing else
 // can be started meanwhile because the agenda is not empty.
+import { noteBend } from './bends.js';
+import { linkedIds } from './linked.js';
+import { amountPlan, counterEffects } from './replace.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import type { FilterEnv } from './filterMore.js';
@@ -31,7 +34,7 @@ import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
 import { manaSources, manaSourcesDetailed, paidManaSources, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
-import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
+import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
@@ -48,7 +51,7 @@ import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import type { Prompt } from './prompts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke } from './convoke.js';
+import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke, runWaterbend, waterbendReduce, waterbendTask } from './convoke.js';
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
@@ -160,7 +163,7 @@ function faceProblem(state: GameState, lib: CardLibrary, obj: GameObject, face: 
 export function castAsPart(state: GameState, lib: CardLibrary, card: GameObject, kind?: TwoPart): boolean {
   const own = cardOf(state, card);
   const two = own ? getDef(lib, own.def).two : undefined;
-  return two !== undefined && (kind === undefined || two === kind);
+  return two !== undefined && (kind === undefined || two === kind || (kind === 'split' && two === 'room'));
 }
 
 /** What to say of a card whose type line gave the engine no card type (CR 205.2a): sloppy data, so it is not offered. */
@@ -220,7 +223,7 @@ function castUpProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   if (busy !== null) return busy;
   const obj = findObject(state, id);
   if (obj && face === 'back' && obj.zone === 'battlefield' && preparedSpell(state, lib, obj)) return preparedProblem(state, lib, seat, obj);
-  if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj)) return 'That is not a card you can cast.';
+  if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj, lib)) return 'That is not a card you can cast.';
   // From hand, a commander from the command zone (CR 903.8), or from wherever something lets this
   // player cast it (castWays.ts): flashback and escape from the graveyard (CR 702.34a, 702.138a),
   // a static ability ("from the top of your library"), an effect ("you may play it this turn").
@@ -247,7 +250,7 @@ function castUpProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const only = castOnlyProblem(state, lib, seat, obj, info.name, abilities);
   if (only !== null) return only;
   // CR 117.1a: an instant any time with priority; CR 702.8a: flash the same; CR 601.3b: "as though it had flash".
-  if (info.types.includes('instant') || info.keywords.includes('flash') || flashPermitted(state, lib, seat, d)) return null;
+  if (info.types.includes('instant') || info.keywords.includes('flash') || flashPermitted(state, lib, seat, d) || paysForFlash(abilities)) return null;
   return sorcerySpeedProblem(state, seat, 'cast ' + info.name);
 }
 
@@ -322,6 +325,9 @@ function preparedHints(state: GameState, lib: CardLibrary, seat: Seat): ActionHi
   return out;
 }
 
+/** "You may cast this spell as though it had flash if you pay more" (CR 601.3c). */
+const paysForFlash = (abilities: readonly AbilityIR[]): boolean => abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && ((m.rule.k === 'additionalCost' && m.rule.forFlash === true) || m.rule.k === 'flashIfTargets')));
+
 /** The values and abilities of the face a card would be cast as: as it is when that face is up, else as printed. */
 function faceChars(state: GameState, lib: CardLibrary, obj: GameObject, face: 'front' | 'back', info: FaceInfo): { d: Derived; abilities: AbilityIR[] } {
   const base = chars(state, lib, obj.id);
@@ -357,7 +363,7 @@ export function playLandProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (busy !== null) return busy;
   const obj = findObject(state, id);
   // From hand, or from where an effect or a static ability lets this player play it (CR 305.1; castWays.ts).
-  if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj) || !zonePermits(state, lib, seat, obj)) return 'You can play a land only from your hand.';
+  if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return 'You can play a land only from your hand.';
   const wrongFace = faceProblem(state, lib, obj, face);
   if (wrongFace !== null) return wrongFace;
   const info = faceInfo(state, lib, obj, face);
@@ -426,6 +432,8 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (who !== null) return who;
   // CR 116.2f, 702.62a: a special action written as an ability (suspend) has its own timing, that of casting the card.
   // CR 116.2b: turning a permanent face up, any time its controller has priority.
+  // CR 709.5e: a door is unlocked any time its controller could cast a sorcery.
+  if (ability.special?.k === 'unlock') return sorcerySpeedProblem(state, seat, 'unlock a door');
   if (ability.special) return ability.special.k === 'turnUp' ? null : ability.special.k === 'foretell' ? foretellProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
@@ -447,6 +455,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   } else if (ability.limit === 'oncePerTurn' && obj.usedAbilities.includes(index)) {
     return 'That ability can be activated only once each turn.';
   }
+  if (ability.exhaust && obj.exhausted?.includes(index)) return 'That exhaust ability has already been activated.';
   // CR 602.5b: "Activate only during combat", "only twice each turn".
   const limit = activationLimitProblem(state, ability, index, obj.usedAbilities);
   if (limit !== null) return limit;
@@ -480,6 +489,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
     for (const m of a.mods) {
       // (An optional one is asked about, and may be declined: castWays.ts.)
       if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
+      if (m.rule.forFlash && costs.sorceryNow(state, seat, id)) continue;
       for (const part of m.rule.cost.parts) {
         if (!namesObjects(part) || part.what.t === 'self' || part.all) continue;
         const n = typeof part.n === 'number' ? part.n : 1;
@@ -569,7 +579,7 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
   if (only !== null) return only;
   if (!opts.free && info.noManaCost) return info.name + ' has no mana cost, so it cannot be cast by paying for it.';
   // CR 118.9d, 601.2h: what the card itself or a rule adds is paid also when its mana cost is not.
-  const unpayable = costs.partsProblem(state, lib, seat, { parts: [...ownAdditional(d).parts, ...costs.changedParts(state, lib, seat, d)] }, face === obj.face ? obj.id : null);
+  const unpayable = costs.partsProblem(state, lib, seat, { parts: [...ownAdditional(d, !costs.sorceryNow(state, seat, id)).parts, ...costs.changedParts(state, lib, seat, d)] }, face === obj.face ? obj.id : null);
   if (unpayable !== null) return unpayable;
   // CR 601.2c: what it would need to target must be there.
   const asSpell: GameObject = { ...obj, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: obj.zone }) };
@@ -717,6 +727,7 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
 
 /** The questions asked as a spell is cast that are custom tasks of this module, by the name they are queued with. */
 const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrary, t: Task) => void>> = {
+  waterbend: runWaterbend,
   way: runWay,         // castWays.ts: which way it is cast
   // A card that could have been cast face down: what it is on the stack is settled, so the rest is asked of that (faceDown.ts).
   turned: (state, lib, t) => {
@@ -803,7 +814,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         }
         stage = 2;
       }
-      if (stage === 2) {
+      // "X is the mana value of that card": nothing to choose (CR 107.3i).
+      if (stage === 2 && steps.some((s) => s.op === 'xOfExiled')) {
+        const card = linkedIds(state, st.source, 'exiled')[0];
+        st.x = card === undefined ? 0 : chars(state, lib, card).manaValue;
+      } else if (stage === 2) {
         if (hasX(state, lib, obj)) {
           // CR 107.3a, 601.2h: X is bounded by what the player could pay as things stand, so that
           // any X that may be announced can be paid (mana made by hand first counts: it is in the pool).
@@ -812,7 +827,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const could = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
             : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
           const max = Math.min(could, ...mostXs(state, lib, seat, obj));
-          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', body: { k: 'x', max }, default: { k: 'x', x: 0 } });
+          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', body: { k: 'x', max, ...(st.ability?.kind === 'activated' && st.ability.xMin !== undefined ? { min: st.ability.xMin } : {}) }, default: { k: 'x', x: st.ability?.kind === 'activated' ? st.ability.xMin ?? 0 : 0 } });
           ask(state, prompt, { ...t, stage: 3 });
           return;
         }
@@ -871,6 +886,13 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         return;
       }
       const cost = wholeCost(state, lib, obj, steps);
+      // CR 701.67a: what is tapped to waterbend is asked for first, then this stage runs again.
+      const bend = waterbendTask(state, lib, obj.id, cost);
+      if (bend) {
+        pushTasks(state, [bend, task({ k: 'cast', obj: obj.id, sub: 'totalCost' })]);
+        return;
+      }
+      if (cost.waterbend || obj.stack?.waterbent !== undefined) noteBend(state, seat, 'water');
       pushTasks(state, [task({ k: 'pay', obj: obj.id, seat, cost }), task({ k: 'cast', obj: obj.id, sub: 'finish' })]);
       return;
     }
@@ -888,7 +910,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const card = cardOf(state, obj);
         // CR 903.8: each cast from the command zone raises the tax of that commander.
         if (card && card.commander && st.castFrom === 'command') card.castsFromCommand += 1;
-        const cast = emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat });
+        const cast = emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat, ...(typeof st.x === 'number' ? { x: st.x } : {}) });
         // "When that mana is spent to cast ...": what the mana that paid for it carries (spentRiders.ts).
         manaSpentTriggers(state, lib, obj, seat, cast.seq);
         // "Once during each of your turns, you may cast ...": that permission is used up (castWays.ts).
@@ -899,13 +921,16 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         // CR 606.4: the cost of a loyalty ability with a plus is to put that many loyalty counters on its source.
         const plus = st.ability?.kind === 'activated' && st.ability.loyalty !== undefined ? (st.ability.loyaltyX === '+' ? st.x ?? 0 : st.ability.loyaltyX === '-' ? 0 : st.ability.loyalty) : 0;
         if (source && source.zone === 'battlefield' && plus > 0) {
-          source.counters.loyalty = (source.counters.loyalty ?? 0) + plus;
-          emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: plus, by: seat });
+          // "If you would put counters": a cost puts them too (CR 606.4, 614.1a).
+          const put = amountPlan(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus, { picks: [], used: 0 }).n;
+          source.counters.loyalty = (source.counters.loyalty ?? 0) + put;
+          emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: put, by: seat });
         }
         // CR 602.5b, 606.3: remember once-per-turn abilities on the source.
         // An ability with a number of times a turn is noted every time (restrictions.ts counts them).
         const counted = st.ability?.kind === 'activated' && st.ability.perTurn !== undefined;
         if (source && st.abilityIndex !== null && (counted || (limited && !source.usedAbilities.includes(st.abilityIndex)))) source.usedAbilities.push(st.abilityIndex);
+        if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && st.ability.exhaust) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
         noteModes(state, st);
         // CR 702.49a: the card is revealed from the hand to activate its ability, so everyone learns which it is.
         if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
@@ -992,7 +1017,9 @@ function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, mo
 
 /** The total cost with what the modes and the kickers chosen add (CR 601.2f), as mana of any type pays it when that is allowed (CR 609.4b). */
 function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
-  const cost = costs.totalCost(state, lib, obj.id, (base) => withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, base)));
+  const total = costs.totalCost(state, lib, obj.id, (base) => withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, base)));
+  // CR 701.67a: what was tapped to waterbend is no longer paid with mana.
+  const cost = obj.stack?.waterbent ? waterbendReduce(total, obj.stack.waterbent.length, obj.stack.x ?? 0).cost : total;
   // CR 702.51a: what the creatures tapped for convoke pay for is no longer paid with mana.
   const creatures = helped(state, lib, obj);
   if (creatures.length > 0 && cost.mana) {
@@ -1268,9 +1295,10 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
       return [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: auraTarget(d) } }];
     }
     // CR 702.33g: "if it was kicked" is answered as the spell is cast.
+    // Cleave: the spell's text is another when cast for that cost (CR 702.148a).
     // CR 702.96a: with its overload cost paid the text says "each" for "target", so it has no targets (CR 702.96b).
     const overloaded = st.way?.tag === OVERLOAD_TAG;
-    return settleCastInMain(obj, settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' ? ((overloaded && a.ir.overload) || a.ir.effect).steps : []))));
+    return settleCastInMain(obj, settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.way === (st.way?.tag === 'cleave' ? 'cleave' : undefined) ? ((overloaded && a.ir.overload) || a.ir.effect).steps : []))));
   }
   const ability = st.ability;
   return ability && (ability.kind === 'activated' || ability.kind === 'triggered') ? ability.effect.steps : [];
@@ -1505,6 +1533,8 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   if (!it || it.id === obj.id) return false;
   if (req === null) return true;
   if (req.what === 'player') return false;
+  // A spell is a spell whatever it is made of; an ability on the stack is none (CR 112.1).
+  if (req.orAbility && it.zone === 'stack' && it.kind === 'ability') return (!req.singleTargetSpell || it.stack?.targets.flat().length === 1) && !targetForbidden(state, lib, target, obj);
   // "target spell or creature": whichever filter is about the zone it is in (CR 115.2).
   if (req.or) {
     const { or, orToo, ...plain } = req;
@@ -1514,6 +1544,10 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   // Targets are chosen among public objects only (CR 115.1).
   if (it.zone === 'hand' || it.zone === 'library') return false;
   const d = chars(state, lib, it.id);
+  if (req.ofItsController) {
+    const about = itOf(state, lib, obj.stack?.bindings ?? {});
+    if (!about || d.controller === about.controller || !d.types.some((type) => about.types.includes(type))) return false;
+  }
   // CR 115.4: "any target" is a creature, a planeswalker, a battle or a player.
   if (req.what === 'any' && !d.types.some((type) => type === 'creature' || type === 'planeswalker' || type === 'battle')) return false;
   if (filter.controller === 'defendingPlayer' || filter.controller === 'thatPlayer') {
@@ -1524,7 +1558,9 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (!matchesFilter(state, d, rest, you, sourceOf(obj), targetEnv(state, lib, obj))) return false;
   } else if (!matchesFilter(state, d, filter, you, sourceOf(obj), targetEnv(state, lib, obj))) return false;
   // CR 702.11b hexproof, 702.18a shroud, 702.16b protection from the spell or the ability's source.
-  return untargetable(state, d, you, sourceDerivedOf(state, lib, obj)) === null && !targetForbidden(state, lib, target, obj);
+  if (req.singleTargetSpell && findObject(state, d.id)?.stack?.targets.flat().length !== 1) return false;
+  const seen = d.keywords.includes('hexproof') && d.controller !== you && ignoresHexproof(state, lib, you) ? { ...d, keywords: d.keywords.filter((k) => k !== 'hexproof') } : d;
+  return untargetable(state, seen, you, sourceDerivedOf(state, lib, obj)) === null && !targetForbidden(state, lib, target, obj);
 }
 
 /** Everything a requirement of the stack object could target right now, objects in zone order, then players. */
@@ -1556,14 +1592,17 @@ export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameOb
  * may be declined is left out, and so is one the engine does not read or whose amount is not a
  * number yet: those are settled as the spell is paid for (costs.totalCost has all of them).
  */
-function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
+function ownAdditional(d: Derived, early = false): { mana: CostSymbol[]; parts: CostPart[]; waterbend: CostSymbol[] } {
   const mana: CostSymbol[] = [];
   const parts: CostPart[] = [];
+  const waterbend: CostSymbol[] = [];
   for (const a of d.abilities) {
     if (a.ir.kind !== 'static') continue;
     for (const m of a.ir.mods) {
       if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
+      if (m.rule.forFlash && !early) continue;
       mana.push(...clone(m.rule.cost.mana ?? []));
+      waterbend.push(...clone(m.rule.cost.waterbend ?? []));
       for (const part of m.rule.cost.parts) {
         if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || typeof part.n !== 'number') continue;
         if (namesObjects(part) && part.what.t === 'self') continue;
@@ -1571,7 +1610,7 @@ function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
       }
     }
   }
-  return { mana, parts };
+  return { mana, parts, waterbend };
 }
 
 /**
@@ -1599,7 +1638,7 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
 
 /** What a way of casting this card has its caster pay besides mana: its own cost, what the card adds and what the rules in force add (CR 601.2f, 118.8). */
 const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>
-  [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast).parts, ...costs.changedParts(at, lib, seat, asCast)];
+  [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !costs.sorceryNow(at, seat, asCast.id)).parts, ...costs.changedParts(at, lib, seat, asCast)];
 
 /** What this way of casting the card asks for besides mana, of the spell it would be. */
 function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): CostPart[] {
@@ -1629,7 +1668,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // CR 708.4: cast face down it is a spell with none of the card's own words.
     const asCast = isDown ? asFaceDown(faceUp) : way?.tag === BESTOW_TAG ? asBestowed(faceUp) : faceUp;
     // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
-    const own = ownAdditional(asCast);
+    const own = ownAdditional(asCast, !costs.sorceryNow(state, seat, card.id));
     const base = wayCost(way, info.manaCost);
     // One cost, or each cost a colored-only reduction on hybrid symbols may leave (costs.changedMana): any of them will do.
     // A fused card may be cast as either half alone (CR 702.102a).
@@ -1640,7 +1679,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     const parts = partsOfWay(at, lib, seat, way, info, asCast);
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
     const help = helpers(at, lib, seat, helpWords(at, lib, seat, asCast), card.id, way?.tag);
-    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
+    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null));
   });
 }
 
@@ -1836,13 +1875,13 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   else {
     add(castForbidden(state, lib, seat, d, card.zone));
     add(castOnlyProblem(state, lib, seat, card, info.name, abilities));
-    const quick = info.types.includes('instant') || info.keywords.includes('flash') || flashPermitted(state, lib, seat, d);
+    const quick = info.types.includes('instant') || info.keywords.includes('flash') || flashPermitted(state, lib, seat, d) || paysForFlash(abilities);
     if (!quick) add(sorcerySpeedProblem(state, seat, 'cast ' + info.name));
   }
   const def = cardOf(state, card);
   const tax = def && card.zone === 'command' ? commanderTax(state, def.key) : 0;
   const ways = waysOf(state, lib, seat, card, 'front', info);
-  const own = ownAdditional(d);
+  const own = ownAdditional(d, !costs.sorceryNow(state, seat, id));
   const costsOf = ways.flatMap(({ way }) => {
     const base = wayCost(way, info.manaCost);
     const halves = way?.cost === 'free' ? null : halfCosts(d.abilities.map((x) => x.ir));

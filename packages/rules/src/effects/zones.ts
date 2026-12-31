@@ -2,6 +2,7 @@
 // 701.21, 400).
 import { chooseAttacked } from './attackWhat.js';
 import { randomizeBottom } from './looks.js';
+import { noteBend } from '../bends.js';
 import { makePrompt } from '../agenda.js';
 import type { Derived } from '../state.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
@@ -14,6 +15,7 @@ import { emit } from '../events.js';
 import { nextInt } from '../rng.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeSacrificed } from '../playerRules.js';
+import { grantCast } from '../castWays.js';
 import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
@@ -34,6 +36,7 @@ export function destroy(run: Run, step: StepOf<'destroy'>): Out {
     all.push(...state.zones.battlefield.filter((id) => !all.includes(id) && names.has(chars(state, lib, id).name)));
   }
   const ids = all.filter((id) => {
+    if (step.spareThem && memo.them.includes(id)) return false;
     const o = getObject(state, id);
     return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id)) && !useShieldCounter(state, id);
   });
@@ -68,6 +71,15 @@ export function exile(run: Run, step: StepOf<'exile'>): Out {
   }
   memo.them = moveNoted(run, 'exiled', ids, 'exile', 'effect');
   memo.them.push(...vanished(run));
+  if (step.castFor) {
+    noteBend(run.state, run.you, 'air');
+    // Each card for its own owner; what is not a card (a token, a spell's copy) ceases to exist and is offered nothing.
+    for (const id of memo.them) {
+      const o = findObject(run.state, id);
+      if (o?.kind === 'card' && o.zone === 'exile') grantCast(run.state, [id], o.owner, 'permanent', { cost: step.castFor, spellsOnly: true });
+    }
+  }
+  if (step.thenDraw && memo.them.length > 0) return [{ op: 'draw', who: step.thenDraw, n: 1 }];
   return 'next';
 }
 
@@ -237,7 +249,10 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     if (chosen.length < min) chosen = [...chosen, ...all.filter((id) => !chosen.includes(id))].slice(0, min);
     ids = chosen;
   }
-  const over: Partial<MoveRequest> = { pos: step.pos ?? 'top', tapped: step.tapped === true };
+  // "Just beneath the top X cards, where X is the result": as many cards above it as the die showed.
+  const rolled = run.st.bindings.rolled;
+  const over: Partial<MoveRequest> = { pos: step.pos === 'rolled' ? (rolled && 'n' in rolled ? rolled.n : 0) : step.pos ?? 'top', tapped: step.tapped === true };
+  if (step.markSource && run.self !== null) over.putBy = run.self;
   if (step.to === 'battlefield') {
     if (step.under === 'you') over.controller = run.you;
     if (step.under === 'thatPlayer') {
@@ -269,7 +284,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     hosts = new Map(ids.map((id): [ObjId, Target | null] => (host !== undefined && auraMayGoOn(run, id, seatOf(id), host) ? [id, { obj: host }] : [id, null])));
     ids = ids.filter((id) => hosts?.get(id) !== null || !chars(state, run.lib, id).subtypes.includes('Aura'));
   } else if (step.to === 'battlefield' && step.pick === undefined && next?.op !== 'attach' && next?.op !== 'delayed') {
-    const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers);
+    const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers, [], step.creatureHostsOnly);
     if (said === 'asked') return said;
     if (said.size > 0) { hosts = said; ids = ids.filter((id) => said.get(id) !== null); }
   }

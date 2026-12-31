@@ -12,6 +12,7 @@
 // this"), as do the few orders the engine does not keep (a keyword counter against "loses all
 // abilities"). An effect that changes WHAT another does (an amount counted from the board) is
 // not looked for: statics.ts counts from copiable values.
+import { libraryFacts } from './library.js';
 import type { Color } from '@proxytable/shared';
 import type { LayersModule } from './contracts.js';
 import type { AbilityIR, Comparison, KeywordId, ObjectFilter, Quantity } from './ir.js';
@@ -239,6 +240,7 @@ function writesOf(m: Modification): number {
     case 'addLinkedActivated':
     case 'addAbilities':
     case 'removeAbilities': return ABILITIES;
+    case 'noManaCost': return 0;
     case 'setPT': return (m.power !== null ? POWER : 0) | (m.toughness !== null ? TOUGHNESS : 0);
     case 'addPT':
     case 'noIncrease':
@@ -368,6 +370,7 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       break;
     case 'setColors': d.colors = sortColors(m.colors); break;
     case 'addColors': d.colors = sortColors([...d.colors, ...m.colors]); break;
+    case 'noManaCost': d.manaCost = []; d.manaValue = 0; break;
     case 'addAbilities':
       d.abilities = [...d.abilities, ...m.abilities.map((ir: AbilityIR): DerivedAbility => ({ ir, origin: { k: 'effect', effect: e.id } }))];
       d.keywords = keywordsOf(d.abilities);
@@ -429,6 +432,7 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
     if (d.zone === 'battlefield') bf.push(d);
     else if (d.zone === 'stack' && d.faceDown) applyFaceDown(d);
   }
+  grantToSpells(state, lib, base);
   if (bf.length === 0) return;
 
   // CR 611.3: the effects of static abilities are read from the battlefield now, never stored.
@@ -457,6 +461,24 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
 }
 
 const FIRST_PT_LAYER = LAYERS.indexOf('7a');
+
+/** Whether any card of the game has a static ability about objects on the stack. */
+function someCardGrantsToSpells(lib: CardLibrary): boolean {
+  return libraryFacts(lib).stackGrants;
+}
+
+/** "Creature spells you control have trample": abilities that static abilities give to spells on the stack (CR 611.3a, 613.1f). */
+function grantToSpells(state: GameState, lib: CardLibrary, base: Record<ObjId, Derived>): void {
+  const spells = Object.values(base).filter((d) => d.zone === 'stack' && state.zones.stack.includes(d.id));
+  if (spells.length === 0 || !someCardGrantsToSpells(lib)) return;
+  for (const e of staticEffects(state, lib)) {
+    const affected = e.affected;
+    if (e.modify.k !== 'addAbilities' || 'locked' in affected || affected.filter.zone !== 'stack') continue;
+    for (const d of spells) {
+      if (matchesObjectFilter(state, affected.filter, d, e.controller, e.source, { lib })) applyMod(e, d, new Set());
+    }
+  }
+}
 
 /** What one pass over the layers needs to judge and apply an effect. */
 interface Pass {

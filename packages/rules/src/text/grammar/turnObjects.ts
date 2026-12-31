@@ -53,7 +53,7 @@ export const turnedCondition: P<ConditionIR> = map(seq(some, alt(map(word('died'
   const q = kept(s.f, turned, who);
   if (q === null) return null;
   const plain = plainest(q);
-  if (typeof plain === 'object' && 'happened' in plain) return { c: 'happened' as const, what: plain.happened, who: plain.who, ...(s.n > 1 ? { n: ['>=', s.n] as [Comparison, number] } : {}) };
+  if (typeof plain === 'object' && 'happened' in plain && plain.who !== 'opponents') return { c: 'happened' as const, what: plain.happened, who: plain.who, ...(s.n > 1 ? { n: ['>=', s.n] as [Comparison, number] } : {}) };
   return { c: 'compare' as const, a: q, cmp: '>=' as Comparison, b: s.n };
 });
 
@@ -61,5 +61,5 @@ export const turnedCondition: P<ConditionIR> = map(seq(some, alt(map(word('died'
 export const xCondition: P<ConditionIR> = map(seq(lit('x is'), number, alt(map(alt(lit('or more'), lit('or greater')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))), ([, n, cmp]) => ({ c: 'compare' as const, a: { x: true as const }, cmp, b: n }));
 
 /** "three or more lands with the same name", after "you control" (CR 201.2). */
-export const sameNameCondition: P<ConditionIR> = map(seq(lit('you control'), number, lit('or more'), filterPhrase, lit('with the same name')), ([, n, , f]) =>
+export const sameNameCondition: P<ConditionIR> = map(seq(lit('you control'), number, lit('or more'), filterPhrase, lit('with the same name'), opt(lit('as one another'))), ([, n, , f]) =>
   (!f.plural || f.f.controller !== undefined || n < 2 ? null : { c: 'compare' as const, a: { count: sortFilter({ ...f.f, controller: 'you' as const }), sameName: true as const }, cmp: '>=' as const, b: n }));

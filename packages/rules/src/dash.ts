@@ -15,6 +15,18 @@ import { stamp } from './state.js';
 
 export const DASH_TAG = 'dash';
 export const BLITZ_TAG = 'blitz';
+export const WARP_TAG = 'warp';
+
+/** CR 702.185a: cast for its warp cost, it is exiled at the next end step and may be cast from exile on a later turn. */
+export function warpedEnters(state: GameState, now: GameObject): void {
+  if (now.zone !== 'battlefield') return;
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: now.controller, source: now.id,
+    when: { ev: 'step', step: 'end', whose: 'each' }, effect: { steps: [{ op: 'warpExile', what: { t: 'it' } }] },
+    bindings: { it: { obj: now.id } }, once: true, duration: 'permanent', confidence: 'understood',
+    text: 'exile it (warp); it may be cast from exile on a later turn',
+  });
+}
 
 /** Which of the two a spell was cast for, or null. */
 export const hastyWay = (tag: string | undefined): 'dash' | 'blitz' | null => (tag === DASH_TAG || tag === BLITZ_TAG ? tag : null);

@@ -1,4 +1,6 @@
 // Adding mana (CR 106).
+import { noteBend } from '../bends.js';
+import { devotion } from '../statics.js';
 import type { Color } from '@proxytable/shared';
 import { makePrompt } from '../agenda.js';
 import { allChars } from '../characteristics.js';
@@ -29,6 +31,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     const color = chosenFor(state, run.self, run.st.sourceLki).color;
     options = [...(step.or ?? []).map((c) => [...c] as ManaType[]), ...(color === undefined ? [] : [[color] as ManaType[]])];
   }
+  else if (step.choices === 'devotionColor') options = COLORS.map((c) => Array.from({ length: devotion(state, run.lib, run.you, c) }, (): ManaType => c)).filter((m) => m.length > 0);
   else if (step.choices === 'commanderIdentity') {
     const colors = new Set<Color>();
     for (const card of Object.values(state.cards)) if (card.commander && card.owner === run.you) for (const c of findDef(run.lib, card.def)?.colorIdentity ?? []) colors.add(c);
@@ -42,10 +45,19 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   else options = step.choices.map((c) => [...c] as ManaType[]);
   // No colour to choose from (CR 106.5) or an amount of nothing: no mana, and that is what the text says.
   if (options.length === 0 || n === 0) return 'next';
+  let to = run.you;
+  // While paying, only the payer's own pool is any use, so there is nothing to ask.
+  if (step.toChosen && state.casting === null) {
+    const seats = state.players.filter((p) => p.status === 'playing').map((p) => p.seat);
+    const a = answers?.[0];
+    if (!a) return askFor(run, makePrompt(state, { seat: run.you, for: run.obj.id, title: 'choosing who gets the mana', body: { k: 'choosePlayer', options: seats, text: 'Which player adds the mana?' }, default: { k: 'choosePlayer', seat: run.you } }));
+    if (a.k === 'choosePlayer' && seats.includes(a.seat)) to = a.seat;
+  }
   const add = (made: ManaType[]): Out => {
     // CR 106.4.
-    addMana(state, run.you, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));
-    emit(state, 'public', { k: 'mana', seat: run.you, source: run.self, added: made,
+    if (step.firebend) noteBend(state, run.you, 'fire');
+    addMana(state, to, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: step.keep === 'untilEndOfCombat' ? 'combat' as const : true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));
+    emit(state, 'public', { k: 'mana', seat: to, source: run.self, added: made,
       // A mana ability carried out step by step (mana.ts slowMana), with {T} in its cost (CR 106.12).
       ...(run.st.ability?.kind === 'activated' && run.st.ability.mana && run.st.ability.cost.tap ? { tapped: true as const } : {}) });
     return 'next';

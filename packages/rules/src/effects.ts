@@ -34,7 +34,7 @@ import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { describe, handedOn, objectsOf, sourceOver } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
-import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig } from './effects/cards.js';
+import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
 import { ownerTucks, shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
@@ -42,7 +42,7 @@ import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
 import { destroy, regenerate, exile, sacrifice, playerSacrifices, sacrificeTogether, returnToHand, move } from './effects/zones.js';
 import { exileEach, keepOut, revealSwap } from './effects/raceExile.js';
 import { again, clash, process } from './effects/clash.js';
-import { tapOrUntap, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, attachStep } from './effects/permanents.js';
+import { tapOrUntap, tapByControl, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, attachStep, unattachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { behold } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
@@ -51,9 +51,10 @@ import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } f
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
-import { life, damage, fight, prevent, redirect } from './effects/damage.js';
+import { life, lifeToCreatures, damage, fight, prevent, redirect } from './effects/damage.js';
+import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
-import { ifStep, flip, reflexive, delayed } from './effects/flow.js';
+import { ifStep, flip, reflexive, delayed, grantRebound } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
 import { pick, splitOneOf } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
@@ -69,13 +70,14 @@ import { acted } from './effects/acted.js';
 import { explore } from './effects/explore.js';
 import { reselect } from './effects/reselect.js';
 import { ringTempts } from './effects/ring.js';
-import { castNow, mayCast } from './effects/casts.js';
+import { castNow, mayCast, ownerMayCast } from './effects/casts.js';
 import { aim, auraTokens, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
-import { cascade, copySpell } from './effects/copies.js';
+import { cascade, changeTarget, copySpell } from './effects/copies.js';
+import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, setPlayer, shareCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
 import { vote } from './effects/vote.js';
@@ -264,6 +266,8 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   surveil: scry,
   gainLife: life,
   loseLife: life,
+  lifeToCreatures: (run) => lifeToCreatures(run),
+  keepOnly: (run, step, answers) => keepOnly(run, step, answers),
   damage,
   doubleCounters,
   moveCounters,
@@ -282,6 +286,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   returnToHand,
   move,
   tap: tapOrUntap,
+  tapByControl,
   untap: tapOrUntap,
   counters,
   token: makeTokens,
@@ -301,7 +306,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   again,
   exileEach,
   keepOut,
-  phaseOut: phaseOutStep,
+  phaseOut: phaseOutStep, ownerMayCast, wheel, unattach: unattachStep,
   search, _searchTogether: searchTogether, _discardTogether: discardTogether, _sacrificeTogether: sacrificeTogether,
   shuffle,
   shuffleInto,
@@ -323,6 +328,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   _player: bindPlayer,
   eachDoes, _inTurn: inTurn, eachOne, _it: setIt,
   delayed,
+  grantRebound,
   attach: attachStep,
   counter,
   pay,
@@ -344,6 +350,8 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   hideaway, dealOut,
   replace,
   copySpell,
+  changeTarget,
+  keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, shareCounters, _setPlayer: setPlayer,
   cascade,
   suspend, castSuspended,
   cloak, meld,

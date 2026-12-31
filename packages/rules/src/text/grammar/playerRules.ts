@@ -57,6 +57,7 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(seq(word('get'), counterKind, word('counters')), ([, kind]) => ({ what: 'getCounters' as const, counterKind: kind })),
   map(seq(lit('cast more than'), number, word('spell', 'spells'), lit('each turn')), ([, n]) => ({ what: 'cast' as const, limitPerTurn: n })),
   map(lit('cast additional spells'), () => ({ what: 'cast' as const })),
+  map(lit('cast spells from anywhere other than their hands'), () => ({ what: 'cast' as const, from: ['graveyard' as const, 'exile' as const, 'command' as const, 'library' as const] })),
   map(seq(word('cast'), spells), ([, f]) => withFilter('cast', f)),
   map(alt(lit("activate planeswalkers' loyalty abilities"), lit('activate loyalty abilities of planeswalkers'), lit('activate loyalty abilities')), () => ({ what: 'activate' as const, loyalty: true as const })),
   map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? withFilter('activate', withoutZone(f.f)) : null)),
@@ -89,12 +90,14 @@ const cants: P<Cant[]> = map(many(cantList, seq(word('or', 'and'), CANT), 1), (l
 const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[] }> => alt<P<{ who: W; cants: Cant[] }>[]>(
   map(seq(who, CANT, cants), ([w, , list]) => ({ who: w, cants: list })),
   // Hexproof and shroud of a player (CR 702.11d, 702.18).
-  map(seq(who, word('have', 'has'), word('hexproof', 'shroud')), ([w, , kw]) => ({ who: w, cants: [{ what: 'beTargeted' as const, by: kw === 'hexproof' ? 'opponents' as const : 'anyone' as const }] })),
+  map(seq(who, word('have', 'has', 'gain', 'gains'), word('hexproof', 'shroud')), ([w, , kw]) => ({ who: w, cants: [{ what: 'beTargeted' as const, by: kw === 'hexproof' ? 'opponents' as const : 'anyone' as const }] })),
 );
 
 const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(lit("your life total can't be reduced by sources other than combat damage"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, exceptCombatDamage: true as const })),
+  map(lit('you start over instead of losing the game'), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'startOver' as const })),
   map(lit("you don't lose the game for having 0 or less life"), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'loseToLife' as const })),
+  map(lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof"), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'ignoreHexproof' as const })),
   map(lit('all damage is dealt to you as though its source had infect'), () => ({ k: 'damageAsInfect' as const, who: 'you' as const })),
   map(lit('all damage is dealt as though its source had wither'), () => ({ k: 'damageAsWither' as const, who: 'eachPlayer' as const })),
   map(lit("damage can't be prevented"), () => ({ k: 'damageUnpreventable' as const, who: 'eachPlayer' as const })),
@@ -102,6 +105,7 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(seq(alt(map(lit("you don't lose unspent"), () => 'you' as const), map(lit("players don't lose unspent"), () => 'eachPlayer' as const)), opt(word('white', 'blue', 'black', 'red', 'green')), lit('mana as steps and phases end')), ([who, color]) =>
     ({ k: 'keepsMana' as const, who, ...(color !== undefined ? { color: ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[color as 'red'] } : {}) })),
   map(seq(lit('if you would lose unspent mana'), punct(','), lit('that mana becomes colorless instead')), () => ({ k: 'keepsMana' as const, who: 'you' as const, colorless: true as const })),
+  map(lit("damage doesn't cause you to lose life"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, damageOnly: true as const })),
   map(lit("your life total can't change"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const })),
   map(alt(lit("players' life totals can't change"), lit("each player's life total can't change"), lit("life totals can't change")), () => ({ k: 'lifeCantChange' as const, who: 'eachPlayer' as const })),
 );
@@ -157,6 +161,7 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
  * them on a spell (CR 113.6: the ability then works on the stack).
  */
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
+  map(lit("each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"), () => ({ mods: [{ rule: { k: 'playerCant' as const, who: 'eachOpponent' as const, what: 'cast' as const, filter: { not: { types: ['creature' as const] } }, overLands: true as const } }] })),
   map(seq(lit('as long as ~ is on the stack'), opt(punct(',')), parts), ([, , mods]) => ({ mods, zone: 'stack' as const })),
   map(seq(whileFirst, parts, lit('during your turn')), ([cond, mods]) => ({ mods, cond: { c: 'all' as const, conds: [cond, { c: 'yourTurn' as const }] } })),
   map(seq(whileFirst, parts), ([cond, mods]) => ({ mods, cond })),
@@ -196,6 +201,7 @@ function countable(q: Quantity): boolean {
 const perEach: P<Quantity> = alt<P<Quantity>[]>(
   forEachCounter,
   map(lit('for each opponent you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
+  map(alt(lit('for each 1 life your opponents have lost this turn'), lit('for each life your opponents have lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'opponents' as const })),
   map(lit('for each target beyond the first'), () => ({ targets: 'beyondFirst' as const })),
   map(alt(lit('for each spell you have already cast this turn'), lit("for each spell you've already cast this turn"),
     lit("for each other spell you've cast this turn"), lit('for each other spell you have cast this turn')), () => ({ happened: 'spell' as const, who: 'you' as const })),
@@ -240,6 +246,7 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   map(seq(castSpells, lit('that target'), word('a', 'an'), filterPhrase), ([s, , , f]) => (aimed(f) ? { ...s, targets: withoutZone(f.f) } : null)),
   // "Spells your opponents cast that target ~" (CR 601.2c).
   map(seq(castSpells, lit('that target ~')), ([s]) => ({ ...s, targetsSelf: true as const })),
+  map(seq(castSpells, lit('that target a creature')), ([s]) => ({ ...s, targetsA: { types: ['creature' as const] } })),
   // "The first spell you cast each turn", "your first spell (you cast) each turn".
   map(seq(word('the', 'your'), nthWord, filterPhrase, opt(lit('you cast')), lit('each turn')), ([, nth, f]) => {
     if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;
@@ -292,7 +299,10 @@ export const costChangeStatic: P<PlayerRuleRead> = longest(costByTarget, map(seq
 /** Who an instruction's rule is about: a group as above, or any player an instruction can name ("target opponent"). */
 const anyone: P<PlayerRef> = alt<P<PlayerRef>[]>(group, player);
 const thisTurn: P<Duration> = map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const);
-const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Duration): StepIR => ({ op: 'playerRule', who, rule: r, dur });
+const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Duration | 'theirNextTurn'): StepIR => ({ op: 'playerRule', who, rule: r, dur });
+
+/** "Each opponent can't cast instant or sorcery spells during that player's next turn." */
+export const nextTurnBan: P<StepIR[]> = map(lit("each opponent can't cast instant or sorcery spells during that player's next turn"), () => [ruleStep('eachOpponent', { k: 'playerCant', who: 'eachOpponent', what: 'cast', filter: { types: ['instant', 'sorcery'] } }, 'theirNextTurn')]);
 
 const cantSteps = (s: { who: PlayerRef; cants: Cant[] }, dur: Duration): StepIR[] | null =>
   // A rule for a while needs a time that ends (CR 611.2a).
@@ -312,6 +322,10 @@ const costStep = (s: Omit<Subject, 'who'> & { who: PlayerRef }, ch: Pick<Change,
 export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(player, word('lose', 'loses'), lit('the game')), ([who]) => [{ op: 'loseGame' as const, who }]),
   map(seq(player, word('win', 'wins'), lit('the game')), ([who]) => [{ op: 'winGame' as const, who }]),
+  map(seq(lit('you have no maximum hand size'), duration), ([, dur]) => (dur === 'permanent' ? null : [ruleStep('you', { k: 'maxHandSize', who: 'you', n: null }, dur)])),
+  map(seq(lit('until your next turn'), punct(','), lit("your life total can't change and you gain protection from everything")), () => [
+    ruleStep('you', { k: 'lifeCantChange', who: 'you' }, 'untilYourNextTurn'), ruleStep('you', { k: 'playerCant', who: 'you', what: 'protected' }, 'untilYourNextTurn')]),
+  map(seq(thisTurn, punct(','), lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof")), () => [ruleStep('you', { k: 'playerCant', who: 'you', what: 'ignoreHexproof' }, 'untilEOT')]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),
   // "Damage can't be prevented this turn" (CR 615.12).

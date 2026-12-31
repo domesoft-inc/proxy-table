@@ -39,16 +39,17 @@ export const givenPartWorks = (m: Extract<import('../ir.js').AbilityIR, { kind: 
  */
 export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested: (abs: readonly import('../ir.js').AbilityIR[]) => boolean = () => true): boolean {
   const a = rep.apply;
-  if (rep.optional) return rep.event === 'draw' && (a.k === 'untapInstead' || a.k === 'revealKindInstead');
+  if (rep.optional && a.k !== 'entersAsCopy') return rep.event === 'draw' && (a.k === 'untapInstead' || a.k === 'revealKindInstead');
   const fixed = a.k === 'change' && typeof a.by === 'number';
   switch (rep.event) {
-    case 'enter': return a.k === 'entersTapped' || a.k === 'entersUntapped' || (a.k === 'entersPrepared' && rep.match.what === 'self') || (a.k === 'entersAsCopy' && rep.match.what === 'self' && nested((a.except ?? []).flatMap((m) => (m.k === 'addAbilities' ? m.abilities : [])))) || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self');
+    case 'enter': return a.k === 'entersTapped' || a.k === 'entersUntapped' || (a.k === 'entersPrepared' && rep.match.what === 'self') || (a.k === 'entersAsCopy' && rep.match.what === 'self' && nested((a.except ?? []).flatMap((m) => (m.k === 'addAbilities' ? m.abilities : [])))) || (a.k === 'takesCounters' && rep.match.what === 'self') || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self');
     case 'zoneChange': return a.k === 'moveInstead' || a.k === 'returnInstead';
-    case 'damage': return a.k === 'prevent' || fixed;
+    case 'damage': return a.k === 'prevent' || a.k === 'redirect' || fixed;
     case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities)) || (a.k === 'otherTokens' && a.tokens.every((t) => nested(t.abilities)));
-    case 'counters': return fixed && rep.match.counter !== undefined && rep.match.what !== undefined;
-    case 'life': return fixed && rep.match.life === 'gain';
+    case 'counters': return fixed && ((rep.match.counter !== undefined && rep.match.what !== undefined) || rep.match.by !== undefined);
+    case 'life': return (fixed && rep.match.life === 'gain') || a.k === 'loseInstead';
     case 'draw': return a.k === 'drawInstead' || (fixed && a.by === 0);
+    case 'mill': return fixed && a.by === 0;
     case 'triggerFires': return fixed;
     case 'proliferate': return a.k === 'change' && a.times === 2;
     case 'scry': return a.k === 'instead' && a.effect.steps.length === 1 && a.effect.steps.every((s) => (s.op === 'loseLife' || s.op === 'gainLife') && typeof s.n === 'number' && s.who === 'thatPlayer');

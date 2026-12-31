@@ -17,7 +17,13 @@ import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
 
 type ObjectRule = RuleEffect['rule'];
+
 type AffectingRule = Extract<RuleModIR, { affected: unknown }>;
+
+/** How much more than its power an object counts for when it crews (CR 702.122a). */
+export function crewBonus(state: GameState, rb: RuleBoard, d: Derived): number {
+  return rb.mods.reduce((n, m) => (m.rule.k === 'crewBonus' && affects(state, m.rule as AffectingRule, m.src, d, rb.all) ? n + m.rule.n : n), 0);
+}
 
 /** The rule changes in force, gathered once for a decision. */
 export interface RuleBoard {
@@ -68,7 +74,7 @@ function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoar
   return { all, byId: new Map(all.map((d) => [d.id, d])), mods };
 }
 
-function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
+export function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
   const a = rule.affected;
   // (all: the battlefield, so that "enchanted by an Aura you control" can be judged.)
   if ('filter' in a) return matchesObjectFilter(state, a.filter, d, src.controller, src.id, { all });
@@ -125,8 +131,15 @@ export function extraLandDrops(state: GameState, lib: CardLibrary, seat: Seat): 
   return n;
 }
 
+/** Whether drawing from an empty library wins this player the game instead of losing it. */
+export function winsOnEmptyDraw(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'winOnEmptyDraw' && playerMatches(m.rule.who, m.src.controller, seat));
+}
+
 /** A seat's maximum hand size (CR 402.2) after static abilities; null is no maximum. */
 export function maxHandSize(state: GameState, lib: CardLibrary, seat: Seat): number | null {
+  // One a resolving spell made for a while ("until your next turn").
+  if ((state.playerRules ?? []).some((e) => e.rule.k === 'maxHandSize' && e.rule.n === null && e.seats.includes(seat))) return null;
   let size = state.players[seat]?.maxHandSize ?? null;
   for (const m of ruleBoard(state, lib).mods) {
     if (m.rule.k !== 'maxHandSize' || !playerMatches(m.rule.who, m.src.controller, seat)) continue;

@@ -542,10 +542,12 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (limit) from = from.filter((id) => (limit.values[id] ?? 0) <= limit.n);
   // "... then sacrifices the rest": the question says that it is about what stays, and whoever does not answer keeps all they may.
   const keeps = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true);
-  const unseen = step.aside === true && from.some((id) => { const o = getObject(state, id); return o.zone !== 'exile' && o.zone !== 'graveyard' && o.revealedTo !== 'all'; });
+  // "Look at target opponent's hand. You may choose a nonland card from it": what is in it is known to the two of them only.
+  const peeked = step.among === true && memo.them.some((id) => { const o = findObject(state, id); return o?.zone === 'hand' && o.revealedTo !== 'all'; });
+  const unseen = peeked || step.aside === true && from.some((id) => { const o = getObject(state, id); return o.zone !== 'exile' && o.zone !== 'graveyard' && o.revealedTo !== 'all'; });
   // Of a hand, or of cards the player looks at, how many fit is theirs to know (CR 400.2, hidden.ts): asked also when there is one way only.
   const ofKind = Object.keys(step.filter).some((k) => k !== 'zone' && k !== 'controller');
-  const secret = (hand && ofKind && holdsSecret(state, seat)) || (unseen && lookingAt(run, seat));
+  const secret = (hand && ofKind && holdsSecret(state, seat)) || (unseen && (peeked || lookingAt(run, seat)));
   if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || secret || inOrder(run, max) !== '')) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
@@ -557,7 +559,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (!answers && n > 0 && from.length === 0 && (secret || (step.aside && lookingAt(run, seat)))) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'choosing for an effect', private: true,
-      body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: (secret ? 'No card in your hand can be chosen' + purpose(run, false) : 'You are looking at these cards. None of them can be chosen' + purpose(run, true)) + '.' },
+      body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: (secret && !peeked ? 'No card in your hand can be chosen' + purpose(run, false) : 'You are looking at these cards. None of them can be chosen' + purpose(run, true)) + '.' },
       default: { k: 'chooseObjects', objs: [] },
     }));
   }

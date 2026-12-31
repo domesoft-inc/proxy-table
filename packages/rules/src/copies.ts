@@ -188,6 +188,7 @@ export function withExceptions(values: CopiableValues, mods: readonly Modificati
         v.abilities = v.abilities.filter((a) => !definesPT(a));
         break;
       case 'setColors': v.colors = [...m.colors]; break;
+      case 'noManaCost': v.manaCost = []; break;
       case 'addColors': v.colors = add(v.colors, m.colors); break;
       case 'addAbilities': v.abilities = [...v.abilities, ...(clone(m.abilities) as AbilityIR[])]; break;
       default: return null;

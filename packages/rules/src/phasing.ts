@@ -80,6 +80,22 @@ export function phaseIn(state: GameState, ids: readonly ObjId[]): void {
   }
 }
 
+/** These, just phased out, stay so until something says otherwise and not until an untap step ("until ~ leaves the battlefield", CR 610.3). */
+export function holdPhased(state: GameState, ids: readonly ObjId[]): void {
+  for (const p of state.phased ?? []) if (ids.includes(p.id)) p.held = true;
+}
+
+/** Those that a permanent held phased out come back as it leaves (CR 610.3); tapped where it says so. */
+export function phaseBack(state: GameState, held: readonly { id: ObjId; tapped?: true }[]): void {
+  const back = held.filter((h) => state.phased?.some((p) => p.id === h.id));
+  if (back.length === 0) return;
+  phaseIn(state, back.map((h) => h.id));
+  for (const { id, tapped } of back) {
+    const obj = findObject(state, id);
+    if (obj && tapped) obj.status.tapped = true;
+  }
+}
+
 /** These are no longer among the phased-out permanents: they phase in, or leave the game (CR 702.26k). */
 export function forgetPhased(state: GameState, ids: readonly ObjId[]): void {
   const left = (state.phased ?? []).filter((p) => !ids.includes(p.id))
@@ -101,7 +117,7 @@ export function phasingStep(state: GameState, lib: CardLibrary, active: Seat): v
     if (isPlaying(state, before)) break;
     seats.add(before);
   }
-  const coming = (state.phased ?? []).filter((p) => p.with === undefined && seats.has(p.seat)).map((p) => p.id);
+  const coming = (state.phased ?? []).filter((p) => p.with === undefined && !p.held && seats.has(p.seat)).map((p) => p.id);
   phaseOut(state, lib, allChars(state, lib, 'battlefield').filter((d) => d.controller === active && d.keywords.includes('phasing')).map((d) => d.id));
   phaseIn(state, coming);
 }

@@ -70,6 +70,16 @@ const withAbilities: P<AbilityIR[]> = (t, i, c) => {
     }
     return { v: abilities, i: kws.i };
   }
+  // "with firebending 1": a keyword with its number.
+  const counted = seq(word('with'), keywordRead)(t, i, c);
+  if (counted && counted.v[1].n !== undefined) {
+    const { kw, ...extra } = counted.v[1];
+    // 'with toxic 1 and "This token can't block."'
+    const also = seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, counted.i, c);
+    if (!also) return { v: [keywordAbility(kw, extra)], i: counted.i };
+    const nested = c.compileQuoted(also.v[1]);
+    return nested.length === 0 ? null : { v: [keywordAbility(kw, extra), ...nested], i: also.i };
+  }
   const quoted = seq(word('with'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, i, c);
   if (quoted) {
     const nested = c.compileQuoted(quoted.v[1]);
@@ -183,6 +193,9 @@ const tappedAndAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?:
   ([, whom]) => ({ tapped: true as const, attacking: true as const, ...(whom !== undefined ? { attackingPlayer: true as const } : {}) }),
 ));
 
+/** "... tokens with flying that are attacking": attacking, and untapped unless said (CR 508.4). */
+const onlyAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' }> = map(lit('that are attacking'), () => ({ attacking: true as const }));
+
 /** "attached to target creature": the token enters attached (CR 303.4f, 301.5). */
 const attachedTo: P<Ref> = map(seq(lit('attached to'), objectRef), ([, r]) => (r.t === 'each' ? null : r));
 
@@ -230,7 +243,7 @@ const nameFirst: P<TokenRead> = (t, i, c) => {
 const halfOf: P<TokenRead> = map(seq(lit('half x'), opt(word('tapped')), alt(named, described, plain), punct(','), word('rounded'), word('up', 'down')), ([, tapped, spec, , , way]) => ({ spec, n: { half: { x: true as const }, ...(way === 'up' ? { up: true as const } : {}) }, ...(tapped !== undefined ? { tapped: true as const } : {}) }));
 
 export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
-  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, sizedByItself, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
+  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, sizedByItself, plain, byName), opt(alt(tappedAndAttacking, onlyAttacking)), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);
     if (q === null) return null;

@@ -85,8 +85,9 @@ function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjI
     });
   } else obj.copyOf = clone(values);
   emit(state, 'public', { k: 'choice', seat: obj.controller, text: (own ?? 'the permanent') + ' as a copy of ' + seen.name });
-  return (c.counters ?? []).filter((x) => x.ifType === undefined || values.types.includes(x.ifType))
-    .map((x) => ({ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind: x.kind, n: x.n } }));
+  const more = (c.counters ?? []).filter((x) => x.ifType === undefined || values.types.includes(x.ifType))
+    .map((x): ReplacementIR => ({ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind: x.kind, n: x.n } }));
+  return c.tapped ? [...more, { event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } }] : more;
 }
 
 /** The 'enterCopy' task: stage 0 asks, stage 1 makes the copy; then enter applies all that is said about how it enters (zones.ts). */

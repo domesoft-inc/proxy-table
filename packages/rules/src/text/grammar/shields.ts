@@ -60,7 +60,12 @@ export const whenPrevented: P<unknown> = seq(word('when', 'whenever'), lit('dama
 
 /** The delayed trigger for a shield just made, or null when the instruction before made none. */
 export function shieldTrigger(last: StepIR | undefined, body: { steps: StepIR[] }): StepIR | null {
-  if (!last || last.op !== 'prevent' || last.n === undefined) return null;
+  if (!last || last.op !== 'prevent') return null;
+  // One that stops everything says what it stopped only when marked so, and only over players.
+  if (last.n === undefined) {
+    if (!last.player || last.what || last.sources) return null;
+    last.told = true;
+  }
   return { op: 'delayed', when: { ev: 'prevented' }, body, watch: 'shield', dur: 'untilEOT' };
 }
 

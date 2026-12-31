@@ -48,7 +48,8 @@ export type PromptBody =
   /** CR 601.2b, 700.2: choose between min and max of these modes. orNone: or none at all ("you may choose two"). */
   | { k: 'modes'; min: number; max: number; texts: string[]; orNone?: true }
   /** CR 107.3a: announce X. max is the most the player could pay; null when unbounded. */
-  | { k: 'x'; max: number | null }
+  /** min: "X can't be 0". */
+  | { k: 'x'; max: number | null; min?: number }
   /** CR 601.2d: divide total among the targets, at least min each; most[i], when given, is all that among[i] can take. */
   | { k: 'divide'; total: number; among: Target[]; min: number; most?: number[]; /** What of among[i] the share is taken from, when that has to be said (its shield counters, its charge counters). */ of?: string[] }
   /**

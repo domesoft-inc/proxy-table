@@ -28,7 +28,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
   const f = w.filter;
   const who = w.whose === 'opponent' ? 'an opponent' : w.whose === 'each' ? 'a player' : 'you';
   const s = w.whose === 'your' || w.whose === undefined ? '' : 's';
-  const thing = f?.nameIsSelf ? '~' : f ? h.aFilter(f) : 'a permanent';
+  const thing = w.subject === 'attached' ? 'the permanent this is attached to' : f?.nameIsSelf ? '~' : f ? h.aFilter(f) : 'a permanent';
   const card = (many: boolean): string => {
     const { token: _t, zone: _z, ...kind } = f ?? {};
     const noun = many ? 'cards' : 'card';
@@ -101,7 +101,7 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
       if (e.ev === 'enters' || e.ev === 'cast') out += fromText(e);
     }
     if (e.nth !== undefined && e.ev === 'losesLife') return out;
-    return out + (e.turn === 'your' ? ' during your turn' : e.turn === 'notYours' ? " during an opponent's turn" : '');
+    return out + (e.turn === 'your' ? ' during your turn' : e.turn === 'notYours' ? " during an opponent's turn" : e.turn === 'notTheirs' ? " during a turn that isn't theirs" : '');
   };
   const { or, ...first } = w;
   const [land] = or ?? [];

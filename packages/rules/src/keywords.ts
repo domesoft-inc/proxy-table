@@ -49,6 +49,8 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   toxic: info('toxic', 'Toxic', '702.164', 4, 'number'),
   cycling: info('cycling', 'Cycling', '702.29', 4, 'cost'),
   flashback: info('flashback', 'Flashback', '702.34', 4, 'cost'),
+  buyback: info('buyback', 'Buyback', '702.27', 4, 'cost'),
+  cleave: info('cleave', 'Cleave', '702.148', 4, 'cost'),
   devoid: info('devoid', 'Devoid', '702.114', 4),
   exalted: info('exalted', 'Exalted', '702.83', 4),
   changeling: info('changeling', 'Changeling', '702.73', 4),
@@ -80,6 +82,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   backup: info('backup', 'Backup', '702.165', 4, 'number'),
   evoke: info('evoke', 'Evoke', '702.74', 4, 'cost'),
   overload: info('overload', 'Overload', '702.96', 4, 'cost'),
+  warp: info('warp', 'Warp', '702.185', 4, 'cost'),
   // A cast trigger that copies the spell (copyKeywords.ts, effects/copies.ts).
   storm: info('storm', 'Storm', '702.40', 4),
   // The city's blessing (blessing.ts).
@@ -120,6 +123,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   mentor: info('mentor', 'Mentor', '702.134', 4),
   exploit: info('exploit', 'Exploit', '702.110', 4),
   ninjutsu: info('ninjutsu', 'Ninjutsu', '702.49', 4, 'cost'),
+  soulbond: info('soulbond', 'Soulbond', '702.95', 4),
   evolve: info('evolve', 'Evolve', '702.100', 4),
   fabricate: info('fabricate', 'Fabricate', '702.123', 4, 'number'),
   forestwalk: info('forestwalk', 'Forestwalk', '702.14', 4),
@@ -129,6 +133,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   nonbasicLandwalk: info('nonbasicLandwalk', 'Nonbasic landwalk', '702.14', 4),
   plainswalk: info('plainswalk', 'Plainswalk', '702.14', 4),
   mobilize: info('mobilize', 'Mobilize', '702.181', 4, 'number'),
+  firebending: info('firebending', 'Firebending', '702.189', 4, 'number'),
   hideaway: info('hideaway', 'Hideaway', '702.75', 4, 'number'),
   // The group's own: no rule of the Comprehensive Rules to cite.
   syphon: info('syphon', 'Syphon', 'custom', 4),

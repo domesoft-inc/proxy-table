@@ -12,15 +12,16 @@
 //  - A colour said together with "in addition to its other types" could be meant either way: not read.
 //  - "with base power and toughness 3/3" and "becomes a 3/3 ...": layer 7b (CR 613.4b).
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, BecomeMod, Duration, KeywordId, Quantity, Ref, StaticIR, StepIR } from '../../ir.js';
+import type { AbilityIR, BecomeMod, Duration, Quantity, Ref, StaticIR, StepIR } from '../../ir.js';
 import { keywordAbility, OTHER_SUBTYPES } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { alt, lazy, lit, longest, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
+import type { KeywordRead } from './keyword.js';
 import { betweenNon } from './filter.js';
-import { keywordList } from './keyword.js';
+import { keywordItems, keywordList } from './keyword.js';
 import { itRef, objectRef } from './target.js';
 import { CARD_TYPES, KNOWN_SUBTYPES, besidesTypes, colorWord, singular, subtypeWord } from './vocab.js';
 
@@ -67,9 +68,9 @@ interface Spec {
   subtypes: string[];
   types: CardType[];
   /** What the text says is kept: the types, the colours and the types, or nothing said. */
-  keeps: 'types' | 'colorsAndTypes' | null;
+  keeps: 'types' | 'colorsAndTypes' | 'still' | null;
   /** "with haste": keywords it has for as long (CR 613.1f). */
-  keywords: KeywordId[];
+  keywords: KeywordRead[];
   /** 'with "Whenever this creature attacks, ..."': an ability it has for as long. */
   quoted: AbilityIR[];
   legendary: boolean;
@@ -77,12 +78,17 @@ interface Spec {
   every: boolean;
 }
 
-const inAddition: P<'types' | 'colorsAndTypes'> = alt(
+const inAddition: P<'types' | 'colorsAndTypes' | 'still'> = alt(
+  // compile.ts's words for "It's still a land": the types are kept, and a colour said with it is the new colour (CR 105.3, 205.1b).
+  map(lit('in addition to its other card types'), () => 'still' as const),
   map(lit('in addition to (its|their) other colors and types'), () => 'colorsAndTypes' as const),
   map(besidesTypes, () => 'types' as const),
 );
 const withBase: P<[number, number]> = map(seq(lit('with base power and toughness'), basePT), ([, pt]) => pt);
-const withKeywords: P<KeywordId[]> = map(seq(word('with'), keywordList), ([, ks]) => ks);
+const withKeywords: P<KeywordRead[]> = map(seq(word('with'), keywordItems), ([, ks]) => ks);
+const allTypes = alt(lit('and all creature types'), lit('with all creature types'));
+/** "that's still a land", in the same sentence (CR 205.1b). */
+const stillHere = seq(alt(lit("that's"), lit('that is'), lit("that're"), lit('that are')), word('still'), opt(word('a', 'an')), word('land', 'lands'));
 
 /** 'with "Whenever this creature attacks, ..."' or, after keywords, 'and "..."': read as abilities of what it becomes; one that is not read whole is not read at all. */
 const withQuoted: P<AbilityIR[]> = (t, i, c) => {
@@ -123,12 +129,14 @@ const spec: P<Spec> = (t, i, c) => {
   }
   if (subtypes.length === 0 && types.length === 0) return null;
   let keeps: Spec['keeps'] = null;
-  let keywords: KeywordId[] = [];
+  let keywords: KeywordRead[] = [];
   let quoted: AbilityIR[] = [];
   let every = false;
-  for (let round = 0; round < 3; round++) {
-    const all = every ? null : lit('with all creature types')(t, at, c);
+  for (let round = 0; round < 5; round++) {
+    const all = every ? null : allTypes(t, at, c);
     if (all) { every = true; at = all.i; continue; }
+    const stays = keeps === null ? stillHere(t, at, c) : null;
+    if (stays) { keeps = 'types'; at = stays.i; continue; }
     const base = pt === null ? withBase(t, at, c) : null;
     if (base) { pt = base.v; at = base.i; continue; }
     const has = keywords.length === 0 ? withKeywords(t, at, c) : null;
@@ -136,7 +144,7 @@ const spec: P<Spec> = (t, i, c) => {
     const says = quoted.length === 0 ? withQuoted(t, at, c) : null;
     if (says) { quoted = says.v; at = says.i; continue; }
     if (keeps !== null) continue;
-    const kept: { v: 'types' | 'colorsAndTypes'; i: number } | null = inAddition(t, at, c);
+    const kept: { v: 'types' | 'colorsAndTypes' | 'still'; i: number } | null = inAddition(t, at, c);
     if (kept) { keeps = kept.v; at = kept.i; }
   }
   // A capitalised word with no article, no card type and nothing else that says a type is meant
@@ -145,7 +153,7 @@ const spec: P<Spec> = (t, i, c) => {
   return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords, quoted, legendary: legendary !== null, every }, i: at };
 };
 
-const gains = (ks: readonly KeywordId[]): BecomeMod => ({ layer: '6', modify: { k: 'addAbilities', abilities: ks.map((k) => keywordAbility(k)) } });
+const gains = (ks: readonly KeywordRead[]): BecomeMod => ({ layer: '6', modify: { k: 'addAbilities', abilities: ks.map(({ kw, ...rest }) => keywordAbility(kw, rest)) } });
 
 const isArtifactCreature = (types: readonly CardType[]): boolean => types.length === 2 && types.includes('artifact') && types.includes('creature');
 
@@ -170,7 +178,7 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
   if (s.every) out.push({ layer: '4', modify: { k: 'everyCreatureType' } });
   if (s.colors.length > 0) out.push({ layer: '5', modify: s.keeps === 'colorsAndTypes' ? { k: 'addColors', colors: s.colors } : { k: 'setColors', colors: s.colors } });
   if (s.pt) out.push({ layer: '7b', modify: { k: 'setPT', power: s.pt[0], toughness: s.pt[1] } });
-  const has = [...s.keywords.map((k) => keywordAbility(k)), ...s.quoted];
+  const has = [...s.keywords.map(({ kw, ...rest }) => keywordAbility(kw, rest)), ...s.quoted];
   if (has.length > 0) out.push({ layer: '6', modify: { k: 'addAbilities', abilities: has } });
   return out;
 }
@@ -190,7 +198,7 @@ const hasBase: P<BecomeMod[]> = alt(
     const own: Quantity = { stat: 'manaValue', of: { t: 'self' } };
     return setPT(own, own);
   }),
-  map(seq(word('has', 'have'), lit('base power and toughness'), basePT), ([, , [p, t]]) => setPT(p, t)),
+  map(seq(word('has', 'have'), lit('base power and toughness'), sizePT), ([, , [p, t]]) => setPT(p, t)),
   map(seq(word('has', 'have'), lit('base power'), number), ([, , n]) => setPT(n, null)),
   map(seq(word('has', 'have'), lit('base toughness'), number), ([, , n]) => setPT(null, n)),
 );
@@ -199,7 +207,7 @@ const sizedBase: P<BecomeMod[]> = map(seq(word('has', 'have'), lit('base power a
 /** "can't have its power or toughness increased": nothing adds to them in layer 7c from then on. */
 const noGrowth: P<BecomeMod[]> = map(lit("can't have (its|their) power or toughness increased"), () => [{ layer: '7c' as const, modify: { k: 'noIncrease' as const } }]);
 /** "and gains flying", said with something else of the same objects (alone it is effect.ts's own grant). */
-const gainsKeywords: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'has', 'have'), keywordList), ([, ks]) => [gains(ks)]);
+const gainsKeywords: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'has', 'have'), keywordList), ([, ks]) => [gains(ks.map((kw) => ({ kw })))]);
 const setColor = (verb: P<string>): P<BecomeMod[]> =>
   map(seq(verb, colorList, not(inAddition)), ([, colors]) => [{ layer: '5' as const, modify: { k: 'setColors' as const, colors } }]);
 const toSpec = (verb: P<string>, still: boolean): P<BecomeMod[]> => map(seq(verb, spec), ([, s]) => specMods(s, still));
@@ -372,7 +380,7 @@ export const replacesAll = (verb: P<string>): P<BecomeMod[]> => map(
     const out: BecomeMod[] = [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes } }];
     if (s.colors.length > 0) out.push({ layer: '5', modify: { k: 'setColors', colors: s.colors } });
     if (abilities) out.push({ layer: '6', modify: { k: 'removeAbilities', which: 'all' } });
-    const given = [...s.keywords.map((k) => keywordAbility(k)), ...s.quoted];
+    const given = [...s.keywords.map(({ kw, ...rest }) => keywordAbility(kw, rest)), ...s.quoted];
     if (given.length > 0) out.push({ layer: '6', modify: { k: 'addAbilities', abilities: given } });
     if (has) out.push(...has[1]);
     if (s.pt) out.push({ layer: '7b', modify: { k: 'setPT', power: s.pt[0], toughness: s.pt[1] } });

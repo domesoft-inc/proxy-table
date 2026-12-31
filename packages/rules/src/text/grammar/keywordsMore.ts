@@ -7,12 +7,14 @@
 //  - "if ~ was kicked" (CR 702.33d).
 // keyword.ts, effect.ts and condition.ts list them among their own.
 import type { ConditionIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
+import { keywordAbility } from '../../ir.js';
+import type { CostIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { filterPhrase } from './filter.js';
 import type { KeywordRead } from './keyword.js';
-import { amount } from './quantity.js';
+import { amount, whereX } from './quantity.js';
 import { objectRef, target } from './target.js';
 
 const dash = opt(alt(punct('—'), punct('-'), punct(':')));
@@ -28,6 +30,8 @@ export const moreGrantable: P<KeywordRead>[] = [
   map(lit('battle cry'), () => ({ kw: 'battleCry' as const })),
   map(word('training', 'decayed'), (kw) => ({ kw: kw as 'training' | 'decayed' })),
   map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
+  map(seq(word('firebending'), atLeastOne), ([, n]) => ({ kw: 'firebending' as const, n })),
+  map(seq(word('firebending'), word('x'), whereX), ([, , x]) => ({ kw: 'firebending' as const, x })),
 ];
 
 /** Keyword lines of a card. Vanishing with no number has no counters of its own (CR 702.63b). */
@@ -125,6 +129,46 @@ const detain: P<Steps> = map(seq(word('detain'), objectRef), ([, what]): Steps |
   ];
 });
 
+/**
+ * "Earthbend 2", "earthbend X": target land you control becomes a 0/0 creature with haste that's
+ * still a land, gets that many +1/+1 counters, and comes back tapped when it dies or is exiled
+ * (a delayed triggered ability, CR 603.7). Written out as the instructions its reminder text gives.
+ */
+const earthbend: P<Steps> = map(seq(word('earthbend'), amount), ([, n]): Steps => [
+  {
+    op: 'become', dur: 'permanent', earthbend: true,
+    what: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['land'], controller: 'you' }, min: 1, max: 1, text: 'target land you control' } },
+    mods: [
+      { layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['creature'], subtypes: [] } },
+      { layer: '7b', modify: { k: 'setPT', power: 0, toughness: 0 } },
+      { layer: '6', modify: { k: 'addAbilities', abilities: [keywordAbility('haste')] } },
+    ],
+  },
+  { op: 'counters', kind: '+1/+1', n, on: { t: 'it' } },
+  {
+    op: 'delayed', watch: 'object', on: { t: 'it' }, when: { ev: 'dies', or: [{ ev: 'exiled' }] },
+    body: { steps: [{ op: 'move', what: { t: 'it' }, to: 'battlefield', tapped: true, under: 'you' }] },
+  },
+]);
+
+/**
+ * "Airbend target nonland permanent" (CR 701.65a): exile it; while it stays exiled, its owner may
+ * cast it for {2} rather than its mana cost.
+ */
+const airbend: P<Steps> = map(seq(word('airbend'), alt<P<Ref>[]>(
+  map(lit('that creature'), () => ({ t: 'it' as const })),
+  map(lit('all creatures other than up to one target creature'), () => ({ t: 'each' as const, filter: { types: ['creature' as const], notRef: { t: 'target' as const, i: 0, req: { what: 'object' as const, filter: { types: ['creature' as const] }, min: 0, max: 1, text: 'up to one target creature' } } } })),
+  map(lit('all other creatures'), () => ({ t: 'each' as const, filter: { types: ['creature' as const], other: true as const } })),
+  objectRef,
+)), ([, what]): Steps => [{ op: 'exile', what, castFor: [{ kind: 'generic', n: 2 }] }]);
+
+/** Cumulative upkeep (CR 702.24a), as compile.ts writes the keyword line out. */
+const keptCost = alt<P<CostIR>[]>(cost, map(seq(word('pay'), number, word('life')), ([, n]): CostIR => ({ parts: [{ k: 'life', n }] })));
+const cumulative: P<Steps> = map(seq(lit('pay the cumulative upkeep'), keptCost), ([, c]): Steps => [
+  { op: 'counters', kind: 'age', n: 1, on: { t: 'self' } },
+  { op: 'pay', who: 'you', cost: c, per: { countersOn: { t: 'self' }, kind: 'age' }, otherwise: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] } },
+]);
+
 const ME: Ref = { t: 'self' };
 
 /**
@@ -178,7 +222,7 @@ const assimilate: P<Steps> = map(seq(word('assimilate'), alt(objectRef, exiledWi
   return zone === 'graveyard' ? assimilated(what) : [{ op: 'control', what, dur: 'permanent' }, { op: 'counters', kind: '+1/+1', n: 1, on: IT_IS }, ...BORG];
 });
 
-export const keywordActions: P<Steps>[] = [assimilate, connive, explore, detain, grows, populate, discover];
+export const keywordActions: P<Steps>[] = [assimilate, connive, explore, detain, grows, populate, discover, earthbend, airbend, cumulative];
 
 /** The instruction one of these actions stands for, in its own words, or null when it is no such action. */
 export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => string): string | null {
@@ -200,6 +244,8 @@ export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => stri
 export const kickedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit('~'), lit('this spell')), alt(lit("wasn't kicked"), lit('was not kicked'))), () => ({ c: 'not' as const, cond: { c: 'kicked' as const } })),
   map(seq(alt(lit('~'), lit('this spell')), lit('was kicked')), () => ({ c: 'kicked' as const })),
+  map(seq(alt(lit("~ 's"), lit("this spell's"), lit('~')), lit('additional cost was paid')), () => ({ c: 'extraPaid' as const })),
+  map(seq(alt(lit("~ 's"), lit("this spell's"), lit('~')), alt(lit("additional cost wasn't paid"), lit('additional cost was not paid'))), () => ({ c: 'not' as const, cond: { c: 'extraPaid' as const } })),
   map(lit('the gift was promised'), () => ({ c: 'gifted' as const })),
   map(alt(lit("the gift wasn't promised"), lit('the gift was not promised')), () => ({ c: 'not' as const, cond: { c: 'gifted' as const } })),
 );

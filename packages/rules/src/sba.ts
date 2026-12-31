@@ -21,14 +21,14 @@ import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Leaving } from './multiplayer.js';
 import { eliminatePlayers } from './multiplayer.js';
-import { cantLose, cantLoseToLife, heldOn } from './playerRules.js';
+import { cantLose, cantLoseToLife, heldOn, isProtected, protectedByStatic } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import type { RuleBoard } from './rules.js';
-import { hasRuleOfOwn, protectedFrom, ruleBoard } from './rules.js';
+import { hasRuleOfOwn, protectedFrom, ruleBoard, winsOnEmptyDraw } from './rules.js';
 import type { Derived, GameObject, GameState, MoveCause, MoveRequest, ObjId, Seat, Task, TaskOf, ZoneName } from './state.js';
 import {
   apnapOrder, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isCommander, isPlaying, makeMoveRequest,
-  objectsIn, playerOf, task,
+  objectsIn, opponentsOf, playerOf, task,
 } from './state.js';
 import { collect, syncTurnLog } from './triggers.js';
 import * as zones from './zones.js';
@@ -78,13 +78,18 @@ function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, 
     const enchant = found && found.kind === 'keyword' ? found : null;
     const arg = (enchant?.arg ?? '').toLowerCase();
     if ('player' in to) {
-      if (!isPlaying(state, to.player)) return verdict(false);
+      if (!isPlaying(state, to.player) || isProtected(state, to.player) || protectedByStatic([...byId.values()], to.player, d)) return verdict(false);
       if (!enchant) return verdict(true);
       if (arg.includes('opponent')) return verdict(to.player !== d.controller);
       return verdict(arg.includes('player'));
     }
+    // An Aura on a card in a graveyard (CR 303.4a) stays while that card is there; the graveyard is not on the board.
+    const put = state.objects[d.id]?.enchantsPut;
+    if (enchant?.filter?.zone === 'graveyard' && put === undefined && state.objects[to.obj]?.zone === 'graveyard') return verdict(true);
     const host = byId.get(to.obj);
     if (!host || host.id === d.id) return verdict(false);
+    // An Aura whose enchant ability now speaks of the one permanent it put onto the battlefield.
+    if (put !== undefined) return verdict(put === to.obj && !protectedFrom(state, host, d, true));
     // Without enchant data (Stage 1 does not read text) anything that exists is accepted:
     // the engine does not throw away what it cannot read.
     if (!enchant) return verdict(true);
@@ -139,7 +144,10 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     // CR 101.2, 104.3: a player a rule says can't lose the game loses to none of these.
     const lose = (why: Leaving['why'], rule: SbaRule): void => { if (!cantLose(state, lib, p.seat)) found.losers.push({ seat: p.seat, why, rule }); };
     if (p.life <= 0 && !cantLoseToLife(state, lib, p.seat)) lose('life', '704.5a');
-    else if (p.drewFromEmpty) lose('drewFromEmpty', '704.5b');
+    else if (p.drewFromEmpty && winsOnEmptyDraw(state, lib, p.seat)) {
+      // The others lose to the effect (CR 104.2a), unless a rule stops them.
+      for (const o of opponentsOf(state, p.seat)) if (!cantLose(state, lib, o)) found.losers.push({ seat: o, why: 'effect', rule: '704.5b' });
+    } else if (p.drewFromEmpty) lose('drewFromEmpty', '704.5b');
     else if (p.poison >= 10) lose('poison', '704.5c');
     else if (Object.values(p.commanderDamage).some((n) => n >= state.settings.commanderDamageLoss)) lose('commanderDamage', '704.6c');
   }
@@ -294,6 +302,11 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
     for (const id of state.zones.battlefield) {
       const obj = findObject(state, id);
       if (obj) obj.deathtouched = false;
+      // CR 702.95e: unpaired once it changes controller or stops being a creature.
+      if (obj?.paired) {
+        const d = characteristics.chars(state, lib, id);
+        if (d.controller !== obj.paired.seat || !d.types.includes('creature') || !findObject(state, obj.paired.with)?.paired) delete obj.paired;
+      }
     }
   };
   if (!anything(found)) {
@@ -316,8 +329,9 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   for (const { obj: id } of found.unattach) {
     const obj = findObject(state, id);
     if (!obj || obj.attachedTo === null) continue;
+    const from = obj.attachedTo && 'obj' in obj.attachedTo ? obj.attachedTo.obj : undefined;
     unattach(obj);
-    emit(state, 'public', { k: 'attach', obj: id, to: null });
+    emit(state, 'public', { k: 'attach', obj: id, to: null, ...(from !== undefined ? { from } : {}) });
   }
   clearFlags();
   for (const id of found.protect) chooseProtector(state, lib, id);

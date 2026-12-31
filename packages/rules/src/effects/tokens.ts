@@ -9,8 +9,8 @@ import { defByName, faceValues, findDef, printedValues } from '../library.js';
 import { statedToken, tokenBaseName } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
 import { copiableValuesOf } from '../copyValues.js';
-import type { CopiableValues, Derived, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
-import { findObject, objectsIn, opponentsOf } from '../state.js';
+import type { CopiableValues, Derived, GameObject, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
+import { findObject, objectsIn, opponentsOf, readTurnLog, turnLog } from '../state.js';
 import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
@@ -54,6 +54,15 @@ function asItLeft(run: Run, ref: Ref): ObjId | null | undefined {
 }
 
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
+/** The card an object became when it changed zones, if it is still there. */
+export function movedTo(run: Run, old: ObjId): GameObject | undefined {
+  for (let i = run.state.events.length - 1; i >= 0; i--) {
+    const e = run.state.events[i]?.e;
+    if (e && e.k === 'zone' && e.old === old) return e.new === null ? undefined : findObject(run.state, e.new);
+  }
+  return undefined;
+}
+
 function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
   if (spec.copyOf) {
@@ -66,7 +75,8 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     const left = of === undefined && spec.copyOf.t === 'it' ? asItLeft(run, spec.copyOf) : undefined;
     if (left === null) return null;
     const id = of ?? left ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
-    const o = id === undefined ? undefined : findObject(state, id);
+    // "Exile this card from your graveyard: create a token that's a copy of it": it is the card in exile now.
+    const o = id === undefined ? undefined : findObject(state, id) ?? (run.st.paid.exiled.includes(id) ? movedTo(run, id) : undefined);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
     const values = o ? copiableValuesOf(state, lib, o) : null;
     if (!o) {
@@ -168,6 +178,19 @@ export function tokenAt(run: Run, step: StepOf<'_tokenAt'>, answers: Answer[] | 
   return out;
 }
 
+/** An Equipment on a creature that offers its controller copies in place of their first tokens this turn. */
+function crownFor(run: Run, seats: readonly Seat[]): { seat: Seat; equipment: ObjId; host: ObjId } | null {
+  const { state, lib } = run;
+  for (const id of state.zones.battlefield) {
+    const on = findObject(state, id)?.attachedTo;
+    if (!on || !('obj' in on) || readTurnLog(state)?.counts?.['crown:' + id]) continue;
+    const d = chars(state, lib, id);
+    if (!seats.includes(d.controller) || !d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'copyEquippedTokens'))) continue;
+    if (chars(state, lib, on.obj).types.includes('creature')) return { seat: d.controller, equipment: id, host: on.obj };
+  }
+  return null;
+}
+
 export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null, attacks: Target | null = null, before: readonly ObjId[] = []): Out {
   const { state, lib, memo } = run;
   if (step.eachOpponent && !attacks) return tokensPerOpponent(run, step, answers);
@@ -188,10 +211,31 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // "If one or more tokens would be created under your control, twice that many ..." (CR 614.1a):
   // what each player really creates, in the order that player chose when two or more effects apply
   // (CR 616.1; the picks so far are in memo.scr). Nothing is created before every order is known.
-  const picks = Array.isArray(memo.scr) ? [...(memo.scr as number[])] : [];
+  const kept = Array.isArray(memo.scr) ? { picks: memo.scr as number[] } : (memo.scr as { picks?: number[]; copyOf?: ObjId | null } | null) ?? {};
+  const picks = [...(kept.picks ?? [])];
   if (answers && answers[0]?.k === 'replacement') picks.push(answers[0].choice);
   const picker = { picks, used: 0 };
   const seats = players(run, step.under ?? 'you', step.underRef);
+  // "The first time you would create one or more tokens each turn, you may instead ..." (CR 614.1a):
+  // the first time passes whether or not it is taken up.
+  let crowned = kept.copyOf;
+  if (crowned === undefined && n > 0) {
+    const crown = crownFor(run, seats);
+    if (crown) {
+      if (!answers) {
+        memo.scr = { picks };
+        return askFor(run, makePrompt(state, {
+          seat: crown.seat, for: crown.equipment, title: 'deciding whether to copy the equipped creature',
+          body: { k: 'yesNo', text: 'Create copies of ' + chars(state, lib, crown.host).name + ' instead?' }, default: { k: 'yesNo', yes: false },
+        }));
+      }
+      crowned = answers[0]?.k === 'yesNo' && answers[0].yes ? crown.host : null;
+      (turnLog(state).counts ??= {})['crown:' + crown.equipment] = 1;
+      answers = null;
+    }
+  }
+  const copies = crowned ? tokenDefOf(run, { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } }, crowned) : null;
+  if (copies) defs.splice(0, defs.length, ...defs.map(() => copies));
   const plans: ReturnType<typeof tokenPlan>[] = [];
   for (const seat of seats) {
     const plan = tokenPlan(state, lib, seat, (defs as TokenDef[]).map((def) => ({ def, n })), picker, (spec, q) => {
@@ -202,7 +246,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       return d && k !== null && !blind ? { def: d, n: k } : null;
     });
     if (plan.ask) {
-      memo.scr = picks;
+      memo.scr = { picks, copyOf: crowned ?? null };
       return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (tokens you would create)') }));
     }
     plans.push(plan);

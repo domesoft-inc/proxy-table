@@ -22,7 +22,7 @@ import { costText } from './text/explain.js';
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
 export function kickerCosts(state: GameState, lib: CardLibrary, id: ObjId): CostIR[] {
   const out: CostIR[] = [];
-  for (const a of chars(state, lib, id).abilities) if (a.ir.kind === 'keyword' && a.ir.kw === 'kicker' && a.ir.cost) out.push(a.ir.cost);
+  for (const a of chars(state, lib, id).abilities) if (a.ir.kind === 'keyword' && (a.ir.kw === 'kicker' || a.ir.kw === 'buyback') && a.ir.cost) out.push(a.ir.cost);
   return out;
 }
 
@@ -78,6 +78,8 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
 
 /** The costs of squad, replicate and multikicker, which may be paid any number of times: each instance is paid separately (CR 702.157a-b, 702.56a-b, 702.33c). */
 function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; kw: string; name: string }[] {
+  const less = chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'sacrificeForLess'));
+  if (less) return [{ kw: 'sacrificeForLess', name: 'Sacrifice', cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { not: { types: ['land'] } } }, n: 1 }] } }];
   return chars(state, lib, id).abilities.flatMap(({ ir }) => (ir.kind === 'keyword' && (ir.kw === 'squad' || ir.kw === 'replicate' || ir.kw === 'multikicker') && ir.cost && readable(ir.cost)
     ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : []));
 }
@@ -233,6 +235,15 @@ export function wasKicked(obj: GameObject | undefined): boolean {
   return obj !== undefined && ((obj.stack?.kicked?.length ?? 0) > 0 || (obj.designations ?? []).includes('kicked'));
 }
 
+/** CR 601.2b: an optional additional cost of the spell was paid. */
+export function paidExtra(obj: GameObject | undefined): boolean {
+  return obj !== undefined && ((obj.stack?.extras?.length ?? 0) > 0 || (obj.designations ?? []).includes('paidExtra'));
+}
+
+export function markPaidExtra(perm: GameObject): void {
+  if (!(perm.designations ?? []).includes('paidExtra')) perm.designations = [...(perm.designations ?? []), 'paidExtra'];
+}
+
 /** CR 702.174a: the gift was promised: by the spell on the stack, or by the spell this permanent was. A declined gift (null) is not one. */
 export function wasGifted(obj: GameObject | undefined): boolean {
   return obj !== undefined && ((obj.stack?.giftTo ?? null) !== null || (obj.designations ?? []).includes('gifted'));
@@ -300,9 +311,9 @@ export function kickerNotes(state: GameState, lib: CardLibrary, obj: GameObject 
 }
 
 /** What a condition asks about a decision made as the spell was cast, or null when it asks nothing of the kind. */
-const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted'; so: boolean } | null => {
+const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted' | 'extraPaid'; so: boolean } | null => {
   const inner = c.c === 'not' ? c.cond : c;
-  return inner.c === 'kicked' || inner.c === 'gifted' ? { what: inner.c, so: c.c !== 'not' } : null;
+  return inner.c === 'kicked' || inner.c === 'gifted' || inner.c === 'extraPaid' ? { what: inner.c, so: c.c !== 'not' } : null;
 };
 
 /**
@@ -321,7 +332,7 @@ export function settleKicked(obj: GameObject, steps: StepIR[]): StepIR[] {
     if (s.op !== 'if') return [s];
     const asks = isKicked(s.cond);
     if (asks === null) return [{ ...s, then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) }];
-    return fix((asks.so === (asks.what === 'kicked' ? kicked : promised) ? s.then : s.otherwise)?.steps ?? []);
+    return fix((asks.so === (asks.what === 'kicked' ? kicked : asks.what === 'extraPaid' ? paidExtra(obj) : promised) ? s.then : s.otherwise)?.steps ?? []);
   });
   return [...gift, ...fix(steps)];
 }

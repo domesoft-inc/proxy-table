@@ -27,6 +27,15 @@ function ownCards(run: Run, ids: readonly ObjId[]): { mine: ObjId[]; others: boo
   return { mine, others: mine.length < ids.length };
 }
 
+/** Each card for its own owner, for as long as it is in exile (CR 611.2a). */
+export function ownerMayCast(run: Run, step: StepOf<'ownerMayCast'>): Out {
+  for (const id of objectsOf(run, step.what)) {
+    const o = findObject(run.state, id);
+    if (o?.kind === 'card' && o.zone === 'exile') grantCast(run.state, [id], o.owner, 'permanent', { spellsOnly: true as const, ...(run.self !== null ? { source: run.self } : {}) });
+  }
+  return 'next';
+}
+
 /** "You may cast that card this turn", "you may play it until the end of your next turn" (CR 611.2): a permission, for as long as it says. */
 export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   const { state, memo } = run;

@@ -95,6 +95,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `hidden.ts` | Whether a hand holds a card the others do not know (`holdsSecret`): who may then be the only one to know that nothing in it fits is asked, or told so in private, all the same (see "Questions about hidden cards") | 400.2 |
 | `couldProduce.ts` | "One mana of any color that a land an opponent controls could produce", "any type that a land you control could produce": the colours or types the mana abilities of those lands could make, whatever their costs and whether the lands are tapped; lands that only look at each other make nothing (`ir.ts` `LandsMana`) | 106.7 |
 | `spentRiders.ts` | "When that mana is spent to cast a creature spell that shares a creature type with your commander, scry 1": the mana carries the rider (`ManaUnit.whenSpent`), and each unit spent on a spell that fits triggers once as the spell is cast | 106.6, 603.7 |
+| `bends.ts` | The four bendings (earth, water, fire, air) as events that abilities look for, and which of them each player has done this turn. Waterbend's payment, tapping artifacts and creatures for {1} each, is in `convoke.ts`; firebending's mana that lasts until the end of combat is kept by `mana.ts` | 701.65-701.67, 702.189 |
 | `creatureTypes.ts` | Which subtypes are creature types, sharing one, and changeling: every creature type in every zone (`state.hasSubtype` and the other matchers ask here) | 205.3m, 702.73 |
 | `enterReveal.ts` | "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless you revealed a Dragon card this way or ...": asked in private as it enters (`ReplacementIR.unlessReveal`, `replace.ts`, `zones.ts`) | 614.1c, 614.12 |
 | `foretell.ts` | Foretell: a special action from the hand (finished in `suspend.ts`) that exiles the card face down, known to its owner only; the cast from exile on a later turn is one of the ways of `castWays.ts`. Also what a spell remembers of how it was cast (from exile, foretold, an amount worked out as it was cast) | 702.143, 116.2h |
@@ -138,6 +139,8 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil; and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
 | `aside.ts` | putRest ("the rest on the bottom in a random order"), aim ("choose target ..." and nothing more; what follows speaks of it), and what an Aura put onto the battlefield by an effect, or a token that is a copy of one, enchants (CR 303.4f) |
 | `raceExile.ts` | revealSwap (each of two players reveals a card and loses life by the other's), exileEach and keepOut (each player exiles until a card of a kind; one of the cards is taken out of what may be cast) |
+| `keepOnly.ts` | keepOnly: each player keeps one permanent of each kind and the rest is sacrificed (CR 701.21) |
+| `oneOffs.ts` | Instructions that one sentence of one card says and that ask several players in turn or bring several parts together (tempting offers for lands, one card of each color kept, a vault of five cards, pairing for soulbond, the exile of warp), each a step of its own |
 | `piles.ts` | piles (one player separates cards into two piles, another chooses one of them, CR 701.33) |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
@@ -1365,6 +1368,11 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
   condition and any cost, or none ("without paying its mana cost", CR 118.9).
 - A card written in two parts (split cards, Adventures, Omens, prepare spells) is taken apart in
   `halves.ts`, and `castWays.ts` offers which part to cast among the ways to cast it.
+- Rooms (CR 709.5) are two halves of one Enchantment (`halves.ts`, TwoPart `room`): the permanent keeps which doors are unlocked
+  and has the name, mana cost and text of those only; the unlock cost is offered as an activated ability
+  that uses no stack (CR 709.5e). A Room copied or put onto the battlefield uncast has no door unlocked.
+- `text/sameWords.ts`: the same thing said in words the grammar knows. A card is read as printed first; only when an ability
+  of it is not understood is it read again with these words, and that reading is taken only when it leaves fewer unread.
 - Escalate, devour, dredge, impending, harmonize and flanking (CR 702.120, 702.82, 702.52, 702.176,
   702.180, 702.25): `casting.ts`, `keywordEnters.ts`, `replaceTasks.ts`, `keywordAbilities.ts`.
 - Costs may discard a whole hand (`all`), mill (`mill`) or put counters on the source

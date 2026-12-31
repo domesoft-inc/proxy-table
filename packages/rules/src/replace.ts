@@ -242,18 +242,44 @@ export function amountPlan(cands: readonly Applicable[], n: number, p: Picker): 
 }
 
 /** The effects on counters of this kind about to be put on this permanent (CR 122.6, 614.1a). */
-export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, kind: string, board?: readonly Derived[]): Applicable[] {
+export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, kind: string, board?: readonly Derived[], by?: Seat): Applicable[] {
   return effectsOn(state, lib, 'counters', board).filter((c) => {
     const m = c.rep.match;
     if (c.rep.apply.k !== 'change' || (m.counter !== undefined && m.counter !== kind)) return false;
-    if (m.what === undefined) return false;
+    // Counters a permanent enters with are its controller's doing (CR 122.6a).
+    if (m.by !== undefined && (m.by === 'you') !== ((by ?? on.controller) === c.controller)) return false;
+    if (m.what === undefined) return m.by !== undefined;
     return m.what === 'self' ? c.source === on.id : matchBody(state, m.what, on, c.controller, c.source);
   });
+}
+
+/** How many counters a player gets when one would be given this many ("... on a permanent or player"). */
+export function playerCounterAmount(state: GameState, lib: CardLibrary, kind: string, n: number, by: Seat): number {
+  const cands = effectsOn(state, lib, 'counters').filter((c) => c.rep.apply.k === 'change' && c.rep.match.by !== undefined && c.rep.match.what === undefined
+    && (c.rep.match.counter === undefined || c.rep.match.counter === kind) && (c.rep.match.by === 'you') === (by === c.controller));
+  // Doubling first, then halving: the order the affected player would take (CR 616.1).
+  const order = [...cands].sort((a, b) => ((b.rep.apply.k === 'change' ? b.rep.apply.times ?? 1 : 1) - (a.rep.apply.k === 'change' ? a.rep.apply.times ?? 1 : 1)));
+  return order.reduce((total, c) => (c.rep.apply.k === 'change' ? Math.floor(total * (c.rep.apply.times ?? 1)) : total), n);
 }
 
 /** The effects on life this player would gain (CR 119.9, 614.1a). */
 export function lifeGainEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
   return effectsOn(state, lib, 'life').filter((c) => c.rep.apply.k === 'change' && c.rep.match.life === 'gain' && seatFits(state, lib, c, seat));
+}
+
+/**
+ * Whether life this player would gain is lost instead. Applied before any doubling: the affected player
+ * picks the order (CR 616.1), and taking this one first is never worse for them.
+ */
+export function gainTurnedToLoss(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return effectsOn(state, lib, 'life').some((c) => c.rep.apply.k === 'loseInstead' && seatFits(state, lib, c, seat));
+}
+
+/** How many cards this player mills when told to mill n (CR 701.13, 614.1a: "they mill twice that many cards instead"). */
+export function millCount(state: GameState, lib: CardLibrary, seat: Seat, n: number): number {
+  if (n <= 0) return n;
+  return effectsOn(state, lib, 'mill').filter((c) => seatFits(state, lib, c, seat))
+    .reduce((total, c) => (c.rep.apply.k === 'change' ? total * (c.rep.apply.times ?? 1) + (typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0) : total), n);
 }
 
 /** The effects on one card this player would draw (CR 121.6, 614.11). */
@@ -334,9 +360,20 @@ export function extraTriggers(state: GameState, lib: CardLibrary, source: Derive
     const cause = c.rep.match.cause;
     if (cause && !causes?.(cause.ev).some((d) => matchBody(state, cause.what, d, c.controller, c.source))) return false;
     const s = c.rep.match.source;
-    if (c.rep.apply.k !== 'change' || s === undefined) return false;
+    if (c.rep.apply.k !== 'change' || c.rep.apply.times === 0 || s === undefined) return false;
     return s === 'self' ? c.source === source.id : matchBody(state, s, source, c.controller, c.source);
   }).length;
+}
+
+/** "Creatures entering don't cause abilities to trigger": the ability of source does not trigger at all (CR 603.2g, 101.2). */
+export function triggerStopped(state: GameState, lib: CardLibrary, source: Derived | null, board: readonly Derived[] | undefined, causes: (ev: 'enters' | 'attacks' | 'dies' | 'cast') => readonly Derived[]): boolean {
+  return effectsOn(state, lib, 'triggerFires', board).some((c) => {
+    if (c.rep.apply.k !== 'change' || c.rep.apply.times !== 0) return false;
+    const cause = c.rep.match.cause;
+    if (cause && ![cause.ev, ...(cause.orEv ? [cause.orEv] : [])].some((ev) => causes(ev).some((d) => matchBody(state, cause.what, d, c.controller, c.source)))) return false;
+    const s = c.rep.match.source;
+    return s === undefined || (source !== null && source.zone === 'battlefield' && s !== 'self' && matchBody(state, s, source, c.controller, c.source));
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -455,6 +492,24 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
  * (partial(i) says whether it is there). A missing pick is asked for; the plan then goes on with
  * the first choice so that it always has an answer.
  */
+/**
+ * Damage a player would take that is dealt to the creature an Aura of theirs enchants instead
+ * (CR 614.9); with several, the earliest takes it. Nothing moves when that creature is gone.
+ */
+export function redirectedByAura<T extends ReplHit>(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly T[]): readonly T[] {
+  const all = effectsOn(state, lib, 'damage', board).filter((c) => c.rep.apply.k === 'redirect');
+  if (all.length === 0) return hits;
+  return hits.map((hit) => {
+    if (!('player' in hit.to)) return hit;
+    for (const c of all) {
+      if (c.controller !== hit.to.player || c.source === null) continue;
+      const on = findObject(state, c.source)?.attachedTo;
+      if (on && 'obj' in on && byId.get(on.obj)?.types.includes('creature')) return { ...hit, to: { obj: on.obj } };
+    }
+    return hit;
+  });
+}
+
 export function damagePlan(
   state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly ReplHit[], combat: boolean,
   picks: readonly number[], partial: (i: number) => boolean,
@@ -504,6 +559,8 @@ export function damagePlan(
 interface Entering { tapped: boolean; /** "Enters untapped", also when it is put there tapped. */ untapped?: true; counters: Record<string, number>;
   /** "Enters tapped unless you revealed a ... card this way": the cards its controller may reveal to have it enter untapped (enterReveal.ts). */
   reveal: EnterAsk[];
+  /** Every counter on every permanent is taken off as it enters (its own counters are counted in already). */
+  strip?: true;
   /** Counters whose number two or more effects change: put as they are, and their controller is asked about the order next (replaceTasks.ts). */
   later: { kind: string; n: number }[] }
 
@@ -571,6 +628,11 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.reveal.push({ payLife: rep.unlessPayLife });
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersUntapped') untapped = true;
+    else if (rep.apply.k === 'takesCounters') {
+      out.strip = true;
+      const n = state.zones.battlefield.reduce((sum, id) => sum + Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), 0);
+      if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
+    }
     else if (rep.apply.k === 'entersWithCounters') {
       const n = amount(state, lib, rep.apply.n, from, controller, d.id);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
@@ -668,7 +730,18 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
     const never = neverWith(without(state, [d.id, ...beside]), lib, d, d.abilities.map((a) => a.ir), now, controller);
     req = { ...req, counters: Object.fromEntries(Object.entries(req.counters).filter(([kind]) => !never(kind))) };
   }
-  if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal };
+  if (!changes.tapped && !changes.strip && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal };
+  if (changes.strip) {
+    for (const id of state.zones.battlefield) {
+      const o = state.objects[id];
+      if (!o) continue;
+      for (const [kind, n] of Object.entries(o.counters)) {
+        if (n <= 0) continue;
+        delete o.counters[kind];
+        emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: -n });
+      }
+    }
+  }
   const counters = { ...req.counters };
   for (const [kind, n] of Object.entries(changes.counters)) counters[kind] = (counters[kind] ?? 0) + n;
   return { req: { ...req, tapped: req.tapped || changes.tapped, counters }, later: changes.later, reveal: changes.reveal };
@@ -687,7 +760,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
  * effect about dying no longer applies. returned: it comes back to the battlefield instead, as a
  * new object that never was in a graveyard (CR 400.7, 614.6).
  */
-export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; token?: { spec: TokenSpec; seat: Seat } } | { ask: OrderAsk } {
+export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; token?: { spec: TokenSpec; seat: Seat }; life?: { n: number; seat: Seat } } | { ask: OrderAsk } {
   // Away from the battlefield only an effect that says "from anywhere" is about the move.
   const elsewhere = obj.zone !== 'battlefield';
   if ((elsewhere && req.to !== 'graveyard') || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
@@ -709,6 +782,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   const all = effects.filter((c) => {
     const m = c.rep.match;
     // A copy of a spell and a token are no cards.
+    if (m.anywhere === 'any') return obj.kind === 'card' || obj.kind === 'token';
     if (m.anywhere !== undefined) return obj.kind === 'card' && c.controller !== null && obj.owner !== c.controller;
     if (c.rep.apply.k !== 'moveInstead' && c.rep.apply.k !== 'returnInstead') return false;
     if (m.card !== undefined) return false;   // the commander rule has its own path (zones.ts)
@@ -722,6 +796,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   let cur = req;
   let returned = false;
   let token: { spec: TokenSpec; seat: Seat } | undefined;
+  let life: { n: number; seat: Seat } | undefined;
   while (!returned) {
     const cands = all.filter((c) => {
       const m = c.rep.match;
@@ -737,6 +812,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     const a = next.one.rep.apply;
     done.push(next.one);
     if (a.k === 'moveInstead' && a.token) token = { spec: a.token, seat: next.one.controller };
+    if (a.k === 'moveInstead' && a.life) life = { n: a.life, seat: next.one.controller };
     if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
       // CR 110.2a: it comes back under its owner's control.
@@ -746,7 +822,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     }
   }
   for (const c of done) markUsed(state, c);
-  return { req: cur, returned, ...(token ? { token } : {}) };
+  return { req: cur, returned, ...(token ? { token } : {}), ...(life ? { life } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -87,6 +87,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
   'rebound', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
   'blitz', 'foretell', 'foretold', 'dethrone', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
+  'overload', 'cleave', 'buyback', 'firebending', 'soulbond',
 ]);
 
 /**
@@ -134,6 +135,7 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
   'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk',
   'battleCry', 'training', 'decayed', 'exploit',
+  'compleated', 'soulbond', 'station', 'convoke',
 ]);
 
 /** "white", "blue", "black", "red" or "green" (CR 105.1). */

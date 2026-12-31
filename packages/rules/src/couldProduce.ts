@@ -12,6 +12,7 @@
 // Not done: an effect that changes what lands produce ("If a land is tapped for mana, it produces
 // ... instead", CR 106.7, 106.12b). The engine reads and carries out no such effect yet, so there
 // is none to apply here either.
+import { devotion } from './statics.js';
 import { allChars } from './characteristics.js';
 import { manaOfChosen } from './chosen.js';
 import { identity } from './commander.js';
@@ -124,6 +125,7 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       const c = step.choices;
       if (c === 'anyColor') for (const m of COLORS) out.add(m);
       else if (c === 'chosenColor') for (const g of [...(step.or ?? []), ...manaOfChosen(d)]) for (const m of g) out.add(m as ManaType);
+      else if (c === 'devotionColor') { for (const m of COLORS) if (devotion(state, lib, d.controller, m) > 0) out.add(m); }
       else if (c === 'commanderIdentity') {
         for (const m of identity(lib, Object.values(state.cards).filter((card) => card.commander && card.owner === d.controller).map((card) => card.def))) out.add(m);
       } else if (isAmongMana(c)) {
@@ -164,6 +166,7 @@ export function landsCouldProduce(state: GameState, lib: CardLibrary, seat: Seat
   const out = new Set<ManaType>();
   for (const d of lands) {
     if ((spec.lands === 'you') !== (d.controller === seat)) continue;
+    if (spec.subtype !== undefined && !d.subtypes.includes(spec.subtype)) continue;
     for (const m of known[d.id] ?? []) if (spec.of === 'type' || m !== 'C') out.add(m);
   }
   return MANA_TYPES.filter((m) => out.has(m));

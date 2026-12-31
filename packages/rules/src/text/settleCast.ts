@@ -36,5 +36,6 @@ export function settleCast(body: AbilityBody): AbilityBody | null {
   if (said === 0) return body;
   if (body.kind !== 'triggered' || said !== 1 || body.ifCond?.c !== 'youCast') return null;
   const w = body.when;
-  return w.ev === 'enters' && w.filter?.nameIsSelf === true && !w.or ? body : null;
+  if (w.ev !== 'enters' || w.or) return null;
+  return w.filter?.nameIsSelf === true ? body : { ...body, ifCond: { ...body.ifCond, ofIt: true } };
 }

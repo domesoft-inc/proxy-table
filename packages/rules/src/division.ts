@@ -5,6 +5,7 @@
 // split is kept on the stack object (StackData.division, parallel to its targets written out in
 // one list) and is not changed afterwards: a target that is illegal on resolution gets nothing,
 // and its share goes to nobody (CR 608.2b).
+import { sorceryNow } from './costs.js';
 import { makePrompt } from './agenda.js';
 import { effectSteps, isLegalTarget, targetSlots } from './casting.js';
 import { emit } from './events.js';
@@ -12,7 +13,7 @@ import { clone } from './clone.js';
 import type { Quantity, Ref, StepIR, TargetReq, TotalStat } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
-import { allChars } from './characteristics.js';
+import { allChars, chars } from './characteristics.js';
 import type { ModeLists } from './modes.js';
 import { chosenSteps, modeLists } from './modes.js';
 import type { GameObject, GameState, Seat, StackData, Target } from './state.js';
@@ -59,7 +60,12 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   const total = d && st ? totalOf(state, lib, obj, st, d.step.n) : null;
   // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one the engine can't tell is left to the player.
   const itLki = st?.bindings.itLki;
+  // Cast as though it had flash because of what it targets: it may target only that (CR 601.3c).
+  const early = obj.stack?.kind === 'spell' && !sorceryNow(state, obj.controller, obj.id)
+    ? chars(state, lib, obj.id).abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'flashIfTargets' ? [m.rule.filter] : [])) : []))[0]
+    : undefined;
   const upTo = (req: TargetReq): TargetReq => {
+    if (early) req = { ...req, filter: { ...req.filter, ...early } };
     if (req.onePer) {
       const seats = req.onePer === 'opponent' ? opponentsOf(state, obj.controller) : state.players.map((_p, i) => i as Seat);
       // "Counter up to one target spell that player controls": the groups are of the zone the targets come from.
@@ -69,6 +75,11 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       // who has a legal target (CR 601.2c); at most one each (targetChoice.ts), so that many in all.
       const needed = req.min === 0 ? 0 : groups.filter((ids) => ids.some((id) => isLegalTarget(state, lib, obj, req, { obj: id }))).length;
       return { ...req, min: needed, max: seats.length, groups };
+    }
+    if (req.share) {
+      const board = allChars(state, lib, 'battlefield');
+      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share === 'creatureType' ? (c.types.includes('creature') ? c.subtypes : []) : [...c.types]]));
+      return { ...req, kinds };
     }
     const board = req.apartPlayers || req.atMost || req.equal ? allChars(state, lib, req.filter?.zone ?? 'battlefield') : [];
     const valuesOf = (stat: TotalStat): Record<string, number> => Object.fromEntries(board.map((c) => [c.id, c[stat] ?? 0]));

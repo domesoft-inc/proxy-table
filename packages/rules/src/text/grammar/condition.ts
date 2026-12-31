@@ -3,7 +3,7 @@
 import { thatRef } from './referents.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { ahead, alt, end, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { thatRefs } from './referents.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { keywordName } from './vocab.js';
@@ -98,6 +98,7 @@ export const aboutAttached: P<ConditionIR> = alt<P<ConditionIR>[]>(
 /** "~ is tapped", "~ has flying", "~ has three or more charge counters on it". */
 const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('you control ~'), () => ({ c: 'controls' as const, filter: { nameIsSelf: true as const } })),
+  map(seq(lit('~'), alt(lit("isn't"), lit('is not')), word('attacking')), () => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { attacking: true as const } } })),
   map(seq(lit('~'), doesntHave, word('a', 'an', 'any'), counterKind, onIt), ([, , , kind]) => noCounter(SELF, kind)),
   map(seq(lit('~ has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
   map(seq(lit('~'), word('is'), isA), ([, , filter]) => ({ c: 'is' as const, what: SELF, filter })),
@@ -135,6 +136,9 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   itsStats,
   // "If that creature had a counter on it": counters of any kind (conditionMore.ts).
   anyCounterOnIt,
+  // "if it had no time counters on it": as it last was on the battlefield (CR 603.10a).
+  map(seq(word('it'), word('has', 'had'), word('no'), counterKind, word('counters'), lit('on it')),
+    ([, , , kind]): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind }, cmp: '=', b: 0 })),
   // "If you spent mana from a Treasure to activate this ability" (spent.ts).
   spentCondition,
   // "If the result equals the chosen number", "if the result is 10 or greater": after a roll (chanceWords.ts).
@@ -189,9 +193,12 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('an opponent'), opt(word('has')), lit('lost life this turn')), () => once('lifeLost', 'opponent')),
   map(seq(youHave, lit('lost life this turn')), () => once('lifeLost', 'you')),
   map(seq(youHave, lit('gained life this turn')), () => once('lifeGained', 'you')),
+  map(seq(youHave, lit('played a land this turn')), () => once('landPlayed', 'you')),
+  map(lit("you haven't played a land this turn"), () => ({ c: 'not' as const, cond: once('landPlayed', 'you') })),
   map(seq(youHave, word('gained'), atLeast, lit('life this turn')), ([, , n]) => ({ ...once('lifeGained', 'you'), n })),
   map(seq(alt(youHave, word('you')), lit('discarded a card this turn')), () => once('cardDiscarded', 'you')),
   map(lit('a creature died this turn'), () => once('creatureDied', 'anyone')),
+  map(seq(atLeast, lit('creatures died this turn')), ([n]) => ({ ...once('creatureDied', 'anyone'), n })),
   map(lit('a creature you (control|controlled) died this turn'), () => once('creatureDied', 'you')),
   map(seq(youHave, word('attacked'), opt(lit('with a creature')), lit('this turn')), () => once('attack', 'you')),
   map(seq(youHave, lit('attacked with'), atLeast, lit('creatures this turn')), ([, , n]) => ({ ...once('attack', 'you'), n })),
@@ -269,6 +276,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('a card exiled with ~ is'), word('a', 'an'), filterPhrase), ([, , f]) =>
     (f.plural || f.f.controller !== undefined || f.f.zone !== undefined ? null : { c: 'compare' as const, a: { count: sortFilter({ ...f.f, zone: 'exile' as const, linkedTo: 'exiled' as const }) }, cmp: '>=' as const, b: 1 })),
   // "you control a commander": any player's (CR 903.3d).
+  map(seq(lit('you control'), atLeast, filterPhrase, lit('with different names')), ([, n, f]) => ({ c: 'compare' as const, a: { distinctNames: { ...f.f, controller: 'you' as const, zone: 'battlefield' as const } }, cmp: n[0], b: n[1] })),
   map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
   // "Lieutenant": a commander that is yours (CR 903.3d).
   map(lit('you control a creature with the greatest power among creatures on the battlefield'), () => ({ c: 'all' as const, conds: [
@@ -322,6 +330,9 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you have'), number, lit('or less life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),
   map(seq(lit('your life total is'), number, lit('or greater')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('your life total is'), number, lit('or less')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),
+  // "if that player has one or fewer cards in hand": the player the ability is about.
+  map(seq(lit('that player has'), atLeast, alt(lit('cards in hand'), lit('cards in their hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] })),
+  map(lit('you have no cards in hand'), () => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: '<=' as const, b: 0 })),
   map(seq(lit('you have'), atLeast, alt(lit('cards in hand'), lit('cards in your hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: n[0], b: n[1] })),
   // The conditions hideaway lands are printed with.
   map(seq(lit('creatures you control have total power'), number, lit('or greater')), ([, n]) =>
@@ -342,11 +353,20 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   thisTurn,
   kickedCondition,
   lazy(() => castRecordCondition),
+  map(seq(lit('a player has'), number, lit('or fewer cards in hand')), ([, n]) => ({ c: 'somePlayerHand' as const, atMost: n })),
+  map(seq(lit('your opponents control'), number, lit('or more lands')), ([, n]) => ({ c: 'compare' as const, a: { count: { types: ['land' as const], controller: 'opponent' as const, zone: 'battlefield' as const } }, cmp: '>=' as const, b: n })),
+  map(seq(lit('an opponent has'), number, lit('or more poison counters')), ([, n]) => ({ c: 'opponentPoisoned' as const, poison: n })),
   lazy(() => escapedCondition),
   // "draw a card if it was attacking": of a creature that left, as it last was (CR 608.2h).
+  map(seq(lit('it was a creature'), not(word('card'))), (): ConditionIR => ({ c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { types: ['creature'] } })),
   map(lit('it was attacking'), (): ConditionIR => ({ c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { attacking: true } })),
   // "When ~ enters, if you cast it" (settleCast.ts keeps it to that).
+  map(lit('you cast it from your hand'), () => ({ c: 'youCast' as const, fromHand: true as const })),
   map(lit('you cast it'), () => ({ c: 'youCast' as const })),
+  map(lit('the number of other caves you control plus the number of cave cards in your graveyard is three or greater'), () =>
+    ({ c: 'compare' as const, a: { minus: [{ count: { subtypes: ['Cave'], controller: 'you' as const, other: true as const } }, { times: -1, of: { count: { subtypes: ['Cave'], controller: 'you' as const, zone: 'graveyard' as const } } }] as [Quantity, Quantity] }, cmp: '>=' as const, b: 3 })),
+  map(lit('you control the artifact with the greatest mana value or tied for the greatest mana value'), () =>
+    ({ c: 'all' as const, conds: [{ c: 'compare' as const, a: { count: { types: ['artifact' as const], controller: 'you' as const } }, cmp: '>=' as const, b: 1 }, { c: 'compare' as const, a: { total: 'manaValue' as const, of: { types: ['artifact' as const], controller: 'you' as const }, greatest: true as const }, cmp: '>=' as const, b: { total: 'manaValue' as const, of: { types: ['artifact' as const] }, greatest: true as const } }] })),
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
   lazy(() => againstStart),

@@ -181,6 +181,7 @@ function openTargets(state: GameState, b: Board, rb: RuleBoard, d: Derived, targ
   const open = targets.filter((t) => {
     if ('player' in t) return !kept.players.has(t.player);
     const pw = at(b, t.obj);
+    if (pw && rb.mods.some((m) => m.rule.k === 'cantBeAttacked' && m.src.id === pw.id)) return false;
     return !(pw && hasType(pw, 'planeswalker') && kept.planeswalkers.has(pw.controller));
   });
   const goaders = goadedBy(state, rb, d);
@@ -235,12 +236,6 @@ function mustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly
   }).map((o) => o.id);
 }
 
-/** The first target an attacker may attack for nothing, else its first. */
-function freeTarget(o: AttackOption): Target | undefined {
-  const i = o.costs ? o.costs.findIndex((c) => c === null) : 0;
-  return o.targets[i < 0 ? 0 : i];
-}
-
 /** What a whole attack declaration costs the active player (CR 508.1g): locked in as it is declared. */
 function attackTotal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks']): CostIR | null {
   const b = board(state, lib);
@@ -284,6 +279,38 @@ function askDeclarationCost(state: GameState, lib: CardLibrary, seat: Seat, cost
   ask(state, prompt, back);
 }
 
+/**
+ * As many of the creatures that must attack as can at once under "no more than N creatures can
+ * attack ~", with what each attacks (CR 508.1c, 508.1d). One already placed is moved to another
+ * of its targets when that makes room, so the count is the greatest there is.
+ */
+export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly AttackOption[], must: readonly ObjId[]): AnswerOf<'attackers'>['attacks'] {
+  const limit = (t: Target): number => ('obj' in t ? Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'attackLimit' && m.src.id === t.obj ? [m.rule.n] : []))) : Infinity);
+  const placed = new Map<ObjId, Target>();
+  // A target that costs nothing to attack comes first; one that costs is only asked for when nothing is free (CR 508.1d).
+  const open = (id: ObjId): Target[] => {
+    const o = options.find((x) => x.id === id);
+    if (!o) return [];
+    const free = o.targets.filter((_t, i) => !o.costs || o.costs[i] === null);
+    return free.length > 0 ? free : o.targets;
+  };
+  const place = (id: ObjId, tried: Set<string>): boolean => {
+    for (const t of open(id)) {
+      const key = JSON.stringify(t);
+      if (tried.has(key)) continue;
+      tried.add(key);
+      const there = [...placed].filter(([, at]) => sameTarget(at, t)).map(([who]) => who);
+      if (there.length < limit(t) || there.some((who) => place(who, tried))) {
+        placed.set(id, t);
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const id of must) place(id, new Set());
+  return must.flatMap((id) => { const t = placed.get(id); return t ? [{ id, target: { ...t } }] : []; });
+}
+
 /** Why an attack declaration is illegal, or null (CR 508.1a-d). */
 function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf<'attackers'>, answer: AnswerOf<'attackers'>): string | null {
   const b = board(state, lib);
@@ -303,8 +330,18 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   const rb = ruleBoard(state, lib, Object.values(b));
   const lone = loneAttacker(state, b, rb, [...seen]);
   if (lone !== null) return nameOf(b, lone) + " can't attack unless the creature its rule speaks of attacks with it.";   // CR 508.1c
-  for (const id of body.must) {
-    if (now.some((o) => o.id === id) && !seen.has(id)) return nameOf(b, id) + ' attacks this combat if able.';   // CR 508.1d
+  // "No more than N creatures can attack ~" (CR 508.1c).
+  for (const m of rb.mods) {
+    if (m.rule.k !== 'attackLimit') continue;
+    const limit = m.rule.n;
+    if (answer.attacks.filter((a) => 'obj' in a.target && a.target.obj === m.src.id).length > limit) return 'No more than ' + limit + ' can attack ' + m.src.name + ' each combat.';
+  }
+  // CR 508.1d: as many requirements as the limits allow (CR 508.1c): a creature is excused only when
+  // everything it could attack is already full of others that had to attack.
+  const most = mostForced(rb, now, body.must);
+  if (answer.attacks.filter((a) => body.must.includes(a.id)).length < most.length) {
+    const missing = most.find((m) => !seen.has(m.id)) ?? body.must.map((id) => ({ id })).find((m) => !seen.has(m.id));
+    return nameOf(b, missing?.id ?? '') + ' attacks this combat if able.';
   }
   return null;
 }
@@ -321,11 +358,12 @@ function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareA
   const b = board(state, lib);
   const rb = ruleBoard(state, lib, Object.values(b));
   const must: ObjId[] = mustAttack(state, b, rb, options);
+  const forced = mostForced(rb, options, must);
   const prompt = makePrompt(state, {
     seat: state.turn.active,
     title: 'declaring attackers',
     body: { k: 'attackers', options, must },
-    default: { k: 'attackers', attacks: must.flatMap((id) => { const o = options.find((x) => x.id === id); const to = o ? freeTarget(o) : undefined; return to ? [{ id, target: { ...to } }] : []; }) },
+    default: { k: 'attackers', attacks: forced },
   });
   ask(state, prompt, { k: 'declareAttackers', stage: task.stage + 1, memo: {} });
 }

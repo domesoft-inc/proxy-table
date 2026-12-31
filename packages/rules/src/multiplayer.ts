@@ -3,6 +3,8 @@
 // Stage 1 item E. Players never leave state.players: a player who is out keeps a status and a
 // loss reason, and everything they owned is gone from every zone (their PhysicalCards stay, with
 // obj null, so commander damage they dealt still names a card that exists).
+import { zoneList } from './state.js';
+import { startsOver } from './playerRules.js';
 import { dropPending } from './agenda.js';
 import { endCast } from './casting.js';
 import * as characteristics from './characteristics.js';
@@ -37,7 +39,10 @@ function statusFor(why: LossReason): 'lost' | 'left' {
 export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: readonly Leaving[]): void {
   const out: Leaving[] = [];
   for (const l of leaving) {
-    if (isPlaying(state, l.seat) && !out.some((o) => o.seat === l.seat)) out.push(l);
+    if (!isPlaying(state, l.seat) || out.some((o) => o.seat === l.seat)) continue;
+    // "If you would lose the game, instead ...": a player who concedes or leaves is not asked (CR 104.3a).
+    if (l.why !== 'conceded' && l.why !== 'left' && startsOver(state, lib, l.seat)) startOver(state, lib, l.seat);
+    else out.push(l);
   }
   if (out.length === 0) return;
   const seats = out.map((l) => l.seat);
@@ -56,6 +61,20 @@ export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: re
   dropTheirWork(state, seats);
   movePriorityOn(state, seats);
   checkGameEnd(state);
+}
+
+/** A new start in place of losing: hand, graveyard and every permanent the seat owns go into the library. */
+function startOver(state: GameState, lib: CardLibrary, seat: Seat): void {
+  const ids = [...zoneList(state, 'hand', seat), ...zoneList(state, 'graveyard', seat), ...objectsIn(state, 'battlefield').filter((o) => o.owner === seat).map((o) => o.id)];
+  zones.moveObjects(state, lib, ids.map((id) => makeMoveRequest(id, 'library', 'effect', { commanderChoiceMade: true })));
+  zones.shuffleLibrary(state, lib, seat);
+  const p = playerOf(state, seat);
+  p.drewFromEmpty = false;
+  emit(state, 'public', { k: 'note', text: 'A player starts over instead of losing the game.' });
+  const delta = 20 - p.life;
+  p.life = 20;
+  emit(state, 'public', { k: 'life', seat, delta, cause: delta >= 0 ? 'gain' : 'loss' });
+  zones.draw(state, lib, seat, 7);
 }
 
 /** Everything CR 800.4a does to the objects, in its order. */

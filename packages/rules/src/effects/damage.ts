@@ -9,6 +9,9 @@ import type { Quantity, Ref } from '../ir.js';
 import { newId } from '../rng.js';
 import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
+import { allChars } from '../characteristics.js';
+import { isPlaying } from '../state.js';
+import { gainLife } from '../replaceTasks.js';
 import { lifeLocked } from '../playerRules.js';
 import type { Derived, ObjId, PreventionShield, Seat } from '../state.js';
 import { hasType } from '../state.js';
@@ -20,7 +23,7 @@ import { openGroup } from './permanents.js';
 import { hasDeathtouch, hasTrample } from '../keywords.js';
 import { countersOn, findObject } from '../state.js';
 import type { Applicable } from '../replace.js';
-import { amountPlan, lifeGainEffects, markUsed, orderPrompt } from '../replace.js';
+import { amountPlan, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt } from '../replace.js';
 
 export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: Answer[] | null = null): Out {
   const { state } = run;
@@ -41,6 +44,7 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
     const p = { picks, used: 0 };
     const applied: Applicable[] = [];
     for (const [i, seat] of seats.entries()) {
+      if (gainTurnedToLoss(state, run.lib, seat)) continue;
       const plan = amountPlan(lifeGainEffects(state, run.lib, seat), n, p);
       if (plan.ask) {
         run.memo.scr = picks;
@@ -56,9 +60,10 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
     const gets = amounts[i] ?? n;
     if (!p || gets <= 0) continue;
     // CR 119.3.
-    p.life += step.op === 'gainLife' ? gets : -gets;
-    emit(state, 'public', { k: 'life', seat, delta: step.op === 'gainLife' ? gets : -gets, cause: step.op === 'gainLife' ? 'gain' : 'loss' });
-    if (step.op === 'gainLife') resultLog(run).lifeGained += gets; else resultLog(run).lifeLost += gets;
+    const up = step.op === 'gainLife' && !gainTurnedToLoss(state, run.lib, seat);
+    p.life += up ? gets : -gets;
+    emit(state, 'public', { k: 'life', seat, delta: up ? gets : -gets, cause: up ? 'gain' : 'loss' });
+    if (up) resultLog(run).lifeGained += gets; else resultLog(run).lifeLost += gets;
   }
   return 'next';
 }
@@ -289,10 +294,14 @@ export function prevent(run: Run, step: StepOf<'prevent'>): Out {
     return 'next';
   }
   const objs = open ? [] : now;
+  const id = step.told ? newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x)) : null;
+  memo.shield = id;
   state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
+    ...(id ? { id } : {}),
     turn: state.turn.number, combat: step.combat === true, objs, side: step.side ?? 'both',
     ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.player && step.andPermanents ? { withPermanents: true as const } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
     ...(step.thisCombat ? { thisCombat: true as const } : {}), ...(open ? { ...open, you: run.you } : {}),
+    ...(step.avenge && sourceDerived(run) ? { avenge: clone(sourceDerived(run)!) } : {}),
   }];
   if (step.after) (state.shields[state.shields.length - 1] as PreventionShield).after = { ...clone(step.after), you: run.you, source: run.self };
   // After "creatures other than target creature", "it" is that creature.
@@ -331,5 +340,22 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   }];
   memo.shield = id;
   if (objs.length > 0) memo.them = objs;
+  return 'next';
+}
+
+/** Each life total becomes the number of creatures that player controls: the difference is gained or lost (CR 119.5). */
+export function lifeToCreatures(run: Run): Out {
+  const { state, lib } = run;
+  const creatures = allChars(state, lib, 'battlefield').filter((d) => d.types.includes('creature'));
+  // Counted for everybody first: it is one instruction (CR 608.2f).
+  const wanted = state.players.filter((p) => isPlaying(state, p.seat)).map((p) => ({ seat: p.seat, n: creatures.filter((d) => d.controller === p.seat).length - p.life }));
+  for (const { seat, n } of wanted) {
+    if (n === 0 || lifeLocked(state, lib, seat, n > 0 ? 'gain' : 'lose')) continue;
+    if (n > 0) gainLife(state, lib, seat, n);
+    else {
+      state.players[seat]!.life += n;
+      emit(state, 'public', { k: 'life', seat, delta: n, cause: 'loss' });
+    }
+  }
   return 'next';
 }

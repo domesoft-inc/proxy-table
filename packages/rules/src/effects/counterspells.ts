@@ -8,6 +8,8 @@ import type { CostIR, EffectIR, StepIR } from '../ir.js';
 import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
 import { planPayment } from '../payment.js';
+import { waterbendReduce, waterbenders } from '../convoke.js';
+import { emit } from '../events.js';
 import { ruledUncounterable } from '../playerRules.js';
 import type { Answer, Prompt } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
@@ -17,7 +19,7 @@ import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from
 import { holdsSecret } from '../hidden.js';
 import { comesOfIt } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
-import { MANUAL, askFor, describe, objectsOf, players, quantity, whole } from './context.js';
+import { MANUAL, askFor, describe, objectsOf, players, quantity, showTo, topOf, whole } from './context.js';
 import { began, noteCountered } from './results.js';
 
 // --- counterspells and payments --------------------------------------------------------------
@@ -39,6 +41,31 @@ function canPayNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): bo
  */
 function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked?: ObjId[], amounts?: readonly number[]): boolean {
   const { state, lib } = run;
+  if (cost.waterbend) {
+    // CR 701.67a: mana first, and only as many taps as the mana falls short of; artifacts that are no creature before creatures.
+    const able = waterbenders(state, lib, seat);
+    able.sort((a, b) => Number(chars(state, lib, a).types.includes('creature')) - Number(chars(state, lib, b).types.includes('creature')));
+    for (let k = 0; k <= able.length; k++) {
+      const { waterbend: _w, ...less } = waterbendReduce(cost, k, 0).cost;
+      // The mana is planned with those already tapped: one permanent can't do both.
+      const taps = able.slice(0, k).flatMap((id) => findObject(state, id) ?? []);
+      for (const o of taps) o.status.tapped = true;
+      // The whole of the rest is judged before anything stays tapped (CR 118.3): a creature that
+      // waterbends can't also be what another part of the cost taps.
+      const short = (less.mana ?? []).length > 0 && planPayment(state, lib, seat, less, { x: null, forObj: null }) === null
+        || less.parts.length > 0 && !costs.canPay(state, lib, seat, less, source);
+      for (const o of taps) o.status.tapped = false;
+      if (short) continue;
+      for (const id of able.slice(0, k)) {
+        const o = findObject(state, id);
+        if (!o) continue;
+        o.status.tapped = true;
+        emit(state, 'public', { k: 'tap', obj: id });
+      }
+      return payNow(run, seat, less, source);
+    }
+    return false;
+  }
   const plan = planPayment(state, lib, seat, cost, { x: null, forObj: null });
   if (plan === null && (cost.mana ?? []).length > 0) return false;
   const chosen: ObjId[][] = cost.parts.map((part) => {
@@ -79,6 +106,7 @@ function costText(cost: CostIR): string {
       default: return '{?}';
     }
   }).join('');
+  if (cost.waterbend) return 'Waterbend ' + mana;
   const parts = cost.parts.map((p) => (p.k === 'life' ? 'pay ' + (typeof p.n === 'number' ? p.n : 'some') + ' life' : p.k === 'unread' ? p.text : wholeCost({ parts: [p] })));
   return [mana, ...parts].filter((x) => x !== '').join(', ') || 'nothing';
 }
@@ -91,6 +119,16 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   if (!answers) began(run, 'countered');
   if (id === undefined) return 'next';
   const target = getObject(state, id);
+  if (step.ifTopMatches) {
+    // CR 701.20a: the card is shown to everyone; with an empty library nothing is revealed and nothing matches.
+    const top = topOf(state, run.you, 1)[0];
+    if (top === undefined) return 'next';
+    showTo(state, [top], 'all');
+    const shown = chars(state, lib, top);
+    const match = shown.manaValue === chars(state, lib, id).manaValue;
+    emit(state, 'public', { k: 'note', text: shown.name + ' is revealed, mana value ' + shown.manaValue + (match ? ': the same, so the spell is countered.' : ': not the same.') });
+    if (!match) return 'next';
+  }
   if (step.unless) {
     // CR 118.12: its controller may pay to stop it.
     const payer = target.controller;
@@ -127,7 +165,7 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     run.st.bindings.itLki = { lki };
     return 'next';
   }
-  removeFromStack(state, lib, id, 'countered', step.exiles ? 'exile' : 'graveyard');
+  removeFromStack(state, lib, id, 'countered', step.exiles ? 'exile' : step.to ?? 'graveyard');
   // Only a spell or ability that really left the stack was countered (CR 701.6a, 608.2c).
   if (!findObject(state, id)) noteCountered(run, id, lki, target.card);
   const now = step.exiles && target.card !== null ? state.cards[target.card]?.obj : undefined;
@@ -137,6 +175,15 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   // "Its controller" afterwards is whoever controlled the spell as it was countered (CR 608.2h).
   run.st.bindings.itLki = { lki };
   return 'next';
+}
+
+/** A cost so many times over: its mana and its life (CR 702.24a). */
+function timesCost(cost: CostIR, n: number): CostIR {
+  return {
+    ...cost,
+    ...(cost.mana ? { mana: Array.from({ length: n }, () => cost.mana ?? []).flat() } : {}),
+    parts: cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'number' ? { ...p, n: p.n * n } : p)),
+  };
 }
 
 /** A cost with its {X} given a value (CR 107.3c): X generic mana, or X of one color. */
@@ -196,6 +243,11 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     else return payChosen(run, step, cost, seats[0], answers);
   }
   if (!answers && !step.then && nothingAtStake(run, step)) return 'next';
+  if (step.per !== undefined) {
+    const n = whole(quantity(run, step.per));
+    if (n === null) return MANUAL('Offer the payment (the engine could not work out how many times).');
+    cost = timesCost(cost, n);
+  }
   if (step.together) return payTogether(run, step, cost, seats, answers);
   if (step.each) return payEach(run, step, cost, seats, answers);
   // One player at a time; scr is how many have answered. The first who pays decides it.

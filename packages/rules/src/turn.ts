@@ -64,6 +64,8 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
     case 'draw':
       // CR 504.1; the player who goes first may skip their first draw (CR 103.8a, settings.skipFirstDraw).
       if (active !== null && !(state.settings.skipFirstDraw && t.number === 1)) drawCards(state, lib, active, 1);
+      // "You draw a card during each opponent's draw step".
+      if (active !== null) for (const m of ruleBoard(state, lib).mods) if (m.rule.k === 'drawInOthers' && m.src.controller !== active && isPlaying(state, m.src.controller)) drawCards(state, lib, m.src.controller, 1);
       return;
     case 'main1': {
       // CR 715.3c: as the precombat main phase begins, each Saga the active player controls gets a lore counter.
@@ -134,7 +136,7 @@ function untapAll(state: GameState, lib: CardLibrary, seat: Seat): void {
   state.ruleEffects = state.ruleEffects
     .map((e) => (e.duration === 'nextUntap' && e.untapOf === undefined ? { ...e, objs: e.objs.filter((id) => !ids.has(id)) } : e))
     .filter((e) => e.duration !== 'nextUntap' || e.untapOf !== seat)
-    .filter((e) => e.duration !== 'nextUntap' || e.objs.some((id) => findObject(state, id) !== undefined));
+    .filter((e) => e.duration !== 'nextUntap' || e.match !== undefined || e.objs.some((id) => findObject(state, id) !== undefined));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -147,7 +149,7 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
   // CR 500.5: effects that last until the end of this step end, then mana pools empty.
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && d.untilStep === ending && d.turn <= t.number);
   // Mana an effect lets a player keep stays until the turn ends.
-  emptyPools(state, ending === 'cleanup', lib);
+  emptyPools(state, ending === 'cleanup', lib, ending === 'endCombat');
 
   switch (ending) {
     case 'cleanup':
@@ -387,7 +389,7 @@ export function endTheTurn(state: GameState, lib: CardLibrary): void {
   const t = state.turn;
   exileStack(state, lib);
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && d.turn <= t.number);
-  emptyPools(state, false, lib);
+  emptyPools(state, false, lib, true);
   if (phaseOf(t.step) === 'combat') noteLastCombat(state);
   t.combat = null;
   endThisCombat(state);
@@ -406,7 +408,7 @@ export function endTheCombat(state: GameState, lib: CardLibrary): void {
   if (phaseOf(t.step) !== 'combat') return;
   exileStack(state, lib);
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && phaseOf(d.untilStep) === 'combat' && d.turn <= t.number);
-  emptyPools(state, false, lib);
+  emptyPools(state, false, lib, true);
   noteLastCombat(state);
   t.combat = null;
   endThisCombat(state);

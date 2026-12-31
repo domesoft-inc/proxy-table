@@ -33,7 +33,7 @@ const groupReturns: P<Steps> = map(
   seq(player, word('returns'), count, filterPhrase, opt(lit('they control')), alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"), lit('to their hand'))),
   ([who, , n, f]): Steps | null => {
     const filter = theirOwn(f.f);
-    if (!GROUPS.includes(who) || !filter) return null;
+    if ((!GROUPS.includes(who) && who !== 'thatPlayer') || !filter) return null;
     return [{ op: 'chooses', who, filter, n }, { op: 'returnToHand', what: { t: 'it' } }];
   },
 );

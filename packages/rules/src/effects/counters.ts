@@ -1,4 +1,5 @@
 // Counters on permanents and players, and proliferate (CR 122, 701.34).
+import { playerCounterAmount } from '../replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
@@ -200,7 +201,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       if (chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
     }
   }
-  for (const seat of playersMeant(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : all, run.you);
+  for (const seat of playersMeant(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : playerCounterAmount(state, run.lib, step.kind, all, run.you), run.you);
   speakOf(run, step.on, ids);
   return 'next';
 }
@@ -276,6 +277,7 @@ export function proliferate(run: Run, step: StepOf<'proliferate'>, answers: read
       }));
     }
     if (prompts.length > 0) return askFor(run, prompts);
+    emit(state, 'public', { k: 'proliferated', seat: run.you });
     memo.them = [];
     return 'next';
   }
@@ -290,13 +292,15 @@ export function proliferate(run: Run, step: StepOf<'proliferate'>, answers: read
     for (const kind of kinds(before)) if (may({ obj: id }, kind)) putCounters(state, run.lib, id, kind, 1, run.you);
     return Object.entries(getObject(state, id).counters).some(([kind, n]) => n > (before[kind] ?? 0));
   });
+  emit(state, 'public', { k: 'proliferated', seat: run.you });
   asked.seats.forEach((seat, k) => {
     const a = answers[offset + k];
     if (a?.k !== 'yesNo' || !a.yes) return;
     const p = state.players[seat];
     if (!p) return;
-    if (p.poison > 0 && may({ player: seat }, 'poison')) changeCounters(state, { player: seat }, 'poison', 1);
-    for (const kind of kinds(p.counters)) if (may({ player: seat }, kind)) changeCounters(state, { player: seat }, kind, 1);
+    const got = (kind: string): number => playerCounterAmount(state, run.lib, kind, 1, run.you);
+    if (p.poison > 0 && may({ player: seat }, 'poison')) changeCounters(state, { player: seat }, 'poison', got('poison'));
+    for (const kind of kinds(p.counters)) if (may({ player: seat }, kind)) changeCounters(state, { player: seat }, kind, got(kind));
   });
   memo.them = given;
   return 'next';

@@ -105,6 +105,11 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
     if (card && controllerOf(state, lib, card) === seat) turnUp(state, lib, card, special.mega, st.x);
   } else if (special.k === 'foretell') {
     if (card && card.zone === 'hand') foretell(state, lib, card, seat);
+  } else if (special.k === 'unlock') {
+    if (card && card.zone === 'battlefield' && !(card.unlocked ?? []).includes(special.door)) {
+      card.unlocked = [...(card.unlocked ?? []), special.door];
+      emit(state, 'public', { k: 'unlocked', obj: card.id, door: special.door });
+    }
   } else if (card && card.zone === 'hand') {
     const n = special.n;
     const exiled = exileWithTime(state, lib, card.id, n, seat);

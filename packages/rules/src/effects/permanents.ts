@@ -1,5 +1,6 @@
 // Changing a permanent where it is: tap, untap, pump, grant, gain control, goad, rule changes,
 // transform, attach (CR 613, 701.3, 701.15, 701.27).
+import { noteLinks } from '../linked.js';
 import { makePrompt } from '../agenda.js';
 import { isSpellOnStack } from '../spellEffects.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
@@ -12,7 +13,7 @@ import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
 import { matchesObjectFilter } from '../layers.js';
-import { phaseOut } from '../phasing.js';
+import { holdPhased, phaseOut } from '../phasing.js';
 import { controlForbidden, heldOn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
@@ -54,6 +55,23 @@ export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Ans
 
 const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
+export function tapByControl(run: Run, step: StepOf<'tapByControl'>): Out {
+  const { state } = run;
+  began(run, 'tapped', 'untapped');
+  for (const ref of step.each) {
+    for (const id of objectsOf(run, ref)) {
+      const o = getObject(state, id);
+      const untap = o.controller === run.you;
+      if (o.zone !== 'battlefield' || o.status.tapped !== untap) continue;
+      if (untap && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
+      o.status.tapped = !untap;
+      emit(state, 'public', { k: untap ? 'untap' : 'tap', obj: id });
+      noteHere(run, untap ? 'untapped' : 'tapped', id);
+    }
+  }
+  return 'next';
+}
+
 export function pump(run: Run, step: StepOf<'pump'>): Out {
   const { state, memo } = run;
   const p = quantity(run, step.p);
@@ -68,7 +86,12 @@ export function pump(run: Run, step: StepOf<'pump'>): Out {
     return 'next';
   }
   // CR 613.4c, 611.2c.
-  addEffect(run, '7c', ids, { k: 'addPT', power: p, toughness: t }, step.dur);
+  if (step.perPoison) {
+    for (const id of ids) {
+      const n = run.state.players[controllerOf(state, run.lib, getObject(state, id))]?.poison ?? 0;
+      if (n > 0) addEffect(run, '7c', [id], { k: 'addPT', power: p * n, toughness: t * n }, step.dur);
+    }
+  } else addEffect(run, '7c', ids, { k: 'addPT', power: p, toughness: t }, step.dur);
   memo.them = ids;
   return 'next';
 }
@@ -129,10 +152,18 @@ export function shareKeywords(run: Run, step: StepOf<'shareKeywords'>): Out {
   return 'next';
 }
 
-/** "~ phases out" (CR 702.26b): with what is attached, until the untap step of whoever controls it now. */
+/** "~ phases out" (CR 702.26b): with what is attached, until the untap step of whoever controls it now, or until the source leaves the battlefield. */
 export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
+  const { state } = run;
   const ids = objectsOf(run, step.what);
-  phaseOut(run.state, run.lib, ids);
+  if (step.until === 'sourceLeaves') {
+    // CR 610.3: nothing happens once the source has left.
+    const self = run.self;
+    if (self === null || findObject(state, self)?.zone !== 'battlefield') return 'next';
+    const gone = phaseOut(state, run.lib, ids);
+    holdPhased(state, gone);
+    noteLinks(state, self, 'exiled', [], gone.map((id) => ({ id, to: 'battlefield' as const, ...(ids.includes(id) ? { tapped: true as const } : {}) })));
+  } else phaseOut(state, run.lib, ids);
   run.memo.them = ids;
   return 'next';
 }
@@ -184,10 +215,42 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
     memo.them = ids;
     return 'next';
   }
+  // "Creatures target opponent controls don't untap during their next untap step": whatever fits as that step comes (CR 611.2c).
+  if (step.dur === 'nextUntap' && step.what.t === 'each' && step.what.of) {
+    for (const seat of playersOfRef(run, step.what.of)) {
+      state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], match: step.what.filter, matchSeat: seat, untapOf: seat, controller: run.you, duration: 'nextUntap', createdTurn: state.turn.number });
+    }
+    memo.them = ids;
+    return 'next';
+  }
   // The source it lasts with (CR 611.2b): control.ts ends it when that has gone.
   const tied = run.self !== null && (step.dur === 'whileSource' || step.dur === 'whileYouControlSource') ? { source: run.self, youControl: step.dur === 'whileYouControlSource' } : undefined;
   addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur), undefined, tied);
   memo.them = ids;
+  return 'next';
+}
+
+export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
+  const { state, lib } = run;
+  const hosts = new Set(objectsOf(run, step.from));
+  // "Unattach ~": the thing named comes off what it is on (CR 701.3d).
+  if (step.itself) {
+    for (const id of hosts) {
+      const obj = getObject(state, id);
+      const on = obj.attachedTo;
+      if (!on || !('obj' in on)) continue;
+      obj.attachedTo = null;
+      emit(state, 'public', { k: 'attach', obj: id, to: null, from: on.obj });
+    }
+    return 'next';
+  }
+  for (const id of state.zones.battlefield) {
+    const on = getObject(state, id).attachedTo;
+    if (on && 'obj' in on && hosts.has(on.obj) && chars(state, lib, id).subtypes.includes('Equipment')) {
+      getObject(state, id).attachedTo = null;
+      emit(state, 'public', { k: 'attach', obj: id, to: null, from: on.obj });
+    }
+  }
   return 'next';
 }
 
@@ -259,8 +322,9 @@ export function attach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjI
   if (obj.attachedTo && 'obj' in obj.attachedTo && obj.attachedTo.obj === to) return true;   // CR 701.3b
   // Moving it would unattach it from where it is (CR 701.3d), which a rule may say can't happen (CR 101.2).
   if (heldOn(state, lib, obj)) return false;
+  const from = obj.attachedTo && 'obj' in obj.attachedTo ? obj.attachedTo.obj : undefined;
   obj.attachedTo = { obj: to };
   obj.timestamp = stamp(state);
-  emit(state, 'public', { k: 'attach', obj: what, to: { obj: to } });
+  emit(state, 'public', { k: 'attach', obj: what, to: { obj: to }, ...(from !== undefined ? { from } : {}) });
   return true;
 }

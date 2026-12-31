@@ -14,7 +14,7 @@ import type { CardLibrary } from './library.js';
 import { randomizeBottom } from './bottom.js';
 import { countersForbidden, lifeLocked } from './playerRules.js';
 import type { OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainEffects, markUsed, orderPrompt, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
+import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
 import * as zones from './zones.js';
@@ -41,7 +41,7 @@ export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number,
 export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId): void {
   // CR 614.17, 101.2: a counter that can't be put there is not (riot's, one that comes as it enters).
   if (n <= 0 || !findObject(state, on) || countersForbidden(state, lib, { obj: on }, kind)) return;
-  const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind), n, { picks: [], used: 0 });
+  const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind, undefined, by), n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
     changeCounters(state, { obj: on }, kind, plan.n - put, by, source);
@@ -53,6 +53,7 @@ export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind:
 /** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. */
 export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: number): void {
   if (n <= 0) return;
+  if (gainTurnedToLoss(state, lib, seat)) { lost(state, seat, n); return; }
   const plan = amountPlan(lifeGainEffects(state, lib, seat), n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
@@ -60,6 +61,13 @@ export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: numb
     return;
   }
   start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n, picks: [] } }, () => undefined);
+}
+
+function lost(state: GameState, seat: Seat, n: number): void {
+  const p = state.players[seat];
+  if (!p) return;
+  p.life -= n;
+  emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'loss' });
 }
 
 function gained(state: GameState, seat: Seat, n: number): void {
@@ -183,7 +191,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     // Gone meanwhile: the counters are put on nothing (CR 400.7).
     if (!obj || obj.zone !== 'battlefield') return;
     const d = chars(state, lib, id);
-    const plan = amountPlan(counterEffects(state, lib, d, kind), n, p);
+    const plan = amountPlan(counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined), n, p);
     if (plan.ask) { again({ seat: d.controller, options: plan.ask.map((o) => o + ' (' + kind + ' counters on ' + d.name + ')') }, id); return; }
     for (const c of plan.applied) markUsed(state, c);
     changeCounters(state, { obj: id }, kind, plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);

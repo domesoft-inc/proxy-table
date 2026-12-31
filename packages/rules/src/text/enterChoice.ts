@@ -61,7 +61,7 @@ function plainChoice(body: string): Choice | null {
 /** "Dawn or Dusk", "Dawn, Dusk, or Night": the words, as written; null for anything else. */
 function wordOptions(written: string): string[] | null {
   const items = written.split(/\s*,\s*(?:or\s+)?|\s+or\s+/).map((x) => x.trim());
-  if (items.length < 2 || items.length > 4 || !items.every((x) => WORD.test(x))) return null;
+  if (items.length < 2 || items.length > 9 || !items.every((x) => WORD.test(x))) return null;
   return new Set(items.map((x) => x.toLowerCase())).size === items.length ? items : null;
 }
 
@@ -205,6 +205,8 @@ function placed(a: AbilityIR): boolean {
     case 'static':
       if (speaks(a.cond)) return false;
       return a.mods.every((m) => {
+        // Protection from the chosen colour is put in as the grant is made (statics.ts).
+        if (!('rule' in m) && m.modify.k === 'addAbilities' && m.modify.abilities.every((x) => x.kind === 'keyword' && x.kw === 'protection' && x.filter?.chosenColor === true)) return true;
         if (!('rule' in m)) return (!speaks(m.modify) || givesChosenProtection(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self')) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
         if (m.rule.k === 'costChange') return !speaks(m.rule.per) && !speaksOf(m.rule.spells, new Set()).has('player') && m.rule.who !== 'chosenPlayer';
         // The top card, or a card of a graveyard, that may be cast (castWays.ts asks from the source).
@@ -234,6 +236,8 @@ const asksType = (a: AbilityIR): boolean => JSON.stringify(a).includes('"of":"cr
 function made(abilities: readonly AbilityIR[]): Set<Kind> {
   const out = new Set<Kind>();
   for (const a of abilities) {
+    // A spell that chooses a creature type as its first instruction, as it resolves (CR 608.2d).
+    if (a.kind === 'spell' && a.effect.steps[0]?.op === 'chooseValue' && a.effect.steps[0].of === 'creatureType') out.add('creatureType');
     if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'chooseAsEnters' && a.onlyIfWord === undefined) {
       out.add(a.rep.apply.of);
       // "The chosen player" is also a chosen opponent.
