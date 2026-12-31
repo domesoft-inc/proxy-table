@@ -40,7 +40,7 @@ describe('reading', () => {
     'Loyalty abilities of planeswalkers you control cost {1} less to activate.',
     // "If" of other spells could be asked of each spell or of the moment.
     'Spells you cast cost {1} less to cast if you control an artifact.',
-    'The first Dragon spell you cast during each of your turns costs {2} less to cast.',
+    'The first Dragon spell you control costs {2} less to cast.',
   ])('is not read: %s', (text) => expect(auto(text)).toBe(false));
 });
 

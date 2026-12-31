@@ -13,7 +13,7 @@ const owner = (t: PlayTable, name: string): number => chars(t.sc.state, t.sc.lib
 
 describe('reading', () => {
   it.each([
-    'Test Rule can\'t attack unless you pay {1} for each +1/+1 counter on it.',
+    'Test Rule can\'t attack unless you pay {2} for each +1/+1 counter on it.',
     'Creatures you control can\'t attack unless you pay {2}.',
     'As Test Rule enters, you may sacrifice any number of lands. It enters with a flying counter on it.',
     'Spells and abilities you control can\'t cause you to sacrifice permanents.',

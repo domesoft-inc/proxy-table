@@ -51,9 +51,9 @@ function damageWords(r: ReplacementIR, source: string, when: string, w: ReplaceW
   if (r.apply.k !== 'change') return null;
   const { by } = r.apply;
   const times = r.apply.times ?? 1;
-  const how = times === 2 ? 'double that damage' : times === 3 ? 'triple that damage' : times === 0.5 ? 'half that damage, rounded down,'
+  const how = times === 0 && typeof by === 'number' ? by + ' damage' : times === 2 ? 'double that damage' : times === 3 ? 'triple that damage' : times === 0.5 ? 'half that damage, rounded down,'
     : typeof by !== 'number' ? 'that much damage plus an amount of damage equal to ' + w.quantity(by) : by < 0 ? 'that much damage minus ' + -by : 'that much damage plus ' + by;
-  return 'if ' + source + ' would deal ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + damageTo(r, w) + when + ', it deals ' + how + ' instead';
+  return 'if ' + source + ' would deal ' + (m.least !== undefined ? m.least + ' or more ' : '') + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + damageTo(r, w) + when + ', it deals ' + how + ' instead';
 }
 
 /** A replacement ability in words, or null when it is none of this file's. */
@@ -87,6 +87,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     const oneOfEach = kinds.length === a.tokens.length && a.tokens.every((t, i) => t.predefined === kinds[i]);
     return 'If you would create ' + w.a(m.what) + ', instead create ' + (oneOfEach ? 'one of each' : made.length <= 2 ? made.join(' and ') : made.slice(0, -1).join(', ') + ', and ' + made[made.length - 1]);
   }
+  if (r.event === 'counters' && a.k === 'change' && m.player === 'you') return 'If you would get one or more counters, you get ' + ((a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + num(a.by as number)) + ' of each of those kinds of counters instead';
   if (r.event === 'counters' && a.k === 'change' && m.what !== undefined && m.counter !== undefined) {
     const n = (a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + num(typeof a.by === 'number' ? a.by : 0);
     return 'If one or more ' + m.counter + ' counters would be put on ' + thing(m.what, w) + ', ' + n + ' ' + m.counter + ' counters are put on it instead';
@@ -103,6 +104,10 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   if (r.event === 'draw' && a.k === 'untapInstead') return 'If you would draw a card, you may untap ' + thing(a.filter, w) + ' instead';
   if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card' + (m.notStepDraw ? ' except the first one you draw in each of your draw steps' : '') + ', draw ' + num(a.times ?? 1) + ' cards instead';
   if (r.event === 'proliferate' && a.k === 'change') return 'If you would proliferate, proliferate twice instead';
+  if (r.event === 'scry' && a.k === 'change') return 'If you would scry a number of cards, scry that many cards plus ' + num(a.by as number) + ' instead';
+  if (r.event === 'surveil' && a.k === 'change') return 'You may look at an additional ' + num(a.by as number) + ' cards each time you surveil';
+  if (r.event === 'explore') return 'If a creature you control would explore, instead ' + (a.k === 'change' ? 'it explores, then it explores again' : 'you scry 1, then that creature explores');
+  if (r.event === 'scry' && a.k === 'instead' && a.effect.steps[0]?.op === 'draw') return 'If you would scry a number of cards, draw that many cards instead';
   if (r.event === 'scry' && a.k === 'instead') {
     const s = a.effect.steps[0];
     if (!s || s.op !== 'loseLife' || typeof s.n !== 'number') return null;

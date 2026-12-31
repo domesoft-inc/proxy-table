@@ -52,7 +52,7 @@ export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind:
 
 /** Puts the counters, or hands on the question about their number. */
 function countersToPlayer(state: GameState, lib: CardLibrary, seat: Seat, kind: string, n: number, by: Seat, source: ObjId | undefined, p: Picker, asks: (q: OrderAsk) => void): void {
-  const plan = amountPlan(playerCounterEffects(state, lib, kind, by), n, p);
+  const plan = amountPlan(playerCounterEffects(state, lib, kind, by, seat), n, p);
   if (plan.ask) { asks({ seat, options: plan.ask.map((o) => o + ' (' + n + ' ' + kind + ')') }); return; }
   for (const c of plan.applied) markUsed(state, c);
   changeCounters(state, { player: seat }, kind, plan.n, by, source);

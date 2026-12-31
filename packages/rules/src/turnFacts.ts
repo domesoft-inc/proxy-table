@@ -75,6 +75,13 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       times[b.obj] = (times[b.obj] ?? 0) + 1;
       return;
     }
+    case 'scried': {
+      if (!inRange(b.seat)) return;
+      const log = turnLog(state);
+      const row = b.surveil ? (log.surveilled ??= zeros()) : (log.scried ??= zeros());
+      row[b.seat] = (row[b.seat] ?? 0) + 1;
+      return;
+    }
     case 'target': {
       if (!inRange(b.controller)) return;
       if (crimeAgainst(state, b.targets, find, b.controller)) {
@@ -189,6 +196,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       };
       add((log.dealtToPlayers ??= {}));
       if (b.combat) add((log.combatDealtToPlayers ??= {}));
+      if (!b.combat && inRange(to)) { const taken = (log.noncombatTaken ??= zeros()); taken[to] = (taken[to] ?? 0) + b.n; }
       const dealer = find(b.src);
       if (dealer) {
         // Kept once for each thing it was as it dealt damage: a creature may change between two times.
@@ -494,6 +502,16 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const blocked = blocks[id] !== undefined;
       const blocker = Object.values(blocks).some((by) => by.includes(id));
       return fact.as === 'blocked' ? blocked : fact.as === 'blocker' ? blocker : blocked || blocker;
+    }
+    case 'fought': {
+      const id = env.idOf(fact.what);
+      if (id === undefined) return null;
+      if (id === null) return false;
+      const { combat } = state.turn;
+      const log = readTurnLog(state);
+      // The log says who attacked this turn; in a later combat phase of it only that combat's own lists do.
+      const attacked = (state.turn.combats ?? 1) === 1 ? log?.attacked.includes(id) ?? false : (combat?.attackers.some((a) => a.id === id) ?? false) || (combat?.declared?.some((a) => a.obj === id) ?? false);
+      return attacked || Object.values(log?.combatBlocks ?? {}).some((by) => by.includes(id));
     }
     case 'exerted': {
       const id = env.idOf(fact.what);

@@ -26,7 +26,8 @@ import type { StaticInfo } from './statics.js';
 import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
-import { chosenOf } from './chosen.js';
+import { chosenFor, chosenOf } from './chosen.js';
+import { linkedValues } from './linked.js';
 import { applyBestow } from './bestow.js';
 import { givenPartWorks } from './effects/automatic.js';
 import { keywordCounterAbilities } from './keywordCounters.js';
@@ -178,6 +179,7 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.controller === 'opponent' && d.controller === controller) return false;
   // Only a spell or ability on the stack knows who "defending player" and "that player" are (casting.ts, effects.ts).
   if (f.controller === 'defendingPlayer' || f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') return false;
+  if (f.ofSeat !== undefined && d.controller !== f.ofSeat) return false;
   if (f.tapped !== undefined && d.tapped !== f.tapped) return false;
   if (f.other && d.id === source) return false;
   if (f.nameIsSelf && d.id !== source) return false;
@@ -239,6 +241,8 @@ function writesOf(m: Modification): number {
     case 'setColors':
     case 'addColors': return COLORS;
     case 'addLinkedActivated':
+    case 'addActivatedOf':
+    case 'addKeywordsOf':
     case 'addAbilities':
     case 'removeAbilities': return ABILITIES;
     case 'noManaCost': return 0;
@@ -274,8 +278,43 @@ interface Plan {
   whole: boolean;
 }
 
+/** "Has all activated abilities of ...": it depends on every effect that gives or takes abilities (CR 613.8a), so it waits for them. */
+const waitsForAll = (m: Modification): boolean => m.k === 'addActivatedOf';
+/** What such an effect gives now: the activated abilities of the permanents it names, as the layer has left them. */
+function activatedNow(pass: Pass, e: ContinuousEffect, d: Derived): Modification {
+  const m = e.modify;
+  if (m.k !== 'addActivatedOf' || m.of === 'topCard') return m;
+  const of = m.of;
+  const theirs = pass.bf.filter((x) => x.id !== d.id && matchesObjectFilter(pass.state, of, x, e.controller, e.source, pass.env)).flatMap((x) => x.abilities.map((a) => a.ir));
+  return { k: 'addAbilities', abilities: theirs.filter((a) => a.kind === 'activated' && !(m.except === 'mana' && a.mana) && !(m.except === 'loyalty' && (a.loyalty !== undefined || a.loyaltyX !== undefined))) };
+}
+
+const asksQuality = (m: Modification): boolean => m.k === 'addAbilities' && m.abilities.some((a) => a.kind === 'keyword' && a.quality !== undefined);
+/** "Protection from each of its colors": what is given to d, with the quality as it is now (KeywordQuality). Colors are settled before layer 6 (CR 613.1e-f). */
+function withQualities(pass: Pass, e: ContinuousEffect, d: Derived): Modification {
+  if (e.modify.k !== 'addAbilities') return e.modify;
+  const among = (f: ObjectFilter): Derived[] => pass.bf.filter((x) => matchesObjectFilter(pass.state, f, x, e.controller, e.source, pass.env));
+  return { k: 'addAbilities', abilities: e.modify.abilities.flatMap((a): AbilityIR[] => {
+    if (a.kind !== 'keyword' || a.quality === undefined) return [a];
+    const { quality: q, ...plain } = a;
+    const from = (...filters: ObjectFilter[]): AbilityIR[] => filters.map((filter) => ({ ...plain, filter }));
+    const colors = (cs: readonly Color[]): AbilityIR[] => (cs.length === 0 ? [] : from({ colors: [...new Set(cs)] }));
+    switch (q.k) {
+      case 'itsColors': return colors(d.colors);
+      case 'colorsAmong': return colors(among(q.of).flatMap((x) => x.colors));
+      case 'manaValuesAmong': return from(...[...new Set(among(q.of).map((x) => x.manaValue))].map((n) => ({ manaValue: ['=', n] as [Comparison, number] })));
+      case 'exiledTypes': {
+        const types = [...new Set((e.source === null ? null : linkedValues(pass.state, pass.env.lib, e.source, { zone: 'exile', linkedTo: 'exiled' }))?.flatMap((v) => v.types) ?? [])];
+        return types.length === 0 ? [] : from({ types });
+      }
+      case 'chosenPlayer': { const seat = chosenFor(pass.state, e.source).player; return seat === undefined ? [] : from({ ofSeat: seat }); }
+    }
+  }) };
+}
+
 /** CR 613.3: characteristic-defining abilities first, then timestamp order (CR 613.7), ties by id. */
 const byTimestamp = (a: Prepared, b: Prepared): number =>
+  Number(waitsForAll(a.e.modify)) - Number(waitsForAll(b.e.modify)) ||
   Number(b.e.cda) - Number(a.e.cda) || a.e.timestamp - b.e.timestamp || (a.e.id < b.e.id ? -1 : a.e.id > b.e.id ? 1 : 0);
 
 const LAYER_6 = LAYERS.indexOf('6');
@@ -302,6 +341,7 @@ function planEffects(state: GameState, lib: CardLibrary, derived: readonly Conti
   let grants = false;
   let removes = false;
   let statics = false;
+  let gathers = false;
   for (const e of [...state.effects, ...derived]) {
     if (e.origin !== 'static' && !effectActive(state, e)) continue;
     const layer: Layer = e.cda && e.modify.k === 'setPT' ? '7a' : e.layer;
@@ -323,6 +363,7 @@ function planEffects(state: GameState, lib: CardLibrary, derived: readonly Conti
     list.push({ e: shown, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from });
     if (e.modify.k === 'addAbilities' && e.modify.abilities.some(changesCharacteristics)) grants = true;
     if (removesAll(e.modify)) removes = true;
+    if (waitsForAll(e.modify) || asksQuality(e.modify)) gathers = true;
     if (from !== null && from.first >= LAYER_6) statics = true;
   }
   const parts = new Map<string, Prepared[]>();
@@ -338,7 +379,7 @@ function planEffects(state: GameState, lib: CardLibrary, derived: readonly Conti
     if (index === LAYER_6 && removes && list.some((p) => p.from !== null && p.from.first >= LAYER_6)) return true;
     return list.some((p) => p.reads !== 0 && list.some((q) => q !== p && (p.reads & q.writes) !== 0));
   });
-  return { lists, ordered, whole: grants || (removes && statics) || ordered.some((x) => x) };
+  return { lists, ordered, whole: gathers || grants || (removes && statics) || ordered.some((x) => x) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -355,7 +396,8 @@ function number_(q: Quantity, d: Derived): number {
   // "Each equal to its mana value": the affected permanent's own.
   if ('stat' in q && q.stat === 'manaValue' && q.of.t === 'self') return d.manaValue;
   // "For each time it has attacked this turn": worked out by statics.ts for every permanent.
-  if ('timesAttacked' in q && q.now) return q.now[d.id] ?? 0;
+  if (('timesAttacked' in q || 'ofEach' in q) && 'now' in q && q.now) return q.now[d.id] ?? 0;
+  if ('ofEach' in q && q.ofEach === 'colors') return d.colors.length;
   if ('times' in q) return q.times * number_(q.of, d);
   d.partial = true;
   return 0;
@@ -552,6 +594,7 @@ function stillExists(pass: Pass, p: Prepared): boolean {
  */
 function dependsOn(pass: Pass, p: Prepared, q: Prepared, index: number): boolean {
   if (p === q || p.e.cda !== q.e.cda || (p.one !== undefined && p.one === q.one)) return false;
+  if (waitsForAll(p.e.modify) && !waitsForAll(q.e.modify)) return true;
   if (index === LAYER_6 && removesAll(q.e.modify) && p.from !== null && p.from.index !== null && p.from.first >= LAYER_6 && p.e.source !== null) {
     const source = pass.base[p.e.source];
     if (source && source.zone === 'battlefield' && stillExists(pass, p) && appliesTo(pass, q, source, index)) return true;
@@ -675,7 +718,7 @@ function runLayers(
         const m = p.e.modify;
         if (m.k === 'removeAbilities' && d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule.startsWith('counter:') && (m.which === 'all' || (a.ir.kind === 'keyword' && m.which.includes(a.ir.kw))))) d.partial = true;
         const had = d.abilities;
-        applyMod(p.e, d, pass.retype, held);
+        applyMod(waitsForAll(m) ? { ...p.e, modify: activatedNow(pass, p.e, d) } : asksQuality(m) ? { ...p.e, modify: withQualities(pass, p.e, d) } : p.e, d, pass.retype, held);
         // CR 113.11: an effect does not give what a permanent can't have, not even for the time until the end of the layer.
         if (m.k !== 'removeAbilities' && barred.length > 0 && d.abilities !== had) {
           const never = barred.flatMap((b) => (b.e.modify.k === 'removeAbilities' && b.e.modify.which !== 'all' && affectedBy(pass, b, index).includes(d) ? b.e.modify.which as readonly string[] : []));

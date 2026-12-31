@@ -75,7 +75,8 @@ describe('left to the players where the engine could not judge them', () => {
   it.each([
     // A size is judged from copiable values, with nothing to compare with (statics.ts); that such creatures can't block is known (goadedStaticPlay.test.ts).
     "Creatures with power greater than ~'s power get -1/-1.",
-    'Creatures blocking or blocked by ~ have first strike.',
+    // (Of ~ itself it is known: endOfCombat.test.ts.)
+    'Creatures blocking or blocked by equipped creature have first strike.',
     // A replacement's description is judged by a matcher that does not know these fields.
     'Damaged creatures enter tapped.',
   ])('%s is unread', (text) => {

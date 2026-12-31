@@ -436,6 +436,25 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature that's blocking it\./gm, '$1~ deals $2 damage to target creature blocking ~.'],
   [/\bEach player may draw a card, then each player who drew a card this way gains\b/g, 'Each player may draw a card. Each player who does gains'],
   [/\bartifact creature and\/or Vehicle you control/g, 'artifact creature or Vehicle you control'],
+  [/^([A-Z][a-z]+(?: [a-z]+)*) can't attack you or block creatures you control\.$/gm, "$1 can't attack you.\nCreatures you control can't be blocked by $1."],
+  [/\b(can't [^.\n]*\bactivate abilities) that aren't mana abilities\./g, "$1 unless they're mana abilities."],
+  // "It" is ~: nothing else is spoken of.
+  [/^(Prevent all (?:combat )?damage that would be dealt to )(?:~|this creature) by creatures it's blocking\.$/gim, '$1~ by creatures blocked by ~.'],
+  [/^(Prevent all (?:combat )?damage that would be dealt to )(?:~|this creature) by creatures blocking it\.$/gim, '$1~ by creatures blocking ~.'],
+  [/^Each ([a-z]+(?: and [a-z]+)?) spell( you cast)?( with toughness greater than its power)? costs (\{\d+\} (?:less|more) to cast)/gm, '$1 spells$2$3 cost $4'],
+  // The destination said first.
+  [/(?<=^|\u2014 )Return to (the battlefield|your hand|their owners' hands) ((?:target|all) [^.,]+)\.$/gm, 'Return $2 to $1.'],
+  [/^Destroy all creatures with power greater than target creature's power\./gm, "Choose target creature. Destroy all creatures with power greater than that creature's power."],
+  // CR 614.17a: said of the cards where they are.
+  [/^(Creature|(?:Nonland p|P)ermanent|Artifact|Enchantment) cards in graveyards and libraries can't enter(?: the battlefield)?\.$/gm, "$1s can't enter the battlefield from graveyards or libraries."],
+  [/^(Creature|(?:Nonland p|P)ermanent|Artifact|Enchantment) cards in graveyards can't enter(?: the battlefield)?\.$/gm, "$1s can't enter the battlefield from graveyards."],
+  // CR 511.2: it triggers as that step begins.
+  [/^At end of combat, /gm, 'At the end of combat, '],
+  // Nothing else was named: "it" is the card.
+  [/^(At the end of combat, [^.\n]*\bblocking or blocked by )it\./gm, '$1~.'],
+  // Each has it of itself (CR 702.11b-c).
+  [/^(During your turn, |As long as [^,.\n]+, )?[Yy]ou and (~|this creature) have hexproof\.$/gm, '$1you have hexproof.\n$1$2 has hexproof.'],
+  [/protection from ([a-z]+) and from each color\b/gi, 'protection from $1 and protection from each color'],
   // The target is chosen as the spell is cast or the ability activated, not as the creature dies (CR 601.2c, 603.7c).
   [/\bWhen (target creature[^.,"\n]*?) dies this turn, /g, 'Choose $1. When that creature dies this turn, '],
   // One choice for all of them, made as it resolves (CR 608.2d).

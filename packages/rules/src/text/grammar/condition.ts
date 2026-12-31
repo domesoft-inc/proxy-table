@@ -24,6 +24,7 @@ import { escapedCondition } from './casts.js';
 import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js';
 import { turnFactCondition } from './turnFacts.js';
 import { designationCondition } from './designations.js';
+import { eachColor, rareConditions } from './conditionRare.js';
 import { factConditions, itselfFacts, selfFacts } from './conditionFacts.js';
 
 const atLeast: P<[Comparison, number]> = alt(
@@ -291,7 +292,7 @@ const hasGreatest: P<ConditionIR> = map(
 
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  lazy(() => heldOrReturned), lazy(() => heldOrBuried),
+  lazy(() => eachColor), lazy(() => heldOrReturned), lazy(() => heldOrBuried),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition), lazy(() => countCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),
@@ -404,6 +405,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('a player has'), number, lit('or fewer cards in hand')), ([, n]) => ({ c: 'somePlayerHand' as const, atMost: n })),
   map(seq(lit('your opponents control'), number, lit('or more lands')), ([, n]) => ({ c: 'compare' as const, a: { count: { types: ['land' as const], controller: 'opponent' as const, zone: 'battlefield' as const } }, cmp: '>=' as const, b: n })),
   map(seq(lit('an opponent has'), number, lit('or more poison counters')), ([, n]) => ({ c: 'opponentPoisoned' as const, poison: n })),
+  lazy(() => rareConditions),
   lazy(() => escapedCondition),
   // "draw a card if it was attacking": of a creature that left, as it last was (CR 608.2h). Right after an
   // instruction that moved one permanent it is that one; otherwise what the event was about.

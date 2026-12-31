@@ -50,7 +50,7 @@ describe('the work of reading cards', () => {
     // About 1,460 tried and 440 made; 17,000 tried without the look at the first word, 8,800
     // tried and 1,750 made without remembered phrases, 3,430 tried before "an object an instruction acts on"
     // (target.ts oneRef) and players were remembered too. A grammar that has grown may raise a bound a little.
-    expect(each.tried).toBeLessThan(3500);
+    expect(each.tried).toBeLessThan(2000);
     expect(each.made).toBeLessThan(600);
   });
 });

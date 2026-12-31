@@ -936,6 +936,9 @@ export interface TurnLog {
   tokensCreated?: number[];
   /** Crimes each seat committed (CR 700.13). */
   crimes?: number[];
+  /** How often each seat scried, and surveilled (CR 701.22, 701.25). */
+  scried?: number[];
+  surveilled?: number[];
   /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
   permanentsDied?: number[];
   /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
@@ -953,6 +956,8 @@ export interface TurnLog {
   sacrificed?: Record<string, number>[];
   /** Damage dealt to players (CR 120.3): [the seat that controlled the source][the seat dealt it]. */
   damageToPlayers?: number[][];
+  /** Damage that was no combat damage dealt to each player, whoever's source it was (CR 120.3). */
+  noncombatTaken?: number[];
   /** For each object that dealt damage to players this turn, those players; and the same for combat damage only (CR 510.2). */
   dealtToPlayers?: Record<ObjId, Seat[]>;
   combatDealtToPlayers?: Record<ObjId, Seat[]>;
@@ -1075,10 +1080,12 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
   if (what === 'buriedUnplayed') return seats.reduce((n, s) => n + (log.buriedUnplayed?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
+  if (what === 'surveilled' || what === 'scriedOrSurveilled') return seats.reduce((n, s) => n + (log.surveilled?.[s] ?? 0) + (what === 'surveilled' ? 0 : log.scried?.[s] ?? 0), 0);
   if (what === 'crime') return seats.reduce((n, s) => n + (log.crimes?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);
   if (what === 'damageToOpponents') return seats.reduce((n, s) => n + (log.damageToPlayers?.[s] ?? []).reduce((m, d, to) => m + (to === s ? 0 : d), 0), 0);
+  if (what === 'noncombatTaken') return seats.reduce((n, s) => n + (log.noncombatTaken?.[s] ?? 0), 0);
   if (what === 'damageTaken') return seats.reduce((n, s) => n + (log.damageToPlayers ?? []).reduce((m, row) => m + (row[s] ?? 0), 0), 0);
   if (what === 'cardDrawn' || what === 'lifeLossTimes') return seats.reduce((n, s) => n + ((what === 'cardDrawn' ? log.cardsDrawn : log.lifeLossTimes)?.[s] ?? 0), 0);
   const list = what === 'spell' ? log.spells : what === 'noncreatureSpell' ? log.noncreatureSpells : what === 'lifeLost' ? log.lifeLost
@@ -1147,7 +1154,19 @@ export type Modification =
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
   /** cards: "of all land cards exiled with ~"; creature cards when absent. */
-  | { k: 'addLinkedActivated'; cards?: CardType }
+  | { k: 'addLinkedActivated'; cards?: CardType | 'any' }
+  /**
+   * "Has all activated abilities of all legendary creatures you control" (CR 613.1f): of permanents, with what other
+   * effects gave them (layers.ts reads them last in layer 6, as it depends on all of those, CR 613.8a); 'topCard': of
+   * the top card of its controller's library (statics.ts). except: "except mana abilities".
+   */
+  | { k: 'addActivatedOf'; of: ObjectFilter | 'topCard'; except?: 'mana' | 'loyalty' }
+  /**
+   * "As long as a card exiled with ~ has protection, ~ has protection": every keyword ability of that kind the named
+   * cards have, each with its own quality (CR 702.14a, 702.16a); cards off the battlefield only. statics.ts turns it
+   * into addAbilities.
+   */
+  | { k: 'addKeywordsOf'; of: ObjectFilter; kind: import('./ir.js').SharedKind }
   /**
    * "Has the power, toughness, and creature types of the last creature card exiled with it" (CR 607.2a,
    * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.

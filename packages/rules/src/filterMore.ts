@@ -114,15 +114,15 @@ function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter
 }
 
 /** Whether an Equipment (or an Aura) is attached to the permanent (CR 301.5, 303.4), by the attachment's subtypes. */
-export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enchanted', env: FilterEnv | undefined, by?: Seat, kind?: string): boolean {
+export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enchanted', env: FilterEnv | undefined, by?: Seat, kind?: string, except?: ObjId | null): boolean {
   const subtype = kind !== undefined ? kind.toLowerCase() : what === 'equipped' ? 'equipment' : 'aura';
   const fits = (subs: readonly string[]): boolean => subs.some((s) => s.toLowerCase() === subtype);
-  if (env?.all) return env.all.some((x) => x.zone === 'battlefield' && x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === id && (by === undefined || x.controller === by) && fits(x.subtypes));
+  if (env?.all) return env.all.some((x) => x.id !== except && x.zone === 'battlefield' && x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === id && (by === undefined || x.controller === by) && fits(x.subtypes));
   const lib = env?.lib;
   if (!lib) return false;
   for (const other of state.zones.battlefield) {
     const o = state.objects[other];
-    if (!o || !o.attachedTo || !('obj' in o.attachedTo) || o.attachedTo.obj !== id || (by !== undefined && o.controller !== by)) continue;
+    if (!o || other === except || !o.attachedTo || !('obj' in o.attachedTo) || o.attachedTo.obj !== id || (by !== undefined && o.controller !== by)) continue;
     const v = printedValues(state, lib, o);
     if (v && fits(v.subtypes)) return true;
   }
@@ -187,7 +187,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     // An X announced is known before the targets are chosen (CR 601.2b-c).
     const said = f.powerIs.n;
     const n = (typeof said === 'object' && 'x' in said ? env?.x : undefined) ?? env?.amount?.(said) ?? null;
-    const has = f.powerIs.of === 'toughness' ? d.toughness : d.power;
+    const has = f.powerIs.of === 'toughness' ? d.toughness : f.powerIs.of === 'total' ? (d.power === null || d.toughness === null ? null : d.power + d.toughness) : d.power;
     if (n === null || has === null || !compare(has, f.powerIs.cmp, n)) return false;
   }
   if (f.crewedSource && !(source !== null && readTurnLog(state)?.crewedBy?.[source]?.includes(d.id))) return false;
@@ -234,7 +234,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const by = f.attachedBy === 'itsController' ? d.controller : f.attachedBy ? you : undefined;
     // A permanent that has left: what was attached to it as it did (CR 603.10a).
     const kind = (f.attachedKind ?? (f.attached === 'equipped' ? 'equipment' : 'aura')).toLowerCase();
-    if (d.wore ? !d.wore.some((x) => (by === undefined || x.controller === by) && x.subtypes.some((s) => s.toLowerCase() === kind)) : !hasAttached(state, d.id, f.attached, env, by, f.attachedKind)) return false;
+    if (d.wore ? !d.wore.some((x) => (by === undefined || x.controller === by) && x.subtypes.some((s) => s.toLowerCase() === kind)) : !hasAttached(state, d.id, f.attached, env, by, f.attachedKind, f.attachedOther ? source : null)) return false;
   }
   if (f.attachedBy === 'you' && you === undefined) return false;
   if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env)) return false;

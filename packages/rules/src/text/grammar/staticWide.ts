@@ -10,7 +10,7 @@ import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.j
 import type { StaticRead } from './static.js';
 import { affected } from './static.js';
 import { typeWord } from './become.js';
-import { besidesTypes } from './vocab.js';
+import { besidesTypes, subtype } from './vocab.js';
 
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 type Who = 'you' | 'eachOpponent' | 'eachPlayer';
@@ -60,6 +60,8 @@ const landsAre: P<StaticRead> = map(seq(opt(whileFirst), filterPhrase, word('are
 });
 
 const pluralType: P<CardType> = (t, i, c) => { const r = typeWord(t, i, c); const tk = t[i]; return r && tk?.k === 'word' && tk.w.endsWith('s') ? r : null; };
+/** "Assassins": a creature type of several. */
+const manyOfThem: P<{ sub: string }> = (t, i, c) => { const r = subtype(t, i, c); return r?.v.plural ? { v: { sub: r.v.subtype }, i: r.i } : null; };
 const intoTypes = tok((tk) => (tk.k === 'word' && tk.w === 'are' ? true : null));
 type Kind = 'creature' | 'nonlandPermanent';
 const elsewhereToo: P<Kind> = alt<P<Kind>[]>(
@@ -78,16 +80,16 @@ const kindOf = (f: ObjectFilter): Kind | null => {
  * spells you control and creature cards you own that aren't on the battlefield" (CR 205.1b, 613.1d, 614.12).
  */
 const kindsEverywhere: P<StaticRead> = map(
-  seq(lazy(() => affected), intoTypes, alt<P<CardType | 'chosen'>[]>(map(lit('the chosen (type|creature)'), () => 'chosen' as const), pluralType), opt(word('type')),
+  seq(lazy(() => affected), intoTypes, alt<P<CardType | 'chosen' | { sub: string }>[]>(map(lit('the chosen (type|creature)'), () => 'chosen' as const), pluralType, manyOfThem), opt(word('type')),
     opt(alt(besidesTypes, lit('in addition to their other creature types'))), opt(seq(punct('.'), elsewhereToo))),
   ([who, , what, , also, wide]): StaticRead | null => {
     if (!('filter' in who)) return null;
     const kind = kindOf(who.filter);
     if (kind === null || (wide && wide[1] !== kind) || (what !== 'chosen' && !also)) return null;
-    if (what === 'chosen' && kind !== 'creature') return null;
+    if ((what === 'chosen' || typeof what === 'object') && kind !== 'creature') return null;
     const elsewhere = wide ? { elsewhere: wide[1] } : {};
     return { mods: [{ layer: '4', affected: who, modify: also
-      ? { k: 'addTypes', supertypes: [], types: what === 'chosen' ? [] : [what], subtypes: [], ...(what === 'chosen' ? { chosen: true as const } : {}), ...elsewhere }
+      ? { k: 'addTypes', supertypes: [], types: typeof what === 'object' || what === 'chosen' ? [] : [what], subtypes: typeof what === 'object' ? [what.sub] : [], ...(what === 'chosen' ? { chosen: true as const } : {}), ...elsewhere }
       : { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true, chosen: true, ...elsewhere } }] };
   });
 

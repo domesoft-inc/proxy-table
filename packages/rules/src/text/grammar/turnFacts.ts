@@ -134,6 +134,7 @@ const inCombat: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~'), alt(lit('was blocking or blocked'), lit('blocked or was blocked'), lit('was blocking or was blocked')), thisTurn), () => fact({ k: 'inCombat', what: SELF })),
   // "if it was blocking or blocked": on "When ~ dies" the same permanent (settleMore.ts settles who "it" is).
   map(seq(word('it'), alt(lit('was blocking or blocked'), lit('blocked or was blocked'), lit('was blocking or was blocked')), thisTurn), () => fact({ k: 'inCombat', what: IT })),
+  map(lit('~ attacked or blocked this combat'), () => fact({ k: 'fought', what: SELF })),
   map(seq(lit('~ was blocked'), thisTurn), () => fact({ k: 'inCombat', what: SELF, as: 'blocked' })),
   map(seq(lit('~ blocked'), thisTurn), () => fact({ k: 'inCombat', what: SELF, as: 'blocker' })),
 );
