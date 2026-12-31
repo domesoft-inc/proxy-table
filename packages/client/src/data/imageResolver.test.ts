@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DirHandleLike, EntryHandle } from '../fs/cockatriceFolder.js';
 import { cardsXml, fakeDir, type FakeTree } from '../testing/fakeFs.js';
 import { loadIndex } from './cardIndex.js';
-import { imageUrl, knowsPrinting, scryfallImageUrl, withPrinting } from './imageResolver.js';
+import { createImageStore, imageUrl, knowsPrinting, scryfallImageUrl, withPrinting } from './imageResolver.js';
 import { createMemoryStore } from './kvStore.js';
 import type { RemoteImageCache } from './scryfallCache.js';
 import { createInlineParser } from './workerParser.js';
@@ -156,7 +156,7 @@ describe('imageUrl: real cards', () => {
     const remote = remoteOf(resolve);
     const { index } = await harness({}, remote);
     const url = await imageUrl(index, { name: 'Plains', set: '10E', num: '365' });
-    expect(remote.resolve).toHaveBeenCalledWith(scry('10e/365'));
+    expect(remote.resolve).toHaveBeenCalledWith(scry('10e/365'), 'full');
     if (expected instanceof RegExp) expect(url).toMatch(expected);
     else expect(url).toBe(expected);
   });
@@ -268,6 +268,25 @@ describe('imageUrl: custom cards', () => {
     index.dispose();
     index.dispose();
     expect(revoked.sort()).toEqual([a, b].sort());
+  });
+});
+
+describe('the two sizes of a custom card', () => {
+  it('are made together from one reading of the file, given by size, and both revoked', async () => {
+    let reads = 0;
+    const revoked: string[] = [];
+    let made = 0;
+    const store = createImageStore({
+      root: fakeDir({ pics: { CUSTOM: STANDARD_PICS } }),
+      shrink: async () => (reads++, { full: new Blob(['full']), table: new Blob(['table']) }),
+      createObjectUrl: () => `blob:test/${made++}`,
+      revokeObjectUrl: (url) => void revoked.push(url),
+    });
+    const ask = (size?: 'full' | 'table') => store.customArt(['Sol Ring'], ['Thicket'], size);
+    expect(await Promise.all([ask('table'), ask(), ask('full'), ask('table')])).toEqual(['blob:test/1', 'blob:test/0', 'blob:test/0', 'blob:test/1']);
+    expect(reads).toBe(1);
+    store.dispose();
+    expect(revoked.sort()).toEqual(['blob:test/0', 'blob:test/1']);
   });
 });
 

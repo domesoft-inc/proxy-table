@@ -1,7 +1,7 @@
 import { parseCod, type Card } from '@proxytable/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cardsXml, codXml, fakeDir, FakeFile, recordingParser, type FakeTree } from '../testing/fakeFs.js';
-import { CACHE_VERSION, cacheKey, cardRefForEntry, DeckLoadError, loadIndex, setNumKey, type LoadIndexDeps } from './cardIndex.js';
+import { CACHE_VERSION, cacheKey, cardRefForEntry, cardSharer, DeckLoadError, loadIndex, setNumKey, type LoadIndexDeps } from './cardIndex.js';
 import { imageUrl } from './imageResolver.js';
 import { createMemoryStore } from './kvStore.js';
 
@@ -236,5 +236,30 @@ describe('real card art in a browser without Cache Storage (a plain http address
     expect(await imageUrl(index, ref)).toBe('blob:art');
     expect(await imageUrl(index, ref)).toBe('blob:art');
     expect(fetched).toEqual(['https://api.scryfall.com/cards/10e/365?format=image&version=normal']);
+  });
+});
+
+describe('cards that say the same thing', () => {
+  const card = (name: string, extra: Partial<Card> = {}): Card => ({
+    name, text: '', typeLine: 'Creature', mainType: 'Creature', manaCost: '1G', cmc: 2, colors: ['G'], colorIdentity: ['G'],
+    layout: 'normal', side: 'front', isToken: false, related: [], printings: [{ set: 'ONE', num: '1', rarity: 'rare' }], ...extra,
+  });
+
+  it('share their lists of colors, and are otherwise as they were read', () => {
+    const share = cardSharer();
+    const plain = card('First');
+    const full = card('Second', { colors: ['G', 'W'], pt: '2/2', loyalty: '3', madeBy: ['First'], printings: [{ set: 'ONE', num: '' }] });
+    const a = share(plain, false);
+    const b = share(full, true);
+    expect(a).toEqual({ ...plain, isCustom: false });
+    expect(b).toEqual({ ...full, isCustom: true });
+    expect(b.colorIdentity).toBe(a.colors);
+    expect(b.colors).not.toBe(a.colors);
+    expect(Object.isFrozen(a.colors)).toBe(true);
+  });
+
+  it('do so in a loaded index', async () => {
+    const index = await loadIndex(fakeDir(cockatriceTree()), () => {}, { store: createMemoryStore(), parser: recordingParser(), remote: null });
+    expect(index.byName.get('Plains')!.colors).toBe(index.byName.get('Delver of Secrets')!.colors);
   });
 });

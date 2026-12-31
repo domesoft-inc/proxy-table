@@ -22,6 +22,7 @@ import {
   validateOverrides,
   viewFor, whyNot,
   waitingOn,
+  withOneBoard,
   type Action,
   type ApplyResult,
   type CardDef,
@@ -381,6 +382,11 @@ export class RulesRoom implements RulesHost {
 
   /** Each seat gets the events it may know of, and everyone the public log lines. */
   private send(all: readonly GameEvent[], byHand = false): void {
+    // Every seat is told of the same state, so what is on the board is worked out once for all of them.
+    withOneBoard(this.game!.state, this.game!.lib, () => this.sendAll(all, byHand));
+  }
+
+  private sendAll(all: readonly GameEvent[], byHand: boolean): void {
     const game = this.game!;
     const names = this.g.seats.map((s) => s.name);
     const lines: string[] = [];

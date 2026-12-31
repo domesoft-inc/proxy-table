@@ -6,10 +6,19 @@ export interface Played {
   buffer: { length: number; channels: Float32Array[] };
   /** When it was told to start, in seconds on the context's clock. */
   at: number;
+  /** The gains on its way out multiplied, as they are now. */
+  readonly volume: number;
+}
+
+interface Node {
+  gain?: { value: number };
+  to?: Node;
 }
 
 export interface FakeAudio {
   played: Played[];
+  /** The options each context was made with. */
+  options: (AudioContextOptions | undefined)[];
   /** What a click does in a browser: lets every context run, and wakes the ones that asked. */
   unlock(): void;
 }
@@ -18,20 +27,27 @@ export interface FakeAudio {
 export function fakeAudio(options: { locked?: boolean } = {}): FakeAudio {
   let locked = options.locked === true;
   const played: Played[] = [];
+  const asked: (AudioContextOptions | undefined)[] = [];
   const wake = new Set<() => void>();
 
   class Context {
     // A new context is never running at once, not even where sound is allowed: it has to start up.
     state: 'suspended' | 'running' = 'suspended';
-    currentTime = 0;
+    private since: number | null = null;
+    /** Runs on with the test's clock, timers or no timers, as the sound card does. */
+    get currentTime(): number {
+      return this.since === null ? 0 : (Date.now() - this.since) / 1000;
+    }
     destination = {};
     private asked: (() => void)[] = [];
-    constructor() {
+    constructor(options?: AudioContextOptions) {
+      asked.push(options);
       wake.add(() => this.run());
       if (!locked) queueMicrotask(() => this.run());
     }
     private run(): void {
       this.state = 'running';
+      this.since ??= Date.now();
       for (const done of this.asked.splice(0)) done();
     }
     resume(): Promise<void> {
@@ -45,15 +61,35 @@ export function fakeAudio(options: { locked?: boolean } = {}): FakeAudio {
       return { length, duration: length / rate, channels, getChannelData: (i: number) => channels[i]! };
     }
     createGain() {
-      return { gain: { value: 1 }, connect: <T>(to: T): T => to };
+      return {
+        gain: { value: 1 },
+        to: undefined as Node | undefined,
+        connect<T>(to: T): T {
+          this.to = to as Node;
+          return to;
+        },
+      };
     }
     createBufferSource() {
       const context = this;
       return {
         buffer: null as unknown as Played['buffer'],
-        connect: <T>(to: T): T => to,
+        to: undefined as Node | undefined,
+        connect<T>(to: T): T {
+          this.to = to as Node;
+          return to;
+        },
         start(at = 0) {
-          played.push({ buffer: this.buffer, at: Math.max(at, context.currentTime) });
+          const first = this.to;
+          played.push({
+            buffer: this.buffer,
+            at: Math.max(at, context.currentTime),
+            get volume() {
+              let volume = 1;
+              for (let node = first; node; node = node.to) volume *= node.gain?.value ?? 1;
+              return volume;
+            },
+          });
         },
         stop() {},
       };
@@ -62,6 +98,7 @@ export function fakeAudio(options: { locked?: boolean } = {}): FakeAudio {
   vi.stubGlobal('AudioContext', Context);
   return {
     played,
+    options: asked,
     unlock() {
       locked = false;
       for (const run of wake) run();

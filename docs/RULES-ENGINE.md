@@ -729,7 +729,7 @@ Actions are `pass`, `playLand`, `cast`, `activate`, `manaAbility`, `cancel`, `an
 - `perf.node.test.ts`: four players with 60 permanents each, 1,000 actions.
 - The default run is small. `RULES_PROPERTY_RUNS=300 npm test` plays 300 games per property (several minutes).
 
-**Costs measured** (this machine): about 0.7 ms per action early in a game, 2.7 ms on 240 permanents; a view about 0.25 ms early, 1.3 ms on 240 permanents. Nothing is cached.
+**Costs measured** (this machine): about 0.7 ms per action early in a game, 2.7 ms on 240 permanents; a view about 0.25 ms early, 1.3 ms on 240 permanents. Nothing is cached from one state to the next.
 
 ### Stage 2: the text compiler
 
@@ -1441,7 +1441,7 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 
 **Cost of cloning state.**
 - One clone per action at entry (copy-on-apply). Card defs and compiled abilities stay in the immutable `CardLibrary`, outside state.
-- Characteristics are not cached (`characteristics.ts` says why).
+- Characteristics are not cached from one state to the next (`characteristics.ts` says why). A question that only looks at a state works the board out once: `rules.withOneBoard`, around each view and around the host's sending of one action's result to every seat.
 - Views are built once per seat per change.
 - The perf test keeps it honest.
 

@@ -156,6 +156,49 @@ async function findSources(dataRoot: DirHandleLike, warnings: string[]): Promise
 }
 
 /**
+ * Makes the index's cards out of parsed ones, for as long as one load lasts. A card list arrives with
+ * its own copy of every word, and names the same sets, numbers, rarities and types a hundred thousand
+ * times over: here equal ones become one, a third of what the list takes in memory. The lists of
+ * colors are shared as well, so they are frozen.
+ */
+export function cardSharer(): (card: Card, isCustom: boolean) => IndexCard {
+  const words = new Map<string, string>();
+  const one = (word: string): string => {
+    const known = words.get(word);
+    if (known !== undefined) return known;
+    words.set(word, word);
+    return word;
+  };
+  const lists = new Map<string, string[]>();
+  const colors = (list: string[]): string[] => {
+    const key = list.join();
+    let known = lists.get(key);
+    if (!known) lists.set(key, (known = Object.freeze(list.map(one)) as string[]));
+    return known;
+  };
+  return (card, isCustom) => {
+    const made: IndexCard = {
+      ...card,
+      typeLine: one(card.typeLine),
+      mainType: one(card.mainType),
+      manaCost: one(card.manaCost),
+      layout: one(card.layout),
+      side: one(card.side) as Card['side'],
+      colors: colors(card.colors),
+      colorIdentity: colors(card.colorIdentity),
+      printings: card.printings.map((p) => {
+        const printing = { ...p, set: one(p.set), num: one(p.num) };
+        if (p.rarity !== undefined) printing.rarity = one(p.rarity);
+        return printing;
+      }),
+      isCustom,
+    };
+    if (card.pt !== undefined) made.pt = one(card.pt);
+    return made;
+  };
+}
+
+/**
  * Reads the Cockatrice folder into a `CardIndex`. `root` is the folder the player picked (the data
  * folder itself, or the `Cockatrice` folder above it). `onProgress` gets short status lines, for
  * example `Parsing cards.xml 40%` or `Using saved customsets/Thicket.xml (120 cards)`.
@@ -232,11 +275,12 @@ export async function loadIndex(
 
   const custom: IndexCard[] = [];
   const real: IndexCard[] = [];
+  const share = cardSharer();
   try {
     for (const source of sources) {
       const cards = await loadSource(source);
       const target = source.custom ? custom : real;
-      for (const card of cards) target.push({ ...card, isCustom: source.custom });
+      for (const card of cards) target.push(share(card, source.custom));
     }
   } finally {
     if (ownParser) parser.close();
