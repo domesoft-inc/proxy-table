@@ -121,6 +121,13 @@ function ofSource(e: EffectIR): EffectIR {
   return n === null ? e : { ...e, steps: [{ ...first, n } as StepIR, ...rest] };
 }
 
+/** "If you sacrificed an Angel this way, create a number of Blood tokens equal to its toughness": what was sacrificed to pay (CR 608.2h). */
+const ofSacrificed = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s): StepIR => {
+  if (s.op !== 'if' || s.cond.c !== 'result' || s.cond.of !== 'sacrificed' || s.then.steps[0]?.op !== 'token') return s;
+  const [then, ...more] = s.then.steps;
+  return { ...s, then: { ...s.then, steps: [named(then, { t: 'bound', name: 'sacrificed' }), ...more] } };
+}) });
+
 /** "You may have ~ get +1/-1 until end of turn. If you don't, it gets -1/+1 until end of turn": what the choice was about, on which nothing has acted when it was declined. */
 function declined(e: EffectIR): EffectIR {
   return { ...e, steps: e.steps.map((s): StepIR => {
@@ -137,7 +144,7 @@ export function settleItself(body: AbilityBody, words: string): AbilityBody {
   if (body.kind === 'spell') return { ...body, effect: declined(body.effect) };
   if (body.kind !== 'triggered' && body.kind !== 'activated') return body;
   body = { ...body, effect: declined(body.effect) };
-  if (body.kind === 'activated') return { ...body, effect: byItself(ofSource(body.effect)) };
+  if (body.kind === 'activated') return { ...body, effect: byItself(body.cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'choose') ? ofSacrificed(ofSource(body.effect)) : ofSource(body.effect)) };
   if (!events(body.when).every((w) => NO_OBJECT.has(w.ev))) {
     // (With nothing before it, "it" already is the source of an event about ~ itself.)
     const about = events(body.when).every((w) => w.filter?.nameIsSelf === true);

@@ -216,3 +216,15 @@ describe('"it" before anything was acted on is the source of an activated abilit
     }
   });
 });
+
+describe('"its toughness" after "if you sacrificed an Angel this way" is the sacrificed creature\'s (CR 608.2h)', () => {
+  it('as many tokens as it was tough, and one for any other creature', () => {
+    for (const [type, tokens] of [['Angel', 4], ['Bear', 1]] as const) {
+      const t = playTable({ libraries: libraries(), battlefield: [[
+        readCard('Test Sire', 'Creature — Demon', '{B}', 'Sacrifice another creature: Create a Blood token. If you sacrificed an Angel this way, create a number of Blood tokens equal to its toughness instead.', '3/3'),
+        readCard('Test Gift', 'Creature — ' + type, '{W}', '', '2/4')], []] });
+      t.activate(0, 'Test Sire', 0, pick('Test Gift'));
+      expect(t.sc.state.zones.battlefield.length).toBe(1 + tokens);
+    }
+  });
+});
