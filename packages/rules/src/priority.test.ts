@@ -238,21 +238,21 @@ describe('auto-passing by stops (CR 733.1)', () => {
     expect(t.sc.state.players[0]?.stops.passUntil).toBeNull();
   });
 
-  it('"pass until something changes" passes until an event the seat can see, other than passing itself', () => {
+  it('"pass until something happens" does not take a land drop for something happening', () => {
     const t = defaults({ hands: [[basic('Forest')], []], turn: { step: 'main2' } });
     (t.sc.state.players[1] as GameState['players'][number]).stops = { ...defaultStops(), opponents: ['main2', 'end'], passUntil: { k: 'change', sinceSeq: t.sc.state.eventSeq } };
     t.d.act(0, { t: 'playLand', obj: t.sc.id('Forest'), face: 'front' });
     t.d.pass(0);
-    // The land was a change: seat 1 stops here (its main2 stop) and the setting is cleared.
-    expect(t.sc.state.turn).toMatchObject({ step: 'main2', priority: 1 });
+    // Past both of seat 1's stops, to its own turn (passUntil.test.ts has what does count).
+    expect(t.sc.state.turn).toMatchObject({ active: 1, step: 'main1', priority: 1 });
     expect(t.sc.state.players[1]?.stops.passUntil).toBeNull();
   });
 
-  it('"pass until something changes" keeps passing through quiet steps', () => {
+  it('"pass until something happens" keeps passing through quiet steps', () => {
     const t = defaults({ turn: { step: 'main2' } });
     (t.sc.state.players[1] as GameState['players'][number]).stops = { ...defaultStops(), passUntil: { k: 'change', sinceSeq: t.sc.state.eventSeq } };
     t.d.pass(0);
-    // Not stopped at seat 0's end step: the first change is seat 1's own untap and draw.
+    // Not stopped at seat 0's end step: what happens first is that seat 1's turn begins.
     expect(t.sc.state.turn.active).toBe(1);
   });
 

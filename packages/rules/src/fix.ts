@@ -42,6 +42,7 @@ import { phaseIn } from './phasing.js';
 import { givePriority } from './priority.js';
 import type {
   ContinuousEffect, EffectDuration, GameObject, GameState, Layer, ManaType, Modification, ObjId, Seat, Step, Target, TokenDef, ZoneName } from './state.js';
+import { finish as finishPassing } from './passing.js';
 import { COLORS, MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
 import { canSee } from './view.js';
 import { completeTokenDef } from './tokenDefs.js';
@@ -434,7 +435,7 @@ function setStep(state: GameState, lib: CardLibrary, seat: Seat, op: FixOf<'setS
   state.agenda = state.agenda.filter((t) => !STEP_TASKS.includes(t.k));
 
   // A request to keep passing was made for the turn as it was going; it would run past what follows.
-  for (const p of state.players) p.stops.passUntil = null;
+  for (const p of state.players) if (p.stops.passUntil !== null) finishPassing(p, { k: 'moved' });
 
   // Going back to before the attack takes it back, also after the combat is over (CR 508.1f): what
   // tapped to attack is untapped, and the turn's record of the attack is forgotten.
