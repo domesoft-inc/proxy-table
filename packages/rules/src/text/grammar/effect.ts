@@ -2016,6 +2016,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         if (so && calledOff(before)) { out.steps.push({ op: 'if', cond: so.v, then: { steps: before } }); return; }
       }
       if (!r || r.i !== e) continue;
+      // "For each counter removed this way, you lose 1 life unless you pay {1}": a payment for each of them, not one for all of it.
+      if (lit('for each')(t, s, c)) break;
       // "At the beginning of your next end step, sacrifice it unless you pay ...": paid, or not, at that time (CR 603.7).
       const at_ = seq(delayedWhen, opt(punct(',')))(t, s, c);
       if (at_ && at_.i < u) {
