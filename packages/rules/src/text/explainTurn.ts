@@ -73,6 +73,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
 /** The amounts this package added, or null. */
 export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>): string | null {
   if ((q.happened === 'spell' || q.happened === 'noncreatureSpell') && q.who === 'thatPlayer') return 'the number of ' + (q.happened === 'spell' ? 'spells' : 'noncreature spells') + ' that player has cast this turn';
+  if ((q.happened === 'spellFromHand' || q.happened === 'spellFromExile' || q.happened === 'spellFromElsewhere') && q.who === 'you') return "the number of spells you've cast " + CAST_FROM[q.happened] + ' this turn';
   if (q.happened === 'noncreatureSpell' && q.who === 'you') return "the number of noncreature spells you've cast this turn";
   return q.happened === 'instantSorcerySpell' ? "the number of instant and sorcery spells you've cast this turn" : q.happened === 'playersAttacked' ? 'the number of opponents you attacked this turn'
     : q.happened === 'creatureCardBuried' ? 'the number of creature cards put into ' + (q.who === 'you' ? 'your graveyard' : 'graveyards') + ' from anywhere this turn'

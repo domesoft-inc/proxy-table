@@ -22,6 +22,7 @@ describe('read whole', () => {
     'At the beginning of your upkeep, draw a card unless target opponent sacrifices a creature of their choice or pays 3 life.',
     'When ~ enters or is put into a graveyard from the battlefield, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.',
     "At the beginning of combat on each opponent's turn, they may pay {2}. If they don't, draw a card.",
+    'When ~ enters, it deals 5 damage to target opponent unless that player sacrifices a creature of their choice.',
     'Whenever you cast a noncreature spell, put a +1/+1 counter on ~ and it gains flying until end of turn.',
   ])('%s', (text) => {
     expect(readings(written('Test Card', 'Creature — Bear', '{1}', text, { pt: '1/1' })).every((c) => c === 'understood')).toBe(true);
@@ -30,7 +31,6 @@ describe('read whole', () => {
   it.each([
     'Whenever you discard one or more cards or sacrifice a creature, draw that many cards.',
     'Whenever ~ attacks, defending player loses 3 life unless they sacrifice another creature of their choice.',
-    'When ~ enters, it deals 5 damage to target opponent unless that player sacrifices a creature of their choice.',
     'Whenever another creature you control enters or is put into a graveyard from the battlefield, it deals 1 damage to you.',
   ])('left by hand: %s', (text) => {
     expect(readings(written('Test Card', 'Creature — Bear', '{1}', text, { pt: '1/1' }))).not.toContain('understood');
