@@ -112,7 +112,7 @@ export const cardName: P<string> = nameAt(1);
 export const bareCardName: P<string> = nameAt(2);
 
 /** "named Brass Warden", after a filter's nouns. */
-export const namedSuffix: P<Partial<ObjectFilter>> = map(seq(word('named'), cardName), ([, name]) => ({ name }));
+export const namedSuffix: P<Partial<ObjectFilter>> = map(seq(word('named'), cardName, opt(map(seq(word('or'), cardName), ([, name]) => name))), ([, name, or]) => (or === undefined ? { name } : { anyOf: [{ name }, { name: or }] }));
 
 /** The pool's names without the number that tells the two sides of a card apart in a card file ("Mask 1"). */
 const SIDELESS = new WeakMap<readonly string[], readonly string[]>();

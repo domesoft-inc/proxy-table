@@ -14,7 +14,7 @@ const sourceWords = (f: NonNullable<ObjectFilter['fromSource']>): string => [...
 export function eitherWord(f: ObjectFilter): string | null {
   if (!f.anyOf) return null;
   const said = JSON.stringify(f.anyOf);
-  if (said.includes('"Saga"') && said.includes('"legendary"') && f.anyOf.length === 3) return 'historic';
+  if (said.includes('"Saga"') && said.includes('"legendary"') && said.includes('"artifact"') && f.anyOf.length === 3) return 'historic';
   if (said.includes('"itsController"') && f.anyOf.every((g) => !g.types && !g.subtypes)) return 'modified';
   const half = (g: ObjectFilter): string | null => (g.not?.types?.length === 1 && Object.keys(g).length === 1 ? 'non' + g.not.types[0] : g.subtypes?.length === 1 && Object.keys(g).length === 1 ? g.subtypes[0] ?? null : null);
   // "An attacking or blocking creature": how it stands in combat, or tapped.

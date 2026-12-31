@@ -166,6 +166,8 @@ export function filterText(f: ObjectFilter, many = false): string {
   // "With mana value 4 or 5".
   const values = (f.anyOf ?? []).map((g) => (Object.keys(g).join() === 'manaValue' && g.manaValue?.[0] === '=' ? g.manaValue[1] : null));
   if (values.length > 1 && values.every((v) => v !== null)) { const { anyOf: _anyOf, ...rest } = f; return filterText(rest, many) + ' with mana value ' + list(values.map(String), 'or'); }
+  // "A card named A or B": what is looked for by either name.
+  if (Object.keys(f).join() === 'anyOf' && f.anyOf?.every((g) => Object.keys(g).join() === 'name')) return (many ? 'cards' : 'card') + ' named ' + list(f.anyOf.map((g) => g.name ?? ''), 'or');
   if (ownWords(f)) return list((f.anyOf ?? []).map((g) => aFilter(g)), 'or');
   if (Object.keys(f).join() === 'designation' && f.designation === 'ringBearer') return many ? 'Ring-bearers' : 'Ring-bearer';
   // "Auras, Equipment, and modified creatures you control": kinds side by side, one of them described further.
@@ -1063,6 +1065,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.pair && next?.op === 'delayed' && next.watch === 'object' && next.when.ev === 'dies' && next.dur === 'untilEOT' && next.on?.t === 'it') return { text: 'the chosen creatures fight each other, then whenever a creature that fought this way dies this turn, ' + chainText(next.body.steps), used: 2 };
       return one(s.pair ? 'the chosen creatures fight each other' : s.each ? 'each of those tokens fights a different one of those creatures' : refText(s.a) + ' fights ' + refText(s.b));
     case 'search': {
+      if (s.hold && s.n === 1) return one('search your library for ' + article(filterText(s.filter).replace(/^(.*?)( with .*)?$/, '$1 card$2')) + ' and reveal it');
       if (s.hold) return one('search your library for ' + (s.differentNames || s.upTo ? 'up to ' : '') + s.n + ' ' + (filterText(s.filter).replace(/ ?cards?$/, '') + ' cards').trim() + (s.differentNames ? ' with different names' : '') + ' and reveal them');
       if (s.who === 'controllerOfEach') return one('for each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle');
       if (s.attachTo) return one('search your library for ' + article(filterText(s.filter).replace(/ card$/, '').replace(/^(.*?)( with .*)?$/, '$1 card$2')) + ', put it onto the battlefield attached to ~');
@@ -1075,10 +1078,10 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const up = s.upTo || Object.keys(s.filter).length > 0 || s.differentNames || s.shareLandType || s.notSelfName ? 'up to ' : '';
       const what = (each ? (each.length === 2 ? each.join(' and ') : each.slice(0, -1).join(', ') + ', and ' + each[each.length - 1]) : s.n === 1 ? article(filterText(s.filter)) : up + timesText(s.n) + ' ' + filterText(s.filter).replace(/ card$/, '') + ' cards')
         + (s.notSelfName ? (s.n === 1 && !/cards?$/.test(filterText(s.filter)) ? ' card' : '') + ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '');
-      const card = /cards?( not named ~)?( that each have different names)?$/.test(what) ? '' : ' card';
+      const card = /^(a )?cards? named |cards?( not named ~)?( that each have different names)?$/.test(what) ? '' : ' card';
       const me = s.who === 'you';
       const alike = s.shareLandType ? ' that share a land type' : '';
-      return one((me ? 'search your' : PLAYER_WORDS[s.who] + ' searches their') + ' library for ' + what + card + alike + (s.reveal ? (me ? ', reveal ' : ', reveals ') + (many ? 'them' : 'it') : '') + (me ? ', put ' : ', puts ') + (many ? 'them' : 'it') + (s.mayEnter ? ' into your hand, or' + (s.mayEnter.cond ? ' if ' + conditionText(s.mayEnter.cond) : '') + ' onto the battlefield' + (s.mayEnter.tapped ? ' tapped' : '') + ' if you want, then shuffle' : s.to === 'battlefield' ? ' onto the battlefield' + (s.tapped ? ' tapped' : '') : s.to === 'graveyard' ? (me ? ' into your graveyard' : ' into their graveyard') : me ? ' into your hand' : ' into their hand'));
+      return one((me ? 'search your' : PLAYER_WORDS[s.who] + ' searches their') + ' library for ' + what + card + alike + (s.reveal ? (me ? ', reveal ' : ', reveals ') + (many ? 'them' : 'it') : '') + (s.faceDown ? ', exile ' : me ? ', put ' : ', puts ') + (many ? 'them' : 'it') + (s.faceDown ? ' face down' : s.mayEnter ? ' into your hand, or' + (s.mayEnter.cond ? ' if ' + conditionText(s.mayEnter.cond) : '') + ' onto the battlefield' + (s.mayEnter.tapped ? ' tapped' : '') + (s.mayEnter.must ? '' : ' if you want') + ', then shuffle' : s.to === 'battlefield' ? ' onto the battlefield' + (s.tapped ? ' tapped' : '') : s.to === 'graveyard' ? (me ? ' into your graveyard' : ' into their graveyard') : me ? ' into your hand' : ' into their hand'));
     }
     case 'searchTheirs': {
       const { chosenName, ...plain } = s.filter;
@@ -1483,7 +1486,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.copy) return one((s.random ? 'choose one of the exiled cards at random and copy it' : 'copy the exiled card') + '. You may cast the copy ' + (s.instead ? 'by paying ' + costText(s.instead) + ' rather than paying its mana cost' : 'without paying its mana cost'));
       if (s.optional && next?.op === 'putRest' && next.hits && next.to === 'hand') { const said = stepWords(s).text; return { text: said + ". If you don't, put it into your hand", used: 2 }; }
       return one((s.by ? (s.byRef?.t === 'target' ? s.byRef.req.text : PLAYER_WORDS[s.by]) + ' may ' : s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + (s.what.t === 'aside' ? castAsideText(s, filterText) : s.what.t === 'each' && s.what.filter.zone === 'hand' && s.what.filter.controller === 'you' ? oneFromHand({ ...s.what.filter, ...s.only }).replace(/your hand$/, s.by && s.by !== 'you' ? 'their hand' : 'your hand') : s.what.t === 'linked' && s.what.all && s.only ? article(filterText({ ...s.only, zone: 'stack' })) + ' from among cards exiled with ~' : s.what.t === 'result' && (s.any || s.only) ? (s.any ? 'any number of ' + filterText({ ...s.only, zone: 'stack' }, true) : article(filterText({ ...s.only, zone: 'stack' }))) + ' from among the cards ' + (RESULT_WORDS[s.what.of] ?? s.what.of) + ' this way' : s.what.t === 'each' && s.what.filter.zone === 'graveyard' && s.what.filter.controller === 'you' ? (s.only ? oneFromYard({ ...s.what.filter, ...s.only }) : cardsOf(s.what.filter, 1, false) + ' from your graveyard') : s.what.t === 'self' ? '~ from your graveyard' : refText(s.what)) + (s.transformed ? ' transformed' : '') + (s.free ? ((s.any && s.what.t === 'result') || (s.what.t === 'aside' && (s.any || (s.max ?? 1) > 1)) ? ' without paying their mana costs' : ' without paying its mana cost') : '') + (s.anyMana ? ', and mana of any type can be spent to cast it' : '') + (s.mv ? " if that spell's mana value is " + (typeof s.mv.n === 'number' ? s.mv.n + ' or less' : (s.mv.cmp === '<' ? 'less than ' : 'less than or equal to ') + quantityText(s.mv.n)) : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
-    case 'putRest': return one(putRestText(s));
+    case 'putRest': return one(putRestText(s) + (s.notCast ? " if it wasn't cast this way" : ''));
     case 'recall': return one('take the card sacrificed for this');
     case 'piles': {
       const text = pilesText(s, { ref: refText, player: PLAYER_WORDS[s.who ?? 'you'], filter: (f) => article(filterText(f)) });

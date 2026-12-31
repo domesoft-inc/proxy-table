@@ -29,6 +29,11 @@ const card: P<{ f: ObjectFilter; plural: boolean }> = map(filterPhrase, ({ f, pl
 const oneCard: P<ObjectFilter> = map(seq(word('a', 'an'), card), ([, c]) => (c.plural ? null : c.f));
 const listed = alt(seq(opt(punct(',')), word('and'), punct('/'), word('or')), seq(opt(punct(',')), word('and')), punct(','));
 const what: P<What> = alt<P<What>[]>(
+  // "A snow permanent card, a legendary card, or a Saga card": one, of any of them.
+  map(seq(oneCard, many(map(seq(punct(','), oneCard), ([, f]) => f)), opt(punct(',')), word('or'), oneCard), ([a, more, , , z]): What | null => {
+    const each = [a, ...more, z];
+    return more.length === 0 || each.some((f) => Object.keys(f).length === 0 || f.anyOf !== undefined || f.manaValueX !== undefined) ? null : { filter: { anyOf: each }, n: 1 };
+  }),
   map(seq(oneCard, many(map(seq(listed, oneCard), ([, f]) => f))), ([a, more]): What | null => {
     if (more.length === 0) return null;
     const each = [a, ...more];

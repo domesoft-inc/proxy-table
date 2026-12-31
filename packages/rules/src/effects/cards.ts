@@ -517,7 +517,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
     const keys = rest.map((id) => getObject(state, id).card).filter((k): k is NonNullable<typeof k> => k !== null);
     if (scr.lib) shuffles();
     const now = keys.map((k) => state.cards[k]?.obj).filter((id): id is ObjId => typeof id === 'string' && findObject(state, id) !== undefined);
-    const top = tuck(run, now, 'top');
+    const top = step.at !== undefined ? moveAll(run, now, 'library', 'effect', { pos: step.at }) : tuck(run, now, 'top');
     // The searcher knows what they put there; with "reveal it", so does everyone (CR 701.20a).
     showTo(state, step.reveal ? [...top].sort() : top, step.reveal ? 'all' : [seat]);
     memo.them = top;
@@ -526,7 +526,9 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   // "If an opponent controls more lands than you, you may put that card onto the battlefield tapped": asked with the card in front of everyone.
   if (step.mayEnter && scr.field === undefined) {
     if (answers) scr.field = answers[0]?.k === 'yesNo' && answers[0].yes;
-    else if (rest.length === 0 || (step.mayEnter.cond !== undefined && holdsNow(run, step.mayEnter.cond) !== true)) scr.field = false;
+    else if (rest.length === 0) scr.field = false;
+    else if (step.mayEnter.cond !== undefined && holdsNow({ ...run, memo: { ...memo, them: rest } }, step.mayEnter.cond) !== true) scr.field = false;
+    else if (step.mayEnter.must) scr.field = true;
     else {
       if (step.reveal) showTo(state, rest, 'all');
       return askFor(run, makePrompt(state, {
@@ -539,12 +541,14 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const moved: ObjId[] = [];
   const able = (ids: ObjId[], to: ZoneName): ObjId[] => (to === 'battlefield' ? ableToEnter(run, ids, seat) : ids);
   split.forEach((part, i) => moved.push(...moveAll(run, able(placed[i] ?? [], part.to), part.to, 'effect', arrive(part.to, part.tapped))));
-  moved.push(...moveAll(run, able(rest, onto ? 'battlefield' : step.to), onto ? 'battlefield' : step.to, 'effect', arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
+  moved.push(...moveAll(run, able(rest, onto ? 'battlefield' : step.to), onto ? 'battlefield' : step.to, 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
   // CR 701.20a: shown to everyone when the effect says so (a card put onto the battlefield or into a graveyard already is).
   if (step.reveal) showTo(state, moved.filter((id) => { const z = findObject(state, id)?.zone; return z === 'hand' || z === 'library'; }), 'all');
   // CR 701.23: every search of a library ends with its shuffle; a "then shuffle" that follows is this one.
   if (scr.lib) shuffles();
   memo.them = moved.filter((id) => findObject(state, id) !== undefined);
+  // "Put the exiled card into your hand if it wasn't cast this way" (effects/aside.ts putRest).
+  if (step.faceDown) memo.hits = memo.them;
   return thenEnchant(run, moved);
 }
 

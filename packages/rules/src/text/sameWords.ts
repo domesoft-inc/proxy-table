@@ -509,6 +509,24 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(That (?:creature|land|permanent) is|It's) (an? [^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, (_all, said, rest = '') => (said === "It's" ? 'It' : said.slice(0, -3)) + ' becomes ' + rest],
   [/\b([Tt]hat (?:creature|land|permanent)|[Ii]t) has ((?!base )[^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, '$1 gains $2'],
   [/\b([Tt]hat (?:creature|land|permanent)|[Ii]t) (has base power and toughness \d+\/\d+ and )has ([^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, '$1 $2gains $3'],
+  // One search or the other, by how the spell was cast (CR 608.2c): "If ..., instead search ... . Reveal those cards, ...".
+  [/^Search your library for (an? [^.,\n]*? card)\. [Ii]f ([^.\n]*?), instead search your library for ([^.\n]*)\. Reveal (?:those cards|that card), put (?:them|it) into your hand, then shuffle\./gm, (_all, a, cond, b = '') =>
+    'If ' + cond + ', search your library for ' + b + ', reveal ' + (/ and an? /.test(b) ? 'them, put them' : 'it, put it') + ' into your hand, then shuffle. Otherwise, search your library for ' + a + ', reveal it, put it into your hand, then shuffle.'],
+  [/^(Search your library for )(an? [^.,\n]*? card), reveal it, and put it into your hand\. (If [^.\n]*?), put that card onto the battlefield instead\. Then shuffle\./gm, '$3, search your library for $2, put it onto the battlefield, then shuffle. Otherwise, search your library for $2, reveal it, put it into your hand, then shuffle.'],
+  [/^Search your library for up to two ([^.\n]*? cards), reveal those cards, and put one onto the battlefield tapped and the rest into your hand\. Then shuffle\.\n(?:Spell mastery \u2014 )?(If [^.\n]*?), search your library for up to three \1 instead of two\./gm,
+    '$2, search your library for up to three $1, reveal those cards, and put one onto the battlefield tapped and the rest into your hand, then shuffle. Otherwise, search your library for up to two $1, reveal those cards, and put one onto the battlefield tapped and the rest into your hand, then shuffle.'],
+  [/\bThat player may search their library for that many (basic land cards), put those cards onto the battlefield tapped, then shuffle\./g, 'That player may search their library for up to X $1, where X is the number of creatures exiled this way, put those cards onto the battlefield tapped, then shuffle.'],
+  [/\b(Each player may search their library for up to X basic land cards) and put them onto the battlefield( tapped)?\. Then each player who searched their library this way shuffles\./g, '$1, put them onto the battlefield$2, then shuffle.'],
+  [/\bland cards that each have a basic land type\b/g, 'land cards with a basic land type'],
+  [/\b(for up to X [a-z]+ cards) with different names that each have (mana value X)\b/g, '$1 with $2 with different names'],
+  [/\b(an? (?:basic|legendary|snow)?[a-z ]*? card) that isn't a creature\b/g, (_all, c = '') => c.replace(/^(an?) (basic|legendary|snow)? ?/, (_x: string, _y: string, s?: string) => 'a ' + (s ? s + ' ' : '') + 'noncreature ')],
+  [/^(Search your library for (?:an? [^.,\n]*? card)) and reveal that card\. Put it into your hand, then discard/gm, '$1, reveal it, put it into your hand, then discard'],
+  [/(: Search your library for (?:an? [^.,\n]*? card)) and reveal that card\. Put it into your hand, then discard/g, '$1, reveal it, put it into your hand, then discard'],
+  [/\bChoose two target players\. Each of them searches their library for (an? [^.,\n]*?card), then shuffles and puts that card on top\./g, 'Two target players each search their library for $1, then shuffle and put that card on top.'],
+  // The colors among the very creatures that grow.
+  [/\b((?:[A-Z][a-z]+ )?[Cc]reatures you control) (get \+X\/\+X until end of turn, where X is the number of colors among) those creatures\b/g, (_all, who = '', rest) => who + ' ' + rest + ' ' + who.charAt(0) + who.slice(1)],
+  // X is known as the ability is activated, for the targets (CR 601.2c, 602.2b).
+  [/^([^\n]*\bup to X target [^.\n]*, where X is [^.\n]*?) as you activate this ability\b/gim, '$1'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

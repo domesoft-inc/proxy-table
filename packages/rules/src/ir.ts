@@ -645,7 +645,7 @@ export type StepIR =
    */
   /** "Return that card to the battlefield", of the card sacrificed to pay for the ability: "it" is that card, where the payment left it (CR 608.2k, 400.7j); nothing when it is no longer there. */
   | { op: 'recall' }
-  | { op: 'putRest'; to: 'hand' | 'bottom' | 'bottomRandom' | 'graveyard'; hits?: true }
+  | { op: 'putRest'; to: 'hand' | 'bottom' | 'bottomRandom' | 'graveyard'; hits?: true; /** Said of it: "if it wasn't cast this way". */ notCast?: true }
   /**
    * "An opponent separates those cards into two piles. Put one pile into your hand and the other into
    * your graveyard" (CR 701.33): "that player" (a choosePlayer before it) puts each of the cards "them"
@@ -1009,7 +1009,11 @@ export type StepIR =
       /** "for up to three cards": said only of cards of no stated quality, where a number alone must be found in full (CR 701.23d; library.ts bareSearch). */
       upTo?: true;
       /** "If ..., you may put that card onto the battlefield tapped. If you don't, put it into your hand": asked once the card is found and shown, where the condition holds; otherwise it goes to to. */
-      mayEnter?: { cond?: ConditionIR; tapped?: true } }
+      mayEnter?: { cond?: ConditionIR; tapped?: true; /** "Put it onto the battlefield tapped if it's a land card. Otherwise, put it into your hand": nobody is asked. */ must?: true };
+      /** "Exile it face down": whoever searched may go on looking at it (CR 406.3). */
+      faceDown?: true;
+      /** With to library: so many cards lie above it ("third from the top": 2). */
+      at?: number }
   /**
    * "Search target opponent's library for a creature card and put that card onto the battlefield under
    * your control. Then that player shuffles" (CR 701.23): you look through another player's cards and
