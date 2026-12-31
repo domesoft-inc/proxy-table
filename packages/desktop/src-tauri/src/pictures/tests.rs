@@ -223,22 +223,51 @@ fn copies_are_named_for_the_file_as_it_is_and_used_again() {
 }
 
 #[test]
-fn a_name_is_kept_by_the_window_only_while_its_picture_is_unchanged() {
+fn a_name_the_window_may_keep_never_stands_for_other_bytes() {
   let place = Place::new();
-  let (small, wide) = (place.put("A.jpg", &jpeg(&drawing(300, 420))), place.put("B.jpg", &jpeg(&drawing(1000, 1400))));
-  let names = [place.prepare(&small).unwrap().full, place.prepare(&wide).unwrap().full];
-  assert!(names.iter().all(|name| place.pictures.is_current(name)));
-  // The first is shown as it is; the copy of the second is gone and made again: both show the new picture.
+  let wide = place.put("A.jpg", &jpeg(&drawing(1000, 1400)));
+  let old = place.prepare(&wide).unwrap();
+  let names = [&old.full, &old.table];
+  let before = names.map(|name| place.pictures.ready(name).unwrap());
+  assert_eq!(place.prepare(&wide).unwrap(), old);
+  assert!(names.iter().all(|name| place.pictures.is_lasting(name)));
+
+  // Changed: other names. The old ones give the old picture while its copies are there, and then nothing.
+  place.put("A.jpg", &jpeg(&drawing(1000, 1500)));
+  let new = place.prepare(&wide).unwrap();
+  assert!(new.full != old.full && new.table != old.table);
+  assert_eq!(names.map(|name| place.pictures.ready(name).unwrap()), before);
+  for name in names {
+    fs::remove_file(place.dir.join("cache").join(name)).unwrap();
+    assert_eq!(place.pictures.ready(name).unwrap(), None);
+    assert!(place.pictures.remake(name).unwrap_err().contains("changed"));
+    assert_eq!(place.pictures.ready(name).unwrap(), None);
+  }
+  assert!(place.pictures.ready(&new.full).unwrap().is_some() && place.pictures.is_lasting(&new.full));
+}
+
+#[test]
+fn a_picture_shown_as_it_is_is_not_kept_by_the_window() {
+  let place = Place::new();
+  let small = place.put("A.jpg", &jpeg(&drawing(300, 420)));
+  let old = place.prepare(&small).unwrap().full;
+  assert!(!place.pictures.is_lasting(&old) && !place.pictures.is_lasting("nothing"));
   place.put("A.jpg", &jpeg(&drawing(310, 420)));
-  place.put("B.jpg", &jpeg(&drawing(1000, 1500)));
-  fs::remove_file(place.dir.join("cache").join(&names[1])).unwrap();
-  assert_eq!(place.show(&names[0]).width(), 310);
-  assert!(place.pictures.remake(&names[1]).is_ok());
-  assert!(names.iter().all(|name| !place.pictures.is_current(name)));
-  assert!(!place.pictures.is_current("nothing"));
-  let label = |lasting: bool| answer(Ok(jpeg(&drawing(10, 10))), lasting).headers()[header::CACHE_CONTROL].to_str().unwrap().to_owned();
-  assert!(label(true).contains("immutable"));
-  assert_eq!(label(false), "no-store");
+  assert_eq!(place.show(&old).width(), 310);
+  assert_ne!(place.prepare(&small).unwrap().full, old);
+  // Of one with a copy for the table, that copy is.
+  let stock = place.prepare(&place.put("B.jpg", &jpeg(&drawing(488, 680)))).unwrap();
+  assert!(!place.pictures.is_lasting(&stock.full) && place.pictures.is_lasting(&stock.table));
+}
+
+#[test]
+fn only_a_lasting_answer_is_marked_so() {
+  let label = |bytes, lasting| answer(bytes, lasting).headers().get(header::CACHE_CONTROL).map(|value| value.to_str().unwrap().to_owned());
+  let picture = || Ok(jpeg(&drawing(10, 10)));
+  assert!(label(picture(), true).unwrap().contains("immutable"));
+  assert_eq!(label(picture(), false).unwrap(), "no-store");
+  assert_eq!(answer(Err("changed".into()), true).status(), StatusCode::NOT_FOUND);
+  assert_eq!(label(Err("changed".into()), true), None);
 }
 
 #[test]

@@ -103,11 +103,10 @@ impl Pictures {
     if above.is_some_and(|above| fs::canonicalize(root).is_ok_and(|root| above.starts_with(root))) {
       return Err("the copies would be kept inside the card folder".into());
     }
-    let about = fs::metadata(&source).map_err(told)?;
-    if about.len() > MAX_FILE_BYTES {
+    let (id, size) = identity_now(&source)?;
+    if size > MAX_FILE_BYTES {
       return Err("the picture's file is too large".into());
     }
-    let id = identity(&source, about.modified().map_err(told)?, about.len());
     let (full, table) = (format!("{id}-{FULL_WIDTH}"), format!("{id}-{TABLE_WIDTH}"));
     let (full_file, table_file) = (self.folder.join(&full), self.folder.join(&table));
     let have = |file: &Path| fs::metadata(file).is_ok_and(|m| m.is_file() && m.len() > 0);
@@ -127,25 +126,33 @@ impl Pictures {
     let opened = Opened::open(&source)?;
     let (width, _) = opened.upright();
     // Small enough to be shown as it is, moving if it moves. A copy of a moving picture stands still.
-    let as_it_is = width <= FULL_WIDTH && about.len() <= REWRITE_ABOVE_BYTES;
+    let as_it_is = width <= FULL_WIDTH && size <= REWRITE_ABOVE_BYTES;
     let one = width <= TABLE_WIDTH;
     let missing_full = !as_it_is && !have(&full_file);
     let missing_table = !one && !have(&table_file);
     if missing_full || missing_table {
       let picture = opened.decode()?;
+      let mut made = Vec::new();
       if missing_full {
         let mut bytes = picture.copy(FULL_WIDTH)?;
-        if width <= FULL_WIDTH && bytes.len() as u64 >= about.len() {
+        if width <= FULL_WIDTH && bytes.len() as u64 >= size {
           let own = read_up_to(&source, MAX_FILE_BYTES)?;
           // One with something after its end would be taken for a damaged copy each time it is shown.
           if intact(&own) {
             bytes = own;
           }
         }
-        self.store(&full_file, &bytes)?;
+        made.push((&full_file, bytes));
       }
       if missing_table {
-        self.store(&table_file, &picture.copy(TABLE_WIDTH)?)?;
+        made.push((&table_file, picture.copy(TABLE_WIDTH)?));
+      }
+      // The name says which file the copies are of: not of one that was changed while it was read.
+      if identity_now(&source)?.0 != id {
+        return Err("the picture was changed just now".into());
+      }
+      for (file, bytes) in made {
+        self.store(file, &bytes)?;
       }
     }
     // Nothing happens for one that is not there.
@@ -168,7 +175,8 @@ impl Pictures {
     Ok(fs::read(copy).ok().filter(|bytes| intact(bytes)))
   }
 
-  /// For a copy that was deleted or damaged since `prepare`: makes it again, from the picture as it is now.
+  /// For a copy that was deleted or damaged since `prepare`: makes it again. Refused when the picture has
+  /// changed since: its copies have other names, which the page is given when it next asks for them.
   fn remake(&self, name: &str) -> Outcome<Vec<u8>> {
     let known = self.known(name)?;
     if let Some(copy) = &known.copy {
@@ -176,18 +184,16 @@ impl Pictures {
     }
     let copies = self.prepare(&known.root, &known.relative)?;
     let again = if known.table { copies.table } else { copies.full };
-    self.ready(&again)?.ok_or_else(|| "the copy could not be kept".into())
+    if again != name {
+      return Err("the picture has changed".into());
+    }
+    self.ready(name)?.ok_or_else(|| "the copy could not be kept".into())
   }
 
-  /// Whether a name still stands for its picture as it is now. Asked after reading: a picture shown as it
-  /// is, and a copy made again, may be of a file that has changed since the name was given.
-  fn is_current(&self, name: &str) -> bool {
-    let now = self.known(name).and_then(|known| {
-      let source = resolve(&known.root, &known.relative)?;
-      let about = fs::metadata(&source).map_err(told)?;
-      Ok(identity(&source, about.modified().map_err(told)?, about.len()))
-    });
-    now.is_ok_and(|id| name.split_once('-').is_some_and(|(of, _)| of == id))
+  /// Whether a name stands for the same bytes for ever, so that the window may keep them. A copy's does. A
+  /// picture shown as it is comes from the card folder each time, whatever is in the file by then.
+  fn is_lasting(&self, name: &str) -> bool {
+    self.known(name).is_ok_and(|known| known.copy.is_some())
   }
 
   fn known(&self, name: &str) -> Outcome<Known> {
@@ -264,6 +270,12 @@ fn identity(source: &Path, modified: SystemTime, bytes: u64) -> String {
   hash.update(source.as_os_str().as_encoded_bytes());
   hash.update(format!("\0{when}\0{bytes}\0{RECIPE}"));
   hash.finalize().iter().take(20).map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The identity of a picture's file as it is now, and its size.
+fn identity_now(source: &Path) -> Outcome<(String, u64)> {
+  let about = fs::metadata(source).map_err(told)?;
+  Ok((identity(source, about.modified().map_err(told)?, about.len()), about.len()))
 }
 
 /// A drive of this computer. Elsewhere than on Windows, any absolute path.
@@ -503,18 +515,14 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         let desk = app.state::<Desk>();
         let (pictures, asked) = (desk.pictures.clone(), name.clone());
         let ready = tauri::async_runtime::spawn_blocking(move || {
-          let bytes = pictures.ready(&asked)?;
-          Ok(bytes.map(|bytes| (bytes, pictures.is_current(&asked))))
+          Ok((pictures.ready(&asked)?, pictures.is_lasting(&asked)))
         });
-        let found = match ready.await.map_err(told).flatten() {
-          Ok(Some(found)) => Ok(found),
-          Ok(None) => desk.heavy(move |pictures| Ok((pictures.remake(&name)?, pictures.is_current(&name)))).await,
-          Err(error) => Err(error),
+        let (found, lasting) = match ready.await.map_err(told).flatten() {
+          Ok((Some(bytes), lasting)) => (Ok(bytes), lasting),
+          Ok((None, lasting)) => (desk.heavy(move |pictures| pictures.remake(&name)).await, lasting),
+          Err(error) => (Err(error), false),
         };
-        responder.respond(match found {
-          Ok((bytes, lasting)) => answer(Ok(bytes), lasting),
-          Err(error) => answer(Err(error), false),
-        });
+        responder.respond(answer(found, lasting));
       });
     })
     .setup(|app, _| {
