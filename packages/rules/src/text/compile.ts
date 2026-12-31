@@ -20,7 +20,7 @@ import type { CardOverride, LineOverride, OverrideFile } from '../overrides.js';
 import { applyCharOverrides, cardOverride } from '../overrides.js';
 import type { Token } from './lexer.js';
 import { lex, sliceText } from './lexer.js';
-import { costChangeStatic } from './grammar/playerRules.js';
+import { costChangeStatic, lifeForLess } from './grammar/playerRules.js';
 import type { NormContext } from './normalize.js';
 import { normalizeLine, normalizeText, stripLabel } from './normalize.js';
 import type { Piece } from './split.js';
@@ -484,7 +484,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'damage': return s.from ? { ...s, from: ref(s.from), to: ref(s.to) } : { ...s, to: ref(s.to) };
       case 'exile': { const what = ref(s.what); return s.holder ? { ...s, what, holder: ref(s.holder) } : { ...s, what }; }
       case 'aim': return { ...s, what: (aimed = ref(s.what)) };
-      case 'destroy': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad': case 'phaseOut':
+      case 'destroy': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad':
         return { ...s, what: ref(s.what) };
       // "Target opponent gains control of target creature": the player first, as the words go.
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }
@@ -811,7 +811,7 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(aimed0));
   if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : 'who the other players are');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
-  if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (xOfItself(aimed) && !JSON.stringify((aimed as { ifCond?: unknown }).ifCond ?? null).includes('"x":true')) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
+  if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || xOfItself(aimed) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   if (aimed.kind === 'triggered' && strayX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
@@ -1229,6 +1229,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   // whole or not at all, so a cost is never mistaken for an effect.
   const casting = whole(spellRule)(toks, 0, c);
   if (casting) return { bodies: [{ kind: 'static', mods: casting.v.mods, ...(casting.v.cond ? { cond: casting.v.cond } : {}), ...(casting.v.zone ? { zone: casting.v.zone } : {}) }] };
+  // A permanent's offer for other spells is no rule about casting itself.
+  if (/^as an additional cost to cast \w+ (?:permanent )?spells, you may/i.test(text)) { const offer = whole(lifeForLess)(toks, 0, c); return offer ? { bodies: [{ kind: 'static', mods: offer.v.mods }] } : null; }
   if (/^(?:as an additional cost to cast|~ can't be countered|this spell can't be countered)/i.test(text)) return null;
   // "Whenever ~ enters or attacks", "attacks or blocks", "blocks or becomes blocked": two events, so
   // two abilities with the same effect (CR 603.2).

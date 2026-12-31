@@ -497,6 +497,8 @@ export interface StackData {
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.
    */
   way?: CastWay;
+  /** The permanents whose "you may pay 2 life; it costs {G} less" its caster took (CR 118.8, 601.2b; lifeForLess.ts). Absent before the caster has said. */
+  lifeFor?: ObjId[];
   /** The optional additional costs its caster chose to pay, by their order on the card (CR 118.8, 601.2b). Absent before the caster has said. */
   extras?: number[];
   /**
@@ -954,6 +956,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
   if (what === 'descended' || what === 'leftBattlefield') return seats.reduce((n, s) => n + (log[what]?.[s] ?? 0), 0);
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
+  if (what === 'creatureAttacked') return log.attacked.length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);

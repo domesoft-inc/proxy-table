@@ -380,6 +380,13 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
   lazy(() => againstStart),
+  map(lit('your life total is less than or equal to half your starting life total'), () => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: { half: { startingLife: 0 } } })),
+  // "As long as you control exactly one creature".
+  map(seq(lit('you control exactly'), number, filterPhrase), ([, n, f]) => (f.plural === (n !== 1) && f.f.controller === undefined ? { c: 'controls' as const, filter: f.f, n: ['=', n] as [Comparison, number] } : null)),
+  // "There are three or more cards exiled with ~" (CR 607.2a).
+  map(seq(lit('there are'), atLeast, lit('cards exiled with ~')), ([, n]) => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: n[0], b: n[1] })),
+  // "~ has a counter on it": of whatever kind.
+  map(lit('~ has a counter on it'), () => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: '>=' as const, b: 1 })),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
   // The graveyard's card types and mana values, a crime committed, "no opponent controls ..." (conditionFacts.ts).
   lazy(() => factConditions), lazy(() => selfFacts),
@@ -401,7 +408,17 @@ const described: P<ObjectFilter> = map(alt(map(seq(ahead(word('another')), filte
 const sameNamed: P<ConditionIR> = map(seq(lit("if it doesn't have the same name as"), described, many(map(seq(word('or'), described), ([, f]) => f))), ([, first, more]) => ({ c: 'not', cond: { c: 'sameNamed', among: [first, ...more] } }));
 export const ifCond: P<ConditionIR> = alt(sameNamed, map(seq(word('if'), condition, many(map(seq(word('and'), condition), ([, c]) => c))), ([, c, more]): ConditionIR => (more.length === 0 ? c : { c: 'all', conds: [c, ...more] })));
 export const effectIf: P<ConditionIR> = map(seq(word('if'), effectCondition), ([, c]) => c);
-export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), alt(condition, aboutSelfAsIt)), ([, c]) => c);
+/** "As long as you control a Desert or there is a Desert card in your graveyard", "as long as it's your turn and you control an Army". */
+const joined: P<ConditionIR> = (t, i, c) => {
+  const first = alt(condition, aboutSelfAsIt)(t, i, c);
+  if (!first) return null;
+  for (const [w, k] of [['and', 'all'], ['or', 'any']] as const) {
+    const more = seq(word(w), condition)(t, first.i, c);
+    if (more) return { v: { c: k, conds: [first.v, more.v[1]] }, i: more.i };
+  }
+  return first;
+};
+export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), joined), ([, c]) => c);
 /** "as long as it's untapped" alone: "it" is whatever the change is about, written here as the source. */
 export const asLongAsIt: P<ConditionIR> = map(seq(lit('as long as'), aboutSelfAsIt), ([, c]) => c);
 /** The same said first, with its comma: "as long as <condition>, ...", and "during your turn, ...", which is "as long as it's your turn, ...". */

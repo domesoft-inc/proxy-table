@@ -267,7 +267,9 @@ export type CostPart =
   /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */
   /** toLibrary: "Put a card from your hand on top of your library" (CR 118.1, 401.4). */
   /** counterOn: "Blight 1" (CR 701.68a), counters put on n creatures the payer controls; counter says which and how many on each. */
-  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' | 'untapOther' | 'toLibrary'; what: Selection; n: Quantity;
+  /** reveal: "reveal an Elf card from your hand" (CR 701.20); with orYours "behold an Elf" (CR 701.4a), which a permanent the payer controls also pays. */
+  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' | 'untapOther' | 'reveal' | 'toLibrary'; what: Selection; n: Quantity;
+      orYours?: true;
       counter?: { kind: string; n: number };
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
@@ -1572,6 +1574,8 @@ export type Quantity =
 export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
+  /** creatureAttacked: the creatures that attacked, each of them once however often it did (CR 508.1), whoever controlled them. */
+  | 'creatureAttacked'
   /** crime: crimes the player committed (CR 700.13). */
   | 'crime'
   /** toughnessDied: the total toughness of the creatures that died (CR 700.4, 608.2h). */
@@ -1647,6 +1651,8 @@ export type ConditionIR =
   | { c: 'yourTurn' }
   /** Of a trigger on an attack: "none of those creatures attacked you" (CR 508.1b). */
   | { c: 'sparedYou' }
+  /** "You've been attacked this step" (CR 508.6): a creature was declared as an attacker of this player this combat. Said only of the declare attackers step. */
+  | { c: 'beenAttacked' }
   /** "An opponent has three or more poison counters" (corrupted, an ability word, CR 207.2c). */
   | { c: 'opponentPoisoned'; poison: number }
   /** "A player has one or fewer cards in hand": any player still in the game. */
@@ -1990,6 +1996,10 @@ export type RuleModIR =
   /** "~ crews Vehicles as though its power were N greater" (CR 702.122a): counted when its power is added up. */
   | { k: 'crewBonus'; affected: { filter: ObjectFilter } | Ref; n: number }
   | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'
+      /** mustBeBlocked: "~ must be blocked if able", by any one creature (CR 509.1c). cantBlockAlone: another of its controller's creatures blocks too (CR 509.1b, 506.5). */
+      | 'mustBeBlocked' | 'cantBlockAlone'
+      /** "You may have ~ assign its combat damage as though it weren't blocked" (CR 510.1c): asked each time it assigns damage. */
+      | 'asUnblocked'
       /** "can attack as though it didn't have defender" (CR 702.3b, 609.4). */
       | 'ignoresDefender'; affected: { filter: ObjectFilter } | Ref;
       /** doesntUntap only: "unless that player is the monarch" (CR 726.1), of the permanent's controller. */
@@ -2070,6 +2080,8 @@ export type RuleModIR =
       life?: number;
       /** "This effect reduces only the amount of colored mana you pay": a colored symbol taken off never takes generic mana off in its place (CR 118.7c). */
       coloredOnly?: true;
+      /** "As an additional cost to cast green permanent spells, you may pay 2 life. Those spells cost {G} less if you paid life this way": only when its caster said so, with that life on top (CR 118.8, 601.2b; lifeForLess.ts). */
+      forLife?: number;
       /** On the spell itself: it changes only what that spell costs, from the stack (CR 113.6d). */
       self?: true;
       /** "Spells you cast that target the chosen player": only spells with the player chosen for the source among their targets (CR 601.2c, 614.12). */
@@ -2206,6 +2218,12 @@ export type RuleModIR =
    * targets; first: only the first such ability of the turn (TurnLog.aimedAbilities); yourTurn: only in your own.
    */
   | { k: 'activateLess'; n: number; targets: ObjectFilter; first?: true; yourTurn?: true }
+  /**
+   * "Activated abilities of creatures you control cost {2} less to activate" (CR 601.2f, 602.2b): generic mana less
+   * for the abilities of such objects, whoever activates them, or, without sources, for those its controller activates.
+   * notMana: "that aren't mana abilities". floor: "can't reduce the mana in that cost to less than one mana".
+   */
+  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter; notMana?: true; floor?: true }
   | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
   | { k: 'lookAtTop'; who: PlayerRef }
@@ -2235,7 +2253,9 @@ export type RuleModIR =
   /** "Mana abilities of this land cost an additional 1 life to activate" (CR 601.2f, 118.8). */
   | { k: 'manaLifeCost'; n: number }
   /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). n: another amount of generic mana. */
-  | { k: 'sacrificeForLess'; n?: number }
+  | { k: 'sacrificeForLess'; n?: number;
+      /** What else is given for it, one at a time: "exile any number of blue cards from your hand", "tap any number of untapped creatures you control". */
+      part?: CostPart }
   /** The first tokens its controller would create each turn may be copies of the equipped creature instead (CR 614.1a). */
   | { k: 'copyEquippedTokens' }
   /** A planeswalker that can't be attacked (CR 508.1a, 101.2). */
@@ -2270,6 +2290,8 @@ export type CombatRuleIR =
   | { k: 'damageByToughness' }
   | { k: 'cantBeBlockedBy'; by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison }
   | { k: 'mustBlock'; whom?: Ref }
+  /** Some creature blocks it if able (CR 509.1c). */
+  | { k: 'mustBeBlocked' }
   | { k: 'lure' }
   | { k: 'attackCost' | 'blockCost'; cost: CostIR; /** Only for attacking the player who made the effect ('yours': or a planeswalker of theirs). */ defender?: 'you' | 'yours'; /** "can't attack or block unless ...": the same cost to block as well. */ alsoBlock?: true }
   | { k: 'extraBlocks'; n: number | null }

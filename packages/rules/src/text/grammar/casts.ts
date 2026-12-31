@@ -13,7 +13,7 @@
 //  - "Whenever you cast a spell from exile this way": the trigger of the permission before it.
 // keyword.ts, static.ts, effect.ts, condition.ts and compile.ts each list theirs with one line.
 import type { CostSymbol } from '@proxytable/shared';
-import type { ConditionIR, CostIR, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
+import type { ConditionIR, CostIR, CostPart, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
@@ -21,7 +21,7 @@ import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
 import type { KeywordRead } from './keyword.js';
-import { amount, equalTo } from './quantity.js';
+import { amount, equalTo, quantityPhrase } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
@@ -126,6 +126,13 @@ export const castStatics: P<StaticRead>[] = [
     const s = c.mana?.length === 1 && c.parts.length === 0 ? c.mana[0] : undefined;
     return s?.kind === 'generic' ? { mods: [rule({ k: 'equipLess', n: s.n, ...(self !== undefined ? { self: true as const } : {}) })] } : null;
   }),
+  // "Activated abilities of creatures you control cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana" (CR 601.2f, 602.2b).
+  map(seq(alt<P<{ sources?: ObjectFilter; notMana?: true } | null>[]>(
+    map(seq(lit('activated abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield' || f.f.zone === 'graveyard') ? { sources: f.f } : null)),
+    map(lit("abilities you activate that aren't mana abilities"), () => ({ notMana: true as const })),
+  ), word('cost'), alt<P<{ n: number } | 'x'>[]>(map(manaRun, (m) => (m.length === 1 && m[0]?.kind === 'generic' ? { n: m[0].n } : m.length === 1 && m[0]?.kind === 'x' ? 'x' as const : null)), map(word('x'), () => 'x' as const)), lit('less to activate'),
+  opt(seq(punct(','), lit('where x is'), lazy(() => quantityPhrase))), opt(seq(punct('.'), lit("this effect can't reduce the mana in that cost to less than one mana")))), ([of, , n, , where, floor]) =>
+    (of === null || (n === 'x') !== (where !== undefined) ? null : { mods: [rule({ k: 'abilitiesLess', n: n === 'x' ? (where as [unknown, unknown, Quantity])[2] : n.n, ...of, ...(floor !== undefined ? { floor: true as const } : {}) })] })),
   // "The first activated ability you activate during your turn that targets a creature you control costs {2} less to activate" (CR 601.2f, 602.2b).
   map(seq(alt(map(lit('the first activated ability you activate'), () => true), map(lit('activated abilities you activate'), () => false)), opt(lit('during your turn')), lit('that (targets|target)'), word('a', 'an'), filterPhrase, lit('(costs|cost)'), lazy(() => cost), lit('less to activate')), ([first, turn, , , f, , c]) => {
     const s = c.mana?.length === 1 && c.parts.length === 0 ? c.mana[0] : undefined;
@@ -196,6 +203,20 @@ const altCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 
+/** "Exile any number of blue cards from your hand": one of what may be given up, time after time. */
+const givenEach: P<CostPart> = alt<P<CostPart>[]>(
+  map(seq(word('sacrifice', 'exile', 'tap'), lit('any number of'), filterPhrase), ([verb, , f]): CostPart | null => {
+    const { zone, controller, ...of } = f.f;
+    if (!f.plural || (controller !== undefined && controller !== 'you')) return null;
+    if (verb === 'exile') return zone === 'hand' ? { k: 'exile', what: { t: 'choose', filter: sortFilter({ ...of, zone }) }, n: 1 } : null;
+    if (zone !== undefined && zone !== 'battlefield') return null;
+    // "Any number of untapped creatures you control": only what the caster controls can be tapped for a cost (CR 118.3).
+    return verb === 'tap' ? (controller === 'you' ? { k: 'tapOther', what: { t: 'choose', filter: sortFilter({ ...of, tapped: false }) }, n: 1 } : null) : { k: 'sacrifice', what: { t: 'choose', filter: of }, n: 1 };
+  }),
+  map(seq(lit('remove any number of'), counterKind, lit('counters from among'), filterPhrase), ([, kind, , f]): CostPart | null =>
+    (f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { k: 'removeCounters', kind, n: 1, among: f.f } : null)),
+);
+
 /** What a card says of its own casting (static.ts spellRule lists them). */
 export const castSpellRules: P<StaticRead>[] = [
   // "You may cast this card from your graveyard by paying {2}{W} rather than paying its mana cost" (CR 118.9, 113.6b).
@@ -204,6 +225,11 @@ export const castSpellRules: P<StaticRead>[] = [
   // "You may cast this card from your graveyard by discarding a card in addition to paying its other costs" (CR 118.8, 601.2f).
   map(seq(lit('you may cast'), thisSpell, lit('from your graveyard by'), gerundCost, lit('in addition to paying its other costs')), ([, , , c]) =>
     (c.mana || c.tap || c.untap || c.parts.some((p) => p.k === 'unread') ? null : { mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', extra: c.parts })], zone: 'graveyard' as const })),
+  // "You may exile any number of blue cards from your hand, each taking {2} off" (CR 601.2b, 601.2f; the words are sameWords.ts's).
+  map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), givenEach, punct(','), lit('each taking'), manaRun, lit('off')), ([, , , , part, , , mana]) => {
+    const off = mana.length === 1 ? mana[0] : undefined;
+    return off?.kind === 'generic' ? { mods: [rule({ k: 'sacrificeForLess', ...(off.n === 1 ? {} : { n: off.n }), part })] } : null;
+  }),
   // CR 118.8: an additional cost its caster may leave unpaid. The cost is read whole or not at all.
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may pay'), manaRun), ([, , , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, optional: true })] })),
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) => ({ mods: [rule({ k: 'additionalCost', cost: c, optional: true })] })),
@@ -212,6 +238,9 @@ export const castSpellRules: P<StaticRead>[] = [
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond, from: 'hand' })] })),
   map(seq(lit('you may cast'), thisSpell, word('for'), manaRun, word('if'), altCondition), ([, , , mana, , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond })] })),
+  // Web-slinging in words (CR 702.188a): mana, and a tapped creature returned.
+  map(seq(lit('you may cast'), thisSpell, word('for'), manaRun, lit("if you also return a tapped creature you control to its owner's hand")), ([, , , mana]) =>
+    ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [{ k: 'returnToHand', what: { t: 'choose', filter: { types: ['creature'], controller: 'you', tapped: true } }, n: 1 }] } })] })),
   // The condition first, or none: "If you control a Swamp, you may pay 4 life rather than pay this
   // spell's mana cost", "If you control a commander, you may cast this spell without paying its mana cost" (CR 118.9).
   map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may'), opt(seq(word('pay'), manaRun, word('and'))), cost, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost"))), ([when, , pay, c]) =>

@@ -573,7 +573,7 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       const a = chooseAttacks(t, b, nerve);
       return nerve.lapse > 0 ? { ...a, attacks: a.attacks.filter((x) => b.must.includes(x.id) || o.dice() >= nerve.lapse) } : a;
     }
-    case 'blockers': return chooseBlocks(t, b, nerve);
+    case 'blockers': return chooseBlocks(t, b);
     case 'yesNo': {
       // What comes of a no ("Pay {2}? If you do not: sacrifice it.") is a reason to say yes, not part of the price.
       const s = plain(askedOf(b.text)).replace(/ if you do not: .*$/s, '');

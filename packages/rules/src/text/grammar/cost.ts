@@ -4,7 +4,7 @@
 // 'unread' cost part, so the rest of the cost still counts.
 import { parseManaCost } from '@proxytable/shared';
 import type { CostSymbol } from '@proxytable/shared';
-import type { CostIR, CostPart, Quantity } from '../../ir.js';
+import type { ObjectFilter, CostIR, CostPart, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -29,6 +29,9 @@ export const energyRun: P<Quantity> = alt<P<Quantity>[]>(
 type Piece = { mana: CostSymbol[]; waterbend?: true } | { tap: true } | { untap: true } | { part: CostPart; also?: CostPart };
 
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) ? tk.w : null));
+
+/** A description without where the cards are and whose: the cost says that itself. */
+const withoutPlace = ({ zone: _zone, controller: _controller, ...f }: ObjectFilter): ObjectFilter => f;
 
 /** One part of a cost. */
 export const costPart: P<Piece> = alt<P<Piece>[]>(
@@ -85,6 +88,14 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('remove'), count, opt(counterKind), word('counter', 'counters'), word('from'), alt(map(word('a', 'an'), () => false), map(word('another'), () => true)), filterPhrase), ([, n, kind, , , another, f]) =>
     (!f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { part: { k: 'removeCounters' as const, kind: kind ?? '*', n, among: another ? sortFilter({ ...f.f, other: true }) : f.f, one: true as const } } : null)),
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), alt(lit('~'), word('it'))), ([, n, kind]) => ({ part: { k: 'putCounters' as const, kind, n } })),
+  // "Put a -1/-1 counter on a creature you control": the payer chooses the creature (CR 601.2b).
+  map(seq(word('put'), word('a', 'an'), counterKind, word('counter'), word('on'), word('a', 'an'), filterPhrase), ([, , kind, , , , f]) =>
+    (f.plural || f.f.controller !== 'you' || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { part: { k: 'counterOn' as const, what: { t: 'choose' as const, filter: f.f }, n: 1, counter: { kind, n: 1 } } })),
+  // "Reveal a Dinosaur card from your hand" (CR 701.20), "behold a Dragon" (CR 701.4a).
+  map(seq(word('reveal'), word('a', 'an'), filterPhrase), ([, , f]) =>
+    (f.plural || f.f.zone !== 'hand' || (f.f.controller !== undefined && f.f.controller !== 'you') ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: withoutPlace(f.f) }, n: 1 } })),
+  map(seq(word('behold'), word('a', 'an'), filterPhrase), ([, , f]) =>
+    (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: f.f }, n: 1, orYours: true as const } })),
   // "Blight 1" (CR 701.68a).
   map(seq(word('blight'), count), ([, n]) => (typeof n !== 'number' || n < 1 ? null : { part: { k: 'counterOn' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const], controller: 'you' as const } }, n: 1, counter: { kind: '-1/-1', n } } })),
   map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),

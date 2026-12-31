@@ -55,8 +55,10 @@ describe('"you may behold a Dragon. If you do"', () => {
     t.cast(0, 'Test Seer', say(true));
     expect(countNamed(t, 'Treasure')).toBe(0);
   });
-  it('as a cost it is not read', () => {
-    expect(readings(written('Test Odd', 'Instant', '{R}', 'As an additional cost to cast this spell, behold a Dragon.\nDraw a card.'))).not.toStrictEqual(['understood', 'understood']);
+  it('as a cost it is read (spellCostsPlay.test.ts), of a permanent of your own only', () => {
+    const cost = (what: string): string[] => readings(written('Test Odd', 'Instant', '{R}', 'As an additional cost to cast this spell, behold ' + what + '.\nDraw a card.'));
+    expect(cost('a Dragon')).toStrictEqual(['understood', 'understood']);
+    expect(cost('a Dragon an opponent controls')).not.toStrictEqual(['understood', 'understood']);
   });
 });
 

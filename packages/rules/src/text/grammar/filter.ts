@@ -347,8 +347,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   map(seq(oneSubtype, word('or'), nonTypeWord, ahead(cardNoun)), ([sub, , type]) => ({ more: { anyOf: [{ subtypes: [sub] }, { not: { types: [type] } }] } })),
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
   map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
-  // "a red or green creature", "white, blue, or black" (CR 105.2).
-  map(many(colorWord, eitherJoin, 2), (colorsAny): Adj => ({ colorsAny })),
+  // "a red or green creature", "white, blue, or black", "black and/or green" (CR 105.2).
+  map(many(colorWord, alt(eitherJoin, lit('and / or')), 2), (colorsAny): Adj => ({ colorsAny })),
   adjectiveWord,
   // "Whenever an enchanted creature dies": any of them. Without the article it is the one the source is on (Ref enchanted).
   (t, i, c) => (i > 0 && article(t, i - 1, c) ? attachedKind(t, i, c) : null),
