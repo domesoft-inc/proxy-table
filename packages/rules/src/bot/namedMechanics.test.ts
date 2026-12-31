@@ -48,11 +48,27 @@ describe('the computer player', () => {
     const sc = scenario({ hands: [[card]], battlefield: [woods(2, 'A')], libraries: [woods(3, 'L'), woods(3, 'M')] });
     expect(play(sc, [card, ...woods(2, 'A')], turnOver).named('exile')).toStrictEqual(['Test Rustler']);
   });
+  it('casts a prototype card small when he cannot pay for the whole of it', () => {
+    const card = readCard('Test Golem', 'Artifact Creature — Golem', '{7}', 'Prototype {1}{G} — 2/2', '6/6');
+    const sc = scenario({ hands: [[card]], battlefield: [woods(2, 'A')], libraries: [woods(3, 'L'), woods(3, 'M')] });
+    expect(play(sc, [card, ...woods(2, 'A')], turnOver).named('battlefield')).toContain('Test Golem');
+  });
   it('levels up as far as the text goes and no further', () => {
     const card = readCard('Test Squire', 'Creature — Knight', '{W}', 'Level up {1}\nLEVEL 1\n2/2\nLEVEL 2+\n5/5'.replace('LEVEL 1\n', 'LEVEL 1-1\n'), '1/1');
     const sc = scenario({ battlefield: [[card, ...woods(5, 'A')]], libraries: [woods(3, 'L'), woods(3, 'M')] });
     const r = play(sc, [card, ...woods(5, 'A')], turnOver);
     expect(r.state.objects[sc.id('Test Squire')]?.counters.level).toBe(2);
+  });
+  it('pays entwine when his lands reach for both modes, and takes one mode when they do not', () => {
+    const card = readCard('Test Weaving', 'Sorcery', '{G}', 'Choose one —\n• You gain 3 life.\n• Draw a card.\nEntwine {2}');
+    const after = (lands: number) => {
+      const sc = scenario({ hands: [[card]], battlefield: [woods(lands, 'A')], libraries: [woods(9, 'L'), woods(9, 'M')] });
+      const r = play(sc, [card, ...woods(lands, 'A')], (s) => s.zones.graveyard[0]!.length > 0 || turnOver(s));
+      return [r.state.players[0]!.life, r.state.zones.library[0]!.length];
+    };
+    expect(after(3)).toStrictEqual([43, 8]);
+    const [life, cards] = after(2);
+    expect((life === 43) !== (cards === 8)).toBe(true);
   });
   it('answers madness, entwine and emerge so that the game goes on', () => {
     const cards = [

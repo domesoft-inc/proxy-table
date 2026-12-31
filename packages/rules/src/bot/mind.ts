@@ -136,10 +136,22 @@ function withinReach(t: Table, text: string): string {
   return open.length === choice.modes.length ? text : [choice.rest, ...open].join('\n');
 }
 
+/** The mana his untapped lands make, one each. */
+const landsFor = (t: Table): number => boardOf(t, t.me).filter((x) => is(x, 'land') && !x.tapped).length;
+/** The mana value of the spell he is casting; more than he has when he does not know the card. */
+function spellCost(t: Table): number {
+  const item = t.view.stack.find((s) => s.inProgress && s.controller === t.me);
+  const own = item?.source ? t.own(item.source.name) : undefined;
+  return own ? manaValue(own.manaCost) : Infinity;
+}
+
 /** The modes he takes, best first, as long as all of them together do not draw him out of the game and the least number can still be reached. */
 function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, scores: readonly { i: number; score: number }[], rest: string): number[] {
   const draws = b.texts.map((text) => drawsFor(t, text));
   const usable = b.texts.map((text) => canPoint(t, text));
+  // Entwine (CR 702.42a): every mode, when each has something to point at and does him good, and his lands pay for it.
+  const all = b.texts.map((text) => /\(with every other mode, additional cost: (\{[^)]*\})\)/.exec(text)?.[1]);
+  if (all[0] !== undefined && usable.every(Boolean) && scores.length === b.texts.length && scores.every((s) => s.score > 0.3) && draws.reduce((n, d) => n + d, 0) + drawsFor(t, rest) <= libraryOf(t) && landsFor(t) >= spellCost(t) + manaValue(all[0])) return b.texts.map((_x, i) => i);
   // Escalate: he pays for one mode, and does not reckon what more of them would cost.
   const most = b.texts.some((text) => /each mode beyond the first|with every other mode, additional cost/.test(text)) ? Math.max(1, b.min) : b.max;
   // First counting only on modes he has something to point at, then on any: he may be wrong about those.
@@ -553,8 +565,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
         const cost = (s: string): number => gainIn(s) + (/sacrifices? /.test(s) && /creature/.test(s) && creaturesOf(t, t.me).length === 0 ? -3 : 0);
         return { k: 'modes', modes: [top(b.texts.map((s, i) => ({ s, i })), 1, (x) => -cost(plain(x.s)))[0]?.i ?? 0] };
       }
-      // Emerge: the engine proposes the least it could sacrifice for the spell to be paid.
-      if (b.texts.some((s) => /its emerge cost/.test(s))) return null;
+      // Emerge, prototype: the engine proposes the least it could sacrifice for the spell to be paid, and the whole card when that can be paid.
+      if (b.texts.some((s) => /its emerge cost|prototyped, as a/.test(s))) return null;
       // Creatures go on attacking what they attack, unless that is the computer player (CR 508.7).
       if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
       // The engine proposes the pile with more in it (effects/piles.ts).
