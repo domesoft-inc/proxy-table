@@ -79,8 +79,8 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.now) return 'next';
-  // "Until you exile another card with ~": what the same permanent let be played before is over now (CR 611.2a), and it remembers the new one (CR 607.2a).
-  if (step.untilNext) {
+  // "Until you exile another card with ~": what the same permanent let be played before is over now (CR 611.2a), and it remembers the new one (CR 607.2a). An empty library had no other card.
+  if (step.untilNext && moved.length > 0) {
     state.ruleEffects = state.ruleEffects.filter((e) => !(e.cast?.untilNext && e.cast.source !== undefined && e.cast.source === run.st.source));
     if (run.st.source !== null) noteLinks(state, run.st.source, 'exiled', moved);
   }

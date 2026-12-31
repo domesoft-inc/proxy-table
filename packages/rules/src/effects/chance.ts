@@ -26,7 +26,9 @@ export function roll(run: Run, step: StepOf<'roll'>): Out {
     const b = run.st.bindings;
     b.rolledEven = { n: shown.filter((x) => x % 2 === 0).length };
     b.rolledOdd = { n: shown.filter((x) => x % 2 !== 0).length };
-    for (let k = 1; k <= step.sides; k++) { const times = shown.filter((x) => x === k).length; if (times > 0 || k <= 20) b['rolled:' + k] = { n: times }; }
+    // Of the dice rolled now alone: a face the last ones had and these have not was not rolled (CR 706.2).
+    for (const name of Object.keys(b)) if (name.startsWith('rolled:')) delete b[name];
+    for (let k = 1; k <= Math.max(20, step.sides); k++) { const times = shown.filter((x) => x === k).length; if (times > 0 || k <= 20) b['rolled:' + k] = { n: times }; }
     return 'next';
   }
   // CR 706.1a: one of the numbers from 1 to the number of sides, each as likely as the others.
