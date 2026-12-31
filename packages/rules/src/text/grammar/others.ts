@@ -21,10 +21,11 @@ type Steps = StepIR[];
  * an object, never "any target".
  */
 const damageAndOthers: P<Steps> = map(
-  seq(opt(lit('~')), word('deal', 'deals'), amount, word('damage'), word('to'), target, word('and'), amount, lit('damage to each other'), filterPhrase),
-  ([, , n, , , to, , m, , f]): Steps | null => {
+  seq(opt(lit('~')), word('deal', 'deals'), amount, word('damage'), word('to'), target, word('and'), amount, lit('damage to each other'), filterPhrase, opt(lit('with the same controller'))),
+  ([, , n, , , to, , m, , f, same]): Steps | null => {
     if (to.t !== 'target' || to.req.what !== 'object' || to.req.max !== 1 || to.req.min !== 1) return null;
-    return [{ op: 'damage', n, to, withNext: true }, { op: 'damage', n: m, to: { t: 'each', filter: sortFilter({ ...f.f, notRef: { t: 'it' } }) } }];
+    if (same && f.f.controller !== undefined) return null;
+    return [{ op: 'damage', n, to, withNext: true }, { op: 'damage', n: m, to: { t: 'each', filter: sortFilter({ ...f.f, ...(same ? { controller: 'controllerOfIt' as const } : {}), notRef: { t: 'it' } }) } }];
   },
 );
 

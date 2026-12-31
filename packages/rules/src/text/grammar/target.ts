@@ -144,6 +144,8 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(howMany, word('targets')), ([n]) => (n.max < 2 ? null : req('any', n.min, n.max, { ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) }))),
   // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).
   map(seq(fixed, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
+  // "another target", "a third target", said of damage: the same, one of them.
+  map(alt(lit('another target'), seq(word('a'), word('second', 'third'), word('target'))), () => req('any', 1, 1, { filter: { other: true } })),
 );
 /** The requirement of one "target ..." phrase, with its index left at 0 (compile.ts numbers them). */
 export const targetReq: P<TargetReq> = remembered((t, i, c) => {
@@ -281,6 +283,8 @@ export const oneRef: P<Ref> = alt<P<Ref>[]>(
   bareEach,
 );
 
+/** What "that ...'s controller" can name. */
+const CONTROLLED = ['creature', 'permanent', 'artifact', 'land', 'enchantment', 'planeswalker', 'spell'] as const;
 /** An object or a player that damage can be dealt to (CR 120.1). */
 export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   targetAlike,
@@ -294,7 +298,7 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('defending player'), () => ({ t: 'player' as const, p: 'defendingPlayer' as const })),
   map(lit('its controller'), () => ({ t: 'player' as const, p: 'controllerOfIt' as const })),
   // The noun is kept until settleThat.ts has seen that "it" is such a thing.
-  map(seq(word('that'), word("creature's", "permanent's"), word('controller')), ([, w]) => ({ t: 'player' as const, p: 'controllerOfIt' as const, noun: w === "creature's" ? 'creature' as const : 'permanent' as const })),
+  map(seq(word('that', 'the'), word(...CONTROLLED.map((n) => n + "'s")), word('controller')), ([, w]) => ({ t: 'player' as const, p: 'controllerOfIt' as const, noun: CONTROLLED.find((n) => w === n + "'s") ?? 'permanent' })),
   map(lit('you'), () => ({ t: 'player' as const, p: 'you' as const })),
   map(lit('that player'), () => ({ t: 'bound' as const, name: 'player' })),
   map(lit('~'), () => ({ t: 'self' as const })),

@@ -184,6 +184,21 @@ const damageGroup: P<Ref> = alt<P<Ref>[]>(
   eachRef,
 );
 
+/** ", 2 damage to another target", "and 2 damage to you": one more amount with a recipient of its own. */
+const moreDamage: P<{ n: Quantity; to: Ref }> = map(seq(alt(seq(punct(','), opt(word('and'))), word('and')), amount, word('damage'), word('to'), damageRecipient), ([, n, , , to]) => ({ n, to }));
+/** One instruction for each amount, dealt at the same time (withNext). */
+function damageInParts(from: Ref | undefined, parts: readonly { n: Quantity; to: Ref }[]): Steps | null {
+  // What is damaged first is "it" for the next: a target as the source would be lost; a source that is "it" is kept, and then nothing else can be "it".
+  const its = from?.t === 'it';
+  if (from?.t === 'target' || from?.t === 'each' || (its && parts.slice(1).some(({ to }) => aboutIt(to)))) return null;
+  // "Each other creature" is other than the target (others.ts), not than the source.
+  if (parts.some(({ to }, i) => i > 0 && to.t === 'each' && to.filter.other)) return null;
+  // Of several players or things "its controller" would be nobody in particular.
+  if (parts.some(({ to }, i) => i > 0 && aboutIt(to) && !(parts[i - 1]?.to.t === 'target' && i === 1))) return null;
+  return parts.map(({ n, to }, i) => withFrom({ op: 'damage', n, to, ...(i < parts.length - 1 ? { withNext: true as const, ...(its ? { keepIt: true as const } : {}) } : {}) }, from));
+}
+const aboutIt = (r: Ref): boolean => (r.t === 'it' && !r.itself) || (r.t === 'player' && (r.p === 'controllerOfIt' || r.p === 'ownerOfIt'));
+
 const damage: P<Steps> = longest(
   // "~ deals 3 damage to a random opponent": the generator chooses which (rng.ts), and it is no target.
   map(seq(damageSource, word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), lit('to a random opponent')), ([from, , n]): Steps | null =>
@@ -193,10 +208,10 @@ const damage: P<Steps> = longest(
     ([from, , , n]) => (from.t !== 'each' ? null : one({ op: 'damage', n, from, to: { t: 'each', filter: { types: ['creature'] } }, random: true }))),
   map(seq(opt(damageSource), word('deal', 'deals'), amountEach, word('damage'), word('to'), damageRecipient),
     ([from, , n, , , to]) => one(withFrom({ op: 'damage', n, to }, from))),
-  // "deals 4 damage to any target and 3 damage to each of up to two other targets": each amount to its own targets (CR 115.3, 120.1).
-  // Never with "it" as the source: after the first damage "it" is what was damaged, not the source.
-  map(seq(opt(damageSource), word('deal', 'deals'), amount, word('damage'), word('to'), target, word('and'), amount, word('damage'), word('to'), opt(lit('each of')), target),
-    ([from, , n, , , to, , m, , , , also]) => (from?.t === 'target' || from?.t === 'it' ? null : [withFrom({ op: 'damage', n, to, withNext: true }, from), withFrom({ op: 'damage', n: m, to: also }, from)])),
+  // "deals 4 damage to any target and 3 damage to each of up to two other targets", "... to target creature and 2 damage to that
+  // creature's controller", "1 damage to any target, 2 damage to another target, and 3 damage to a third target": each amount to its own (CR 115.3, 120.1).
+  map(seq(opt(damageSource), word('deal', 'deals'), amount, word('damage'), word('to'), damageRecipient, many(moreDamage, undefined, 1)),
+    ([from, , n, , , to, more]): Steps | null => damageInParts(from, [{ n, to }, ...more])),
   // "deals 4 damage to each creature you don't control and each opponent": the same damage to both (CR 120.1).
   // Never with a target in it: "and" between targets may divide or repeat, which is not read.
   map(seq(opt(damageSource), word('deal', 'deals'), amount, word('damage'), word('to'), damageRecipient, word('and'), damageGroup, not(lit('they control'))),
