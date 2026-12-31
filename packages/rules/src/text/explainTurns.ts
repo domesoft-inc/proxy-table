@@ -35,6 +35,7 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
 }
 
 export function skipRuleText(r: Extract<RuleModIR, { k: 'skip' }>): string {
+  if (r.what === 'extraTurn') return 'If ' + (r.who === 'eachOpponent' ? 'an opponent' : r.who === 'you' ? 'you' : 'a player') + ' would begin an extra turn, that player skips that turn instead';
   if (r.who === 'you') return 'Skip your ' + UNIT[r.what][0];
   return (r.who === 'eachOpponent' ? 'Your opponents' : 'Players') + ' skip their ' + UNIT[r.what][1];
 }

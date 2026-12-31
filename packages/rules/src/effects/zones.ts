@@ -1,7 +1,7 @@
 // Moving permanents and cards: destroy, exile, sacrifice, return to hand, put somewhere (CR 701.8,
 // 701.21, 400).
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
-import { randomizeBottom } from './looks.js';
+import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { noteBend } from '../bends.js';
 import { makePrompt } from '../agenda.js';
 import type { Derived } from '../state.js';
@@ -16,7 +16,7 @@ import { nextInt } from '../rng.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeMadeToSacrifice } from '../playerRules.js';
 import { grantCast } from '../castWays.js';
-import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
+import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
@@ -276,6 +276,23 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
       if (n <= 0 || first === undefined || (x.if && (will === null || !matchBody(state, { ...x.if, controller: 'any' }, will, run.you, run.self, filterEnv(run))))) continue;
       over.counters = { ...over.counters, [x.kind]: (over.counters?.[x.kind] ?? 0) + n };
     }
+  }
+  if (step.ordered) {
+    // CR 401.4, 101.4: each owner puts theirs in the order they like, without showing it; asked of all before any moves.
+    const owned = apnapOrder(state).map((seat) => ids.filter((id) => getObject(state, id).owner === seat));
+    const asked = owned.map((own) => own.filter((id) => !isToken(getObject(state, id)))).filter((own) => own.length > 1);
+    if (!answers && asked.length > 0) {
+      return askFor(run, asked.map((own) => makePrompt(state, {
+        seat: getObject(state, own[0] as ObjId).owner, title: 'putting cards ' + (step.pos === 'bottom' ? 'on the bottom' : 'on top') + ' of their library', private: true,
+        body: { k: 'chooseObjects', from: own, min: 0, max: own.length, text: step.pos === 'bottom' ? UNDER_IN_ORDER : 'Click them in the order they go back: the first ends up on top. The rest follow in any order.' }, default: { k: 'chooseObjects', objs: [] },
+      })));
+    }
+    ids = owned.flatMap((own) => {
+      const k = asked.findIndex((a) => own.includes(a[0] as ObjId));
+      const first = k < 0 ? [] : [...new Set(chosenOf(answers, k))].filter((id) => own.includes(id));
+      const inOrder = [...first, ...own.filter((id) => !first.includes(id))];
+      return step.pos === 'bottom' ? inOrder : inOrder.reverse();
+    });
   }
   // CR 303.4f-g: an Aura that is not told what it goes on enchants what its controller chooses, or stays where it is.
   const next = memo.q[1];

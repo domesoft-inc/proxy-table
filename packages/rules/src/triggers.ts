@@ -389,6 +389,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return n === null ? null : isPrime(n);
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
+    case 'extraTurn': return state.turn.extra !== undefined;
     case 'beenAttacked': return (state.turn.combat?.declared ?? []).some((a) => a.seat === ctx.controller);
     case 'sparedYou': return sparedYou(state, ctx.controller);
     case 'sameNamed': {
@@ -554,7 +555,7 @@ interface Fact {
   toPlayer?: true;
   level?: number;
   /** For an ability activated: a mana ability, or what else is asked of it. */
-  activated?: 'mana' | { exhaust: boolean; loyalty: boolean };
+  activated?: 'mana' | { exhaust: boolean; loyalty: boolean; powerUp?: boolean };
   step: GameState['turn']['step'] | null;
   /** How many times it triggers (CR 603.2c): once per card drawn. */
   times: number;
@@ -922,7 +923,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.
       const st = findObject(around.state, b.obj)?.stack;
       const subject = st ? (st.source !== null ? find(st.source) : null) ?? st.sourceLki : null;
-      return [{ ...base, ev: 'activates', ...(st?.ability?.kind === 'activated' ? { activated: { exhaust: st.ability.exhaust === true, loyalty: st.ability.loyalty !== undefined } } : {}), subject, player: b.controller, bindings: { player: { player: b.controller }, ...(subject ? { it: { obj: subject.id } } : {}) } }, ...dilemma(st?.modes ?? [])];
+      return [{ ...base, ev: 'activates', ...(st?.ability?.kind === 'activated' ? { activated: { exhaust: st.ability.exhaust === true, powerUp: st.ability.powerUp === true, loyalty: st.ability.loyalty !== undefined } } : {}), subject, player: b.controller, bindings: { player: { player: b.controller }, ...(subject ? { it: { obj: subject.id } } : {}) } }, ...dilemma(st?.modes ?? [])];
     }
     case 'mana': {
       // CR 605.1a, 605.3b: activating a mana ability is activating an ability, though nothing goes on the stack.

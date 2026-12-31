@@ -746,6 +746,7 @@ export function enteringChanges(
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
     else if (rep.apply.k === 'entersWithCounters' && rep.apply.choice) out.reveal.push({ choice: rep.apply.choice, n: typeof rep.apply.n === 'number' ? rep.apply.n : 1 });
+    else if (rep.apply.k === 'entersWithCounters' && rep.apply.revealed) out.reveal.push({ shown: rep.apply.revealed, kind: rep.apply.kind, n: typeof rep.apply.n === 'number' ? rep.apply.n : 1 });
     else if (rep.apply.k === 'entersWithCounters' && rep.optional) out.reveal.push({ counter: rep.apply.kind, n: amount(state, lib, rep.apply.n, from, controller, d.id) });
     else if (rep.apply.k === 'entersWithCounters') {
       const n = amount(state, lib, rep.apply.n, from, controller, d.id);

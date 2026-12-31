@@ -220,6 +220,7 @@ function readsOf(f: ObjectFilter): number {
   if (f.name !== undefined) m |= NAME;
   if (f.colorCount) m |= COLORS;
   if (f.powerVs) m |= POWER | TOUGHNESS;
+  if (f.sameNameAsSource) m |= NAME;
   for (const g of f.anyOf ?? []) m |= readsOf(g);
   if (f.not) m |= readsOf(f.not);
   return m;
@@ -693,16 +694,16 @@ function runLayers(
 /**
  * The static abilities permanents were given by other effects, now that layer 6 has said which
  * abilities each has ('Creatures you control have "Other creatures get +1/+1"'): one whose
- * every part works in layer 7 becomes effects there, with the timestamp of CR 613.7a. Keywords
- * the permanent so gives itself ("During your turn, this creature has first strike") are given
- * here, at the end of layer 6: that effect depends on the one that gave the ability (CR 613.8a).
+ * every part works in layer 7 becomes effects there, with the timestamp of CR 613.7a. What
+ * the permanent so gives itself ("During your turn, this creature has first strike") or the one
+ * it is attached to ("Equipped creature has flying") is given here, at the end of layer 6: that effect depends on the one that gave the ability (CR 613.8a).
  * One that would change types, colours or other permanents' abilities is not applied (its layer is
  * past, and the order among such abilities is a dependency of its own): the permanent says "check this".
  */
 function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: Plan): Prepared[] {
   const out: Prepared[] = [];
+  const given: ContinuousEffect[] = [];
   for (const d of bf) {
-    const own: ContinuousEffect[] = [];
     for (let i = 0; i < d.abilities.length; i++) {
       const a = d.abilities[i] as DerivedAbility;
       const origin = a.origin;
@@ -711,15 +712,18 @@ function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: P
       let at = 0;
       for (const p of plan.lists[LAYER_6] ?? []) if (p.e.id === origin.effect) at = p.e.timestamp;
       for (const e of grantedStaticEffects(state, lib, d.id, d.controller, a.ir, origin.effect + ':' + i, at)) {
-        if (e.layer === '6') own.push(e);
+        if (e.layer === '6') given.push(e);
         else out.push({ e, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from: null });
       }
     }
-    for (const e of own) {
-      if (e.modify.k !== 'addAbilities') continue;
-      // An effect that takes such a keyword away: which of the two came last is not worked out here.
-      const kws = keywordsOf(e.modify.abilities.map((ir) => ({ ir, origin: { k: 'effect', effect: e.id } })));
-      if ((plan.lists[LAYER_6] ?? []).some((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.which !== 'all' && p.e.modify.which.some((k) => kws.includes(k)) && 'locked' in p.e.affected && p.e.affected.locked.includes(d.id))) { d.partial = true; continue; }
+  }
+  for (const e of given) {
+    if (e.modify.k !== 'addAbilities' || !('locked' in e.affected)) continue;
+    const kws = keywordsOf(e.modify.abilities.map((ir) => ({ ir, origin: { k: 'effect', effect: e.id } })));
+    for (const d of bf) {
+      if (!e.affected.locked.includes(d.id)) continue;
+      // An effect that takes such a keyword away, or everything from the creature it is attached to: which of the two came last is not worked out here.
+      if ((plan.lists[LAYER_6] ?? []).some((p) => p.e.modify.k === 'removeAbilities' && (p.e.modify.which === 'all' ? d.id !== e.source : p.e.modify.which.some((k) => kws.includes(k))) && ('locked' in p.e.affected ? p.e.affected.locked.includes(d.id) : p.e.modify.which === 'all'))) { d.partial = true; continue; }
       applyMod(e, d, new Set());
     }
   }

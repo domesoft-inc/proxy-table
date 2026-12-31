@@ -17,7 +17,7 @@ import { linkedIds } from './linked.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
 import { opponentsOf, readTurnLog } from './state.js';
 import { eventsSince } from './events.js';
-import { foughtTheGone } from './turnFacts.js';
+import { dealtAny, foughtTheGone } from './turnFacts.js';
 import { isLinked } from './linked.js';
 import { hasTrait } from './traits.js';
 
@@ -35,6 +35,8 @@ export interface FilterEnv {
   x?: number;
   /** An amount as the spell or ability that asks can work it out (manaValueVs); absent where none is asking. */
   amount?: (q: Quantity) => number | null;
+  /** Whether a permanent is goaded, when the rules in force are at hand (rules.ts affects). */
+  goaded?: (d: Derived) => boolean;
   /** "That player", for the effect that asks. */
   that?: () => Seat | undefined;
 }
@@ -52,10 +54,10 @@ function damagedSoFar(state: GameState, id: ObjId): ObjId[] {
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
   return f.trait !== undefined || f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
-    || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
+    || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.nameOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.hasDealtDamage !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.manaValueYard !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined || f.manaValueIs !== undefined || f.damagedBySource !== undefined
-    || f.faceDown !== undefined || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.fromSource !== undefined || f.namedAsSelf !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+    || f.faceDown !== undefined || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.fromSource !== undefined || f.namedAsSelf !== undefined || f.sameNameAsSource !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
 /** A spell, or the ability a filter asks for (CR 112.1, 113.7). An item put there by hand may be either kind of ability: the players know. */
@@ -204,6 +206,13 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const types = linkedIds(state, source, 'exiled').flatMap((id: ObjId) => (state.objects[id] && lib ? chars(state, lib, id).types : []));
     if (!d.types.some((t) => types.includes(t))) return false;
   }
+  if (f.nameOfExiled) {
+    const lib = env?.lib;
+    // (A card with two names has the same name as one with either, CR 201.2a.)
+    const names = (n: string): string[] => n.toLowerCase().split(' // ').filter((x) => x !== '');
+    const exiled = linkedIds(state, source, 'exiled').flatMap((id: ObjId) => (state.objects[id] && lib ? names(chars(state, lib, id).name) : []));
+    if (!names(d.name).some((n) => exiled.includes(n))) return false;
+  }
   if (f.unlikeYourAuras) {
     const lib = env?.lib;
     if (!lib || you === undefined) return false;
@@ -233,10 +242,15 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const self = env?.look?.({ t: 'self' });
     if (!self || self.name === '' || self.name !== d.name) return false;
   }
+  if (f.sameNameAsSource) {
+    const self = env?.look?.({ t: 'self' }) ?? env?.all?.find((x) => x.id === source);
+    if (!self || self.name === '' || self.name !== d.name) return false;
+  }
   if (f.fromSource && !cameFrom(state, f.fromSource, d, source, env)) return false;
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.faceDown !== undefined && d.faceDown !== f.faceDown) return false;
-  if (f.goaded && !(env?.lib && d.zone === 'battlefield' && state.objects[d.id] !== undefined && goadedBy(state, ruleBoard(state, env.lib), d).size > 0)) return false;
+  if (f.goaded && env?.goaded) { if (!env.goaded(d)) return false; }
+  else if (f.goaded && !(env?.lib && d.zone === 'battlefield' && state.objects[d.id] !== undefined && goadedBy(state, ruleBoard(state, env.lib), d).size > 0)) return false;
   if (f.targetsYou) {
     const spell = state.objects[d.id]?.stack;
     if (you === undefined || !spell || !spell.targets.some((req) => req.some((t) => 'player' in t && t.player === you))) return false;
@@ -266,7 +280,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (other === null || !(inCombatWith(state, d.id, other) || foughtTheGone(state, d.id, other))) return false;
   }
   if (f.powerVs) {
-    const other = look(f.powerVs.of);
+    const other = look(f.powerVs.of) ?? (f.powerVs.of.t === 'self' && !env?.look ? env?.all?.find((x) => x.id === source) : undefined);
     const stat = f.powerVs.stat ?? 'power';
     const mine = d[stat];
     const theirs = other ? other[f.powerVs.ofStat ?? stat] : null;
@@ -278,6 +292,11 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   }
   // Marked damage too: the log is written only once the ability that dealt it has finished.
   if (f.wasDealtDamage && (state.objects[d.id]?.damage ?? 0) === 0 && (readTurnLog(state)?.damagedBy[d.id] ?? []).length === 0) return false;
+  if (f.hasDealtDamage) {
+    const { to, combat } = f.hasDealtDamage;
+    const log = readTurnLog(state);
+    if (to === 'you' ? you === undefined || !((combat ? log?.combatDealtToPlayers : log?.dealtToPlayers)?.[d.id] ?? []).includes(you) : !dealtAny(state, d.id, combat === true)) return false;
+  }
   if (f.dealtDamageTo) {
     // The log has both by the ids they had on the battlefield (CR 120.3, 608.2h).
     const hurt = look(f.dealtDamageTo)?.id;

@@ -45,14 +45,18 @@ function writtenOut(text: string, card: Card): string {
   text = text.replace(/^Cipher[ \t]*(\([^)\n]*\))?[ \t]*$/gim, 'You may exile ~ encoded on a creature you control.');
   text = text.replace(/^Forecast [—-] ([^:\n]+, Reveal (?:this (?:card|creature|spell)|~) from your hand: [^(\n]+?)[ \t]*(\([^)\n]*\))?$/gim, (_line, ability: string) => ability + ' Activate only during your upkeep and only once each turn.');   // CR 702.57
   text = text.replace(/^Extort[ \t]*(\([^)\n]*\))?[ \t]*$/gim, EXTORT);
-  const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
+  const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft|reinforce)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
   return text.replace(own, (line: string, word: string, rest: string) => {
     // "Cumulative upkeep {W} or {U}": which of the two is chosen for each age counter by itself (CR 702.24a), as for a hybrid symbol.
     const cost = rest.replace(/\.$/, '').trim().replace(/^\{([WUBRG])\} or \{([WUBRG])\}$/, '{$1/$2}');
     const symbols = /^(?:\{[^}]+\})+$/.test(cost);
-    const life = /^pay (\d+) life$/i.exec(cost);
     switch (word.toLowerCase()) {
-      case 'cumulative upkeep': return symbols || life ? 'At the beginning of your upkeep, pay the cumulative upkeep ' + (life ? 'pay ' + life[1] + ' life' : cost) + '.' : line;
+      case 'cumulative upkeep': return cumulativeUpkeep(cost) ?? line;
+      // CR 702.77a.
+      case 'reinforce': {
+        const r = /^(\d+|X)[ \t]*[—-][ \t]*((?:\{[^}]+\})+)$/.exec(cost);
+        return r ? r[2] + ', Discard ~: Put ' + (r[1] === '1' ? 'a +1/+1 counter' : r[1] + ' +1/+1 counters') + ' on target creature.' : line;
+      }
       case 'transmute': return symbols ? cost + ', Discard this card: Search your library for a card with mana value ' + card.cmc + ', reveal it, put it into your hand, then shuffle. Activate only as a sorcery.' : line;
       // CR 702.107a, 702.97a.
       case 'outlast': return symbols ? cost + ', {T}: Put a +1/+1 counter on ~. Activate only as a sorcery.' : line;
@@ -69,6 +73,20 @@ function writtenOut(text: string, card: Card): string {
       default: return line;
     }
   });
+}
+
+/**
+ * Cumulative upkeep (CR 702.24a): the whole cost once for each age counter, or the permanent goes.
+ * What can always be done (a card drawn, mana added) is offered once, that many times over.
+ */
+function cumulativeUpkeep(cost: string): string | null {
+  const life = /^pay (\d+) life$/i.exec(cost);
+  const both = /^pay ((?:\{[^}]+\})+) and (\d+) life$/i.exec(cost);
+  const paid = /^(?:\{[^}]+\})+$/.test(cost) || life || /^(?:sacrifice an? (?:creature|land|artifact|enchantment)|discard a card)$/i.test(cost) ? cost.toLowerCase().replace(/\{[^}]+\}/g, (m) => m.toUpperCase())
+    : both ? both[1] + ', pay ' + both[2] + ' life' : null;
+  if (paid) return 'At the beginning of your upkeep, pay the cumulative upkeep ' + paid + '.';
+  const done = /^(draw a card|add (?:\{[WUBRGC]\})|put an? [+-]\d+\/[+-]\d+ counter on (?:~|this \w+))$/i.exec(cost);
+  return done ? 'At the beginning of your upkeep, put an age counter on ~. Then you may ' + cost.charAt(0).toLowerCase() + cost.slice(1) + " for each age counter on ~. If you don't, sacrifice ~." : null;
 }
 
 /** A trigger whose event names one player and nobody else, up to its comma: "they" after it is that player (opens a group). */
@@ -308,11 +326,24 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
   [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
   // Creature types whose plural is the same word, as what a sentence is about: permanents of that type (CR 109.2).
-  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
+  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spawn|Gith|Aurochs)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
   // A static ability with its condition after "if" (CR 611.3a).
   [/^(This (?:creature|land|artifact|enchantment)|~) (doesn't untap during your untap step|can't be blocked) if (?=[^,.]*\.?$)/gm, '$1 $2 as long as '],
+  // The mana in the cost of each of those abilities.
+  [/\bThis effect can't reduce the mana in that ability's activation cost to less than one mana\b/g, "This effect can't reduce the mana in that cost to less than one mana"],
+  [/\beach creature dealt damage this turn\.$/gm, 'each creature that was dealt damage this turn.'],
+  [/\beach nonland permanent that's not historic\b/g, 'each nonland, nonartifact, nonlegendary, non-Saga permanent'],
+  [/\b([Ee])xile all opponents' graveyards\b/g, "$1xile each opponent's graveyard"],
+  [/^Until end of turn, double target creature's power and it gains ([a-z ]+)\.$/gm, 'Double the power of target creature until end of turn. It gains $1 until end of turn.'],
+  // Two instructions, each with the mana it waits for (CR 608.2c).
+  [/^You gain X life if (\{[WUBRG]\}) was spent to cast (this spell|~) and X life if (\{[WUBRG]\}) was spent to cast (?:this spell|~)\./gm, 'You gain X life if $1 was spent to cast $2. You gain X life if $3 was spent to cast $2.'],
+  [/^(Creatures your opponents control [a-z0-9 /+-]+) if (\{[WUBRG]\}) was spent to cast (this spell|~), and creatures you control ([a-z0-9 /+-]+) if (\{[WUBRG]\}) was spent to cast (?:this spell|~)\./gm, '$1 if $2 was spent to cast $3. Creatures you control $4 if $5 was spent to cast $3.'],
+  [/^(Target player can't play lands this turn if \{[WUBRG]\} was spent to cast (?:this spell|~)) and (can't cast creature spells this turn if )/gm, '$1. That player $2'],
   // Two shields said in one breath (CR 615.1).
   [/\b([Pp])revent all (combat )?damage that would be dealt to you and (creatures|permanents) you control this turn\.(?! (?:If|You gain|Whenever|When))/g, '$1revent all $2damage that would be dealt to you this turn. Prevent all $2damage that would be dealt to $3 you control this turn.'],
+  [/\b([Pp])revent all (combat )?damage that would be dealt to you and (creatures|permanents) you control this turn by creatures\.$/gm, '$1revent all $2damage that would be dealt to you this turn by creatures. Prevent all $2damage that would be dealt to $3 you control this turn by creatures.'],
+  [/^Prevent all (combat )?damage that creatures would deal to players this turn\.$/gm, 'Prevent all $1damage that would be dealt to players this turn by creatures.'],
+  [/^Prevent all (combat )?damage that (white|blue|black|red|green) sources and (white|blue|black|red|green) sources would deal this turn\.$/gm, 'Prevent all $1damage that would be dealt this turn by $2 or $3 sources.'],
   // "~ enters tapped and with three charge counters on it", "enters with a counter on ~" (CR 614.1c).
   [/^(This (?:land|creature|artifact|enchantment)|~) enters tapped and with /gm, '$1 enters tapped with '],
   [/^(~ enters with [^.]*?\bcounters? )on ~(?=\.| equal | for )/gm, '$1on it'],
@@ -321,11 +352,28 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^Each spell you cast that's (white|blue|black|red|green) or (white|blue|black|red|green) costs /gm, 'Spells you cast that are $1 or $2 cost '],
   [/^Spells you cast that are (white|blue|black|red|green) or (white|blue|black|red|green) cost /gm, '$1 or $2 spells you cast cost '],
   [/^((?:[A-Z][a-z]+ (?:and [a-z]+ )?)?[Ss]pells) (you cast|your opponents cast) with (mana value \d+ or (?:greater|less)) cost /gm, '$1 with $3 $2 cost '],
+  [/^Each spell you cast that's an? ([A-Z][a-z]+), ([A-Z][a-z]+), or ([A-Z][a-z]+) costs /gm, '$1, $2, and $3 spells you cast cost '],
+  [/^(White|Blue|Black|Red|Green) (creature|enchantment|artifact|instant|sorcery) spells and (white|blue|black|red|green) \2 spells cost /gm, '$1 or $3 $2 spells cost '],
+  [/ costs \{1\} less to cast for each card you've drawn this turn\./g, " costs {X} less to cast, where X is the number of cards you've drawn this turn."],
+  [/^If your life total is less than your starting life total, (this spell|~) costs \{X\} less to cast, where X is the difference\./gm, '$1 costs {X} less to cast, where X is your starting life total minus your life total.'],
   [/^If (?!it\b)([^\n.,]+), (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$2 costs $3 less to cast if $1.'],
   [/^As long as (?!it\b)([^\n.,]+), (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$2 costs $3 less to cast as long as $1.'],
   [/^During your turn, (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$1 costs $2 less to cast during your turn.'],
   // The spell itself is not among those cast yet as its cost is worked out (CR 601.2f, 601.2i).
   [/ less to cast if you've cast another spell this turn\./g, " less to cast if you've cast a spell this turn."],
+  // Nor among them as one looks whether it may be cast (CR 601.3).
+  [/^Cast this spell only if you've cast another spell this turn\.$/gm, "Cast this spell only if you've cast a spell this turn."],
+  // In one combat a creature attacks or it blocks (CR 508.1d, 509.1c).
+  [/^(This creature|~) attacks or blocks each combat if able\.$/gm, '$1 attacks each combat if able.\n$1 blocks each combat if able.'],
+  // Chosen as the instruction is followed, or just before it (CR 608.2d). Never of a target, which is chosen earlier.
+  [/^(Destroy all creatures|Creatures) of the creature type of your choice(?=[^\n.]*\.$)(?![^\n]*\btarget)/gm, 'Choose a creature type. $1 of the chosen type'],
+  [/^(Return all permanents) of the color of your choice (?=to their owners' hands\.$)/gm, 'Choose a color. $1 of the chosen color '],
+  // Frenzy, poisonous and absorb, given or its own (CR 702.68a, 702.70a, 702.64a). A total of damage is prevented once for each.
+  [/\b(has|have) frenzy (\d+)\.(?: \([^\n]*\))?$/gm, '$1 "Whenever this creature attacks and isn\'t blocked, it gets +$2/+0 until end of turn."'],
+  [/^Frenzy (\d+)(?: \([^\n]*\))?$/gm, "Whenever this creature attacks and isn't blocked, it gets +$1/+0 until end of turn."],
+  [/\b(has|have) poisonous 1\.(?: \([^\n]*\))?$/gm, '$1 "Whenever this creature deals combat damage to a player, that player gets a poison counter."'],
+  [/\b(has|have) poisonous (\d+)\.(?: \([^\n]*\))?$/gm, '$1 "Whenever this creature deals combat damage to a player, that player gets $2 poison counters."'],
+  [/\b(has|have) absorb (\d+)\.(?: \([^\n]*\))?$/gm, '$1 "If a source would deal damage to this creature, prevent $2 of that damage."'],
   // Keywords that are other lines in short: ravenous (CR 702.156a) and offspring (CR 702.175a).
   [/^Ravenous(?: \([^\n]*\))?$/gm, 'This creature enters with X +1/+1 counters on it.\nWhen this creature enters, if X is 5 or more, draw a card.'],
   [/^Offspring ((?:\{[^}\n]+\})+)(?: \([^\n]*\))?$/gm, "As an additional cost to cast this spell, you may pay $1.\nWhen this creature enters, if ~'s additional cost was paid, create a token that's a copy of it, except it's 1/1."],

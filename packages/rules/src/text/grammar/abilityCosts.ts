@@ -22,7 +22,7 @@ const activatedBy: P<'you' | 'opponents'> = alt(map(lit('you activate'), () => '
 const aimed: P<NonNullable<Change['aimed']>> = map(seq(lit('that target'), alt<P<ObjectFilter | 'self' | 'holder' | null>[]>(map(lit('~'), () => 'self' as const), holder,
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => (there(f, false) ? f.f : null)))), ([, a]) => a);
 const sort: P<NonNullable<Change['sort']> | 'any'> = alt<P<NonNullable<Change['sort']> | 'any'>[]>(
-  map(seq(word('cycling', 'equip', 'exhaust', 'loyalty', 'ninjutsu'), word('abilities')), ([w]) => w as NonNullable<Change['sort']>),
+  map(seq(word('cycling', 'equip', 'exhaust', 'loyalty', 'ninjutsu', 'power-up'), word('abilities')), ([w]) => (w === 'power-up' ? 'powerUp' : w) as NonNullable<Change['sort']>),
   map(alt(lit('activated abilities'), word('abilities')), () => 'any' as const));
 const amount: P<number | 'x'> = alt<P<number | 'x'>[]>(
   map(manaRun, (m): number | 'x' | null => (m.length !== 1 ? null : m[0]?.kind === 'generic' ? m[0].n : m[0]?.kind === 'x' ? 'x' as const : null)), map(word('x'), () => 'x' as const));

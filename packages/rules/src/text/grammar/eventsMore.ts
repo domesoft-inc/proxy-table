@@ -64,7 +64,7 @@ const sourceDeals: P<TriggerIR> = map(seq(source, word('deals'), kind, lit('dama
 
 /** CR 602.2, 605.1a: "you activate an ability that isn't a mana ability", "... a loyalty ability", "... an exhaust ability". */
 const activating: P<TriggerIR> = alt<P<TriggerIR>[]>(
-  map(seq(whoseWord, word('activate', 'activates'), word('a', 'an'), word('loyalty', 'exhaust'), word('ability')), ([w, , , k]) => ({ ev: 'activates' as const, whose: w, activated: k as 'loyalty' | 'exhaust' })),
+  map(seq(whoseWord, word('activate', 'activates'), word('a', 'an'), word('loyalty', 'exhaust', 'power-up'), word('ability')), ([w, , , k]) => ({ ev: 'activates' as const, whose: w, activated: k === 'power-up' ? 'powerUp' as const : k as 'loyalty' | 'exhaust' })),
   map(seq(whoseWord, word('activate', 'activates'), lit('an ability'), opt(seq(word('of'), word('a', 'an'), filterPhrase)), alt(lit("that isn't a mana ability"), seq(punct(','), lit("if it isn't a mana ability")))), ([w, , , of]) => {
     if (of === undefined) return { ev: 'activates' as const, whose: w, activated: 'notMana' as const };
     const f = of[2];

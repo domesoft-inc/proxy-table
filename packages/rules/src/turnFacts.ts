@@ -421,7 +421,7 @@ function dealtTo(state: GameState, id: ObjId, fact: Extract<TurnFactIR, { k: 'de
 }
 
 /** Whether the object dealt damage this turn to anything at all (permanents are in the log state.ts keeps). */
-function dealtAny(state: GameState, id: ObjId, combat: boolean): boolean {
+export function dealtAny(state: GameState, id: ObjId, combat: boolean): boolean {
   const log = readTurnLog(state);
   if (!log) return false;
   if (((combat ? log.combatDealtToPlayers : log.dealtToPlayers)?.[id] ?? []).length > 0) return true;

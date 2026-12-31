@@ -33,6 +33,7 @@ const howMany: P<HowMany> = alt<P<HowMany>[]>(
   map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n })),
   map(lit('up to one'), () => ({ min: 0, max: 1 })),
   // "one or two target creatures", "one, two, or three target cards" (CR 115.1): at least one.
+  map(lit('one or more'), () => ({ min: 1, max: ANY_NUMBER })),
   map(lit('one or two'), () => ({ min: 1, max: 2 })),
   map(lit('one , two , or three'), () => ({ min: 1, max: 3 })),
   // "any number of target creatures" (CR 115.1): none, or as many as there are.
@@ -195,7 +196,7 @@ export const targetReq: P<TargetReq> = remembered((t, i, c) => {
   const limited = withTogether(targetKinds, t, i, c);
   // "Exile up to three target cards from a single graveyard" (CR 404.2): where they are, and that it is one player's.
   if (limited?.limit.equal?.stat === 'graveyard') {
-    if (limited.v.what !== 'object' || limited.v.upTo || limited.v.max < 2 || limited.v.or || !limited.v.filter || limited.v.filter.zone !== undefined || limited.v.filter.controller !== undefined || !isCards(t[limited.i - 5])) return null;
+    if (limited.v.what !== 'object' || limited.v.max < 2 || limited.v.or || !limited.v.filter || limited.v.filter.zone !== undefined || limited.v.filter.controller !== undefined || !isCards(t[limited.i - 5])) return null;
     return { v: { ...limited.v, ...limited.limit, filter: sortFilter({ ...limited.v.filter, zone: 'graveyard' }), text: phraseText(t, i, limited.i) }, i: limited.i };
   }
   if (limited && limited.v.what === 'object' && limited.v.max > 1 && !limited.v.upTo) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
@@ -238,7 +239,7 @@ export const severalTargets: P<Ref> = map(seq(target, many(map(seq(alt(seq(punct
 /** "creatures target player controls", "each creature target opponent controls". */
 const theyControl: P<Ref> = map(
   seq(opt(word('each', 'all')), filterPhrase, alt(map(lit('target player controls'), () => 'any' as const), map(lit('target opponent controls'), () => 'opponent' as const))),
-  ([, f, players]): Ref | null => (f.f.controller !== undefined || f.f.zone !== undefined ? null
+  ([, f, players]): Ref | null => (f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null
     : { t: 'each', filter: f.f, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } }));
 
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
@@ -248,7 +249,7 @@ export const eachRef: P<Ref> = alt<P<Ref>[]>(
 
 /** "each creature target player controls", "creatures target opponent controls": the player is the target (CR 115.1). */
 const eachOfTarget: P<Ref> = map(seq(opt(word('each', 'all')), filterPhrase, word('target'), word('player', 'opponent'), word('controls')), ([each, f, , who]) =>
-  ((each === undefined && !f.plural) || f.f.controller !== undefined || f.f.zone !== undefined ? null
+  ((each === undefined && !f.plural) || f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null
     : { t: 'each' as const, filter: f.f, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who === 'opponent' ? 'opponent' as const : 'any' as const, min: 1, max: 1, text: 'target ' + who } } }));
 
 /** "all permanents except for artifacts and lands". */
@@ -322,7 +323,7 @@ const targetColored: P<Ref> = map(seq(target, lit('and each other'), filterPhras
 /** What an instruction acts on. */
 export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? oneRef(t, i, c);
 /** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
-export const oneRef: P<Ref> = alt<P<Ref>[]>(
+export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   theChosen,
   map(lit('~'), () => ({ t: 'self' as const })),
   enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
@@ -345,7 +346,7 @@ export const oneRef: P<Ref> = alt<P<Ref>[]>(
   linkedRef,
   eachOfKinds,
   bareEach,
-);
+));
 
 /** What "that ...'s controller" can name. */
 const CONTROLLED = ['creature', 'permanent', 'artifact', 'land', 'enchantment', 'planeswalker', 'spell'] as const;

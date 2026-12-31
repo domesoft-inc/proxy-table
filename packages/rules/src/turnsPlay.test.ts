@@ -561,3 +561,38 @@ describe('moving the game by hand out of an extra turn or phase (the "Go to a st
     expect([status(t, 0), t.sc.state.delayed]).toStrictEqual(['playing', []]);
   });
 });
+
+describe('what is said about extra turns, and about the first turns of the game (CR 500.7, 614.10)', () => {
+  const sage = readCard('Test Sage', 'Creature — Sphinx', '{1}', "~ can't attack during extra turns.", '4/4');
+  /** How often its controller is asked what attacks before their next second main phase. */
+  const attackers = (t: PlayTable): number => { let n = 0; advance(t, (s) => s.turn.active === 0 && s.turn.step === 'main2', (p) => { if (p.body.k === 'attackers') n++; return undefined; }); return n; };
+
+  it('"can\'t attack during extra turns": only in those', () => {
+    const t = playTable({ hands: [[secondWind], []], battlefield: [[sage], []], libraries: libs(2) });
+    t.cast(0, 'Test Second Wind');
+    expect(attackers(t)).toBe(1);
+    advance(t, (s) => s.turn.extra !== undefined);
+    expect(attackers(t)).toBe(0);
+    advance(t, turnsLater(t, 2));
+    expect([attackers(t), t.sc.state.turn.extra]).toEqual([1, undefined]);
+  });
+  it('an opponent skips the extra turn they would begin; one\'s own is taken', () => {
+    const grip = readCard('Test Grip', 'Enchantment', '{R}', 'If an opponent would begin an extra turn, that player skips that turn instead.');
+    for (const [holder, next] of [[1, 1], [0, 0]] as const) {
+      const t = playTable({ hands: [[secondWind], []], battlefield: holder === 1 ? [[], [grip]] : [[grip], []], libraries: libs(2) });
+      const first = t.sc.state.turn.number;
+      t.cast(0, 'Test Second Wind');
+      advance(t, (s) => s.turn.number === first + 1);
+      expect([t.sc.state.turn.active, t.sc.state.turn.extra !== undefined]).toEqual([next, next === 0]);
+    }
+  });
+  it('a land that enters untapped on one\'s first three turns', () => {
+    const land = readCard('Test Haven', 'Land', '', "~ enters tapped unless it's your first, second, or third turn of the game.\n{T}: Add {C}.");
+    for (const [taken, tapped] of [[1, false], [3, false], [4, true]] as const) {
+      const t = playTable({ hands: [[land], []], libraries: libs(2) });
+      t.sc.state.players[0]!.turnsTaken = taken;
+      t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Haven'), face: 'front' });
+      expect(t.sc.find('Test Haven').status.tapped, String(taken)).toBe(tapped);
+    }
+  });
+});

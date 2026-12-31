@@ -52,6 +52,7 @@ import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import type { Prompt } from './prompts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
+import { assistPayers, assistTask, runAssist } from './assist.js';
 import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke, runWaterbend, waterbendReduce, waterbendTask } from './convoke.js';
 import { eitherTask, runEither, giftOf, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import { lifeTask, runLife } from './lifeForLess.js';
@@ -500,7 +501,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   } else if (ability.limit === 'oncePerTurn' && obj.usedAbilities.includes(index)) {
     return 'That ability can be activated only once each turn.';
   }
-  if ((ability.exhaust || ability.onlyOnce) && obj.exhausted?.includes(index)) return ability.exhaust ? 'That exhaust ability has already been activated.' : 'That ability can be activated only once.';
+  if ((ability.exhaust || ability.powerUp || ability.onlyOnce) && obj.exhausted?.includes(index)) return ability.exhaust ? 'That exhaust ability has already been activated.' : 'That ability can be activated only once.';
   // CR 602.5b: "Activate only during combat", "only twice each turn".
   const limit = activationLimitProblem(state, ability, index, obj.usedAbilities);
   if (limit !== null) return limit;
@@ -808,6 +809,7 @@ const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrar
   splice: runSplice,   // splice.ts
   either: runEither,
   lifeForLess: runLife,
+  assist: runAssist,
   convoke: (state, lib, t) => {
     const spell = findObject(state, String(t.memo.obj));
     const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)) : { parts: [] };
@@ -959,6 +961,12 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         return;
       }
       const cost = wholeCost(state, lib, obj, steps);
+      // CR 702.132a: another player may be asked to pay some of it, then this stage runs again.
+      const assist = assistTask(state, lib, obj.id, cost.mana ?? []);
+      if (assist) {
+        pushTasks(state, [assist, task({ k: 'cast', obj: obj.id, sub: 'totalCost' })]);
+        return;
+      }
       // CR 701.67a: what is tapped to waterbend is asked for first, then this stage runs again.
       const bend = waterbendTask(state, lib, obj.id, cost);
       if (bend) {
@@ -1009,7 +1017,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         // An ability with a number of times a turn is noted every time (restrictions.ts counts them).
         const counted = st.ability?.kind === 'activated' && st.ability.perTurn !== undefined;
         if (source && st.abilityIndex !== null && (counted || (limited && !source.usedAbilities.includes(st.abilityIndex)))) source.usedAbilities.push(st.abilityIndex);
-        if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && (st.ability.exhaust || st.ability.onlyOnce)) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
+        if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && (st.ability.exhaust || st.ability.powerUp || st.ability.onlyOnce)) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
         noteModes(state, st);
         // CR 702.49a: the card is revealed from the hand to activate its ability, so everyone learns which it is.
         if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) {
@@ -1265,7 +1273,8 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
     st.x = x;
     const cost = wholeCost(state, lib, obj, steps);
     // CR 702.51a: untapped creatures may pay part of it, X included.
-    const help = helpers(state, lib, seat, helpWords(state, lib, seat, chars(state, lib, obj.id)), obj.id, st.way?.tag);
+    const spell = chars(state, lib, obj.id);
+    const help = [...helpers(state, lib, seat, helpWords(state, lib, seat, spell), obj.id, st.way?.tag), ...assistPayers(state, lib, seat, spell, x)];
     const manas = cost.mana && help.length > 0 ? convokeWays(cost.mana, help).map((w) => w.mana) : [cost.mana];
     return manas.some((mana) => costs.couldPayFor(state, lib, seat, mana ? { ...cost, mana } : cost, obj.id, x));
   };
@@ -1796,7 +1805,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // Life and the like that a rule in force adds to every such spell count too.
     const parts = partsOfWay(at, lib, seat, way, info, asCast);
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
-    const help = helpers(at, lib, seat, helpWords(at, lib, seat, asCast), card.id, way?.tag);
+    const help = [...helpers(at, lib, seat, helpWords(at, lib, seat, asCast), card.id, way?.tag), ...assistPayers(state, lib, seat, asCast, 0)];
     return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null));
   });
 }

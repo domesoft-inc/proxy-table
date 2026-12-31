@@ -47,8 +47,8 @@ function villainous(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): 
   if (seat === undefined) return 'next';
   if (!answers) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: VILLAINOUS_TITLE,
-      body: { k: 'modes', min: 1, max: 1, texts: step.modes.map((m) => facedWords(run, m)) }, default: { k: 'modes', modes: [0] },
+      seat, for: run.obj.id, title: seat === run.you ? 'choosing one' : VILLAINOUS_TITLE,
+      body: { k: 'modes', min: 1, max: 1, texts: step.modes.map((m) => (seat === run.you ? inWords(run, m).replace(/^[a-z]/, (c) => c.toUpperCase()) + '.' : facedWords(run, m))) }, default: { k: 'modes', modes: [0] },
     }));
   }
   const a = answers[0];

@@ -69,12 +69,14 @@ const inTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 /** Every condition of this file that stands anywhere; condition.ts lists it. */
-export const boardFacts: P<ConditionIR> = alt<P<ConditionIR>[]>(counted, selfIsNot, inTheTurn);
+export const boardFacts: P<ConditionIR> = alt<P<ConditionIR>[]>(counted, selfIsNot, inTheTurn, lazy(() => spentOnThatSpell));
 
 const itOrThat = alt(word('it'), lit('that (creature|permanent|artifact|land)'));
 const toCastIt = alt(lit('to cast it'), lit('to cast that spell'));
 /** The mana a spell was cast with (CR 601.2h): of the spell a "whenever you cast" ability triggered on. */
 const CAST: Quantity = { bound: 'castMana' };
+/** "If five or more mana was spent to cast that spell, ..." in what a cast trigger does (compile.ts keeps it to those). */
+const spentOnThatSpell: P<ConditionIR> = map(seq(nOrMore, lit('mana was spent to cast that spell')), ([n]) => versus(CAST, '>=', n));
 const spentOnIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If mana from a Treasure was spent to cast it", "if {C} was spent to cast it": of the spell of the event (of 'spell').
   map(lazy(() => spentCondition), (cond) => (JSON.stringify(cond).includes('"of":"this"') ? null : JSON.parse(JSON.stringify(cond).replaceAll('"of":"source"', '"of":"spell"')) as ConditionIR)),

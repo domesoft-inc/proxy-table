@@ -251,7 +251,7 @@ export function fuzzyKeyword(text: string): string | null {
 
 /** "Gloomstep", "Night Watch", "Rally 2", "Toll {2}": a line that looks like one keyword with a parameter. */
 const KEYWORD_SHAPE = /^([A-Za-z][A-Za-z'-]*(?: [A-Za-z][A-Za-z'-]*){0,2})(?:\s+(\d+|X|(?:\{[^}]+\})+))?\.?$/;
-const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain|gains|lose|loses|get|gets|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|scry|surveil|mill|investigate|travel|proliferate|explore|connive|earthbend|airbend|waterbend|amass|populate|transform|choose|flip|equipped|enchanted)\b/i;
+const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain|gains|lose|loses|get|gets|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|scry|surveil|mill|investigate|travel|proliferate|explore|connive|manifest|earthbend|airbend|waterbend|amass|populate|transform|choose|flip|equipped|enchanted)\b/i;
 
 /**
  * CR 702 keywords the IR has no KeywordId for yet (see gaps.ts). A list naming one of them is
@@ -540,7 +540,8 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
-      case 'removeFromCombat': case 'reselect': case 'suspend': case 'gainSuspend': case 'shuffleInto': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
+      case 'shuffleInto': { const by = s.by ? ref(s.by) : undefined; return { ...s, ...(by ? { by } : {}), what: ref(s.what) }; }
+      case 'removeFromCombat': case 'reselect': case 'suspend': case 'gainSuspend': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
       case 'redirect': return { ...s, ...(s.next?.what ? { next: { ...s.next, what: ref(s.next.what) } } : {}), to: ref(s.to) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
       case 'process': return { ...s, body: steps(s.body) };
@@ -1132,9 +1133,11 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // "Exhaust — cost: effect": once only (CR 702.177a).
   const lead = before[0];
   const exhaust = lead?.k === 'word' && lead.w === 'exhaust' && before[1]?.k === 'punct';
+  // "Power-up — cost: effect": once only, and cheaper on the turn its permanent entered (CR 702.193a).
+  const powerUp = lead?.k === 'word' && lead.w === 'power-up' && before[1]?.k === 'punct';
   // "Forecast — cost: effect": from hand, only in the upkeep of the card's owner and once each turn (CR 702.57).
   const forecast = lead?.k === 'word' && lead.w === 'forecast' && before[1]?.k === 'punct';
-  if (exhaust || forecast) before = before.slice(2);
+  if (exhaust || powerUp || forecast) before = before.slice(2);
   const first = before[0];
   // A loyalty ability: "+1:", "-2:", "0:" (CR 606.4).
   let loyalty: number | undefined;
@@ -1188,7 +1191,8 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // CR 605.1a: no target, it could add mana as it resolves, and it is no loyalty ability. Whatever else
   // it does happens with it (manaRider.ts). A line with words nobody read is not one the engine runs by itself.
   const mana = loyalty === undefined && steps.some(addsMana) && !hasOwnTarget(effect) && !tapsAnyNumber && !library && !JSON.stringify(effect).includes('"op":"manual"');
-  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}), ...(exhaust ? { exhaust: true as const } : {}) };
+  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}), ...(exhaust ? { exhaust: true as const } : {}), ...(powerUp ? { powerUp: true as const } : {}) };
+  if (powerUp && (mana || loyalty !== undefined || pieces.mana === undefined)) return null;
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).
   if (pieces.parts.some((p) => p.k === 'discard' && p.what.t === 'self')) {
@@ -1231,7 +1235,7 @@ const wholeCostOf = (text: string, c: ParseCtx): boolean => { const toks = lex(t
 function eitherCost(text: string, toks: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody[] | null {
   const end = toks[colon]?.from ?? 0;
   const before = text.slice(0, end);
-  if (!/ or /i.test(before) || /^exhaust|^forecast/i.test(before)) return null;
+  if (!/ or /i.test(before) || /^exhaust|^power-up|^forecast/i.test(before)) return null;
   for (let at = before.indexOf(' or '); at > 0; at = before.indexOf(' or ', at + 1)) {
     const [left, right] = [before.slice(0, at), before.slice(at + 4)];
     // Each with its own {T}: two whole costs. Otherwise what comes before the last comma belongs to both.

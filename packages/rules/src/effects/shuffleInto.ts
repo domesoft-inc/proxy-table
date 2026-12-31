@@ -4,12 +4,20 @@ import type { Seat } from '../state.js';
 import { chars } from '../characteristics.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { IT_OWNER, askFor, moveAll, objectsAfterCost, objectsOf, onBattlefield, withoutObject } from './context.js';
+import { IT_OWNER, askFor, moveAll, objectsAfterCost, objectsOf, onBattlefield, playersOfRef, withoutObject } from './context.js';
 import { makePrompt } from '../agenda.js';
 import type { Answer } from '../prompts.js';
 
 export function shuffleInto(run: Run, step: Extract<StepIR, { op: 'shuffleInto' }>): Out {
   const { state, lib, memo } = run;
+  if (step.by) {
+    // The player does this, or nobody does when they are no legal target any more (CR 608.2b).
+    const seat = playersOfRef(run, step.by)[0];
+    if (seat === undefined) return 'next';
+    moveAll(run, objectsOf(run, step.what), 'library', 'effect');
+    const then = { op: '_shuffleLibraries' as const, seats: [seat] };
+    return state.pending ? [then] : shuffleLibraries(run, then);
+  }
   const ids = objectsAfterCost(run, step.what);
   // A graveyard shuffled into its library, or "any number of target cards" from it: the shuffle happens even when nothing
   // was there or none was chosen (CR 701.24c, 701.24d).

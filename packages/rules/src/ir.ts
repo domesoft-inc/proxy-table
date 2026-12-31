@@ -203,6 +203,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       xMin?: number;
       /** "Exhaust — ...": activated only once for as long as it is that object (CR 702.177a). */
       exhaust?: true;
+      /** "Power-up — ...": activated only once for as long as it is that object, for its permanent's mana cost less on the turn that entered (CR 702.193a). */
+      powerUp?: true;
       /** "Activate only once" (CR 602.5b): the same limit on an ability that is no exhaust ability. */
       onlyOnce?: true;
       /** "Activate only as an instant", of a mana ability: only with priority, never while a cost is being paid (CR 605.3a). */
@@ -1003,9 +1005,9 @@ export type StepIR =
    * its owner's library, which is then shuffled; also when it never arrives (a token, CR 111.7, 701.24c).
    * That owner is "its owner" for the instructions after it.
    */
-  | { op: 'shuffleInto'; what: Ref }
+  | { op: 'shuffleInto'; /** "Target player shuffles up to three target cards from their graveyard into their library": the player, whose library is shuffled whatever is chosen (CR 701.24d). */ by?: Ref; what: Ref }
   /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
-  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** What it puts into a library is counted as 'tucked' (ResultOf). */ tally?: true; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true;
+  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** What it puts into a library is counted as 'tucked' (ResultOf). */ tally?: true; /** With 'bottom': "in a random order". */ random?: true; /** Several permanents on top or on the bottom of their owners' libraries: each owner says in which order theirs lie (CR 401.4). */ ordered?: true; tapped?: true; transformed?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */
@@ -1512,6 +1514,8 @@ export interface ObjectFilter {
   unlikeYourAuras?: true;
   /** "Share a card type with the exiled card": with a card the source exiled (CR 607.2a). */
   typeOfExiled?: true;
+  /** "With the same name as the exiled card", "... as a card exiled with ~": as a card the source exiled (CR 607.2a, 201.2a). */
+  nameOfExiled?: true;
   /** "with mana value X or less, where X is ~'s power": no more than the source's power. */
   mvWithinSourcePower?: true;
   /** "with mana value X": compared with the X of the spell or ability that says it (CR 107.3); judged only as an effect resolves. */
@@ -1529,6 +1533,8 @@ export interface ObjectFilter {
   /** "whose controller was dealt combat damage by ~ this turn" (CR 510.2): by the source, to the player who controls it now. */
   controllerDamagedBy?: 'self';
   zone?: ZoneName;
+  /** "With the same name as ~" (CR 201.2a): the name the source has now, for the rules read off the battlefield (rules.ts affects). */
+  sameNameAsSource?: true;
   /** Only the source itself. */
   nameIsSelf?: true;
   /** "Each creature you control named ~": anything with the name the source has (CR 201.2), unlike nameIsSelf, which is the source alone. Only of a text read without a card: a card's own name is put there as it is compiled (CR 201.5). */
@@ -1558,7 +1564,7 @@ export interface ObjectFilter {
   /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing; 'that': to what the
    * instruction before was about; 'host': to what the source is attached to itself. */
   attachedTo?: 'self' | 'creature' | 'it' | 'that' | 'host';
-  /** "goaded": some player has goaded it (CR 701.15). Never in a static ability. */
+  /** "goaded": some player has goaded it (CR 701.15). In a static ability only of what can't attack, block or be blocked, never of what is goaded. */
   goaded?: true;
   /** "Face-down creature", "face-up creature" (CR 708.2): how it lies, which everyone sees. */
   faceDown?: boolean;
@@ -1570,6 +1576,8 @@ export interface ObjectFilter {
   damaged?: true;
   /** "that was dealt damage this turn": by the turn's log, whether or not the damage is still marked. */
   wasDealtDamage?: true;
+  /** "that dealt damage this turn", "... to you", "... combat damage": by the turn's log, as this object (CR 120.3, 510.2). */
+  hasDealtDamage?: { to?: 'you'; combat?: true };
   /** "multicolored", "with three or more colors": how many colours it has (CR 105.2). */
   colorCount?: [Comparison, number];
   /** "blocking or blocked by ~": in combat against what the reference names (CR 509.1g). */
@@ -1845,6 +1853,8 @@ export type ConditionIR =
   /** "if its controller is poisoned" (CR 122.1f): of the spell or permanent referred to. */
   | { c: 'controllerPoisoned'; what: Ref }
   | { c: 'yourTurn' }
+  /** "During extra turns": the turn being played is one an effect added (CR 500.7), whoever's it is. */
+  | { c: 'extraTurn' }
   /** Of a trigger on an attack: "none of those creatures attacked you" (CR 508.1b). */
   | { c: 'sparedYou' }
   /** "You've been attacked this step" (CR 508.6): a creature was declared as an attacker of this player this combat. Said only of the declare attackers step. */
@@ -2067,7 +2077,7 @@ export interface TriggerIR {
   /** For dealtDamage: the damage is dealt to a player, the one whose names ("whenever you're dealt damage", CR 120.3); all the combat damage of one step is one such event (CR 510.2). */
   toPlayer?: true;
   /** For activates: only of this kind: any that is no mana ability (CR 605.1a), a loyalty ability (CR 606.1), an exhaust ability (CR 702.177a). */
-  activated?: 'notMana' | 'loyalty' | 'exhaust';
+  activated?: 'notMana' | 'loyalty' | 'exhaust' | 'powerUp';
   /** For draws: "except the first one they draw in each of their draw steps". */
   pastDrawStep?: true;
   /** For leaves: "without dying": it went anywhere but a graveyard (CR 700.4). */
@@ -2235,7 +2245,7 @@ export type StaticIR =
   | { rule: RuleModIR };
 
 /** The sorts of activated ability, and of special action written as one, that a cost change can name. */
-export type AbilitySort = 'cycling' | 'equip' | 'exhaust' | 'loyalty' | 'ninjutsu' | 'unlock' | 'plot' | 'foretell' | 'morph';
+export type AbilitySort = 'cycling' | 'equip' | 'exhaust' | 'loyalty' | 'ninjutsu' | 'powerUp' | 'unlock' | 'plot' | 'foretell' | 'morph';
 /** The keywords with a cost paid as a spell is cast that a cost change can name (RuleModIR keywordLess). */
 export type PricedKeyword = 'flashback' | 'buyback' | 'dash' | 'blitz';
 
@@ -2267,6 +2277,10 @@ export type RuleModIR =
       planeswalkers?: true;
       /** mustAttack only: goaded by the controller of the source (CR 701.15b). */
       goad?: true }
+  /** "Creatures with islandwalk can be blocked as though they didn't have islandwalk" (CR 609.4, 509.1b): these keywords stop no blocker. */
+  | { k: 'blockedAsWithout'; affected: { filter: ObjectFilter } | Ref; kws: KeywordId[] }
+  /** "~ can block Dragons as though it had reach" (CR 609.4, 509.1b): it blocks those attackers as if it had the keyword. */
+  | { k: 'blocksAs'; affected: { filter: ObjectFilter } | Ref; kw: KeywordId; attackers: ObjectFilter }
   | { k: 'cantBeBlockedBy'; affected: { filter: ObjectFilter } | Ref; by: ObjectFilter;
       /**
        * Exceptions to by: a creature that fits one of these may block all the same ("except by
@@ -2337,6 +2351,8 @@ export type RuleModIR =
       next?: true;
       /** "Spells your opponents cast that target ~": only spells with the source of the rule among their targets (CR 601.2c). */
       targetsSelf?: true;
+      /** "Spells your opponents cast that target you or a permanent you control": you being who controls the rule. */
+      targetsYours?: true;
       /** "Spells you cast that target a creature": only spells with such a permanent among their targets. */
       targetsA?: ObjectFilter;
       /** "cost an additional 3 life to cast": life paid on top of the rest (CR 118.8, 119.4); delta is then empty. */
@@ -2440,7 +2456,8 @@ export type RuleModIR =
   | { k: 'activatesHasty'; affected: { filter: ObjectFilter } }
   | { k: 'maxHandSize'; who: PlayerRef; n: number | null; /** "Is reduced by seven": so many more or fewer, and n says nothing. */ by?: number }                              // CR 402.2; null is no maximum
   /** "Skip your draw step", "players skip their untap steps" (CR 500.11, 614.10): each such step or phase of those players does not happen. */
-  | { k: 'skip'; who: PlayerRef; what: Exclude<SkipWhat, 'turn'> }
+  /** extraTurn: "if an opponent would begin an extra turn, that player skips that turn instead" (CR 614.10, 500.7). */
+  | { k: 'skip'; who: PlayerRef; what: Exclude<SkipWhat, 'turn'> | 'extraTurn' }
   /**
    * "You may cast creature spells from the top of your library", "you may play lands from your
    * graveyard" (CR 601.2a, 601.3, 305.1): zone 'library' is its top card only. play: "play", so a
@@ -2527,7 +2544,7 @@ export type RuleModIR =
    * for the abilities of such objects, whoever activates them, or, without sources, for those its controller activates.
    * notMana: "that aren't mana abilities". floor: "can't reduce the mana in that cost to less than one mana".
    * more: they cost that much more. sort: only such abilities (cycling, CR 702.29; equip, 702.6; exhaust, 702.177;
-   * loyalty, 606; ninjutsu, 702.49). who: only those that player activates; everyone: whoever does. aimed: only those that target such an
+   * loyalty, 606; ninjutsu, 702.49; power-up, 702.193). who: only those that player activates; everyone: whoever does. aimed: only those that target such an
    * object. 'self' is ~, 'holder' the permanent ~ is attached to.
    */
   | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter | 'holder'; notMana?: true; floor?: true; more?: true;
@@ -2600,6 +2617,12 @@ export type RuleModIR =
    * On the spell itself: "Cast this spell only if ...", "only during combat" (CR 601.3, 101.2). It
    * can't be cast while cond does not hold, or outside the steps of during (in your own turn with yourTurn).
    */
+  /** "You may spend mana as though it were mana of any color" (color), "you can spend mana of any type to cast creature spells" (CR 609.4b, anyMana.ts); only: what it may be spent on that way. */
+  | { k: 'anyMana'; who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR }
+  /** "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll" (CR 706.6, 614.1a). */
+  | { k: 'extraDie' }
+  /** Assist (CR 702.132a): another player may pay up to so much of the spell's generic mana, or up to X (assist.ts). */
+  | { k: 'assist'; n: number | 'x' }
   | { k: 'castOnlyIf'; cond?: ConditionIR; during?: Step[] }
   /** "X can't be greater than the number of players in the game": the most the spell's own X may be (CR 107.3a, 601.2b). */
   | { k: 'mostX'; n: Quantity }
@@ -2756,6 +2779,8 @@ export type ReplacementOutcome =
   /** "~ enters prepared" (CR 723.3a; prepared.ts). */
   | { k: 'entersPrepared' }
   | { k: 'entersWithCounters'; kind: string; n: Quantity;
+      /** "As ~ enters, put N +1/+1 counters on it for each Beast card you reveal in your hand" (CR 614.1c, 702.38a): n for each card shown (enterReveal.ts). */
+      revealed?: ObjectFilter;
       /** "Your choice of a deathtouch counter or a lifelink counter": n different kinds of these, one counter each, as its controller chooses (kind is the first; enterReveal.ts asks). */
       choice?: string[] }
   /** "That player loses that much life instead" of gaining it (CR 614.1a). */
@@ -2878,8 +2903,8 @@ export interface TargetReq {
   max: number;
   /** "Up to X target creatures": the most is this amount as the targets are chosen (CR 601.2c, 603.3d; division.ts announcedReqs), and max only bounds it. */
   upTo?: Quantity;
-  /** "that share a creature type" among these targets; with shareWithPrevious, "that shares a card type with it", the one before (CR 601.2c). */
-  share?: 'creatureType' | 'cardType';
+  /** "that share a creature type" among these targets; with shareWithPrevious, "that shares a card type with it", the one before (CR 601.2c). 'owner': cards of the player targeted before ("target cards from their graveyard"). */
+  share?: 'creatureType' | 'cardType' | 'owner';
   shareWithPrevious?: true;
   /** With share, filled in as the targets are asked for: the types each permanent has. */
   kinds?: Record<string, string[]>;

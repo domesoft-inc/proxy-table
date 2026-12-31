@@ -29,3 +29,9 @@ export const CIPHER_TITLE = 'encoding the card on a creature';
 export const UNTAP_FEW_TITLE = 'choosing what untaps';
 /** In which order the cards of a merged permanent lie in a graveyard or library (pileOrder.ts, CR 731.3a); the computer player leaves them as they lie. */
 export const PILE_ORDER_TITLE = 'arranging the cards of one permanent';
+
+/** Which cards to reveal for counters as a permanent enters (amplify, CR 702.38a; enterReveal.ts): the more the better. */
+export const SHOW_FOR_COUNTERS_TITLE = 'revealing cards as it enters';
+/** Assist (assist.ts, CR 702.132a): whom to ask for help with a cost, and how much that player pays. */
+export const ASSIST_TITLE = 'choosing a player to help pay';
+export const ASSIST_AMOUNT_TITLE = 'deciding how much to help pay';

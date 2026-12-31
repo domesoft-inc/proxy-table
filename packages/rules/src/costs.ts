@@ -37,6 +37,7 @@ import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLo
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
+import { asPaid } from './anyMana.js';
 import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
@@ -233,10 +234,12 @@ export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat
   const all = abilitiesLess(state, lib, seat, source, ir, null);
   if (!ir.cost.mana && all.more === 0) return ir.cost;
   const off = activationLess(state, lib, seat, source, ir.less, null) + equipLess(state, lib, seat, ir, null);
-  if (off + all.off + all.floored + all.more === 0) return ir.cost;
+  const fresh = powerUpLess(state, lib, source, ir);
+  if (off + all.off + all.floored + all.more + fresh.length === 0) return ir.cost;
   // (An {X} in it is still to be chosen: it is no mana the floor could count on.)
   const sum = split(ir.cost.mana ?? [], 0);
   sum.generic += all.more;
+  for (const s of fresh) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
   return { ...ir.cost, mana: [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest] };
 }
@@ -259,6 +262,14 @@ function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: 
   }
   const times = less.per === undefined ? 1 : counted(state, lib, less.per, seat, source, 0) ?? 0;
   return less.n * Math.max(0, Math.floor(times));
+}
+
+/** What a power-up ability costs less on the turn its permanent entered: that permanent's mana cost, colours and all (CR 702.193). */
+function powerUpLess(state: GameState, lib: CardLibrary, source: ObjId | null, ir: AbilityOf<'activated'>): readonly CostSymbol[] {
+  if (!ir.powerUp || source === null || !findObject(state, source)) return [];
+  syncTurnLog(state, lib);
+  const d = chars(state, lib, source);
+  return d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(source) ?? false) ? d.manaCost ?? [] : [];
 }
 
 /** Whether an activated ability is the one equip stands for (CR 702.6a; builtin.ts keywordAbilityOf). */
@@ -334,6 +345,7 @@ function sortOf(ir: AbilityOf<'activated'>, sort: AbilitySort | undefined): bool
     case 'cycling': return ir.cost.parts.some((p) => p.k === 'discard' && p.cycling === true);
     case 'equip': return isEquip(ir);
     case 'exhaust': return ir.exhaust === true;
+    case 'powerUp': return ir.powerUp === true;
     case 'loyalty': return ir.loyalty !== undefined;
     case 'ninjutsu': return ir.shown === true && /^(?:commander )?ninjutsu\b/i.test(ir.span.text);
   }
@@ -474,6 +486,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat()) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
   const all = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? abilitiesLess(state, lib, obj.controller, sourceOf(state, id), sd.ability, sd.targets.flat()) : { off: 0, floored: 0, more: 0 };
   sum.generic += all.more;
+  if (sd.kind !== 'spell' && sd.ability?.kind === 'activated') for (const s of powerUpLess(state, lib, sourceOf(state, id), sd.ability)) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
@@ -831,7 +844,7 @@ function checkPlan(
     if (!maySpend(unit, target)) return refuse('That mana is restricted and cannot be spent here.');
   }
   const spent = plan.fromPool.map((i) => virtual[i] as ManaUnit);
-  if (!exactlyPays(symbols, x ?? 0, spent, plan.life)) {
+  if (!exactlyPays(asPaid(state, lib, seat, target, symbols), x ?? 0, spent, plan.life)) {
     return refuse(plan.fromPool.length === 0 && symbols.length > 0 ? 'The plan does not pay the cost.' : 'The mana in the plan does not exactly pay the cost.');
   }
   return { ok: true, virtual, spend: [...plan.fromPool], life: plan.life, tapLife, tapEnergy, hurt };
