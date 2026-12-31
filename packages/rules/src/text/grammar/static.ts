@@ -323,7 +323,7 @@ const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : 
 
 const onItself = alt(lit('counter on it'), lit('counter on ~'));
 /** What replace.ts can count for a permanent that is entering: also the mana its spell was cast with (CR 601.2h). */
-const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'total' in q && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
+const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'total' in q && q.also !== undefined && [q.of, q.also].every((of) => enterAmount({ total: q.total, of }))) || (typeof q !== 'number' && 'total' in q && q.also === undefined && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
 
 /** "~ enters tapped", "~ enters with N <kind> counters on it" (CR 614.1c). */
 export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
