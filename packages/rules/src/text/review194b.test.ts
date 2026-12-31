@@ -78,6 +78,7 @@ describe('F97: a target chosen at random by an activated ability', () => {
 describe('F99: "for each Aura attached to it" after a target', () => {
   it('is not of the source', () => {
     expect(says('When ~ enters, draw a card for each Aura attached to it.', false)).toContain('attached to ~');
+    expect(says('Whenever ~ deals damage, destroy target Equipment attached to it.', false)).toContain('destroy target');
     expect(says('When ~ enters, put a +1/+1 counter on target creature for each Aura attached to it.', false)).toBe('none');
   });
 });
