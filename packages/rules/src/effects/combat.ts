@@ -5,13 +5,15 @@ import { newId } from '../rng.js';
 import type { CombatRuleEffect, Seat } from '../state.js';
 import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { durationOf, objectsOf, players, spokenOf } from './context.js';
+import { tiedDur, durationOf, objectsOf, players, spokenOf } from './context.js';
 import { laterDuration } from '../later.js';
 import type { CombatRuleIR } from '../ir.js';
 
 /** The source an effect lasts with ("until ~ leaves the battlefield", "for as long as you control ~", CR 611.2b). */
-const tiedTo = (run: Run, dur: Duration): Pick<CombatRuleEffect, 'source' | 'youControl'> => (run.self === null || (dur !== 'whileSource' && dur !== 'whileYouControlSource') ? {}
-  : { source: run.self, ...(dur === 'whileYouControlSource' ? { youControl: true as const } : {}) });
+const tiedTo = (run: Run, dur: Duration): Pick<CombatRuleEffect, 'source' | 'youControl' | 'sourceTapped'> => {
+  const lasts = tiedDur(dur);
+  return run.self === null || !lasts ? {} : { source: run.self, ...lasts };
+};
 
 /**
  * What an effect about another player adds ("~ attacks that player this combat if able", "can't attack

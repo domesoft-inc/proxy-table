@@ -488,7 +488,7 @@ export type StepIR =
    * Exile the top n cards of a library; who may play them for the duration ("impulse draw").
    * untilEndOfYourNextTurn: through the cleanup step of that player's next turn (CR 611.2b, 514.2).
    */
-  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'permanent';
+  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'permanent' | 'whileSource' | 'whileYouControlSource';
       /** Whose library: "that player's", "target opponent's". Absent: that of who may play them. */
       of?: Ref;
       /** "Mana of any type can be spent to cast it"; 'color': "as though it were mana of any color", so not for {C} (CR 609.4b). castOnly: "cast", so no lands. */
@@ -514,7 +514,7 @@ export type StepIR =
    * CR 400.7). free: without paying its mana cost (CR 118.9). The controller's own cards, or any
    * player's card that lies face up in exile.
    */
-  | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent'; play?: true; free?: true;
+  | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent' | 'whileSource' | 'whileYouControlSource'; play?: true; free?: true;
       /** "and mana of any type can be spent to cast it" (CR 609.4b). */
       anyMana?: true;
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
@@ -2043,6 +2043,8 @@ export type RuleModIR =
   | { k: 'untapsWithOthers'; affected: { filter: ObjectFilter } }
   /** "You may exert ~ as it attacks" (CR 701.43d, 508.1g): asked as attackers are declared (combat.ts, exert.ts). */
   | { k: 'mayExert'; affected: Ref }
+  /** "You may choose not to untap ~ during your untap step" (CR 502.3): asked as that step begins (untapStep.ts). */
+  | { k: 'mayStayTapped'; affected: Ref }
   /** Enlist's cost, asked the same way (CR 702.154a; enlist.ts). */
   | { k: 'mayEnlist'; affected: Ref }
   /** "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j). */
@@ -2594,7 +2596,9 @@ export type Duration = 'untilEOT' | 'untilYourNextTurn' | 'whileSource' | 'perma
    * "For as long as you control ~" (CR 611.2b): as whileSource ("until ~ leaves the battlefield"),
    * and it also ends when another player gains control of the source (ContinuousEffect.youControl).
    */
-  | 'whileYouControlSource';
+  | 'whileYouControlSource'
+  /** "For as long as ~ remains tapped", and with "you control ~ and" (CR 611.2b): it ends for good as the source untaps or leaves. */
+  | 'whileSourceTapped' | 'whileYouControlSourceTapped';
 
 // ---------------------------------------------------------------------------------------------
 // Small builders for IR supplied as data (Stage 1 cards, intrinsic abilities, tests)

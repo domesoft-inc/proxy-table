@@ -7,7 +7,7 @@ import type { ControlChange } from '../control.js';
 import { emit } from '../events.js';
 import { getObject, isPlaying, type Seat } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { durationOf, objectsOf, players, sourceOver } from './context.js';
+import { durationOf, objectsOf, players, sourceOver, tiedDur } from './context.js';
 
 /**
  * "Gain control of target creature [for a while]"; with who, that player gains control instead
@@ -19,7 +19,7 @@ export function control(run: Run, step: StepOf<'control'>): Out {
   memo.them = ids;
   if (step.toOwner) {
     const home = ids.map((id) => getObject(state, id)).filter((o) => controllerOf(state, lib, o) !== o.owner && isPlaying(state, o.owner) && mayTake(state, lib, o, o.owner)).map((o): ControlChange => ({ obj: o.id, to: o.owner }));
-    if (home.length > 0) giveControl(state, lib, home, { source: run.self, controller: run.you, duration: 'permanent', youControl: false });
+    if (home.length > 0) giveControl(state, lib, home, { source: run.self, controller: run.you, duration: 'permanent' });
     return 'next';
   }
   const to = step.who === undefined ? run.you : players(run, step.who, step.whoRef)[0];
@@ -27,9 +27,9 @@ export function control(run: Run, step: StepOf<'control'>): Out {
   if (to === undefined && !step.toOwner) return 'next';
   // CR 611.2b: "until ~ leaves the battlefield" and "for as long as you control ~" do nothing when
   // that time is already over as the effect would begin: it neither starts nor lasts forever.
-  const tied = step.dur === 'whileSource' || step.dur === 'whileYouControlSource';
+  const tied = tiedDur(step.dur);
   if (tied) {
-    if (sourceOver(run, step.dur as 'whileSource' | 'whileYouControlSource')) {
+    if (sourceOver(run, step.dur)) {
       if (ids.length > 0) emit(state, 'public', { k: 'note', text: 'Control does not change: what the effect lasts for is already gone.' });
       return 'next';
     }
@@ -42,7 +42,7 @@ export function control(run: Run, step: StepOf<'control'>): Out {
     if (!mayTake(state, lib, o, seat)) continue;   // CR 101.2: "opponents can't gain control of permanents you own"
     changes.push({ obj: id, to: seat });
   }
-  if (changes.length > 0) giveControl(state, lib, changes, { source: run.self, controller: run.you, duration: durationOf(run, step.dur), youControl: step.dur === 'whileYouControlSource' });
+  if (changes.length > 0) giveControl(state, lib, changes, { source: run.self, controller: run.you, duration: durationOf(run, step.dur), ...tied });
   // "When they do": only of what really changed hands (CR 603.12).
   if (memo.q[1]?.op === '_reflexive') memo.them = changes.map((x) => x.obj);
   return 'next';

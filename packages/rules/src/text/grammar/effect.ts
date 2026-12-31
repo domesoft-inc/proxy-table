@@ -643,6 +643,9 @@ const oneShotRule: P<Steps> = alt(
   map(seq(objectRef, ruleWords, duration), ([what, rules, dur]) =>
     rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur }))),
   map(seq(alt(objectRef, map(word('they'), (): Ref => ({ t: 'it' }))), nextUntap), ([what]) => one({ op: 'rule', what, rule: 'doesntUntap', dur: 'nextUntap' })),
+  // "That creature doesn't untap during its controller's untap step for as long as you control ~" (CR 502.3, 611.2b).
+  map(seq(alt(objectRef, map(word('they'), (): Ref => ({ t: 'it' }))), alt(lit("(doesn't|don't) untap during (its|their) (controller's|controllers') untap (step|steps)")), duration), ([what, , dur]) =>
+    (dur === 'untilEOT' ? null : one({ op: 'rule', what, rule: 'doesntUntap', dur }))),
   // CR 510.1: it deals no combat damage; anything else that deals damage goes on doing so.
   map(seq(objectRef, lit('(assigns|assign) no combat damage this (turn|combat)')), ([what]) => (what.t === 'player' || (what.t === 'target' && what.req.what !== 'object') ? null : one({ op: 'rule', what, rule: 'assignsNone', dur: 'untilEOT' }))),
   map(seq(objectRef, despiteDefender), ([what]) => one({ op: 'rule', what, rule: 'ignoresDefender', dur: 'untilEOT' })),

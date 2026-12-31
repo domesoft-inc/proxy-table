@@ -701,11 +701,12 @@ export function wayNotes(state: GameState, lib: CardLibrary, obj: GameObject | u
 /**
  * Lets seat play (cast, and unless spellsOnly play as lands) these very objects for a while: "you
  * may play them this turn", "you may cast that card this turn" (CR 611.2). The permission is the
- * objects': a card that changes zones is a new object without it (CR 400.7).
+ * objects': a card that changes zones is a new object without it (CR 400.7). tied: "for as long as you
+ * control ~", with duration 'whileSource' (CR 611.2b; control.ts ends it).
  */
-export function grantCast(state: GameState, objs: readonly ObjId[], seat: Seat, duration: RuleEffect['duration'], cast: NonNullable<RuleEffect['cast']> = {}): void {
+export function grantCast(state: GameState, objs: readonly ObjId[], seat: Seat, duration: RuleEffect['duration'], cast: NonNullable<RuleEffect['cast']> = {}, tied?: Pick<RuleEffect, 'youControl' | 'sourceTapped'> & { source: ObjId }): void {
   if (objs.length === 0 && !cast.linked) return;
-  const e: RuleEffect = { id: newId(state, 'r', (id) => state.ruleEffects.some((x) => x.id === id)), rule: 'mayPlay', objs: [...objs], controller: seat, duration, createdTurn: state.turn.number };
+  const e: RuleEffect = { id: newId(state, 'r', (id) => state.ruleEffects.some((x) => x.id === id)), rule: 'mayPlay', objs: [...objs], controller: seat, duration, createdTurn: state.turn.number, ...(tied ?? {}) };
   if (Object.keys(cast).length > 0) e.cast = clone(cast);
   state.ruleEffects.push(e);
 }

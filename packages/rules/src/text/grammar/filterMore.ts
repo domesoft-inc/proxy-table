@@ -132,6 +132,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "with power of the chosen quality": after "choose odd or even" (clash.ts).
   map(seq(word('with'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), lit('of the chosen quality')), ([, stat]): Part => ({ parity: { stat } })),
   map(seq(lit('with power'), alt<P<Comparison>[]>(than, map(lit('equal to'), (): Comparison => '=')), lazy(() => chanceAmount)), ([, cmp, n]): Part => ({ powerIs: { cmp, n } })),
+  // "with power less than or equal to the number of Islands you control"; the power of another object is powerVs.
+  map(seq(lit('with power'), than, (t, i, c) => LATER.quantity?.(t, i, c) ?? null), ([, cmp, n]): Part | null => (typeof n === 'number' || /"bound":|"stat":|"t":"(?:target|it)"|"x":true/.test(JSON.stringify(n)) ? null : { powerIs: { cmp, n } })),
   map(lit('with lesser mana value'), (): Part => ({ manaValueVs: { cmp: '<', n: { stat: 'manaValue', of: { t: 'it' } } } })),
   map(seq(lit('with mana value x'), opt(seq(word('or'), word('less', 'greater')))), ([, more]): Part => ({ manaValueX: more === undefined ? '=' : more[1] === 'less' ? '<=' : '>=' })),
   // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).

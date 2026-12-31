@@ -11,3 +11,5 @@ export const PILE_TITLE = 'choosing one of two piles';
 export const RESELECT_TITLE = 'choosing what a creature attacks';
 /** Which source of damage a shield is against (effects/damage.ts, CR 609.7a). */
 export const SOURCE_TITLE = 'choosing a source of damage';
+/** "You may choose not to untap ~ during your untap step" (untapStep.ts); the computer player takes the answer the engine proposes. */
+export const STAY_TAPPED_TITLE = 'choosing what stays tapped';

@@ -1,0 +1,67 @@
+// The untap step's own action (CR 502.3): the active player settles which permanents untap, then they
+// untap all at once. A question is asked only where a permanent says "You may choose not to untap ~
+// during your untap step"; everybody else's untap step goes by without one.
+import { ask, makePrompt, takeAnswer } from './agenda.js';
+import { controlledBy } from './characteristics.js';
+import { emit } from './events.js';
+import type { CardLibrary } from './library.js';
+import { STAY_TAPPED_TITLE } from './promptTitles.js';
+import { hasRule, hasRuleOfOwn, ruleBoard, staticRulesOn } from './rules.js';
+import type { GameState, ObjId, Seat, Task } from './state.js';
+import { findObject, untapOrUnstun } from './state.js';
+
+export const UNTAP = 'untap';
+
+/** The tapped permanents this player may leave tapped, of those that would untap. */
+function mayStay(state: GameState, lib: CardLibrary, seat: Seat): ObjId[] {
+  const rb = ruleBoard(state, lib);
+  return controlledBy(state, lib, seat).filter((o) => {
+    const d = o.status.tapped ? rb.byId.get(o.id) : undefined;
+    return d !== undefined && !hasRule(state, rb, 'doesntUntap', d) && staticRulesOn(state, rb, 'mayStayTapped', d).length > 0;
+  }).map((o) => o.id);
+}
+
+/** Whether an effect lasts only while this stays tapped (CR 611.2b): then the answer proposed is to leave it so. */
+const holds = (state: GameState, id: ObjId): boolean =>
+  [...state.effects, ...state.ruleEffects, ...(state.combatRules ?? [])].some((e) => e.sourceTapped === true && e.source === id);
+
+export function untapStep(state: GameState, lib: CardLibrary, seat: Seat): void {
+  const from = mayStay(state, lib, seat);
+  if (from.length === 0) { untapAll(state, lib, seat, []); return; }
+  ask(state, makePrompt(state, {
+    seat, for: null, title: STAY_TAPPED_TITLE,
+    body: { k: 'chooseObjects', from, min: 0, max: from.length, text: 'Choose what stays tapped. Everything else you control untaps.' },
+    default: { k: 'chooseObjects', objs: from.filter((id) => holds(state, id)) },
+  }), { k: 'custom', module: 'turn', name: UNTAP, stage: 1, memo: { seat } });
+}
+
+/** The task: the answer is there, so the step's action is carried out. */
+export function runUntap(state: GameState, lib: CardLibrary, t: Task): void {
+  const answer = takeAnswer(state, 'chooseObjects');
+  if (typeof t.memo.seat === 'number') untapAll(state, lib, t.memo.seat, answer.objs);
+}
+
+/** CR 502.3: the active player's permanents untap, all at once. */
+function untapAll(state: GameState, lib: CardLibrary, seat: Seat, kept: readonly ObjId[]): void {
+  const rb = ruleBoard(state, lib);
+  const own = controlledBy(state, lib, seat);
+  // "Untap all artifacts you control during each other player's untap step": those untap with them.
+  // ("Doesn't untap during its controller's untap step" says nothing of this step.)
+  const others = [...rb.byId.values()].filter((d) => d.controller !== seat && hasRuleOfOwn(state, rb, 'untapsWithOthers', d)).map((d) => findObject(state, d.id)).filter((o) => o !== undefined);
+  const mine = [...own, ...others];
+  for (const obj of mine) {
+    if (!obj.status.tapped) continue;
+    // CR 502.3: "doesn't untap during its controller's untap step".
+    const d = rb.byId.get(obj.id);
+    if (d && d.controller === seat && (kept.includes(obj.id) || hasRule(state, rb, 'doesntUntap', d))) continue;
+    // CR 122.1d: a stun counter is removed instead.
+    if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: obj.id });
+    else emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: 'stun', delta: -1 });
+  }
+  // "... during its controller's next untap step": this was that step.
+  const ids = new Set(own.map((o) => o.id));
+  state.ruleEffects = state.ruleEffects
+    .map((e) => (e.duration === 'nextUntap' && e.untapOf === undefined ? { ...e, objs: e.objs.filter((id) => !ids.has(id)) } : e))
+    .filter((e) => e.duration !== 'nextUntap' || e.untapOf !== seat)
+    .filter((e) => e.duration !== 'nextUntap' || e.match !== undefined || e.objs.some((id) => findObject(state, id) !== undefined));
+}

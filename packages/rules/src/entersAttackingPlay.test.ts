@@ -2,6 +2,8 @@
 // player the instruction names or the one their controller chooses, and outside a combat only enter.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
+import { explainAbility } from './text/explain.js';
+import { compileText } from './text/compile.js';
 import { aimAt, fight, pick, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
@@ -94,4 +96,12 @@ it('"another creature or an artifact" leaves out the creature itself, and not an
   const t = eater('Artifact Creature — Ogre');
   t.activate(0, 'Test Eater', 0, pick('Test Eater'));
   expect([t.life(0), t.sc.find('Test Eater').zone]).toStrictEqual([41, 'graveyard']);
+});
+
+it.each([
+  ["Whenever ~ attacks, create a 1/1 red Goblin creature token that's tapped and attacking that player.", 'attacking that player'],
+  ['Sacrifice another creature or an artifact: You gain 1 life.', 'acrifice another creature or an artifact'],
+  ['Whenever ~ attacks, you may have it deal 1 damage to target creature.', 'you may have it deal 1 damage'],
+])('says so: %s', (line, part) => {
+  expect(compileText(line).map((a) => explainAbility(a)).join(' ')).toContain(part);
 });
