@@ -119,6 +119,9 @@ const spellsAgain: P<Rep> = map(seq(lit('if a triggered ability of'), word('a', 
   return a.plural || b.plural || zone !== 'stack' || spell.controller !== 'you' || b.f.controller !== 'you' || (b.f.zone ?? 'battlefield') !== 'battlefield' ? null
     : { event: 'triggerFires', match: { source: { ...b.f, other: true }, sourceSpell: spell }, apply: { k: 'change', by: 1 } };
 });
+/** "Ward abilities of creatures your opponents control don't trigger" (CR 702.21a, 101.2). */
+const wardStopped: P<Rep> = map(seq(lit('ward abilities of'), filterPhrase, alt(lit("don't trigger"), lit('do not trigger'))), ([, f]): Rep | null =>
+  (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { event: 'triggerFires', match: { source: f.f, ward: true }, apply: { k: 'change', by: 0, times: 0 } }));
 /** "A triggered ability of ~ or an emblem you own". */
 const emblemsAgain: P<Rep> = map(seq(word('if'), eitherKind, happened, lit('causes a triggered ability of ~ or an emblem you own to trigger'), comma, again), ([, what, how]): Rep =>
   ({ event: 'triggerFires', match: { source: 'self', sourceEmblem: true, cause: { ...how, what } }, apply: { k: 'change', by: 1 } }));
@@ -214,4 +217,4 @@ const wouldEnter: P<Rep> = alt<P<Rep>[]>(
 
 /** Those that begin like an older form and go on: tried before it. */
 export const moreFirst: P<Rep> = alt<P<Rep>[]>(diesThen, preventMore);
-export const moreReplacements: P<Rep> = alt<P<Rep>[]>(anyKind, oneFewer, moreTokens, causedAgain, gainAgain, turnedAgain, spellsAgain, emblemsAgain, againWhile, wouldEnter, wouldDie, cardFromAnywhere, lifeMore, millMore, drawWhile, doubled);
+export const moreReplacements: P<Rep> = alt<P<Rep>[]>(anyKind, oneFewer, moreTokens, causedAgain, gainAgain, turnedAgain, spellsAgain, emblemsAgain, wardStopped, againWhile, wouldEnter, wouldDie, cardFromAnywhere, lifeMore, millMore, drawWhile, doubled);

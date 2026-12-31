@@ -174,6 +174,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (?=(?:draws|creates|discards|gains|chooses) )/gim, 'choose an opponent, then that player '],
   [/(?<=^|\. |: )An opponent (?=(?:draws|creates|discards|gains) )/gm, 'Choose an opponent. That player '],
   [/(?<=\byou may cast [^.\n]*? spell) from your graveyard (with mana value less than or equal to the number of [^.\n]*?)(?=\.)/gi, ' $1 from your graveyard'],
+  [/(?<=^(Creatures your opponents control) can be the targets of [^.\n]*\. )Ward abilities of those creatures don't trigger\./gm, '\nWard abilities of $1 don\'t trigger.'],
   // "For each creature you control, you may have that creature assign its combat damage as though it weren't blocked" (CR 510.1c).
   [/^For each ([^.,\n]*?)creature (you control(?: [^.,\n]*)?), you may have that creature assign its combat damage as though it weren't blocked\b/gm, "You may have $1creatures $2 assign their combat damage as though they weren't blocked"],
   [/\bfor each ([^.,\n]*?)creature (you control(?: [^.,\n]*)?), you may have that creature assign its combat damage as though it weren't blocked\b/g, "you may have $1creatures $2 assign their combat damage as though they weren't blocked"],

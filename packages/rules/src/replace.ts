@@ -422,9 +422,9 @@ export const roomsAgain = (state: GameState, lib: CardLibrary, seat: Seat): numb
   effectsOn(state, lib, 'triggerFires').filter((c) => c.rep.match.rooms === true && c.controller === seat).length;
 
 /** "Creatures entering don't cause abilities to trigger": the ability of source does not trigger at all (CR 603.2g, 101.2). */
-export function triggerStopped(state: GameState, lib: CardLibrary, source: Derived | null, board: readonly Derived[] | undefined, causes: (ev: CauseEv, you: Seat) => readonly Derived[]): boolean {
+export function triggerStopped(state: GameState, lib: CardLibrary, source: Derived | null, board: readonly Derived[] | undefined, causes: (ev: CauseEv, you: Seat) => readonly Derived[], ward = false): boolean {
   return effectsOn(state, lib, 'triggerFires', board).some((c) => {
-    if (c.rep.apply.k !== 'change' || c.rep.apply.times !== 0) return false;
+    if (c.rep.apply.k !== 'change' || c.rep.apply.times !== 0 || (c.rep.match.ward && !ward)) return false;
     const cause = c.rep.match.cause;
     if (cause && ![cause.ev, ...(cause.orEv ? [cause.orEv] : [])].some((ev) => causes(ev, c.controller).some((d) => matchBody(state, cause.what, d, c.controller, c.source)))) return false;
     const s = c.rep.match.source;

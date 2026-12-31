@@ -61,6 +61,9 @@ import { kindsAmong, partySize } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { speedTriggers } from './speed.js';
 
+/** Whether that ability of it is a ward ability (CR 702.21a). */
+const isWard = (d: Derived | null, index: number | null): boolean => { const from = index === null ? undefined : d?.abilities[index]?.origin; return from?.k === 'rule' && from.rule === 'ward'; };
+
 // ---------------------------------------------------------------------------------------------
 // Matching
 // ---------------------------------------------------------------------------------------------
@@ -1498,7 +1501,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     // "If a triggered ability of a creature you control triggers, that ability triggers an
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
-    if (causes && triggerStopped(state, lib, src, there(), causes)) return;
+    if (causes && triggerStopped(state, lib, src, there(), causes, isWard(src, t.abilityIndex))) return;
     const times = 1 + (src && (src.zone === 'battlefield' || src.zone === 'stack' || src.kind === 'emblem') ? extraTriggers(state, lib, src, there(), t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
     for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
     added += times;
@@ -1666,7 +1669,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const paid = costOf !== null && fact.paidEach ? paidForInstance(c.d.abilities, index, costOf, fact.paidEach) : fact.paid;
           if (onlyIfPaid(ir) && !paid) return;
           // A trigger that is stopped spends no "once each turn" (CR 603.2g).
-          if (triggerStopped(state, lib, c.d, lent(), causedBy(when, fact, e, ctx))) return;
+          if (triggerStopped(state, lib, c.d, lent(), causedBy(when, fact, e, ctx), isWard(c.d, index))) return;
           const limited = ir.limit === 'oncePerTurn' ? findObject(state, c.d.id) : undefined;
           if (limited && limited.usedAbilities.includes(index)) return;
           // "triggers only twice each turn", "For each opponent, ... only once each turn" (CR 603.2h; turnFacts.ts).

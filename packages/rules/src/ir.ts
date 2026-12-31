@@ -2459,13 +2459,13 @@ export type RuleModIR =
         | 'becomeMonarch'
         /** "You don't lose the game for having 0 or less life" (CR 704.5a, 101.2): poison, an empty library and the rest still lose. */
         | 'loseToLife'
-        /** "... with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof" (CR 702.11): a permission, held here with the other rules about a player. */
+        /** "... with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof" (CR 702.11): a permission, held here with the other rules about a player: of permanents like filter (any when it says none), and of players too with players. */
         | 'ignoreHexproof'
         /** "If you would lose the game, instead shuffle your hand, your graveyard and all permanents you own into your library, draw seven and your life becomes 20." */
         | 'startOver'
         /** "You gain protection from everything": can't be targeted, damaged or enchanted (CR 702.16b-e, 702.16j). */
         | 'protected';
-      filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[];
+      filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[]; players?: true;
       /** For a cast: only of a spell with mana value greater than the number of lands the caster controls. */
       overLands?: true; by?: 'opponents' | 'anyone'; owned?: true;
       /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
@@ -2844,6 +2844,8 @@ export interface EventFilter {
   /** Trigger doubling, besides source: "of a colorless spell you control or ...", "or an emblem you own". */
   sourceSpell?: ObjectFilter;
   sourceEmblem?: true;
+  /** Trigger doubling: of ward abilities alone (CR 702.21). */
+  ward?: true;
   /** Damage: only when that much or more, or that much or less, would be dealt ("4 or more damage"). */
   least?: number;
   most?: number;

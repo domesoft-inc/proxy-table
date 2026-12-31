@@ -403,7 +403,7 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
     const what = source !== null && findObject(state, source) ? chars(state, lib, source) : by.stack?.sourceLki ?? null;
     if (cants(state, lib, target.player, 'protected').some(({ f, rule }) => qualityFits(rule.filter, what, f.controller, chosenFor(state, f.source)))) return true;
     return cants(state, lib, target.player, 'beTargeted').some(({ rule }) =>
-      (rule.by !== 'opponents' || by.controller !== target.player) && (rule.colors === undefined || rule.colors.some((c) => sourceOf(state, lib, by)?.colors.includes(c))));
+      (rule.by !== 'opponents' || (by.controller !== target.player && !ignoresHexproof(state, lib, by.controller, target.player))) && (rule.colors === undefined || rule.colors.some((c) => sourceOf(state, lib, by)?.colors.includes(c))));
   }
   const it = findObject(state, target.obj);
   if (!it || it.zone !== 'battlefield') return false;
@@ -469,8 +469,8 @@ export function startsOver(state: GameState, lib: CardLibrary, seat: Seat): bool
 }
 
 /** Whether the seat may target hexproof things as though they had none. */
-export function ignoresHexproof(state: GameState, lib: CardLibrary, seat: Seat): boolean {
-  return cants(state, lib, seat, 'ignoreHexproof').length > 0;
+export function ignoresHexproof(state: GameState, lib: CardLibrary, seat: Seat, whose: Derived | Seat): boolean {
+  return cants(state, lib, seat, 'ignoreHexproof').some(({ f, rule }) => (typeof whose === 'number' ? rule.players === true && whose !== f.controller : rule.filter === undefined || matchBody(state, rule.filter, whose, f.controller, f.source)));
 }
 
 /** Whether a rule says the seat doesn't lose for having 0 or less life (CR 704.5a); it still loses to everything else. */
