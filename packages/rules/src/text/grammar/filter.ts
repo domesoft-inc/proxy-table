@@ -301,7 +301,8 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   linkedSuffix,
 );
 
-function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
+/** The description with one more exclusion: "nonlegendary, nonland" is none of either. */
+export function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
   const prev = f.not ?? {};
   // Exclusions of two kinds ("non-Saga, nonland"): it is none of either.
   const kinds = prev.anyOf ?? Object.entries(prev).map(([k, v]) => ({ [k]: v }) as ObjectFilter);

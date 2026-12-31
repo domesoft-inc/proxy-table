@@ -471,8 +471,8 @@ export type StepIR =
   | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'permanent';
       /** Whose library: "that player's", "target opponent's". Absent: that of who may play them. */
       of?: Ref;
-      /** "And you may spend mana as though it were mana of any color to cast it". castOnly: "cast", so no lands. */
-      anyMana?: true; castOnly?: true;
+      /** "Mana of any type can be spent to cast it"; 'color': "as though it were mana of any color", so not for {C} (CR 609.4b). castOnly: "cast", so no lands. */
+      anyMana?: true | 'color'; castOnly?: true;
       /** "During any turn you attacked with a commander, you may play those cards". */
       commanderTurns?: true;
       /** Exiled face down; whoever may play them may look at them (CR 406.3). */
@@ -2084,6 +2084,8 @@ export type RuleModIR =
       counter?: string;
       /** With counter: only those this player's own abilities put it on. */
       mine?: true;
+      /** With counter: "cards you don't own" (CR 108.3). */
+      notOwned?: true;
       /** "Mana of any type can be spent to cast it" (CR 609.4b); 'color': of any color, so colorless stays. */
       anyMana?: true | 'color' }
   /**

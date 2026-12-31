@@ -84,3 +84,17 @@ describe('G33: "create or sacrifice a token" in a list of events, or during a tu
     }
   });
 });
+
+describe('G37: "if it was a creature"', () => {
+  it('is of what the instruction before moved, else of what the event was about (CR 608.2h)', () => {
+    expect(read('Exile target permanent. If it was a creature, you gain 3 life.')).toMatchObject({ effect: { steps: [{}, { cond: { c: 'result', of: 'exiled', was: true } }] } });
+    expect(read("Return target permanent to its owner's hand. If it was attacking, you gain 3 life.")).toMatchObject({ effect: { steps: [{}, { cond: { c: 'result', of: 'returned', was: true } }] } });
+    expect(read('When ~ dies, draw a card if it was a creature.', false)).toMatchObject({ effect: { steps: [{ cond: { c: 'is', what: { name: 'itLki' } } }] } });
+    for (const text of ['Exile target permanent. If it was a creature, you gain 3 life.', "Return target permanent to its owner's hand. If it was attacking, you gain 3 life."]) expect(says(text)).toBe(text);
+    expect(says('When ~ dies, if it was a creature, draw a card.', false)).toBe('When ~ dies, if it was a creature, draw a card.');
+  });
+  it('is left to the players after a target that was not kept in mind', () => {
+    expect(says('When ~ dies, exile target permanent. If it was a creature, you gain 3 life.', false)).toContain('If it was a creature');
+    expect(says('When ~ dies, destroy target permanent. If it was a creature, you gain 3 life.', false)).toBe('none');
+  });
+});

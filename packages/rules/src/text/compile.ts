@@ -822,6 +822,7 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   const loneShare = (v: unknown): boolean => v !== null && typeof v === 'object'
     && (((v as { t?: unknown }).t === 'target' && (v as { i?: unknown }).i === 0 && (v as { req?: TargetReq }).req?.shareWithPrevious === true) || Object.values(v).some(loneShare));
   if (loneShare(numbered)) return unread(span.text, span, '"shares a card type with it" is read only after another target');
+  if (numbered.kind === 'triggered' && strayLki(numbered.effect.steps)) return unread(span.text, span, 'what "it was" speaks of');
   const draft = { ...numbered, conf: 'understood', span } as AbilityIR;
   const conf = confidenceOf(draft);
   const manual = manualTexts(draft);
@@ -996,6 +997,18 @@ function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n:
   if (delta.length !== 1 || generic?.kind !== 'generic') return null;
   return { n: generic.n, ...(per !== undefined ? { per } : {}), ...(read.cond ? { cond: read.cond } : {}) };
 }
+
+/**
+ * "When ~ dies, destroy target permanent. If it was a creature, ...": the words speak of the target, which was
+ * not kept as it was (ParseCtx.was), and the condition would ask about what the event was about.
+ */
+const strayLki = (steps: readonly StepIR[]): boolean => {
+  const aims = (s: StepIR): boolean => s.op !== 'counter' && ['what', 'to', 'on'].some((k) => {
+    const r = (s as unknown as Record<string, Ref | undefined>)[k];
+    return typeof r === 'object' && r?.t === 'target' && r.req.what !== 'player' && (r.req.filter?.zone ?? 'battlefield') === 'battlefield';
+  });
+  return steps.some((s, k) => s.op === 'if' && s.cond.c === 'is' && s.cond.what.t === 'bound' && s.cond.what.name === 'itLki' && steps.slice(0, k).some(aims));
+};
 
 /** The text with every quoted ability blanked out, each other character where it was. */
 const outsideQuotes = (text: string): string => text.replace(/"[^"]*"/g, (quoted) => ' '.repeat(quoted.length));

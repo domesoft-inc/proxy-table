@@ -1104,8 +1104,8 @@ export interface RuleEffect {
    * object whose ability gave it; spellsOnly, "you may cast" (a land is not cast, CR 305.1).
    */
   cast?: { free?: true; /** Cast for this cost rather than the mana cost, and no other way (CR 118.9a). */ cost?: CostSymbol[]; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
-    /** "Mana of any type can be spent to cast it" (CR 609.4b). */
-    anyMana?: true;
+    /** "Mana of any type can be spent to cast it" (CR 609.4b). anyColor: of any color only. */
+    anyMana?: true; anyColor?: true;
     /** Where the spell goes instead of a graveyard (CR 614.1a). */
     after?: 'exile' | 'bottom';
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */

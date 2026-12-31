@@ -114,7 +114,7 @@ function counterRules(state: GameState, lib: CardLibrary, seat: Seat, obj: GameO
 }
 
 /** Whether a rule about cards with a counter is about this one; any other rule is about one's own cards. */
-const counterFits = (rule: CastFrom, seat: Seat, obj: GameObject): boolean => (rule.counter === undefined ? obj.owner === seat : (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat));
+const counterFits = (rule: CastFrom, seat: Seat, obj: GameObject): boolean => (rule.counter === undefined ? obj.owner === seat : (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat) && (!rule.notOwned || obj.owner !== seat));
 
 /** "Mana of any type can be spent to cast it" (CR 609.4b): the cost as mana of any type pays it, after everything that changes it (CR 601.2f). */
 export function payableWith(way: CastWay | null | undefined, mana: readonly CostSymbol[]): CostSymbol[] {
@@ -320,6 +320,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (e.cast?.less) p.less = e.cast.less;
       if (e.cast?.cost) p.cost = e.cast.cost;
       if (e.cast?.anyMana) p.anyMana = true;
+      if (e.cast?.anyColor) p.anyColor = true;
       if (e.cast?.after) p.after = e.cast.after;
       perms.push(p);
     }

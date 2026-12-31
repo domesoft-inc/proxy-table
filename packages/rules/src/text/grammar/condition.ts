@@ -357,9 +357,12 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('your opponents control'), number, lit('or more lands')), ([, n]) => ({ c: 'compare' as const, a: { count: { types: ['land' as const], controller: 'opponent' as const, zone: 'battlefield' as const } }, cmp: '>=' as const, b: n })),
   map(seq(lit('an opponent has'), number, lit('or more poison counters')), ([, n]) => ({ c: 'opponentPoisoned' as const, poison: n })),
   lazy(() => escapedCondition),
-  // "draw a card if it was attacking": of a creature that left, as it last was (CR 608.2h).
-  map(seq(lit('it was a creature'), not(word('card'))), (): ConditionIR => ({ c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { types: ['creature'] } })),
-  map(lit('it was attacking'), (): ConditionIR => ({ c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { attacking: true } })),
+  // "draw a card if it was attacking": of a creature that left, as it last was (CR 608.2h). Right after an
+  // instruction that moved one permanent it is that one; otherwise what the event was about.
+  (t, i, c) => map(alt<P<ObjectFilter>[]>(
+    map(seq(lit('it was a creature'), not(word('card'))), () => ({ types: ['creature'] })),
+    map(lit('it was attacking'), () => ({ attacking: true })),
+  ), (filter): ConditionIR => (c.was === undefined ? { c: 'is', what: { t: 'bound', name: 'itLki' }, filter } : { c: 'result', of: c.was, filter, was: true }))(t, i, c),
   // "When ~ enters, if you cast it" (settleCast.ts keeps it to that).
   map(lit('you cast it from your hand'), () => ({ c: 'youCast' as const, fromHand: true as const })),
   map(lit('you cast it'), () => ({ c: 'youCast' as const })),
