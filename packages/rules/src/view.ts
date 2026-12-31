@@ -360,7 +360,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       modes: [...s.modes],
       confidence,
       inProgress: !s.complete,
-      ...(obj.kind === 'spellCopy' ? { copy: true as const } : {}),
+      ...(obj.kind === 'spellCopy' && !s.left ? { copy: true as const } : {}),
     };
   };
 

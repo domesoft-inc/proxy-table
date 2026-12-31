@@ -518,6 +518,8 @@ export interface StackData {
    * spell it copies had, so a view can show its picture. Absent on everything else.
    */
   copy?: { def: DefKey | null };
+  /** No copy at all: a spell still resolving whose own card it has put elsewhere (effects.ts goesOn). */
+  left?: true;
   /** A copy that is itself cast and paid for: a prepare spell (CR 723.3c). A copy of that spell is not. */
   castCopy?: true;
 }

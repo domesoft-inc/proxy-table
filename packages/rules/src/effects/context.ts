@@ -73,6 +73,8 @@ export type QStep = StepIR
 
 export interface Memo {
   obj: ObjId | null;
+  /** The spell's own card or the ability's source, where an instruction of this resolution put it (null: nowhere, CR 400.7j); absent while it is where it was (effects.ts goesOn). */
+  card?: ObjId | null;
   started: boolean;
   q: QStep[];
   /** The effect's own lists of modes are '_chosen' and '_list' in q, so that a 'modal' there is one inside another instruction. Absent in a resolution begun in a game saved before that. */
@@ -237,7 +239,7 @@ function sameColored(run: Run, ids: readonly ObjId[], filter: ObjectFilter): Obj
 function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
-    case 'self': return run.self !== null ? [run.self] : [];
+    case 'self': { const now = run.self ?? openly(state, run.memo.card); return now !== null ? [now] : []; }
     case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...(ref.share === 'color' ? sameColored : sameNamed)(run, aim, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
@@ -492,6 +494,9 @@ export function lostTarget(run: Run, ref: Ref): boolean {
   if (ref.t === 'target') return ref.req.what === 'object';
   return ref.t === 'it' && run.st.targets.some((chosen, at) => chosen.some((x) => 'obj' in x) && chosenAt(run, at).length === 0);
 }
+
+/** The object of that id, where every player can find it: not in a hand or a library (CR 400.7j). */
+export const openly = (state: GameState, id: ObjId | null | undefined): ObjId | null => (id != null && !['hand', 'library'].includes(findObject(state, id)?.zone ?? 'hand') ? id : null);
 
 /** The object something became when it last changed zones, if that is still there. */
 export function movedTo(run: Run, old: ObjId): GameObject | undefined {
