@@ -995,7 +995,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       const each = perEach(s.p, s.t);
       if (each) return one(refText(s.what) + ' gets ' + sizesText(each.p, each.t) + durText(s.dur) + ' for each ' + countedText(each.each, false));
-      if (next && next.op === 'grant' && next.what.t === 'it' && next.dur === s.dur) {
+      if (next && next.op === 'grant' && next.what.t === 'it' && next.dur === s.dur && !next.oneOf) {
         return { text: refText(s.what) + ' ' + verb + ' ' + sizesText(s.p, s.t) + ' and ' + (false ? 'gain' : 'gains') + ' ' + grantedText(next.abilities) + durText(s.dur), used: 2 };
       }
       return one(refText(s.what) + ' ' + verb + ' ' + sizesText(s.p, s.t) + durText(s.dur) + (s.perPoison ? ' for each poison counter its controller has' : ''));
