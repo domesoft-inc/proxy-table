@@ -464,3 +464,15 @@ describe('what is devoured goes before the devourer is there (CR 702.82a, 614.12
     expect(run("Creatures you control can't be sacrificed.")).toStrictEqual(['graveyard', 2]);
   });
 });
+
+describe('evoke (CR 702.74a)', () => {
+  it('its controller sacrifices it, also when that is another player by then', () => {
+    const t = playTable({ battlefield: [[], []], hands: [[being('Visitor', 'Elemental', '2/2', 'Flying\nEvoke {U}', '{4}{U}')], [spell('Sway', 'Gain control of target creature.')]] });
+    t.put(0, 'Test Visitor', way(/evoke/i));
+    for (let i = 0; i < 10 && t.sc.find('Test Visitor').zone !== 'battlefield'; i++) t.d.pass(t.sc.state.turn.priority as Seat);
+    t.d.pass(0);
+    t.cast(1, 'Test Sway', aimAt(['Test Visitor']));
+    for (let i = 0; i < 10 && t.sc.state.zones.stack.length > 0; i++) t.d.pass(t.sc.state.turn.priority as Seat);
+    expect(t.sc.find('Test Visitor').zone).toBe('graveyard');
+  });
+});

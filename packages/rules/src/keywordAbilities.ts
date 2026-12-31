@@ -144,7 +144,7 @@ export const EVOKE_TAG = 'evoke';
 const EVOKE: AbilityIR[] = [made('Evoke (when it enters, if its evoke cost was paid, its controller sacrifices it)', {
   kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
   ifCond: { c: 'is', what: ME, filter: { designation: 'evoked' } },
-  effect: { steps: [{ op: 'sacrifice', what: ME }] },
+  effect: { steps: [{ op: 'sacrifice', what: ME, byController: true }] },
 })];
 
 /** CR 702.100a: the comparison is an intervening "if", looked at again as it resolves. */
