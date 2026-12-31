@@ -255,6 +255,8 @@ interface Prepared {
   writes: number;
   /** From a static ability: which one of its source, and the first layer it works in (statics.ts). */
   from: StaticInfo | null;
+  /** The parts of one static ability that say the same of the same things in several layers share this (sameObjects). */
+  same?: object;
 }
 
 /** The active effects by layer (index in LAYERS), and what the layers must know to order them. */
@@ -280,6 +282,31 @@ const changesCharacteristics = (a: AbilityIR): boolean =>
   a.kind === 'static' && (a.zone === undefined || a.zone === 'battlefield') && a.mods.some((m) => !('rule' in m));
 /** Whether the engine applies such an ability when a permanent is given it (applyGranted): each part of it is one it can. */
 const grantedStaticApplies = (a: AbilityIR): boolean => a.kind !== 'static' || a.mods.every(givenPartWorks);
+
+/**
+ * CR 613.6: an effect that has started to apply goes on with the same objects in its later layers. "Non-Equipment
+ * artifacts you control are Equipment and have equip {1}": those that were none keep both parts. Only the parts of
+ * one ability whose filter reads something an effect here changes are told so (Prepared.same).
+ */
+function sameObjects(lists: readonly Prepared[][]): void {
+  let written = 0;
+  for (const list of lists) for (const p of list) written |= p.writes;
+  const groups = new Map<string, Prepared[]>();
+  for (const list of lists) for (const p of list) {
+    if (p.from === null || p.from.index === null || (p.reads & written) === 0 || !('filter' in p.e.affected)) continue;
+    const key = p.e.source + ':' + p.from.index;
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  for (const parts of groups.values()) {
+    if (parts.length < 2) continue;
+    const shared = new Map<string, object>();
+    for (const p of parts) {
+      const said = 'filter' in p.e.affected ? JSON.stringify(p.e.affected.filter) : '';
+      p.same = shared.get(said) ?? {};
+      shared.set(said, p.same);
+    }
+  }
+}
 
 /**
  * The active effects by layer (index in LAYERS): those from characteristic-defining abilities
@@ -311,6 +338,7 @@ function planEffects(state: GameState, lib: CardLibrary, derived: readonly Conti
     if (removesAll(e.modify)) removes = true;
     if (from !== null && from.first >= LAYER_6) statics = true;
   }
+  sameObjects(lists);
   const ordered = lists.map((list, index) => {
     list.sort(byTimestamp);
     if (index === LAYER_6 && removes && list.some((p) => p.from !== null && p.from.first >= LAYER_6)) return true;
@@ -479,12 +507,16 @@ interface Pass {
   env: FilterEnv;
   settled: Map<ObjId, [number | null, number | null]> | null;
   retype: Set<ObjId>;
+  /** What the first part of an effect with several was applied to (CR 613.6), by Prepared.same. */
+  kept: Map<object, { by: Prepared; ids: Set<ObjId> }>;
 }
 
 /** Whether effect p applies to d as d is now (CR 613.5), in the layer with that index. */
 function appliesTo(pass: Pass, p: Prepared, d: Derived, index: number): boolean {
   const affected = p.e.affected;
   if ('locked' in affected) return affected.locked.includes(d.id);
+  const kept = p.same ? pass.kept.get(p.same) : undefined;
+  if (kept && kept.by !== p) return kept.ids.has(d.id);
   // CR 613.8: a filter that asks about power or toughness in a layer before they are worked
   // out is judged by what they come to (settled), not by the printed numbers.
   const s = pass.settled !== null && index < FIRST_PT_LAYER && (p.reads & (POWER | TOUGHNESS)) !== 0 ? pass.settled.get(d.id) : undefined;
@@ -588,7 +620,7 @@ function runLayers(
   state: GameState, lib: CardLibrary, bf: Derived[], base: Record<ObjId, Derived | undefined>, plan: Plan | null, env: FilterEnv,
   settled: Map<ObjId, [number | null, number | null]> | null,
 ): void {
-  const pass: Pass = { state, bf, base, env, settled, retype: new Set<ObjId>() };
+  const pass: Pass = { state, bf, base, env, settled, retype: new Set<ObjId>(), kept: new Map() };
   /** The effects of static abilities that permanents were given, found once layer 6 is done (applyGranted). */
   let granted: Prepared[] = [];
   /** What layer 4 made of each permanent's creature types by changeling, kept while layer 6 gives and takes abilities. */
@@ -638,7 +670,9 @@ function runLayers(
     const barred = list.filter((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.barred === true);
     const apply = (p: Prepared, loop: boolean): void => {
       if (index >= LAYER_6 && !stillExists(pass, p)) return;
-      for (const d of affectedBy(pass, p, index)) {
+      const to = affectedBy(pass, p, index);
+      if (p.same && !pass.kept.has(p.same)) pass.kept.set(p.same, { by: p, ids: new Set(to.map((d) => d.id)) });
+      for (const d of to) {
         // A keyword counter put on after "loses all abilities" began would still give its keyword
         // (CR 613.7): which came first is not kept, so the permanent says "check this".
         const m = p.e.modify;
