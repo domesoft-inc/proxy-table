@@ -27,7 +27,7 @@ import type { Piece } from './split.js';
 import { BULLET, MODE_HEADER, continues, splitAbilities, splitKeywordList } from './split.js';
 import type { TypoRule } from './typos.js';
 import type { P, ParseCtx } from './grammar/kit.js';
-import { alt, end, lit, many, map, opt, punct, seq, whole, word } from './grammar/kit.js';
+import { alt, end, lit, many, map, opt, parseAll, punct, seq, whole, word } from './grammar/kit.js';
 import { cost as wholeCost, costPart, buildCost } from './grammar/cost.js';
 import { manaOfSource } from './grammar/conditionBoard.js';
 import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditions.js';
@@ -64,6 +64,7 @@ import type { KeywordRead } from './grammar/keyword.js';
 import { keywordRead } from './grammar/keyword.js';
 import { mayEnterWith } from './grammar/replacementWhen.js';
 import { affected, entersReplacement, entersTappedUnless, spellRule, staticAbility } from './grammar/static.js';
+import { kindOf } from './grammar/trigger.js';
 import { namesPlayer, trigger } from './grammar/triggerEvents.js';
 import { thisWayTrigger } from './grammar/casts.js';
 import { spellsHaveCascade } from './grammar/copies.js';
@@ -73,7 +74,7 @@ import { KEYWORD_IDS } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { AbilityBody } from './templates/table.js';
 import { COMPILED_TEMPLATES } from './templates/table.js';
-import { sortFilter, betweenNon } from './grammar/filter.js';
+import { filterPhrase, sortFilter, betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 import { halvesOf } from '../halves.js';
@@ -1419,7 +1420,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     return { bodies: [cond && !either ? { ...body, ifCond: cond[0] } : body], loose };
   }
   // A land that taps for more (CR 605.1b): no trigger on the stack, so it is read as a rule.
-  const bonus = tapBonus(text);
+  const bonus = tapBonus(text) ?? tapBonusOf(text, c);
   if (bonus) return { bodies: [{ kind: 'static', mods: [{ rule: bonus }] }] };
   // Activated (CR 602).
   const colon = colonAt(toks);
@@ -1495,6 +1496,30 @@ function temptingOffer(text: string, c: ParseCtx): StepIR[] | null {
   const token = made.length === 1 && made[0]?.op === 'token' ? made[0] : null;
   if (!token || token.under !== undefined) return null;
   return [token, { op: 'pay', who: 'eachOpponent', cost: { parts: [] }, each: true, then: { steps: [{ ...token, under: 'thatPlayer' }, token] } }];
+}
+
+/** What a permanent tapped for mana can be told by as its mana is worked out (mana.ts matchesFilter). */
+const TAPPED_FIELDS: readonly string[] = ['types', 'allTypes', 'subtypes', 'supertypes', 'colors', 'token', 'not'];
+const symbolsOf = (s: string): ManaType[] => [...s.toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType);
+/** The same event of any kind of permanent: "Whenever you tap a creature for mana, add an additional {G}", "Whenever a Forest is tapped for mana, its controller adds ..." (CR 605.1b). */
+function tapBonusOf(text: string, c: ParseCtx): Extract<RuleModIR, { k: 'tapBonus' }> | null {
+  const m = /^Whenever (?:(you tap|a player taps) (an? [^.]+?) for (mana|\{C\}|mana of the chosen color), (add|that player adds)|(an? [^.]+?) is tapped for (mana|mana of the chosen color), its controller adds) (?:(?:an additional )?((?:\{[WUBRGC]\})+)|(?:an additional )?one mana of (any type that ([^,.]+?) produced|that color))\.?$/i.exec(text);
+  if (!m) return null;
+  const yours = m[1]?.toLowerCase() === 'you tap';
+  if (m[1] !== undefined && yours !== (m[4]?.toLowerCase() === 'add')) return null;
+  const said = (m[2] ?? m[5]) as string;
+  const of = (m[3] ?? m[6]) as string;
+  const toks = lex(said.replace(/^an? /i, ''));
+  const f = parseAll(filterPhrase, toks, c);
+  if (!f || f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
+  const filter = kindOf(f.f);
+  if (!Object.keys(filter).every((k) => TAPPED_FIELDS.includes(k)) || !Object.keys(filter.not ?? {}).every((k) => TAPPED_FIELDS.includes(k))) return null;
+  // "any type that permanent produced": the word is one for what was tapped.
+  if (m[9] !== undefined && !(m[9].toLowerCase() === 'permanent' || new RegExp('\\b' + m[9] + '$', 'i').test(said) || (m[9].toLowerCase() === 'land' && [...(filter.types ?? []), ...(filter.allTypes ?? [])].includes('land')) || (m[9].toLowerCase() === 'land' && (filter.subtypes ?? []).length > 0 && (filter.subtypes ?? []).every((x) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(x))))) return null;
+  const chosen = /chosen/i.test(of);
+  if (chosen !== (m[8]?.toLowerCase() === 'that color')) return null;
+  if (/c\}/i.test(of)) return yours && m[7]?.toUpperCase() === '{C}' ? { k: 'tapBonus', on: 'yoursForC', add: ['C'], filter } : null;
+  return { k: 'tapBonus', on: yours ? 'yours' : 'each', add: chosen || m[7] === undefined ? 'produced' : symbolsOf(m[7]), filter, ...(chosen ? { chosenColor: true as const } : {}) };
 }
 
 function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {

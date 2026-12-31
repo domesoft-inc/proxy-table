@@ -2339,7 +2339,11 @@ export type RuleModIR =
       /** "Whenever you tap a permanent for {C}": any permanent of the source's controller whose mana has {C} in it. */
       | 'yoursForC'; add: (Color | 'C')[] | 'produced' | 'anyColor';
       /** "Whenever you tap a Swamp for mana": only lands of this type. */
-      of?: string }
+      of?: string;
+      /** "Whenever you tap a creature for mana", "a snow land": any permanent like this, land or not. */
+      filter?: ObjectFilter;
+      /** "... is tapped for mana of the chosen color, ... one mana of that color" (CR 607.2d); add is then not looked at. */
+      chosenColor?: true }
   /** "Nonartifact spells you cast have improvise" (CR 702.126, 702.51, 702.66): what may help to pay for them (convoke.ts). */
   | { k: 'spellsHelped'; spells: ObjectFilter; by: 'convoke' | 'improvise' | 'delve' }
   /** "You may cast creature spells as though they had flash" (CR 601.3b). */

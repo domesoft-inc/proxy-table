@@ -217,6 +217,8 @@ function placed(a: AbilityIR): boolean {
         // The top card, or a card of a graveyard, that may be cast (castWays.ts asks from the source).
         if (m.rule.k === 'castFrom') return !speaks({ ...m.rule, cards: null }) && !speaksOf(m.rule.cards, new Set()).has('player');
         if (m.rule.k === 'playerCant') return m.rule.what === 'cast' && m.rule.who !== 'chosenPlayer';
+        // Mana of the chosen colour gives more of it (mana.ts asks the source).
+        if (m.rule.k === 'tapBonus') return !speaks({ ...m.rule, chosenColor: undefined });
         return !speaks(m.rule);
       });
     case 'triggered': {
