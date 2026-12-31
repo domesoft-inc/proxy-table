@@ -94,7 +94,8 @@ describe('cards taken from the top of a library', () => {
     ['Look at the top four cards of your library. You may reveal an Elf card from among them and put it into your hand. Put the rest on the bottom of your library in any order.', 1],
   ])('only what was taken is shown (%s)', (text, n) => {
     const g = game('{0}: ' + text, 'Creature — Elf', SHOW);
-    for (const v of g.others()) expect(v.revealed.map((o) => o.zone)).toStrictEqual(Array(n).fill('hand'));
+    // Shown as they are taken (the names below), and hidden in the hand again once the ability is done (CR 701.20a).
+    for (const v of g.others()) expect(v.revealed).toStrictEqual([]);
     const names = new Set(JSON.stringify([g.bob, g.watcher]).match(/S0[NLU]\d\d\d/g));
     expect(names.size).toBe(n);
   });
