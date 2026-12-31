@@ -735,7 +735,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       }
       if (b.zone !== 'battlefield') return [];
       const f = objFact('enters', b.obj);
-      if (f) f.made = true;
+      // A copy of a permanent spell becomes a token, which is not "created" (CR 111.13, 608.3f).
+      if (f && !b.copied) f.made = true;
       if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
       // A copy of a spell became this token: how often it was kicked, and its X (CR 707.10, 107.3m).
       const now = f ? findObject(around.state, b.obj) : undefined;

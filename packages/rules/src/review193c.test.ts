@@ -77,3 +77,16 @@ describe('the total toughness of creatures that died (CR 107.1b)', () => {
   });
 });
 
+describe('a copy of a permanent spell is not created (CR 111.13, 608.3f)', () => {
+  it('and "whenever you create or sacrifice a token" says nothing of it (G53)', () => {
+    const bats = being('Bats', 'Bat', '1/1', 'Whenever you create or sacrifice a token, each opponent loses 1 life.');
+    const watch = thing('Watch', 'Enchantment', 'Whenever a creature you control enters, you gain 1 life.');
+    const t = playTable({ hands: [[ox('Ox'), spell('Twin', 'Copy target spell.'), spell('Mint', 'Create a Treasure token.')], []], battlefield: [[bats, watch], []] });
+    const ref = t.put(0, 'Test Ox');
+    t.cast(0, 'Test Twin', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: ref }]] } : undefined));
+    expect([countNamed(t, 'Test Ox'), t.life(0), t.life(1)]).toStrictEqual([2, 42, 40]);
+    t.cast(0, 'Test Mint');
+    expect(t.life(1)).toBe(39);
+  });
+});
+
