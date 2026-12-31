@@ -1108,7 +1108,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'look': return one(lookText(s, { filterText, amountText, article }));
     case 'revealUntil': return one(revealUntilText(s, { filterText, amountText: timesText, article }));
     // Suspend (CR 702.62; effects/suspend.ts).
-    case 'suspend': return one('exile ' + refText(s.what) + ' with ' + (s.n === 1 ? 'a time counter' : amountText(s.n) + ' time counters') + ' on it' + (s.gain ? ". If it doesn't have suspend, it gains suspend" : ''));
+    case 'suspend': return one(s.paid ? 'put ' + amountText(s.n as Quantity) + " time counters on the exiled card. If it doesn't have suspend, it gains suspend" : 'exile ' + refText(s.what) + ' with ' + (s.n === 'itsManaValue' ? 'a number of time counters on it equal to its mana value' : (s.n === 1 ? 'a time counter' : amountText(s.n) + ' time counters') + ' on it') + (s.gain ? ". If it doesn't have suspend, it gains suspend" : ''));
+    case 'gainSuspend': return one("if it doesn't have suspend, it gains suspend");
+    case 'timeTravel': return one('time travel' + (s.n === undefined ? '' : ' ' + timesText(s.n) + ' times'));
     case 'castSuspended': return one('you may cast it without paying its mana cost');
     case 'extraTurn': case 'extraPhase': case 'endTurn': case 'endCombat': case 'skip': case 'removeFromCombat':
       return one(turnStepText(s, { ref: refText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
@@ -2250,6 +2252,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'crew') return 'Crew ' + (a.n ?? 0);
   if (a.kw === 'toxic' && a.n !== undefined) return 'Toxic ' + a.n;
   if (a.kw === 'enchant' && a.arg !== undefined && !a.filter) return 'Enchant ' + a.arg;
+  if (a.kw === 'suspend' && a.x !== undefined) return name + ' X—' + costText(a.cost as CostIR) + ". X can't be 0";
   if (a.kw === 'suspend' || a.kw === 'impending' || a.kw === 'awaken') return name + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
   if (a.kw === 'warp') return 'Warp ' + (a.cost ? costText(a.cost) : '');
   if (a.kw === 'firebending') return 'Firebending ' + (a.n ?? 'X');

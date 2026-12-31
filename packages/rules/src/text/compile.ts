@@ -224,7 +224,7 @@ export function fuzzyKeyword(text: string): string | null {
 
 /** "Gloomstep", "Night Watch", "Rally 2", "Toll {2}": a line that looks like one keyword with a parameter. */
 const KEYWORD_SHAPE = /^([A-Za-z][A-Za-z'-]*(?: [A-Za-z][A-Za-z'-]*){0,2})(?:\s+(\d+|X|(?:\{[^}]+\})+))?\.?$/;
-const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain|gains|lose|loses|get|gets|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|scry|surveil|mill|investigate|proliferate|explore|connive|earthbend|airbend|waterbend|amass|populate|transform|choose|flip|equipped|enchanted)\b/i;
+const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain|gains|lose|loses|get|gets|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|scry|surveil|mill|investigate|travel|proliferate|explore|connive|earthbend|airbend|waterbend|amass|populate|transform|choose|flip|equipped|enchanted)\b/i;
 
 /**
  * CR 702 keywords the IR has no KeywordId for yet (see gaps.ts). A list naming one of them is
@@ -510,7 +510,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
-      case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
+      case 'removeFromCombat': case 'reselect': case 'suspend': case 'gainSuspend': case 'shuffleInto': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
       case 'redirect': return { ...s, ...(s.next?.what ? { next: { ...s.next, what: ref(s.next.what) } } : {}), to: ref(s.to) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
       case 'process': return { ...s, body: steps(s.body) };
@@ -1341,7 +1341,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
       steps = [{ ...steps[0], what: cond[0].what } as StepIR, ...steps.slice(1)];
     }
     const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;
-    const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps }, ...(when.ev === 'becomesPlotted' ? { zone: 'exile' as const } : {}) };   // CR 702.170c: the card is in exile
+    const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps }, ...(when.ev === 'becomesPlotted' || (when.ev === 'counterRemoved' && when.filter?.zone === 'exile') ? { zone: 'exile' as const } : {}) };   // CR 702.170c: the card is in exile
     const body: AbilityBody = eff.oncePerTurn ? { ...plain, limit: 'oncePerTurn' } : limited.limit ? { ...plain, limit: limited.limit } : plain;
     // The comma that ends the event, or its condition (CR 603.1). Without it the words that follow
     // may still be part of the event ("attacks you or a planeswalker you control"): the ability is

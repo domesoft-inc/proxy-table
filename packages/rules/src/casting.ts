@@ -1857,7 +1857,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPayAbility(state, lib, seat, reducedActivation(state, lib, seat, perm.id, a.ir), d)) return;
+        if (!costs.canPayAbility(state, lib, seat, withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d)) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,
@@ -1896,6 +1896,10 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
 // ---------------------------------------------------------------------------------------------
 // Why not (the players' checklist)
 // ---------------------------------------------------------------------------------------------
+
+/** "X can't be 0" (CR 107.3a): what it costs with the least X there may be, to know whether it can be paid at all. */
+const withLeastX = (cost: CostIR, least: number | undefined): CostIR => (least === undefined || !cost.mana ? cost
+  : { ...cost, mana: cost.mana.map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n: least } : s)) });
 
 /**
  * Every reason the card cannot be played now, not just the first one found: whose priority and

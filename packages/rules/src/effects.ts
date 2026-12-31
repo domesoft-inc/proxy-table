@@ -76,7 +76,7 @@ import { castNow, mayCast, ownerMayCast } from './effects/casts.js';
 import { aim, auraTokens, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
 import { hideaway } from './effects/hideaway.js';
-import { castSuspended, suspend } from './effects/suspend.js';
+import { castSuspended, gainSuspend, suspend, timeTravel } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
 import { cascade, changeTarget, copySpell, newTargets } from './effects/copies.js';
 import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, setPlayer, shareCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
@@ -352,7 +352,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   changeTarget, newTargets, revealCards,
   keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, shareCounters, _setPlayer: setPlayer,
   cascade,
-  suspend, castSuspended,
+  suspend, castSuspended, gainSuspend, timeTravel,
   cloak, meld,
 };
 

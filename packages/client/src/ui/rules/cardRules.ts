@@ -26,7 +26,7 @@ export function hintLabel(hint: ActionHint): string {
       return hint.label.startsWith('Cast ') ? hint.label : a.face === 'back' ? 'Cast (back face)' : 'Cast';
     case 'activate':
       // Suspending a card is no activation (a special action, CR 702.62a): the engine's own words say it.
-      return /^Suspend \d/.test(hint.label) ? hint.label : 'Activate: ' + hint.label;
+      return /^Suspend [\dX]/.test(hint.label) ? hint.label : 'Activate: ' + hint.label;
     case 'manaAbility':
       return 'Mana: ' + hint.label;
     default:

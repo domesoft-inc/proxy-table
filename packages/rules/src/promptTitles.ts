@@ -13,5 +13,8 @@ export const RESELECT_TITLE = 'choosing what a creature attacks';
 export const SOURCE_TITLE = 'choosing a source of damage';
 /** Named like the question which way to cast, so that nobody hears of a card that was not shown (the question itself is its caster's alone). */
 export const SPLICE_TITLE = 'choosing how to cast a spell';
+/** Time travel (effects/suspend.ts, CR 701.56): what gets one more time counter, then what loses one. */
+export const TIME_MORE_TITLE = 'time traveling: adding counters';
+export const TIME_LESS_TITLE = 'time traveling: removing counters';
 /** "You may choose not to untap ~ during your untap step" (untapStep.ts); the computer player takes the answer the engine proposes. */
 export const STAY_TAPPED_TITLE = 'choosing what stays tapped';

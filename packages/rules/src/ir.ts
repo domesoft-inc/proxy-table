@@ -201,7 +201,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
        * its cost is paid it is carried out at once, without the stack. suspend: exile the card from
        * its owner's hand with n time counters, any time they could cast it (CR 702.62a; suspend.ts).
        */
-      special?: { k: 'suspend'; n: number }
+      special?: { k: 'suspend'; n: number | 'x' }
         /** Foretelling the card (foretell.ts, CR 702.143a). */
         | { k: 'foretell' }
         /** Plotting the card (plot.ts, CR 702.170a). */
@@ -1201,7 +1201,11 @@ export type StepIR =
    * suspend" (CR 702.62): the cards are exiled face up with n time counters each; gain: one that
    * has no suspend has it for as long as it stays exiled (effects/suspend.ts).
    */
-  | { op: 'suspend'; what: Ref; n: Quantity; gain?: true }
+  | { op: 'suspend'; what: Ref; /** itsManaValue: as many as each card's own mana value. */ n: Quantity | 'itsManaValue'; gain?: true; /** "Put four time counters on the exiled card", of the card exiled to pay for the ability: what stands for nothing then. */ paid?: true }
+  /** "If it doesn't have suspend, it gains suspend", of a card exiled just before (CR 702.62; settleCounterMoves.ts sees to that). */
+  | { op: 'gainSuspend'; what: Ref }
+  /** Time travel (CR 701.56), n times. */
+  | { op: 'timeTravel'; n?: Quantity }
   /**
    * What suspend's last ability does (CR 702.62a): the card's owner casts it from exile without
    * paying its mana cost, if able; a creature spell cast this way has haste (suspend.ts).

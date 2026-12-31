@@ -371,7 +371,11 @@ const leadWord = opt(alt(map(word('another'), () => 'another'), map(word('other'
 const adjectives = many(adjective, opt(betweenNon));
 const suffixes = many(suffix);
 /** The whole phrase. The value also says whether its noun was plural. */
+/** "Suspended card you own": in exile, with suspend and a time counter (CR 702.62b); whose it is, nobody controlling it there, its owner says (CR 108.4). */
+const suspendedCard: P<{ f: ObjectFilter; plural: boolean }> = map(seq(word('suspended'), word('card', 'cards'), opt(lit('you own'))), ([, noun, own]) =>
+  ({ f: { keyword: 'suspend' as const, counters: { kind: 'time' }, zone: 'exile' as const, ...(own ? { controller: 'you' as const } : {}) }, plural: noun === 'cards' }));
 export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered((t, i, c) => {
+  if (t[i]?.k === 'word' && t[i].w === 'suspended') return suspendedCard(t, i, c);
   const lead = leadWord(t, i, c) as { v: string | undefined; i: number };
   const adjs = adjectives(t, lead.i, c) as { v: Adj[]; i: number };
   const nouns = nounGroup(t, adjs.i, c);
