@@ -919,6 +919,10 @@ export type StepIR =
        * that much (n) or all of the next time, and then no more; without next, everything of its controller's until the turn ends.
        */
       next?: Pick<Extract<StepIR, { op: 'prevent' }>, 'n' | 'what' | 'player' | 'andPermanents' | 'chosenSource' | 'combat'> }
+  /** "For each player, choose friend or foe" (CR 608.2d): the controller says which of the players are friends; the others are foes. */
+  | { op: 'friendOrFoe' }
+  /** "Each friend ...", "each foe ...": until the next of these, "each player" is each of the players so chosen; without of, everyone again. */
+  | { op: 'side'; of?: 'friend' | 'foe' }
   /** "Its owner puts it on their choice of the top or bottom of their library" (CR 401.4): that player chooses as it is carried out. */
   | { op: 'ownerTucks'; what: Ref; /** "on your choice of the top or bottom of its owner's library": the controller of the ability chooses. */ by?: 'you';
       /** "Puts it into their library second from the top or on the bottom." */

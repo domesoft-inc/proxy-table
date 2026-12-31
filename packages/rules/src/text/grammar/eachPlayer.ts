@@ -81,6 +81,25 @@ const keepsSome: P<Steps> = map(
   },
 );
 
+/** What each of several players does with what is theirs, one after the other in turn order (CR 101.4): "that player" is each of them in turn. */
+const inTurn = (who: PlayerRef, steps: Steps): Steps | null => (who === 'eachPlayer' || who === 'eachOpponent' ? [{ op: 'eachDoes', who, body: { steps } }] : null);
+const ofTheirs = (f: ObjectFilter): ObjectFilter => sortFilter({ ...f, controller: 'thatPlayer' as const });
+/** "Each player chooses an untapped creature they control, then taps the rest." */
+const tapsRest: P<Steps> = map(seq(player, word('chooses'), count, filterPhrase, lit('they control'), opt(punct(',')), lit('then taps the rest')), ([who, , n, f]): Steps | null => {
+  const filter = theirOwn(f.f);
+  return !filter || f.plural !== (n !== 1) ? null : inTurn(who, [{ op: 'chooses', who: 'thatPlayer', filter, n }, { op: 'tap', what: { t: 'each', filter: sortFilter({ ...ofTheirs(filter), notRef: { t: 'it' } }) } }]);
+});
+/** "Each player puts a +1/+1 counter on each creature they control." */
+const countersOnAll: P<Steps> = map(seq(player, word('puts'), count, counterKind, word('counter', 'counters'), lit('on each'), filterPhrase, lit('they control')), ([who, , n, kind, , , f]): Steps | null => {
+  const filter = theirOwn(f.f);
+  return !filter || f.plural ? null : inTurn(who, [{ op: 'counters', kind, n, on: { t: 'each', filter: ofTheirs(filter) } }]);
+});
+/** "Each player creates a token that's a copy of a creature they control": which one, each says as they do it (CR 608.2d). */
+const copiesOwn: P<Steps> = map(seq(player, lit("creates a token that's a copy of"), word('a', 'an'), filterPhrase, lit('they control')), ([who, , , f]): Steps | null => {
+  const filter = theirOwn(f.f);
+  return !filter || f.plural ? null : inTurn(who, [{ op: 'chooses', who: 'thatPlayer', filter, n: 1 }, { op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' } }, n: 1, under: 'thatPlayer' }]);
+});
+
 /** "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control" (CR 101.4, 608.2d). */
 const keepsUnder: P<Steps> = map(
   seq(player, lit('chooses any number of'), filterPhrase, lit('they control with total'), word('power', 'toughness'), number, lit('or less'), opt(punct(',')), lit('then sacrifices all other'), filterPhrase, lit('they control')),
@@ -205,7 +224,7 @@ export const eachNames: P<Steps> = map(seq(lit('each player chooses a'), alt<P<S
     (): Steps => [{ op: 'eachNames', of: 'color', take: 'notOnlyTheirs' }, { op: 'exile', what: { t: 'it' } }]),
 )), ([, steps]) => steps);
 
-export const eachPlayerClauses: P<Steps>[] = [givesUp, handAway, withTheirs, fromHands, fromYards, keepsSome, keepsUnder, groupReturns, groupCounters, groupSacrificesMixed];
+export const eachPlayerClauses: P<Steps>[] = [givesUp, handAway, withTheirs, fromHands, fromYards, keepsSome, tapsRest, countersOnAll, copiesOwn, keepsUnder, groupReturns, groupCounters, groupSacrificesMixed];
 
 /**
  * The step whose player a verb without a subject goes on with ("..., then draws a card"): the

@@ -911,6 +911,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(them + ' life total becomes ' + (equalTo(s.n) ?? amountText(s.n)));
     }
     case 'lifeToCreatures': return one("each player's life total becomes the number of creatures they control");
+    case 'friendOrFoe': return one('for each player, choose friend or foe');
+    // What follows is said of each friend or foe in place of each player (effectText).
+    case 'side': return one('');
     case 'eachNames': return one('each player chooses a ' + (s.of === 'color' ? 'color' : 'creature type') + '; "it" is then ' + (s.take === 'cardsOfThem' ? 'every creature card in a graveyard that is of a type chosen this way' : s.take === 'creaturesOfNone' ? 'every creature that is not of a type chosen this way' : "every permanent that is not colorless and not only the color its controller chose"));
     case 'wheel': if (s.away) {
       const [verbs, their] = s.who === 'you' ? [['shuffle', 'put', 'draw'], 'your'] : [['shuffles', 'puts', 'draws'], 'their'];
@@ -918,7 +921,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         + ', then ' + verbs[2] + ' that many cards');
     }
     if (s.any) return one((s.whoRef?.t === 'target' ? s.whoRef.req.text : PLAYER_WORDS[s.who]) + ' discards any number of cards, then draws that many cards');
-    return one(PLAYER_WORDS[s.who] + ' discards all the cards in their hand, then ' + (s.token ? 'creates that many 2/2 black Zombie creature tokens' : 'draws that many cards' + (s.less === 1 ? ' minus one' : '')));
+    return one(PLAYER_WORDS[s.who] + ' discards all the cards in their hand, then ' + (s.token ? 'creates that many 2/2 black Zombie creature tokens' : 'draws that many cards' + (s.less === 1 ? ' minus one' : s.less === -1 ? ' plus one' : '')));
     case 'ownerMayCast': return one('for as long as that card remains exiled, its owner may cast it');
     case 'xOfExiled': return one('X is the mana value of that card');
     case 'collectTops': return one("exile the top card of each player's library with a " + s.counter + ' counter on it');
@@ -1638,6 +1641,15 @@ const ofExiled = (text: string, before: StepIR | undefined): string =>
 
 /** An effect: one sentence per step, "If you do" after a may. */
 export function effectText(e: EffectIR, ofMany = false): string {
+  const from = e.steps.findIndex((s) => s.op === 'side');
+  if (from >= 0) {
+    // "Each friend draws a card. Each foe loses 2 life."
+    const next = e.steps.findIndex((s, i) => i > from && s.op === 'side');
+    const mine = e.steps.slice(from + 1, next < 0 ? undefined : next);
+    const of = (e.steps[from] as Extract<StepIR, { op: 'side' }>).of;
+    const said = effectText({ steps: mine });
+    return [effectText({ steps: e.steps.slice(0, from) }), of ? said.replace(/For each player, that player /g, 'Each player ').replace(/\b([Ee])ach player\b/g, '$1ach ' + of) : said, next < 0 ? '' : effectText({ steps: e.steps.slice(next) })].filter((x) => x !== '').join(' ');
+  }
   const sentences: string[] = [];
   let many = ofMany;
   const steps = conniving(namedAgain(e.steps));

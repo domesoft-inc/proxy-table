@@ -37,6 +37,7 @@ import { goneHost, handedOn, objectsOf, openly, describe, sourceOver, tiedDur } 
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
+import { friendOrFoe, side } from './effects/friendOrFoe.js';
 import { ownerTucks, shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
@@ -350,6 +351,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   shuffle,
   shuffleInto,
   ownerTucks,
+  friendOrFoe, side,
   redirect,
   _shuffleLibraries: shuffleLibraries,
   becomeCopy,

@@ -541,6 +541,8 @@ export interface StackData {
   either?: number;
   /** What the cards spliced onto it add, in that order (CR 702.47; splice.ts). */
   spliced?: { name: string; cost: CostIR; steps: StepIR[] }[];
+  /** The players chosen as friends, all others being foes, and which of the two "each player" means now (StepIR friendOrFoe, side). */
+  sides?: { friends: Seat[]; now?: 'friend' | 'foe' };
   /** The opponent a gift was promised to (CR 702.174a); null once its caster has declined. */
   giftTo?: Seat | null;
   /** The creatures tapped to convoke it (CR 702.51); absent before its caster has said. */
