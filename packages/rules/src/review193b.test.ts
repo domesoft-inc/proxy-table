@@ -39,6 +39,35 @@ describe('G1: counters shared out among permanents', () => {
   });
 });
 
+describe('G2, G3: "you may instead create that many tokens that are copies of equipped creature"', () => {
+  const crown = (name: string): CardSpec => thing(name, 'Artifact — Equipment', 'As long as this Equipment is attached to a creature, the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of equipped creature.');
+  const soldiers = (name: string): CardSpec => spell(name, 'Create a 1/1 white Soldier creature token.');
+  const treasure = 'Create a Treasure token.';
+  const two = (): ScenarioOptions => ({ hands: [[soldiers('Call'), soldiers('Again')], []], libraries: [lands(), lands()],
+    battlefield: [[ox('Ox'), ox('Elk'), placed(crown('Crown'), { attachedTo: 'Test Ox' }), placed(crown('Circlet'), { attachedTo: 'Test Elk' })], []] });
+  const answers = (...yes: boolean[]): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: yes.shift() ?? false } : undefined);
+  const twice = (...yes: boolean[]): [string[], number] => {
+    const t = playTable(two());
+    t.cast(0, 'Test Call', answers(...yes));
+    t.cast(0, 'Test Again', say(true));
+    return [tokens(t), t.asked.filter((p) => p.body.k === 'yesNo').length];
+  };
+  it('each Equipment is offered for the first tokens, and none for later ones', () => {
+    expect(twice(false, true)).toStrictEqual([['Soldier', 'Test Elk'], 2]);
+    expect(twice(false, false)).toStrictEqual([['Soldier', 'Soldier'], 2]);
+    expect(twice(true)).toStrictEqual([['Soldier', 'Test Ox'], 1]);
+  });
+  it('has a place in the order of the effects on those tokens, which the player chooses (CR 616.1)', () => {
+    const made = (first: string, yes = true): string[] => tokens(order(treasure, { battlefield: [[ox('Ox'), placed(crown('Crown'), { attachedTo: 'Test Ox' }), thing('Camp', 'Enchantment', SOLDIER_TOO)], []] },
+      both(say(yes), (p) => (p.body.k === 'replacement' ? { k: 'replacement', choice: p.body.options.findIndex((o) => o.startsWith(first)) } : undefined))));
+    expect([made('Test Camp'), made('Test Crown'), made('Test Camp', false)]).toStrictEqual([['Test Ox', 'Test Ox'], ['Soldier', 'Test Ox'], ['Soldier', 'Treasure']]);
+  });
+  it('asks for no order where it makes no difference', () => {
+    const t = order(treasure, { battlefield: [[ox('Ox'), placed(crown('Crown'), { attachedTo: 'Test Ox' }), thing('Camp', 'Enchantment', 'If one or more tokens would be created under your control, twice that many of those tokens are created instead.')], []] }, say(true));
+    expect([tokens(t), t.asked.map((p) => p.body.k)]).toStrictEqual([['Test Ox', 'Test Ox'], ['yesNo']]);
+  });
+});
+
 describe('G39, G80: a smaller copy of a creature that died', () => {
   const words = "if it had two or more +1/+1 counters on it, create a token that's a copy of it at the beginning of the next end step. The token enters with half that many +1/+1 counters on it, rounded down.";
   const onToken = (t: PlayTable, name: string): number => t.sc.find(name, { zone: 'battlefield' }).counters['+1/+1'] ?? 0;
