@@ -1122,7 +1122,7 @@ function paidUnsaid(a: AbilityIR, costs: readonly CostIR[]): boolean {
   if (a.kind !== 'spell') return false;
   const said: unknown[] = [];
   JSON.stringify(a.effect, (k, v: unknown) => { if (k === 'abilities') return undefined; if (typeof v === 'object' && v !== null && (v as { paid?: unknown }).paid === true) said.push((v as { result?: unknown }).result ?? (v as { of?: unknown }).of); return v; });
-  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile' };
+  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', beheld: 'reveal' };
   return said.some((of) => !costs.some((c) => c.parts.some((p) => p.k === as[String(of)] && 'n' in p && p.n === 1)));
 }
 

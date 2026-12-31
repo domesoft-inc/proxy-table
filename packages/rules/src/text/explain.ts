@@ -272,6 +272,7 @@ let exiledCards = false;
 
 /** A quantity in words, as "where X is ..." and "equal to ..." name it. */
 export function quantityText(q: Quantity): string {
+  if (typeof q === 'object' && 'result' in q && q.result === 'beheld' && q.by) return 'the ' + (q.by === 'manaValue' ? 'mana value' : q.by) + ' of what was beheld';
   if (isNum(q)) return String(q);
   if ('x' in q) return 'X';
   if ('bound' in q) return chanceQuantity(q) ?? (q.bound === 'lookedAt' ? 'the number of cards looked at while scrying this way' : q.bound === 'castMana' ? 'the amount of mana spent to cast that spell' : q.bound === 'players' ? 'the number of opponents dealt damage this way' : q.bound === 'timesMutated' ? 'the number of times ~ has mutated' : q.bound === 'timesPaid' ? 'the number of times it was kicked' : 'that many');

@@ -183,10 +183,13 @@ function settled(run: Run, item: ResultItem): ResultItem {
 export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?: true, was?: true): ResultItem[] | null {
   let items: ResultItem[];
   if (paid) {
-    const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : of === 'exiled' ? run.st.paid.exiled : null;
+    const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : of === 'exiled' ? run.st.paid.exiled : of === 'beheld' ? run.st.paid.beheld ?? [] : null;
     if (ids === null) return null;
     items = [];
     for (const id of ids) {
+      // What was beheld has not moved for it: as it is, or as it last was (CR 608.2h).
+      const still = of === 'beheld' ? findObject(run.state, id) : undefined;
+      if (still) { items.push({ of: 'beheld', was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: still.zone, at: 0 }); continue; }
       // The zone change of the payment, with what the object was (CR 603.10): the events remember it.
       const ev = run.state.events.find((e) => e.e.k === 'zone' && e.e.old === id);
       if (!ev || ev.e.k !== 'zone') return null;

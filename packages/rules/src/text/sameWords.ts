@@ -108,6 +108,12 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\bput a[^.]*? card from your hand onto the battlefield\. That creature gains haste\. Sacrifice )the creature\b/gi, '$1it'],
   [/\bWhen you cast your next (.+? spell) this turn, copy that spell\b/g, 'When you next cast an $1 this turn, copy that spell'],
   [/\b(If X is \w+ or more, )also create\b/g, '$1create'],
+  // "Behold a Dragon" in the words of older cards (CR 701.4a), and what is said of it: whether the cost was paid (CR 601.2b), and the one shown or chosen.
+  [/^(As an additional cost to cast this spell, (?:you may )?)(?:reveal an? (\w+) card from your hand or choose an? \2 you control|choose an? (\w+) you control or reveal an? \3 card from your hand)\./gm, '$1behold a $2$3.'],
+  [/\b(you may behold an? (\w+)\.[^]*?)If you revealed an? \2 card or chose an? \2 as you cast this spell\b/g, "$1If this spell's additional cost was paid"],
+  [/\b(you may behold an? (\w+)\.[^]*?)If an? \2 was beheld\b/g, "$1If this spell's additional cost was paid"],
+  [/\b(behold an? \w+\.[^]*?\bequal to )the power of the creature you chose or the card you revealed\b/g, "$1the beheld card's power"],
+  [/\b(behold an? \w+\.[^]*?\bdeals )damage equal to the power of that card or creature instead\./g, "$1X damage instead, where X is the beheld card's power."],
   [/\btwo times X\b/g, 'twice X'],
   [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.
