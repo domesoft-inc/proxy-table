@@ -95,9 +95,13 @@ export type KeywordBook = Record<string, string>;
  * as one in lower case too ("a clockwork"). CompileOptions.subtypes gives them explicitly.
  */
 const BOOK_SUBTYPES = ' subtypes';
-function poolSubtypes(book: KeywordBook | undefined): string[] {
+let lastSubtypes: { joined: string; list: readonly string[] } = { joined: '', list: [] };
+function poolSubtypes(book: KeywordBook | undefined): readonly string[] {
   const hidden = book === undefined ? undefined : (book as Record<string, unknown>)[BOOK_SUBTYPES];
-  return typeof hidden === 'string' ? hidden.split(',').filter((s) => s !== '') : [];
+  if (typeof hidden !== 'string') return [];
+  // One list for one pool, as for the names below.
+  if (hidden !== lastSubtypes.joined) lastSubtypes = { joined: hidden, list: hidden.split(',').filter((s) => s !== '') };
+  return lastSubtypes.list;
 }
 
 /**
@@ -152,6 +156,8 @@ interface FaceCtx {
   subtypes: string[];
   /** Subtypes of the whole card pool, which read as subtypes in lower case too. */
   pool: readonly string[];
+  /** The card's own subtypes and the pool's, one list for all its lines (grammar/vocab.ts keeps a reader for each list). */
+  allSubtypes: readonly string[];
   /** Names of the cards of the whole pool, which text may speak of. */
   names: readonly string[];
   book: KeywordBook;
@@ -205,8 +211,10 @@ export function fuzzyKeyword(text: string): string | null {
   for (const name of KEYWORD_NAMES) {
     // "Siphon" is a word of its own, so it is not taken for a misspelling of the group's Syphon.
     if (name.length < 6 || name === 'syphon') continue;
+    const slips = name.length >= 10 ? 2 : 1;
+    if (Math.abs(t.length - name.length) > slips) continue;
     const d = distance(t, name);
-    if (d > 0 && d <= (name.length >= 10 ? 2 : 1) && best === null) best = name;
+    if (d > 0 && d <= slips && best === null) best = name;
   }
   return best;
 }
@@ -265,6 +273,8 @@ export function learnKeywords(cards: readonly Card[], base: KeywordBook = {}): K
   const book: KeywordBook = { ...base };
   const seen = new Set<string>([...poolSubtypes(base), ...learnSubtypes(cards)]);
   for (const card of cards) {
+    // A keyword is explained in parentheses or after a colon: a text with neither teaches nothing.
+    if (!/[(:]/.test(card.text)) continue;
     const tl = parseTypeLine(card.typeLine, card.mainType);
     const ctx: NormContext = { name: card.name, subtypes: tl.subtypes };
     for (const piece of splitAbilities(normalizeText(card.text, ctx)).pieces) {
@@ -1772,7 +1782,7 @@ function actionSteps(f: FaceCtx, word: string): StepIR[] | null {
 
 function parseCtxFor(f: FaceCtx): ParseCtx {
   return {
-    ownSubtypes: [...f.subtypes, ...f.pool],
+    ownSubtypes: f.allSubtypes,
     names: f.names,
     ...(f.links ? { links: f.links } : {}),
     action: (word: string): StepIR[] | null => actionSteps(f, word),
@@ -1937,9 +1947,10 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   if (halves) return { ...halves, summary: 'understood' };
   const tl = parseTypeLine(card.typeLine, card.mainType);
   const book: KeywordBook = { ...lowerKeys(file?.keywords ?? {}), ...(opts.keywords ?? {}) };
+  const pool = opts.subtypes ?? poolSubtypes(opts.keywords);
   const f: FaceCtx = {
     name: card.name, isSpell: tl.types.includes('instant') || tl.types.includes('sorcery'), subtypes: tl.subtypes,
-    pool: opts.subtypes ?? poolSubtypes(opts.keywords),
+    pool, allSubtypes: [...tl.subtypes, ...pool],
     names: opts.names ?? poolNames(opts.keywords),
     book, typos: typosFrom(file), notes: [], depth: 0, links: linkWords(card.text),
   };

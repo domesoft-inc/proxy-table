@@ -101,7 +101,9 @@ export function nearWord(a: string, b: string): boolean {
   if (x === y) return x !== '';
   const short = Math.min(x.length, y.length);
   if (short < 5) return false;
-  return editDistance(x, y) <= (short >= 8 ? 2 : 1);
+  const slips = short >= 8 ? 2 : 1;
+  // (Each letter more is a slip of its own: words of very different length need no comparing.)
+  return Math.abs(x.length - y.length) <= slips && editDistance(x, y) <= slips;
 }
 
 /**
@@ -204,6 +206,7 @@ export function selfNames(rawName: string, subtypes: readonly string[] = []): Se
 
 /** Words of the card's name standing next to "~" are part of the same reference. */
 function absorbNameWords(s: string, words: readonly string[]): string {
+  if (!s.includes('~')) return s.replace(/\s{2,}/g, ' ');
   // A misspelled word of the name counts too ("Thalmor ~" on "Thalmore Embassy", "~ Chieftain" on "... Chieftian").
   const isNameWord = (w: string): boolean => words.includes(w.toLowerCase()) || (/^[A-Z]/.test(w) && words.some((n) => nearWord(w, n)));
   const toks = s.split(/(\s+|,(?=\s))/);
@@ -237,15 +240,16 @@ const AS_A_KIND_AFTER = new Set(['creature', 'creatures', 'token', 'tokens', 'ca
 
 /** Replaces self-references with "~" (CR 201.5): names, "this creature" and the like, pronouns. */
 export function replaceSelf(s: string, names: SelfNames): string {
+  // (Each long pattern below runs only on a text that has the plain words it is about: this is run over every line of every card.)
   // "Create Ember Bright, a legendary ... token" on a card named Ash Bright: the token's own name, whatever word of it the card has too (CR 111.4).
   // "Partner with Berin Vale" on a card named Alva Vale: the other card's name, never this card's (CR 702.124j).
-  const parts = s.split(/((?<=\bcreate )[A-Z][\w'-]*(?: [A-Z][\w'-]*)*(?=, a legendary\b)|(?<=^[Pp]artner with ).+)/m);
+  const parts = !s.includes('create ') && !s.includes('artner with ') ? [s] : s.split(/((?<=\bcreate )[A-Z][\w'-]*(?: [A-Z][\w'-]*)*(?=, a legendary\b)|(?<=^[Pp]artner with ).+)/m);
   if (parts.length > 1) return parts.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
   // "... token named Kobolds of Ember Keep" on Ember Keep: the token's whole name, the card's name in it too (CR 111.4).
-  const own = s.split(/(?<=\btoken named )((?:[A-Z][\w'-]* )+of (?:the )?(?:[A-Z][\w'-]*(?: |\b))+)/);
+  const own = !s.includes('token named ') ? [s] : s.split(/(?<=\btoken named )((?:[A-Z][\w'-]* )+of (?:the )?(?:[A-Z][\w'-]*(?: |\b))+)/);
   if (own.length > 1) return own.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
   // "a creature named Orrin Vale, Mara's Herald" on Mara, the Quiet: the other card's name, with this card's name in it as an owner (CR 201.2).
-  const named = /(?<=\bnamed )((?:[A-Z][\w'-]*)(?:,? (?:[A-Z][\w'-]*|of|the))*)/.exec(s);
+  const named = !s.includes('named ') ? null : /(?<=\bnamed )((?:[A-Z][\w'-]*)(?:,? (?:[A-Z][\w'-]*|of|the))*)/.exec(s);
   if (named && names.exact.some((n) => (named[1] as string).indexOf(n + "'s ") > 0) && !names.exact.some((n) => (named[1] as string).startsWith(n))) {
     const at = named.index + (named[1] as string).length;
     return replaceSelf(s.slice(0, named.index), names) + named[1] + replaceSelf(s.slice(at), names);
@@ -290,11 +294,12 @@ export function replaceSelf(s: string, names: SelfNames): string {
   // What is left of a longer name next to "~" ("~ Vader", "Darth ~", "~, Child of ~") goes too.
   if (names.words.length > 0) out = absorbNameWords(out, names.words);
   // A title the file name leaves out, between the name and its verb: "~, Keeper of Keys attacks".
-  out = out.replace(TITLE_AFTER_SELF, '~');
+  if (out.includes('~')) out = out.replace(TITLE_AFTER_SELF, '~');
   // "the ~" and "~ ~" from a name used with its article or twice over.
   out = out.replace(/\bthe ~/gi, '~').replace(/~(?:\s*,?\s+~)+/g, '~');
   // A card of two ("Ash and Ember deal combat damage"): one object all the same (CR 201.5).
   out = out.replace(/\b(when(?:ever)? ~) (deal|attack|enter|die|block|become)\b(?=[ ,])/gi, '$1 $2s');
+  if (!/\b(?:he|she|him|his|her)/i.test(out)) return out;
   // In the exceptions of a copy "he" and "her" are what "it" and "its" are on other cards: "except his name is ~" (CR 707.9b).
   out = out.replace(/(\benter as a copy of\b[^.]*?\bexcept\b)([^.]*)/i, (_, a: string, b: string) => a + b
     .replace(/\b(?:his|her)\b/gi, 'its').replace(/\b(?:he|she)(?='s\b)/gi, 'it').replace(/\b(?:he|she)\b/gi, 'it').replace(/\bon him\b/gi, 'on it'));
