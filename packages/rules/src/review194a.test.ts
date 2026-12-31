@@ -175,3 +175,103 @@ describe('the helpers proposed leave the rest payable (CR 601.2h, 702.126a)', ()
     expect(t.life(0)).toBe(41);
   });
 });
+
+describe('what one part of a cost takes another cannot (CR 601.2h, 118.3)', () => {
+  const offered = (text: string, own: Parameters<typeof placed>[0][] | ReturnType<typeof placed>[], library = 9): boolean => {
+    const t = playTable({ libraries: [lands(library), lands()], battlefield: [[thing('Box', 'Enchantment', text), ...own], []] });
+    return legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'activate');
+  };
+  it('one counter does not pay for two', () => {
+    const text = 'Remove a charge counter from an artifact you control, Remove a charge counter from an artifact you control: You gain 1 life.';
+    const relic = (n: number) => placed(thing('Relic', 'Artifact', ''), { counters: { charge: n } });
+    expect([offered(text, [relic(1)]), offered(text, [relic(2)]), offered(text, [relic(1), placed(thing('Urn', 'Artifact', ''), { counters: { charge: 1 } })])]).toStrictEqual([false, true, true]);
+  });
+  it('nor one card of the library for two milled', () => {
+    const text = 'Mill a card, Mill a card: You gain 1 life.';
+    expect([offered(text, [], 1), offered(text, [], 2)]).toStrictEqual([false, true]);
+  });
+});
+
+describe('"among other creatures you control" is not the source itself (CR 109.1)', () => {
+  it('a mana ability finds no color in its own', () => {
+    const elf = (other: string): CardSpec => readCard('Test Elf', 'Creature — Elf', '{G}', '{T}: Add one mana of any color among ' + other + 'creatures you control.', '1/1');
+    const makes = (own: CardSpec[]): boolean => { const t = playTable({ pools: ['', ''], libraries: [lands(), lands()], battlefield: [own, []] }); return legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'manaAbility' && h.obj === t.sc.id('Test Elf')); };
+    expect([makes([elf('other ')]), makes([elf('')]), makes([elf('other '), creature('Test Ox', '{W}', 2, 2)])]).toStrictEqual([false, true, true]);
+  });
+});
+
+describe('a creature that enlistment taps is no source of mana for the attack (CR 508.1f-j, 702.154a)', () => {
+  it('a payment that taps it is refused, and so is tapping it by hand', () => {
+    const scout = being('Scout', 'Soldier', '1/3', 'Enlist');
+    const dryad = being('Dryad', 'Dryad', '1/1', '{T}: Add {G}.');
+    const toll = thing('Toll', 'Enchantment', "Creatures can't attack you unless their controller pays {1} for each of those creatures.");
+    const t = playTable({ pools: ['', ''], libraries: [lands(), lands()], battlefield: [[scout, dryad, basic('Forest')], [toll]] });
+    const said: string[] = [];
+    fight(t, [['Test Scout', 1]], [], (p) => {
+      if (p.body.k === 'chooseObjects') return { k: 'chooseObjects', objs: [t.sc.id('Test Dryad')] };
+      if (p.body.k !== 'pay') return undefined;
+      const plan = p.body.plan!;
+      const bad = { ...plan, taps: [{ source: t.sc.id('Test Dryad'), ability: 0, produce: ['G' as const] }] };
+      for (const action of [{ t: 'answer' as const, prompt: p.id, answer: { k: 'pay' as const, plan: bad } }, { t: 'manaAbility' as const, obj: t.sc.id('Test Dryad'), ability: 0, choice: null }]) {
+        const r = apply(t.sc.state, t.sc.lib, 0, action, t.sc.state.v);
+        said.push(r.ok ? 'accepted' : r.reason);
+      }
+      return undefined;
+    });
+    expect(said).toStrictEqual(Array.from({ length: 2 }, () => 'Test Dryad is being tapped for the attack: it makes no mana for its cost.'));
+    expect([t.life(1), t.sc.find('Test Dryad').status.tapped]).toStrictEqual([38, true]);
+  });
+});
+
+describe('mana abilities as they are paid for and resolve (CR 605.3, 608.2)', () => {
+  const pool = (t: PlayTable): string => t.sc.state.players[0]!.pool.map((u) => u.type).sort().join('');
+  const tap = (t: PlayTable, name: string): void => { t.d.act(0, { t: 'manaAbility', obj: t.sc.id(name), ability: 0, choice: null }); };
+  const table = (...own: Parameters<typeof placed>[0][]): PlayTable => playTable({ pools: ['', ''], libraries: [lands(), lands()], battlefield: [own, []] });
+  it('mana that may be spent on abilities pays for a mana ability (CR 106.6)', () => {
+    const go = (only: string): string => {
+      const t = table(thing('Spring', 'Artifact', '{T}: Add {C}.' + only), thing('Prism', 'Artifact', '{1}, {T}: Add {U}{B}.'));
+      tap(t, 'Test Spring');
+      const r = apply(t.sc.state, t.sc.lib, 0, { t: 'manaAbility', obj: t.sc.id('Test Prism'), ability: 0, choice: null }, t.sc.state.v);
+      return r.ok ? r.state.players[0]!.pool.map((u) => u.type).sort().join('') : 'refused';
+    };
+    expect([go(''), go(' Spend this mana only to activate abilities.'), go(' Spend this mana only to cast creature spells.')]).toStrictEqual(['BU', 'BU', 'refused']);
+  });
+  it('what is added for tapping a permanent for {C} is added with X in the cost too (CR 605.4a)', () => {
+    const vault = placed(thing('Vault', 'Artifact', '{T}, Remove X charge counters from ~: Add {C}.'), { counters: { charge: 2 } });
+    const t = playTable({ pools: ['', ''], libraries: [lands(), lands()], battlefield: [[vault, thing('Bonus', 'Enchantment', 'Whenever you tap a permanent for {C}, add an additional {C}.')], []] });
+    tap(t, 'Test Vault');
+    t.settle();
+    expect(pool(t)).toBe('CC');
+  });
+  it('a counter put on it as a cost counts for the mana it adds', () => {
+    const go = (cost: string): string => {
+      const t = playTable({ pools: ['', ''], libraries: [lands(), lands()], battlefield: [[placed(thing('Orb', 'Artifact', cost + ': Add {C} for each charge counter on ~.'), { counters: { charge: 2 } })], []] });
+      tap(t, 'Test Orb');
+      return pool(t);
+    };
+    expect([go('{T}'), go('{T}, Put a charge counter on ~'), go('{T}, Remove a charge counter from ~')]).toStrictEqual(['CC', 'CCC', 'C']);
+  });
+  it('"if" after another instruction is asked once that is done (CR 608.2c)', () => {
+    const t = table(thing('Orb', 'Artifact', '{T}: Put a charge counter on ~. If ~ has a charge counter on it, add {G}. Otherwise, add {C}.'));
+    const how = legalActions(t.sc.state, t.sc.lib, 0).find((h) => h.obj === t.sc.id('Test Orb'));
+    t.d.act(0, how!.action);
+    t.settle();
+    expect([pool(t), countersOf(t, 'Test Orb', 'charge')]).toStrictEqual(['G', 1]);
+  });
+  it('two abilities that take the same counters are planned with the counters there are (CR 118.3)', () => {
+    const urn = placed(thing('Urn', 'Artifact', 'Remove a charge counter from ~: Add {R}.\nRemove a charge counter from ~: Add {G}.'), { counters: { charge: 2 } });
+    const casts = (cost: string): boolean => {
+      const t = playTable({ pools: ['', ''], libraries: [lands(), lands()], hands: [[spell('Work', 'You gain 1 life.', cost)], []], battlefield: [[urn], []] });
+      return legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast');
+    };
+    expect(['{R}{G}', '{R}{R}', '{R}{R}{G}', '{R}{G}{G}'].map(casts)).toStrictEqual([true, true, false, false]);
+  });
+  it('a way that hurts more and does not kill is found when the cheaper one would (CR 119.4)', () => {
+    const land = thing('Barrens', 'Land', '{T}: Add {R}{R}. ~ deals 1 damage to you.');
+    const lamp = (n: number): CardSpec => thing('Lamp' + n, 'Artifact', '{T}: Add {R}. You gain 1 life.');
+    const t = playTable({ pools: ['', ''], life: [1, 40], libraries: [lands(), lands()], hands: [[spell('Work', 'You gain 1 life.', '{2}')], []], battlefield: [[land, lamp(1), lamp(2)], []] });
+    expect(legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast')).toBe(true);
+    t.cast(0, 'Test Work');
+    expect([t.life(0), t.sc.find('Test Barrens').status.tapped]).toStrictEqual([4, false]);
+  });
+});
