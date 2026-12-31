@@ -430,7 +430,11 @@ export const lookingAt = (run: Run, seat: Seat): boolean => (run.memo.aside ?? [
 /** What a player who is told to choose may choose among, in the zone the instruction names (CR 608.2d). */
 export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat, next?: QStep): ObjId[] {
   const { state, lib } = run;
-  const from = fittingChoice(run, step, seat);
+  const fits = fittingChoice(run, step, seat);
+  // Bolster (CR 701.39a).
+  const toughness = (id: ObjId): number => chars(state, lib, id).toughness ?? 0;
+  const least = step.least ? Math.min(...fits.map(toughness)) : 0;
+  const from = step.least ? fits.filter((id) => toughness(id) === least) : fits;
   // "Sacrifice one of them": only a permanent that player still controls and may sacrifice (CR 701.21a), not one that died meanwhile.
   // "Put a -1/-1 counter on a creature you control": not one it can't be put on (CR 608.2d, 614.17).
   if (next?.op === 'counters' && !next.remove && next.on.t === 'it') {
@@ -504,11 +508,6 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const zone = step.filter.zone ?? 'battlefield';
   const scr: { yard?: Seat } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as { yard?: Seat }) : {};
   let from = choiceAmong(run, step, seat, memo.q[1]);
-  if (step.least && from.length > 0) {
-    const size = (id: ObjId): number => chars(state, lib, id).toughness ?? 0;
-    const least = Math.min(...from.map(size));
-    from = from.filter((id) => size(id) === least);
-  }
   if (step.any && zone === 'graveyard' && step.filter.controller === undefined) {
     // "from a graveyard": the cards of one graveyard (CR 404.2), named first when several hold cards that fit.
     const yards = [...new Set(from.map((id) => getObject(state, id).owner))];

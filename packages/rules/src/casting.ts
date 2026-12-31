@@ -54,6 +54,7 @@ import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke, runWaterbend, waterbendReduce, waterbendTask } from './convoke.js';
 import { eitherTask, runEither, giftOf, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
+import { lifeTask, runLife } from './lifeForLess.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
 import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
@@ -555,7 +556,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
  * paid (CR 118.8, 702.33a), then the sub-steps from the modes on, which follow from those answers.
  */
 function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: readonly WayOption[], best = 0, always = false): void {
-  const first = [wayTask(spell, ways, best, always), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell), spliceTask(state, lib, spell)].filter((t): t is Task => t !== null);
+  const first = [wayTask(spell, ways, best, always), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell), spliceTask(state, lib, spell), lifeTask(state, lib, spell)].filter((t): t is Task => t !== null);
   pushTasks(state, [...first, task({ k: 'cast', obj: spell, sub: 'modes' })]);
 }
 
@@ -754,6 +755,7 @@ const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrar
   gift: runGift,
   splice: runSplice,   // splice.ts
   either: runEither,
+  lifeForLess: runLife,
   convoke: (state, lib, t) => {
     const spell = findObject(state, String(t.memo.obj));
     const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)) : { parts: [] };

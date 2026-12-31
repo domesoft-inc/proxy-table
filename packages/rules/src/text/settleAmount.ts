@@ -9,7 +9,7 @@ import type { AbilityBody } from './templates/table.js';
 
 /** Trigger events whose facts carry an amount. */
 export function carriesAmount(w: TriggerIR): boolean {
-  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'prevented'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true;
+  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'getsCounters', 'prevented'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true;
 }
 
 /** A delayed trigger's own event (CR 603.7): the same, but for attackers, which only a printed trigger counts. */

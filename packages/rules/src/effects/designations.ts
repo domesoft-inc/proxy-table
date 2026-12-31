@@ -6,7 +6,8 @@ import { chars } from '../characteristics.js';
 import { copiableValuesOf } from '../copyValues.js';
 import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, objectsOf, players, sourceDerived, speakOf } from './context.js';
+import { MANUAL, addEffect, objectsOf, players, sourceDerived, speakOf } from './context.js';
+import { suspectedAbilities, unsuspect } from '../suspect.js';
 import { createEmblem } from '../emblems.js';
 import { becomeDayNight } from '../dayNight.js';
 import { becomeMonarch } from '../monarch.js';
@@ -59,6 +60,7 @@ export function designate(run: Run, step: StepOf<'designate'>): Out {
       // CR 723.3b: it is not prepared any more.
       if ((o.designations ?? []).includes(step.as)) {
         o.designations = (o.designations ?? []).filter((x) => x !== step.as);
+        if (step.as === 'suspected') unsuspect(state, id);
         emit(state, 'public', { k: 'note', text: chars(state, run.lib, id).name + ' is no longer ' + step.as + '.' });
       }
       continue;
@@ -67,8 +69,9 @@ export function designate(run: Run, step: StepOf<'designate'>): Out {
     // CR 723.3a: only a permanent with a prepare spell can become prepared.
     if (step.as === 'prepared' && !copiableValuesOf(state, run.lib, o)?.inset) continue;
     o.designations = [...(o.designations ?? []), step.as];
+    if (step.as === 'suspected') addEffect(run, '6', [id], { k: 'addAbilities', abilities: suspectedAbilities() }, 'permanent');
     if (step.as === 'monstrous') emit(state, 'public', { k: 'monstrous', obj: id, ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) });
-    else emit(state, 'public', { k: 'note', text: (step.as === 'prepared' && !o.status.faceDown ? chars(state, run.lib, id).name : ids.length === 1 && id === run.self ? sourceDerived(run)?.name ?? 'It' : 'A permanent') + ' is now ' + step.as.replace('level', 'level ') + '.' });
+    else emit(state, 'public', { k: 'note', text: (step.as === 'prepared' && !o.status.faceDown ? chars(state, run.lib, id).name : ids.length === 1 && id === run.self ? sourceDerived(run)?.name ?? 'It' : 'A permanent') + ' is now ' + step.as.replace('level', 'level ') + '.', ...(/^level\d+$/.test(step.as) ? { level: { obj: id, n: Number(step.as.slice(5)) } } : {}) });
   }
   speakOf(run, step.what, ids);
   return 'next';

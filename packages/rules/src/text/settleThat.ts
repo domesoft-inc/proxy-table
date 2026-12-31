@@ -35,7 +35,7 @@ const oneOnly = (s: StepIR): boolean => s.op === 'if' || s.op === 'pay' || (s.op
 /** What is set up for later has targets of its own (CR 603.7, 603.12): an earlier target cannot be named in it. */
 const LATER: ReadonlySet<string> = new Set(['whenYouDo', 'atEndStep']);
 /** Trigger events about a player, a step or the state of the game: they name no object (triggers.ts factsOf gives them no "it"). */
-const NO_OBJECT_EVENTS: ReadonlySet<string> = new Set(['step', 'gainsLife', 'losesLife', 'draws', 'becomesMonarch', 'winsFlip', 'rolls', 'state', 'prevented']);
+const NO_OBJECT_EVENTS: ReadonlySet<string> = new Set(['step', 'gainsLife', 'losesLife', 'getsCounters', 'draws', 'becomesMonarch', 'winsFlip', 'rolls', 'state', 'prevented']);
 
 const isEffect = (x: unknown): x is EffectIR => typeof x === 'object' && x !== null && Array.isArray((x as Rec).steps);
 const isAbility = (x: unknown): boolean => typeof x === 'object' && x !== null && typeof (x as Rec).kind === 'string' && ('effect' in (x as Rec) || 'mods' in (x as Rec) || 'rep' in (x as Rec) || 'text' in (x as Rec));

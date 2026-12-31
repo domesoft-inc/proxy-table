@@ -191,11 +191,6 @@ const growSteps = (w: 'monstrosity' | 'adapt', n: Quantity): StepIR => {
 };
 const grows: P<Steps> = map(seq(word('monstrosity', 'adapt'), amount), ([w, n]): Steps => [growSteps(w as 'monstrosity' | 'adapt', n)]);
 
-/** "Bolster 2" (CR 701.39a): counters on a creature with the least toughness among those you control, chosen as it is done. */
-const bolster: P<Steps> = map(seq(word('bolster'), amount), ([, n]): Steps => [
-  { op: 'chooses', who: 'you', filter: { types: ['creature'] }, n: 1, least: 'toughness' }, { op: 'counters', kind: '+1/+1', n, on: { t: 'it' } },
-]);
-
 /** "Champion an Elf" (CR 702.72a), as sameWords.ts writes the keyword out: with none to exile, or none exiled, it is sacrificed. */
 const champion: P<Steps> = map(seq(word('champion'), word('a', 'an'), filterPhrase), ([, , f]): Steps | null => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined ? null : [{
   op: 'may', who: 'you',
@@ -242,7 +237,7 @@ const assimilate: P<Steps> = map(seq(word('assimilate'), alt(objectRef, exiledWi
   return zone === 'graveyard' ? assimilated(what) : [{ op: 'control', what, dur: 'permanent' }, { op: 'counters', kind: '+1/+1', n: 1, on: IT_IS }, ...BORG];
 });
 
-export const keywordActions: P<Steps>[] = [assimilate, bolster, champion, connive, explore, detain, grows, populate, discover, earthbend, airbend, cumulative];
+export const keywordActions: P<Steps>[] = [assimilate, champion, connive, explore, detain, grows, populate, discover, earthbend, airbend, cumulative];
 
 /** The instruction one of these actions stands for, in its own words, or null when it is no such action. */
 export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => string): string | null {

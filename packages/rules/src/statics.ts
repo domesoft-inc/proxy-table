@@ -27,7 +27,7 @@ import { linkedCount, linkedIds } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
-import { LAYERS, apnapOrder, happened, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
+import { LAYERS, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
 import { hasBlessing } from './blessing.js';
@@ -194,6 +194,10 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
     return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
+  if ('half' in q) {
+    const v = quantityPrinted(state, q.half, all, you, source, that, lib);
+    return v === null ? null : q.up ? Math.ceil(v / 2) : Math.floor(v / 2);
+  }
   if ('mostOfOpponent' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('total' in q && q.also) {
@@ -247,7 +251,6 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return n === null ? null : n * q.times;
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
-  if ('startingLife' in q) return state.settings.startingLife;
   // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
   if ('turned' in q && q.turned !== 'cast') {
     const log = readTurnLog(state);
@@ -293,7 +296,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return n === null ? null : isPrime(n);
     }
     case 'yourTurn': return state.turn.active === you;
-    case 'sparedYou': case 'sameNamed': return null;
+    case 'sparedYou': case 'beenAttacked': case 'sameNamed': return null;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
     case 'not': {
@@ -325,6 +328,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       if (blocking !== undefined && (combat?.blockers.some((b) => b.id === source) ?? false) !== blocking) return false;
       return matchesPrinted(f, me, you, source, undefined, all);
     }
+    case 'lastTurn': return happenedLastTurn(state, c.what, c.who, you) >= (c.n ?? 1);
     // Of "~" and of what it is attached to; a filter cannot be asked here (copiable values only).
     case 'turnFact': return turnFact(state, c.fact, { controller: you, idOf: (ref) => (ref.t === 'self' ? source : ref.t === 'enchanted' || ref.t === 'equipped' ? attached()?.obj.id ?? null : undefined) });
     case 'happened': {
@@ -368,7 +372,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'targeted': case 'controllerPoisoned': return false;
     case 'castFromZone': return state.objects[source]?.stack?.castFrom === c.zone;
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
-    case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
+    case 'youCast': case 'cameFrom': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
     case 'opponentOfYou': return that === undefined ? null : that !== you;
     case 'theirTurn': return that === undefined ? null : state.turn.active === that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;

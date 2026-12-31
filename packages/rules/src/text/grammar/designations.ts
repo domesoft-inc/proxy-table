@@ -71,13 +71,6 @@ const becomePrepared: P<Steps> = map(
 /** "Target Mount you control becomes saddled until end of turn" (CR 702.171b). */
 const becomesSaddled: P<Steps> = map(seq(alt(objectRef, itRef), word('become', 'becomes'), lit('saddled until end of turn')), ([what]) => [{ op: 'designate', what, as: 'saddled' }]);
 
-/** "Suspect target creature", "it's no longer suspected" (CR 701.60a). */
-const suspects: P<Steps> = alt<P<Steps>[]>(
-  map(seq(word('suspect'), alt(objectRef, itRef)), ([, what]) => [{ op: 'designate', what, as: 'suspected' }]),
-  map(seq(alt(objectRef, itRef), word('is', 'are'), lit('no longer suspected')), ([what]) => [{ op: 'designate', what, as: 'suspected', off: true }]),
-  map(alt(lit("it's no longer suspected"), lit("they're no longer suspected")), (): Steps => [{ op: 'designate', what: { t: 'it' }, as: 'suspected', off: true }]),
-);
-
 /** "It becomes plotted", of a card just exiled (CR 702.170c; plot.ts). */
 const becomesPlotted: P<Steps> = map(seq(itRef, lit('becomes plotted')), ([what]) => [{ op: 'designate', what, as: 'plotted' }]);
 
@@ -85,7 +78,7 @@ const becomesPlotted: P<Steps> = map(seq(itRef, lit('becomes plotted')), ([what]
 const becomesDayNight: P<Steps> = map(seq(lit('it becomes'), word('day', 'night')), ([, is]) => [{ op: 'dayNight', is: is as 'day' | 'night' }]);
 
 /** The clauses of this file; effect.ts lists them. */
-export const designationClauses: P<Steps>[] = [becomesPlotted, becomesDayNight, becomeMonarch, getEmblem, becomePrepared, becomesSaddled, suspects];
+export const designationClauses: P<Steps>[] = [becomesPlotted, becomesDayNight, becomeMonarch, getEmblem, becomePrepared, becomesSaddled];
 
 // ---------------------------------------------------------------------------------------------
 // Conditions
