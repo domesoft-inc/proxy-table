@@ -308,6 +308,8 @@ export type CostPart =
       orYard?: true;
       /** With orYard, "one or more": n is the least, and any number more may go. */
       orMore?: true;
+      /** With orYard, "two that share a card type" (CR 205.2a): those exiled have a card type in common. */
+      shareCardType?: true;
       /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
       all?: true;
       /** On discard only, "discard a card at random" (CR 701.9b): the game's generator picks as the cost is paid. */

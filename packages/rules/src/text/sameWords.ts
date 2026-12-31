@@ -27,6 +27,7 @@ function craftParts(said: string): string[] | null {
   const each = /^an? [A-Z][a-z]+(?:, an? [A-Z][a-z]+)+,? and an? [A-Z][a-z]+$/.test(said) ? said.split(/,? and |, /).filter((x) => x !== '') : null;
   if (each) return each.map((x) => 'Exile ' + x + FROM);
   if (/^one or more$/i.test(said)) return ['Exile one or more things' + FROM];
+  if (/^two that share a card type$/i.test(said)) return ['Exile two things that share a card type' + FROM];
   if (/^(?:one|two|three|four|five|six) or more [\w /]+ cards$/i.test(said)) return ['Exile ' + said + ' from your graveyard'];
   const m = /^((?:one|two|three|four|five|six) or more |two |three |four |five |six )?([A-Za-z]+)$/i.exec(said);
   return m ? ['Exile ' + (m[1] ?? (/^[aeiou]/i.test(m[2] as string) ? 'an ' : 'a ')) + m[2] + FROM] : null;

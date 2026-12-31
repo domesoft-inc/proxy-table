@@ -1602,6 +1602,7 @@ function costPartText(p: CostPart): string {
       if (p.orMore && !p.orYard && p.what.t === 'choose') return 'exile ' + amountText(p.n) + ' or more ' + filterText(p.what.filter, true);
       if (p.some && p.what.t === 'choose') return 'exile one or more ' + filterText(p.what.filter, true);
       if (p.what.t !== 'self' && p.what.filter.anyOf?.some((f) => f.allTypes)) return 'exile ' + amountText(p.n as number) + (p.what.filter.other ? ' other' : '') + ' artifact creatures and/or Vehicles you control';
+      if (p.shareCardType) return 'exile two that share a card type from among permanents you control and cards in your graveyard';
       if (p.orYard && p.what.t === 'choose') return 'exile ' + (p.orMore ? (p.n === 1 ? 'one' : amountText(p.n)) + ' or more ' + filterText({ ...p.what.filter, other: undefined }, true) : p.n === 1 ? aFilter({ ...p.what.filter, other: undefined }) : amountText(p.n) + ' ' + filterText({ ...p.what.filter, other: undefined }, true)) + ' from among permanents you control and cards in your graveyard';
       return 'exile ' + (p.what.t === 'self' ? '~' + (p.from ? ' from your ' + p.from : '') : choose(p.what.filter, p.n));
     case 'toGraveyard':

@@ -17,6 +17,7 @@ import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
 import type { AbilityOf, AbilitySort, CostIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { namesObjects } from './ir.js';
+import { shareCardType } from './landTypes.js';
 import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
@@ -497,6 +498,12 @@ function suggestEvidence(state: GameState, lib: CardLibrary, from: readonly ObjI
   return sum >= need ? out : null;
 }
 
+/** The first two of these that share a card type: the answer to suggest. */
+function alikePair(state: GameState, lib: CardLibrary, from: readonly ObjId[]): ObjId[] {
+  for (const a of from) for (const b of from) if (a !== b && shareCardType(state, lib, [a, b])) return [a, b];
+  return [];
+}
+
 /** The question which cards to collect evidence with, and the answer to suggest. */
 export function evidenceBody(state: GameState, lib: CardLibrary, from: ObjId[], need: number): { body: PromptBody; default: Answer } {
   return {
@@ -563,6 +570,8 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   if (part.opponents) return zoneList(state, 'exile').filter((id) => usable(state, lib, seat, part, source, id, null));
   const ids = zoneList(state, zone, seat).filter((id) => zone !== 'hand' || id !== source).concat(part.orYard ? zoneList(state, 'graveyard', seat) : [], part.orYours ? zoneList(state, 'battlefield', seat) : []);
   const fit = ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
+  // "Two that share a card type": what has nothing to go with is no choice at all.
+  if (part.shareCardType) return fit.filter((id) => fit.some((other) => other !== id && shareCardType(state, lib, [id, other])));
   return part.top ? fit.slice(-1) : fit;
 }
 
@@ -747,6 +756,7 @@ function checkParts(
       const evidence = evidenceOf(part);
       if (evidence !== undefined && manaTotal(state, lib, objs) < evidence) return refuse('Exile cards with total mana value ' + evidence + ' or greater from your graveyard.');
       if (crew === undefined && evidence === undefined && (part.orMore ? objs.length < n : objs.length !== n)) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
+      if (part.shareCardType && !shareCardType(state, lib, objs)) return refuse('Choose ' + n + ' that share a card type.');
       for (const id of objs) {
         if (!usable(state, lib, seat, part, source, id, part.what.filter)) return refuse('One of the things chosen to ' + WORD[part.k] + ' does not qualify.');
       }
@@ -1285,8 +1295,8 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
           }
           return makePrompt(state, {
             seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard' || fromHand(state, from),
-            body: { k: 'chooseObjects', from, min: c.n, max: c.part.orMore ? from.length : c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
-            default: { k: 'chooseObjects', objs: each?.[choose.indexOf(c)] ?? from.slice(0, c.n) },
+            body: { k: 'chooseObjects', from, min: c.n, max: c.part.orMore ? from.length : c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) + (c.part.shareCardType ? ' They share a card type.' : ''), ...(c.part.shareCardType ? { shareCardType: true as const } : {}) },
+            default: { k: 'chooseObjects', objs: c.part.shareCardType ? alikePair(state, lib, from) : each?.[choose.indexOf(c)] ?? from.slice(0, c.n) },
           });
         });
         prompts.push(...openSpread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n)));
