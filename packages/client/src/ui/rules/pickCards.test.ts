@@ -96,6 +96,22 @@ describe('choosing cards that are not on the table', () => {
     expect(panelHidden(t.root)).toBe(true);
   });
 
+  it('says that cards looked at lie top first, and nothing of the kind for a search', () => {
+    expect(ask('scrying', { from: ['l1', 'l2'], max: 2 }, { revealed: LIBRARY.slice(0, 2) }).t.root.textContent).toContain('2 cards, top first');
+    table?.close();
+    expect(ask('searching their library', {}).t.root.textContent).not.toContain('top first');
+  });
+
+  it('numbers the picks in their order when there may be several, and again when one is taken back', () => {
+    const { t } = ask('searching their library', { max: 3 });
+    const said = (): string[] => tiles(t.root).map((el) => /chosen #\d/.exec(el.textContent)?.[0] ?? '');
+    tiles(t.root)[2]!.click();
+    tiles(t.root)[0]!.click();
+    expect(said()).toEqual(['chosen #2', '', 'chosen #1', '']);
+    tiles(t.root)[2]!.click();
+    expect(said()).toEqual(['chosen #1', '', '', '']);
+  });
+
   it('leaves the tiles on the page when the table is drawn again', () => {
     const { t, view } = ask('searching their library', {});
     const before = tiles(t.root);

@@ -114,7 +114,8 @@ searching your library is one window, and long games with music on use less memo
   have chosen is listed below the pictures, even when the filter hides it.
 - **Keys 1 to 9** pick from the first nine cards you may choose.
 - Point at a picture to see the card enlarged.
-- Cards you look at from the top of your library, to scry for example, stay in the order they lie in.
+- Cards you look at from the top of your library, to scry for example, stay in the order they lie in, top first.
+- When you may choose several cards, each shows its number in the order you picked them.
 - Choosing cards from a graveyard or from exile works the same way.
 
 ### What's new, in the app

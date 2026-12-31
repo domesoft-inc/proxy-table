@@ -159,7 +159,8 @@ export function cardPictures(ui: Ui, picked: () => readonly ObjId[], toggle: (id
         return tile;
       }),
     );
-    setText(count, shown.length === cards.length ? `${cards.length} card${cards.length === 1 ? '' : 's'}` : `${shown.length} of ${cards.length} cards`);
+    const topFirst = inOrder && library.length > 1 ? ', top first' : '';
+    setText(count, (shown.length === cards.length ? `${cards.length} card${cards.length === 1 ? '' : 's'}` : `${shown.length} of ${cards.length} cards`) + topFirst);
     state.filter.hidden = cards.length < FILTER_FROM && state.filter.value === '';
     setText(allText, `Also show the ${others.length} card${others.length === 1 ? '' : 's'} you cannot choose`);
     allRow.hidden = !search || others.length === 0;

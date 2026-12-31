@@ -72,7 +72,11 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     if (asked.k === 'pay' && zone === 'battlefield' && asked.plan?.taps.some((t) => t.source === id)) out.push({ cls: 'r-auto', title: 'Pay taps this for you', text: 'Auto' });
     if (asked.k === 'pay' && card.tapped && rules.lastManaTap === id && rules.undoable) out.push({ cls: 'r-refund', title: 'You tapped this for mana: click it to take that back', text: 'tapped ↶' });
     if (asked.k === 'bottom' && draft.objs.includes(id)) out.push({ cls: 'r-pick', title: 'Goes on the bottom of your library', text: 'bottom #' + (draft.objs.indexOf(id) + 1) });
-    if (asked.k === 'chooseObjects' && draft.objs.includes(id)) out.push({ cls: 'r-pick', title: 'Chosen', text: '✓ chosen' });
+    if (asked.k === 'chooseObjects' && draft.objs.includes(id)) {
+      // Off the table the order of the picks can be the answer: cards put back, say.
+      const nth = asked.max > 1 && zone !== 'battlefield' ? ' #' + (draft.objs.indexOf(id) + 1) : '';
+      out.push({ cls: 'r-pick', title: 'Chosen', text: '✓ chosen' + nth });
+    }
     const attacks = asked.k === 'attackers' ? draft.attacks.get(id) : undefined;
     if (attacks) out.push({ cls: 'r-attack planned', title: 'Will attack when you confirm', text: '⚔ ' + targetName(names, attacks) });
     const blocks = asked.k === 'blockers' ? (draft.blocks.get(id) ?? []) : [];
