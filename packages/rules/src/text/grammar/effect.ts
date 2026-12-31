@@ -1309,6 +1309,9 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       // "~ deals 2 damage to each opponent and put a +1/+1 counter on it": the sentence is about the
       // source and the damage went to players, so "it" is the source (CR 608.2c), whatever an
       // earlier sentence did to another object.
+      // "Until end of turn, all creatures become black and all lands become Swamps": the time said first is that of both (CR 611.2a).
+      const dated = before?.op === 'become' && r.v.some((x) => x.op === 'become' && x.dur === 'permanent') ? seq(duration, punct(','))(t, from, c) : null;
+      if (dated) { steps.push(...r.v.map((x) => (x.op === 'become' && x.dur === 'permanent' ? { ...x, dur: dated.v[0] } : x))); i = r.i; continue; }
       const about = steps.length > 0 && before === steps[steps.length - 1] && namedSelf !== null && before?.op === 'damage' && !('from' in before) && before.to.t === 'player';
       steps.push(...(about && r.v.length === 1 && r.v[0]?.op === 'counters' && r.v[0].on.t === 'it' ? [{ ...r.v[0], on: { t: 'self' as const } }] : r.v));
       namedSelf = steps.length > 0 && r.v.length === 1 && r.v[0]?.op === 'damage' && at(t, i, lit('~'), c) !== null ? i : null;
