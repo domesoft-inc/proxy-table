@@ -6,6 +6,7 @@ import { basic } from './testing/scenario.js';
 import type { PlayTable } from './testing/play.js';
 import { aimAt, playTable, readCard, readings, written } from './testing/play.js';
 import { playableActions } from './casting.js';
+import { explainAbility } from './text/explain.js';
 
 const woods = Array.from({ length: 10 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 const table = (opts: ScenarioOptions): PlayTable => playTable({ libraries: [woods, woods], ...opts });
@@ -58,6 +59,7 @@ describe('Historic cards from the library and the graveyard (CR 700.6, 601.2a, 3
   });
   it('one a turn from the graveyard, and what it gains', () => {
     const doctor = rule('Once during each of your turns, you may play a historic land or cast a historic permanent spell from your graveyard. If you do, it gains "If ~ would leave the battlefield, exile it instead of putting it anywhere else."');
+    expect(explainAbility(doctor.extra[0]!)).toContain('you may play a historic permanent card from your graveyard. If you do, it gains');
     const hero = cub('Test Hero', 'Legendary Creature — Bear');
     const song = readCard('Test Song', 'Legendary Sorcery', '{G}', 'You gain 1 life.');
     const t = table({ hands: [[murder], []], battlefield: [[doctor], []], graveyards: [[hero, blade, cub('Test Bear'), song], []] });
