@@ -548,7 +548,7 @@ function hasOwnTarget(e: EffectIR): boolean {
 }
 
 /** Trigger events that say which player "that player" is (triggers.ts binds it). */
-const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step', 'mills'];
+const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife', 'step', 'mills'];
 
 /**
  * "That player" must be somebody: the player of the trigger event, or a player an earlier

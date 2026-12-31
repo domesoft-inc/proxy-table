@@ -44,7 +44,7 @@ const counted: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 /** What the source is not: "~ isn't prepared", "~ isn't a token". */
-const selfIsNot: P<ConditionIR> = map(seq(lit('~'), alt(lit("isn't"), lit('is not')), alt<P<ObjectFilter>[]>(map(word('prepared', 'monstrous', 'renowned'), (w) => ({ designation: w as 'prepared' })), map(lit('a token'), () => ({ token: true })))), ([, , filter]) => not({ c: 'is', what: SELF, filter }));
+const selfIsNot: P<ConditionIR> = map(seq(lit('~'), alt(lit("isn't"), lit('is not')), alt<P<ObjectFilter>[]>(map(word('prepared', 'monstrous', 'renowned', 'suspected'), (w) => ({ designation: w as 'prepared' })), map(lit('a token'), () => ({ token: true })))), ([, , filter]) => not({ c: 'is', what: SELF, filter }));
 
 const did = (what: Happening, who: 'you' | 'anyone' | 'thatPlayer'): ConditionIR => ({ c: 'happened', what, who });
 const didnt = alt(lit("didn't"), lit('did not'));

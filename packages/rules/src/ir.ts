@@ -635,7 +635,9 @@ export type StepIR =
   /** "Cloak the top card of target player's library" (CR 701.58; cloak.ts): who is whose library it is; the controller of the effect puts it onto the battlefield. */
   | { op: 'cloak'; who: PlayerRef; whoRef?: Ref;
       /** "Its controller manifests the top card of their library" (CR 701.40): without ward, and under the control of the player who does it. */
-      manifest?: true }
+      manifest?: true;
+      /** Manifest dread (CR 701.62a): one of the top two cards, which the player looks at; the other goes to the graveyard. */
+      dread?: true }
   /** "Exile them, then meld them into ~" (CR 701.42, 712.4; meld.ts): the permanents of these names and the source, which the ability's "if you both own and control" spoke of. */
   | { op: 'meld'; names: string[] }
   /**
@@ -979,6 +981,8 @@ export type StepIR =
       kinds?: CardType[];
       /** Of a group: you choose for each of them ("exile a card from each graveyard", CR 608.2d). */
       by?: 'you';
+      /** Bolster (CR 701.39a): only one with the least toughness, or tied for it, among those that fit. */
+      least?: 'toughness';
       /** "up to two", "up to one creature they control": fewer may be chosen, also none; of a group, each player may. */
       upTo?: true;
       /**
@@ -1206,7 +1210,8 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
 export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp';
-export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'level2' | 'level3';
+export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'level2' | 'level3'
+  /** CR 701.60b: with menace and "this creature can't block" for as long as it is (suspect.ts). */ | 'suspected';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */

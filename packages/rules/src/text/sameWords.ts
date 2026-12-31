@@ -40,6 +40,9 @@ function writtenOut(text: string, card: Card): string {
   });
 }
 
+/** A trigger whose event names one player and nobody else, up to its comma: "they" after it is that player (opens a group). */
+const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(?:opponents?|players?|creatures?)\\b)[^,.\\n]*|[Ww]henever [^,.\\n]* deals? (?:combat )?damage to (?:a player|an opponent)|At the beginning of each (?:opponent|player)'s [^,.\\n]*)";
+
 /**
  * Ways a card says a thing that the reader knows in other words. Each pair means exactly the same
  * (CR 608.2c), so nothing is read that the card does not say.
@@ -194,6 +197,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/destroy all creatures you don't control and all planeswalkers you don't control/gi, "destroy all creatures and planeswalkers you don't control"],
   [/^If you control two or more other lands, (this land|~) enters tapped\./gim, '$1 enters tapped unless you control one or fewer other lands.'],
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
+  // "Whenever an opponent draws a card, they lose 2 life": the one player the event names is "that player", also as whose permanents are counted.
+  [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they (lose|gain|draw|discard|create|mill|sacrifice)(?= (?:a|an|one|two|three|four|five|six|X|that many|that much|\\d+|half)\\b)', 'gm'), '$1that player $2s'],
+  [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they get(?= [^.\\n]*(?:counters?\\b|\\{E\\}))', 'gm'), '$1that player gets'],
+  [new RegExp(ONE_PLAYER + ', (?:you )?(?:~|this creature|this enchantment|this artifact|it|create|draw|put|that player|you gain)(?:(?!target|opponent|each player|creatures? )[^.\\n])* (?:for each|the number of) [^.,\\n]*?)they control(?!led)\\b', 'gm'), '$1that player controls'],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
   [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked,/gm, '$1, if ~ was kicked,'],
   // Without teams "your team" is you (CR 102.4): Commander is played so.

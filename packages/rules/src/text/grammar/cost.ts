@@ -94,6 +94,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   // "Put a creature card exiled with ~ into its owner's graveyard" (CR 607.2a).
   map(seq(word('put'), count, filterPhrase, lit("into its owner's graveyard")), ([, n, f]) => (n !== 1 || f.plural || f.f.linkedTo !== 'exiled' ? null : { part: { k: 'toGraveyard' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(lit("return ~ to its owner's hand"), () => ({ part: { k: 'returnToHand' as const, what: { t: 'self' as const }, n: 1 } })),
+  map(seq(word('return'), word('another'), filterPhrase, lit("to its owner's hand")),
+    ([, , f]) => (f.plural ? null : { part: { k: 'returnToHand' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
   map(seq(word('return'), count, filterPhrase, alt(lit("to its owner's hand"), lit("to their owner's hand"))),
     ([, n, f]) => ({ part: { k: 'returnToHand' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('untap'), count, filterPhrase), ([, n, f]) =>

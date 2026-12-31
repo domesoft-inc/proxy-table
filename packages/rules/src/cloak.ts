@@ -7,7 +7,7 @@
 // (suspend.ts, casting.ts), and nothing waits on the stack. Who sees which card it is stays with
 // view.ts: its controller may look (CR 708.5), so only they see that it can be turned up.
 import type { Out, Run, StepOf } from './effects/context.js';
-import { moveAll, players, topOf } from './effects/context.js';
+import { askFor, chosenOf, moveAll, players, showTo, topOf } from './effects/context.js';
 import { emit } from './events.js';
 import { clone } from './clone.js';
 import { DISGUISED, MORPHED, faceDownKeywords } from './faceDown.js';
@@ -19,6 +19,8 @@ import type { Derived, GameObject, GameState, ObjId } from './state.js';
 import { getObject } from './state.js';
 import { staticEffects } from './statics.js';
 import { costText } from './text/explain.js';
+import { makePrompt } from './agenda.js';
+import type { Answer } from './prompts.js';
 import { putCounters } from './replaceTasks.js';
 
 const CLOAKED = 'cloaked';
@@ -27,13 +29,35 @@ const MANIFESTED = 'manifested';
 const MARKS: readonly string[] = [CLOAKED, MANIFESTED, MORPHED, DISGUISED];
 
 /** Puts the top card of a library onto the battlefield cloaked, under the control of the effect's controller, or manifested, under that of the player whose library it is. */
-export function cloak(run: Run, step: StepOf<'cloak'>): Out {
+export function cloak(run: Run, step: StepOf<'cloak'>, answers: Answer[] | null = null): Out {
+  if (step.dread) return manifestDread(run, answers);
   const { state, memo } = run;
   const seat = players(run, step.who, step.whoRef)[0];
   const moved = seat === undefined ? [] : moveAll(run, topOf(state, seat, 1), 'battlefield', 'effect', { controller: step.manifest ? seat : run.you, faceDown: true });
   for (const id of moved) getObject(state, id).designations = [step.manifest ? MANIFESTED : CLOAKED];
   if (moved.length > 0 && step.manifest) emit(state, 'public', { k: 'note', text: 'Seat ' + ((seat ?? run.you) + 1) + ' manifests the top card of their library: a face-down 2/2 creature.' });
   else if (moved.length > 0) emit(state, 'public', { k: 'note', text: 'Seat ' + (run.you + 1) + ' cloaks the top card of a library: a face-down 2/2 creature with ward {2}.' });
+  memo.them = moved;
+  return 'next';
+}
+
+/** CR 701.62a: the player looks at the top two cards, manifests one and puts the other into their graveyard. With one card there is nothing to choose. */
+function manifestDread(run: Run, answers: Answer[] | null): Out {
+  const { state, memo } = run;
+  const top = topOf(state, run.you, 2);
+  if (top.length > 1 && !answers) {
+    showTo(state, top, [run.you]);
+    return askFor(run, makePrompt(state, {
+      seat: run.you, title: 'manifesting dread', private: true,
+      body: { k: 'chooseObjects', from: top, min: 1, max: 1, text: 'Choose the card to manifest. The other goes into your graveyard.' },
+      default: { k: 'chooseObjects', objs: top.slice(0, 1) },
+    }));
+  }
+  const one = chosenOf(answers ?? [], 0).find((id) => top.includes(id)) ?? top[0];
+  const moved = one === undefined ? [] : moveAll(run, [one], 'battlefield', 'effect', { controller: run.you, faceDown: true });
+  for (const id of moved) getObject(state, id).designations = [MANIFESTED];
+  moveAll(run, top.filter((id) => id !== one), 'graveyard', 'effect');
+  emit(state, 'public', { k: 'note', text: 'Seat ' + (run.you + 1) + ' manifests dread' + (moved.length > 0 ? ': a face-down 2/2 creature.' : '.') });
   memo.them = moved;
   return 'next';
 }

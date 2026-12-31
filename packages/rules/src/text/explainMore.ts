@@ -20,6 +20,7 @@ export function moreAdjectives(f: ObjectFilter): string[] {
   const out: string[] = [];
   if (f.damaged) out.push('damaged');
   if (f.goaded) out.push('goaded');
+  if (f.designation === 'suspected') out.push('suspected');
   const either = eitherWord(f);
   if (either !== null) out.push(either);
   if (f.designation) out.push(f.designation);

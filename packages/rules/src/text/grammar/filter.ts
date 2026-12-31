@@ -19,6 +19,8 @@ type Adj =
   | { tapped: boolean } | { attacking: true } | { blocking: true } | { token: boolean } | { supertype: Supertype }
   | { color: Color } | { colorless: true } | { nonType: CardType } | { nonSuper: Supertype } | { nonColor: Color }
   | { nonSub: string }
+  /** "red or green", "white, blue, or black": at least one of them. */
+  | { colorsAny: Color[] }
   | { more: Partial<ObjectFilter> };
 
 const adjectiveWord: P<Adj> = tok((tk) => {
@@ -345,6 +347,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   map(seq(oneSubtype, word('or'), nonTypeWord, ahead(cardNoun)), ([sub, , type]) => ({ more: { anyOf: [{ subtypes: [sub] }, { not: { types: [type] } }] } })),
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
   map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
+  // "a red or green creature", "white, blue, or black" (CR 105.2).
+  map(many(colorWord, eitherJoin, 2), (colorsAny): Adj => ({ colorsAny })),
   adjectiveWord,
   // "Whenever an enchanted creature dies": any of them. Without the article it is the one the source is on (Ref enchanted).
   (t, i, c) => (i > 0 && article(t, i - 1, c) ? attachedKind(t, i, c) : null),
@@ -379,6 +383,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     else if ('token' in a) next = { ...f, token: a.token };
     else if ('supertype' in a) next = { ...f, supertypes: [...(f.supertypes ?? []), a.supertype] };
     else if ('color' in a) next = { ...f, colors: [...(f.colors ?? []), a.color] };
+    else if ('colorsAny' in a) next = f.colors ? null : { ...f, colors: a.colorsAny };
     else if ('colorless' in a) next = { ...f, colorless: true };
     else if ('nonType' in a) next = addNot(f, { types: [a.nonType] });
     else if ('nonSuper' in a) next = addNot(f, { supertypes: [a.nonSuper] });
@@ -389,7 +394,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     f = next;
   }
   // Two supertypes or colours side by side mean both, but the lists mean either.
-  if ((f.supertypes?.length ?? 0) > 1 || (f.colors?.length ?? 0) > 1) return null;
+  if ((f.supertypes?.length ?? 0) > 1 || ((f.colors?.length ?? 0) > 1 && !adjs.v.some((a) => 'colorsAny' in a))) return null;
   const n = nouns.v;
   if (n.types.length > 0) f.types = n.types;
   if (n.subtypes.length > 0) f.subtypes = n.subtypes;

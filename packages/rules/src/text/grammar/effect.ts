@@ -14,6 +14,7 @@ import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from '
 import { condition, effectIf } from './condition.js';
 import { behold } from './behold.js';
 import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
+import { actionClauses } from './keywordDeeds.js';
 import { cost, energyCost, manaSymbol } from './cost.js';
 import { counterMoves } from './counterMoves.js';
 import { excessSentence, spillsOver } from './excess.js';
@@ -291,6 +292,9 @@ const counters: P<Steps> = alt(
   // "Put a +1/+1 counter on that creature and a plan counter on ~": the second on a permanent said by itself, never "it".
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), objectRef, word('and'), count, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on, , m, also, , , too]) =>
     (on.t === 'it' && too.t === 'self' || on.t === 'self' && (too.t === 'target' || too.t === 'each') || on.t === 'target' && too.t === 'self' ? [{ op: 'counters' as const, kind, n, on }, { op: 'counters' as const, kind: also, n: m, on: too }] : null)),
+  // "Put two +1/+1 counters and a trample counter on that creature": both on the same one.
+  map(seq(word('put'), many(map(seq(count, counterKind, word('counter', 'counters')), ([n, kind]) => ({ n, kind })), alt(seq(punct(','), opt(word('and'))), word('and')), 2), word('on'), onWhat), ([, all, , on]): Steps =>
+    all.map(({ n, kind }, i) => ({ op: 'counters' as const, kind, n, on: i > 0 && on.t === 'target' ? { t: 'it' as const } : on }))),
   // "Put a shield counter on a creature you control": which one is chosen as it is done, no target (CR 608.2d). "Blight 2" (CR 701.68a).
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), alt(word('a', 'an'), word('another')), filterPhrase), ([, n, kind, , , another, f]) =>
     (f.plural || (f.f.controller !== 'you' && f.f.controller !== undefined) || f.f.zone !== undefined ? null : onChosen(another === 'another' ? { ...f.f, other: true } : f.f, kind, n))),
@@ -1016,6 +1020,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   ...becomeClauses,
   ...turnClauses,
   cloak, manifest, meld,
+  ...actionClauses,   // bolster, manifest dread, suspect (keywordDeeds.ts)
   ...voteClauses,   // "starting with you, each player votes for grace or sorrow" (voting.ts)
   // "you become the monarch", 'you get an emblem with "..."' (designations.ts).
   ...designationClauses,
@@ -1383,6 +1388,18 @@ function shortFor(y: readonly Token[], prev: readonly StepIR[], c: ParseCtx): St
   const wasGrant = only('grant');
   if (gains && wasGrant && wasGrant.dur !== 'permanent') return [{ ...wasGrant, abilities: gains.v[2] }];
   return null;
+}
+
+/** An instruction with its "if" behind it. Where the condition asks about "it" and the instruction names a target, "it" is that target; with more than one to choose from, null. */
+function askedOfTarget(cond: ConditionIR, then: StepIR[]): StepIR[] | null {
+  const plain: StepIR[] = [{ op: 'if', cond, then: { steps: then } }];
+  if (!JSON.stringify(cond).includes('"t":"it"') || !JSON.stringify(then).includes('"t":"target"')) return plain;
+  const [only] = then;
+  if (then.length !== 1 || !only) return null;
+  const spots = Object.entries(only).filter((x): x is [string, Extract<Ref, { t: 'target' }>] => typeof x[1] === 'object' && x[1] !== null && (x[1] as { t?: unknown }).t === 'target');
+  const [spot] = spots;
+  if (spots.length !== 1 || !spot || spot[1].req.what !== 'object' || spot[1].req.max !== 1) return null;
+  return [{ op: 'aim', what: spot[1] }, { op: 'if', cond, then: { steps: [{ ...only, [spot[0]]: { t: 'it' } } as StepIR] } }];
 }
 
 /** Puts the quantity X stands for into steps read with a bare X ("where X is ...", CR 107.3). */
@@ -2001,7 +2018,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const first = b > s ? chain(text, toks, s, b, c) : [];
       const then = chain(text, toks, b, u, c);
       if (then.some((x) => x.op === 'manual')) break;
-      out.steps.push(...first, { op: 'if', cond: r2.v[1], then: { steps: then } });
+      // "Destroy target creature if it's red": "it" is that target, which is looked at before anything is done to it.
+      const asked = askedOfTarget(r2.v[1], then);
+      if (asked === null) break;
+      out.steps.push(...first, ...asked);
       return;
     }
     // "You may choose a token you control. If you do, ...": the choice is what may be done, and is "it" in what follows.

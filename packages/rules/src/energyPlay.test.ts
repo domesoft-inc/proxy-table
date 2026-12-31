@@ -41,7 +41,7 @@ describe('an ability that costs energy', () => {
     const t = playTable({ libraries: [lib, lib], hands: [[spark('{E}{E}{E}')], []], battlefield: [[cell('Pay X {E}: You gain X life.')], []] });
     t.cast(0, 'Test Spark');
     let most = -1;
-    t.activate(0, 'Test Cell', 0, (p) => { if (p.body.k !== 'x') return undefined; most = p.body.max; return { k: 'x', x: 2 }; });
+    t.activate(0, 'Test Cell', 0, (p) => { if (p.body.k !== 'x') return undefined; most = p.body.max ?? -1; return { k: 'x', x: 2 }; });
     expect([most, t.life(0), energy(t)]).toStrictEqual([3, 42, 1]);
   });
 });
