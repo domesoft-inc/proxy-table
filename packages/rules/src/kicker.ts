@@ -60,7 +60,7 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
   const name = chars(state, lib, id).name;
   const first = all[0] as CostIR;
   // "Kicker—Sacrifice a creature" with none: there is nothing to say yes to (CR 118.3).
-  const short = all.length === 1 ? cannotPayPrompt(state, lib, obj, first, 'deciding whether to pay the kicker') : null;
+  const short = all.length === 1 ? cannotPayPrompt(state, lib, obj, ofParts(first), 'deciding whether to pay the kicker') : null;
   if (all.length === 1 && short === null && partsProblem(state, lib, obj.controller, first, id) !== null) return;
   const prompt = all.length === 1
     ? short ?? makePrompt(state, {
@@ -75,6 +75,12 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
     });
   ask(state, prompt, { ...t, stage: 1 });
 }
+
+/**
+ * A cost without its mana, which can still be made (CR 601.2g): whether the question is asked never depends on the mana,
+ * so that its absence does not tell the others which cards are in the hand (CR 400.2).
+ */
+const ofParts = (cost: CostIR): CostIR => ({ parts: cost.parts });
 
 /** The costs of squad, replicate and multikicker, which may be paid any number of times: each instance is paid separately (CR 702.157a-b, 702.56a-b, 702.33c). */
 function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; kw: string; name: string }[] {
@@ -130,7 +136,7 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
   }
   // One question for each instance; one that cannot be paid even once is not asked for.
   while (paid.length < ways.length && most() === 0) {
-    const short = cannotPayPrompt(state, lib, obj, (ways[paid.length] as { cost: CostIR }).cost, 'choosing how often to pay a cost');
+    const short = cannotPayPrompt(state, lib, obj, ofParts((ways[paid.length] as { cost: CostIR }).cost), 'choosing how often to pay a cost');
     if (short) { ask(state, short, { ...t, stage: 1, memo: { ...t.memo, ...(paid.length > 0 ? { paid } : {}) } }); return; }
     paid.push(0);
   }

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { apply } from './engine.js';
 import { legalActions } from './index.js';
+import { combatRulesOn } from './rules.js';
 import type { ObjId, Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
 import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
@@ -308,4 +309,29 @@ describe('an Aura that finds itself in the graveyard finds the card it became, a
     t.cast(0, 'Test Doom', aimAt(['Test Ox']));
     expect(t.sc.find('Test Rites').zone).toBe('hand');
   });
+});
+
+describe('a kicker that is partly paid from the hand (CR 118.3, 400.2)', () => {
+  /** What every other seat and a spectator are sent, action by action, while the spell is cast. */
+  const heard = (text: string, held: CardSpec[], mana: string): string[] => {
+    const t = playTable({ players: 3, libraries: [lands(), lands(), lands()], hands: [[being('Host', 'Bear', '2/2', text, '{0}'), ...held], [], []], pools: [mana, '', ''] });
+    const out: string[] = [];
+    const { act } = t.d;
+    t.d.act = (seat, action) => {
+      const r = act(seat, action);
+      for (const v of [1, 2, null]) out.push(JSON.stringify([v, viewFor(r.state, t.sc.lib, v), eventsFor(r.state, t.sc.lib, v, r.events)]));
+      return r;
+    };
+    t.put(0, 'Test Host');
+    return out;
+  };
+  const wood = basic('Forest', 'Hid Card');
+  const dud = readCard('Hid Card', 'Enchantment', '{9}{9}', '');
+  for (const [kw, text] of [['kicker', 'Kicker—{1}, Discard a land card.'], ['squad', 'Squad—{1}, Discard a land card.']] as const) {
+    for (const mana of ['', 'GG']) {
+      it(kw + ' with ' + (mana === '' ? 'no' : 'enough') + ' mana: the others are not told whether a card fits', () => {
+        expect(heard(text, [wood], mana)).toStrictEqual(heard(text, [dud], mana));
+      });
+    }
+  }
 });
