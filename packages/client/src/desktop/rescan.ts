@@ -6,7 +6,8 @@ import { changeLines, diffCards, diffMaps, snapshotFolder, UP_TO_DATE, type Diff
 import type { DirHandleLike } from '../fs/cockatriceFolder.js';
 import { planSummary, planSync, type Manifest, type SyncPlan } from './cardSync.js';
 import { dirHandle, type Disk } from './disk.js';
-import { applyPlan, readState, type SyncState } from './syncRun.js';
+import { become, bringDown, type ShellSync } from './shellSync.js';
+import { readState, type SyncState } from './syncRun.js';
 
 /** Below this, an update is simply fetched; above it the player is asked first. */
 export const ASK_ABOVE_BYTES = 150 * 1024 * 1024;
@@ -15,7 +16,9 @@ export interface DesktopRescanDeps {
   disk(): Promise<Disk>;
   /** The shared folder's list. */
   manifest(): Promise<Manifest>;
-  /** Default: through the shell (syncRun.ts). */
+  /** Does the comparing and fetching where it can; without it, or when it cannot, the page does. */
+  shell?: ShellSync;
+  /** How the page fetches. Default: through the shell's http plugin (syncRun.ts). */
   fetch?: (url: string) => Promise<Uint8Array>;
   load(disk: Disk, say: (line: string) => void): Promise<CardIndex>;
 }
@@ -32,9 +35,14 @@ function pictureChanges(before: SyncState, after: SyncState): Diff {
 /** Fetches what the shared folder has that this computer lacks. Returns what to tell the player about it. */
 async function bringUpToDate(deps: DesktopRescanDeps, disk: Disk, state: SyncState, ui: RescanUi): Promise<string[]> {
   ui.say("Checking the group's card folder…");
+  let manifest: Manifest;
   let plan: SyncPlan;
   try {
-    plan = planSync(await deps.manifest(), state);
+    const found = await deps.shell?.check();
+    // The shell looks at the files themselves; the record alone would call a damaged one right.
+    if (found) become(state, found.state);
+    manifest = found?.manifest ?? (await deps.manifest());
+    plan = planSync(manifest, state);
   } catch (error) {
     return [`Could not check the group's card folder (${describe(error)}). Only the cards on this computer were read again.`];
   }
@@ -43,7 +51,7 @@ async function bringUpToDate(deps: DesktopRescanDeps, disk: Disk, state: SyncSta
     return ['Not downloaded for now. Press Re-scan cards again when you are ready.'];
   }
   ui.say('Downloading cards…', 0);
-  const result = await applyPlan(plan, state, { disk, ...(deps.fetch ? { fetch: deps.fetch } : {}) }, (p) =>
+  const result = await bringDown(plan, state, { ...deps, manifest, disk }, (p) =>
     ui.say(`Downloading cards… ${p.done} of ${p.total}`, p.bytesTotal === 0 ? 1 : p.bytesDone / p.bytesTotal),
   );
   if (result.failed.length === 0) return [];

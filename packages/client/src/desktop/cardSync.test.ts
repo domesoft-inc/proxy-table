@@ -99,7 +99,7 @@ describe('names and addresses', () => {
   it.each(['Ash Wolf.png', "Brine's Edge.jpg", 'Akatosh, Dragon God of Time.png', 'a-10c thunderbolt.jpg', 'Ünïcode.png'])('accepts %s', (name) => {
     expect(safeName(name)).toBe(true);
   });
-  it.each(['', ' lead.png', 'trail.png ', '..', '.', 'a/b.png', 'a\\b.png', 'c:d.png', 'what?.png', 'star*.png', 'nul', 'COM1.txt', 'dot.', 'tab\t.png', 'x'.repeat(201)])('refuses %j', (name) => {
+  it.each(['', ' lead.png', 'trail.png ', '..', '.', 'a/b.png', 'a\\b.png', 'c:d.png', 'what?.png', 'star*.png', 'nul', 'COM1.txt', 'dot.', 'tab\t.png', 'nul .png', 'com¹.png', 'CONIN$', 'a\u202egnp.exe', 'a\u0085b', 'x'.repeat(201)])('refuses %j', (name) => {
     expect(safeName(name)).toBe(false);
   });
   it('downloads by file id only', () => {

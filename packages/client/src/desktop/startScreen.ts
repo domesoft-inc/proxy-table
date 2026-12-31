@@ -17,7 +17,8 @@ import { parseHosts } from './hosts.js';
 import { chooseLibrary, chosenLibrary, libraryLocation, rememberLibrary } from './library.js';
 import { migrateFrom } from './migrate.js';
 import { ASK_ABOVE_BYTES, desktopRescan } from './rescan.js';
-import { applyPlan, fetchBytes, fetchRange, readState, type SyncState } from './syncRun.js';
+import { bringDown, shellSync } from './shellSync.js';
+import { fetchBytes, fetchRange, readState, type SyncState } from './syncRun.js';
 
 const HOSTS_KEY = 'proxytable:hosts';
 
@@ -64,6 +65,7 @@ export function savedHosts(): string[] {
 function appRescan(): Rescan {
   return desktopRescan({
     disk: appDisk,
+    shell: { ...shellSync, check: () => shellSync.check().then(async (found) => (found && (await rememberHosts(found.manifest)), found)) },
     manifest: async () => {
       const manifest = await fetchManifest();
       await rememberHosts(manifest);
@@ -159,7 +161,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
       const plan = planSync(manifest, state);
       say('Downloading cards…', `0 of ${plan.download.length}`);
       progress(0, 1);
-      const result = await applyPlan(plan, state, { disk }, (p) => {
+      const result = await bringDown(plan, state, { manifest, disk, shell: shellSync }, (p) => {
         progress(p.bytesDone, p.bytesTotal);
         setText(detail, `${p.done} of ${p.total} · ${megabytes(p.bytesDone)} of ${megabytes(p.bytesTotal)}`);
       });
@@ -178,16 +180,17 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
         (path) => setText(where, path),
         () => setText(where, 'a folder that could not be named'),
       );
+      const found = await shellSync.check();
       try {
         disk = await appDisk();
-        state = await readState(disk);
+        state = found?.state ?? (await readState(disk));
       } catch (error) {
         say("The app's card folder could not be opened.", describe(error));
         return offerRetry('check', other);
       }
       const hasCards = Object.keys(state).length > 0;
       try {
-        manifest = await fetchManifest();
+        manifest = found?.manifest ?? (await fetchManifest());
       } catch (error) {
         if (hasCards) {
           status.textContent = `Could not check for new cards (${describe(error)}). Using the cards already here.\n`;

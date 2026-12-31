@@ -45,12 +45,12 @@ export interface SyncPlan {
   skipped: string[];
 }
 
-/** Whether a name from the list is safe as one file or folder name on Windows, macOS and Linux. */
+/** Whether a name from the list is safe as one file or folder name on Windows, macOS and Linux. The shell has the same rule (`safe_name` in sync.rs). */
 export function safeName(name: string): boolean {
   if (name.length === 0 || name.length > 200 || name !== name.trim()) return false;
-  if (/[\\/:*?"<>|\x00-\x1f]/.test(name)) return false;
+  if (/[\\/:*?"<>|\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ufeff]/.test(name)) return false;
   if (/^\.+$/.test(name) || name.endsWith('.')) return false;
-  return !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name);
+  return !/^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[1-9¹²³])\s*(\.|$)/i.test(name);
 }
 
 /** Reads the script's answer; null when it is not a list this version understands. */
