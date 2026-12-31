@@ -109,8 +109,9 @@ export interface OrderAsk { seat: Seat; options: string[]; title?: string }
 
 const usedThisTurn = (state: GameState, key: string): boolean => state.usedReplacements?.turn === state.turn.number && state.usedReplacements.keys.includes(key);
 
-/** Notes that a "once each turn" effect applied (ReplacementIR limit). */
+/** Notes that a "once each turn" effect applied (ReplacementIR limit), and ends one that was for the next time only. */
 export function markUsed(state: GameState, c: Applicable): void {
+  if (state.replacements.some((e) => e.once && e.id === c.key)) state.replacements = state.replacements.filter((e) => e.id !== c.key);
   if (c.rep.limit !== 'oncePerTurn') return;
   const keys = state.usedReplacements?.turn === state.turn.number ? state.usedReplacements.keys : [];
   state.usedReplacements = { turn: state.turn.number, keys: [...keys, c.key] };

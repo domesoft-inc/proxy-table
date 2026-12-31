@@ -1236,6 +1236,8 @@ export interface ReplacementEffect {
   objs?: ObjId[];
   /** For damage: the sources it speaks of, fixed the same way. */
   sources?: ObjId[];
+  /** "The next time you would draw a card this turn": gone once it has applied (CR 614.5, 611.2). Of draws alone. */
+  once?: true;
   /** What made it, by name, for the question about the order (CR 616.1). */
   sourceName?: string;
 }

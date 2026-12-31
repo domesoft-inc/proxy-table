@@ -802,6 +802,7 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
     const taker = several ? drawEffects(state, lib, seat, own).find(takesDraw) : undefined;
     if (taker) {
       owed -= 1;
+      markUsed(state, taker);
       if (drawnInstead(state, lib, taker, 1, [...own, taker.key], drawsLater(seat, n - i, owed, used, own), seat)) break;
       continue;
     }
