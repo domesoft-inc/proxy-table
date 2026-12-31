@@ -160,3 +160,15 @@ describe('"Exile ~ with three time counters on it" on a sorcery with suspend (CR
     expect([lives(t), t.sc.state.zones.exile.length, byHand(t)]).toEqual([[42, 40], 1, 0]);
   });
 });
+
+describe('"Target player shuffles" (CR 701.24, 115.1)', () => {
+  it('asks for the player, and that library is shuffled', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[readCard('Test Lamp', 'Artifact', '{1}', '{T}, Sacrifice this artifact: Target player shuffles.')], []] });
+    const before = t.sc.state.zones.library.map((l) => t.names(l));
+    const events = t.activate(0, 'Test Lamp', 0, aimAt([1]));
+    const after = t.sc.state.zones.library.map((l) => t.names(l));
+    expect(events.flatMap((e) => (e.e.k === 'shuffle' ? [e.e.seat] : []))).toEqual([1]);
+    expect([after[0], after[1]!.slice().sort(), byHand(t)]).toEqual([before[0], before[1]!.slice().sort(), 0]);
+    expect(after[1]).not.toEqual(before[1]);
+  });
+});

@@ -1036,7 +1036,7 @@ export type StepIR =
       zones?: ('library' | 'hand' | 'graveyard')[]; sameName?: Ref; to: 'exile' | 'battlefield' | 'graveyard'; tapped?: true;
       /** "... then draws a card for each card exiled from their hand this way": that player. */
       draws?: true }
-  | { op: 'shuffle'; who: PlayerRef }                                                     // CR 701.24
+  | { op: 'shuffle'; who: PlayerRef; whoRef?: Ref }                                                     // CR 701.24
   /**
    * "~ becomes a copy of that card until end of turn" (CR 707.2, 613.1a): a copy effect of layer 1
    * gives what the copiable values of of, with the exceptions said (CR 707.9): except as for a

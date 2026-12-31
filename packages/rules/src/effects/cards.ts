@@ -147,7 +147,7 @@ export function mill(run: Run, step: StepOf<'mill'>, answers: Answer[] | null): 
 
 export function shuffle(run: Run, step: StepOf<'shuffle'>): Out {
   const { state, lib } = run;
-  for (const seat of players(run, step.who)) zones.shuffleLibrary(state, lib, seat);
+  for (const seat of players(run, step.who, step.whoRef)) zones.shuffleLibrary(state, lib, seat);
   return 'next';
 }
 
