@@ -1242,6 +1242,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(head + then + otherwise + (s.once ? '. Do this only once each turn' : ''));
     }
     case 'dig': {
+      if (s.to === 'library' && s.rest === 'top' && s.filter) return one('look at the top card of your library. If it ' + (s.filter.sharesTypeWith ? 'shares a creature type with ' + refText(s.filter.sharesTypeWith) : 'is ' + aFilter(s.filter)) + ', you may reveal it');
       // One card looked at and taken only if it fits (grammar/effect.ts dig).
       if (s.n === 1 && s.take === 1 && s.filter && s.revealTaken && s.rest === 'top' && s.to === 'hand') {
         const what = aFilter(s.filter).replace(/ ?card$/, '');

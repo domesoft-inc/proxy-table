@@ -482,4 +482,21 @@ const foundThenPlaced: P<Steps> = map(
   },
 );
 
-export const libraryAcross: P<Steps> = alt(sharedKeywords, lazy(() => castTheirs), revealUntil, showsAndDiscards, thenDiscards, fromShownHand, choiceFirst, foundThenPlaced);
+/**
+ * "You may look at the top card of your library. If it shares a creature type with ~, you may reveal it. If you do, ..."
+ * (kinship and its like): the card stays where it is. Looking is taken as wanted: nothing speaks of not looking.
+ */
+const shownIfItFits: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(lit('if it shares a creature type with ~'), () => ({ sharesTypeWith: { t: 'self' as const } })),
+  map(seq(lit("if it's"), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || (f.f.zone !== undefined && f.f.zone !== 'library') || f.f.controller !== undefined ? null : f.f)),
+);
+const topShown: P<Steps> = map(
+  seq(opt(lit('you may')), lit('look at the top card of your library'), punct('.'), shownIfItFits, punct(','), lit('you may reveal it'), punct('.'), lit('if you do'), punct(','), (t: Parameters<P<Steps>>[0], i: number, c: Parameters<P<Steps>>[2]) => LATER.clause?.(t, i, c) ?? null, ahead(alt(punct('.'), end))),
+  ([, , , filter, , , , , , steps]): Steps => [{ op: 'dig', who: 'you', n: 1, take: 1, filter, to: 'library', rest: 'top', revealTaken: true }, { op: 'if', cond: { c: 'result', of: 'revealed' }, then: { steps } }]);
+/** "You may look at the top four cards of your library. If you do, reveal up to one land card from among them, then put that card on top of your library and the rest on the bottom in a random order": not looking leaves them where they are. */
+const oneBackOnTop: P<Steps> = map(
+  seq(lit('you may look at the top'), amount, lit('cards of your library'), punct('.'), lit('if you do'), punct(','), lit('reveal up to one'), filterPhrase, lit('from among them'), punct(','), opt(word('then')),
+    lit('put that card on top of your library and the rest on the bottom'), opt(lit('of your library')), alt(map(lit('in a random order'), () => ({ random: true as const })), map(lit('in any order'), () => ({ order: true as const })))),
+  ([, n, , , , , , f, , , , , , how]): Steps | null => ((f.f.zone !== undefined && f.f.zone !== 'library') || f.f.controller !== undefined ? null
+    : [{ op: 'may', who: 'you', body: { steps: [{ op: 'dig', who: 'you', n, take: 1, filter: f.f, to: 'library', rest: 'bottom', revealTaken: true, ...how }] } }]));
+export const libraryAcross: P<Steps> = alt(topShown, oneBackOnTop, sharedKeywords, lazy(() => castTheirs), revealUntil, showsAndDiscards, thenDiscards, fromShownHand, choiceFirst, foundThenPlaced);

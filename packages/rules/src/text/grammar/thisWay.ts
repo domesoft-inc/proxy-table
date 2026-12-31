@@ -254,6 +254,7 @@ function leaves(s: StepIR): Kind[] {
     case 'castNow': return ['cast'];
     case 'revealCards': return ['revealed'];
     case 'look': return s.reveal ? ['revealed'] : [];
+    case 'dig': return s.to === 'library' && s.rest === 'top' ? ['revealed'] : [];
     case 'revealUntil': return [...(s.exiles ? [] : ['revealed' as const]), ...(s.exiles || s.to === 'exile' || s.rest === 'exile' ? ['exiled' as const] : [])];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];

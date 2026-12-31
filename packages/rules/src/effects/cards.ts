@@ -23,7 +23,7 @@ import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
-import { began, moveGivenUp, moveNoted, resultLog, setAside } from './results.js';
+import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
 import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
@@ -618,7 +618,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into your graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of your library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
       seat, title: 'looking at the top of their library', private: !step.reveal,
-      body: { k: 'chooseObjects', from, min, max, text: max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.each && max > 1 ? ' (one of each kind)' : '') + '.' + others },
+      body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.each && max > 1 ? ' (one of each kind)' : '') + '.' + others },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
@@ -649,14 +649,24 @@ function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top
   }));
 }
 
+/** "Look at the top card of your library. If it's an Elf card, you may reveal it": it stays there. */
+const stays = (step: Extract<StepIR, { op: 'dig' }>): boolean => step.to === 'library' && step.rest === 'top';
+
 /** The cards taken go where they go, and the rest after them. */
 function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top: readonly ObjId[], chosen: ObjId[]): Out {
   const { state, memo } = run;
+  if (stays(step)) {
+    began(run, 'revealed');
+    showTo(state, chosen, 'all');
+    for (const id of chosen) noteHere(run, 'revealed', id);
+    memo.them = chosen;
+    return 'next';
+  }
   const rest = top.filter((id) => !chosen.includes(id));
   const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
-  if (step.revealTaken && step.to === 'hand') showTo(state, moved, 'all');
+  if (step.revealTaken && (step.to === 'hand' || step.to === 'library')) showTo(state, moved, 'all');
   if (step.rest === 'bottom') {
     const under = moveAll(run, rest, 'library', 'effect', { pos: 'bottom' });
     // "in a random order": nobody knows which of them is where, the player who looked included.
