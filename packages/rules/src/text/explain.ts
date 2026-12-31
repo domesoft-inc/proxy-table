@@ -2450,7 +2450,7 @@ function replacementText(rep: ReplacementIR): string {
 }
 
 function plainReplacementText(r: ReplacementIR): string {
-  if (r.apply.k === 'redirect') return 'All damage that would be dealt to you ' + (r.match.orYou ? 'and other permanents you control ' : '') + 'is dealt to ' + (r.apply.to === 'self' ? '~' : 'enchanted creature') + ' instead';
+  if (r.apply.k === 'redirect') return 'All ' + (r.match.combat ? 'combat ' : r.match.combat === false ? 'noncombat ' : '') + 'damage that would be dealt to you ' + (r.match.orYou ? 'and other permanents you control ' : '') + (r.match.source !== undefined && r.match.source !== 'self' ? 'by ' + filterText(r.match.source, true) + ' ' : '') + 'is dealt to ' + (r.apply.to === 'self' ? '~' : 'enchanted creature') + ' instead';
   if (r.apply.k === 'moveInstead' && r.apply.life && typeof r.match.what === 'object') return 'If a ' + filterText(r.match.what, false) + ' would die, instead exile it and you gain ' + r.apply.life + ' life';
   // "Instead" in general (explainReplace.ts).
   const more = replacementNewer(r, REPLACE_WORDS, (e) => effectText(e)) ?? replacementMore(r, REPLACE_WORDS);
@@ -2468,11 +2468,14 @@ function plainReplacementText(r: ReplacementIR): string {
   if (r.event === 'damage' && r.apply.k === 'prevent' && r.apply.countersOnIt && (r.match.toAttached || r.match.what === 'self')) return 'If ' + (r.match.toAttached ? 'the permanent it is attached to' : '~') + ' would be dealt damage, prevent that damage and put that many ' + r.apply.countersOnIt + ' counters on it';
   if (r.event === 'damage' && r.apply.k === 'prevent') {
     const m = r.match;
+    const would = (): string => 'If ' + (m.source === undefined ? 'a source' : sourceText(m.source, REPLACE_WORDS)) + ' would deal ' + (m.least !== undefined ? m.least + ' or more ' : m.most !== undefined ? m.most + ' or less ' : '') + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + damageTo(r, REPLACE_WORDS);
+    if (r.apply.half) return would() + ', prevent half that damage, rounded up';
+    if (m.least !== undefined || m.most !== undefined) return would() + ', prevent that damage';
+    if (r.apply.n !== 'all' && m.source !== undefined) return would() + ', prevent ' + amountText(r.apply.n) + ' of that damage';
     if (r.apply.but !== undefined) return 'If ' + (m.source === undefined ? 'a source' : sourceText(m.source, REPLACE_WORDS)) + ' would deal ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + damageTo(r, REPLACE_WORDS) + ', prevent all but ' + r.apply.but + ' of that damage';
     if (r.apply.takes || r.apply.gain) return 'If ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage would be dealt' + damageTo(r, REPLACE_WORDS) + ', prevent that damage' + (r.apply.takes ? (r.apply.takes.n === 'one' ? ' and remove a ' + r.apply.takes.kind + ' counter from it' : ' and remove that many ' + r.apply.takes.kind + ' counters from it') : '. You gain life equal to the damage prevented this way');
     const to = m.orYou && m.what !== undefined && m.what !== 'self' ? ' to you and ' + filterText(m.what, true) : m.what === 'self' ? ' to ~' : m.what !== undefined ? ' to ' + filterText(m.what, true) : m.player !== undefined ? ' to ' + (m.player === 'you' ? 'you' : PLAYER_WORDS[m.player]) : m.recipient === 'player' ? ' to players' : m.recipient === 'permanent' ? ' to permanents' : '';
     const by = m.source === 'self' ? ' by ~' : m.source !== undefined ? ' by ' + filterText(m.source, true) : '';
-    if (r.apply.n !== 'all' && m.source !== undefined && m.source !== 'self' && Object.keys(m.source).join() === 'controller') return 'If a source ' + (m.source.controller === 'you' ? 'you control' : 'an opponent controls') + ' would deal ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + to + ', prevent ' + amountText(r.apply.n) + ' of that damage';
     return 'Prevent ' + (r.apply.n === 'all' ? 'all ' : 'the next ' + amountText(r.apply.n) + ' ') + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage that would be dealt' + to + by;
   }
   const subject = r.match.what === 'self' || r.match.what === undefined ? '~ enters' : cap(filterText(r.match.what, true)) + ' enter';

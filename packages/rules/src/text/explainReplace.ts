@@ -51,9 +51,9 @@ function damageWords(r: ReplacementIR, source: string, when: string, w: ReplaceW
   if (r.apply.k !== 'change') return null;
   const { by } = r.apply;
   const times = r.apply.times ?? 1;
-  const how = times === 2 ? 'double that damage' : times === 3 ? 'triple that damage' : times === 0.5 ? 'half that damage, rounded down,'
+  const how = times === 0 && typeof by === 'number' ? by + ' damage' : times === 2 ? 'double that damage' : times === 3 ? 'triple that damage' : times === 0.5 ? 'half that damage, rounded down,'
     : typeof by !== 'number' ? 'that much damage plus an amount of damage equal to ' + w.quantity(by) : by < 0 ? 'that much damage minus ' + -by : 'that much damage plus ' + by;
-  return 'if ' + source + ' would deal ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + damageTo(r, w) + when + ', it deals ' + how + ' instead';
+  return 'if ' + source + ' would deal ' + (m.least !== undefined ? m.least + ' or more ' : '') + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + damageTo(r, w) + when + ', it deals ' + how + ' instead';
 }
 
 /** A replacement ability in words, or null when it is none of this file's. */

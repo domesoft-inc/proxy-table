@@ -5,7 +5,7 @@
 import type { EventFilter, ObjectFilter, Quantity, ReplacementIR } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { counterKind } from './counterWords.js';
 import { equalTo, whereX } from './quantity.js';
@@ -85,10 +85,19 @@ const forLife: P<Rep> = map(seq(wouldBeDealt, comma, lit('prevent that damage'),
   ({ event: 'damage', match, apply: { k: 'prevent', n: 'all', gain: true } }));
 
 /** "All damage that would be dealt to you (and other permanents you control) is dealt to ~ instead" (CR 614.9). */
-const toItself: P<Rep> = map(seq(lit('all damage that would be dealt to you'), opt(lit('and other permanents you control')), lit('is dealt to ~ instead')), ([, more]): Rep =>
-  ({ event: 'damage', match: more === undefined ? { recipient: 'player', player: 'you' } : { what: { controller: 'you' }, orYou: true }, apply: { k: 'redirect', to: 'self' } }));
+const toItself: P<Rep> = map(seq(word('all'), lazy(() => combatOnly), lit('damage that would be dealt to you'), opt(lit('and other permanents you control')), opt(lazy(() => bySome)), lit('is dealt to ~ instead')), ([, c, , more, by]): Rep =>
+  ({ event: 'damage', match: more === undefined ? { recipient: 'player', player: 'you', ...inCombat(c), ...(by ? { source: by } : {}) } : { ...inCombat(c), ...(by ? { source: by } : {}), what: { controller: 'you' }, orYou: true }, apply: { k: 'redirect', to: 'self' } }));
 
 const many_: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural && there(f.f) ? f.f : null));
+const spells = (f: ObjectFilter): boolean => f.zone === 'stack' && Object.keys(f).every((k) => k === 'zone' || k === 'types' || k === 'colors' || k === 'anyOf' || k === 'controller');
+const facing = (f: ObjectFilter): ObjectFilter => ({ types: ['creature'], ...f, inCombatWith: { t: 'self' } });
+/** "By creatures", "by artifacts", "by unblocked creatures", "by instant and sorcery spells", "by creatures it's blocking". */
+const bySome: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(alt(lit("by sources you don't control"), lit('by sources your opponents control')), () => ({ controller: 'opponent' as const })),
+  map(alt(lit("by creatures it's blocking"), lit('by creatures ~ is blocking'), lit('by creatures blocked by ~')), () => facing({ attacking: true })),
+  map(alt(lit('by creatures blocking it'), lit('by creatures blocking ~')), () => facing({ blocking: true })),
+  map(seq(word('by'), filterPhrase), ([, f]) => (f.plural && (spells(f.f) || (there(f.f) && f.f.types?.length === 1)) ? f.f : null)),
+);
 const prevented = (match: EventFilter, combat: boolean | undefined): Rep => ({ event: 'damage', match: { ...inCombat(combat), ...match }, apply: { k: 'prevent', n: 'all' } });
 /** "Prevent all noncombat damage that would be dealt to you and other permanents you control (by sources your opponents control)", "... dealt to and dealt by ~" (CR 615.1a). */
 export const preventsAll: P<Rep[]> = alt<P<Rep[]>[]>(
@@ -96,8 +105,25 @@ export const preventsAll: P<Rep[]> = alt<P<Rep[]>[]>(
     [prevented({ what }, c), prevented({ source: what }, c)]),
   map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt to'), alt<P<Recipient>[]>(
     map(seq(lit('you and'), many_), ([, f]) => (f.controller === 'you' ? { what: f, orYou: true as const } : null)), map(word('you'), () => ({ player: 'you' as const })), map(lit('~'), () => ({ what: 'self' as const })), map(many_, (f) => ({ what: f }))),
-  opt(alt<P<ObjectFilter>[]>(map(alt(lit("by sources you don't control"), lit('by sources your opponents control')), () => ({ controller: 'opponent' as const })), map(seq(word('by'), filterPhrase), ([, f]) => (f.plural && there(f.f) && f.f.types?.length === 1 && f.f.types[0] === 'creature' ? f.f : null))))),
+  opt(bySome)),
   ([, c, , to, by]) => [prevented({ ...to, ...(by ? { source: by } : {}) }, c)]),
+  // "Prevent all damage that would be dealt by instant and sorcery spells".
+  map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt'), bySome), ([, c, , by]) => [prevented({ source: by }, c)]),
 );
 
-export const damageReplacements: P<Rep> = alt<P<Rep>[]>(allBut, forCounters, forLife, toItself);
+/** "If a source would deal damage to you or a permanent you control, prevent half that damage, rounded up" (CR 615.1, 107.1a). */
+const half: P<Rep> = map(seq(wouldDeal, lit('prevent half that damage'), comma, lit('rounded up')), ([[, source, , combat, , to]]): Rep =>
+  ({ event: 'damage', match: { source, ...inCombat(combat), ...(to?.[1] ?? {}) }, apply: { k: 'prevent', n: 'all', half: true } }));
+const someDeal = seq(word('if'), alt(aSource, oneThing, map(lit('an instant or sorcery source'), (): ObjectFilter => ({ anyOf: [{ types: ['instant'] }, { types: ['sorcery'] }] }))), lit('would deal'), number, word('or'), word('more', 'less'), combatOnly, word('damage'), word('to'), recipient, comma);
+/** "If a source would deal 4 or more damage to a permanent or player, that source deals 3 damage to that permanent or player instead" (CR 614.1a). */
+const byAmount: P<Rep> = alt<P<Rep>[]>(
+  map(seq(someDeal, alt(word('it'), lit('that source')), word('deals'), number, lit('damage to'), thatOne, word('instead')), ([[, source, , n, , more, combat, , , to], , , m]): Rep | null =>
+    (more !== 'more' || m > n ? null : { event: 'damage', match: { source, ...inCombat(combat), least: n, ...to }, apply: { k: 'change', by: m, times: 0 } })),
+  map(seq(someDeal, lit('prevent that damage')), ([[, source, , n, , more, combat, , , to]]): Rep =>
+    ({ event: 'damage', match: { source, ...inCombat(combat), [more === 'more' ? 'least' : 'most']: n, ...to }, apply: { k: 'prevent', n: 'all' } })),
+);
+/** "If a spell would deal damage to a permanent or player, prevent 1 damage that spell would deal to that permanent or player". */
+const oneOfIt: P<Rep> = map(seq(wouldDeal, word('prevent'), number, lit('damage that'), word('spell', 'source'), lit('would deal to'), thatOne), ([[, source, , combat, , to], , n]): Rep =>
+  ({ event: 'damage', match: { source, ...inCombat(combat), ...(to?.[1] ?? {}) }, apply: { k: 'prevent', n } }));
+
+export const damageReplacements: P<Rep> = alt<P<Rep>[]>(half, byAmount, oneOfIt, allBut, forCounters, forLife, toItself);

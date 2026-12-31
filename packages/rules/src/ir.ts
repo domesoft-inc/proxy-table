@@ -2750,6 +2750,9 @@ export interface EventFilter {
   effect?: true;
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */
   source?: ObjectFilter | 'self';
+  /** Damage: only when that much or more, or that much or less, would be dealt ("4 or more damage"). */
+  least?: number;
+  most?: number;
   /** Damage: only damage that would be dealt to a player, or only to a permanent. */
   recipient?: 'player' | 'permanent';
   /** Damage: "to an opponent or a permanent an opponent controls" (CR 120.1). */
@@ -2807,6 +2810,8 @@ export type ReplacementOutcome =
   | { k: 'prevent'; n: Quantity | 'all'; countersOnIt?: string;   // CR 615
       /** Said "for each 1 damage prevented this way" of what "that many" is otherwise said of: nothing where the damage can't be prevented (CR 615.12a). */
       eachPrevented?: true;
+      /** With n 'all': "prevent half that damage, rounded up". */
+      half?: true;
       /** With n 'all': "prevent all but 1 of that damage". */
       but?: number;
       /** "... and remove a +1/+1 counter from it" (one however many sources deal it damage at once), "that many": from the permanent itself (CR 615.5). */

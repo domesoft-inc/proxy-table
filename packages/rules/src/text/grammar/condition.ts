@@ -24,7 +24,7 @@ import { escapedCondition } from './casts.js';
 import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js';
 import { turnFactCondition } from './turnFacts.js';
 import { designationCondition } from './designations.js';
-import { rareConditions } from './conditionRare.js';
+import { eachColor, rareConditions } from './conditionRare.js';
 import { factConditions, itselfFacts, selfFacts } from './conditionFacts.js';
 
 const atLeast: P<[Comparison, number]> = alt(
@@ -280,7 +280,7 @@ const hasGreatest: P<ConditionIR> = map(
 
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  lazy(() => heldOrReturned), lazy(() => heldOrBuried),
+  lazy(() => eachColor), lazy(() => heldOrReturned), lazy(() => heldOrBuried),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition), lazy(() => countCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),

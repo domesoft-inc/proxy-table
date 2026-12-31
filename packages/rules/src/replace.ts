@@ -487,7 +487,7 @@ export function tokenPlan(
 /** One hit as the planner needs it (damage.ts Hit). */
 export interface ReplHit { src: Derived; to: Target; n: number; unpreventable?: true }
 /** A change to what is left of a hit after prevention. */
-export interface DamageChange { times: number; by: number; /** The effect that puts something else in the place of the damage (ReplacementOutcome change with then). */ turned?: Applicable }
+export interface DamageChange { times: number; by: number; /** Only when that much or more is left. */ least?: number; /** The effect that puts something else in the place of the damage (ReplacementOutcome change with then). */ turned?: Applicable }
 
 export interface DamagePlan {
   /** Each hit's amount after the changes its affected player put before prevention. */
@@ -501,12 +501,15 @@ export interface DamagePlan {
   ask: OrderAsk | null;
 }
 
+/** Whether this is a source of damage such as f says; "a spell" is one on the stack only (CR 112.1). */
+export const sourceFits = (state: GameState, f: ObjectFilter, src: Derived, you: Seat, by: ObjId | null): boolean => (f.zone !== 'stack' || src.zone === 'stack') && matchBody(state, f, src, you, by);
+
 function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: ReplHit, target: Derived | null, combat: boolean): boolean {
   const m = c.rep.match;
   if (c.rep.apply.k !== 'change') return false;
   if (m.combat !== undefined && m.combat !== combat) return false;
   if (c.sources) { if (!c.sources.includes(hit.src.id)) return false; }
-  else if (m.source !== undefined && (m.source === 'self' ? c.source !== hit.src.id : !matchBody(state, m.source, hit.src, c.controller, c.source))) return false;
+  else if (m.source !== undefined && (m.source === 'self' ? c.source !== hit.src.id : !sourceFits(state, m.source, hit.src, c.controller, c.source))) return false;
   if (m.recipient !== undefined && (m.recipient === 'player') !== ('player' in hit.to)) return false;
   if (m.player !== undefined || m.attachedController) {
     if (!('player' in hit.to) || !seatFits(state, lib, c, hit.to.player)) return false;
@@ -545,6 +548,10 @@ export function redirectAim(state: GameState, byId: ReadonlyMap<ObjId, Derived>,
   return on && 'obj' in on && on.obj !== target?.id && byId.get(on.obj)?.types.includes('creature') ? on.obj : null;
 }
 
+/** Whether such an effect speaks of this damage: "all combat damage that would be dealt to you by unblocked creatures". */
+export const redirectsFrom = (state: GameState, c: Applicable, hit: { src: Derived }, combat: boolean): boolean => (c.rep.match.combat ?? combat) === combat
+  && (c.rep.match.source === undefined || (c.rep.match.source === 'self' ? c.source === hit.src.id : sourceFits(state, c.rep.match.source, hit.src, c.controller, c.source)));
+
 /** The abilities of permanents that have damage dealt to one creature or to themselves instead (CR 614.9). */
 export const redirectEffects = (state: GameState, lib: CardLibrary, board: readonly Derived[]): Applicable[] =>
   effectsOn(state, lib, 'damage', board).filter((c) => c.rep.apply.k === 'redirect');
@@ -572,9 +579,12 @@ export function damagePlan(
     const whom = 'player' in hit.to ? 'you' : (target as Derived).name;
     let prevention = !hit.unpreventable && partial(i);
     let late = false;
-    while (left.length > 0) {
-      const selfs = left.filter((c) => c.self);
-      const pool: (Applicable | null)[] = selfs.length > 0 ? selfs : [...left, ...(prevention ? [null] : [])];
+    for (;;) {
+      // "4 or more damage" is asked of what the damage is by then (CR 616.1f).
+      const now = left.filter((c) => late || (plan.n[i] as number) >= (c.rep.match.least ?? 0));
+      if (now.length === 0) break;
+      const selfs = now.filter((c) => c.self);
+      const pool: (Applicable | null)[] = selfs.length > 0 ? selfs : [...now, ...(prevention ? [null] : [])];
       let k = 0;
       if (pool.length > 1 && !(pool.every((c): c is Applicable => c !== null) && anyOrder(pool))) {
         const pick = p.picks[p.used];
@@ -589,7 +599,7 @@ export function damagePlan(
       const c = pool[k] as Applicable | null;
       if (c === null) { prevention = false; late = true; continue; }
       left = left.filter((x) => x !== c);
-      if (late) (plan.after[i] as DamageChange[]).push({ times: c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1, by: c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0, ...(c.rep.apply.k === 'change' && c.rep.apply.then ? { turned: c } : {}) });
+      if (late) (plan.after[i] as DamageChange[]).push({ ...(c.rep.match.least !== undefined ? { least: c.rep.match.least } : {}), times: c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1, by: c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0, ...(c.rep.apply.k === 'change' && c.rep.apply.then ? { turned: c } : {}) });
       else {
         const was = plan.n[i] as number;
         plan.n[i] = changed(was, c.rep);

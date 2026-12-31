@@ -388,7 +388,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       if (rep?.event === 'damage' && rep.match) {
         const { source, ...rest } = rep.match;
         const { unless, ...other } = rep as { unless?: unknown };
-        return moreFields({ rep: { ...other, match: rest } }).size === 0 && only({ source }, 'counters', 'anyOf') && only({ unless }, ...ASKED) ? body : null;
+        return moreFields({ rep: { ...other, match: rest } }).size === 0 && only({ source }, 'counters', 'anyOf', 'inCombatWith') && comparedWith(source).every((r) => r.t === 'self') && only({ unless }, ...ASKED) ? body : null;
       }
       // The source of an ability that triggers again likewise (replace.ts extraTriggers).
       if (rep?.event === 'triggerFires' && rep.match) {

@@ -16,7 +16,7 @@ import type { AtOnce } from './atOnce.js';
 import { runAtOnce } from './atOnce.js';
 import { amountShields, covers, fromChosen, plan } from './shields.js';
 import type { DamagePlan, OrderAsk } from './replace.js';
-import { damagePlan, excused, orderPrompt, redirectAim, redirectEffects, useShieldCounter } from './replace.js';
+import { damagePlan, excused, orderPrompt, redirectAim, redirectEffects, redirectsFrom, sourceFits, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
@@ -65,13 +65,14 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       if (ir.kind !== 'replacement' || ir.rep.event !== 'damage' || ir.rep.apply.k !== 'prevent' || ir.conf !== 'understood') continue;
       const m = ir.rep.match;
       if (m.combat !== undefined && m.combat !== combat) continue;
-      if (m.source !== undefined && (m.source === 'self' ? hit.src.id !== src.id : !matchBody(state, m.source, hit.src, src.controller, src.id))) continue;
+      if (m.source !== undefined && (m.source === 'self' ? hit.src.id !== src.id : !sourceFits(state, m.source, hit.src, src.controller, src.id))) continue;
       if (m.recipient !== undefined && (m.recipient === 'player') !== ('player' in hit.to)) continue;
       if (m.theirSide && !('player' in hit.to ? hit.to.player !== src.controller : target !== null && target.controller !== src.controller)) continue;
       if (m.chosenSide) {
         const seat = chosenFor(state, src.id, src).player;
         if (seat === undefined || ('player' in hit.to ? hit.to.player : target?.controller) !== seat) continue;
       }
+      if (hit.n < (m.least ?? 0) || hit.n > (m.most ?? hit.n)) continue;
       if (m.toAttached && !(target !== null && src.attachedTo !== null && 'obj' in src.attachedTo && src.attachedTo.obj === target.id)) continue;
       if (m.orYou && 'player' in hit.to) { if (hit.to.player !== src.controller) continue; }
       else if (m.what !== undefined) {
@@ -85,7 +86,8 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       }
       if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached) continue;
       if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
-      const { n, countersOnIt, but, takes, gain, then, ofPrevented, eachPrevented } = ir.rep.apply;
+      const { n, countersOnIt, half, takes, gain, then, ofPrevented, eachPrevented } = ir.rep.apply;
+      const but = half ? Math.floor(hit.n / 2) : ir.rep.apply.but;
       if (n === 'all' || typeof n === 'number') out.push({ src: src.id, you: src.controller, name: src.name, n, ...(then ? { then } : {}), ...(ofPrevented ? { ofPrevented } : {}), ...(m.source !== undefined ? { each: true as const } : {}), ...(but !== undefined ? { but } : {}), ...(takes ? { takes } : {}), ...(gain ? { gain } : {}), ...(countersOnIt !== undefined ? { countersOnIt } : {}),
         // "... and put that many counters on it", said of ~ or of what it is attached to; the others say "for each 1 damage prevented this way".
         ...(countersOnIt !== undefined && !eachPrevented && (m.toAttached || m.what === 'self') ? { thatMany: true as const } : {}) });
@@ -220,7 +222,7 @@ function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Deri
       if (!seen.includes(key) && redirectedBy(state, byId, hit, r)) list.push({ key, to: { obj: r.to }, like: JSON.stringify([r.to, r.seat]), words: 'all damage to ' + seatWord(r.seat) + ' and their creatures is dealt to ' + nameOf({ obj: r.to }) + ' instead' });
     });
     for (const c of auras) {
-      const to = seen.includes(c.key) ? null : redirectAim(state, byId, c, hit.to);
+      const to = seen.includes(c.key) || !redirectsFrom(state, c, hit, combat) ? null : redirectAim(state, byId, c, hit.to);
       if (to !== null) list.push({ key: c.key, to: { obj: to }, like: c.key, words: c.name + ': it is dealt to ' + nameOf({ obj: to }) + ' instead' });
     }
     return list;
@@ -495,6 +497,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     // The changes its affected player put after prevention apply to what is left (CR 616.1e).
     for (const c of changes.after[dealt.length] ?? []) {
       if (c.turned && n > 0 && c.turned.rep.apply.k === 'change' && c.turned.rep.apply.then) besides(c.turned.source, c.turned.controller, c.turned.name, c.turned.rep.apply.then, hit, n, c.turned.rep.match.source !== undefined);
+      if (n < (c.least ?? 0)) continue;
       n = Math.max(0, Math.floor(n * c.times) + c.by);
     }
     if (n <= 0) { dealt.push(0); continue; }
