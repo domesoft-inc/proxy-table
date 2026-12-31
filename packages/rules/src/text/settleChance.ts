@@ -59,12 +59,12 @@ const EITHER = [['then', 'otherwise'], ['ifYouDo', 'ifYouDont']] as const;
 /**
  * Whether every number an instruction speaks of was made by an instruction before it (in reading
  * order, branches included), and every divided amount is one the engine asks to be divided: an
- * instruction of the ability itself, on a target, with a number or X to divide.
+ * instruction of the ability itself (or of the "when you do", "if you do" in it), on a target, with a number or X to divide.
  */
 function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
   let have = new Set<string>(given);
   let ok = true;
-  const visit = (steps: readonly StepIR[], top: boolean): void => {
+  const visit = (steps: readonly StepIR[], top: 'own' | 'inIt' | false): void => {
     for (const s of steps) {
       const rec = s as unknown as Record<string, unknown>;
       const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(INNER as readonly string[]).includes(k) && k !== 'modes' && k !== 'abilities' && k !== 'spec')));
@@ -79,7 +79,8 @@ function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
       if (own.includes('"t":"voted"') && !have.has('voted')) ok = false;
       if ((s.op === 'damage' || s.op === 'counters') && s.divide) {
         const ref = s.op === 'damage' ? s.to : s.on;
-        const known = typeof s.n === 'number' || (typeof s.n === 'object' && ('x' in s.n || 'asCast' in s.n));
+        // (An X paid only as the ability resolves is not there to divide when it is announced.)
+        const known = typeof s.n === 'number' || (top === 'own' && typeof s.n === 'object' && ('x' in s.n || 'asCast' in s.n));
         if (!top || ref.t !== 'target' || !known) ok = false;
       }
       if (s.op === 'vote') { for (const n of [...have]) if (n.startsWith(VOTES) || n.startsWith(AGAINST) || n === 'voted') have.delete(n); have.add(VOTES_CAST); if (!s.options) have.add('voted'); for (const o of s.options ?? []) { have.add(VOTES + o); have.add(AGAINST + o); } }
@@ -93,7 +94,8 @@ function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
         const inner = rec[key] as EffectIR | undefined;
         if (!inner || key === apart?.[1]) continue;
         const before = new Set(have);
-        visit(inner.steps, false);
+        // "When you do" is an ability of its own, divided as it is put on the stack (CR 603.12a); "If you do" is announced with this one (division.ts).
+        visit(inner.steps, key === 'whenYouDo' && s.op === 'may' ? 'own' : top && ((key === 'ifYouDo' && s.op === 'may') || (key === 'then' && s.op === 'pay')) ? 'inIt' : false);
         if (key !== apart?.[0]) continue;
         const one = have;
         have = before;
@@ -104,7 +106,7 @@ function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
       if (s.op === 'modal') for (const m of s.modes) visit(m.steps, top);
     }
   };
-  visit(effect.steps, true);
+  visit(effect.steps, 'own');
   // One divided amount at most, and one target phrase when a condition speaks of a target (it is
   // read before the targets have their numbers).
   const words = JSON.stringify(effect);

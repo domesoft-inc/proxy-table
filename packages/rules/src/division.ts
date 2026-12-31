@@ -25,7 +25,9 @@ type Divided = Extract<StepIR, { op: 'damage' | 'counters' }> & { divide: true }
 
 /** The instruction of the stack object that divides an amount among targets, with the number of its target requirement; one at most is read. */
 function dividedStep(steps: readonly StepIR[], lists: ModeLists): { step: Divided; i: number } | null {
-  for (const s of chosenSteps(steps, lists)) {
+  // "You may sacrifice an artifact. If you do, ~ deals 4 damage divided as you choose ...": announced with the ability itself (CR 603.3d).
+  const all = (list: readonly StepIR[]): StepIR[] => list.flatMap((s) => [s, ...(s.op === 'may' ? all(s.ifYouDo?.steps ?? []) : s.op === 'pay' ? all(s.then?.steps ?? []) : [])]);
+  for (const s of all(chosenSteps(steps, lists))) {
     if ((s.op !== 'damage' && s.op !== 'counters') || s.divide !== true) continue;
     const ref: Ref = s.op === 'damage' ? s.to : s.on;
     if (ref.t === 'target') return { step: s as Divided, i: ref.i };
