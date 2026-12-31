@@ -242,10 +242,21 @@ function sameColored(run: Run, ids: readonly ObjId[], filter: ObjectFilter): Obj
   return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && d.colors.some((c) => colors.has(c)) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
 }
 
+/**
+ * "When ~ dies, return ~ to its owner's hand": the card the source became as it moved, which is what set this ability
+ * off, while it is in the public zone it went to (CR 400.7e). An Aura that followed its host is effects.ts auraInYard.
+ */
+function becameOf(run: Run): ObjId | null {
+  const { it, itLki } = run.st.bindings;
+  if (run.st.kind !== 'triggered' || run.st.source === null || !itLki || !('lki' in itLki) || itLki.lki.id !== run.st.source || !it || !('obj' in it)) return null;
+  const now = findObject(run.state, it.obj);
+  return now && (now.zone === 'graveyard' || now.zone === 'exile') ? now.id : null;
+}
+
 function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
-    case 'self': { const now = run.self ?? openly(state, run.memo.card); return now !== null ? [now] : []; }
+    case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return now !== null ? [now] : []; }
     case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...(ref.share === 'color' ? sameColored : sameNamed)(run, aim, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
@@ -538,7 +549,8 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
     if (id === null) return null;
     return findObject(run.state, id)?.zone === 'battlefield' ? chars(run.state, run.lib, id) : leftAs(run.state, id);
   }
-  const id = objectsOf(run, ref)[0];
+  // (Of a source that left, its values are those it last had there, CR 603.10a, not those of the card it is now.)
+  const id = ref.t === 'self' && run.self === null && becameOf(run) !== null ? undefined : objectsOf(run, ref)[0];
   const here = id === undefined ? undefined : findObject(run.state, id);
   // What an instruction just took off the battlefield is spoken of as it last was there (CR 608.2h).
   // Only what left since this spell or ability was put on the stack: a card that was already in a
