@@ -234,6 +234,8 @@ const noTrigger: P<Rep> = map(
     opt(alt<P<ObjectFilter>[]>(map(lit('of permanents your opponents control'), () => ({ controller: 'opponent' as const })), map(seq(word('of'), filterPhrase), ([, f]) => f.f))), lit('to trigger')),
   ([filter, evs, , of]): Rep => ({ event: 'triggerFires', match: { cause: { ev: evs[0] as 'enters' | 'dies', ...(evs[1] ? { orEv: evs[1] } : {}), what: filter }, ...(of ? { source: of } : {}) }, apply: { k: 'change', by: 0, times: 0 } }));
 
+/** "Room abilities of dungeons you own trigger an additional time" (CR 309.4c, 603.2d). */
+const roomsAgain: P<Rep> = map(lit('room abilities of dungeons you own trigger an additional time'), (): Rep => ({ event: 'triggerFires', match: { rooms: true }, apply: { k: 'change', by: 1 } }));
 const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a triggered ability of'), aThing, lit('to trigger'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
@@ -251,7 +253,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
+export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(roomsAgain, damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

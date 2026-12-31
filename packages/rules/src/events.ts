@@ -5,6 +5,7 @@
 // ones into log lines. apply() returns the ones an action produced, for cues and tests.
 //
 // state.events is a bounded ring, not a history: old events fall off once triggers have read them.
+import type { DungeonName } from './dungeons.js';
 import { namedWords } from './ownWords.js';
 import type { FixOp } from './actions.js';
 import type { CardKey, Derived, GameState, LossReason, MoveCause, ObjId, Seat, Step, Target, ZoneName } from './state.js';
@@ -213,6 +214,10 @@ export type EventBody =
   | { k: 'madness'; obj: ObjId }
   /** A card was revealed with its miracle as it was drawn (CR 702.94a). */
   | { k: 'miracle'; obj: ObjId }
+  /** A player's venture marker moved into a room (an index; CR 309.4c), of the dungeon that is their run-th. */
+  | { k: 'venture'; seat: Seat; dungeon: DungeonName; room: number; run: number }
+  /** A player completed a dungeon (CR 309.7). */
+  | { k: 'dungeonDone'; seat: Seat; dungeon: string }
   /** A player's speed became n (CR 702.179); 0: they have none, by a fix. */
   | { k: 'speed'; seat: Seat; n: number }
   /** It became day or night, or by a fix neither (CR 732.1); was: what it had been. */
@@ -234,7 +239,7 @@ export type EventBody =
    * A designation of a player changed (CR 726, 702.131c): seat became the monarch (null: there is
    * no monarch any more), or got the city's blessing (null with from: a fix took it from that seat).
    */
-  | { k: 'designation'; as: 'monarch' | 'cityBlessing'; seat: Seat | null; from?: Seat }
+  | { k: 'designation'; as: 'monarch' | 'cityBlessing' | 'initiative'; seat: Seat | null; from?: Seat }
   /**
    * A spell or ability with instructions was carried out and the game is as it was before: no
    * card moved, no number changed, no effect began. Often that is right (nothing to destroy, X is

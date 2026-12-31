@@ -376,6 +376,10 @@ export function extraTriggers(state: GameState, lib: CardLibrary, source: Derive
   }).length;
 }
 
+/** "Room abilities of dungeons you own trigger an additional time" (CR 309.4c, 603.2d): how many times more those of this player do. */
+export const roomsAgain = (state: GameState, lib: CardLibrary, seat: Seat): number =>
+  effectsOn(state, lib, 'triggerFires').filter((c) => c.rep.match.rooms === true && c.controller === seat).length;
+
 /** "Creatures entering don't cause abilities to trigger": the ability of source does not trigger at all (CR 603.2g, 101.2). */
 export function triggerStopped(state: GameState, lib: CardLibrary, source: Derived | null, board: readonly Derived[] | undefined, causes: (ev: 'enters' | 'attacks' | 'dies' | 'cast') => readonly Derived[]): boolean {
   return effectsOn(state, lib, 'triggerFires', board).some((c) => {

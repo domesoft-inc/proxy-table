@@ -647,7 +647,7 @@ function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top
 function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top: readonly ObjId[], chosen: ObjId[]): Out {
   const { state, memo } = run;
   const rest = top.filter((id) => !chosen.includes(id));
-  const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
+  const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && step.to === 'hand') showTo(state, moved, 'all');

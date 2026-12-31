@@ -223,6 +223,8 @@ export const CAST_WORDS = 'castWords';
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   lazy(() => forEachVote),
+  // "for each differently named dungeon you've completed" (CR 309.7).
+  map(lit("for each differently named dungeon you've completed"), () => ({ yours: 'dungeons' as const })),
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
   map(lit('for each creature in your party'), () => ({ party: 'you' as const })),
   map(lit('for each opponent who drew a card this way'), () => ({ result: 'drew' as const, filter: { controller: 'opponent' as const } })),

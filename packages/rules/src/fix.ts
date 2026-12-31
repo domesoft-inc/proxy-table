@@ -17,6 +17,7 @@ import { setBlessing } from './blessing.js';
 import { chosenProblem, writeChosen } from './chosen.js';
 import { createEmblem, removeEmblem } from './emblems.js';
 import { setDayNightByFix } from './dayNight.js';
+import { DUNGEONS, DUNGEON_NAMES, setCompletedByFix, setDungeonByFix, setInitiativeByFix } from './dungeons.js';
 import { setMonarchByFix } from './monarch.js';
 import { compileText } from './text/compile.js';
 import { clone, findNonJson } from './clone.js';
@@ -232,6 +233,14 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
     case 'setPriority':
       if (op.seat === null) return null;
       return c.seat(op.seat) ?? (isPlaying(state, op.seat) ? null : 'That player is out of the game.');
+    case 'initiative': return op.seat === null ? null : c.seat(op.seat);
+    case 'dungeonDone': return c.seat(op.seat) ?? (DUNGEON_NAMES.includes(op.name) ? null : 'There is no such dungeon.');
+    case 'dungeon': {
+      if (op.name === null) return c.seat(op.seat);
+      if (!DUNGEON_NAMES.includes(op.name)) return 'There is no such dungeon.';
+      const rooms = DUNGEONS[op.name].length;
+      return c.seat(op.seat) ?? (Number.isInteger(op.room) && op.room >= 1 && op.room <= rooms ? null : op.name + ' has rooms 1 to ' + rooms + '.');
+    }
     case 'speed': return c.seat(op.seat) ?? (Number.isInteger(op.set) && op.set >= 0 && op.set <= MAX_SPEED ? null : 'Speed is a number from 0 to 4.');
     case 'dayNight': return op.is === null || op.is === 'day' || op.is === 'night' ? null : 'Say day, night or neither.';
     case 'monarch': return op.seat === null ? null : c.seat(op.seat);
@@ -664,6 +673,9 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       return;
     }
     // The designations of players and emblems (CR 726, 702.131, 114): as the table says, no rule asked.
+    case 'initiative': setInitiativeByFix(state, op.seat); return;
+    case 'dungeon': setDungeonByFix(state, op.seat, op.name, op.room - 1); return;
+    case 'dungeonDone': setCompletedByFix(state, op.seat, op.name, op.done); return;
     case 'speed': setSpeed(state, op.seat, op.set); return;
     case 'dayNight': setDayNightByFix(state, lib, op.is); return;
     case 'monarch': setMonarchByFix(state, op.seat); return;

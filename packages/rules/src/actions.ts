@@ -4,6 +4,7 @@
 // priority (CR 117.1); manaAbility needs priority or an open pay prompt (CR 605.3a); cancel is
 // for the player who is casting (CR 734.1); answer is for the seat a waiting prompt names; fix,
 // concede and setStops are for anyone at any time.
+import type { DungeonName } from './dungeons.js';
 import type { Chosen } from './chosen.js';
 import type { KeywordId } from './ir.js';
 import type { Answer } from './prompts.js';
@@ -92,6 +93,12 @@ export type FixOp =
   /** Jump to a step, optionally of another player's turn; clears the stack of nothing and skips nothing else. */
   | { op: 'setStep'; step: Step; active: Seat | null }
   | { op: 'setPriority'; seat: Seat | null }
+  /** Who has the initiative (CR 727), or nobody; nothing triggers. */
+  | { op: 'initiative'; seat: Seat | null }
+  /** The dungeon a player is in and the room of their venture marker, counted from 1 (CR 309); null: none. No room ability triggers. */
+  | { op: 'dungeon'; seat: Seat; name: DungeonName | null; room: number }
+  /** That a player has completed a dungeon, or has not (CR 309.7). */
+  | { op: 'dungeonDone'; seat: Seat; name: DungeonName; done: boolean }
   /** A player's speed (CR 702.179), 0 to 4; 0 is having none. */
   | { op: 'speed'; seat: Seat; set: number }
   /** Day, night, or neither (CR 732). No rule is asked. */

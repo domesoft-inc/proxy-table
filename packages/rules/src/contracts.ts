@@ -341,6 +341,12 @@ export interface PlayerView {
   keptAliveBy?: string;
   /** This player is the monarch (CR 726.1). Public. Absent when not. */
   monarch?: true;
+  /** They have the initiative (CR 727.1). Public. Absent when not. */
+  initiative?: true;
+  /** The dungeon they are in, the room their venture marker is on and what it did, and the rooms it leads to (CR 309). Public. Absent when they are in none. */
+  dungeon?: { name: string; room: string; text: string; next: { name: string; text: string }[] };
+  /** The dungeons they have completed (CR 309.7). Public. Absent when none. */
+  dungeonsDone?: string[];
   /** Their speed (CR 702.179), 1 to 4. Public. Absent when they have none. */
   speed?: number;
   /** This player has the city's blessing (CR 702.131c). Public. Absent when not. */

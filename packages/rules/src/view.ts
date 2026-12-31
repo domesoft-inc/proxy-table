@@ -9,6 +9,7 @@
 import { openPrompts } from './agenda.js';
 import { hasBlessing } from './blessing.js';
 import { emblemText, emblemsOf } from './emblems.js';
+import { DUNGEONS, initiativeOf } from './dungeons.js';
 import { monarchOf } from './monarch.js';
 import { namedWords, ownWords } from './ownWords.js';
 import { loseStoppedBy } from './playerRules.js';
@@ -196,6 +197,13 @@ function keptAlive(state: GameState, lib: CardLibrary, p: GameState['players'][n
 /** Looking changes nothing, so the board is worked out once for the whole view (rules.withOneBoard). */
 export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => withOneBoard(state, lib, () => viewOf(state, lib, seat));
 
+function dungeonView(at: NonNullable<GameState['players'][number]['dungeon']>): { name: string; room: string; text: string; next: { name: string; text: string }[] } {
+  const rooms = DUNGEONS[at.name];
+  const says = (i: number): { name: string; text: string } => ({ name: rooms[i]?.name ?? '', text: rooms[i]?.text ?? '' });
+  const { name: room, text } = says(at.room);
+  return { name: at.name, room, text, next: (rooms[at.room]?.to ?? []).map(says) };
+}
+
 const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
   const viewer = viewerSeat(state, seat);
   // CR 401.5: "you may look at the top card of your library any time" shows that card to that seat, and to nobody else (castWays.ts).
@@ -362,6 +370,9 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     ...keptAlive(state, lib, p),
     // Designations and emblems are public (CR 726.1, 702.131c, 114.1).
     ...(monarchOf(state) === p.seat ? { monarch: true as const } : {}),
+    ...(initiativeOf(state) === p.seat ? { initiative: true as const } : {}),
+    ...(p.dungeon ? { dungeon: dungeonView(p.dungeon) } : {}),
+    ...(p.dungeons ? { dungeonsDone: [...p.dungeons] } : {}),
     ...(p.speed !== undefined ? { speed: p.speed } : {}),
     ...(hasBlessing(state, p.seat) ? { blessing: true as const } : {}),
     ...(emblemsOf(state, p.seat).length > 0 ? { emblems: emblemsOf(state, p.seat).map((o) => ({ id: o.id, text: emblemText(o) })) } : {}),

@@ -490,6 +490,8 @@ export type StepIR =
       all?: true;
       /** "Put a land card from among them ..." with no "you may": one must be taken when one of the cards revealed fits (CR 608.2d). */
       must?: true;
+      /** The cards taken enter the battlefield with these counters on them (CR 614.1c). */
+      counters?: Record<string, number>;
       /** With rest 'bottom', "in a random order": nobody knows the order of the cards put there. */
       random?: true;
       /** With rest 'bottom', "in any order": the player is asked for it (CR 401.4). */
@@ -660,6 +662,12 @@ export type StepIR =
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
   /** The controller's speed goes up by 1, up to 4 (CR 702.179d). */
   | { op: 'speedUp' }
+  /** "Venture into the dungeon" (CR 701.49); undercity: "venture into Undercity". */
+  | { op: 'venture'; undercity?: true }
+  /** "You take the initiative" (CR 727.3). */
+  | { op: 'takeInitiative'; who: PlayerRef; whoRef?: Ref }
+  /** Around a draw that is to be revealed: which cards were in the hand before, then the new ones are shown for as long as the effect resolves and are what "them" means (CR 701.20). */
+  | { op: '_drawn'; at: 'before' | 'after' }
   /** "It becomes night" (CR 732.1). */
   | { op: 'dayNight'; is: 'day' | 'night' }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */
@@ -1571,7 +1579,7 @@ export type Quantity =
    * game, the total power of the creatures you declared as attackers this combat (CR 508.1), and how
    * many players attacked you during their last turn.
    */
-  | { yours: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' }
+  | { yours: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' | /** Differently named dungeons completed (CR 309.7). */ 'dungeons' }
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
@@ -1801,15 +1809,17 @@ export type ConditionIR =
   /** "~'s surge cost was paid": the way it was cast (StackData.way.tag). */
   | { c: 'castHow'; paid: string }
   /** Inside forPlayer, of that player; else of "you": has the most life or is tied for it, or is the monarch. */
-  | { c: 'playerIs'; as: 'mostLife' | 'monarch' }
+  | { c: 'playerIs'; as: 'mostLife' | 'monarch' | 'initiative' }
   /** "It's attacking the player with the most life or tied for most life": the source attacks that player, not something they control (CR 506.2, 508.5). */
-  | { c: 'attackingPlayer'; as: 'mostLife' | 'monarch' }
+  | { c: 'attackingPlayer'; as: 'mostLife' | 'monarch' | 'initiative' }
   /** "A player's life total is less than or equal to half their starting life total". */
   | { c: 'halfLife' }
   /** "If it's night" (CR 732.1). */
   | { c: 'dayNight'; is: 'day' | 'night' | 'neither' }
   /** "If you're the monarch" (CR 726.1), "if you have the city's blessing" (CR 702.131c): said of the controller. */
-  | { c: 'designated'; as: 'monarch' | 'cityBlessing' | 'noMonarch' }
+  | { c: 'designated'; as: 'monarch' | 'cityBlessing' | 'noMonarch' | 'initiative' }
+  /** "You've completed a dungeon", or the one of that name (CR 309.7). */
+  | { c: 'completedDungeon'; name?: string }
   /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */
   | { c: 'ownAll'; names: string[] }
   | { c: 'manual'; text: string };
@@ -1854,7 +1864,7 @@ export interface TriggerIR {
      * holds, and not again while it is waiting or on the stack (stateTriggers.ts).
      * becomesMonarch: a player became the monarch (CR 726.3); whose narrows who.
      */
-    | 'state' | 'becomesMonarch' | 'ringTempts'
+    | 'state' | /** A player completed a dungeon (CR 309.7). */ 'completesDungeon' | 'becomesMonarch' | 'ringTempts'
     /** "Whenever you get one or more {E}": a player gets counters (CR 122.1), once for all they get at one time. */ | 'getsCounters'
     /** winsFlip: a player won a coin flip (CR 705.2). */
     | 'winsFlip'
@@ -2009,7 +2019,7 @@ export interface TriggerIR {
    */
   defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted';
   /** With defender: that player has the most life or is tied for it, is the monarch, or has more life than the ability's controller, as the attack is declared (CR 702.105a). */
-  defenderIs?: 'mostLife' | 'monarch' | 'moreLife';
+  defenderIs?: 'mostLife' | 'monarch' | 'initiative' | 'moreLife';
   /** Damage events: only damage that is not combat damage (CR 120.2). */
   noncombat?: true;
   /** With from, for enters: or it was cast from there ("entered from a graveyard or was cast from a graveyard", CR 400.7; castRecord.ts). */
@@ -2437,6 +2447,8 @@ export interface EventFilter {
   card?: string;
   /** Trigger doubling: only abilities a player's drawing a card caused to trigger. */
   drawn?: true;
+  /** Trigger doubling: only the room abilities of dungeons (CR 309.4c). */
+  rooms?: true;
   /** Trigger doubling: only abilities that such a permanent entering, attacking or dying caused to trigger (CR 603.2d). */
   cause?: { /** cast: "you casting or copying an instant or sorcery spell". */ ev: 'enters' | 'attacks' | 'dies' | 'cast'; /** Another of them ("entering or dying don't cause abilities to trigger", CR 603.2g). */ orEv?: 'enters' | 'dies'; what: ObjectFilter };
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */

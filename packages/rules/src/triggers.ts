@@ -12,7 +12,7 @@
 // later in the batch is read from the last known information its zone event carries. Objects
 // that leave the battlefield with the same batch number on their zone events (one
 // zones.moveObjects call) left at the same time and see each other leave.
-import { extraTriggers, triggerStopped } from './replace.js';
+import { extraTriggers, roomsAgain, triggerStopped } from './replace.js';
 import { auraInYard } from './auraYard.js';
 import { hasBlessing } from './blessing.js';
 import { onlyIfPaid, paidKeyword } from './copyKeywords.js';
@@ -55,6 +55,7 @@ import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
 import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
+import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { speedTriggers } from './speed.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -488,7 +489,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'opponentOfYou': return ctx.that === undefined ? null : ctx.that !== ctx.controller;
     case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
-    case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
+    case 'completedDungeon': return hasCompleted(state, ctx.controller, c.name);
+    case 'designated': return c.as === 'initiative' ? initiativeOf(state) === ctx.controller : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
   }
 }
@@ -966,6 +968,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       return b.won ? [{ ...base, ev: 'winsFlip', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }] : [];
     case 'roll':
       return [{ ...base, ev: 'rolls', subject: null, player: b.seat, result: b.result, bindings: { player: { player: b.seat }, amount: { n: b.result }, rolled: { n: b.result } } }];
+    case 'dungeonDone':
+      return [{ ...base, ev: 'completesDungeon', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'designation':
       // CR 726.3: a player became the monarch.
       return b.as === 'monarch' && b.seat !== null ? [{ ...base, ev: 'becomesMonarch', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }] : [];
@@ -1667,6 +1671,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     for (const t of monarchTriggers(state, e, find)) add(t);
     // The active player's speed (CR 702.179d).
     for (const t of speedTriggers(state, e)) add(t);
+    // The rooms of dungeons and the initiative (CR 309.4c, 727.2); a room's once more for each "triggers an additional time" (CR 603.2d).
+    for (const t of dungeonTriggers(state, e, find, once)) for (let k = t.builtin === 'room' ? roomsAgain(state, lib, t.controller) : 0; k >= 0; k--) add(k === 0 ? t : clone(t));
   }
   return added;
 };

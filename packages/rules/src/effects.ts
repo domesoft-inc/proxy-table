@@ -61,6 +61,7 @@ import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
 import { chooseValue, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
+import { drawn, takeInitiativeStep, venture } from './effects/dungeons.js';
 import { becomeMonarchStep, dayNightStep, speedUpStep, designate, emblem } from './effects/designations.js';
 import { eachDoes, eachOne, inTurn, setIt } from './effects/inTurn.js';
 import { attackWhat } from './effects/attackWhat.js';
@@ -250,6 +251,9 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   becomeMonarch: becomeMonarchStep,
   dayNight: dayNightStep,
   speedUp: speedUpStep,
+  venture,
+  takeInitiative: takeInitiativeStep,
+  _drawn: drawn,
   emblem,
   link,
   draw,

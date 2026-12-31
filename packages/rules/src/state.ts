@@ -12,6 +12,7 @@
 //    drawing and resolving are a pop().
 //  - Hand, library and graveyard always belong to the object's owner (CR 400.3), so a zone is
 //    named by a ZoneName alone and the seat comes from GameObject.owner.
+import type { DungeonName } from './dungeons.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { isOfSubtype } from './creatureTypes.js';
 import { findNonJson } from './clone.js';
@@ -655,6 +656,11 @@ export interface PlayerState {
   yields: string[];
   /** How many times the Ring has tempted this player (CR 701.54c); absent for never. */
   ring?: number;
+  /** The dungeon they are in, the room their venture marker is on (an index) and which of their dungeons it is, counted (CR 309; dungeons.ts). Absent: none. */
+  dungeon?: { name: DungeonName; room: number; run: number };
+  /** The dungeons they have completed, in order (CR 309.7). */
+  dungeons?: string[];
+  dungeonRuns?: number;
   /** Their speed, 1 to 4 (CR 702.179; speed.ts); absent while they have none. */
   speed?: number;
   /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
@@ -684,7 +690,8 @@ export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
 }
 
 /** The amounts of Quantity yours. */
-export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed'): number {
+export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' | 'dungeons'): number {
+  if (what === 'dungeons') return new Set(state.players[seat]?.dungeons ?? []).size;   // CR 309.7
   if (what === 'speed') return state.players[seat]?.speed ?? 0;   // CR 702.179f
   if (what === 'turnsTaken') return playerOf(state, seat).turnsTaken ?? 0;
   if (what === 'attackedPower') return state.turn.active === seat && state.turn.combat?.attackersDeclared ? playerOf(state, seat).attackedPower ?? 0 : 0;
@@ -1588,6 +1595,8 @@ export interface GameState {
   verdict?: GameVerdict;
   /** Whether it is day or night (CR 732.1; dayNight.ts); absent while it is neither. */
   dayNight?: 'day' | 'night';
+  /** Who has the initiative (CR 727.1; dungeons.ts); absent while nobody does. */
+  initiative?: Seat;
   /** The monarch (CR 726.1): at most one player; absent while there is none (monarch.ts). */
   monarch?: Seat;
   /** What was exiled "until an opponent becomes the monarch", an opponent of controller, and where each goes back to (CR 610.3; monarch.ts). Absent with none. */

@@ -127,6 +127,8 @@ export interface Memo {
   /** What the players of a running eachDoes acted on so far: "those creatures" afterwards. */
   turnsThem?: ObjId[];
   /** The cards a look or reveal of this resolution showed, and who could see each before (looks.ts): put back when it ends. */
+  /** The hand as it was before a draw that is to be revealed (effects/dungeons.ts). */
+  handBefore?: ObjId[];
   looked?: { id: ObjId; prev: Seat[] | 'all' }[];
 }
 

@@ -106,6 +106,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `opening.ts` | Actions from the opening hand, asked of every player in private between the mulligans and the first turn when any hand holds such a card: begin the game on the battlefield, or be revealed for a delayed trigger | 103.6 |
 | `dayNight.ts` | Day and night: `GameState.dayNight` (absent: neither), public, shown beside the turn number and corrected with the `dayNight` fix. The untap step checks it against the spells of the turn before (`turn.castBefore`); daybound and nightbound permanents turn over by `settleDayNight` (called where state-based actions are checked) and by nothing else, and a daybound card enters at night with its back face up (`zones.ts`) | 732, 502.2, 702.145 |
 | `speed.ts` | Speed: `PlayerState.speed` (absent: none), public, shown beside the player's name and corrected with the `speed` fix; set to 1 by `checkEngines`, raised by the active player's own trigger (`speedTriggers`). "Max speed — ..." holds its ability back with a condition (`stationed` in `text/compile.ts`) | 702.178, 702.179 |
+| `dungeons.ts`, `effects/dungeons.ts` | Dungeons and the initiative. A dungeon is no object, for nothing in the game can touch it: `PlayerState.dungeon` says which one a player is in and the room of their marker, `PlayerState.dungeons` which they have completed, and the rooms with their arrows are the table `DUNGEONS`. A room ability is triggered by the `venture` event (`dungeonTriggers`), and the dungeon is completed once the ability of its last room has left the stack (`checkDungeons`). The initiative is `GameState.initiative`. All public, beside the player's name, and corrected with the fixes `dungeon`, `dungeonDone` and `initiative`, which trigger nothing | 309, 701.49, 727 |
 | `prototype.ts`, `castPrototyped.ts` | Prototype: one more way to cast the card; the spell and the permanent it becomes have the mana cost, colors and size of the inset frame, given by `library.printedValues`, so a copy has them too. Not offered for a cast without paying the mana cost | 702.160, 719 |
 | `splice.ts` | Splice: cards of the caster's hand whose text (and cost) is added to a spell of the named quality; asked last before modes and targets, of the caster alone and whatever the hand holds, for every spell that some card of their deck could be spliced onto; what is spliced is shown to everyone | 702.47 |
 | `miracle.ts` | Miracle: the first card a player draws in a turn, when it has miracle, is shown to everyone if its owner says so at that very draw (the rest of the draw waits beneath the question, `zones.drawCards`); then its triggered ability offers the cast, and once that has left the stack the card is hidden again. The others are told only that a card is being drawn | 702.94 |
@@ -620,7 +621,7 @@ invents and explains in reminder text is read from the explanation (3.2).
 
 **Alternative costs with a condition or a sacrifice** (`castWays.ts`): disturb (the back face, from the graveyard), prowl, surge, freerunning (what dealt combat damage this turn is in the turn's log) and emerge (one way for each creature that could be sacrificed). Madness is a move changed in `zones.ts` and a trigger from exile; entwine is a cost kept with the modes; level symbols are read by `text/compile.ts` like station symbols. Entwine where all the modes are two or more above the number said, and madness on a land, stay by hand.
 
-**Left to the players for good:** banding, mutate, companion, dungeons, the Ring, attractions, stickers, subgames.
+**Left to the players for good:** banding, mutate, companion, attractions, stickers, subgames.
 
 ### 3.5 Tokens
 
@@ -1491,7 +1492,7 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 - Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
 - Mutate and merging (731), banding.
-- Subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers.
+- Subgames (730), restarting (728), controlling another player (724), attractions, stickers.
 - The full dependency system (613.8) beyond what section 6 describes.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.
 - Rewinding more than one undo step, and per-card hand-written scripts. Real cards from `cards.xml` use the same compiler, with no Oracle-specific code.
