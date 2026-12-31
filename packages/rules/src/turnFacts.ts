@@ -495,6 +495,16 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const blocker = Object.values(blocks).some((by) => by.includes(id));
       return fact.as === 'blocked' ? blocked : fact.as === 'blocker' ? blocker : blocked || blocker;
     }
+    case 'fought': {
+      const id = env.idOf(fact.what);
+      if (id === undefined) return null;
+      if (id === null) return false;
+      const { combat } = state.turn;
+      const log = readTurnLog(state);
+      // The log says who attacked this turn; in a later combat phase of it only that combat's own lists do.
+      const attacked = (state.turn.combats ?? 1) === 1 ? log?.attacked.includes(id) ?? false : (combat?.attackers.some((a) => a.id === id) ?? false) || (combat?.declared?.some((a) => a.obj === id) ?? false);
+      return attacked || Object.values(log?.combatBlocks ?? {}).some((by) => by.includes(id));
+    }
     case 'exerted': {
       const id = env.idOf(fact.what);
       return id === undefined ? null : id !== null && countOf(state, id, 'exerted') > 0;

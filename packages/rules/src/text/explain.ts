@@ -98,9 +98,9 @@ function adjectives(f: ObjectFilter): string[] {
   if (f.tapped === true) out.push('tapped');
   if (f.tapped === false) out.push('untapped');
   if (f.blocked === false) out.push('unblocked');
-  if (f.attacking) out.push('attacking');
+  if (f.attacking && !f.inCombatWith) out.push('attacking');
   if (f.blocked && !f.attacking) out.push('blocked');
-  if (f.blocking) out.push('blocking');
+  if (f.blocking && !f.inCombatWith) out.push('blocking');
   if (f.token === false) out.push('nontoken');
   for (const s of f.supertypes ?? []) out.push(s);
   if (f.colors && f.colors.length > 0) out.push(list(f.colors.map((c) => COLOR_NAMES[c]), 'or'));

@@ -403,6 +403,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature that's blocking it\./gm, '$1~ deals $2 damage to target creature blocking ~.'],
   [/\bEach player may draw a card, then each player who drew a card this way gains\b/g, 'Each player may draw a card. Each player who does gains'],
   [/\bartifact creature and\/or Vehicle you control/g, 'artifact creature or Vehicle you control'],
+  // CR 511.2: it triggers as that step begins.
+  [/^At end of combat, /gm, 'At the end of combat, '],
+  // Nothing else was named: "it" is the card.
+  [/^(At the end of combat, [^.\n]*\bblocking or blocked by )it\./gm, '$1~.'],
   // Each has it of itself (CR 702.11b-c).
   [/^(During your turn, |As long as [^,.\n]+, )?[Yy]ou and (~|this creature) have hexproof\.$/gm, '$1you have hexproof.\n$1$2 has hexproof.'],
   [/protection from ([a-z]+) and from each color\b/gi, 'protection from $1 and protection from each color'],

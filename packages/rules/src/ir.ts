@@ -1837,6 +1837,8 @@ export type TurnFactIR =
   /** "a counter was put on ~ this turn", of any kind and by anyone (CR 122.6). */
   | { k: 'gotCounter'; what: Ref }
   | { k: 'inCombat'; what: Ref; as?: 'blocker' | 'blocked' }
+  /** "~ attacked or blocked this combat" (CR 508.1, 509.1), whatever became of it since. */
+  | { k: 'fought'; what: Ref }
   /** "~ dealt damage to it this turn", said of what an event was about, as it last was (CR 608.2h). */
   | { k: 'damagedIt'; by: Ref; what: Ref }
   /** "~ has been exerted this turn" (CR 701.43). */
