@@ -86,7 +86,8 @@ export function eventAnswers(when: TriggerIR, cond: ConditionIR): boolean {
   return [when, ...(when.or ?? [])].every((w) => {
     // "Kicked" is said of the source itself, as it enters (CR 702.33e); so is an additional cost that was paid.
     if ((said.includes('"kicked"') || said.includes('"extraPaid"')) && !(w.ev === 'enters' && w.filter?.nameIsSelf === true)) return false;
-    if (said.includes('"castMana"')) return w.ev === 'cast' && !w.oneOrMore;
+    if (said.includes('"of":"source"')) return w.ev === 'enters' && w.filter?.nameIsSelf === true && !w.oneOrMore;
+    if (said.includes('"castMana"') || said.includes('"of":"spell"')) return w.ev === 'cast' && !w.oneOrMore;
     if (said.includes('"youCast"') || said.includes('"cameFrom"')) return w.ev === 'enters' && !w.oneOrMore;
     if (said.includes('"playerIs"') || said.includes('"defendingPlayer"')) return w.ev === 'attacks' && !w.oneOrMore && (w.defender === 'player' || w.defender === 'notYou');
     if (said.includes('"who":"thatPlayer"')) return HAS_PLAYER.includes(w.ev) || (w.ev === 'enters' && w.filter?.controller === 'opponent');

@@ -157,6 +157,8 @@ export function settleThat(said: Body): Settled {
     const plain: Ref = { t: 'it' };
     // Nothing was spoken of yet: no event about an object, no instruction that acts on one.
     if (!st.any) {
+      // "Until end of turn, whenever you cast a spell, copy it": the spell of the event waited for (grammar/copies.ts).
+      if (noun === 'spell' && !each) return plain;
       // "Sacrifice another nontoken creature: Return that card ...": the one card the cost took (StepIR recall).
       if (noun === 'card' && !each && b.cost?.parts.filter((p) => p.k === 'sacrifice').length === 1 && b.cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'choose' && p.n === 1)) { recalled = true; return plain; }
       unclear ??= 'what "' + (each ? 'each of them' : 'that ' + noun) + '" means: nothing is named before it';
@@ -171,6 +173,8 @@ export function settleThat(said: Body): Settled {
       unclear ??= 'whether it is still a ' + noun + ' after the types it lost';
       return plain;
     }
+    // "Whenever you cast ..., you may discard a card. If you do, copy that spell": what was discarded, tapped or chosen in between is no spell; the event's own is meant.
+    if (noun === 'spell' && !later && b.when?.ev === 'cast' && !b.when.or && st.cur && st.cur.kinds === null && st.cur.ref === null && !st.cur.self) return { t: 'bound', name: 'it' };
     if (st.cur === null && b.when && dealsAny(b.when) && b.when.filter?.nameIsSelf) damagedIt = true;
     if (st.cur === null || (!st.cur.self && fits(noun, st.cur.kinds) !== 'no')) return plain;
     const named = st.seen.filter((a) => a !== st.cur && a.ref !== null && !a.self && !(later && a.ref.t === 'target'));

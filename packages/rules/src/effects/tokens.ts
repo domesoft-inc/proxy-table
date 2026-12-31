@@ -17,7 +17,7 @@ import * as zones from '../zones.js';
 import { tokenHasHost } from './aside.js';
 import { attach } from './permanents.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { announcedTargets, MANUAL, askFor, derivedOf, objectsOf, players, quantity, whole } from './context.js';
+import { SACRIFICED, announcedTargets, movedTo, MANUAL, askFor, derivedOf, objectsOf, players, quantity, whole } from './context.js';
 import type { Answer } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
 
@@ -54,15 +54,6 @@ function asItLeft(run: Run, ref: Ref): ObjId | null | undefined {
 }
 
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
-/** The card an object became when it changed zones, if it is still there. */
-export function movedTo(run: Run, old: ObjId): GameObject | undefined {
-  for (let i = run.state.events.length - 1; i >= 0; i--) {
-    const e = run.state.events[i]?.e;
-    if (e && e.k === 'zone' && e.old === old) return e.new === null ? undefined : findObject(run.state, e.new);
-  }
-  return undefined;
-}
-
 function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
   if (spec.copyOf) {
@@ -74,7 +65,10 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     // "Exile target permanent. ... a token that's a copy of it": as it last was there, be it a token that is no more or a card that was a copy of something.
     const left = of === undefined && spec.copyOf.t === 'it' ? asItLeft(run, spec.copyOf) : undefined;
     if (left === null) return null;
-    const id = of ?? left ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
+    // "The sacrificed creature": what the cost took, as it last was (CR 608.2h).
+    const gave = spec.copyOf.t === 'bound' && spec.copyOf.name === SACRIFICED ? run.st.paid.sacrificed[0] : undefined;
+    if (spec.copyOf.t === 'bound' && spec.copyOf.name === SACRIFICED && gave === undefined) return null;
+    const id = of ?? gave ?? left ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
     // "Exile this card from your graveyard: create a token that's a copy of it": it is the card in exile now.
     const o = id === undefined ? undefined : findObject(state, id) ?? (run.st.paid.exiled.includes(id) ? movedTo(run, id) : undefined);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
@@ -210,7 +204,9 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // "A copy of a token you control" with none to choose: no token either (CR 609.3).
   if (copied?.t === 'it' && !defs[0] && !run.blind && memo.none === true && memo.them.length === 0) return 'next';
   const withN = step.enters ? whole(quantity(run, step.enters.n)) : 0;
-  if (n === null || withN === null || defs.some((d) => !d) || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');
+  // "Create a Clue token and a Food token": all in one event, so one effect that adds or swaps tokens sees them together (CR 614.1a).
+  const besides = (step.also ?? []).map((a) => ({ def: tokenDefOf(run, a.spec), n: whole(quantity(run, a.n)) }));
+  if (n === null || withN === null || defs.some((d) => !d) || besides.some((b) => !b.def || b.n === null) || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');
   // "If one or more tokens would be created under your control, twice that many ..." (CR 614.1a):
   // what each player really creates, in the order that player chose when two or more effects apply
   // (CR 616.1; the picks so far are in memo.scr). Nothing is created before every order is known.
@@ -222,7 +218,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // "The first time you would create one or more tokens each turn, you may instead ..." (CR 614.1a):
   // the first time passes whether or not it is taken up.
   // Each such Equipment is offered in turn until one is taken up; the others have had their first time as well.
-  const crowns = kept.crowns ?? (n > 0 ? crownsFor(run, seats) : []);
+  const crowns = kept.crowns ?? (n > 0 || besides.some((b) => (b.n ?? 0) > 0) ? crownsFor(run, seats) : []);
   const said = [...(kept.said ?? [])];
   if (answers?.[0]?.k === 'yesNo') said.push(answers[0].yes);
   const taken = (seat: Seat): Crown | undefined => crowns.find((c, i) => c.seat === seat && said[i] === true);
@@ -245,7 +241,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   };
   const plans: ReturnType<typeof tokenPlan>[] = [];
   for (const seat of seats) {
-    const plan = tokenPlan(state, lib, seat, (defs as TokenDef[]).map((def) => ({ def, n })), picker, (spec, q) => {
+    const plan = tokenPlan(state, lib, seat, [...(defs as TokenDef[]).map((def) => ({ def, n })), ...(besides as { def: TokenDef; n: number }[])], picker, (spec, q) => {
       const d = tokenDefOf(run, spec);
       const k = whole(quantity(run, q));
       const blind = run.blind;

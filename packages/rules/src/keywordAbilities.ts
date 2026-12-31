@@ -9,7 +9,7 @@
 import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from './ir.js';
 import { foretellAbilities } from './foretell.js';
 import { dataSpan, keywordAbility } from './ir.js';
-import { CASCADE, CASUALTY, CONSPIRE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
+import { ripple, CASCADE, CASUALTY, CONSPIRE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, saddleAbilities, suspendAbilities } from './keywordCrewSuspend.js';
 
 type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
@@ -169,7 +169,7 @@ const EVOKE: AbilityIR[] = [made('Evoke (when it enters, if its evoke cost was p
 const EVOLVE: AbilityIR[] = [made('Evolve (when a creature you control with greater power or toughness enters, a +1/+1 counter on it)', {
   kind: 'triggered', when: { ev: 'enters', filter: { types: ['creature'], controller: 'you', other: true } }, optional: false,
   ifCond: { c: 'any', conds: [bigger('power'), bigger('toughness')] },
-  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
+  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }, { op: 'acted', what: ME, act: 'evolves' }] },
 })];
 
 /** CR 702.123a: the counters if chosen; otherwise, or if it has gone, the Servos. */
@@ -376,9 +376,16 @@ function levelUpAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   }];
 }
 
+/** CR 702.55a: on a permanent, as it dies; on an instant or sorcery, as it goes to the graveyard resolving (stack.ts says so with an event of its own). */
+const HAUNTS: AbilityOf<'triggered'>['effect'] = { steps: [{ op: 'haunt', what: { t: 'it' }, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, text: 'target creature' } } }] };
+const HAUNT: readonly AbilityIR[] = freeze<AbilityIR[]>([
+  { kind: 'triggered', conf: 'understood', span: dataSpan('Haunt (when it dies, exile it haunting target creature)'), when: { ev: 'dies', filter: { nameIsSelf: true } }, optional: false, effect: HAUNTS },
+  { kind: 'triggered', conf: 'understood', span: dataSpan('Haunt (after it resolves, exile it haunting target creature)'), zone: 'graveyard', when: { ev: 'spellBuried', filter: { nameIsSelf: true } }, optional: false, effect: HAUNTS },
+]);
+
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'saddle', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'madness', 'miracle', 'casualty', 'conspire', 'levelUp', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'ingest', 'provoke', 'exploit', 'ninjutsu'];
+  'ripple', 'haunt', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'madness', 'miracle', 'casualty', 'conspire', 'levelUp', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'ingest', 'provoke', 'exploit', 'ninjutsu'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -395,6 +402,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'foretell': return foretellAbilities(a);
     case 'plot': return plotAbilities(a);
     case 'levelUp': return levelUpAbilities(a);
+    case 'haunt': return HAUNT;
     case 'miracle': return miracleAbilities(a);
     case 'madness': return madnessAbilities(a);
     case 'dethrone': return DETHRONE;
@@ -417,6 +425,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'squad': return SQUAD;
     case 'replicate': return REPLICATE;
     case 'casualty': return CASUALTY;
+    case 'ripple': return a.n === undefined ? [] : ripple(a.n);
     case 'conspire': return CONSPIRE;
     case 'firebending': return firebending(a);
     case 'vanishing': return VANISHING;

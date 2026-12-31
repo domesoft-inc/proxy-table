@@ -20,15 +20,16 @@ const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), 
 const thisTurn = lit('this turn');
 
 type Happened = Extract<ConditionIR, { c: 'happened' }>;
-const did = (what: Happening, who: Happened['who'], n?: [Comparison, number], of?: CardType | 'nontoken'): Happened =>
+const did = (what: Happening, who: Happened['who'], n?: [Comparison, number], of?: string): Happened =>
   ({ c: 'happened', what, who, ...(n ? { n } : {}), ...(of ? { of } : {}) });
 
-/** The one card type a sacrifice is counted by ("artifacts"); undefined for "permanents"; null for anything the log does not count by. */
-function sacrificedKind(f: ObjectFilter): CardType | 'nontoken' | undefined | null {
+/** The one card type or subtype a sacrifice is counted by ("artifacts", "a Food"); undefined for "permanents"; null for anything the log does not count by. */
+function sacrificedKind(f: ObjectFilter): string | undefined | null {
   const { zone: _z, ...rest } = f;
   const keys = Object.keys(rest);
   if (keys.length === 0) return undefined;
   if (keys.length === 1 && rest.token === false) return 'nontoken';
+  if (keys.length === 1 && rest.subtypes?.length === 1) return rest.subtypes[0] as string;
   return keys.length === 1 && rest.types?.length === 1 ? rest.types[0] as CardType : null;
 }
 
@@ -39,6 +40,11 @@ const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(m
  * them to with "or" ("you've cast two or more spells this turn or dealt 5 or more damage to
  * opponents this turn"). new: the log of this file is asked.
  */
+const castZone: P<Happening> = alt<P<Happening>[]>(
+  map(lit('from your hand'), () => 'spellFromHand' as const),
+  map(lit('from exile'), () => 'spellFromExile' as const),
+  map(alt(lit('from anywhere other than your hand'), lit('from a zone other than your hand')), () => 'spellFromElsewhere' as const),
+);
 const deed: P<{ cond: ConditionIR; fresh: boolean }> = alt<P<{ cond: ConditionIR; fresh: boolean }>[]>(
   map(seq(word('drawn', 'drew'), atLeast, word('cards'), opt(thisTurn)), ([, n]) => ({ cond: did('cardDrawn', 'you', n), fresh: true })),
   map(seq(word('drawn', 'drew'), lit('a card'), opt(thisTurn)), () => ({ cond: did('cardDrawn', 'you'), fresh: true })),
@@ -53,6 +59,9 @@ const deed: P<{ cond: ConditionIR; fresh: boolean }> = alt<P<{ cond: ConditionIR
   map(seq(word('created'), lit('a token'), opt(thisTurn)), () => ({ cond: did('tokenCreated', 'you'), fresh: true })),
   map(seq(word('dealt'), atLeast, lit('damage to'), opt(word('your')), word('opponents'), opt(thisTurn)), ([, n]) => ({ cond: did('damageToOpponents', 'you', n), fresh: true })),
   map(seq(lit('dealt damage to'), alt(lit('an opponent'), seq(opt(word('your')), word('opponents'))), opt(thisTurn)), () => ({ cond: did('damageToOpponents', 'you'), fresh: true })),
+  // "You've cast a spell from exile this turn", "two or more spells from anywhere other than your hand" (CR 601.2a).
+  map(seq(word('cast'), alt(map(lit('a spell'), () => undefined), map(seq(atLeast, word('spells')), ([n]) => n)), castZone, opt(thisTurn)), ([, n, what]) => ({ cond: did(what, 'you', n), fresh: true })),
+  map(seq(lit('cast both a creature spell and a noncreature spell'), opt(thisTurn)), () => ({ cond: { c: 'all' as const, conds: [{ c: 'compare' as const, a: { minus: [{ happened: 'spell' as const, who: 'you' as const }, { happened: 'noncreatureSpell' as const, who: 'you' as const }] as [Quantity, Quantity] }, cmp: '>=' as const, b: 1 }, did('noncreatureSpell', 'you')] }, fresh: true })),
   map(seq(word('cast'), atLeast, spellKind, opt(thisTurn)), ([, n, what]) => ({ cond: did(what, 'you', n), fresh: false })),
   map(seq(word('cast'), word('a', 'an'), spellKind, opt(thisTurn)), ([, , what]) => ({ cond: did(what, 'you'), fresh: false })),
   // "Another": besides the spell that says so, which was cast this turn too (compile.ts keeps it to spells).
@@ -180,7 +189,14 @@ const lastTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(lastTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition, cheaperThanSacrificed,
+const ofTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(atLeast, lit('creatures attacked'), thisTurn), ([n]) => did('creatureAttacked', 'anyone', n)),
+  map(seq(lit('one or more cards were put into exile'), thisTurn), () => did('cardExiled', 'anyone')),
+  map(seq(atLeast, lit('creature cards were put into graveyards from anywhere'), thisTurn), ([n]) => did('creatureCardBuried', 'anyone', n)),
+  map(seq(lit('a creature card was put into'), alt(map(lit('your graveyard'), () => 'you' as const), map(lit('a graveyard'), () => 'anyone' as const)), lit('from anywhere'), thisTurn), ([, who]) => did('creatureCardBuried', who)),
+  map(seq(atLeast, lit('creature cards were put into your graveyard from anywhere'), thisTurn), ([n]) => did('creatureCardBuried', 'you', n)),
+);
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(lastTurn, ofTheTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition, cheaperThanSacrificed,
   map(lit('this did not put it there'), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { notPutByMe: true as const } })));
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */

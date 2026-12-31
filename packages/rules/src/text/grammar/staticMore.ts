@@ -24,7 +24,7 @@ const xChange: P<[string | number, string | number]> = tok((tk) => {
 const PRINTED: ReadonlySet<string> = new Set([
   'types', 'allTypes', 'subtypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'controller', 'tapped', 'other', 'nameIsSelf', 'onSource', 'token', 'name',
   // baseEither: base values are set below the layer this counts for (CR 613.4).
-  'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'attachedTo', 'anyOf', 'baseEither', 'owner', 'commander', 'xCost',
+  'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'attachedTo', 'anyOf', 'baseEither', 'owner', 'commander', 'xCost', 'faceDown',
 ]);
 const printed = (f: ObjectFilter): boolean =>
   Object.keys(f).every((k) => PRINTED.has(k)) && (f.not === undefined || printed(f.not)) && (f.anyOf ?? []).every(printed) && f.controller !== 'defendingPlayer';
@@ -33,9 +33,11 @@ const printed = (f: ObjectFilter): boolean =>
 export function staticAmount(q: Quantity): boolean {
   if (typeof q === 'number') return true;
   if ('countersAmong' in q) return printed(q.countersAmong);
+  // Of one player only when it is the one chosen for the source (chosen.ts); nothing else can be told without the stack.
+  if ('count' in q && q.of !== undefined && !(q.of.t === 'player' && q.of.p === 'chosenPlayer' && !q.counters)) return false;
   if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard' || (q.count.zone === 'hand' && Object.keys(q.count).length === 1)) && printed(q.count);
   if ('colorsAmong' in q) return !q.cast && (q.colorsAmong.zone === undefined || q.colorsAmong.zone === 'battlefield') && printed(q.colorsAmong);
-  if ('kindsAmong' in q) return printed(q.kindsAmong);
+  if ('kindsAmong' in q) return q.kind !== 'power' && printed(q.kindsAmong);
   if ('party' in q) return true;
   if ('playerCounters' in q || 'commandersValue' in q) return true;
   if ('devotion' in q || 'commanderCasts' in q || 'players' in q && q.players === 'opponents') return true;

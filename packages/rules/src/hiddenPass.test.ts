@@ -13,6 +13,7 @@ import { describe as logLine } from './log.js';
 import type { Seat } from './state.js';
 import { aimAt, both, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { asCommander, basic, creature, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
+import { SPLICE_TITLE } from './promptTitles.js';
 import { eventsFor, viewFor } from './view.js';
 
 const filler = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
@@ -391,6 +392,22 @@ describe('a card face down (CR 708.4, 708.5, 708.9)', () => {
       expect(t.sc.find('Hid Newt').zone).not.toBe('battlefield');
       expect(heard.at(-1)).toContain('Hid Newt');
     }
+  });
+});
+
+describe('splice (CR 702.47): whoever plays with such cards is asked for every spell they fit, whatever is in hand (CR 400.2)', () => {
+  const echo = (n: number): CardSpec => readCard('Hid Echo' + n, 'Instant — Arcane', '{G}', 'You gain 1 life.\nSplice onto Arcane {G}');
+  const spell = readCard('Test Order', 'Instant — Arcane', '{0}', 'You gain 2 life.');
+  const run = (k: number, card = spell) => told({ hands: [[card, ...some(echo, k)], [], []], libraries: [[...filler(), echo(9)], filler(), filler()] }, (t) => { t.cast(0, 'Test Order'); });
+  it('none in hand, one and two look the same when nothing is spliced', () => {
+    const [none, one] = sameFor([0, 1, 2], (k) => run(k));
+    const asked = (t: PlayTable | undefined) => t?.asked.find((p) => p.title === SPLICE_TITLE)?.body;
+    expect(asked(none)).toMatchObject({ from: [], min: 0, max: 0, text: 'No card in your hand can be spliced onto Test Order now.' });
+    expect(asked(one)).toMatchObject({ max: 1 });
+  });
+  it('no question for a spell that no card of the deck fits, nor in a deck without such cards', () => {
+    expect(run(1, order('You gain 2 life.')).t.asked).toStrictEqual([]);
+    expect(told({ hands: [[spell, ...some(echo, 0)], [], []] }, (t) => { t.cast(0, 'Test Order'); }).t.asked).toStrictEqual([]);
   });
 });
 

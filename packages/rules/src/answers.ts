@@ -46,13 +46,15 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       const a = answer as AnswerOf<'targets'>;
       for (const [i, req] of body.reqs.entries()) {
         const chosen = a.chosen[i] ?? [];
-        const legal = body.legal[i] ?? [];
+        const legal = [...(body.legal[i] ?? []), ...(body.now?.[i] ?? [])];
         if (chosen.length < req.min || chosen.length > req.max) {
           return req.min === req.max ? 'Choose ' + plural(req.min, 'target', 'targets') + ' for ' + req.text + '.' : 'Choose ' + req.min + ' to ' + req.max + ' targets for ' + req.text + '.';
         }
         if (!chosen.every((t) => legal.some((l) => sameTarget(l, t)))) return 'That is not a legal target for ' + req.text + '.';
         if (!noRepeats<Target>(chosen, sameTarget)) return 'Choose each target only once for ' + req.text + '.';
       }
+      // Every target may be left as it is, whatever has become of it (CR 115.7d).
+      if (body.now?.every((list, i) => list.length === (a.chosen[i] ?? []).length && list.every((t) => (a.chosen[i] ?? []).some((c) => sameTarget(c, t))))) return null;
       // CR 601.2c, 115.3: "another target" is none of the targets before it.
       return apartProblem(body.reqs, a.chosen);
     }

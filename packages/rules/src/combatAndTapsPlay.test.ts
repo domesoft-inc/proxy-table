@@ -12,7 +12,7 @@ const seat = (text: string): ReturnType<typeof readCard> => readCard('Test Seat'
 describe('near misses stay by hand', () => {
   it.each([
     'Whenever ~ attacks, it assigns no damage this turn.', 'Whenever ~ attacks, target player assigns no combat damage this turn.',
-    'Whenever a player taps a creature for mana, that player adds {G}.', 'Whenever a player taps a land for mana, that player adds one mana of any type.',
+    'Whenever a player taps a land for mana, that player adds one mana of any type.',
     "Whenever ~ attacks, double its power until your next turn's end.",
     'When ~ enters, search your library for a basic land card or two Gate cards, reveal it, put it into your hand, then shuffle.',
     "Whenever ~ attacks, up to two target creatures get +1/+0 until end of turn if it's red.",

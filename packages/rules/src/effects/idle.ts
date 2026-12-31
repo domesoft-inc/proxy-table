@@ -80,6 +80,10 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
     const seat = one(run, s);
     return seat !== null && zoneList(state, 'library', seat).length === 0;
   }
+  if (s.op === 'mill') {
+    const seat = one(run, s);
+    return seat !== null && zoneList(state, 'library', seat).length === 0;
+  }
   if (s.op === 'gainLife') return s.who === 'you' && !s.whoRef && (openAmount(s.n) || openStat(run, s.n)) && whole(quantity(run, s.n)) === 0;
   // The top no cards of a library.
   if (s.op === 'dig') return s.who === 'you' && (openAmount(s.n) || openStat(run, s.n)) && (whole(quantity(run, s.n)) ?? 1) <= 0;

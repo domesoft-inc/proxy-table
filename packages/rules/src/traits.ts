@@ -1,5 +1,5 @@
 // The rarer things a description asks of an object (ir.ts Trait), judged for every matcher at once
-// (filterMore.ts): face down, kicked, of two colours at once, owned by another player, its own
+// (filterMore.ts): kicked, of two colours at once, owned by another player, its own
 // numbers against each other, a coloured symbol in its mana cost.
 import type { Trait } from './ir.js';
 import { wasKicked } from './kicker.js';
@@ -7,7 +7,6 @@ import type { Derived, GameState, Seat } from './state.js';
 
 /** Whether d has every trait asked for; you is whose description it is. */
 export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined): boolean {
-  if (t.faceDown && !d.faceDown) return false;
   if (t.kicked && !(state.objects[d.id]?.stack && wasKicked(state.objects[d.id]))) return false;
   if (t.colorsAll && !t.colorsAll.every((c) => d.colors.includes(c))) return false;
   if (t.notYours && (you === undefined || d.owner === you)) return false;

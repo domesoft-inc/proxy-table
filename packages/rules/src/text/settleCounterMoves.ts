@@ -33,7 +33,26 @@ export function counterMovesFit(body: object): boolean {
     if (!when || when.ev !== 'countersPut' || !when.oneOrMore || when.or) return false;
   }
   if (words.includes('"t":"wasAttached"') && !('cost' in body && soldItself(body.cost as CostIR))) return false;
-  return amongFits(body, words);
+  // The card exiled to pay: one card of a hand, and nothing else exiled for it.
+  if (words.includes('"paid":true') && words.includes('"op":"suspend"')) {
+    const parts = 'cost' in body ? (body.cost as CostIR).parts.filter((p) => p.k === 'exile') : [];
+    const [p] = parts;
+    if (parts.length !== 1 || p?.k !== 'exile' || p.n !== 1 || p.what.t !== 'choose') return false;
+  }
+  return amongFits(body, words) && gainSuspendFits(body, words);
+}
+
+/** Whether every "it gains suspend" follows, in the same instructions, a card being exiled with time counters or getting them there: nothing else is "it" for it (CR 702.62). */
+function gainSuspendFits(body: object, words: string): boolean {
+  if (!words.includes('"op":"gainSuspend"')) return true;
+  const fits = (steps: readonly StepIR[]): boolean => steps.every((s, i) => {
+    if (s.op === 'gainSuspend') {
+      const b = steps[i - 1];
+      return b?.op === 'suspend' || (b?.op === 'counters' && b.kind === 'time' && !b.remove && b.on.t === 'it' && steps[i - 2]?.op === 'exile');
+    }
+    return Object.values(s).every((v) => typeof v !== 'object' || v === null || !Array.isArray((v as { steps?: unknown }).steps) || fits((v as EffectIR).steps));
+  });
+  return 'effect' in body && fits((body.effect as EffectIR).steps);
 }
 
 /** Whether paying that cost sacrifices the permanent it is on. */

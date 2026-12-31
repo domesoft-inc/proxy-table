@@ -259,6 +259,15 @@ export function map<A, B>(p: P<A>, f: (a: A, c: ParseCtx) => B | null): P<B> {
   }, () => startsOf(p));
 }
 
+/** The same for what depends on where it is said: f is told the place of its first token (a target numbered later, quantity.ts). */
+export function mapAt<A, B>(p: P<A>, f: (a: A, at: number) => B | null): P<B> {
+  return starting((t, i, c) => {
+    const r = p(t, i, c);
+    const v = r && f(r.v, i);
+    return r === null || v === null ? null : { v, i: r.i };
+  }, () => startsOf(p));
+}
+
 /** For grammars that refer to themselves. */
 export function lazy<T>(f: () => P<T>): P<T> {
   let p: P<T> | null = null;

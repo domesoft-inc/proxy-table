@@ -232,6 +232,11 @@ const preventForItsCounters: P<Rep> = map(
   // (On the Equipment itself, for damage to the creature it is on: not what this does.)
   ([match, , , on]): Rep | null => (on === 'self' && 'toAttached' in match ? null : { event: 'damage', match, apply: { k: 'prevent', n: 'all', countersOnIt: '+1/+1' } }));
 
+/** "If noncombat damage would be dealt to ~, prevent that damage. Put a -1/-1 counter on ~ for each 1 damage prevented this way." (CR 615.1, 615.5) */
+const preventForOwnCounters: P<Rep> = map(
+  seq(word('if'), opt(word('combat', 'noncombat')), lit('damage would be dealt to ~'), comma, lit('prevent that damage'), punct('.'), lit('put a'), counterKind, lit('counter on ~ for each 1 damage prevented this way')),
+  ([, kind, , , , , , counters]): Rep => ({ event: 'damage', match: { what: 'self', ...(kind ? { combat: kind === 'combat' } : {}) }, apply: { k: 'prevent', n: 'all', countersOnIt: counters, eachPrevented: true } }));
+
 /** "If a player drawing a card causes a triggered ability of a permanent you control to trigger ..." (CR 603.2d). */
 /** "Creatures entering or dying don't cause abilities to trigger", "... to trigger" of an opponent's permanents. */
 const noTrigger: P<Rep> = map(
@@ -239,6 +244,8 @@ const noTrigger: P<Rep> = map(
     opt(alt<P<ObjectFilter>[]>(map(lit('of permanents your opponents control'), () => ({ controller: 'opponent' as const })), map(seq(word('of'), filterPhrase), ([, f]) => f.f))), lit('to trigger')),
   ([filter, evs, , of]): Rep => ({ event: 'triggerFires', match: { cause: { ev: evs[0] as 'enters' | 'dies', ...(evs[1] ? { orEv: evs[1] } : {}), what: filter }, ...(of ? { source: of } : {}) }, apply: { k: 'change', by: 0, times: 0 } }));
 
+/** "Room abilities of dungeons you own trigger an additional time" (CR 309.4c, 603.2d). */
+const roomsAgain: P<Rep> = map(lit('room abilities of dungeons you own trigger an additional time'), (): Rep => ({ event: 'triggerFires', match: { rooms: true }, apply: { k: 'change', by: 1 } }));
 const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a triggered ability of'), aThing, lit('to trigger'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
@@ -256,7 +263,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(map(moreFirst, (r) => [r]), preventsAll, map(alt<P<Rep>[]>(damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger, moreReplacements, lazy(() => insteadDo)), (r) => [r]));
+export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(map(moreFirst, (r) => [r]), preventsAll, map(alt<P<Rep>[]>(roomsAgain, damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, preventForOwnCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger, moreReplacements, lazy(() => insteadDo)), (r) => [r]));
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

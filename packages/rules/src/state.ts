@@ -12,6 +12,7 @@
 //    drawing and resolving are a pop().
 //  - Hand, library and graveyard always belong to the object's owner (CR 400.3), so a zone is
 //    named by a ZoneName alone and the seat comes from GameObject.owner.
+import type { DungeonName } from './dungeons.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { isOfSubtype } from './creatureTypes.js';
 import { findNonJson } from './clone.js';
@@ -330,6 +331,8 @@ export interface GameObject {
   attachedTo: Target | null;
   /** Seats that may see the object where it would be hidden (CR 701.20 reveal, look). */
   revealedTo: Seat[] | 'all';
+  /** In a hand, shown to everyone for a while (hidden.ts hideShown): for its miracle, until that ability has left the stack (CR 702.94b); for its forecast, until a step that is no upkeep begins (CR 702.57b). Absent otherwise. */
+  shownFor?: 'miracle' | 'upkeep';
   /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
   onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */
@@ -369,6 +372,10 @@ export interface GameObject {
   announcedX?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
   melded?: ObjId[];
+  /** For a card in exile: the creature it haunts (CR 702.55b, effects/haunt.ts). Absent otherwise. */
+  haunting?: ObjId;
+  /** For a permanent: the cards in exile that are encoded on it (CR 702.99, effects/cipher.ts). Absent when there are none. */
+  encoded?: ObjId[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
   linked?: LinkedObjects;
 }
@@ -660,6 +667,11 @@ export interface PlayerState {
   yields: string[];
   /** How many times the Ring has tempted this player (CR 701.54c); absent for never. */
   ring?: number;
+  /** The dungeon they are in, the room their venture marker is on (an index) and which of their dungeons it is, counted (CR 309; dungeons.ts). Absent: none. */
+  dungeon?: { name: DungeonName; room: number; run: number };
+  /** The dungeons they have completed, in order (CR 309.7). */
+  dungeons?: string[];
+  dungeonRuns?: number;
   /** Their speed, 1 to 4 (CR 702.179; speed.ts); absent while they have none. */
   speed?: number;
   /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
@@ -689,7 +701,8 @@ export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
 }
 
 /** The amounts of Quantity yours. */
-export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed'): number {
+export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' | 'dungeons'): number {
+  if (what === 'dungeons') return new Set(state.players[seat]?.dungeons ?? []).size;   // CR 309.7
   if (what === 'speed') return state.players[seat]?.speed ?? 0;   // CR 702.179f
   if (what === 'turnsTaken') return playerOf(state, seat).turnsTaken ?? 0;
   if (what === 'attackedPower') return state.turn.active === seat && state.turn.combat?.attackersDeclared ? playerOf(state, seat).attackedPower ?? 0 : 0;
@@ -848,6 +861,8 @@ export interface TurnLog {
   combatDamagedPlayers?: Record<ObjId, Seat[]>;
   /** The "once during each of your turns, you may cast ..." permissions used this turn: each by its permanent and which of that permanent's it is (castWays.permissionKey). */
   castPermissionsUsed?: string[];
+  /** What happened this turn of the kinds of event a card of the game asks the time of ("for the first time each turn"), in order: facts of triggers.ts, each with the number of its event. */
+  timed?: { ev: string; seq?: number }[];
   // What turnFacts.ts keeps besides; each is absent until it first happens in the turn.
   /** Nonland permanents that left the battlefield, and spells cast for their warp cost (Happening void). */
   voided?: number;
@@ -864,7 +879,7 @@ export interface TurnLog {
   /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
   permanentsDied?: number[];
   /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
-  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean }[];
+  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean; /** A creature card, as it is there. */ creatureCard?: true }[];
   /** Permanent cards put into each seat's graveyard (CR 700.11), and permanents that left the battlefield under each seat's control. */
   descended?: number[];
   leftBattlefield?: number[];
@@ -890,12 +905,16 @@ export interface TurnLog {
   asEntered?: Derived[];
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
+  /** The zones each seat cast spells from this turn, one entry for each spell (CR 601.2a). */
+  castFrom?: ZoneName[][];
   /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
   asDealt?: { by: Derived; to: Seat; combat: boolean; /** It was a commander (CR 702.173a). */ commander?: true }[];
   /** Permanents counters were put on this turn (CR 122.6). */
   gotCounters?: ObjId[];
   /** Cards put into each seat's graveyard from their hand or library (CR 404.1). */
   buriedUnplayed?: number[];
+  /** By owner: the cards put into exile from anywhere (CR 406.1). */
+  exiledCards?: number[];
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
   /** How many cards each seat discarded this turn, and how often each permanent became tapped. */
@@ -971,7 +990,7 @@ export function mostOfAName(names: readonly string[]): number {
 export const differentNames = (names: readonly string[]): number => new Set(names.filter((n) => n !== '')).size;
 
 /** How much of something happened this turn, for a seat or for everyone. */
-function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: CardType | 'nontoken'): number {
+function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: string): number {
   if (what === 'landPlayed') return seats.reduce((n, s) => n + (state.players[s]?.landsPlayed ?? 0), 0);
   const log = readTurnLog(state);
   if (!log) return 0;
@@ -980,6 +999,12 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
   if (what === 'descended' || what === 'leftBattlefield') return seats.reduce((n, s) => n + (log[what]?.[s] ?? 0), 0);
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
+  if (what === 'cardExiled') return seats.reduce((n, s) => n + (log.exiledCards?.[s] ?? 0), 0);
+  if (what === 'creatureCardBuried') return (log.intoGraveyard ?? []).filter((x) => x.creatureCard && seats.includes(x.seat)).length;
+  if (what === 'spellFromHand' || what === 'spellFromExile' || what === 'spellFromElsewhere') {
+    const fits = (z: ZoneName): boolean => (what === 'spellFromHand' ? z === 'hand' : what === 'spellFromExile' ? z === 'exile' : z !== 'hand');
+    return seats.reduce((n, s) => n + (log.castFrom?.[s] ?? []).filter(fits).length, 0);
+  }
   if (what === 'creatureAttacked') return log.attacked.length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
@@ -1009,7 +1034,7 @@ export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'yo
 }
 
 /** What happened this turn, as a number: for one player, or the most among the opponents, or for all. */
-export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'opponents' | 'anyone', you: Seat, of?: CardType | 'nontoken'): number {
+export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'opponents' | 'anyone', you: Seat, of?: string): number {
   const all = Array.from({ length: state.seats }, (_, s) => s);
   if (who === 'you') return happenedCount(state, what, [you], of);
   if (who === 'anyone') return happenedCount(state, what, all, of);
@@ -1299,7 +1324,9 @@ export interface PreventionShield {
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
   /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */
-  after?: ({ counters: string } | { tokens: import('./ir.js').TokenSpec } | { life: true }) & { you: Seat; source: ObjId | null };
+  after?: ({ counters: string; eachPrevented?: true } | { tokens: import('./ir.js').TokenSpec } | { life: true }
+    /** That much damage by this source, as it was when the shield was made, to these or to the controller of what the damage came from. */
+    | { strikes: 'sourceController' | Target[]; src: Derived }) & { you: Seat; source: ObjId | null; from?: import('./ir.js').ObjectFilter };
   /** With seats: their planeswalkers too, and the damage prevented is dealt back by this source (CR 615.5). */
   avenge?: Derived;
 }
@@ -1602,6 +1629,8 @@ export interface GameState {
   verdict?: GameVerdict;
   /** Whether it is day or night (CR 732.1; dayNight.ts); absent while it is neither. */
   dayNight?: 'day' | 'night';
+  /** Who has the initiative (CR 727.1; dungeons.ts); absent while nobody does. */
+  initiative?: Seat;
   /** The monarch (CR 726.1): at most one player; absent while there is none (monarch.ts). */
   monarch?: Seat;
   /** What was exiled "until an opponent becomes the monarch", an opponent of controller, and where each goes back to (CR 610.3; monarch.ts). Absent with none. */

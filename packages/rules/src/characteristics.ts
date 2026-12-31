@@ -7,13 +7,14 @@
 // as expensive to compute as the result. (statics.ts remembers which permanents have static
 // abilities, nothing more.) The cost is one pass over the effects per call; use allChars to
 // compute many objects with one pass.
+import { encodedAbilities } from './effects/cipher.js';
 import { applyBestow, isBestowed } from './bestow.js';
 import type { CharacteristicsModule } from './contracts.js';
 import type { AbilityIR, Quantity } from './ir.js';
 import { expandKeywords } from './builtin.js';
 import { cloakAbilities } from './cloak.js';
 import { gainedSuspend } from './suspend.js';
-import { givenToSpell } from './spellKeywords.js';
+import { givenAbilities, giftsIn } from './spellKeywords.js';
 import { applyChosen, chosenFor } from './chosen.js';
 import { creatureTypesOf } from './creatureTypes.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
@@ -76,6 +77,7 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
   if (obj.zone === 'stack' && obj.stack?.kind === 'spell' && obj.stack.x) d.manaValue += obj.stack.x * d.manaCost.filter((s) => s.kind === 'x').length;
   // What was chosen for it as it entered: an anchor word's abilities, and the choice for last known information (chosen.ts).
   applyChosen(d, obj);
+  if (obj.encoded && obj.zone === 'battlefield') d.abilities = [...d.abilities, ...encodedAbilities(state, obj).map((ir) => ({ ir, origin: { k: 'rule' as const, rule: 'cipher' } }))];
   if (isBestowed(obj)) applyBestow(d);   // CR 702.103b
   // An ability on the stack is named after its source as it was (CR 113.7a).
   if (obj.kind === 'ability' && obj.stack?.sourceLki) d.name = obj.stack.sourceLki.name;
@@ -175,7 +177,7 @@ export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   applyLayersAmong(state, lib, { [id]: d }, () => objectsIn(state, 'battlefield').filter((o) => o.id !== id).map((o) => baseDerived(state, lib, o)));
   // CR 702: the abilities keywords stand for (ward, prowess, equip, ...), after the layers.
   cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x));   // CR 701.58
-  givenToSpell(state, lib, d, (x) => chars(state, lib, x));
+  givenAbilities(state, lib, d, (x) => chars(state, lib, x), giftsIn(state, lib));
   expandKeywords(d);
   const from = elsewhere(state, lib);
   widelySaid(state, id, d, from);
@@ -209,6 +211,7 @@ export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = '
   applyLayers(state, lib, base);
   // What the battlefield says of cards elsewhere is read once for all of them, and only when one asks.
   const from = elsewhere(state, lib);
-  for (const d of out) { cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x)); givenToSpell(state, lib, d, (x) => chars(state, lib, x)); expandKeywords(d); widelySaid(state, d.id, d, from); definedSizeElsewhere(state, d.id, d, from); gainedSuspend(state, d); }
+  const gifts = giftsIn(state, lib);
+  for (const d of out) { cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x)); givenAbilities(state, lib, d, (x) => chars(state, lib, x), gifts); expandKeywords(d); widelySaid(state, d.id, d, from); definedSizeElsewhere(state, d.id, d, from); gainedSuspend(state, d); }
   return out;
 };

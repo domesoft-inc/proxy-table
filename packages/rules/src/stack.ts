@@ -324,7 +324,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = hastyWay(obj.stack?.way?.tag);
     const said = JSON.stringify(d.abilities);
-    const how = [...castMarks(obj.stack?.castFrom, obj.stack?.foretold, said.includes('"castHow","from":"hand"')), ...paidMarks(obj.stack?.way?.tag, said)];
+    const how = [...castMarks(obj.stack?.castFrom, obj.stack?.foretold, said), ...paidMarks(obj.stack?.way?.tag, said)];
     // "If you cast an artifact spell this way": of the others nothing is said.
     const thenOf = obj.stack?.way?.thenOf;
     const then = thenOf === undefined || matchesObjectFilter(state, { ...thenOf, zone: 'stack' }, d, obj.controller, obj.stack?.way?.via ?? null) ? obj.stack?.way?.then : undefined;
@@ -397,6 +397,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, to, 'resolve', to === 'library' ? { pos: 'bottom' } : {}));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (now && now.zone === 'exile') reboundLater(state, now, caster);
+    // CR 702.55a: an instant or sorcery with haunt, put into a graveyard as it resolved.
+    const buried = moved.k === 'moved' && moved.obj !== null && to === 'graveyard' ? findObject(state, moved.obj) : undefined;
+    if (buried?.zone === 'graveyard' && chars(state, lib, buried.id).keywords.includes('haunt')) emit(state, 'public', { k: 'spellBuried', obj: buried.id });
   }
   emit(state, 'public', { k: 'resolve', obj: id });
 }

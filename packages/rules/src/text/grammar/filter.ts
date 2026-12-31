@@ -223,6 +223,8 @@ const cmp: P<Comparison> = alt(
 type Suffix = Partial<ObjectFilter>;
 const statSuffix = (name: 'power' | 'toughness' | 'manaValue', words: string): P<Suffix> =>
   alt(
+    // "With mana value 4 or 5": the one or the other.
+    map(seq(lit('with ' + words), number, word('or'), number), ([, a, , b]): Suffix => ({ anyOf: [{ [name]: ['=', a] as [Comparison, number] }, { [name]: ['=', b] as [Comparison, number] }] })),
     map(seq(lit('with ' + words), number, cmp), ([, n, c]): Suffix => ({ [name]: [c, n] as [Comparison, number] })),
     map(seq(lit('with ' + words), number), ([, n]): Suffix => ({ [name]: ['=', n] as [Comparison, number] })),
   );
@@ -293,6 +295,8 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   // (A Mount speaks of itself as "it": CR 702.171c.)
   map(alt(lit('that saddled ~ this turn'), lit('that saddled it this turn')), (): Suffix => ({ crewedSource: true })),
   map(lit('that crewed ~ this turn'), (): Suffix => ({ crewedSource: true })),
+  // Megamorph is a kind of morph (CR 702.37b).
+  map(alt(lit('with a morph ability'), lit('with morph abilities')), (): Suffix => ({ anyOf: [{ keyword: 'morph' }, { keyword: 'megamorph' }] })),
   map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
   map(seq(lit('that targets you or'), lazy(() => aimedAt)), ([, targets]): Suffix => ({ anyOf: [{ targetsYou: true }, { targets }] })),
   map(lit('that targets you'), (): Suffix => ({ targetsYou: true })),
@@ -384,7 +388,11 @@ const leadWord = opt(alt(map(word('another'), () => 'another'), map(word('other'
 const adjectives = many(adjective, opt(betweenNon));
 const suffixes = many(suffix);
 /** The whole phrase. The value also says whether its noun was plural. */
+/** "Suspended card you own": in exile, with suspend and a time counter (CR 702.62b); whose it is, nobody controlling it there, its owner says (CR 108.4). */
+const suspendedCard: P<{ f: ObjectFilter; plural: boolean }> = map(seq(word('suspended'), word('card', 'cards'), opt(lit('you own'))), ([, noun, own]) =>
+  ({ f: { keyword: 'suspend' as const, counters: { kind: 'time' }, zone: 'exile' as const, ...(own ? { controller: 'you' as const } : {}) }, plural: noun === 'cards' }));
 export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered((t, i, c) => {
+  if (t[i]?.k === 'word' && t[i].w === 'suspended') return suspendedCard(t, i, c);
   const lead = leadWord(t, i, c) as { v: string | undefined; i: number };
   const adjs = adjectives(t, lead.i, c) as { v: Adj[]; i: number };
   const nouns = nounGroup(t, adjs.i, c);
@@ -412,7 +420,16 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
   }
   // Two supertypes or colours side by side mean both, but the lists mean either.
   if ((f.supertypes?.length ?? 0) > 1 || ((f.colors?.length ?? 0) > 1 && !adjs.v.some((a) => 'colorsAny' in a))) return null;
-  const n = nouns.v;
+  let n = nouns.v;
+  // "Basic land cards and/or Gate cards": where each noun has its own "card", what stands before the first is said of that one alone. And no card is a basic Gate.
+  const own = f.supertypes?.[0] === 'basic' && n.anyOf !== undefined || t.slice(adjs.i, nouns.i).filter((w) => w.k === 'word' && (w.w === 'card' || w.w === 'cards')).length > 1;
+  const { other: lone, ...said } = f;
+  if (own && Object.keys(said).length > 0) {
+    const kinds: ObjectFilter[] = n.anyOf ?? (n.subtypes.length === 0 ? n.types.map((x) => ({ types: [x] })) : n.types.length === 0 ? n.subtypes.map((x) => ({ subtypes: [x] })) : []);
+    if (kinds.length < 2 || said.anyOf || said.not && kinds[0]?.not) return null;
+    n = { ...n, types: [], subtypes: [], anyOf: [sortFilter({ ...kinds[0], ...said }), ...kinds.slice(1)] };
+    f = lone ? { other: true } : {};
+  }
   if (n.types.length > 0) f.types = n.types;
   if (n.subtypes.length > 0) f.subtypes = n.subtypes;
   if (n.allTypes) f.allTypes = n.allTypes;
@@ -459,7 +476,7 @@ const aimedAt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, { f
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'name',
-    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
+    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'faceDown', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.
   if (f.sharesTypeWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesTypeWith }); }

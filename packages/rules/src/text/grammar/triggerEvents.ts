@@ -21,10 +21,11 @@ import { ORDINAL_WORDS } from './vocab.js';
 import { attackYou } from './shields.js';
 import { thatRef } from './referents.js';
 import { nthEvent } from './triggerLimits.js';
-import { becomesMonarchEvent, dayNightEvent, winsFlipEvent, namedPlayerEvent, namedPlayerStep, ringTemptsEvent } from './designations.js';
+import { becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, namedPlayerEvent, namedPlayerStep, ringTemptsEvent } from './designations.js';
 import { condition } from './condition.js';
 import { eventsMore, selfOrHost } from './eventsMore.js';
 import { eventsWide, whenInTurn } from './eventsWide.js';
+import { eitherSubject, eventsRare, selfAndGroup } from './eventsRare.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
 
@@ -106,6 +107,7 @@ const discardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   }),
 );
 
+const IN_EXILE: ObjectFilter = { nameIsSelf: true, zone: 'exile' };
 /** "+1/+1 counter", "time counters", or counters of any kind. */
 const counterWords: P<{ counter?: string }> = alt(
   map(seq(counterKind, word('counter', 'counters')), ([kind]) => ({ counter: kind })),
@@ -126,6 +128,10 @@ const counterEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(word('the'), anyOrdinal, counterKind, lit('counter is put on ~')), ([, n, kind]) => (n > 1 ? { ev: 'countersPut' as const, oneOrMore: true as const, counter: kind, reaches: n, filter: { nameIsSelf: true as const } } : null)),
   map(seq(whoseWord, word('put', 'puts'), many, counterWords, word('on'), onePermanent), ([w, , n, k, , f]) => ({ ev: 'countersPut' as const, whose: w, ...group(n), ...k, filter: f })),
   map(seq(many, counterWords, alt(lit('is put on'), lit('are put on')), onePermanent), ([n, k, , f]) => ({ ev: 'countersPut' as const, ...group(n), ...k, filter: f })),
+  // "Whenever a time counter is removed from this card while it's exiled" (CR 702.62): it triggers there (compile.ts gives it its zone).
+  map(seq(whoseWord, word('remove', 'removes'), many, counterWords, lit("from ~ while it's exiled")), ([w, , n, k]) => ({ ev: 'counterRemoved' as const, whose: w, ...group(n), ...k, filter: IN_EXILE })),
+  map(seq(many, counterWords, alt(lit('is removed from'), lit('are removed from')), lit("~ while it's exiled")), ([n, k]) => ({ ev: 'counterRemoved' as const, ...group(n), ...k, filter: IN_EXILE })),
+  map(lit("the last time counter is removed from ~ while it's exiled"), () => ({ ev: 'counterRemoved' as const, counter: 'time', last: true as const, filter: IN_EXILE })),
   map(seq(whoseWord, word('remove', 'removes'), many, counterWords, word('from'), onePermanent), ([w, , n, k, , f]) => ({ ev: 'counterRemoved' as const, whose: w, ...group(n), ...k, filter: f })),
   map(seq(many, counterWords, alt(lit('is removed from'), lit('are removed from')), onePermanent), ([n, k, , f]) => ({ ev: 'counterRemoved' as const, ...group(n), ...k, filter: f })),
 );
@@ -274,11 +280,13 @@ const OF_THE_GROUP: ReadonlySet<string> = new Set(['it', 'its', "it's", 'itself'
  * creatures", "it" or "that much", the event is not read. ("That player" is known. Counters go on
  * one permanent, which is "it".)
  */
-const moreEvents: P<TriggerIR> = (t, i, c) => {
-  const r = allMore(t, i, c);
+const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
+  const r = events(t, i, c);
   if (!r || !r.v.oneOrMore || r.v.ev === 'countersPut' || r.v.ev === 'counterRemoved' || r.v.ev === 'getsCounters') return r;
   const refers = t.slice(r.i).some((tk, k, rest) => {
     if (tk.k !== 'word' || !OF_THE_GROUP.has(tk.w)) return false;
+    // "~ becomes blocked by one or more Walls, it gets ...": the one, not the group on the other side.
+    if (r.v.opposing && ['it', 'its', 'itself'].includes(tk.w)) return false;
     // Creatures declared together are all known ("those creatures", "each of them"; triggers.ts), but not one of them.
     if (r.v.ev === 'attacks' && !r.v.or && (tk.w === 'them' || (tk.w === 'those' && rest[k + 1]?.k === 'word' && (rest[k + 1] as { w: string }).w === 'creatures'))) return false;
     // "Whenever either of those creatures deals combat damage ..., put a counter on it": the one that did.
@@ -289,7 +297,7 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
     if (tk.w === 'that' && says(k + 1, 'are', 'is')) return false;
     if (tk.w === 'that' && says(k + 1, 'token') && rest.slice(0, k).some((_, j) => says(j, 'create'))) return false;
     // How many were declared together is known (triggers.ts declaredTogether).
-    if (tk.w === 'that' && says(k + 1, 'many') && r.v.ev === 'attacks' && !r.v.or) return false;
+    if (tk.w === 'that' && says(k + 1, 'many', 'much') && r.v.ev === 'attacks' && !r.v.or) return false;
     // So is how many moved at one time ("whenever you discard one or more cards, ... that many ..."; triggers.ts movedTogether).
     if (tk.w === 'that' && says(k + 1, 'many', 'much') && countsMoved(r.v) && !r.v.or) return false;
     // "Return ~ ... with a +1/+1 counter on it": what enters.
@@ -313,6 +321,9 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
   });
   return refers ? null : r;
 };
+const moreEvents = ofGroup(allMore);
+const rareEvents = ofGroup(eventsRare);
+const withGroup = ofGroup(selfAndGroup);
 
 /**
  * "~ or another Dragon you control enters": one event said of the source and of every other such
@@ -331,11 +342,11 @@ const selfOrAnother = (one: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
 /** One event: what trigger.ts reads, or one of the above when it reads further; then "from exile" after "enters". */
 const oneEvent: P<TriggerIR> = (t, i, c) => {
   const both = selfOrAnother(plainEvent)(t, i, c) ?? selfOrHost(plainEvent)(t, i, c);
-  return both ?? plainEvent(t, i, c);
+  return both ?? longest(plainEvent, withGroup, eitherSubject(plainEvent))(t, i, c);
 };
 const plainEvent: P<TriggerIR> = (t, i, c) => {
   // (attackYou: grammar/shields.ts, with its own care about "them".)
-  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, dayNightEvent, winsFlipEvent, ringTemptsEvent, eventsMore, eventsWide);
+  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, ringTemptsEvent, eventsMore, eventsWide, rareEvents);
   // "enchanted player casts a spell", "the monarch draws a card" (designations.ts).
   const r = longest(base, namedPlayerEvent(base))(t, i, c);
   if (!r) return null;
@@ -501,5 +512,5 @@ const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', '
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
   if (w.ev === 'dealtDamage' && w.toPlayer) return w.whose !== 'your';
-  return ['getsCounters', 'spendsMana', 'scries', 'sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand', 'losesGame', 'clashes'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
+  return ['getsCounters', 'spendsMana', 'scries', 'sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand', 'losesGame', 'clashes', 'searches', 'shuffles', 'facesDilemma', 'paysLife'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
 }

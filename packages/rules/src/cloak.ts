@@ -7,7 +7,7 @@
 // (suspend.ts, casting.ts), and nothing waits on the stack. Who sees which card it is stays with
 // view.ts: its controller may look (CR 708.5), so only they see that it can be turned up.
 import type { Out, Run, StepOf } from './effects/context.js';
-import { askFor, chosenOf, moveAll, players, showTo, topOf } from './effects/context.js';
+import { askFor, chosenOf, moveAll, objectsOf, players, showTo, topOf } from './effects/context.js';
 import { emit } from './events.js';
 import { clone } from './clone.js';
 import { DISGUISED, MORPHED, faceDownKeywords } from './faceDown.js';
@@ -16,7 +16,8 @@ import { dataSpan } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, printedValues } from './library.js';
 import type { Derived, GameObject, GameState, ObjId } from './state.js';
-import { getObject } from './state.js';
+import { getObject, stamp } from './state.js';
+import { chars } from './characteristics.js';
 import { staticEffects } from './statics.js';
 import { costText } from './text/explain.js';
 import { makePrompt } from './agenda.js';
@@ -30,7 +31,7 @@ const MARKS: readonly string[] = [CLOAKED, MANIFESTED, MORPHED, DISGUISED];
 
 /** Puts the top card of a library onto the battlefield cloaked, under the control of the effect's controller, or manifested, under that of the player whose library it is. */
 export function cloak(run: Run, step: StepOf<'cloak'>, answers: Answer[] | null = null): Out {
-  if (step.dread) return manifestDread(run, answers);
+  if (step.dread) return manifestDread(run, step, answers);
   const { state, memo } = run;
   const seat = players(run, step.who, step.whoRef)[0];
   const moved = seat === undefined ? [] : moveAll(run, topOf(state, seat, 1), 'battlefield', 'effect', { controller: step.manifest ? seat : run.you, faceDown: true });
@@ -42,22 +43,25 @@ export function cloak(run: Run, step: StepOf<'cloak'>, answers: Answer[] | null 
 }
 
 /** CR 701.62a: the player looks at the top two cards, manifests one and puts the other into their graveyard. With one card there is nothing to choose. */
-function manifestDread(run: Run, answers: Answer[] | null): Out {
+function manifestDread(run: Run, step: StepOf<'cloak'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  const top = topOf(state, run.you, 2);
+  // "Its controller manifests dread": that player looks, chooses and gets the creature.
+  const you = players(run, step.who, step.whoRef)[0];
+  if (you === undefined) { memo.them = []; return 'next'; }
+  const top = topOf(state, you, 2);
   if (top.length > 1 && !answers) {
-    showTo(state, top, [run.you]);
+    showTo(state, top, [you]);
     return askFor(run, makePrompt(state, {
-      seat: run.you, title: 'manifesting dread', private: true,
+      seat: you, title: 'manifesting dread', private: true,
       body: { k: 'chooseObjects', from: top, min: 1, max: 1, text: 'Choose the card to manifest. The other goes into your graveyard.' },
       default: { k: 'chooseObjects', objs: top.slice(0, 1) },
     }));
   }
   const one = chosenOf(answers ?? [], 0).find((id) => top.includes(id)) ?? top[0];
-  const moved = one === undefined ? [] : moveAll(run, [one], 'battlefield', 'effect', { controller: run.you, faceDown: true });
+  const moved = one === undefined ? [] : moveAll(run, [one], 'battlefield', 'effect', { controller: you, faceDown: true });
   for (const id of moved) getObject(state, id).designations = [MANIFESTED];
   moveAll(run, top.filter((id) => id !== one), 'graveyard', 'effect');
-  emit(state, 'public', { k: 'note', text: 'Seat ' + (run.you + 1) + ' manifests dread' + (moved.length > 0 ? ': a face-down 2/2 creature.' : '.') });
+  emit(state, 'public', { k: 'note', text: 'Seat ' + (you + 1) + ' manifests dread' + (moved.length > 0 ? ': a face-down 2/2 creature.' : '.') });
   memo.them = moved;
   return 'next';
 }
@@ -99,6 +103,12 @@ export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived, l
 /** CR 708.8: turned face up it is the same permanent, now with its own characteristics; it did not enter. */
 export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega = false, x: number | null = null): void {
   if (obj.zone !== 'battlefield' || !obj.status.faceDown) return;
+  // CR 701.40g, 701.58g: an instant or sorcery card is shown and stays as it is.
+  const card = printedValues(state, lib, obj);
+  if (card?.types.some((k) => k === 'instant' || k === 'sorcery')) {
+    emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' shows a face-down creature: it is ' + card.name + ', and stays face down.' });
+    return;
+  }
   obj.status.faceDown = false;
   obj.designations = (obj.designations ?? []).filter((x) => !MARKS.includes(x));
   emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' turns a face-down creature face up.' });
@@ -107,4 +117,42 @@ export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega
   emit(state, 'public', { k: 'acted', obj: obj.id, act: 'turnedFaceUp', ...(x === null ? {} : { x }) });
   // CR 702.37b: megamorph's counter goes on as it is turned up.
   if (mega) putCounters(state, lib, obj.id, '+1/+1', 1);
+}
+
+/** CR 712.13, 713.7: a permanent with another face on its other side can't be turned face down. */
+function twoSided(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
+  if (obj.melded || obj.tokenDef?.back) return true;
+  const def = obj.card === null ? undefined : state.cards[obj.card]?.def;
+  const faces = def === undefined ? undefined : getDef(lib, def);
+  return faces !== undefined && faces.faces.length > 1 && !faces.two;
+}
+
+/** "Turn target face-down creature face up", "turn ~ face down": what is so already, or can't be, stays as it is (CR 708.2b). */
+export function turnFace(run: Run, step: StepOf<'turnFace'>): Out {
+  const { state, lib, memo } = run;
+  const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  for (const id of ids) {
+    const obj = getObject(state, id);
+    if (step.up) { turnUp(state, lib, obj); continue; }
+    if (obj.status.faceDown || twoSided(state, lib, obj)) continue;
+    emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is turned face down: a 2/2 creature.' });
+    obj.status.faceDown = true;
+    // Which card it is, only its controller may look up from now on (CR 708.5).
+    obj.revealedTo = [];
+    obj.timestamp = stamp(state);   // CR 613.7f
+  }
+  memo.them = ids;
+  return 'next';
+}
+
+/** "Look at target face-down creature" (CR 708.5, 701.20e): shown to that player alone, who goes on when they have seen it. */
+export function peek(run: Run, step: StepOf<'peek'>, answers: Answer[] | null): Out {
+  const { state, memo } = run;
+  const ids = objectsOf(run, step.what).filter((id) => { const o = getObject(state, id); return o.zone === 'battlefield' && o.status.faceDown; });
+  if (answers || ids.length === 0) { memo.them = ids; return 'next'; }
+  showTo(state, ids, [run.you]);
+  return askFor(run, makePrompt(state, {
+    seat: run.you, for: run.obj.id, title: 'looking at a face-down permanent', private: true,
+    body: { k: 'chooseObjects', from: ids, min: 0, max: 0, text: 'You are looking at this. Go on when you have seen it.' }, default: { k: 'chooseObjects', objs: [] },
+  }));
 }

@@ -33,6 +33,7 @@ import { kindsAmong, partySize } from './kinds.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
+import { hasCompleted, initiativeOf } from './dungeons.js';
 import { attackingPlayer, monarchOf, playerIs } from './monarch.js';
 import { castHow } from './foretell.js';
 
@@ -98,9 +99,13 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     if (!all || !all.some((x) => x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo && x.obj.attachedTo.obj === p.obj.id && (f.attachedBy === undefined || x.controller === (f.attachedBy === 'you' ? you : p.controller)) && x.v.subtypes.some((s) => s.toLowerCase() === subtype))) return false;
   }
   if (f.attachedTo) {
-    const host = p.obj.attachedTo !== null && 'obj' in p.obj.attachedTo ? p.obj.attachedTo.obj : null;
-    if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
+    const hostOf = (x: Printed | undefined): ObjId | null => (x && x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo ? x.obj.attachedTo.obj : null);
+    const host = hostOf(p);
+    // "Equipped creature gets +1/+0 for each Equipment attached to it".
+    if (f.attachedTo === 'host') { if (host === null || hostOf(all?.find((x) => x.obj.id === source)) !== host) return false; }
+    else if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
   }
+  if (f.faceDown !== undefined && p.obj.status.faceDown !== f.faceDown) return false;
   if (f.inCombatWith || f.powerVs || f.notRef || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat) return false;
   if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
@@ -164,6 +169,13 @@ const countedAs = (q: { distinct?: true; sameName?: true }, found: readonly Prin
 /** A number for a static ability; null when it cannot be worked out here. */
 function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, lib?: CardLibrary): number | null {
   if (typeof q === 'number') return q;
+  if ('count' in q && q.of !== undefined) {
+    // "The number of nonbasic lands the chosen player controls": nobody chosen, nothing of theirs (CR 607.2d).
+    if (q.of.t !== 'player' || q.of.p !== 'chosenPlayer') return null;
+    const { of: _of, ...rest } = q;
+    const seat = chosenFor(state, source).player;
+    return seat === undefined ? 0 : quantityPrinted(state, { ...rest, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
+  }
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? countedAs(q, cardsIn(state, lib, q.count, you, source, that)) : null;
@@ -378,7 +390,8 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'opponentOfYou': return that === undefined ? null : that !== you;
     case 'theirTurn': return that === undefined ? null : state.turn.active === that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
-    case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
+    case 'completedDungeon': return hasCompleted(state, you, c.name);
+    case 'designated': return c.as === 'initiative' ? initiativeOf(state) === you : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     // CR 712.4a is asked by triggers only (compile.ts settleOwnWords).
     case 'ownAll': case 'manual': return null;
   }
@@ -567,11 +580,13 @@ export function grantedStaticEffects(
  * nothing entered, left, turned over or was fixed: every one of those takes a timestamp
  * (state.stamp) or emits an event. Only the list of sources is remembered, never an effect.
  */
-const SOURCES = new WeakMap<GameState, { ts: number; seq: number; n: number; ids: ObjId[] }>();
-function sourcesOf(state: GameState, lib: CardLibrary): ObjId[] {
+interface Sources { ts: number; seq: number; n: number; ids: ObjId[]; lends: boolean }
+const SOURCES = new WeakMap<GameState, Sources>();
+const sourcesOf = (state: GameState, lib: CardLibrary): ObjId[] => sources(state, lib).ids;
+function sources(state: GameState, lib: CardLibrary): Sources {
   const known = SOURCES.get(state);
   const n = state.zones.battlefield.length;
-  if (known && known.ts === state.nextTimestamp && known.seq === state.eventSeq && known.n === n) return known.ids;
+  if (known && known.ts === state.nextTimestamp && known.seq === state.eventSeq && known.n === n) return known;
   // (And the emblems, whose abilities work from the command zone, CR 114.4.)
   const ids = [...state.zones.battlefield, ...emblemIds(state)].filter((id) => {
     const o = state.objects[id];
@@ -582,8 +597,30 @@ function sourcesOf(state: GameState, lib: CardLibrary): ObjId[] {
     const o = state.objects[id];
     if (o !== undefined && o.kind === 'card' && abilitiesOf(state, lib, o).some((a) => a.kind === 'static' && worksIn(a, o.zone) && a.mods.some((m) => !('rule' in m)))) ids.push(id);
   }
-  SOURCES.set(state, { ts: state.nextTimestamp, seq: state.eventSeq, n, ids });
-  return ids;
+  const lends = [...state.zones.battlefield, ...emblemIds(state), ...state.zones.command, ...state.zones.graveyard.flat()].some((id) => {
+    const o = state.objects[id];
+    return o !== undefined && lendsKeywords(abilitiesOf(state, lib, o));
+  });
+  const found = { ts: state.nextTimestamp, seq: state.eventSeq, n, ids, lends };
+  SOURCES.set(state, found);
+  return found;
+}
+
+/** Whether there may be a rule that gives abilities to spells or to cards in a hand or graveyard (spellKeywords.ts): asked for each such object, so without looking at the board where there is none. */
+export const mayLend = (state: GameState, lib: CardLibrary): boolean =>
+  sources(state, lib).lends || state.effects.some((e) => e.modify.k === 'addAbilities' && lendsKeywords(e.modify.abilities));
+
+/** Remembered as makesEffects is. An ability that gives a permanent such an ability counts too. */
+const LENDS = new WeakMap<readonly AbilityIR[], boolean>();
+function lendsKeywords(abilities: readonly AbilityIR[]): boolean {
+  if (abilities.length === 0) return false;
+  let known = LENDS.get(abilities);
+  if (known === undefined) {
+    known = abilities.some((a) => a.kind === 'static' && a.mods.some((m) => ('rule' in m ? m.rule.k === 'spellsHave' || m.rule.k === 'cardsHave' : m.modify.k === 'addAbilities' && lendsKeywords(m.modify.abilities))));
+    // (What an effect gives is in the state of a game, which may be changed: that is read each time.)
+    if (Object.isFrozen(abilities)) LENDS.set(abilities, known);
+  }
+  return known;
 }
 
 /** The abilities among an object's copiable values, without building anything. */

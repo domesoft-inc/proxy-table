@@ -9,6 +9,7 @@ import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P } from './kit.js';
+import { givenStatics } from './givenKeywords.js';
 import { castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.js';
 import { castFromMore, castSelfFrom } from './castFromMore.js';
 import { yardPlays } from './yardPlay.js';
@@ -314,6 +315,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
     ({ mods: [rule({ k: 'costChange', spells: { typeOfExiled: true }, who: 'you', delta, reduce: true })] })),
   map(seq(spellsYouCast, word('cost', 'costs'), manaRun, word('less', 'more'), opt(lit('to cast'))), ([s, , delta, dir]) =>
     ({ mods: [rule({ k: 'costChange', spells: s.spells, who: s.who, delta, reduce: dir === 'less' })] })),
+  map(seq(lit('while voting'), punct(','), alt(map(lit('you may vote an additional time'), () => true), map(lit('you get an additional vote'), () => false))), ([, , may]) => ({ mods: [rule({ k: 'extraVote', ...(may ? { may: true as const } : {}) })] })),
   map(lit('you may play an additional land on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: 1 })] })),
   map(seq(lit('you may play'), number, lit('additional lands on each of your turns')), ([, n]) => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n })] })),
   map(lit('you may choose not to untap ~ during your untap step'), () => ({ mods: [rule({ k: 'mayStayTapped', affected: { t: 'self' } })] })),
@@ -330,6 +332,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
     return { mods: [rule({ k: 'castFrom', zone: 'library', cards: sortFilter(cards), who: 'you', ...(then ? thenOfCards(cards, then) : {}) })], ...(cond ? { cond } : {}) };
   }),
   ...yardPlays,   // "you may play a land and cast a permanent spell of each permanent type from your graveyard" (grammar/yardPlay.ts)
+  ...givenStatics,   // "spells you cast have cascade", "each creature card in your graveyard has unearth {2}" (givenKeywords.ts)
   ...castStatics,   // "as though they had flash", "look at the top card of your library any time" (grammar/casts.ts)
 );
 

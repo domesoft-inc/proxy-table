@@ -21,20 +21,38 @@ import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponent
 import { eliminatePlayers } from '../multiplayer.js';
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
+import { noteSearch } from './acted.js';
 import type { Out, Run, StepOf } from './context.js';
 import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
+import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
 import { eachKindText } from '../text/explain.js';
-import { began, moveGivenUp, moveNoted, resultLog, setAside } from './results.js';
 import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 import { holdsSecret } from '../hidden.js';
 
 /** Each discards their whole hand, then draws as many as that was, less so many (CR 101.4: all discard before any draws). */
-export function wheel(run: Run, step: StepOf<'wheel'>): Out {
+export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
-  memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
+  if (step.away === 'bottom') {
+    // CR 401.4: whose library it is says in which order they lie; asked of each before any is moved (CR 101.4).
+    const asked = held.filter(([, ids]) => ids.length > 1);
+    if (!answers && asked.length > 0) {
+      return askFor(run, asked.map(([seat, ids]) => makePrompt(state, {
+        seat, title: 'putting cards on the bottom of their library', private: true,
+        body: { k: 'chooseObjects', from: [...ids], min: 0, max: ids.length, text: UNDER_IN_ORDER }, default: { k: 'chooseObjects', objs: [] },
+      })));
+    }
+    for (const [seat, ids] of held) {
+      const k = asked.findIndex(([s]) => s === seat);
+      const first = k < 0 ? [] : [...new Set(chosenOf(answers, k))].filter((id) => ids.includes(id));
+      moveAll(run, [...first, ...ids.filter((id) => !first.includes(id))], 'library', 'effect', { pos: 'bottom' });
+    }
+  } else if (step.away === 'shuffle') {
+    moveAll(run, held.flatMap(([, ids]) => ids), 'library', 'effect');
+    for (const [seat] of held) zones.shuffleLibrary(state, lib, seat);
+  } else memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
   const { token } = step;
   if (token) {
     return held.flatMap(([seat, ids]) => {
@@ -298,7 +316,7 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
       else moveAll(run, chosen, 'graveyard', 'effect');
     }
     // CR 701.22c: a scry or surveil of nothing is no event.
-    if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}) });
+    if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}), n: top.length });
     done += 1;
     memo.scr = done;
   }
@@ -312,7 +330,7 @@ type SearchZone = 'library' | 'hand' | 'graveyard';
 /** What becomes of the cards found, for the question which (CR 701.23a, 608.2d); nothing where the searcher is asked that next. */
 function foundFor(s: Extract<StepIR, { op: 'search' }>): string {
   if (s.split || s.mayEnter) return '';
-  return s.to === 'hand' ? ' to put into your hand' : s.to === 'battlefield' ? ' to put onto the battlefield' : s.to === 'graveyard' ? ' to put into your graveyard' : s.to === 'exile' ? ' to exile' : '';
+  return s.to === 'hand' ? ' to put into your hand' : s.to === 'battlefield' ? ' to put onto the battlefield' : s.to === 'graveyard' ? ' to put into your graveyard' : s.to === 'exile' ? ' to exile' : s.to === 'library' && s.n !== 1 ? ' to put on top of your library, the first one you choose on top' : '';
 }
 
 /**
@@ -407,16 +425,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
     const kinds = step.oneOf;
     if (kinds) {
       // "A Forest card and a Plains card": each card kept stands for a different one of them.
-      const held = new Map<number, ObjId>();
-      const place = (id: ObjId, seen: Set<number>): boolean => kinds.some((f, i) => {
-        if (seen.has(i) || !matchBody(state, { ...f, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run))) return false;
-        seen.add(i);
-        const other = held.get(i);
-        if (other !== undefined && !place(other, seen)) return false;
-        held.set(i, id);
-        return true;
-      });
-      return ids.filter((id) => place(id, new Set()));
+      return oneForEach(run, ids, kinds, seat);
     }
     if (step.shareLandType) return withSharedType(state, lib, ids);
     if (!step.differentNames) return ids;
@@ -426,6 +435,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   if (scr.found === undefined) {
     if (!answers) {
       const library = scr.lib ? [...zoneList(state, 'library', seat)] : [];
+      if (scr.lib) noteSearch(state, seat);
       if (scr.lib && library.length === 0 && other.length === 0) {
         // Nothing was found: "it" after this is no card, not what was spoken of before the search.
         memo.them = [];
@@ -541,6 +551,7 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
     memo.scr = asked;
     if (asked.length > 0) {
       return askFor(run, asked.map((seat) => {
+        noteSearch(state, seat);
         showTo(state, [...zoneList(state, 'library', seat)], [seat]);
         const from = fits(seat);
         const must = mustFind(s, Math.min(n, from.length));
@@ -585,6 +596,20 @@ export function dropShuffle(run: Run, seat: Seat): void {
   else run.memo.q.splice(at, 1, { op: '_shuffleLibraries', seats: others });
 }
 
+/** Those of these cards, in their order, that can be taken when each stands for a different one of the kinds. */
+function oneForEach(run: Run, ids: readonly ObjId[], kinds: readonly ObjectFilter[], seat: Seat): ObjId[] {
+  const held = new Map<number, ObjId>();
+  const place = (id: ObjId, seen: Set<number>): boolean => kinds.some((f, i) => {
+    if (seen.has(i) || !matchBody(run.state, { ...f, controller: 'any' }, chars(run.state, run.lib, id), seat, run.self, filterEnv(run))) return false;
+    seen.add(i);
+    const other = held.get(i);
+    if (other !== undefined && !place(other, seen)) return false;
+    held.set(i, id);
+    return true;
+  });
+  return ids.filter((id) => place(id, new Set()));
+}
+
 export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const seat = players(run, step.who)[0];
@@ -606,16 +631,16 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   if (!answers) {
     showTo(state, top, step.reveal ? 'all' : [seat]);
     const from = fits();
-    const max = Math.min(take, from.length);
+    const max = Math.min(take, step.oneOf ? oneForEach(run, from, step.oneOf, seat).length : from.length);
     // Without a quality to check, the cards must be taken (CR 608.2d); with one, taking is up to the player.
     const min = step.filter && !step.must ? 0 : max;
     if (step.all) return digRest(run, step, seat, top, from);
     // Asked even when nothing can be taken: the player is looking at the cards (CR 701.16a).
-    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of your library' : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
+    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of your library' : step.to === 'graveyard' ? 'into your graveyard' : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
     const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into your graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of your library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
       seat, title: 'looking at the top of their library', private: !step.reveal,
-      body: { k: 'chooseObjects', from, min, max, text: max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + '.' + others },
+      body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + '.' + others },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
@@ -629,26 +654,9 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   }
   const from = fits();
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, take);
+  if (step.oneOf) chosen = oneForEach(run, chosen, step.oneOf, seat);
   if ((!step.filter || step.must) && chosen.length < Math.min(take, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(take, from.length));
-  if (step.oneOf) chosen = oneForEach(run, step.oneOf, chosen, seat);
   return digRest(run, step, seat, top, chosen);
-}
-
-/** "A creature card and/or a land card": of the cards chosen, those that can each stand for a kind of its own, in the order they were chosen. */
-function oneForEach(run: Run, kinds: readonly ObjectFilter[], chosen: readonly ObjId[], seat: Seat): ObjId[] {
-  const cards = allChars(run.state, run.lib, 'library');
-  const suits = chosen.map((id) => kinds.flatMap((f, k) => { const d = cards.find((x) => x.id === id); return d && matchBody(run.state, { ...f, controller: 'any' }, d, seat, run.self, filterEnv(run)) ? [k] : []; }));
-  const holds = new Map<number, number>();   // kind → which of the chosen has it
-  const place = (i: number, tried: Set<number>): boolean => {
-    for (const k of suits[i] ?? []) {
-      if (tried.has(k)) continue;
-      tried.add(k);
-      const by = holds.get(k);
-      if (by === undefined || place(by, tried)) { holds.set(k, i); return true; }
-    }
-    return false;
-  };
-  return chosen.filter((_, i) => place(i, new Set()));
 }
 
 /** Asks in which order the cards not taken go on the bottom, where the card leaves it to the player (CR 401.4). */
@@ -663,15 +671,25 @@ function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top
   }));
 }
 
+/** "Look at the top card of your library. If it's an Elf card, you may reveal it": it stays there. */
+const stays = (step: Extract<StepIR, { op: 'dig' }>): boolean => step.to === 'library' && step.rest === 'top';
+
 /** The cards taken go where they go, and the rest after them. */
 function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top: readonly ObjId[], chosen: ObjId[]): Out {
   const { state, memo } = run;
+  if (stays(step)) {
+    began(run, 'revealed');
+    showTo(state, chosen, 'all');
+    for (const id of chosen) noteHere(run, 'revealed', id);
+    memo.them = chosen;
+    return 'next';
+  }
   const rest = top.filter((id) => !chosen.includes(id));
   // Put into a hand is what "if you put a card into your hand this way" asks about (CR 608.2c).
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
-  if (step.revealTaken && step.to === 'hand') showTo(state, moved, 'all');
+  if (step.revealTaken && (step.to === 'hand' || step.to === 'library')) showTo(state, moved, 'all');
   if (step.rest === 'bottom') {
     const under = moveAll(run, rest, 'library', 'effect', { pos: 'bottom' });
     // "in a random order": nobody knows which of them is where, the player who looked included.

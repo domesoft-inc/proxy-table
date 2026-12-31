@@ -52,7 +52,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   const { cond, did } = step;
   if (cond) syncTurnLog(state, lib);
   const doers = (step.act ? memo.doersOf?.[step.act] : memo.doers) ?? [];
-  const seats = players(run, step.who).filter((s) => (did === undefined || doers.includes(s) === did)
+  const seats = players(run, step.who, step.whoRef).filter((s) => (did === undefined || doers.includes(s) === did)
     && (!cond || condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true));
   const before = run.st.bindings.player ?? null;
   const offer = step.body.steps[0];

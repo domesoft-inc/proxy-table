@@ -8,6 +8,7 @@
 //  - an ability that speaks of exiled or chosen objects on a card where nothing read exiles or
 //    chooses goes back to the players whole: the engine would find nothing and say nothing.
 import type { AbilityIR } from '../ir.js';
+import { EXILED_FOR_COST } from '../ir.js';
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -43,6 +44,21 @@ function ownExile<T>(v: T): T {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ownExile(x)])) as T;
 }
 
+/** The one card or permanent an ability's cost exiled: "Exile a creature card from your graveyard: ... the exiled card" (CR 602.1a, 608.2h). */
+const costExiles = (a: AbilityIR): boolean => {
+  const parts = a.kind === 'activated' ? a.cost.parts.filter((p) => p.k === 'exile') : [];
+  const [p] = parts;
+  return parts.length === 1 && p !== undefined && p.k === 'exile' && p.what.t === 'choose' && p.n === 1 && !p.all;
+};
+
+/** "The exiled card" under v as the one its cost exiled. */
+function paidExile<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(paidExile) as T;
+  if (!isRec(v)) return v;
+  if (v.t === 'linked' && v.key === 'exiled' && v.mvX === undefined && v.only === undefined && !v.all) return { t: 'bound', name: EXILED_FOR_COST } as T;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, paidExile(x)])) as T;
+}
+
 /** The instructions in order, each after an exile of the same effect reading "the exiled card" as that one (CR 608.2c). */
 function settleOwn(steps: readonly unknown[], seen: { exiled: boolean }): unknown[] {
   return steps.map((s) => {
@@ -70,7 +86,8 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
   if (!abilities.some((a) => usesExiled(a) || usesChosen(a) || /"op":"link"/.test(JSON.stringify(a)))) return [...abilities];
   let out = abilities.map((a): AbilityIR => {
     if (a.kind !== 'spell' && a.kind !== 'activated' && a.kind !== 'triggered') return a;
-    const effect = eachToLinked(a.effect);
+    const linked = eachToLinked(a.effect);
+    const effect = costExiles(a) ? paidExile(linked) : linked;
     return { ...a, effect: { ...effect, steps: settleOwn(effect.steps, { exiled: false }) as typeof effect.steps } };
   });
   // (What a target must be is judged as it is chosen and again on resolution, also for a source that has left: linked.ts isLinked.)

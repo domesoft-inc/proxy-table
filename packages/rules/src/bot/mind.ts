@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -593,6 +593,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     case 'yesNo': {
       // What comes of a no ("Pay {2}? If you do not: sacrifice it.") is a reason to say yes, not part of the price.
       const s = plain(askedOf(b.text)).replace(/ if you do not: .*$/s, '');
+      // Tribute (CR 702.104): a few counters are better than what comes when he refuses, many are not.
+      if (p.title === TRIBUTE_TITLE) return { k: 'yesNo', yes: Number(/tribute (\d+)/i.exec(b.text)?.[1] ?? 9) <= 3 };
       if (endsGame(s)) return null;
       // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
       if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };
@@ -706,6 +708,8 @@ function aimAt(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'targets' }>
     }
     return got.map((g) => g.x);
   });
+  // New targets for something that has some (CR 115.7d): where no full set of better ones is there, they stay.
+  if (b.now && b.reqs.some((req, i) => (chosen[i] ?? []).length < req.min)) return { k: 'targets', chosen: b.now };
   // Nothing worth pointing it at: think again, if this is still being cast.
   if (worth < -0.5 && t.view.stack.some((s) => s.inProgress && s.controller === t.me)) return 'back';
   return { k: 'targets', chosen };
@@ -756,6 +760,16 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     const good = (o: ObjectView): number => (((o.zone === 'battlefield' ? o.controller : o.owner) === t.me) === harm ? -1 : 1) * worthOf(o);
     const best = top(seen, 1, good)[0];
     return { k: 'chooseObjects', objs: best === undefined || (b.min === 0 && good(best) < 0) ? [] : [best.id] };
+  }
+  // Time travel (CR 701.56): his suspended cards sooner, and what waits to become a creature; what is on the battlefield for as long as the counters last, longer.
+  if (p.title === TIME_MORE_TITLE || p.title === TIME_LESS_TITLE) {
+    const sooner = (o: ObjectView): boolean => o.zone !== 'battlefield' || (o.rules?.keywords ?? []).includes('impending');
+    return { k: 'chooseObjects', objs: seen.filter((o) => sooner(o) === (p.title === TIME_LESS_TITLE)).map((o) => o.id) };
+  }
+  // Cipher (CR 702.99a): on whoever is most likely to get through; the card would go to the graveyard otherwise.
+  if (p.title === CIPHER_TITLE) {
+    const through = (o: ObjectView): number => ((o.rules?.keywords ?? []).some((k) => ['flying', 'menace', 'shadow', 'fear', 'intimidate', 'skulk', 'horsemanship'].includes(k)) ? 10 : 0) + power(o);
+    return { k: 'chooseObjects', objs: top(seen.filter((o) => power(o) > 0), 1, through).map((o) => o.id) };
   }
   // Enlist: the strongest of those that stayed home, when it adds anything.
   if (p.title === ENLIST_TITLE) return { k: 'chooseObjects', objs: top(seen.filter((c) => power(c) > 0), 1, power).map((c) => c.id) };

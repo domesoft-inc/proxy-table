@@ -42,7 +42,7 @@ describe('the next spell you cast this turn', () => {
     expect(zone(less, 'Test Ox')).toBe('battlefield');
     expect(reads('Sorcery', 'The next sorcery spell you cast this turn can be cast as though it had flash.')).toBe(true);
     expect(reads('Sorcery', 'The next spells you cast this turn have convoke.')).toBe(false);
-    expect(reads('Sorcery', 'The next spell you cast this turn has storm.')).toBe(false);
+    expect(reads('Sorcery', 'The next spell you cast this turn has cycling {2}.')).toBe(false);
   });
 });
 
@@ -85,9 +85,10 @@ describe('a color chosen first', () => {
     p.cast(0, 'Test Fire');
     expect([zone(p, 'Green Bear'), zone(p, 'Red Bear')]).toStrictEqual(['battlefield', 'graveyard']);
   });
-  it('is not known yet as targets are chosen, nor by an ability of a permanent', () => {
+  it('is not known yet as targets are chosen; an ability of a permanent writes it into what it says next', () => {
     expect(reads('Sorcery', 'Choose a color. Destroy target creature of the chosen color.')).toBe(false);
-    expect(reads('Artifact', '{T}: Choose a color. Destroy all creatures of the chosen color.')).toBe(false);
+    expect(reads('Artifact', '{T}: Choose a color. Destroy all creatures of the chosen color.')).toBe(true);
+    expect(reads('Artifact', '{T}: Choose a color. Destroy target creature of the chosen color.')).toBe(false);
     expect(reads('Artifact', '{T}: Choose a color. Add one mana of that color.')).toBe(true);
   });
 });

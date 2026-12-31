@@ -7,7 +7,7 @@ import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtype } from './vocab.js';
 import { linkedRef } from './linked.js';
@@ -117,6 +117,8 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   // "Target spell, nonland permanent, or card in a graveyard": three zones, one target (CR 115.2).
   map(seq(lit('target spell'), punct(','), beforeComma, punct(','), lit('or card in a graveyard')), ([, , b]) =>
     ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? req('object', 1, 1, { filter: { zone: 'stack' }, or: b.f, orToo: { zone: 'graveyard' } }) : null)),
+  // "Any target that isn't a Dragon": a player, or a permanent any target may be that is none (CR 115.4).
+  map(seq(lit("any target that isn't a"), alt(map(word('commander'), (): ObjectFilter => ({ commander: true })), map(subtype, (s): ObjectFilter => ({ subtypes: [s.subtype] })))), ([, not]) => req('any', 1, 1, { filter: { not } })),
   map(lit('any target'), () => req('any', 1, 1)),
   map(lit('one or two targets'), () => req('any', 1, 2)),
   map(lit('one, two, or three targets'), () => req('any', 1, 3)),
@@ -130,6 +132,9 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
   // Two zones, one target of either kind (CR 115.2).
   map(spellOrPermanent, ({ n, filter, or }) => req('object', n.min, n.max, { filter, or })),
+  // "Target permanent or suspended card" (CR 702.62b).
+  map(seq(fixed, word('target'), filterPhrase, word('or'), ahead(word('suspended')), filterPhrase), ([n, , a, , , b]) =>
+    (a.plural || b.plural || (a.f.zone ?? 'battlefield') !== 'battlefield' ? null : req('object', n.min, n.max, { filter: a.f, or: b.f }))),
   // "noncreature artifact or noncreature enchantment": the same words refused of both kinds.
   map(seq(fixed, word('target'), filterPhrase, word('or'), filterPhrase), ([n, , a, , b]) => {
     const { types: ta, not: na, ...ra } = a.f;
@@ -257,6 +262,15 @@ export const aimedCard: P<Ref> = (t, i, c) => {
   return said && r && said.ref.t === 'target' ? { v: { ...said.ref, i: SAME_AIM }, i: r.i } : null;
 };
 
+/** "That permanent or player", "that creature" with cards turned up since "choose any target": what was chosen, never the card (grammar/aside.ts). */
+export const aimedThere: P<Ref> = (t, i, c) => {
+  const said = c.aimed as { ref: Ref; many: boolean } | undefined;
+  if (!said || said.many || said.ref.t !== 'target') return null;
+  const words = said.ref.req.what === 'any' ? lit('that permanent or player') : said.ref.req.text === 'target creature' ? lit('that creature') : null;
+  const r = words?.(t, i, c);
+  return r ? { v: { ...said.ref, i: SAME_AIM }, i: r.i } : null;
+};
+
 /** "~ and up to one other target creature you control", "~ and that creature each": both, acted on at once (CR 608.2c). */
 const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(word('each'))), ([, other]): Ref | null =>
   (other.t === 'target' && other.req.what !== 'object' ? null : { t: 'several', of: [{ t: 'self' }, other] }));
@@ -311,6 +325,7 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('each other opponent'), () => ({ t: 'player' as const, p: 'eachOtherOpponent' as const })),
   map(lit('each player'), () => ({ t: 'player' as const, p: 'eachPlayer' as const })),
   map(lit('defending player'), () => ({ t: 'player' as const, p: 'defendingPlayer' as const })),
+  map(lit('the chosen (player|opponent)'), () => ({ t: 'player' as const, p: 'chosenPlayer' as const })),
   map(lit('its controller'), () => ({ t: 'player' as const, p: 'controllerOfIt' as const })),
   // The noun is kept until settleThat.ts has seen that "it" is such a thing.
   map(seq(word('that', 'the'), word(...CONTROLLED.map((n) => n + "'s")), word('controller')), ([, w]) => ({ t: 'player' as const, p: 'controllerOfIt' as const, noun: CONTROLLED.find((n) => w === n + "'s") ?? 'permanent' })),

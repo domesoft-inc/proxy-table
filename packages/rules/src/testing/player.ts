@@ -95,7 +95,7 @@ export function randomAnswer(p: Prompt, dice: Dice, brawl = false): Answer {
     case 'targets': {
       const chosen = b.legal.map((legal) => { const t = dice.one(legal); return t ? [t] : []; });
       // "another target" (CR 115.3): a random choice that names one thing twice gives way to the default.
-      return apartProblem(b.reqs, chosen) === null ? { k: 'targets', chosen } : p.default;
+      return apartProblem(b.reqs, chosen) === null && !(b.now && b.reqs.some((r, i) => (chosen[i] ?? []).length < r.min)) ? { k: 'targets', chosen } : p.default;
     }
     case 'orderTriggers': return { k: 'orderTriggers', order: dice.shuffle(b.items.map((i) => i.id)) };
     case 'commanderToCommand': return { k: 'commanderToCommand', move: dice.chance(0.6) };

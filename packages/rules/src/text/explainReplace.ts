@@ -107,6 +107,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     if (!s || s.op !== 'loseLife' || typeof s.n !== 'number') return null;
     return m.attachedController ? "If enchanted creature's controller would scry, that player loses " + s.n + ' life instead' : 'If you would scry, you lose ' + s.n + ' life instead';
   }
+  if (r.event === 'triggerFires' && m.rooms) return 'Room abilities of dungeons you own trigger an additional time';
   if (r.event === 'triggerFires' && m.cause && a.k === 'change' && a.times === 0) {
     const how = [m.cause.ev, ...(m.cause.orEv ? [m.cause.orEv] : [])].map((e) => (e === 'enters' ? 'entering' : 'dying')).join(' or ');
     const what = Object.keys(m.cause.what).length === 0 ? 'a permanent' : thing(m.cause.what, w);

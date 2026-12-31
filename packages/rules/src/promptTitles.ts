@@ -13,7 +13,14 @@ export const RESELECT_TITLE = 'choosing what a creature attacks';
 export const SOURCE_TITLE = 'choosing a source of damage';
 /** Named like the question which way to cast, so that nobody hears of a card that was not shown (the question itself is its caster's alone). */
 export const SPLICE_TITLE = 'choosing how to cast a spell';
+/** Time travel (effects/suspend.ts, CR 701.56): what gets one more time counter, then what loses one. */
+export const TIME_MORE_TITLE = 'time traveling: adding counters';
+export const TIME_LESS_TITLE = 'time traveling: removing counters';
+/** Whether an opponent pays tribute (tribute.ts, CR 702.104). */
+export const TRIBUTE_TITLE = 'deciding about tribute';
 /** "You may choose not to untap ~ during your untap step" (untapStep.ts); the computer player takes the answer the engine proposes. */
 export const STAY_TAPPED_TITLE = 'choosing what stays tapped';
+/** Cipher (effects/cipher.ts): on which creature the card is encoded (CR 702.99a). */
+export const CIPHER_TITLE = 'encoding the card on a creature';
 /** "Players can't untap more than one land during their untap steps" (untapStep.ts); the computer player takes the answer the engine proposes. */
 export const UNTAP_FEW_TITLE = 'choosing what untaps';

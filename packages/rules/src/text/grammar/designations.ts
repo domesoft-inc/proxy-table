@@ -12,6 +12,7 @@
 import type { AbilityIR, ConditionIR, PlayerRef, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { isAutomatic } from '../../effects/automatic.js';
 import type { Token } from '../lexer.js';
+import { DUNGEON_NAMES } from '../../dungeons.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, opt, punct, seq, tok, word } from './kit.js';
 import { condition } from './condition.js';
@@ -72,6 +73,9 @@ const becomePrepared: P<Steps> = map(
 /** "Target Mount you control becomes saddled until end of turn" (CR 702.171b). */
 const becomesSaddled: P<Steps> = map(seq(alt(objectRef, itRef), word('become', 'becomes'), lit('saddled until end of turn')), ([what]) => [{ op: 'designate', what, as: 'saddled' }]);
 
+/** "~ becomes solved", as "to solve" is written out (CR 720.3a). */
+const becomesSolved: P<Steps> = map(lit('~ becomes solved'), () => [{ op: 'designate', what: { t: 'self' }, as: 'solved' }]);
+
 /** "It becomes plotted", of a card just exiled (CR 702.170c; plot.ts). */
 const becomesPlotted: P<Steps> = map(seq(itRef, lit('becomes plotted')), ([what]) => [{ op: 'designate', what, as: 'plotted' }]);
 
@@ -79,13 +83,23 @@ const becomesPlotted: P<Steps> = map(seq(itRef, lit('becomes plotted')), ([what]
 const becomesDayNight: P<Steps> = map(seq(lit('it becomes'), word('day', 'night')), ([, is]) => [{ op: 'dayNight', is: is as 'day' | 'night' }]);
 
 /** The clauses of this file; effect.ts lists them. */
-export const designationClauses: P<Steps>[] = [becomesPlotted, becomesDayNight, becomeMonarch, getEmblem, becomePrepared, becomesSaddled];
+/** "Venture into the dungeon" (CR 701.49), "you take the initiative" (CR 727.3). */
+const ventures: P<Steps> = map(seq(opt(word('you')), lit('venture into the dungeon')), () => [{ op: 'venture' }]);
+const takesInitiative: P<Steps> = map(seq(opt(player), word('take', 'takes'), lit('the initiative')), ([p, verb]) => {
+  const who = p ?? 'you';
+  return ONE_PLAYER.includes(who) && (who === 'you') === (verb === 'take') ? [{ op: 'takeInitiative', who }] : null;
+});
+
+export const designationClauses: P<Steps>[] = [becomesSolved, ventures, takesInitiative, becomesPlotted, becomesDayNight, becomeMonarch, getEmblem, becomePrepared, becomesSaddled];
 
 // ---------------------------------------------------------------------------------------------
 // Conditions
 // ---------------------------------------------------------------------------------------------
 
 const MONARCH: ConditionIR = { c: 'designated', as: 'monarch' };
+const INITIATIVE: ConditionIR = { c: 'designated', as: 'initiative' };
+/** The name of one of the dungeons (dungeons.ts). */
+const dungeonName: P<string> = alt<P<string>[]>(...DUNGEON_NAMES.map((n) => map(lit(n.toLowerCase()), () => n)));
 const BLESSING: ConditionIR = { c: 'designated', as: 'cityBlessing' };
 const no = (cond: ConditionIR): ConditionIR => ({ c: 'not', cond });
 
@@ -98,6 +112,14 @@ export const designationCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit("it's"), lit('it is')), word('day', 'night')), ([, is]) => ({ c: 'dayNight' as const, is: is as 'day' | 'night' })),
   map(seq(alt(lit("it's not"), lit("it isn't")), word('day', 'night')), ([, is]) => no({ c: 'dayNight', is: is as 'day' | 'night' })),
   map(alt(lit("it's neither day nor night"), lit('it is neither day nor night')), () => ({ c: 'dayNight' as const, is: 'neither' as const })),
+  map(lit("you don't have the initiative"), () => no(INITIATIVE)),
+  map(lit('you have the initiative'), () => INITIATIVE),
+  map(lit("you've completed a dungeon"), () => ({ c: 'completedDungeon' as const })),
+  map(lit("you haven't completed a dungeon"), () => no({ c: 'completedDungeon' })),
+  map(seq(lit("you haven't completed"), dungeonName), ([, name]) => no({ c: 'completedDungeon', name })),
+  map(seq(lit("you've completed"), dungeonName), ([, name]) => ({ c: 'completedDungeon' as const, name })),
+  // Somebody is, and it is not you (CR 725.3, 102.2).
+  map(lit('an opponent is the monarch'), () => ({ c: 'all' as const, conds: [no({ c: 'designated', as: 'noMonarch' }), no(MONARCH)] })),
   map(lit('there is no monarch'), () => ({ c: 'designated' as const, as: 'noMonarch' as const })),
 );
 
@@ -181,6 +203,9 @@ const whose: P<'your' | 'opponent' | 'each'> = alt(
 
 /** "you become the monarch", "an opponent becomes the monarch" (CR 726.3). */
 export const becomesMonarchEvent: P<TriggerIR> = map(seq(whose, word('become', 'becomes'), lit('the monarch')), ([w]) => ({ ev: 'becomesMonarch' as const, whose: w }));
+
+/** "you complete a dungeon" (CR 309.7). */
+export const completesDungeonEvent: P<TriggerIR> = map(seq(whose, word('complete', 'completes'), lit('a dungeon')), ([w]) => ({ ev: 'completesDungeon' as const, whose: w }));
 
 /** "you win a coin flip", "a player wins a coin flip" (CR 705.2). */
 export const winsFlipEvent: P<TriggerIR> = map(seq(whose, word('win', 'wins'), lit('a coin flip')), ([w]) => ({ ev: 'winsFlip' as const, whose: w }));

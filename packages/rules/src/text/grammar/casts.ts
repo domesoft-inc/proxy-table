@@ -189,20 +189,14 @@ export const castStatics: P<StaticRead>[] = [
     return s?.kind !== 'generic' || f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null
       : { mods: [rule({ k: 'activateLess', n: s.n, targets: f.f, ...(first ? { first: true as const } : {}), ...(turn !== undefined ? { yourTurn: true as const } : {}) })] };
   }),
-  // "Artifact spells you cast have replicate {2}{U}" (CR 702.56a, 611.3a): said of the spell on the stack, where the cost is asked and the ability triggers (spellKeywords.ts).
-  map(seq(spells, lit('you cast have replicate'), dash, cost), ([f, , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
-    : { mods: [rule({ k: 'spellsHave', spells: f, ability: keywordAbility('replicate', { cost: c }) })] })),
-  // "Each noncreature spell you cast has conspire" (CR 702.78a).
-  map(seq(word('each'), filterPhrase, lit('you cast has conspire')), ([, f]) => {
-    const { zone, ...which } = f.f;
-    return f.plural || zone !== 'stack' || which.controller !== undefined ? null : { mods: [rule({ k: 'spellsHave', spells: sortFilter(which), ability: keywordAbility('conspire') })] };
-  }),
   // "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a).
   map(seq(spells, lit('you cast from your hand'), alt(lit('gain evoke'), lit('have evoke')), dash, cost, opt(lit('as you cast them'))), ([f, , , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
     : { mods: [rule({ k: 'spellsEvoke', spells: f, cost: c })] })),
   // "You may cast ~ from your graveyard using its blitz ability" (CR 702.152a, 118.9a).
   map(lit('you may cast ~ from your graveyard using its blitz ability'), () => ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', using: 'blitz' })], zone: 'graveyard' as const })),
   // CR 401.5.
+  // "You may look at (the top card of your library and at) face-down creatures you don't control any time" (CR 708.5).
+  map(seq(lit('you may look at'), opt(lit('the top card of your library and at')), lit('face-down creatures'), alt(lit("you don't control"), lit('your opponents control')), lit('any time')), ([, top]) => ({ mods: [...(top !== undefined ? [rule({ k: 'lookAtTop', who: 'you' })] : []), rule({ k: 'lookAtFaceDown' })] })),
   map(seq(lit('you may look at the top card of your library'), opt(alt(lit('any time'), lit('at any time')))), () => ({ mods: [rule({ k: 'lookAtTop', who: 'you' })] })),
   map(lit('play with the top card of your library revealed'), () => ({ mods: [rule({ k: 'revealTop', who: 'you' })] })),
   // Only a spell cast from where spells are cast from (the hand, CR 601.2a): the description takes a
@@ -413,7 +407,7 @@ const spendAny = alt(
 );
 
 /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), after the leave to cast it. */
-export const ifYardExile = seq(lit('if that (spell|card) would be put into'), alt(word('a', 'your'), lit("its owner's")), word('graveyard'), opt(lit('this turn')), opt(punct(',')), lit('exile it instead'));
+export const ifYardExile = seq(lit('if that (spell|card) would be put into'), alt(word('a', 'your', 'their'), lit("its owner's")), word('graveyard'), opt(lit('this turn')), opt(punct(',')), lit('exile it instead'));
 const exiledAfter = seq(punct('.'), ifYardExile);
 const kindThere: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, opt(alt(map(lit('from your hand'), () => 'hand' as const), map(lit('from your graveyard'), () => 'graveyard' as const))), opt(map(seq(lit('with mana value'), amount, lit('or less')), ([, n]) => n))), ([, f, from, most]) => {
   const zone = from ?? (f.f.zone === 'stack' ? undefined : f.f.zone);
@@ -466,6 +460,8 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
     ([one, , , pay]): Steps => [{ op: 'castNow', what: { t: 'result', of: 'exiled' }, optional: true, copy: true, ...one, ...pay }]),
   exiledLeave,
   castFromZone,
+  // "You may cast ~ from your graveyard" in an ability that works there (laterTimes.inferZone): as it resolves, its costs paid (CR 608.2g).
+  map(lit('you may cast ~ from your graveyard'), (): Steps => [{ op: 'castNow', what: { t: 'self' }, optional: true }]),
   // "You may tap X untapped Myr you control. If you do, ~ gets +X/+0 ... and deals X damage to the player or planeswalker it's attacking."
   map(seq(lit('you may tap x untapped'), filterPhrase, punct('.'), lit('if you do'), punct(','), lit("~ gets +x/+0 until end of turn and deals x damage to the player or planeswalker it's attacking")), ([, f]): Steps => {
     const filter: ObjectFilter = { ...f.f, controller: 'you', tapped: false };

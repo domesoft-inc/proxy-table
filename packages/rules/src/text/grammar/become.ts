@@ -215,9 +215,13 @@ const setColor = (verb: P<string>): P<BecomeMod[]> =>
     map(seq(verb, colorList, not(inAddition)), ([, colors]) => [{ layer: '5' as const, modify: { k: 'setColors' as const, colors } }]));
 const toSpec = (verb: P<string>, still: boolean): P<BecomeMod[]> => map(seq(verb, spec), ([, s]) => specMods(s, still));
 
+/** "gains all creature types", "loses all creature types" (CR 205.3m, 205.1b): set in layer 4. */
+const everyKind: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'lose', 'loses'), lit('all creature types')), ([verb]): BecomeMod[] =>
+  [{ layer: '4', modify: verb.startsWith('gain') ? { k: 'everyCreatureType' } : { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true } }]);
+
 /** One thing said of the objects, after their name: "loses all abilities", "becomes a 3/3 Elk creature", "has base power and toughness 1/1". */
 const part = (still: boolean): P<BecomeMod[]> => longest(
-  losesAll, losesKeywords, barsKeywords, noGrowth, hasBase, sizedBase, lazy(() => replacesAll(word('become', 'becomes'))), toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
+  losesAll, everyKind, losesKeywords, barsKeywords, noGrowth, hasBase, sizedBase, lazy(() => replacesAll(word('become', 'becomes'))), toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
 );
 /** A sentence that only gives keywords is a grant (StepIR grant), not a become. */
 const notOnlyGains = (mods: BecomeMod[]): BecomeMod[] | null => (mods.every((m) => m.modify.k === 'addAbilities') ? null : mods);
@@ -374,7 +378,10 @@ export function settleBecome<T extends { kind: string }>(body: T | null): T | nu
 export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, theyreAlso, itsGoaded];
 
 /** "~ becomes a 2/2 red and white Clown creature until end of turn. It's still a land.": two sentences, one instruction. */
-export const becomeAcross: P<Steps> = map(seq(said(true), opt(punct('.')), stillA), ([steps]) => steps);
+/** "Choose a creature type other than Wall. Target creature becomes that type until end of turn." (CR 205.3m, 608.2d): the choice is part of the change. */
+const becomesThat: P<Steps> = map(seq(opt(word('you')), lit('choose a creature type'), opt(map(seq(lit('other than'), subtype), ([, s]) => s.subtype)), punct('.'), objectRef, word('become', 'becomes'), lit('that type'), opt(duration)), ([, , other, , what, , , dur]): Steps =>
+  [become(what, [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType', ...(other === undefined ? {} : { other }) } }], dur)]);
+export const becomeAcross: P<Steps> = alt(map(seq(said(true), opt(punct('.')), stillA), ([steps]) => steps), becomesThat);
 
 // ---------------------------------------------------------------------------------------------
 // What a static ability does (StaticIR)
@@ -415,6 +422,6 @@ export const replacesAll = (verb: P<string>): P<BecomeMod[]> => map(
 
 /** One change of a static ability: "lose haste", "loses all abilities", "have base power and toughness 1/1", "is a 4/4 Giant creature". */
 export const becomeChange = (who: Affected): P<StaticIR[]> => map(
-  longest(losesAll, losesKeywords, barsKeywords, hasBase, isSpec, replacesAll(word('is', 'are')), setColor(word('is', 'are'))),
+  longest(losesAll, map(seq(word('is', 'are'), lit('all creature types')), (): BecomeMod[] => [{ layer: '4', modify: { k: 'everyCreatureType' } }]), losesKeywords, barsKeywords, hasBase, isSpec, replacesAll(word('is', 'are')), setColor(word('is', 'are'))),
   (mods): StaticIR[] => mods.map((m) => ({ layer: m.layer, affected: who, modify: m.modify })),
 );

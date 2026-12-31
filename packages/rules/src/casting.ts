@@ -967,7 +967,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && (st.ability.exhaust || st.ability.onlyOnce)) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
         noteModes(state, st);
         // CR 702.49a: the card is revealed from the hand to activate its ability, so everyone learns which it is.
-        if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
+        if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) {
+          emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
+          // CR 702.57b: a forecast card lies open until a step that is no upkeep begins.
+          if (st.ability.during?.join() === 'upkeep' && source.revealedTo !== 'all') { source.shownFor = 'upkeep'; source.revealedTo = 'all'; }
+        }
         emit(state, 'public', { k: 'activate', obj: obj.id, controller: seat });
       }
       const nested = state.casting?.obj === obj.id && state.casting.nested === true;
@@ -1778,7 +1782,7 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
   if (prompt.body.k !== 'targets' || answer.k !== 'targets') return null;
   const obj = prompt.for === null ? undefined : findObject(state, prompt.for);
   if (!obj) return 'The spell or ability is no longer on the stack.';
-  const { reqs, legal } = prompt.body;
+  const { reqs, legal, now } = prompt.body;
   for (let i = 0; i < reqs.length; i++) {
     const req = reqs[i] as TargetReq;
     const chosen = answer.chosen[i] ?? [];
@@ -1790,6 +1794,7 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
       const target = chosen[a] as Target;
       // CR 115.3: the same target only once for one instance of the word "target".
       if (chosen.slice(0, a).some((other) => sameTarget(other, target))) return 'The same target cannot be chosen twice for "' + req.text + '".';
+      if ((now?.[i] ?? []).some((kept) => sameTarget(kept, target))) continue;   // One that stays as it is (CR 115.7d).
       if (!(legal[i] ?? []).some((offered) => sameTarget(offered, target)) || !isLegalTarget(state, lib, obj, req, target)) {
         return 'That is not a legal target for ' + req.text + '.';
       }
@@ -1870,7 +1875,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPayAbility(state, lib, seat, reducedActivation(state, lib, seat, perm.id, a.ir), d)) return;
+        if (!costs.canPayAbility(state, lib, seat, withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d)) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,
@@ -1909,6 +1914,10 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
 // ---------------------------------------------------------------------------------------------
 // Why not (the players' checklist)
 // ---------------------------------------------------------------------------------------------
+
+/** "X can't be 0" (CR 107.3a): what it costs with the least X there may be, to know whether it can be paid at all. */
+const withLeastX = (cost: CostIR, least: number | undefined): CostIR => (least === undefined || !cost.mana ? cost
+  : { ...cost, mana: cost.mana.map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n: least } : s)) });
 
 /**
  * Every reason the card cannot be played now, not just the first one found: whose priority and
