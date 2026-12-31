@@ -39,6 +39,52 @@ describe('G1: counters shared out among permanents', () => {
   });
 });
 
+describe('G39, G80: a smaller copy of a creature that died', () => {
+  const words = "if it had two or more +1/+1 counters on it, create a token that's a copy of it at the beginning of the next end step. The token enters with half that many +1/+1 counters on it, rounded down.";
+  const onToken = (t: PlayTable, name: string): number => t.sc.find(name, { zone: 'battlefield' }).counters['+1/+1'] ?? 0;
+  const four = placed(ox('Ox'), { counters: { '+1/+1': 4 } });
+  const left = (counters: number, more: CardSpec[] = []): PlayTable => {
+    const t = order('Destroy target creature.', { battlefield: [[placed(being('Heir', 'Elf', '1/1', 'Whenever another creature you control dies, ' + words), counters > 0 ? {} : { counters: { '+1/+1': 4 } }), counters > 0 ? four : ox('Ox'), ...more], []] }, aimAt(['Test Ox']));
+    toEndStep(t);
+    return t;
+  };
+  it('counts the counters of that creature, not of the one that says so (CR 608.2h)', () => {
+    const t = left(4);
+    expect([tokens(t), onToken(t, 'Test Ox')]).toStrictEqual([['Test Ox'], 2]);
+    expect(tokens(left(0))).toStrictEqual([]);
+  });
+  it('enters with them; a token something else adds does not (CR 614.12)', () => {
+    const t = left(4, [thing('Camp', 'Enchantment', SOLDIER_TOO)]);
+    expect([tokens(t), onToken(t, 'Test Ox'), onToken(t, 'Soldier')]).toStrictEqual([['Soldier', 'Test Ox'], 2, 0]);
+  });
+  it('likewise of the creature that says so itself', () => {
+    const t = order('Destroy target creature.', { battlefield: [[placed(being('Ooze', 'Ooze', '1/1', 'When this creature dies, ' + words), { counters: { '+1/+1': 5 } }), thing('Camp', 'Enchantment', SOLDIER_TOO)], []] }, aimAt(['Test Ooze']));
+    toEndStep(t);
+    expect([onToken(t, 'Test Ooze'), onToken(t, 'Soldier')]).toStrictEqual([2, 0]);
+  });
+  it('still with twice as many where counters are doubled (CR 122.6)', () => {
+    expect(onToken(left(4, [thing('Rule', 'Enchantment', TWICE)]), 'Test Ox')).toBe(4);
+  });
+});
+
+describe('G41: "put a blight counter on it. Then for each blight counter on it, ..."', () => {
+  const toll = 'ut a blight counter on it. Then for each blight counter on it, each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card.';
+  it('is about the target named before (CR 608.2c)', () => {
+    const t = order('Choose target creature. P' + toll, { battlefield: [[placed(ox('Bear'), { counters: { blight: 1 } })], []] }, aimAt(['Test Bear']));
+    expect([countersOf(t, 'Test Bear', 'blight'), t.life(1)]).toStrictEqual([2, 32]);
+  });
+  it('and counts once, before anything is given up', () => {
+    const t = order('Choose target creature. P' + toll, { battlefield: [[], [placed(ox('Bear'), { counters: { blight: 1 } })]] },
+      both(aimAt(['Test Bear']), (p, x) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => x.names([id])[0] === 'Test Bear') } : undefined)));
+    expect([onBoard(t), t.life(1)]).toStrictEqual([[], 36]);
+  });
+  it('and still about the permanent that says it of itself', () => {
+    const t = playTable({ libraries: [lands(), lands()], battlefield: [[thing('Blight', 'Artifact', 'At the beginning of your end step, p' + toll)], []] });
+    toEndStep(t);
+    expect([countersOf(t, 'Test Blight', 'blight'), t.life(1)]).toStrictEqual([1, 36]);
+  });
+});
+
 describe('G78: three gifts, one after the other', () => {
   it('each is given before the next player is chosen (CR 608.2c)', () => {
     const words = 'Choose a player. They put two +1/+1 counters on a creature they control. Choose a second player to draw a card. Then choose a third player to create two Treasure tokens.';

@@ -1203,7 +1203,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'colorShield': return one('choose a color. Another target creature you control gains toxic 1 and hexproof from that color until end of turn. It can\'t be blocked by creatures of that color this turn');
     case 'grantRebound': return one('it gains rebound');
     case 'splitCopy': return one("create a token that's a copy of it at the beginning of the next end step. The token enters with half that many +1/+1 counters on it, rounded down");
-    case 'blightToll': return one('for each blight counter on ~, each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card');
+    case 'blightToll': return one('for each blight counter on ' + refText(s.on) + ', each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card');
     case 'transformIfAllBent': return one("if you've done all four this turn, transform ~");
     case 'returnPaidWith': return one("when that token leaves the battlefield, return all cards exiled with ~ except ~ to the battlefield tapped under their owners' control");
     case 'warpExile': return one('exile ' + refText(s.what) + ' until it is cast again');

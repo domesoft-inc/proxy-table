@@ -94,12 +94,12 @@ export function colorShield(run: Run, step: StepOf<'colorShield'>, answers: Answ
 }
 
 export function splitCopy(run: Run, _step: StepOf<'splitCopy'>): Out {
-  const had = derivedOf(run, { t: 'self' })?.counters['+1/+1'] ?? 0;
+  // The creature the words are about, which need not be the source: "whenever another creature you control dies ...".
+  const had = derivedOf(run, { t: 'it' })?.counters['+1/+1'] ?? 0;
   if (had < 2) return 'next';
   run.memo.them = objectsOf(run, { t: 'it' });
   return [{ op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [
-    { op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' } }, n: 1 },
-    { op: 'counters', on: { t: 'it' }, kind: '+1/+1', n: Math.floor(had / 2) },
+    { op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' } }, n: 1, enters: { kind: '+1/+1', n: Math.floor(had / 2) } },
   ] } }];
 }
 
@@ -107,12 +107,13 @@ export function blightToll(run: Run, step: StepOf<'blightToll'>, answers: Answer
   const { state, lib } = run;
   const foes = opponentsOf(state, run.you);
   const at = step.at ?? 0;
-  const counters = derivedOf(run, { t: 'self' })?.counters.blight ?? 0;
+  // Counted once, before anybody gives anything up.
+  const counters = step.n ?? derivedOf(run, step.on)?.counters.blight ?? 0;
   const seat = foes[at % Math.max(1, foes.length)];
   if (seat === undefined || at >= counters * foes.length) return 'next';
   const permanents = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land') && !cantBeSacrificed(state, lib, id));
   const from = [...permanents, ...zoneList(state, 'hand', seat)];
-  const on: QStep = { op: 'blightToll', at: at + 1 };
+  const on: QStep = { op: 'blightToll', on: step.on, at: at + 1, n: counters };
   if (from.length > 0 && !answers) return pick(run, seat, from, 0, 1, 'Choose a permanent to sacrifice or a card to discard, or choose nothing to lose 4 life.', []);
   const chosen = answers ? chosenOf(answers, 0).find((id) => from.includes(id)) : undefined;
   if (chosen === undefined) return [{ op: '_setPlayer', seat }, { op: 'loseLife', who: 'thatPlayer', n: 4 }, on];

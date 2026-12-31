@@ -575,8 +575,8 @@ export type StepIR =
   | { op: 'returnPaidWith'; now?: true }
   /** "If you've done all four this turn, transform ~": the four bendings (CR 701.27). */
   | { op: 'transformIfAllBent' }
-  /** For each blight counter on the source, each opponent sacrifices a nonland permanent, discards a card or loses 4 life (CR 608.2e). */
-  | { op: 'blightToll'; at?: number }
+  /** For each blight counter on that permanent, each opponent sacrifices a nonland permanent, discards a card or loses 4 life (CR 608.2e). at, n: how many of these have been asked, and the counters there were at the start. */
+  | { op: 'blightToll'; on: Ref; at?: number; n?: number }
   /** Had two or more +1/+1 counters as it died: a copy at the next end step with half as many (CR 603.4, 608.2h). */
   | { op: 'splitCopy' }
   /** The spell gains rebound (CR 702.88a). */
