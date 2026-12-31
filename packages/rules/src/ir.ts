@@ -672,7 +672,7 @@ export type StepIR =
   | { op: 'copySpell'; what: Ref; n?: Quantity; newTargets?: true; by?: PlayerRef; optional?: true;
       /** "Except the copy isn't legendary" (CR 707.9): part of its copiable values. Never of an ability. */
       except?: Modification[];
-      /** "Has starting loyalty X" (casualty X, CR 702.153a): the power of the creature sacrificed for it, the most X could be. */
+      /** "Has starting loyalty X" (casualty X, CR 702.153a): the X chosen as it was cast. */
       loyaltyX?: true;
       /** "Copy target instant or sorcery spell, then return it to its owner's hand": the spell itself, not the copy. */
       thenReturn?: true }

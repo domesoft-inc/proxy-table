@@ -522,6 +522,8 @@ export interface StackData {
   buybackAt?: number;
   /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
   times?: number;
+  /** Casualty X: the X chosen as its cost was announced (CR 702.153a, 601.2b). */
+  casualtyX?: number;
   /** The same for each instance of such a keyword in the order it has them, where it has several (CR 702.56b, 702.157b). */
   timesEach?: { kw: string; n: number }[];
   /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
@@ -570,6 +572,8 @@ export interface CastWay {
   alt?: CostIR;
   /** Which alternative cost: 'flashback' (CR 702.34), 'escape' (CR 702.138), 'spectacle' (CR 702.137), or 'alternative' for one the card words itself. */
   tag?: string;
+  /** Cast prototyped by this way, whatever it pays (CR 719.3): beside the tag, which says whose cost or leave it is. */
+  prototyped?: true;
   /** "Spells you cast this way cost {2} less to cast" (CR 601.2f). */
   less?: CostSymbol[];
   /** "Mana of any type can be spent to cast it" (CR 609.4b): what it costs is the same, any mana pays for it. */

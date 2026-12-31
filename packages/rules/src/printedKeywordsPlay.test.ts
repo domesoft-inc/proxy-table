@@ -134,6 +134,21 @@ describe('Casualty and conspire (CR 702.153, 702.78)', () => {
     };
     expect([run(true), run(false)]).toStrictEqual([[[0, 5], [1, 3]], [[1, 3]]]);
   });
+  it('casualty X: its caster chooses X first, and then sacrifices a creature with power X or greater (CR 601.2b)', () => {
+    const planner = written('Test Planner', 'Legendary Planeswalker — Tamiyo', '{B}', "Casualty X. The copy isn't legendary and has starting loyalty X.\n[+1]: You gain 1 life.", { loyalty: '3' });
+    const t = table({ battlefield: [[creature('Test Giant', '{W}', 5, 5), ox, mouse]], hands: [[planner]] });
+    const from: string[][] = [];
+    const most: number[] = [];
+    t.cast(0, 'Test Planner', both((p, u) => {
+      if (p.body.k === 'chooseNumber') { most.push(p.body.max); return { k: 'chooseNumber', n: 2 }; }
+      if (p.body.k !== 'chooseObjects') return undefined;
+      from.push(u.names(p.body.from).sort());
+      return undefined;
+    }, both(pick('Test Ox'), say(true))));
+    expect([most, from]).toStrictEqual([[5], [['Test Giant', 'Test Ox']]]);
+    const loyal = t.sc.state.zones.battlefield.flatMap((id) => { const d = chars(t.sc.state, t.sc.lib, id); return d.types.includes('planeswalker') ? [d.counters.loyalty] : []; }).sort();
+    expect([loyal, t.sc.find('Test Ox').zone]).toStrictEqual([[2, 3], 'graveyard']);
+  });
   it('conspire taps two creatures that share a color with the spell', () => {
     const plot = readCard('Test Plot', 'Sorcery', '{W}', 'You gain 3 life.\nConspire');
     const t = table({ battlefield: [[ox, mouse]], hands: [[plot]] });

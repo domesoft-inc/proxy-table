@@ -1409,7 +1409,7 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
   of it is not understood is it read again with these words, and that reading is taken only when it leaves fewer unread.
   Keywords that stand for whole abilities are written out there: modular, outlast, scavenge, boast, champion, craft
   (CR 702.43, 702.107, 702.97, 702.142, 702.72, 702.167).
-- Casualty and conspire (CR 702.153, 702.78): the cost is asked for in `kicker.ts`, the copy is a trigger of `copyKeywords.ts`. Of casualty X, X is the power of the creature sacrificed; the copy enters with that much loyalty.
+- Casualty and conspire (CR 702.153, 702.78): the cost is asked for in `kicker.ts`, the copy is a trigger of `copyKeywords.ts`. Of casualty X the caster chooses X first (`StackData.casualtyX`), then sacrifices a creature with that much power or more; the copy enters with X loyalty.
   Jump-start (CR 702.133) is a way to cast from the graveyard (`castWays.ts`). Suspected (CR 701.60) is in `suspect.ts`;
   bolster (CR 701.39) picks in `effects/choices.ts`.
 - What a cost did to the ability's own source (`PaidRecord.source`): the ability finds the card where the cost put it, now or
