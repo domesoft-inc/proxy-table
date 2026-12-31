@@ -101,6 +101,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('exile'), opt(lit('all cards from')), wholeGraveyards), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('put'), objectRef, alt(lit("into its owner's library third from the top"), lit('into your library third from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
+  map(seq(word('put'), objectRef, alt(lit("into its owner's library second from the top"), lit('into your library second from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 1 }]),
   // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).
   map(seq(word('put'), objectRef, lit("into ~ owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what: what.t === 'self' ? { t: 'it' } : what, to: 'library', pos: 2 }]),
   map(seq(word('put'), objectRef, lit("into its owner's library beneath the rolled number of cards")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'rolled' }]),

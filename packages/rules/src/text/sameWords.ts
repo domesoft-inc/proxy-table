@@ -301,6 +301,13 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^During your turn, (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$1 costs $2 less to cast during your turn.'],
   // The spell itself is not among those cast yet as its cost is worked out (CR 601.2f, 601.2i).
   [/ less to cast if you've cast another spell this turn\./g, " less to cast if you've cast a spell this turn."],
+  // Nor among them as one looks whether it may be cast (CR 601.3).
+  [/^Cast this spell only if you've cast another spell this turn\.$/gm, "Cast this spell only if you've cast a spell this turn."],
+  // In one combat a creature attacks or it blocks (CR 508.1d, 509.1c).
+  [/^(This creature|~) attacks or blocks each combat if able\.$/gm, '$1 attacks each combat if able.\n$1 blocks each combat if able.'],
+  // Chosen as the instruction is followed, or just before it (CR 608.2d). Never of a target, which is chosen earlier.
+  [/^(Destroy all creatures|Creatures) of the creature type of your choice(?=[^\n.]*\.$)(?![^\n]*\btarget)/gm, 'Choose a creature type. $1 of the chosen type'],
+  [/^(Return all permanents) of the color of your choice (?=to their owners' hands\.$)/gm, 'Choose a color. $1 of the chosen color '],
   // Keywords that are other lines in short: ravenous (CR 702.156a) and offspring (CR 702.175a).
   [/^Ravenous(?: \([^\n]*\))?$/gm, 'This creature enters with X +1/+1 counters on it.\nWhen this creature enters, if X is 5 or more, draw a card.'],
   [/^Offspring ((?:\{[^}\n]+\})+)(?: \([^\n]*\))?$/gm, "As an additional cost to cast this spell, you may pay $1.\nWhen this creature enters, if ~'s additional cost was paid, create a token that's a copy of it, except it's 1/1."],
