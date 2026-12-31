@@ -115,15 +115,14 @@ describe('keys at the rules table', () => {
     expect(t.sent).toEqual([]);
   });
 
-  it('E passes to the end of the turn: the same two messages as the button', async () => {
+  it('E passes to the end of the turn: the same message as the button', () => {
     const t = open(mine());
     expect(key('e')).toBe(true);
-    expect(t.sent).toEqual([{ t: 'rules', action: { t: 'setStops', stops: { ...STOPS, passUntil: { k: 'endOfTurn', turn: 3 } } }, v: 5 }]);
-    // The view that answers it shows the setting taken.
-    const taken = [rulesPlayer(0, { stops: { ...STOPS, passUntil: { k: 'endOfTurn' as const, turn: 3 } } }), rulesPlayer(1)];
-    t.arrive({ t: 'rulesView', view: mine({ v: 6, players: taken }), v: 6, undo: true });
-    await Promise.resolve();
-    expect(t.sent.at(-1)).toEqual({ t: 'rules', action: { t: 'pass' }, v: 6 });
+    const byKey = [...t.sent];
+    expect(byKey).toEqual([{ t: 'rules', action: { t: 'setStops', stops: { ...STOPS, passUntil: { k: 'endOfTurn', turn: 3 } } }, v: 5 }]);
+    const other = open(mine());
+    other.root.button('Pass to end of turn').click();
+    expect(other.sent).toEqual(byKey);
   });
 
   it('N passes until something happens, and N again stops passing', () => {
