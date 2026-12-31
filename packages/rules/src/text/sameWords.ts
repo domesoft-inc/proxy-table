@@ -311,6 +311,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^(?:Threshold — )?You can't cast (?:this spell|~|[A-Z][\w',-]*(?: [A-Z][\w',-]*| of| the)*) unless ([^.\n]+)\./gm, 'Cast this spell only if $1.'],
   [/^(Return all) creatures (to their owners' hands) except for (\w+?)s, (\w+?)s, (\w+?)e?s, and (\w+?)s\./gm, '$1 non-$3, non-$4, non-$5, non-$6 creatures $2.'],
   [/^(Target player draws cards equal to half the number of cards in their library) and loses half their life\. Round (up|down) each time\./gm, '$1, rounded $2. That player loses half their life, rounded $2.'],
+  // The same instructions, each a sentence of its own with its own rounding (CR 107.1a).
+  [/^Each player loses (half|a third of) their life, then discards \1 the cards in their hand, then sacrifices (\1 the [a-z]+ they control of their choice)\. Round (up|down) each time\./gm, 'Each player loses $1 their life, rounded $3. Each player discards $1 the cards in their hand, rounded $3. Each player sacrifices $2, rounded $3.'],
+  [/^Each player loses (half|a third of) their life, then discards \1 the cards in their hand, then sacrifices (\1 the [a-z]+ they control of their choice), then sacrifices (\1 the [a-z]+ they control of their choice)\. Round (up|down) each time\./gm, 'Each player loses $1 their life, rounded $4. Each player discards $1 the cards in their hand, rounded $4. Each player sacrifices $2, rounded $4. Each player sacrifices $3, rounded $4.'],
   // "~'s owner shuffles it into their library" (CR 701.24).
   [/^(When (?:~|this (?:artifact|creature|enchantment|land|permanent)) (?:is put into a graveyard from the battlefield|dies)), its owner shuffles it into their library\./gm, "$1, shuffle ~ into its owner's library."],
   [/, (?:this creature|~)'s owner shuffles it into their library\./g, ", shuffle ~ into its owner's library."],

@@ -24,7 +24,7 @@ import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
-import { findObject, zoneList } from './state.js';
+import { findObject, partOf, zoneList } from './state.js';
 import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
 import { seatWord } from './turnOrder.js';
@@ -47,7 +47,7 @@ function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject
 function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   if (typeof q === 'number') return q;
   if ('times' in q) return q.times * anyAmount(state, lib, q.of, obj, you, self);
-  if ('half' in q) { const n = anyAmount(state, lib, q.half, obj, you, self) / 2; return q.up ? Math.ceil(n) : Math.floor(n); }
+  if ('half' in q) return partOf(q, anyAmount(state, lib, q.half, obj, you, self));
   if ('minus' in q) { const n = anyAmount(state, lib, q.minus[0], obj, you, self) - anyAmount(state, lib, q.minus[1], obj, you, self); return q.abs ? Math.abs(n) : n; }
   if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
   // The mana the spell that is entering was cast with (CR 601.2h); none for one that was not cast.

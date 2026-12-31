@@ -2333,3 +2333,6 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
 
   return bad;
 }
+
+/** Half of an amount, or a third, rounded as the card says (CR 107.1a). */
+export const partOf = (q: { up?: true; parts?: 3 }, n: number): number => (q.up ? Math.ceil(n / (q.parts ?? 2)) : Math.floor(n / (q.parts ?? 2)));

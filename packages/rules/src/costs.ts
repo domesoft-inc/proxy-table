@@ -33,7 +33,7 @@ import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { Answer, PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
+import { emptyPaid, partOf, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
@@ -526,7 +526,7 @@ export function evidenceBody(state: GameState, lib: CardLibrary, from: ObjId[], 
 
 type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'untapOther' | 'toGraveyard' | 'counterOn' | 'reveal' | 'toLibrary' }>;
 
-const halfOf = (q: Extract<Quantity, { half: Quantity }>, n: number | null): number | null => (n === null ? null : q.up ? Math.ceil(n / 2) : Math.floor(n / 2));
+const halfOf = (q: Extract<Quantity, { half: Quantity }>, n: number | null): number | null => (n === null ? null : partOf(q, n));
 const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: CardLibrary; seat: Seat }): number | null =>
   typeof q === 'object' && 'commanderColors' in q ? (who ? commanderColors(who.state, who.lib, who.seat) : null) :
   typeof q === 'object' && 'half' in q ? halfOf(q, quantity(q.half, x, who)) :

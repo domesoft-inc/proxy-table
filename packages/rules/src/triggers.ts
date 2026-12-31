@@ -42,7 +42,7 @@ import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import { howManyDevoured } from './creatureTypes.js';
 import type { Binding, Derived, GameState, ManaUnit, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { ANNOUNCED_X, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
+import { ANNOUNCED_X, partOf, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
 import { countFrom, spentFrom } from './spent.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
@@ -271,7 +271,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('spent' in q && q.of !== 'this' && q.spent !== 'colors') return paidFor(state, q.of, ctx)?.filter((u) => q.spent === 'any' || u.type === q.spent).length ?? null;
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
-    return v === null ? null : (q.up ? Math.ceil(v / 2) : Math.floor(v / 2));
+    return v === null ? null : partOf(q, v);
   }
   if ('times' in q) {
     const n = quantity(state, lib, q.of, ctx);

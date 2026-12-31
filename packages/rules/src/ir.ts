@@ -1801,7 +1801,8 @@ export type Quantity =
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   | { players: 'attacked' | 'opponents' }
   /** "half X, rounded down" (up: rounded up). */
-  | { half: Quantity; up?: true }
+  /** parts: 3 for "a third of" (CR 107.1a). */
+  | { half: Quantity; up?: true; parts?: 3 }
   /** "your devotion to black": that colour's symbols among the mana costs of your permanents (CR 700.5). */
   /** also: "your devotion to red and green": symbols that are either colour or both, each once (CR 700.5a). */
   | { devotion: Color; also?: Color }
