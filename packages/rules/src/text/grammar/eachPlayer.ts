@@ -193,6 +193,16 @@ const givesUp: P<Steps> = alt<P<Steps>[]>(
   map(seq(player, lit('discards a card or sacrifices a permanent')), ([who]): Steps | null => (GROUPS.includes(who) ? [{ op: 'discardOrSacrifice', who }] : null)),
 );
 
+/** "Each player chooses a creature type. ...", "each player chooses a color. Then ...": the three things cards do with it (CR 101.4). */
+export const eachNames: P<Steps> = map(seq(lit('each player chooses a'), alt<P<Steps>[]>(
+  map(seq(lit('creature type'), punct('.'), lit('each player returns all creature cards of a type chosen this way from their graveyard to the battlefield')),
+    (): Steps => [{ op: 'eachNames', of: 'creatureType', take: 'cardsOfThem' }, { op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'owner' }]),
+  map(seq(lit('creature type'), punct('.'), lit("destroy all creatures that aren't of a type chosen this way"), opt(seq(punct('.'), lit("they can't be regenerated")))),
+    ([, , , forGood]): Steps => [{ op: 'eachNames', of: 'creatureType', take: 'creaturesOfNone' }, { op: 'destroy', what: { t: 'it' }, ...(forGood !== undefined ? { noRegenerate: true as const } : {}) }]),
+  map(seq(lit('color'), punct('.'), lit("then exile each permanent unless it's colorless or it's only the color its controller chose")),
+    (): Steps => [{ op: 'eachNames', of: 'color', take: 'notOnlyTheirs' }, { op: 'exile', what: { t: 'it' } }]),
+)), ([, steps]) => steps);
+
 export const eachPlayerClauses: P<Steps>[] = [givesUp, handAway, withTheirs, fromHands, fromYards, keepsSome, keepsUnder, groupReturns, groupCounters, groupSacrificesMixed];
 
 /**

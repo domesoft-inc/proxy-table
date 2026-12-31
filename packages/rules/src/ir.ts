@@ -952,6 +952,12 @@ export type StepIR =
   | { op: 'xOfExiled' }
   | { op: 'exiledToGrave' }  // "Otherwise, you may put a face-up exiled card they own into their graveyard"
   | { op: 'unattach'; from: Ref; itself?: true }                                                       // CR 701.3d: all Equipment
+  /**
+   * "Each player chooses a creature type", "each player chooses a color" (CR 101.4), and what those choices single out, which
+   * the next instruction is about ("it"): the creature cards in graveyards that are of a type chosen, the creatures that are
+   * of none, or the permanents that are colored but not only the color their controller chose.
+   */
+  | { op: 'eachNames'; of: 'creatureType' | 'color'; take: 'cardsOfThem' | 'creaturesOfNone' | 'notOnlyTheirs' }
   /** "Each opponent loses all counters" (CR 122.1). */
   /** "Each player discards all the cards in their hand, then draws that many cards minus one": each their own number. */
   | { op: 'wheel'; who: PlayerRef; whoRef?: Ref; less: number;

@@ -894,6 +894,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(them + ' life total becomes ' + (equalTo(s.n) ?? amountText(s.n)));
     }
     case 'lifeToCreatures': return one("each player's life total becomes the number of creatures they control");
+    case 'eachNames': return one('each player chooses a ' + (s.of === 'color' ? 'color' : 'creature type') + '; "it" is then ' + (s.take === 'cardsOfThem' ? 'every creature card in a graveyard that is of a type chosen this way' : s.take === 'creaturesOfNone' ? 'every creature that is not of a type chosen this way' : "every permanent that is not colorless and not only the color its controller chose"));
     case 'wheel': if (s.away) {
       const [verbs, their] = s.who === 'you' ? [['shuffle', 'put', 'draw'], 'your'] : [['shuffles', 'puts', 'draws'], 'their'];
       return one((s.who === 'you' ? '' : PLAYER_WORDS[s.who] + ' ') + (s.away === 'shuffle' ? verbs[0] + ' the cards from ' + their + ' hand into ' + their + ' library' : verbs[1] + ' the cards in ' + their + ' hand on the bottom of ' + their + ' library in any order')
