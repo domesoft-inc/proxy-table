@@ -278,7 +278,7 @@ const leavesInstead: P<Steps> = map(seq(word('if'), objectRef, lit('would leave 
   (!ONE.includes(what.t) ? null : forNow({ event: 'zoneChange', match: { from: ['battlefield'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'permanent', { what })));
 
 /** "a creature dealt damage this way": settled by thisWay.ts, which asks for one instruction before it that deals damage. */
-const dealtThisWay: P<Ref> = map(seq(opt(word('a')), word('creature', 'creatures', 'permanent', 'permanents'), lit('dealt damage this way')), ([, w]) => ({ t: 'dealt' as const, ...(w.startsWith('creature') ? { creature: true as const } : {}) }));
+export const dealtThisWay: P<Ref> = map(seq(opt(word('a', 'each')), word('creature', 'creatures', 'permanent', 'permanents'), lit('dealt damage this way')), ([, w]) => ({ t: 'dealt' as const, ...(w.startsWith('creature') ? { creature: true as const } : {}) }));
 const oneOrDealt: P<Ref> = alt(dealtThisWay, map(objectRef, (what) => (ONE.includes(what.t) ? what : null)));
 /** "It can't be regenerated this turn" (CR 701.19c). */
 const noRegeneration: P<Steps> = map(seq(oneOrDealt, lit("can't be regenerated this turn")), ([what]): Steps => [{ op: 'regenerate', what, cant: true }]);

@@ -265,6 +265,11 @@ export function damagedObjects(run: Run, creature?: true): ObjId[] {
   return [...new Set((run.memo.res?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && (!creature || d.creature) ? [d.to.obj] : [])))];
 }
 
+/** "If a Dinosaur is dealt damage this way": whether one of those is such a permanent; it is still there, for nothing has been destroyed yet (CR 704.3). */
+export function dealtLike(run: Run, filter?: ObjectFilter): boolean {
+  return damagedObjects(run).some((id) => findObject(run.state, id) !== undefined && (filter === undefined || matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))));
+}
+
 /** Notes the cards an instruction left for those that follow (Ref aside, effects/aside.ts); hits: the ones it was looking for. */
 export function setAside(run: Run, ids: readonly ObjId[], hits: readonly ObjId[] = []): void {
   run.memo.aside = [...ids];

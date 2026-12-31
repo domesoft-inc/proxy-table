@@ -1147,7 +1147,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       if (s.watch === 'object' && s.on) return one('when ' + (s.when.ev === 'dies' ? 'that permanent dies' + (s.when.or?.[0]?.ev === 'exiled' ? ' or is exiled' : '') : 'it becomes tapped') + (s.dur === 'untilEOT' ? ' this turn, ' : ', ') + chainText(s.body.steps));
       if (s.watch === 'shield') return one('when damage is prevented this way, ' + chainText(s.body.steps));
-      if (s.watch === 'damaged' && s.dur === 'untilEOT') return one('if a ' + (s.when.filter ? 'creature' : 'permanent') + ' dealt damage this way dies this turn, ' + chainText(s.body.steps));
+      if (s.watch === 'damaged' && s.dur === 'untilEOT') return one('if a ' + (s.when.filter?.types ? 'creature' : 'permanent') + (s.when.filter?.controller === 'you' ? ' you control' : '') + ' dealt damage this way dies this turn, ' + chainText(s.body.steps));
       if (s.watch === 'damaged') return one('if ' + (s.when.filter ? article(filterText(s.when.filter)) + (s.when.ev === 'dies' ? ' dies' : ' was destroyed') : s.when.ev === 'dies' ? 'it dies' : 'it is destroyed') + ' this way, ' + chainText(s.body.steps));
       if (s.once) return one(triggerText(s.when).replace(/^When(?:ever)? you cast /, 'when you next cast ') + ' this turn, ' + chainText(s.body.steps));
       if (s.dur === 'untilEOT') return one(triggerText(s.when).replace(/^W/, 'w') + ' this turn, ' + chainText(s.body.steps));
@@ -1835,7 +1835,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.of === 'returned') return (more !== null ? more + resultNoun(c.of, c.filter, true).replace(' returned ', ' were returned ') : article(resultNoun(c.of, c.filter, false)).replace(' returned ', ' was returned ')) + tail;
       return more !== null ? more + resultNoun(c.of, c.filter, true).replace(/ (\S+)$/, ' were $1') + tail : article(resultNoun(c.of, c.filter, false)).replace(/ (\S+)$/, ' was $1') + tail;
     }
-    case 'dealtThisWay': return (c.who === 'you' ? 'you were' : c.who === 'anOpponent' ? 'an opponent was' : 'a player was') + ' dealt ' + c.n[1] + ' or more damage this way';
+    case 'dealtThisWay': return (c.who === 'object' ? (c.filter ? aFilter(c.filter).replace(/ card$/, ' permanent') : 'a permanent') + ' was' : c.who === 'you' ? 'you were' : c.who === 'anOpponent' ? 'an opponent was' : 'a player was') + ' dealt ' + (c.n[1] === 1 ? '' : c.n[1] + ' or more ') + 'damage this way';
     case 'spentFrom': return 'you spent mana from ' + aFilter(c.filter) + (c.of === 'this' ? ' to activate this ability' : ' to cast it');
     case 'kicked': return '~ was kicked' + (c.by === undefined ? '' : ' with its ' + c.by + ' kicker');
     case 'playerChosen': return 'a player was chosen this way';

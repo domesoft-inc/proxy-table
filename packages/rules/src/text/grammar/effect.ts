@@ -55,7 +55,7 @@ import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } 
 import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, groupOffer, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
-import { conditionThisWay, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
+import { conditionThisWay, whenDamagedDies, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
 import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.js';
@@ -72,7 +72,7 @@ import { turnClauses, turnSentences } from './turns.js';
 import { designationClauses } from './designations.js';
 import { asideAcross, exilesTop, castThisWay, whenTurnedUp } from './aside.js';
 import { suspendClauses, suspendSentences } from './suspend.js';
-import { replacementClauses } from './replacement.js';
+import { dealtThisWay, replacementClauses } from './replacement.js';
 import { choosesNewTargets, copiesAcross, copyClauses, copyOrElse, foldCopies } from './copies.js';
 import { chosenAmong, chosenHowMany } from './library.js';
 import { how } from './zoneMove.js';
@@ -665,6 +665,10 @@ const despiteDefender = alt(
 
 /** A rule change made by a resolving effect (CR 611.2): "target creature can't block this turn". */
 const oneShotRule: P<Steps> = alt(
+  // "Creatures dealt damage this way can't block this turn", "each creature dealt damage this way attacks this turn if able" (CR 608.2c, 611.2c).
+  map(seq(dealtThisWay, ruleWords, duration), ([what, rules, dur]) => rules.map((rule): StepIR => ({ op: 'rule', what, rule, dur }))),
+  map(seq(dealtThisWay, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
+  map(seq(word('tap'), dealtThisWay), ([, what]) => one({ op: 'tap', what })),
   // "Until your next turn, those creatures can't block."
   map(seq(duration, punct(','), objectRef, ruleWords), ([dur, , what, rules]) =>
     rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur }))),
@@ -2221,6 +2225,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       return;
     }
     // "When you discard a nonland card this way, ...": a reflexive trigger, if the instruction before did that (CR 603.12).
+    const falls = seq(whenDamagedDies, opt(punct(',')))(t, s, c);
+    if (falls && falls.i < e) { out.steps.push({ op: 'if', cond: falls.v[0], then: body(falls.i) }); return; }
     const reflex = seq(word('when'), ahead(word('you')), conditionThisWay, opt(punct(',')))(t, s, c);
     if (reflex && reflex.i < e && reflex.v[2].c === 'result') { out.steps.push({ op: 'if', cond: reflex.v[2], then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(reflex.i) }] } }); return; }
     // "When you sacrifice a Food this turn, ...": a delayed trigger that lasts the turn (CR 603.7b).

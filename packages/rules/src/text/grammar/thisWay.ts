@@ -149,6 +149,10 @@ const givenWas: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('the'), word('sacrificed', 'discarded', 'exiled', 'milled'), word(...GIVEN_NOUNS.map((n) => n + "'s")), statWord, word('was', 'is'), comparedTo), ([, of, , by, , n]): ConditionIR => ({ c: 'result', of: of as ResultOf, filter: { [by]: n, name: THAT_ONE } })),
 );
 
+/** "Whenever a creature you control dealt damage this way dies this turn, ...": the same delayed trigger as "if a creature dealt damage this way dies this turn" (CR 603.7), each time one does. */
+export const whenDamagedDies: P<ConditionIR> = map(seq(word('when', 'whenever'), word('a'), word('creature', 'permanent'), opt(lit('you control')), lit('dealt damage'), THIS_WAY, lit('dies this turn')), ([, , w, yours]) =>
+  ({ c: 'result' as const, of: 'died' as const, filter: { ...(w === 'creature' ? { types: ['creature' as const] } : {}), ...(yours !== undefined ? { controller: 'you' as const } : {}), name: DIES_THIS_TURN } }));
+
 /** Conditions about what the instruction before did; hooked into condition.ts (inside an effect only). */
 export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If a creature dealt damage this way dies this turn, ...": a delayed trigger in the words of a condition (CR 603.7).
@@ -186,6 +190,9 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit("you can't choose"), alt(lit('an opponent'), lit('a player')), THIS_WAY), () => ({ c: 'not' as const, cond: { c: 'playerChosen' as const } })),
   map(seq(lit('excess damage'), word('is', 'was'), word('dealt'), THIS_WAY), () => ({ c: 'compare' as const, a: { result: 'excess' as const }, cmp: '>=' as const, b: 1 })),
   map(seq(dealtTo, word('dealt'), number, lit('or more damage'), THIS_WAY), ([who, , n]) => ({ c: 'dealtThisWay' as const, who, n: ['>=', n] as [Comparison, number] })),
+  // "If a player is dealt damage this way", "if a Dinosaur is dealt damage this way" (CR 120.3).
+  map(seq(dealtTo, lit('dealt damage'), THIS_WAY), ([who]) => ({ c: 'dealtThisWay' as const, who, n: ['>=', 1] as [Comparison, number] })),
+  map(seq(word('a', 'an'), noun, isWas, lit('dealt damage'), THIS_WAY), ([, n]) => (n.plural ? null : withFilter({ c: 'dealtThisWay' as const, who: 'object' as const, n: ['>=', 1] as [Comparison, number] }, n.f))),
   // "If you gained 4 or more life": the amount of the life gain that triggered the ability (CR 119.9); settleThisWay keeps it to such abilities.
   map(seq(lit('you gained'), number, lit('or more life'), opt(THIS_WAY)), ([, n]) => ({ c: 'compare' as const, a: { bound: 'amount' }, cmp: '>=' as const, b: n })),
 );
@@ -400,6 +407,11 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
       if (item.kind === 'milled' && item.node.inYard && !seen.has('milled')) { delete item.node.inYard; item.node.result = item.kind = 'died'; }
       const { node, kind, stat } = item;
       if (linked && node.t === 'result' && kind === 'exiled' && node.only === undefined) { delete node.of; node.t = 'linked'; node.key = 'exiled'; continue; }
+      // "If a creature is dealt damage this way, it gets +5/+0": "it" is the one the damage was for, so it must be for one.
+      if (node.c === 'dealtThisWay' && s.op === 'if' && /"t":"it"|OfIt"/.test(JSON.stringify([s.then, s.otherwise]))) {
+        const by = seen.get('dealt')?.steps.at(-1);
+        if (node.who !== 'object' || by?.op !== 'damage' || !(singleObject(by) || by.to.t === 'it')) return null;
+      }
       const had = seen.get(kind);
       const before = had && had.since <= 1 ? had.steps.slice(-1) : had ? [...had.steps] : [];
       const f = node.filter as ObjectFilter | undefined;
@@ -449,7 +461,7 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
         const only = dmg.length === 1 ? dmg[0] : undefined;
         const { name: _n, zone: _z, ...rest } = c.filter ?? {};
         const plain = !c.n && !c.paid && !s.otherwise && !JSON.stringify(s.then).includes('"t":"target"') && !JSON.stringify(s.then).includes('"op":"manual"');
-        if (only && only.op === 'damage' && singleObject(only) && plain) {
+        if (only && only.op === 'damage' && (singleObject(only) || (turn && !only.withNext)) && plain) {
           const then = fresh(s.then) as EffectIR;
           const when = { ev: c.of === 'died' ? 'dies' as const : 'leaves' as const, ...(Object.keys(rest).length > 0 ? { filter: rest } : {}) };
           return { op: 'delayed', when, body: then, watch: 'damaged', dur: turn ? 'untilEOT' : 'check' };

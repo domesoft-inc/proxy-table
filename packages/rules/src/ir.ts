@@ -1912,7 +1912,9 @@ export type ConditionIR =
       /** "Discard your hand. If you do": that was done, whatever the hand held (CR 118.5). */ hand?: true;
       /** "If it was an artifact": only what it was is asked, wherever it went instead (CR 608.2h, 903.9b). */ was?: true }
   /** "If an opponent is dealt 6 or more damage this way": one such player was, by the damage instruction before (CR 120.3). */
-  | { c: 'dealtThisWay'; who: 'anOpponent' | 'aPlayer' | 'you'; n: [Comparison, number] }
+  | { c: 'dealtThisWay'; who: 'anOpponent' | 'aPlayer' | 'you' | 'object'; n: [Comparison, number];
+      /** With who 'object', "if a Dinosaur is dealt damage this way": a permanent like this was, by that instruction. */
+      filter?: ObjectFilter }
   /** "When ~ enters, if you cast it" (CR 603.4): said of the permanent itself; its controller cast the spell it was (castRecord.ts). */
   | { c: 'youCast';
       /** "If you cast it from your hand". */
