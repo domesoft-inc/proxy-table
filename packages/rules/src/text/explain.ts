@@ -756,7 +756,7 @@ const saidOfMany = (text: string): string => text.replace(/^it gets\b/, 'they ge
   .replace(/^it doesn't untap during its controller's/, "they don't untap during their controllers'").replace(/^(they (?:get|gain)\b[^"]*?) and gains\b/, '$1 and gain').replace(/^they get\b([^"]*), then it attacks if able/, 'they get$1, then they attack if able');
 
 /** An instruction that starts with what the player does ("draw ..."), not with who else does it ("that player discards ..."). */
-const IMPERATIVE = /^(?:behold|cloak|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|move|end|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
+const IMPERATIVE = /^(?:behold|bolster|cloak|suspect|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|move|end|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
 
 function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
   const one = (text: string): { text: string; used: number } => ({ text, used: 1 });
@@ -850,6 +850,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const them = s.on.t === 'player' ? PLAYER_WORDS[s.on.p] : s.on.req.text;
         const you = s.on.t === 'player' && s.on.p === 'you';
         if (s.remove && s.all) return one((you ? 'you lose' : them + ' loses') + ' all ' + (s.kind === '*' ? '' : s.kind + ' ') + 'counters');
+        if (!s.remove && typeof s.n === 'object' && !('x' in s.n)) return one((you ? 'you get' : them + ' gets') + ('bound' in s.n && s.n.bound === 'amount' ? ' that many ' + s.kind + ' counters' : ' a number of ' + s.kind + ' counters equal to ' + quantityText(s.n)));
         if (!s.remove) return one((you ? 'you get' : them + ' gets') + ' ' + (s.n === 1 ? 'a' : countText(s.n)) + ' ' + s.kind + ' ' + (s.n === 1 ? 'counter' : 'counters'));
       }
       if (s.samePut) return one('put the same number and kind of counters on ' + refText(s.on));
@@ -1233,7 +1234,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'discover': return one('discover ' + quantityText(s.n));
     case 'cascade': return one(s.of ? 'cascade for ' + refText(s.of) + ' (exile cards from the top of your library until you exile a nonland card with lesser mana value, you may cast it without paying its mana cost, and put the rest on the bottom in a random order)' : 'cascade');
     case 'rule': {
-      const words = { cantBlock: "can't block", cantAttack: "can't attack", cantBeBlocked: "can't be blocked", mustAttack: 'attacks if able', doesntUntap: "doesn't untap", cantActivate: "can't have its activated abilities activated", ignoresDefender: "can attack as though it didn't have defender" }[s.rule];
+      const words = { assignsNone: 'assigns no combat damage', cantBlock: "can't block", cantAttack: "can't attack", cantBeBlocked: "can't be blocked", mustAttack: 'attacks if able', doesntUntap: "doesn't untap", cantActivate: "can't have its activated abilities activated", ignoresDefender: "can attack as though it didn't have defender" }[s.rule];
       return one(refText(s.what) + ' ' + words + (s.dur === 'nextUntap' ? " during its controller's next untap step" : s.dur === 'untilEOT' ? ' this turn' : durText(s.dur)));
     }
     case 'transform': return one('transform ' + refText(s.what));
@@ -1648,7 +1649,7 @@ export function conditionText(c: ConditionIR): string {
         : only('power') && f.power ? 'power ' + f.power[1] + (CMP_WORDS[f.power[0]] ?? '')
         : only('toughness') && f.toughness ? 'toughness ' + f.toughness[1] + (CMP_WORDS[f.toughness[0]] ?? '')
         : only('manaValue') && f.manaValue ? 'mana value ' + f.manaValue[1] + (CMP_WORDS[f.manaValue[0]] ?? '') : null;
-      const is = only('name') ? 'named ' + f.name : only('designation') ? String(f.designation) : only('tapped') ? (f.tapped ? 'tapped' : 'untapped') : only('attacking') ? 'attacking' : only('blocking') ? 'blocking' : only('token') && f.token ? 'a token' : only('commander') && f.commander ? 'a commander'
+      const is = only('name') ? 'named ' + f.name : only('designation') ? String(f.designation) : only('colors') && f.colors ? list(f.colors.map((c) => COLOR_NAMES[c]), 'or') : only('colorless') ? 'colorless' : only('tapped') ? (f.tapped ? 'tapped' : 'untapped') : only('attacking') ? 'attacking' : only('blocking') ? 'blocking' : only('token') && f.token ? 'a token' : only('commander') && f.commander ? 'a commander'
         : only('supertypes') && f.supertypes?.length === 1 && f.supertypes[0] === 'legendary' ? 'legendary' : f.nameIsSelf ? '~' : article(filterText(f));
       const w = c.what;
       if (w.t === 'it') return has !== null ? 'it has ' + has : "it's " + is;
@@ -1945,7 +1946,8 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
       if (r.damageOnly) return "Damage doesn't cause you to lose life";
       return r.exceptCombatDamage ? "Your life total can't be reduced by sources other than combat damage" : "Your life total can't change";
     case 'revealTop': return 'Play with the top card of your library revealed';
-    case 'tapBonus': return r.add === 'produced' ? 'Whenever you tap a land for mana, add one mana of any type that land produced'
+    case 'tapBonus': if (r.on === 'each') return 'Whenever a player taps ' + article(r.of ?? 'land') + ' for mana, that player adds ' + (typeof r.add === 'string' ? 'one mana of any type that land produced' : 'an additional ' + r.add.map((t) => '{' + t + '}').join(''));
+      return r.add === 'produced' ? 'Whenever you tap a land for mana, add one mana of any type that land produced'
       : r.on === 'yoursForC' ? 'Whenever you tap a permanent for {C}, add an additional {C}'
       : (r.of ? 'Whenever you tap ' + article(r.of) + ' for mana, add an additional ' : 'Whenever enchanted land is tapped for mana, its controller adds an additional ') + (r.add === 'anyColor' ? 'one mana of any color' : r.add.map((t) => '{' + t + '}').join(''));
     case 'spellsHelped': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast have ' + r.by;

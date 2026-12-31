@@ -1409,6 +1409,11 @@ function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
   if (/^Whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(text)) return { k: 'tapBonus', on: 'yoursForC', add: ['C'] };
   const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
+  const each = /^Whenever a player taps an? (land|Plains|Island|Swamp|Mountain|Forest) for mana, that player adds (?:(an additional )?((?:\{[WUBRGC]\})+)|(?:an additional )?one mana of any type that land produced)\.?$/i.exec(text);
+  if (each) {
+    const of = (each[1] as string).charAt(0).toUpperCase() + (each[1] as string).slice(1).toLowerCase();
+    return { k: 'tapBonus', on: 'each', ...(of === 'Land' ? {} : { of }), add: each[3] === undefined ? 'produced' : [...each[3].toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
+  }
   return /^Whenever you tap a land for mana, add one mana of any type that land produced\.?$/i.test(text) ? { k: 'tapBonus', on: 'yours', add: 'produced' } : null;
 }
 

@@ -197,6 +197,11 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/destroy all creatures you don't control and all planeswalkers you don't control/gi, "destroy all creatures and planeswalkers you don't control"],
   [/^If you control two or more other lands, (this land|~) enters tapped\./gim, '$1 enters tapped unless you control one or fewer other lands.'],
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
+  // CR 712: a card that calls its creature "him" or "her".
+  [/\b([Ee]xile) ([^.,]+), then return (?:him|her) to the battlefield transformed under (?:his|her) owner's control/g, "$1 $2, then return it to the battlefield transformed under its owner's control"],
+  // CR 701.10b, the shorter way of saying it.
+  [/\b([Dd]ouble) its (power and toughness|power|toughness)(?= until)/g, '$1 the $2 of it'],
+  [/\b([Dd]ouble) (~|this creature|that creature|equipped creature|enchanted creature|(?:another )?target (?:attacking )?creature)'s (power and toughness|power|toughness)(?= until)/g, '$1 the $3 of $2'],
   // "Whenever an opponent draws a card, they lose 2 life": the one player the event names is "that player", also as whose permanents are counted.
   [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they (lose|gain|draw|discard|create|mill|sacrifice)(?= (?:a|an|one|two|three|four|five|six|X|that many|that much|\\d+|half)\\b)', 'gm'), '$1that player $2s'],
   [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they get(?= [^.\\n]*(?:counters?\\b|\\{E\\}))', 'gm'), '$1that player gets'],

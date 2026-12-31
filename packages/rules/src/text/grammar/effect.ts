@@ -634,6 +634,8 @@ const oneShotRule: P<Steps> = alt(
   map(seq(objectRef, ruleWords, duration), ([what, rules, dur]) =>
     rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur }))),
   map(seq(alt(objectRef, map(word('they'), (): Ref => ({ t: 'it' }))), nextUntap), ([what]) => one({ op: 'rule', what, rule: 'doesntUntap', dur: 'nextUntap' })),
+  // CR 510.1: it deals no combat damage; anything else that deals damage goes on doing so.
+  map(seq(objectRef, lit('(assigns|assign) no combat damage this (turn|combat)')), ([what]) => (what.t === 'player' || (what.t === 'target' && what.req.what !== 'object') ? null : one({ op: 'rule', what, rule: 'assignsNone', dur: 'untilEOT' }))),
   map(seq(objectRef, despiteDefender), ([what]) => one({ op: 'rule', what, rule: 'ignoresDefender', dur: 'untilEOT' })),
   map(seq(objectRef, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
 );
@@ -1396,6 +1398,12 @@ function askedOfTarget(cond: ConditionIR, then: StepIR[]): StepIR[] | null {
   if (!JSON.stringify(cond).includes('"t":"it"') || !JSON.stringify(then).includes('"t":"target"')) return plain;
   const [only] = then;
   if (then.length !== 1 || !only) return null;
+  // "You may destroy target creature if it's tapped."
+  if (only.op === 'may' && Object.keys(only).every((k) => ['op', 'who', 'body'].includes(k))) {
+    const inner = askedOfTarget(cond, only.body.steps);
+    const last = inner?.[1];
+    return inner === null || inner.length !== 2 || !inner[0] || last?.op !== 'if' ? null : [inner[0], { ...last, then: { steps: [{ ...only, body: last.then }] } }];
+  }
   const spots = Object.entries(only).filter((x): x is [string, Extract<Ref, { t: 'target' }>] => typeof x[1] === 'object' && x[1] !== null && (x[1] as { t?: unknown }).t === 'target');
   const [spot] = spots;
   if (spots.length !== 1 || !spot || spot[1].req.what !== 'object' || spot[1].req.max !== 1) return null;

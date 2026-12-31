@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { hasKeyword } from './state.js';
 import { chars } from './characteristics.js';
 import { aimAt, countersOf, fight, pick, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { explainAbility } from './text/explain.js';
 import { basic } from './testing/scenario.js';
 
 const lib = Array.from({ length: 12 }, () => basic('Forest'));
@@ -78,4 +79,11 @@ describe('suspected (CR 701.60c)', () => {
     t.cast(0, 'Test Arrest', aimAt(['Test Guard']));
     expect(t.sc.find('Test Guard').zone).toBe('graveyard');
   });
+});
+
+it.each([
+  ["Whenever ~ attacks, if it's not suspected, you may suspect it.", "Whenever ~ attacks, if it's not suspected, you may suspect it."],
+  ["Whenever ~ attacks, destroy target creature if it's white or blue.", "Whenever ~ attacks, choose target creature. If it's white or blue, destroy it."],
+])('says so: %s', (text, words) => {
+  expect(explainAbility(readCard('Test Card', 'Creature — Elf', '{1}', text, '1/1').extra[0]!)).toBe(words);
 });

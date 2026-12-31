@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Chooser } from './testing/play.js';
 import { aimAt, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { explainAbility } from './text/explain.js';
 import { basic } from './testing/scenario.js';
 
 const lib = Array.from({ length: 12 }, () => basic('Forest'));
@@ -24,6 +25,12 @@ describe('what is read', () => {
   ])('not read: %s', (text) => {
     expect(readings(written('Test Card', 'Creature — Elf', '{1}', text, { pt: '1/1' }))).not.toContain('understood');
   });
+});
+
+it('says how many of them, and what is asked for', () => {
+  const says = (text: string): string => explainAbility(readCard('Test Card', 'Creature — Elf', '{1}', text, '1/1').extra[0]!);
+  expect(says('Whenever ~ attacks, you get {E} for each creature you control.')).toBe('Whenever ~ attacks, you get a number of energy counters equal to the number of creatures you control.');
+  expect(says('Whenever ~ attacks, you may pay any amount of {E}. If you do, ~ gets +X/+0 until end of turn.')).toContain('you may pay X {E}');
 });
 
 describe('an ability that costs energy', () => {

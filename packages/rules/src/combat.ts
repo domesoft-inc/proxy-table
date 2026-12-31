@@ -966,6 +966,7 @@ function planFor(
 ): { assignment: Assignment; body: PromptBodyOf<'assignDamage'> | null } | null {
   const d = at(b, src);
   if (!d) return null;
+  if (hasRule(state, rb, 'assignsNone', d)) return null;
   // CR 510.1a: its power, or its toughness when a rule says so.
   const total = damageByToughness(state, rb, d) ? Math.max(0, d.toughness ?? 0) : powerOf(d);
   if (total <= 0) return null;   // CR 510.1a

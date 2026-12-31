@@ -273,7 +273,7 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
         if (!('rule' in m) || m.rule.k !== 'tapBonus') continue;
         const rule = m.rule;
         const host = findObject(state, src.id)?.attachedTo;
-        if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : src.controller !== d.controller) continue;
+        if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && src.controller !== d.controller) continue;
         if (rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
         if (rule.on === 'yoursForC') {
           const made = info.options.filter((o) => o.length > 0);

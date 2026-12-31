@@ -619,7 +619,9 @@ export type StepIR =
       /** Its activated abilities can't be activated, mana abilities included (detain, CR 701.35a, 605.1a). */
       | 'cantActivate'
       /** "can attack this turn as though it didn't have defender" (CR 702.3b, 609.4). */
-      | 'ignoresDefender'; dur: Duration | 'nextUntap' }
+      | 'ignoresDefender'
+      /** "Assigns no combat damage" (CR 510.1). */
+      | 'assignsNone'; dur: Duration | 'nextUntap' }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */
@@ -2139,7 +2141,7 @@ export type RuleModIR =
    * land for mana, add one mana of any type that land produced": triggered mana abilities (CR 605.1b), added
    * with the land's own mana (mana.ts). on: the enchanted land, or each land of the source's controller.
    */
-  | { k: 'tapBonus'; on: 'enchanted' | 'yours'
+  | { k: 'tapBonus'; on: 'enchanted' | 'yours' /** "Whenever a player taps a land for mana, that player adds ...": any land, for whoever taps it. */ | 'each'
       /** "Whenever you tap a permanent for {C}": any permanent of the source's controller whose mana has {C} in it. */
       | 'yoursForC'; add: (Color | 'C')[] | 'produced' | 'anyColor';
       /** "Whenever you tap a Swamp for mana": only lands of this type. */
