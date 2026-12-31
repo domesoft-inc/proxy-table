@@ -1631,8 +1631,8 @@ export interface ObjectFilter {
   baseEither?: number;
   /** "with base power 0" (CR 208.4b). */
   basePower?: number;
-  /** A graveyard card that was put there from the battlefield this turn (CR 400.7). */
-  diedThisTurn?: true;
+  /** A graveyard card that was put there from the battlefield this turn (CR 400.7); 'anywhere': from any zone; 'milled': by being milled (CR 701.17). */
+  diedThisTurn?: true | 'anywhere' | 'milled';
   /** "With mana value less than or equal to the number of counters among permanents you control". */
   manaValueAmong?: true;
   /** "With mana value less than or equal to the number of cards in its controller's graveyard": of the player who controls the object asked about. */

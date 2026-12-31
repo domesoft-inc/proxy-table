@@ -185,6 +185,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('that (was|were) dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
   map(lit('that (was|were) put there from the battlefield this turn'), (): Part => ({ diedThisTurn: true })),
+  map(seq(lit('that (was|were) put there'), opt(lit('from anywhere')), lit('this turn')), (): Part => ({ diedThisTurn: 'anywhere' })),
+  map(lit('that (was|were) milled this turn'), (): Part => ({ diedThisTurn: 'milled' })),
   // "blocking or blocked by ~" (CR 509.1g).
   map(seq(lit('blocking or blocked by'), other), ([, ref]): Part => ({ inCombatWith: ref })),
   // "target creature blocked by ~": the attacker it blocks (CR 509.1g).

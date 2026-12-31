@@ -939,7 +939,7 @@ export interface TurnLog {
   /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
   permanentsDied?: number[];
   /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
-  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean; /** A creature card, as it is there. */ creatureCard?: true }[];
+  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean; /** A creature card, as it is there. */ creatureCard?: true; /** The card, by the id it has there (CR 400.7), and whether it was milled. */ id?: ObjId; milled?: true }[];
   /** Permanent cards put into each seat's graveyard (CR 700.11), and permanents that left the battlefield under each seat's control. */
   descended?: number[];
   leftBattlefield?: number[];

@@ -51,6 +51,12 @@ function damagedSoFar(state: GameState, id: ObjId): ObjId[] {
   return [...(log?.damagedBy[id] ?? []), ...since.flatMap(({ e }) => (e.k === 'damage' && 'obj' in e.to && e.to.obj === id ? [e.src] : []))];
 }
 
+/** Whether a card of a graveyard was put there this turn: from the battlefield, from anywhere, or milled (CR 400.7, 701.17). */
+function putThere(state: GameState, id: ObjId, how: true | 'anywhere' | 'milled'): boolean {
+  const log = readTurnLog(state);
+  return how === true ? log?.died?.includes(id) ?? false : log?.intoGraveyard?.some((x) => x.id === id && (how === 'anywhere' || x.milled === true)) ?? false;
+}
+
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
   return f.trait !== undefined || f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
@@ -153,7 +159,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   // "that entered this turn": the turn's log has the ids of what came onto the battlefield (turnFacts.ts).
   if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
   if (f.manaValueYard && d.manaValue > (state.zones.graveyard[d.controller]?.length ?? 0)) return false;
-  if (f.diedThisTurn && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
+  if (f.diedThisTurn && !(d.zone === 'graveyard' && putThere(state, d.id, f.diedThisTurn))) return false;
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.basePower !== undefined && d.basePower !== f.basePower) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;
