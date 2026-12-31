@@ -58,6 +58,7 @@ export function createScryfallCache(deps: ScryfallCacheDeps = {}): RemoteImageCa
   const forTable = new Map<string, Promise<string | null>>();
   const created: string[] = [];
   let nextSlot = 0;
+  let disposed = false;
 
   const openCache = async (): Promise<Cache | null> => {
     if (!storage) return null;
@@ -70,7 +71,9 @@ export function createScryfallCache(deps: ScryfallCacheDeps = {}): RemoteImageCa
 
   const objectUrl = (blob: Blob): string => {
     const url = createUrl(blob);
-    created.push(url);
+    // What was still being fetched or shrunk at `dispose` has nobody left to revoke it.
+    if (disposed) revokeUrl(url);
+    else created.push(url);
     return url;
   };
 
@@ -142,6 +145,7 @@ export function createScryfallCache(deps: ScryfallCacheDeps = {}): RemoteImageCa
       return copy;
     },
     dispose() {
+      disposed = true;
       for (const url of created.splice(0)) revokeUrl(url);
       settled.clear();
       forTable.clear();

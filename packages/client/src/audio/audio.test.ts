@@ -36,6 +36,21 @@ describe('Throttle', () => {
     expect(t.take('c', 100, 500)).toBe(false);
     expect(t.take('c', 500, 500)).toBe(true);
   });
+
+  it('lets a sound start between two that are booked, and counts those booked ahead', () => {
+    const t = new Throttle(40, 3);
+    expect(t.take('a', 0, 1000)).toBe(true);
+    expect(t.take('a', 420, 1000)).toBe(true);
+    expect(t.take('a', 390, 1000)).toBe(false);
+    expect(t.take('a', 100, 1000)).toBe(true);
+    // The three of them sound at 420.
+    expect(t.take('b', 200, 1000)).toBe(false);
+    // One booked far ahead does not make it forget what sounds now.
+    const u = new Throttle(0, 1);
+    expect(u.take('a', 0, 500)).toBe(true);
+    expect(u.take('b', 950, 500)).toBe(true);
+    expect(u.take('c', 100, 500)).toBe(false);
+  });
 });
 
 describe('sounds', () => {

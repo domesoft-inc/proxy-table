@@ -133,6 +133,28 @@ describe('createScryfallCache', () => {
     expect(revoked.sort()).toEqual(['blob:scry/0', 'blob:scry/1']);
   });
 
+  it('revokes the URL of a picture fetched, or a copy made, only after dispose', async () => {
+    let shrunk!: () => void;
+    const table = new Blob(['small']);
+    const late = setup({ cacheStorage: null, fetchImage: async () => imageResponse(), shrink: (full) => new Promise((done) => (shrunk = () => done({ full, table }))) });
+    await late.cache.resolve(URL_A);
+    const copy = late.cache.resolve(URL_A, 'table');
+    await vi.waitFor(() => expect(shrunk).toBeDefined());
+    late.cache.dispose();
+    shrunk();
+    await copy;
+    expect(late.revoked.sort()).toEqual(['blob:scry/0', 'blob:scry/1']);
+
+    let answer!: () => void;
+    const slow = setup({ cacheStorage: null, fetchImage: () => new Promise((done) => (answer = () => done(imageResponse()))) });
+    const picture = slow.cache.resolve(URL_A);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    slow.cache.dispose();
+    answer();
+    await picture;
+    expect(slow.revoked).toEqual(['blob:scry/0']);
+  });
+
   it('gives the table what there is when the picture could not be fetched, or does not exist', async () => {
     const shrink = async (full: Blob) => ({ full, table: full });
     const away = setup({ cacheStorage: null, shrink, fetchImage: async () => Promise.reject(new Error('offline')) });

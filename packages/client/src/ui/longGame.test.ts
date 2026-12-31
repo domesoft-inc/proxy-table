@@ -5,6 +5,7 @@ import { cardView, indexCard, lookup, makeView, playerSummary, useFakeDom } from
 import type { CardIndex } from '../data/cardIndex.js';
 import type { PictureSize } from '../data/shrinkImage.js';
 import { pictureFor } from './cards.js';
+import { setCardSize } from './cardSize.js';
 import { Overrides } from './overrides.js';
 import { disposeTable, renderTable } from './table.js';
 
@@ -48,6 +49,31 @@ describe('a long game', () => {
     t.next();
     expect(new Set(t.asked)).toEqual(new Set(['table']));
     t.close();
+  });
+
+  it('changes to the full picture at once when cards are made too large for the other, or the screen finer', () => {
+    const resized = new Set<() => void>();
+    Object.assign(window, { addEventListener: (type: string, fn: () => void) => type === 'resize' && resized.add(fn), removeEventListener: (_type: string, fn: () => void) => resized.delete(fn) });
+    vi.stubGlobal('devicePixelRatio', 2);
+    setCardSize(90);
+    const t = mount();
+    try {
+      t.next();
+      t.asked.length = 0;
+      setCardSize(100);
+      expect(t.asked).toEqual([]);
+      setCardSize(160);
+      expect(new Set(t.asked)).toEqual(new Set(['full']));
+      setCardSize(100);
+      t.asked.length = 0;
+      vi.stubGlobal('devicePixelRatio', 4);
+      for (const fn of resized) fn();
+      expect(t.root.elements().filter((el) => el.tagName === 'img').map((el) => (el as unknown as { src: string }).src)).not.toContain('blob:table');
+    } finally {
+      t.close();
+      setCardSize(null);
+    }
+    expect(resized.size).toBe(0);
   });
 
   it('shows the full picture only where cards are too large for the table-size one to be sharp', () => {
