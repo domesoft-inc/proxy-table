@@ -2203,6 +2203,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (forTurn && forTurn.i < e) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: body(forTurn.i), dur: 'untilEOT' }); return; }
     // Delayed triggers (CR 603.7): the moment first or last in the sentence.
     const first = seq(delayedWhen, opt(punct(',')))(t, s, c);
+    // "At the beginning of the next end step, reveal cards from the top of your library until ..., put ..., then shuffle": one instruction of several parts, read whole.
+    const firstAll = first && first.i < e ? acrossSentences(all, first.i, c) : null;
+    if (first && firstAll && firstAll.i >= e && boundary(firstAll.i)) { out.steps.push({ op: 'delayed', when: first.v[0], body: { steps: firstAll.v } }); skipTo = firstAll.i; return; }
     if (first && first.i < e) { out.steps.push({ op: 'delayed', when: first.v[0], body: body(first.i) }); return; }
     // ("If you do, sacrifice it at ..." is read below: the condition is looked at now.)
     const doneFirst = at(t, s, lit('if you do'), c) !== null;

@@ -1192,6 +1192,8 @@ export type StepIR =
        * or ('shield') only the prevention shield the instruction before it made ("when damage is prevented this way", CR 615.13).
        */
       watch?: 'damaged' | 'shield' | 'object';
+      /** "Exile all creatures you control. At the beginning of the next end step, ... that many": how many of these the effect did, counted as the trigger is made and kept for it (CR 603.7c). */
+      tally?: ResultOf;
       /** With watch 'object': "when that creature dies this turn", "when it becomes tapped this turn": only that permanent is watched (CR 603.7c). */
       on?: Ref;
       /** How long it waits: this turn, or ('check') only until state-based actions are next checked, which is when damage destroys (CR 704.5g, 120.6). Absent: until it triggers once. */
