@@ -415,7 +415,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
         ];
       }
       return [
-        h('p', null, b.text + (b.atLeast ? '' : ' (' + rangeText(b.min, b.max) + ')')),
+        h('p', null, b.text + (b.atLeast ? '' : ' (' + (b.allOrNone ? b.max + ' or none' : rangeText(b.min, b.max)) + ')')),
         h('p.muted', null, 'Click the glowing cards, or the names here.'),
         h('div.r-chips', null, ...b.from.map((id) => numbered(c, chip(objName(names, id) + (b.atMost || b.atLeast ? ' (' + ((b.atMost ?? b.atLeast)?.values[id] ?? 0) + ')' : ''), draft.objs.includes(id), () => (draft.toggleObj(id, b.max), c.redraw()))))),
         // A limit on the total ("with total mana value 4 or less"): each with what it counts for, and the total so far.

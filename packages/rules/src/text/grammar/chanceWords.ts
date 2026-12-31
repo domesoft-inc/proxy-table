@@ -20,7 +20,7 @@ const chosen: P<Quantity> = map(alt(lit('the chosen number'), lit('the number yo
 /** "the result", "the chosen number", "the number of flips you won": numbers an earlier instruction of the effect made. */
 export const chanceAmount: P<Quantity> = alt<P<Quantity>[]>(
   result, chosen,
-  map(alt(lit('the number of flips you won'), lit('the number of coin flips you won')), () => ({ bound: FLIPS_WON })),
+  map(alt(lit('the number of flips you won'), lit('the number of coin flips you won'), lit('the number of flips won')), () => ({ bound: FLIPS_WON })),
 );
 
 /** "for each flip you won", "for each even result". */

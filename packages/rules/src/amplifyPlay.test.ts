@@ -1,0 +1,41 @@
+// "As ~ enters, put N +1/+1 counters on it for each Beast card you reveal in your hand" (CR 614.1c, 702.38a).
+import { describe, expect, it } from 'vitest';
+import { countersOf, pick, playTable, readCard, readings, written } from './testing/play.js';
+
+const being = (name: string, kind = 'Beast', text = '') => readCard('Test ' + name, 'Creature — ' + kind, '{1}', text, '2/2');
+
+describe('cards revealed as it enters', () => {
+  const growing = being('Alpha', 'Beast', 'Amplify 2 (As this creature enters, put two +1/+1 counters on it for each Beast card you reveal in your hand.)');
+  it('two counters for each one shown, of its kind only', () => {
+    const t = playTable({ hands: [[growing, being('Ox'), being('Elk'), being('Newt', 'Newt')], []] });
+    t.cast(0, 'Test Alpha', (p) => {
+      if (p.body.k !== 'chooseObjects') return undefined;
+      expect([p.private, t.names(p.body.from).sort()]).toEqual([true, ['Test Elk', 'Test Ox']]);
+      return { k: 'chooseObjects', objs: p.body.from.slice(0, 1) };
+    });
+    expect(countersOf(t, 'Test Alpha')).toBe(2);
+    // The one shown is seen by all, the other is not spoken of.
+    expect(t.sc.state.zones.hand[0]!.filter((id) => t.sc.state.objects[id]!.revealedTo === 'all')).toHaveLength(1);
+  });
+  it('is asked whatever the hand holds, and never with an empty one', () => {
+    for (const [hand, asks] of [[[being('Newt', 'Newt')], 1], [[], 0]] as const) {
+      const t = playTable({ hands: [[growing, ...hand], []] });
+      let n = 0;
+      t.cast(0, 'Test Alpha', (p) => { if (p.body.k === 'chooseObjects') n++; return undefined; });
+      expect([n, countersOf(t, 'Test Alpha')]).toEqual([asks, 0]);
+    }
+  });
+  it('either of two kinds; any number of other artifact cards', () => {
+    const flock = being('Flock', 'Bird', 'As ~ enters, put a +1/+1 counter on it for each Bird and/or Soldier card you reveal in your hand.');
+    const t = playTable({ hands: [[flock, being('Wren', 'Bird'), being('Scout', 'Soldier'), being('Ox')], []] });
+    t.cast(0, 'Test Flock', pick('Test Wren', 'Test Scout'));
+    expect(countersOf(t, 'Test Flock')).toBe(2);
+    const golem = readCard('Test Golem', 'Artifact Creature — Golem', '{1}', 'As ~ enters, you may reveal any number of other artifact cards from your hand. ~ enters with a +1/+1 counter on it for each card revealed this way.', '1/1');
+    const u = playTable({ hands: [[golem, written('Test Relic', 'Artifact', '{1}', '')], []] });
+    u.cast(0, 'Test Golem', pick('Test Relic'));
+    expect(countersOf(u, 'Test Golem')).toBe(1);
+  });
+  it('is not read of cards elsewhere', () => {
+    expect(readings(written('Test Odd', 'Creature — Ox', '{1}', 'As ~ enters, put a +1/+1 counter on it for each Beast card you reveal in your library.', { pt: '1/1' }))).toEqual(['none']);
+  });
+});

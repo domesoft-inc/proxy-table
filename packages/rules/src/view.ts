@@ -7,7 +7,7 @@
 //  - a spectator (seat null, or a seat number that is not at the table) sees only public things.
 // A hidden object never appears at all, not even by id: counts stand in for it.
 import { openPrompts } from './agenda.js';
-import { hasBlessing } from './blessing.js';
+import { hasBlessing, hasStory } from './blessing.js';
 import { emblemText, emblemsOf } from './emblems.js';
 import { DUNGEONS, initiativeOf } from './dungeons.js';
 import { monarchOf } from './monarch.js';
@@ -317,9 +317,9 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       // Only the battlefield has control-changing effects (CR 108.4, 613.1b).
       controller: obj.zone === 'battlefield' ? charsOnBoard(state, lib, obj.id).controller : obj.controller,
       // A token without a definition of its own has no key: '' says so.
-      def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
+      def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.status.flipped && values.lower ? 'back' : obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
       // Only commanders: a stable key on any other card would link it across hidden zones (CR 400.7).
-      card: card?.commander ? card.key : known ? commanderKeys(state, obj)[0] ?? null : null,
+      card: card?.commander ? card.key : known ? commanderKeys(state, obj.pile ? { ...obj, pile: obj.pile.filter((part) => partView(obj, part, known) !== null) } : obj)[0] ?? null : null,
       ...(obj.pile ? { under: obj.pile.map((part) => partView(obj, part, known)) } : {}),
       tapped: obj.status.tapped,
       faceDown: obj.status.faceDown,
@@ -373,7 +373,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       modes: [...s.modes],
       confidence,
       inProgress: !s.complete,
-      ...(obj.kind === 'spellCopy' ? { copy: true as const } : {}),
+      ...(obj.kind === 'spellCopy' && !s.left ? { copy: true as const } : {}),
     };
   };
 
@@ -402,6 +402,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     ...(p.dungeons ? { dungeonsDone: [...p.dungeons] } : {}),
     ...(p.speed !== undefined ? { speed: p.speed } : {}),
     ...(hasBlessing(state, p.seat) ? { blessing: true as const } : {}),
+    ...(hasStory(state, p.seat) ? { story: true as const } : {}),
     ...(emblemsOf(state, p.seat).length > 0 ? { emblems: emblemsOf(state, p.seat).map((o) => ({ id: o.id, text: emblemText(o) })) } : {}),
     stops: p.seat === viewer ? clone(p.stops) : null,
     ...(p.seat === viewer && p.passStop ? { passStop: clone(p.passStop) } : {}),

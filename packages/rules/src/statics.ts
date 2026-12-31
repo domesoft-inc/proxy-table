@@ -25,12 +25,12 @@ import { chosenFor, chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
-import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
+import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
-import { hasBlessing } from './blessing.js';
+import { hasBlessing, hasStory } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
 import { hasCompleted, initiativeOf } from './dungeons.js';
@@ -106,7 +106,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     else if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
   }
   if (f.faceDown !== undefined && p.obj.status.faceDown !== f.faceDown) return false;
-  if (f.inCombatWith || f.powerVs || f.notRef || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat) return false;
+  if (f.inCombatWith || f.powerVs || f.notRef || f.sameNameAsSource || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat) return false;
   if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
   return true;
@@ -315,6 +315,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return n === null ? null : isPrime(n);
     }
     case 'yourTurn': return state.turn.active === you;
+    case 'extraTurn': return state.turn.extra !== undefined;
     case 'sparedYou': case 'beenAttacked': case 'sameNamed': return null;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
@@ -379,7 +380,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Said of a resolving effect only (effects/flow.ts).
-    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     case 'castHow': return castHow(state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);
@@ -398,7 +399,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'theirTurn': return that === undefined ? null : state.turn.active === that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
     case 'completedDungeon': return hasCompleted(state, you, c.name);
-    case 'designated': return c.as === 'initiative' ? initiativeOf(state) === you : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
+    case 'designated': return c.as === 'enduringStory' ? hasStory(state, you) : c.as === 'initiative' ? initiativeOf(state) === you : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     // CR 712.4a is asked by triggers only (compile.ts settleOwnWords).
     case 'ownAll': case 'manual': return null;
   }
@@ -636,12 +637,13 @@ function abilitiesOf(state: GameState, lib: CardLibrary, o: GameObject): readonl
   // Either door of a Room may hold the ability (CR 709.5): which are unlocked is asked of its values afterwards.
   const room = (o.copyOf ?? o.tokenDef?.values)?.room;
   if (room !== undefined) return doors(findDef(lib, room));
-  if (o.copyOf) return o.copyOf.abilities;
-  if (o.tokenDef) return ((o.face === 'back' && o.tokenDef.back) || o.tokenDef.values).abilities;
+  const up = (values: { abilities: readonly AbilityIR[]; lower?: LowerHalf }): readonly AbilityIR[] => (o.status.flipped && values.lower ? values.lower : values).abilities;   // CR 710.2
+  if (o.copyOf) return up(o.copyOf);
+  if (o.tokenDef) return up((o.face === 'back' && o.tokenDef.back) || o.tokenDef.values);
   const card = o.card === null ? undefined : state.cards[o.card];
   const def = card ? findDef(lib, card.def) : undefined;
   if (def && isRoom(def)) return doors(def);
-  return def ? faceOf(def, o.face).abilities : NONE;
+  return def ? up(faceOf(def, o.face)) : NONE;
 }
 
 const DOORS = new WeakMap<CardDef, readonly AbilityIR[]>();

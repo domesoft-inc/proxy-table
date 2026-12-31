@@ -26,11 +26,12 @@ const PT_LAYERS: readonly string[] = ['7a', '7b', '7c', '7d'];
 
 /**
  * Whether the engine applies this part of a static ability a permanent was given (layers.ts applyGranted): a
- * rule, power and toughness, and keywords the permanent gives itself ("During your turn, this creature has
- * first strike"). Changeling is not among those: it says what the permanent is, which layer 4 settled.
+ * rule, power and toughness, and what the permanent gives itself ("During your turn, this creature has
+ * first strike") or the one it is attached to ("Equipped creature has flying", CR 613.8a): keywords and
+ * abilities that change no characteristics. Changeling is not among those: it says what the permanent is, which layer 4 settled.
  */
 export const givenPartWorks = (m: Extract<import('../ir.js').AbilityIR, { kind: 'static' }>['mods'][number]): boolean =>
-  'rule' in m || PT_LAYERS.includes(m.layer) || (m.layer === '6' && 't' in m.affected && m.affected.t === 'self' && m.modify.k === 'addAbilities' && m.modify.abilities.every((a) => a.kind === 'keyword' && a.kw !== 'changeling'));
+  'rule' in m || PT_LAYERS.includes(m.layer) || (m.layer === '6' && 't' in m.affected && m.modify.k === 'addAbilities' && m.modify.abilities.every((a) => (a.kind === 'keyword' ? a.kw !== 'changeling' : a.kind === 'activated' || a.kind === 'triggered')));
 
 /**
  * Whether the engine applies a replacement effect itself (replace.ts): the event and what happens
@@ -83,8 +84,6 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
   const stepsOk = (steps: readonly StepIR[]): boolean => fullyAutomatic(steps) && steps.every((s, i) => {
     // "If a permanent you control would be put into a graveyard this turn, exile it instead. Return it ...": "it" is what will be exiled, and nothing keeps that.
     if (s.op === 'replace' && s.rep.event === 'zoneChange' && s.what === undefined && JSON.stringify(steps.slice(i + 1)).includes('"t":"it"')) return false;
-    // A spell back in the hand before it has done everything: the rest is for its controller (effects.ts leavesEarly).
-    if (a.kind === 'spell' && s.op === 'returnToHand' && s.what.t === 'self' && i < steps.length - 1) return false;
     if (s.op === 'grant') return given(s.abilities);
     if (s.op === 'become') return s.mods.every((m) => m.modify.k !== 'addAbilities' || given(m.modify.abilities));
     if (s.op === 'token') return nested(s.spec.abilities) && (s.also ?? []).every((a) => nested(a.spec.abilities));

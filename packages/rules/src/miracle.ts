@@ -3,8 +3,8 @@
 //
 // The question comes at that very draw: what the same effect still draws waits beneath it (zones.ts), so the choice is
 // made without having seen the later cards. What the others are told meanwhile speaks only of a card being drawn.
-// That a question came would tell them that the card has miracle (CR 400.2, hidden.ts). So a player whose deck has such
-// a card is stopped at the first card of every turn, whatever it is; that says something of the deck, never of the hand.
+// Only a player who did draw such a card first is stopped. The pause itself may give it away; it is the owners' wish
+// that no other draw is held up for that.
 // A revealed card stays face up to the table until it leaves the hand or that ability has left the stack (CR 702.94b; hidden.ts).
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
@@ -24,12 +24,9 @@ function drawnSoFar(state: GameState, seat: Seat): number {
 
 const hasMiracle = (state: GameState, lib: CardLibrary, id: ObjId): boolean => chars(state, lib, id).keywords.includes('miracle');
 
-/** Whether a card of this player's deck, wherever it is, has miracle: a deck does not change during a game. */
-const deckMiracles = (lib: CardLibrary, seat: Seat): boolean => Object.values(lib.defs).some((def) => def.owner === seat && def.faces.some((f) => f.abilities.some((a) => a.kind === 'keyword' && a.kw === 'miracle')));
-
-/** Whether the card just drawn is the seat's first of the turn and may have miracle, as far as the others know; before: the cards drawn by the same instruction, which no event has told of yet. */
+/** Whether the card just drawn is the seat's first of the turn and has miracle; before: the cards drawn by the same instruction, which no event has told of yet. */
 export function miracleDrawn(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, before: number): boolean {
-  return before === 0 && state.stage === 'playing' && findObject(state, id)?.kind === 'card' && drawnSoFar(state, seat) === 0 && (hasMiracle(state, lib, id) || deckMiracles(lib, seat));
+  return before === 0 && state.stage === 'playing' && findObject(state, id)?.kind === 'card' && drawnSoFar(state, seat) === 0 && hasMiracle(state, lib, id);
 }
 
 /** Has the question asked next; rest: what of the draw is left, beneath it. While other questions are open both wait below the task that takes their answers. */
@@ -49,9 +46,7 @@ export function runMiracle(state: GameState, lib: CardLibrary, t: Task): void {
   if (t.stage === 0) {
     ask(state, makePrompt(state, {
       seat: Number(t.memo.seat), title: 'drawing a card', private: true,
-      ...(hasMiracle(state, lib, id)
-        ? { body: { k: 'yesNo' as const, text: 'You drew ' + chars(state, lib, id).name + ' as your first card this turn. Reveal it, to be able to cast it for its miracle cost?' }, default: { k: 'yesNo' as const, yes: false } }
-        : { body: { k: 'chooseObjects' as const, from: [], min: 0, max: 0, text: 'You drew ' + chars(state, lib, id).name + ' as your first card this turn. It has no miracle: go on.' }, default: { k: 'chooseObjects' as const, objs: [] } }),
+      body: { k: 'yesNo', text: 'You drew ' + chars(state, lib, id).name + ' as your first card this turn. Reveal it, to be able to cast it for its miracle cost?' }, default: { k: 'yesNo', yes: false },
     }), { ...t, stage: 1 });
     return;
   }

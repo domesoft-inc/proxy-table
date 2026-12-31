@@ -371,6 +371,7 @@ export class PromptDraft {
         return this.objs.length === b.n ? null : 'Choose ' + b.n + ' card' + (b.n === 1 ? '' : 's') + '.';
       case 'chooseObjects': {
         if (this.objs.length < b.min || this.objs.length > b.max) return 'Choose ' + rangeText(b.min, b.max) + '.';
+        if (b.allOrNone && this.objs.length > 0 && this.objs.length < b.max) return 'Choose ' + b.max + ', or none.';
         if (b.atMost && this.picked(b.atMost) > b.atMost.n) return 'Total ' + STAT_WORDS[b.atMost.stat] + ' ' + this.picked(b.atMost) + ': no more than ' + b.atMost.n + '.';
         if (b.atLeast && this.picked(b.atLeast) < b.atLeast.n) return 'Total ' + STAT_WORDS[b.atLeast.stat] + ' ' + this.picked(b.atLeast) + ': ' + b.atLeast.n + ' or more is needed.';
         const total = this.totalPower();

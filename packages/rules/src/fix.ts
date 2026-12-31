@@ -13,7 +13,7 @@ import type { Action, FixOp, FixOf } from './actions.js';
 import { dropPending, pushTask } from './agenda.js';
 import { endCast } from './casting.js';
 import { chars, controllerOf } from './characteristics.js';
-import { setBlessing } from './blessing.js';
+import { ENDURING_STORY, setBlessing } from './blessing.js';
 import { chosenProblem, writeChosen } from './chosen.js';
 import { createEmblem, removeEmblem } from './emblems.js';
 import { setDayNightByFix, showOtherFace } from './dayNight.js';
@@ -31,6 +31,7 @@ import { emit } from './events.js';
 import type { KeywordId } from './ir.js';
 import { HAND_MARKS, KEYWORD_IDS, keywordAbility } from './ir.js';
 import { tapsToAttack } from './keywords.js';
+import { isFlipCard } from './halves.js';
 import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
 import { findDef, hasBack } from './library.js';
@@ -200,7 +201,7 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       const card = obj.card === null ? undefined : state.cards[obj.card];
       const def = card ? findDef(lib, card.def) : undefined;
       if (obj.pile?.some((p) => partTurns(state, lib, p))) return null;
-      return def && hasBack(def) ? null : 'That card has only one face.';
+      return def && (hasBack(def) || isFlipCard(def)) ? null : 'That card has only one face.';
     }
     case 'removeFromCombat': return c.onBattlefield(op.obj);
     case 'addAttacker':
@@ -263,7 +264,7 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
     case 'speed': return c.seat(op.seat) ?? (Number.isInteger(op.set) && op.set >= 0 && op.set <= MAX_SPEED ? null : 'Speed is a number from 0 to 4.');
     case 'dayNight': return op.is === null || op.is === 'day' || op.is === 'night' ? null : 'Say day, night or neither.';
     case 'monarch': return op.seat === null ? null : c.seat(op.seat);
-    case 'blessing': return c.seat(op.seat) ?? (typeof op.has === 'boolean' ? null : 'Say whether they have it.');
+    case 'blessing': case 'story': return c.seat(op.seat) ?? (typeof op.has === 'boolean' ? null : 'Say whether they have it.');
     case 'emblem': return c.seat(op.seat) ?? (typeof op.text === 'string' && op.text.trim() !== '' && op.text.length <= MAX_TEXT ? null : 'Type what the emblem says.');
     case 'removeEmblem': return typeof op.obj === 'string' && state.objects[op.obj]?.kind === 'emblem' ? null : 'That is not an emblem.';
     case 'reaskPrompt': return state.pending ? null : 'No question is waiting.';
@@ -633,6 +634,10 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       // CR 701.27: a permanent that transforms stays the same object; only the face up changes.
       const obj = findObject(state, op.obj) as GameObject;
       if (obj.pile) { showOtherFace(state, lib, obj.id); return; }   // CR 731.2i
+      const card = obj.card === null ? undefined : state.cards[obj.card];
+      const def = card ? findDef(lib, card.def) : undefined;
+      // A flip card: flipped by hand, or put right again.
+      if (def && isFlipCard(def)) { if (obj.status.flipped) delete obj.status.flipped; else obj.status.flipped = true; return; }
       obj.face = obj.face === 'front' ? 'back' : 'front';
       loyaltyAfterTransform(state, lib, obj.id);
       return;
@@ -738,6 +743,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'dayNight': setDayNightByFix(state, lib, op.is); return;
     case 'monarch': setMonarchByFix(state, op.seat); return;
     case 'blessing': setBlessing(state, op.seat, op.has); return;
+    case 'story': setBlessing(state, op.seat, op.has, ENDURING_STORY); return;
     case 'emblem': createEmblem(state, op.seat, compileText(op.text, {})); return;
     case 'removeEmblem': removeEmblem(state, op.obj); return;
     case 'undoVerdict': undoVerdict(state); return;

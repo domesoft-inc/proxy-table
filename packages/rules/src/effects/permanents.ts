@@ -5,6 +5,7 @@ import { makePrompt } from '../agenda.js';
 import { isSpellOnStack } from '../spellEffects.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import { chosenFor } from '../chosen.js';
+import { copiableValuesOf } from '../copyValues.js';
 import { clone } from '../clone.js';
 import { removeFromCombat } from '../combat.js';
 import { emit } from '../events.js';
@@ -268,6 +269,20 @@ export function transform(run: Run, step: StepOf<'transform'>): Out {
   const ids = objectsOf(run, step.what);
   for (const id of ids) turnOver(run, id);
   memo.them = ids;
+  return 'next';
+}
+
+/** CR 710.4: once flipped it stays so. A permanent keeps the status whatever it becomes a copy of (CR 110.5c). */
+export function turnUpsideDown(run: Run, id: ObjId): void {
+  const { state, lib } = run;
+  const o = findObject(state, id);
+  if (!o || o.zone !== 'battlefield' || o.status.flipped || !copiableValuesOf(state, lib, o)?.lower) return;
+  o.status.flipped = true;
+  emit(state, 'public', { k: 'transform', obj: id, flipped: true });
+}
+
+export function flipOver(run: Run, step: StepOf<'flipOver'>): Out {
+  for (const id of objectsOf(run, step.what)) turnUpsideDown(run, id);
   return 'next';
 }
 

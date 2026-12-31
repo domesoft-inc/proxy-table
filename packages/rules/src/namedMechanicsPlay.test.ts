@@ -168,6 +168,13 @@ describe('Prowl, surge and freerunning (CR 702.76, 702.117, 702.173)', () => {
     u.cast(0, 'Test Wave Rider');
     expect([waysAsked(u), u.life(0), spent(u, 0)]).toStrictEqual([[], 40, 5]);
   });
+  it('extort of the card itself gains all the life its opponents lost (CR 702.101a)', () => {
+    for (const text of ['Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)', 'Whenever you cast a spell, each opponent loses 1 life and you gain that much life.']) {
+      const t = table({ players: 3, hands: [[readCard('Test Cub', 'Creature — Bear', '{G}', '', '2/2')], [], []], battlefield: [[readCard('Test Priest', 'Creature — Cleric', '{1}', text, '1/1')], [], []] });
+      t.cast(0, 'Test Cub', say(true));
+      expect([t.life(0), t.life(1), t.life(2)], text).toStrictEqual([42, 39, 39]);
+    }
+  });
   it('prowl: after a creature of one of its types dealt combat damage to a player', () => {
     for (const [attacker, asked] of [[rogue, true], [creature('Test Plain Bear', '{G}', 2, 2), false]] as const) {
       const t = table({ hands: [[thief]], battlefield: [[attacker]] });

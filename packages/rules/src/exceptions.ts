@@ -50,6 +50,7 @@ export function withExceptions(values: CopiableValues, mods: readonly Modificati
     }
   }
   // A Room's doors are read again when they open: what was excepted is kept to be applied then (CR 707.9).
-  if (v.room !== undefined && mods.length > 0) v.except = [...(v.except ?? []), ...(clone(mods) as Modification[])];
+  // So is what was excepted of a flip card, for when it flips (CR 710.2).
+  if ((v.room !== undefined || v.lower) && mods.length > 0) v.except = [...(v.except ?? []), ...(clone(mods) as Modification[])];
   return v;
 }

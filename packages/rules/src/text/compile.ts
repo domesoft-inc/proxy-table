@@ -11,7 +11,7 @@ import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, AbilityOf, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import { SACRIFICED } from './grammar/quantity.js';
 import type { ManaType } from '../state.js';
-import { inKnownWords } from './sameWords.js';
+import { inKnownWords, selfSaid } from './sameWords.js';
 import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS, shiftTargets } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
@@ -76,7 +76,7 @@ import type { AbilityBody } from './templates/table.js';
 import { COMPILED_TEMPLATES } from './templates/table.js';
 import { filterPhrase, sortFilter, betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
-import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
+import { settleDesignations, settleEnchantPlayer, settleFlips } from './settleDesignations.js';
 import { halvesOf } from '../halves.js';
 
 /**
@@ -251,7 +251,7 @@ export function fuzzyKeyword(text: string): string | null {
 
 /** "Gloomstep", "Night Watch", "Rally 2", "Toll {2}": a line that looks like one keyword with a parameter. */
 const KEYWORD_SHAPE = /^([A-Za-z][A-Za-z'-]*(?: [A-Za-z][A-Za-z'-]*){0,2})(?:\s+(\d+|X|(?:\{[^}]+\})+))?\.?$/;
-const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain|gains|lose|loses|get|gets|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|scry|surveil|mill|investigate|travel|proliferate|explore|connive|earthbend|airbend|waterbend|amass|populate|transform|choose|flip|equipped|enchanted)\b/i;
+const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain|gains|lose|loses|get|gets|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|scry|surveil|mill|investigate|travel|proliferate|explore|connive|manifest|earthbend|airbend|waterbend|amass|populate|transform|choose|flip|equipped|enchanted)\b/i;
 
 /**
  * CR 702 keywords the IR has no KeywordId for yet (see gaps.ts). A list naming one of them is
@@ -504,7 +504,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'unattach': return { ...s, from: ref(s.from) };
       case 'tapByControl': return { ...s, each: s.each.map(ref) };
       case 'regenerate': return { ...s, what: ref(s.what) };
-      case 'rule': case 'transform': case 'mayCast': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
+      case 'rule': case 'transform': case 'flipOver': case 'mayCast': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
       case 'castNow': return { ...s, what: ref(s.what), ...(s.byRef ? { byRef: ref(s.byRef) } : {}) };
       case 'combatRule': { const what = ref(s.what); return (s.rule.k === 'mustBlock' || s.rule.k === 'cantBlockIt') && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
       case 'becomeBlocked': return { ...s, what: ref(s.what) };
@@ -540,7 +540,8 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
-      case 'removeFromCombat': case 'reselect': case 'suspend': case 'gainSuspend': case 'shuffleInto': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
+      case 'shuffleInto': { const by = s.by ? ref(s.by) : undefined; return { ...s, ...(by ? { by } : {}), what: ref(s.what) }; }
+      case 'removeFromCombat': case 'reselect': case 'suspend': case 'gainSuspend': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
       case 'redirect': return { ...s, ...(s.next?.what ? { next: { ...s.next, what: ref(s.next.what) } } : {}), to: ref(s.to) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
       case 'process': return { ...s, body: steps(s.body) };
@@ -619,6 +620,15 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           st.named = true;
           out = { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
           st.named = was;
+          break;
+        }
+        if (s.op === 'pay' && s.then && !s.together && (s.who === 'eachOpponent' || s.who === 'eachPlayer')) {
+          // "If a player does, ... that player": the one who paid or accepted, and nobody where nobody did.
+          const was = st.named;
+          st.named = true;
+          const then = eff(s.then) as EffectIR;
+          st.named = was;
+          out = { ...s, then, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
           break;
         }
         out = { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) } as StepIR; break;
@@ -731,6 +741,7 @@ function settleResults(body: AbilityBody): AbilityBody {
   const settle = (cond: Extract<StepIR, { op: 'if' }>['cond'], prev: StepIR | undefined): typeof cond => {
     // "If you can't choose an opponent this way": only where one was to be chosen.
     if (cond.c === 'nobodyChosen') return words.includes('"op":"choosePlayer"') ? cond : { c: 'manual', text: "you can't choose a player this way" };
+    if (cond.c === 'couldNot' && cond.they) return prev && (prev.op === 'playerSacrifices' || prev.op === 'discard') && !/^you|^each/.test(prev.who) ? cond : { c: 'manual', text: "that player can't" };
     if (cond.c === 'couldNot') return prev && !NOT_PLAIN.includes(prev.op) ? cond : { c: 'manual', text: "you can't" };
     if (cond.c === 'not' && cond.cond.c === 'unpaid') return prev && prev.op === 'counter' && prev.unless ? cond : { c: 'manual', text: 'they do' };
     if (cond.c === 'unpaid') return prev && prev.op === 'counter' && prev.unless ? cond : { c: 'manual', text: "they don't" };
@@ -749,7 +760,9 @@ function settleResults(body: AbilityBody): AbilityBody {
       case 'process': return { ...s, body: eff(s.body) as EffectIR };
       case 'flip': return { ...s, ...(s.win ? { win: eff(s.win) as EffectIR } : {}), ...(s.lose ? { lose: eff(s.lose) as EffectIR } : {}) };
       case 'pay': return { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
-      case 'if': return { ...s, cond: settle(s.cond, steps[i - 1]), then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
+      // "If the player does, ...": the "if you can't" of effects.ts, which looks at the instruction before, the other way round.
+      case 'if': if (s.cond.c === 'not' && s.cond.cond.c === 'couldNot' && !s.otherwise) return fix([...steps.slice(0, i), { op: 'if', cond: s.cond.cond, then: { steps: [] }, otherwise: s.then }])[i] as StepIR;
+        return { ...s, cond: settle(s.cond, steps[i - 1]), then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
       case 'modal': return { ...s, modes: s.modes.map((m) => eff(m) as EffectIR) };
       case 'delayed': return { ...s, body: eff(s.body) as EffectIR };
       default: return s;
@@ -1133,9 +1146,11 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // "Exhaust — cost: effect": once only (CR 702.177a).
   const lead = before[0];
   const exhaust = lead?.k === 'word' && lead.w === 'exhaust' && before[1]?.k === 'punct';
+  // "Power-up — cost: effect": once only, and cheaper on the turn its permanent entered (CR 702.193a).
+  const powerUp = lead?.k === 'word' && lead.w === 'power-up' && before[1]?.k === 'punct';
   // "Forecast — cost: effect": from hand, only in the upkeep of the card's owner and once each turn (CR 702.57).
   const forecast = lead?.k === 'word' && lead.w === 'forecast' && before[1]?.k === 'punct';
-  if (exhaust || forecast) before = before.slice(2);
+  if (exhaust || powerUp || forecast) before = before.slice(2);
   const first = before[0];
   // A loyalty ability: "+1:", "-2:", "0:" (CR 606.4).
   let loyalty: number | undefined;
@@ -1189,7 +1204,8 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // CR 605.1a: no target, it could add mana as it resolves, and it is no loyalty ability. Whatever else
   // it does happens with it (manaRider.ts). A line with words nobody read is not one the engine runs by itself.
   const mana = loyalty === undefined && steps.some(addsMana) && !hasOwnTarget(effect) && !tapsAnyNumber && !library && !JSON.stringify(effect).includes('"op":"manual"');
-  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}), ...(exhaust ? { exhaust: true as const } : {}) };
+  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}), ...(exhaust ? { exhaust: true as const } : {}), ...(powerUp ? { powerUp: true as const } : {}) };
+  if (powerUp && (mana || loyalty !== undefined || pieces.mana === undefined)) return null;
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).
   if (pieces.parts.some((p) => p.k === 'discard' && p.what.t === 'self')) {
@@ -1232,7 +1248,7 @@ const wholeCostOf = (text: string, c: ParseCtx): boolean => { const toks = lex(t
 function eitherCost(text: string, toks: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody[] | null {
   const end = toks[colon]?.from ?? 0;
   const before = text.slice(0, end);
-  if (!/ or /i.test(before) || /^exhaust|^forecast/i.test(before)) return null;
+  if (!/ or /i.test(before) || /^exhaust|^power-up|^forecast/i.test(before)) return null;
   for (let at = before.indexOf(' or '); at > 0; at = before.indexOf(' or ', at + 1)) {
     const [left, right] = [before.slice(0, at), before.slice(at + 4)];
     // Each with its own {T}: two whole costs. Otherwise what comes before the last comma belongs to both.
@@ -1668,7 +1684,7 @@ function staticVariants(text: string, toks: readonly Token[], c: ParseCtx): Abil
     if (!cond || !end(toks, cond.i, c)) continue;
     const left = whole(staticAbility)(toks.slice(0, u), 0, c);
     if (!left || left.v.cond) continue;
-    if (!left.v.mods.every((m) => 'rule' in m && ['cantAttack', 'cantBlock', 'mustAttack', 'mustAttackMost'].includes(m.rule.k))) continue;
+    if (!left.v.mods.every((m) => 'rule' in m && ['cantAttack', 'cantBlock', 'mustAttack', 'mustAttackMost', 'doesntUntap'].includes(m.rule.k))) continue;
     return [{ kind: 'static', mods: left.v.mods, cond: cond.v }];
   }
   const first = ifAttached(toks, 0, c);
@@ -2248,10 +2264,17 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
 function inOtherWords(face: CompiledFace & { notes: string[] }, card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): CompiledFace & { notes: string[] } {
   const unknown = (f: CompiledFace): number => f.abilities.filter((a) => a.conf !== 'understood').length;
   if (unknown(face) === 0 || cardOverride(file, opts.as ?? card.name)) return face;
-  const text = inKnownWords(card);
-  if (text === card.text) return face;
-  const other = compileFaceAsPrinted({ ...card, text }, file, opts);
-  return unknown(other) < unknown(face) ? other : face;
+  let best = face;
+  const seen = new Set([card.text]);
+  // Then also with "~" for its own name, which is how those words speak of the card itself.
+  for (const said of [card.text, selfSaid(card)]) {
+    const text = inKnownWords({ ...card, text: said });
+    if (text === said || seen.has(text) || unknown(best) === 0) continue;
+    seen.add(text);
+    const other = compileFaceAsPrinted({ ...card, text }, file, opts);
+    if (unknown(other) < unknown(best)) best = other;
+  }
+  return best;
 }
 
 /** "Create Frame, a legendary ... token" on Frame Core: the name the text itself gives, its own whole name or the short one (CR 111.4). */
@@ -2433,7 +2456,7 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   const settled = settleChoices(markPuts(abilities));
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
-  const linked = settleBackup(settleEnchantPlayer(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false)))), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
+  const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false))), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
   const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or].some(sacrificeIn)));
   const spellCosts = linked.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'additionalCost' ? [m.rule.cost, m.rule.or].filter((x): x is CostIR => x !== undefined) : []));

@@ -2,6 +2,7 @@
 // (grammar/designations.ts): what the grammar read is kept only where the engine carries it out
 // as written. Anything else makes the ability unread, never half right.
 import type { AbilityIR, Ref, StepIR } from '../ir.js';
+import { isFlipCard } from '../halves.js';
 import type { AbilityBody } from './templates/table.js';
 
 /** "enchanted player" or "the monarch" as the player of an instruction, an amount or a rule. */
@@ -48,6 +49,12 @@ export function settleDesignations(body: AbilityBody | null): AbilityBody | null
   const rest: StepIR[] = joined ? [{ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: { steps: [...joined, ...others] } }] : others;
   // "When ~ has twenty or more counters on it, you win the game": the table is asked, and after a no the state waits (stateTriggers.ts refuseState).
   if (first && rest.length === 0 && (first.op === 'winGame' || first.op === 'loseGame') && first.whoRef === undefined && !/target/i.test(first.who)) return body;
+  // "When ~ has flying, flip it": the ability goes with the upper half (CR 710.2).
+  if (first?.op === 'flipOver' && rest.length === 0) return { ...body, effect: { steps: [{ op: 'flipOver', what: { t: 'self' } }] } };
+  // "When a player has no cards in hand, if this permanent is an enchantment, it becomes a 4/4 Crocodile creature": it is none any more, so what the ability asks (CR 603.4) no longer holds.
+  if (first?.op === 'become' && rest.length === 0 && first.dur === 'permanent' && (first.what.t === 'self' || first.what.t === 'it')
+    && body.ifCond?.c === 'is' && body.ifCond.what.t === 'self' && JSON.stringify(body.ifCond.filter) === '{"types":["enchantment"]}'
+    && first.mods.some((m) => m.layer === '4' && m.modify.k === 'setTypes' && m.modify.types?.includes('enchantment') === false)) return { ...body, effect: { steps: [{ ...first, what: { t: 'self' } }] } };
   if (!first || !LEAVES.includes(first.op) || !('what' in first)) return null;
   const what = (first as { what: Ref }).what;
   if (what.t !== 'self' && what.t !== 'it') return null;
@@ -61,6 +68,10 @@ export function settleDesignations(body: AbilityBody | null): AbilityBody | null
   }
   return { ...body, effect: { steps: [leave, ...rest] } };
 }
+
+/** "Flip it" is said by a flip card of its lower half (CR 710.4); a card that has none leaves the word to the players. */
+export const settleFlips = (abilities: AbilityIR[], card: { layout?: string }): AbilityIR[] =>
+  (isFlipCard(card) ? abilities : abilities.map((a): AbilityIR => (a.kind !== 'unread' && /"op":"flipOver"|"flipped":true/.test(JSON.stringify(a)) ? { kind: 'unread', text: a.span.text, conf: 'none', span: a.span, why: 'the card has no lower half to flip to' } : a)));
 
 /** Words that speak of the enchanted "player" as of a creature: a card of a sport, not CR 702.5d. */
 const PLAYER_AS_CREATURE = /\benchanted (?:player|opponent)(?:'s)? (?:gets? [+-]|power\b|toughness\b|attacks?\b|blocks?\b|can['\u{2019}]t block\b|can['\u{2019}]t be blocked\b)/iu;

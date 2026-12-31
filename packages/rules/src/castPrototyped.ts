@@ -17,8 +17,8 @@ export function prototypeWays(state: GameState, lib: CardLibrary, seat: Seat, ob
   const costs = prototypeCosts(abilities);
   if (costs.length === 0) return [];
   return castWays(state, lib, seat, obj, spell, abilities, [], false).flatMap((o) => (
-    // For nothing, prototyped all the same (CR 118.9, 719.3): not where the way is already marked as another keyword's.
-    o.way?.cost === 'free' && o.way.tag === undefined ? costs.map((c) => freePrototype(o.way as CastWay, c)) : o.way !== null && o.way.cost !== 'normal' ? [] : costs.map((c) => prototypeWay(o.way, c))));
+    // For nothing or for another cost, prototyped all the same: that is no alternative cost itself (CR 118.9, 719.3).
+    o.way !== null && o.way.cost !== 'normal' ? costs.map((c) => alsoPrototype(o.way as CastWay, c)) : costs.map((c) => prototypeWay(o.way, c))));
 }
 
 /** Cast prototyped, in place of a way that pays the mana cost; what else belongs to that way stays. */
@@ -27,6 +27,6 @@ export function prototypeWay(instead: CastWay | null, { cost, size }: PrototypeC
   return { way, text: 'Cast it prototyped, as a ' + size + ', for ' + costText(cost) };
 }
 
-/** Cast prototyped without paying that mana cost either: only what the spell is differs (CR 719.3b). */
-export const freePrototype = (free: CastWay, { size }: PrototypeCost): WayOption =>
-  ({ way: { ...clone(free), tag: PROTOTYPE_TAG, label: 'prototyped, ' + free.label }, text: 'Cast it prototyped, as a ' + size + ', ' + free.label });
+/** Cast prototyped by a way that does not pay the mana cost at all: only what the spell is differs (CR 719.3b). */
+export const alsoPrototype = (by: CastWay, { size }: PrototypeCost): WayOption =>
+  ({ way: { ...clone(by), prototyped: true, label: by.label === '' ? 'prototyped' : 'prototyped, ' + by.label }, text: 'Cast it prototyped, as a ' + size + (by.label === '' ? '' : ', ' + by.label) });

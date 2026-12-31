@@ -31,6 +31,13 @@ export const linkedRef: P<Ref> = alt<P<Ref>[]>(
   map(seq(word('the'), word('chosen'), word('creature', 'permanent')), (): Ref => ({ t: 'linked', key: 'chosen' })),
 );
 
+/** "a creature card exiled with ~" as the one thing an instruction is about: the controller picks it (CR 608.2d; effects/pick.ts). */
+export const oneExiled = (filterPhrase: P<{ f: ObjectFilter; plural: boolean }>): P<Ref> => map(seq(word('a', 'an'), filterPhrase), ([, f]): Ref | null => {
+  if (f.plural || f.f.linkedTo !== 'exiled') return null;
+  const { zone: _z, linkedTo: _l, ...only } = f.f;
+  return { t: 'oneOf', of: { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) } };
+});
+
 /** "When the chosen creature dies": the subject of a trigger (trigger.ts). */
 export const linkedSubject: P<ObjectFilter> = map(seq(word('the'), word('chosen'), word('creature', 'permanent')), (): ObjectFilter => ({ linkedTo: 'chosen' }));
 
@@ -91,6 +98,13 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
       const { zone: _z, linkedTo: _l, ...only } = f.f;
       return [{ op: 'move', what: { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) }, to: 'graveyard', pick: { n: 1 } }];
     }),
+    // "put all cards exiled with ~ into their owners' graveyards", "put the cards exiled with ~ into their owner's hand".
+    map(seq(word('put'), word('all', 'the'), t.filterPhrase, alt(lit("into their owner's"), lit("into their owners'")), word('graveyard', 'graveyards', 'hand', 'hands')), ([, , f, , to]): Steps | null => {
+      if (!f.plural || f.f.linkedTo !== 'exiled') return null;
+      const { zone: _z, linkedTo: _l, ...only } = f.f;
+      const what: Ref = { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) };
+      return [to.startsWith('hand') ? { op: 'returnToHand', what } : { op: 'move', what, to: 'graveyard' }];
+    }),
     // "return a card exiled with it at random to its owner's hand".
     map(seq(word('return', 'put'), word('a', 'an'), t.filterPhrase, opt(withIt), opt(lit('at random')), alt(lit("to its owner's hand"), lit("into its owner's hand"))), ([, , f, w, random]): Steps | null => {
       if (f.plural || (f.f.linkedTo !== 'exiled' && w === undefined)) return null;
@@ -99,7 +113,7 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
     }),
     // "put a creature card with mana value X or less exiled with ~ onto the battlefield": one of them,
     // chosen as the effect resolves (CR 608.2d), under your control unless it says otherwise (CR 110.2a).
-    map(seq(word('put', 'return'), word('a', 'an'), t.filterPhrase, opt(mvX), opt(withIt), alt(lit('onto the battlefield'), lit('to the battlefield')), t.how), ([, , f, mv, w, , h]): Steps | null => {
+    map(seq(word('put', 'return'), word('a', 'an'), t.filterPhrase, opt(mvX), opt(withIt), opt(lit('at random')), alt(lit('onto the battlefield'), lit('to the battlefield')), t.how), ([, , f, mv, w, random, , h]): Steps | null => {
       const key = f.f.linkedTo === 'crafted' ? 'crafted' as const : 'exiled' as const;
       if (f.plural || (f.f.linkedTo !== key && w === undefined)) return null;
       // (The description itself may have taken "with mana value X or less".)
@@ -108,7 +122,7 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
       const what: Ref = { t: 'linked', key, ...(Object.keys(only).length > 0 ? { only } : {}), ...(mvx !== undefined ? { mvX: mvx } : {}) };
       return [{
         op: 'move', what, to: 'battlefield', ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}),
-        under: h.under ?? 'you', ...(h.counters ? { counters: h.counters } : {}), ...(h.attacking ? { attacking: true as const } : {}), pick: { n: 1 },
+        under: h.under ?? 'you', ...(h.counters ? { counters: h.counters } : {}), ...(h.attacking ? { attacking: true as const } : {}), pick: { n: 1, ...(random !== undefined ? { random: true as const } : {}) },
       }];
     }),
   ];

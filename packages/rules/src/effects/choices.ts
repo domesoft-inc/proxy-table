@@ -47,8 +47,8 @@ function villainous(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): 
   if (seat === undefined) return 'next';
   if (!answers) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: VILLAINOUS_TITLE,
-      body: { k: 'modes', min: 1, max: 1, texts: step.modes.map((m) => facedWords(run, m)) }, default: { k: 'modes', modes: [0] },
+      seat, for: run.obj.id, title: seat === run.you ? 'choosing one' : VILLAINOUS_TITLE,
+      body: { k: 'modes', min: 1, max: 1, texts: step.modes.map((m) => (seat === run.you ? inWords(run, m).replace(/^[a-z]/, (c) => c.toUpperCase()) + '.' : facedWords(run, m))) }, default: { k: 'modes', modes: [0] },
     }));
   }
   const a = answers[0];
@@ -560,8 +560,8 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const secret = (hand && ofKind && holdsSecret(state, seat)) || (unseen && (peeked || lookingAt(run, seat)));
   if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || secret || inOrder(run, max) !== '')) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
+      seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen || inOrder(run, max) !== '' ? { private: true } : {}),
+      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: 'Choose ' + (step.whole && max > 1 ? max + ' of these or none' : min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, keeps && !limit && !step.differentNames ? max : min) },
     }));
   }
@@ -578,6 +578,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (step.differentNames) chosen = byName(chosen);
   if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = [];
   memo.them = chosen.slice(0, answers || !step.upTo ? max : 0);
+  settleOrder(run, max, [memo.them]);
   return 'next';
 }
 
@@ -589,6 +590,13 @@ function inOrder(run: Run, n: number): string {
   const next = run.memo.q[1];
   if (n < 2 || next?.op !== 'move' || next.what.t !== 'it' || next.to !== 'library' || (next.pos !== 'top' && next.pos !== 'bottom')) return '';
   return ' to put on ' + (next.pos === 'top' ? 'top' : 'the bottom') + ' of your library, one after the other: the last one you choose will be the ' + next.pos + ' card';
+}
+
+/** The order in which they were chosen is the one in which they will lie: nobody is asked again (effects/tuck.ts). */
+function settleOrder(run: Run, n: number, lists: readonly ObjId[][]): void {
+  if (inOrder(run, n) === '') return;
+  const next = run.memo.q[1];
+  run.memo.tuck = lists.flatMap((ids) => (next?.op === 'move' && next.pos === 'top' ? [...ids].reverse() : ids));
 }
 
 /**
@@ -613,14 +621,14 @@ function chooseFromHands(run: Run, step: Extract<StepIR, { op: 'chooses' }>, sea
         const max = Math.min(n, from.length);
         return makePrompt(state, {
           seat, for: run.obj.id, title: 'choosing from their hand', private: true,
-          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + (inOrder(run, max) || purpose(run, max > 1, from, seat)) + '.' },
+          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.whole && max > 1 ? '' : step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + (step.whole && max > 1 ? ' or none' : '') + (inOrder(run, max) || purpose(run, max > 1, from, seat)) + '.' },
           default: { k: 'chooseObjects', objs: step.upTo ? [] : from.slice(0, max) },
         });
       }), 'parallel');
     }
   }
   const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
-  memo.them = seats.flatMap((seat) => {
+  const each = seats.map((seat) => {
     const k = asked.indexOf(seat);
     const from = options(seat);
     const min = step.upTo ? 0 : Math.min(n, from.length);
@@ -628,6 +636,8 @@ function chooseFromHands(run: Run, step: Extract<StepIR, { op: 'chooses' }>, sea
     if (chosen.length < min) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, min);
     return chosen;
   });
+  memo.them = each.flat();
+  settleOrder(run, n, each);
   return 'next';
 }
 

@@ -127,6 +127,8 @@ const others: P<Group> = alt<P<Group>[]>(
 );
 const skipRule: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
   map(seq(opt(word('you')), word('skip'), word('your'), stepOrPhase), ([, , , what]) => [{ rule: { k: 'skip' as const, who: 'you' as const, what } }]),
+  map(seq(word('if'), alt(map(lit('an opponent'), () => 'eachOpponent' as const), map(lit('a player'), () => 'eachPlayer' as const)), lit('would begin an extra turn'), punct(','), lit('that player skips that turn instead')),
+    ([, who]) => [{ rule: { k: 'skip' as const, who, what: 'extraTurn' as const } }]),
   map(seq(others, word('skip', 'skips'), word('their'), stepOrPhase), ([who, , , what]) => [{ rule: { k: 'skip' as const, who, what } }]),
 );
 

@@ -7,7 +7,7 @@
 // by resolved effects are in GameState.ruleEffects.
 import { readingGifts } from './spellKeywords.js';
 import { allChars, chars } from './characteristics.js';
-import type { Comparison, ConditionIR, CostIR, ObjectFilter, Quantity, RuleModIR } from './ir.js';
+import type { Comparison, ConditionIR, CostIR, KeywordId, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { worksIn } from './ir.js';
 import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
@@ -83,6 +83,9 @@ function shieldedAgainst(state: GameState, lib: CardLibrary, m: RuleBoard['byDef
   return (state.turn.combat?.attackers ?? []).filter((a) => condition(state, lib, m.cond, { controller: m.src.controller, source: m.src.id, defender: a.defender }) === true).map((a) => a.id);
 }
 
+/** The board read from a list of permanents, for a rule that asks who is goaded, which other rules say (CR 701.15b). */
+const boards = new WeakMap<Derived[], RuleBoard>();
+
 function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoard {
   const mods: RuleBoard['mods'] = [];
   const byDefender: RuleBoard['byDefender'] = [];
@@ -108,7 +111,9 @@ function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoar
   }
   // What is said of other attacking creatures is asked of the player each of them attacks (CR 508.5a).
   for (const m of byDefender) if (m.rule.k === 'cantBeBlocked') m.shielded = shieldedAgainst(state, lib, m);
-  return { all, byId: new Map(all.map((d) => [d.id, d])), mods, byDefender };
+  const board = { all, byId: new Map(all.map((d) => [d.id, d])), mods, byDefender };
+  boards.set(all, board);
+  return board;
 }
 
 /** The amounts a rule may compare with that need nothing but the board and the hands: "power greater than the number of cards in your hand" (settleMore.ts lets no other through). */
@@ -121,7 +126,7 @@ const onBoard = (state: GameState, all: Derived[], you: Seat, source: ObjId) => 
 export function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
   const a = rule.affected;
   // (all: the battlefield, so that "enchanted by an Aura you control" can be judged.)
-  if ('filter' in a) return matchesObjectFilter(state, a.filter, d, src.controller, src.id, { all, amount: onBoard(state, all, src.controller, src.id) });
+  if ('filter' in a) return matchesObjectFilter(state, a.filter, d, src.controller, src.id, { all, amount: onBoard(state, all, src.controller, src.id), ...(a.filter.goaded ? { goaded: (x: Derived) => { const rb = boards.get(all); return rb !== undefined && goadedBy(state, rb, x).size > 0; } } : {}) });
   if (a.t === 'self') return d.id === src.id;
   if (a.t === 'enchanted' || a.t === 'equipped') return src.attachedTo !== null && 'obj' in src.attachedTo && src.attachedTo.obj === d.id;
   return false;
@@ -256,11 +261,22 @@ export function untargetable(state: GameState, d: Derived, by: Seat, from: Deriv
 
 const LANDWALK: Partial<Record<string, string>> = { forestwalk: 'Forest', islandwalk: 'Island', swampwalk: 'Swamp', mountainwalk: 'Mountain', plainswalk: 'Plains' };
 
+/** The keywords of both as this block is judged: "can be blocked as though they didn't have islandwalk", "can block Dragons as though it had reach" (CR 609.4). */
+function asThough(state: GameState, rb: RuleBoard, attacker: Derived, blocker: Derived): { ak: readonly KeywordId[]; bk: readonly KeywordId[] } {
+  let ak: readonly KeywordId[] = attacker.keywords;
+  let bk: readonly KeywordId[] = blocker.keywords;
+  for (const { rule, src } of rb.mods) {
+    if (rule.k === 'blockedAsWithout' && affects(state, rule, src, attacker, rb.all)) ak = ak.filter((k) => !rule.kws.includes(k));
+    if (rule.k === 'blocksAs' && affects(state, rule, src, blocker, rb.all) && matchesObjectFilter(state, rule.attackers, attacker, src.controller, src.id, { all: rb.all })) bk = [...bk, rule.kw];
+  }
+  return { ak, bk };
+}
+
 /** Whether blocker may block attacker, as far as keywords and rule changes say (CR 509.1b, 702). */
 export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blocker: Derived): boolean {
-  if (!evasionAllows(attacker.keywords, blocker.keywords)) return false;                       // CR 702.9b, 702.17b
+  const { ak, bk } = asThough(state, rb, attacker, blocker);
+  if (!evasionAllows(ak, bk)) return false;                                                    // CR 702.9b, 702.17b
   if (hasRule(state, rb, 'cantBlock', blocker) || hasRule(state, rb, 'cantBeBlocked', attacker)) return false;
-  const ak = attacker.keywords;
   const artifact = hasType(blocker, 'artifact');
   // CR 702.36b: fear; CR 702.13b: intimidate.
   if (ak.includes('fear') && !artifact && !blocker.colors.includes('B')) return false;
@@ -271,8 +287,8 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   // CR 702.118b: skulk.
   if (ak.includes('skulk') && (blocker.power ?? 0) > (attacker.power ?? 0)) return false;
   // CR 702.28b: shadow, both ways. CR 702.31b: horsemanship.
-  if (ak.includes('shadow') !== blocker.keywords.includes('shadow')) return false;
-  if (ak.includes('horsemanship') && !blocker.keywords.includes('horsemanship')) return false;
+  if (ak.includes('shadow') !== bk.includes('shadow')) return false;
+  if (ak.includes('horsemanship') && !bk.includes('horsemanship')) return false;
   // CR 702.16f: protection from the would-be blocker.
   if (protectedFrom(state, attacker, blocker)) return false;
   for (const m of rb.mods) {

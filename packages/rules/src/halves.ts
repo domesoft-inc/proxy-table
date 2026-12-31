@@ -61,3 +61,6 @@ export function halvesOf<C extends Printed>(card: C): { kind: TwoPart; halves: [
   };
   return { kind, halves: [part(0), part(1)] };
 }
+
+/** CR 710.1: a flip card has both its halves on one side. The card database links the lower half as it does a back face. */
+export const isFlipCard = (card: { layout?: string }): boolean => (card.layout ?? '').trim().toLowerCase() === 'flip';

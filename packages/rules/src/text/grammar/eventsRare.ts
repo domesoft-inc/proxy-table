@@ -32,6 +32,9 @@ const inTheirTurn: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, word('draw', 'draws'), word('your', 'their'), ordinal, word('or'), ordinal, lit('card each turn')), ([w, , , a, , b]) => (a === b ? null : { ev: 'draws' as const, whose: w, nth: a, or: [{ ev: 'draws' as const, whose: w, nth: b }] })),
 );
 
+/** "The fourth spell of a turn is cast": of all players' spells together (CR 603.2h). */
+const spellOfTurn: P<TriggerIR> = map(seq(word('the'), ordinal, lit('spell of a turn is cast')), ([, n]) => ({ ev: 'cast' as const, whose: 'each' as const, more: { spellOfTurn: n } }));
+
 /** What a creature does or becomes: CR 701.14, 702.100b, 702.112b. */
 const creatureDeed: P<TriggerIR> = map(
   seq(alt(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f }))), alt<P<'fights' | 'evolves' | 'becomesRenowned'>[]>(map(word('fights', 'fight'), () => 'fights'), map(word('evolves'), () => 'evolves'), map(lit('becomes renowned'), () => 'becomesRenowned'))),
@@ -68,7 +71,7 @@ const ownMove: P<TriggerIR> = map(lit('~ is put into your graveyard from your li
 const gone: P<TriggerIR> = map(seq(subject, lit('dies or is put into exile')), ([f]): TriggerIR | null => f.nameIsSelf ? null : ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] }));
 
 /** Every event of this file that is about one description. */
-export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, creatureDeed, attackPlayer, opposingEvent(manyOpposed), anyPlayers, ownMove, gone);
+export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, spellOfTurn, creatureDeed, attackPlayer, opposingEvent(manyOpposed), anyPlayers, ownMove, gone);
 
 /** The words an event of either description may be about. */
 const EITHER_EVENTS: readonly TriggerIR['ev'][] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'dealsDamage', 'tapped', 'untapped', 'becomesTarget', 'transforms', 'sacrificed'];

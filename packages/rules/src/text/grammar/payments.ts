@@ -38,7 +38,9 @@ const groupMayHave: P<Pay> = (t, i, c) => {
   if (!head) return null;
   // "have you draw a card" is "draw a card", done by you; "have ~ deal 2 damage to them" reads as it stands.
   const you = word('you')(t, head.i, c);
-  const body = clause(t, you ? you.i : head.i, c);
+  const said = clause(t, you ? you.i : head.i, c);
+  // "Any player may have ~ deal 5 damage to them": to the player who says yes.
+  const body = said && { ...said, v: said.v.map((s): StepIR => (!you && s.op === 'damage' && s.to.t === 'it' ? { ...s, to: { t: 'player', p: 'thatPlayer' } } : s)) };
   if (!body || body.v.length === 0 || body.v.some((s) => s.op === 'manual')) return null;
   return { v: { op: 'pay', who: head.v[0], cost: { parts: [] }, each: true, then: { steps: body.v } }, i: body.i };
 };
@@ -71,6 +73,11 @@ export const unlessTogether: P<{ who: PlayerRef; cost: CostIR; together: true }>
     ([, , , c]) => ({ who: 'eachPlayer' as const, cost: c, together: true as const })),
 );
 
+/** "Any opponent may have you put that card into your graveyard": one card, which can be put there only once, so the first who accepts ends it. */
+export const happensOnce = (l: Pay): boolean => l.each === true && isFree(l.cost) && !l.otherwise && l.then?.steps.length === 1 && l.then.steps.every((x) => x.op === 'move' && x.what.t === 'it' && (x.to === 'graveyard' || x.to === 'hand'));
+/** Asked one after the other until somebody accepts, and not each for themselves (CR 101.4, 608.2d). */
+export function firstDecides(l: Pay): Pay { const { each: _e, ...rest } = l; return rest; }
+
 /** What a sentence that follows a group's payment makes of it; null when the sentence is none of these or the payment has that part already. */
 export function afterGroupPay(last: Pay, which: 'eachNot' | 'eachDoes' | 'none' | 'any', body: { steps: StepIR[] }): Pay | null {
   if (last.who !== 'eachOpponent' && last.who !== 'eachPlayer') return null;
@@ -80,7 +87,7 @@ export function afterGroupPay(last: Pay, which: 'eachNot' | 'eachDoes' | 'none' 
     case 'eachDoes': return last.then && !(last.each && isFree(last.cost)) ? null : last.then ? null : { ...last, each: true, then: body };
     // One payment decides it: only while nothing has said that each decides alone.
     case 'none': return last.each || last.otherwise ? null : { ...last, otherwise: body };
-    case 'any': return last.each || last.then ? null : { ...last, then: body };
+    case 'any': return last.each ? null : !last.then ? { ...last, then: body } : happensOnce({ ...last, each: true }) ? { ...last, then: { steps: [...last.then.steps, ...body.steps] } } : null;
   }
 }
 const isFree = (c: CostIR): boolean => (c.mana ?? []).length === 0 && c.parts.length === 0 && !c.tap && !c.untap;

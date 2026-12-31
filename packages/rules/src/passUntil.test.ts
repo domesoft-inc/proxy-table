@@ -449,6 +449,34 @@ describe('a press that arrives late', () => {
   });
 });
 
+describe('questions asked of a passing player as something happens to them', () => {
+  const wonder = written('Test Wonder', 'Sorcery', '{5}{W}', 'You gain 7 life.\nMiracle {W}');
+  const gift = written('Test Gift', 'Sorcery', '{R}', 'Target player draws a card.');
+  const smite = written('Test Smite', 'Sorcery', '{R}', 'Destroy target creature.');
+  const shell = (name: string) => written(name, 'Enchantment — Aura', '{W}', 'Enchant creature\nUmbra armor');
+  /** The other player's spell at the passing player's thing, passed as it is seen; then the question. */
+  const asked = (kind: Kind, spell: string, target: string | null, opts: ScenarioOptions): PlayTable => {
+    const t = mainOf(2, 1, opts);
+    if (target) for (const name of ['Test Shell', 'Test Husk']) t.sc.find(name).attachedTo = { obj: t.sc.id(target) };
+    press(t, 0, kind);
+    t.put(1, spell, (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[target ? { obj: t.sc.id(target) } : { player: 0 }]] } : undefined));
+    others(t, 0);
+    expect(at(t).asks).toBeUndefined();
+    if (until(t, 0) === null) press(t, 0, kind); else t.d.pass(0);
+    others(t, 0);
+    return t;
+  };
+  it('a miracle card drawn first, and which effect saves a creature, wait for the answer (CR 702.94a, 616.1)', () => {
+    const fillers = [fill(), fill()];
+    for (const kind of ['endOfTurn', 'myTurn', 'change'] as const) {
+      const drawn = asked(kind, 'Test Gift', null, { hands: [[], [gift]], libraries: [[wonder, ...fillers[0]!], fillers[1]!] });
+      expect([at(drawn).asks, at(drawn).seat, why(drawn, 0), until(drawn, 0) === null], kind).toEqual(['yesNo', 0, { k: 'question' }, kind === 'change']);
+      const saved = asked(kind, 'Test Smite', 'Test Bear', { hands: [[], [smite]], battlefield: [[bear(), shell('Test Shell'), shell('Test Husk')], []] });
+      expect([at(saved).asks, at(saved).seat, why(saved, 0), until(saved, 0) === null], kind).toEqual(['replacement', 0, { k: 'question' }, kind === 'change']);
+    }
+  });
+});
+
 it('nobody else is told that a player is passing, or why that stopped', () => {
   const t = mainOf(3, 1, { hands: [[], [spark()]] });
   press(t, 0, 'endOfTurn');

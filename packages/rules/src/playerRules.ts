@@ -158,7 +158,7 @@ export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d:
       if (!fits(state, rule.filter, d, f) || n === null || n < rule.limitPerTurn) continue;
       return says(f) + ' says you can\'t cast more than ' + rule.limitPerTurn + (rule.limitPerTurn === 1 ? ' spell' : ' spells') + ' of that kind each turn.';
     }
-    if (!fits(state, rule.filter, d, f)) continue;
+    if (!fits(state, rule.filter, d, f, lib)) continue;
     if (rule.overLands && d.manaValue <= allChars(state, lib, 'battlefield').filter((o) => o.controller === seat && o.types.includes('land')).length) continue;
     return says(f) + ' says you can\'t cast that now.';
   }
@@ -628,6 +628,8 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     if (rule.targetsChosenPlayer && !targetsChosen(state, d.id, f.source)) continue;
     // "Spells that target ~": the source of the rule is among the spell's targets.
     if (rule.targetsSelf && !(f.source !== null && (findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => 'obj' in t && t.obj === f.source)))) continue;
+    if (rule.targetsYours && !(findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => ('player' in t ? t.player === f.controller
+      : allChars(state, lib, 'battlefield').some((x) => x.id === t.obj && x.controller === f.controller))))) continue;
     if (!narrowed(rule, f.controller, f.source)) continue;
     if (rule.targetsA && !(findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => 'obj' in t && findObject(state, t.obj)?.zone === 'battlefield' && fits(state, rule.targetsA, chars(state, lib, t.obj), f)))) continue;
     if (rule.nth !== undefined) {

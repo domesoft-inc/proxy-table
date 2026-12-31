@@ -3,7 +3,7 @@
 // its own so that neither has to be loaded before the other.
 import type { Comparison, ConditionIR, ObjectFilter } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, seq, word } from './kit.js';
+import { alt, lit, many, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 
 export const withoutZone = (f: ObjectFilter): ObjectFilter => { const { zone: _z, ...rest } = f; return sortFilter(rest); };
@@ -34,6 +34,13 @@ export const versus = (who: Others, f: ObjectFilter, cmp: '>' | '<'): ConditionI
 export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([, cmp, f]) => (versus('thatPlayer', f, cmp === '>' ? '<' : '>') as Extract<ConditionIR, { c: 'forPlayer' }>).cond),
   map(seq(word('controls', 'control'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null : { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) })),
+  // "controls two or more basic lands".
+  map(seq(word('controls', 'control'), number, orBeyond, filterPhrase), ([, n, cmp, f]) => (!f.plural || f.f.controller !== undefined ? null : { c: 'compare' as const, a: { count: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' as const }) }, cmp, b: n })),
+  // "have exactly three or exactly four cards in hand".
+  map(seq(word('has', 'have'), many(map(seq(word('exactly'), number), ([, n]) => n), word('or'), 1), lit('cards in hand')), ([, ns]) => {
+    const is = ns.map((n) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '=' as const, b: n }));
+    return is.length === 1 ? is[0] as ConditionIR : { c: 'any' as const, conds: is };
+  }),
   map(seq(word('has', 'have'), moreFewer, lit('cards in hand than you'), opt(word('do'))), ([, cmp]) =>
     ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { cards: 'hand' as const, of: 'thatPlayer' as const } })),
   map(seq(word('has', 'have'), moreFewer, lit('life than you'), opt(word('do'))), ([, cmp]) =>

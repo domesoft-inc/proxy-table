@@ -6,15 +6,18 @@
 import { clone } from './clone.js';
 import type { AbilityIR } from './ir.js';
 import { colorsOfCost, manaValueOf } from './library.js';
-import type { CopiableValues, Derived, GameObject } from './state.js';
+import type { CastWay, CopiableValues, Derived, GameObject } from './state.js';
 
 /** The way of a spell cast prototyped (StackData.way), and the mark of the permanent it becomes (GameObject.designations). */
 export const PROTOTYPE_TAG = 'prototype';
 export const PROTOTYPED = 'prototyped';
 
+/** Whether this way casts the card prototyped (CR 719.3). */
+export const byPrototype = (way: CastWay | null | undefined): boolean => way?.tag === PROTOTYPE_TAG || way?.prototyped === true;
+
 /** Whether this object is a spell cast prototyped, or the permanent one became. */
 export function isPrototyped(obj: GameObject): boolean {
-  if (obj.zone === 'stack') return obj.stack?.kind === 'spell' && obj.stack.way?.tag === PROTOTYPE_TAG;
+  if (obj.zone === 'stack') return obj.stack?.kind === 'spell' && byPrototype(obj.stack.way);
   return (obj.zone === 'battlefield' || obj.zone === 'phased') && (obj.designations ?? []).includes(PROTOTYPED);
 }
 

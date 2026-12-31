@@ -35,7 +35,11 @@ describe("into their owners' libraries", () => {
     const b = stalker("{0}: Put this creature and each creature it's blocking on top of their owners' libraries, then those players shuffle.").extra[0];
     expect(b?.kind === 'activated' && b.effect.steps).toStrictEqual([{ op: 'shuffleInto', what: { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: { types: ['creature'], attacking: true, inCombatWith: { t: 'self' } } }] } }]);
   });
-  it('without the shuffle it is not the same', () => expect(byHand("{0}: Put this creature and target creature on top of their owners' libraries.", 'Creature — Cat')).toBe(true));
+  it('without the shuffle they stay on top', () => {
+    const t = playTable({ battlefield: [[stalker("{0}: Put this creature and target creature on top of their owners' libraries.")], [creature('Far Elk', '{G}', 3, 3)]], libraries: [[page()], [page()]] });
+    expect(t.activate(0, 'Test Stalker', 0, aimAt(['Far Elk'])).filter((e) => e.e.k === 'shuffle')).toHaveLength(0);
+    expect(zones(t, 'Test Stalker', 'Far Elk')).toStrictEqual(['library', 'library']);
+  });
 });
 
 describe('"has a +1/+1 counter on it"', () => {

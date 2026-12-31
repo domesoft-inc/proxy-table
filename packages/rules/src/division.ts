@@ -87,7 +87,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const board = [...zones].flatMap((zone) => allChars(state, lib, zone));
       // A changeling (CR 702.73a) has every type there is here, and '*' for another changeling.
       const every = [...new Set(board.flatMap((c) => creatureTypesOf(c))), '*'];
-      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share !== 'creatureType' ? [...c.types]
+      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share === 'owner' ? ['P' + c.owner] : req.share !== 'creatureType' ? [...c.types]
         : everyCreatureType(c) && (c.types.includes('creature') || c.types.includes('kindred')) ? every : creatureTypesOf(c)]));
       return { ...req, kinds };
     }
@@ -96,7 +96,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
     // "Controlled by different players", "with total power 10 or less", "with equal toughness": judged over the targets together (targetChoice.ts).
     if (req.apartPlayers) return { ...req, groups: state.players.map((_p, i) => board.filter((c) => c.controller === i).map((c) => c.id)) };
     if (req.atMost) return { ...req, atMost: { ...req.atMost, values: valuesOf(req.atMost.stat) } };
-    if (req.equal) return { ...req, equal: { ...req.equal, values: req.equal.stat === 'graveyard' ? Object.fromEntries(board.map((c) => [c.id, findObject(state, c.id)?.owner ?? 0])) : valuesOf(req.equal.stat) } };
+    if (req.equal) req = { ...req, equal: { ...req.equal, values: req.equal.stat === 'graveyard' ? Object.fromEntries(board.map((c) => [c.id, c.owner])) : valuesOf(req.equal.stat) } };
     if (req.upTo === undefined || !st) return req;
     const n = totalOf(state, lib, obj, st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
     const { upTo: _u, exactly, ...rest } = req;

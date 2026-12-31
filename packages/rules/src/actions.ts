@@ -117,6 +117,8 @@ export type FixOp =
   | { op: 'monarch'; seat: Seat | null }
   /** Give or take the city's blessing (CR 702.131). */
   | { op: 'blessing'; seat: Seat; has: boolean }
+  /** Give or take an enduring story (CR 702.195). */
+  | { op: 'story'; seat: Seat; has: boolean }
   /** Give a player an emblem with these words (CR 114); they are read as card text is. */
   | { op: 'emblem'; seat: Seat; text: string }
   /** Take an emblem away: it stops existing. */

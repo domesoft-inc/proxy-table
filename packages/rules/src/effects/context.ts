@@ -1,6 +1,7 @@
 // What every executor shares (effects.ts drives, effects/*.ts carry out): the instruction queue and
 // the resolution in progress (Run, Memo), asking a question, and the lookups that work out what an
 // instruction speaks of: objects, players, numbers, conditions.
+import { withOthers } from '../merged.js';
 import { ask } from '../agenda.js';
 import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../casting.js';
 import { ENLISTED } from '../enlist.js';
@@ -63,6 +64,8 @@ export type QStep = StepIR
   | { op: '_endTurn'; combat: boolean }
   /** Myriad (effects/myriad.ts): one token attacking what was chosen, then the delayed trigger that exiles the tokens made. */
   | { op: '_encoreToken'; seat: Seat }
+  /** Several cards are about to go on top or on the bottom of a library together: whose they are says in which order they will lie, and tells nobody (CR 401.4, effects/tuck.ts). */
+  | { op: '_order'; ids: ObjId[]; pos: 'top' | 'bottom' }
   | { op: '_myriadToken'; attacks: Target } | { op: '_myriadExile' }
   /** One opponent's tokens of an eachOpponent token instruction, attacking them or their planeswalker. */
   | { op: '_tokenAt'; step: Extract<StepIR, { op: 'token' }>; attacks: Target }
@@ -75,6 +78,8 @@ export type QStep = StepIR
 
 export interface Memo {
   obj: ObjId | null;
+  /** The spell's own card or the ability's source, where an instruction of this resolution put it (null: nowhere, CR 400.7j); absent while it is where it was (effects.ts goesOn). */
+  card?: ObjId | null;
   started: boolean;
   q: QStep[];
   /** The effect's own lists of modes are '_chosen' and '_list' in q, so that a 'modal' there is one inside another instruction. Absent in a resolution begun in a game saved before that. */
@@ -118,12 +123,16 @@ export interface Memo {
   hits?: ObjId[];
   /** The process "repeat this process" speaks of, and how often it was repeated (effects/clash.ts). */
   process?: { body: EffectIR; times: number; /** How often it is still to be repeated, when that was said beforehand. */ left?: number };
+  /** The order chosen for the cards the next instruction puts into a library, the one nearest the top first (effects/tuck.ts). */
+  tuck?: ObjId[];
   /** What got the most votes (effects/vote.ts). */
   voted?: ObjId[];
   /** How many cards a reveal goes on until (effects/looks.ts). */
   want?: number;
   /** Who did what the last eachDoes said ("each player who discarded a card this way"), and the number of the last instruction before it (effects/inTurn.ts). */
   doers?: Seat[];
+  /** Who said yes to what was last offered to each of several players (counterspells.ts payEach). */
+  accepted?: Seat[];
   /** The same of each kind of thing they did, for "who discarded a card this way" after another offer. */
   doersOf?: Partial<Record<DoneByEach, Seat[]>>;
   /** The eachDoes running is itself about who did: whom it speaks of stays as it was for the next. */
@@ -224,8 +233,7 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
   const found = anyObjectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone !== 'phased');
   if (ref.t !== 'self' && ref.t !== 'it' && ref.t !== 'bound') return found;
   // CR 731.3c: what finds one card of a merged permanent that left finds the others that left with it.
-  const beside = found.flatMap((id) => findObject(run.state, id)?.together ?? []).filter((id) => findObject(run.state, id) !== undefined && !found.includes(id));
-  return beside.length === 0 ? found : [...found, ...new Set(beside)];
+  return withOthers(run.state, found);
 }
 
 /** The other permanents of the description with the name of one of these; what has no name (face down, CR 708.2) shares none. */
@@ -242,10 +250,21 @@ function sameColored(run: Run, ids: readonly ObjId[], filter: ObjectFilter): Obj
   return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && d.colors.some((c) => colors.has(c)) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
 }
 
+/**
+ * "When ~ dies, return ~ to its owner's hand": the card the source became as it moved, which is what set this ability
+ * off, while it is in the public zone it went to (CR 400.7e). An Aura that followed its host is effects.ts auraInYard.
+ */
+function becameOf(run: Run): ObjId | null {
+  const { it, itLki } = run.st.bindings;
+  if (run.st.kind !== 'triggered' || run.st.source === null || !itLki || !('lki' in itLki) || itLki.lki.id !== run.st.source || !it || !('obj' in it)) return null;
+  const now = findObject(run.state, it.obj);
+  return now && (now.zone === 'graveyard' || now.zone === 'exile') ? now.id : null;
+}
+
 function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
-    case 'self': return run.self !== null ? [run.self] : [];
+    case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return now !== null ? [now] : []; }
     case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...(ref.share === 'color' ? sameColored : sameNamed)(run, aim, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
@@ -268,7 +287,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       const zone = seen.filter.zone ?? 'battlefield';
       const owners = ref.of ? playersOfRef(run, ref.of) : null;
       // Wither and infect leave no marked damage: the log is brought up to date before it is asked (CR 702.80a).
-      if (seen.filter.wasDealtDamage) syncTurnLog(state, lib);
+      if (seen.filter.wasDealtDamage || seen.filter.hasDealtDamage) syncTurnLog(state, lib);
       return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(zone === 'battlefield' ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
     }
     // The driver asks which one before the instruction runs (effects/pick.ts); reached any other way, nobody was asked.
@@ -501,6 +520,9 @@ export function lostTarget(run: Run, ref: Ref): boolean {
   return ref.t === 'it' && run.st.targets.some((chosen, at) => chosen.some((x) => 'obj' in x) && chosenAt(run, at).length === 0);
 }
 
+/** The object of that id, where every player can find it: not in a hand or a library (CR 400.7j). */
+export const openly = (state: GameState, id: ObjId | null | undefined): ObjId | null => (id != null && !['hand', 'library'].includes(findObject(state, id)?.zone ?? 'hand') ? id : null);
+
 /** The object something became when it last changed zones, if that is still there. */
 export function movedTo(run: Run, old: ObjId): GameObject | undefined {
   for (let i = run.state.events.length - 1; i >= 0; i--) {
@@ -535,7 +557,8 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
     if (id === null) return null;
     return findObject(run.state, id)?.zone === 'battlefield' ? chars(run.state, run.lib, id) : leftAs(run.state, id);
   }
-  const id = objectsOf(run, ref)[0];
+  // (Of a source that left, its values are those it last had there, CR 603.10a, not those of the card it is now.)
+  const id = ref.t === 'self' && run.self === null && becameOf(run) !== null ? undefined : objectsOf(run, ref)[0];
   const here = id === undefined ? undefined : findObject(run.state, id);
   // What an instruction just took off the battlefield is spoken of as it last was there (CR 608.2h).
   // Only what left since this spell or ability was put on the stack: a card that was already in a
@@ -645,6 +668,12 @@ export function filterEnv(run: Run): FilterEnv {
 export function quantity(run: Run, q: Quantity): number | null {
   if (typeof q === 'number') return q;
   if ('x' in q) return run.st.x ?? 0;
+  // "The number of creature cards exiled with ~" (CR 607.2a): also for a source that has left (CR 113.7a). Nobody controls a card in exile (CR 109.4).
+  if ('count' in q && q.count.linkedTo !== undefined) {
+    const { linkedTo: key, zone: _z, ...only } = q.count;
+    const ids = linkedObjects(run, { t: 'linked', key, ...(Object.keys(only).length > 0 ? { only } : {}) });
+    return q.distinct || q.sameName || q.counters || q.of ? null : ids.length;
+  }
   if ('count' in q) {
     const seen = spokenOf(run, q.count);
     if (seen === null) return null;
@@ -864,7 +893,7 @@ export function describe(e: EffectIR): string {
     modal: 'choose a mode', choosePlayer: 'choose a player', changeTarget: 'change a target', newTargets: 'choose new targets', revealCards: 'reveal cards', keepOnePerColor: 'keep a card of each color', opponentSplits: 'search for lands', temptingLands: 'search for lands', threeOffers: 'each opponent makes a choice', threeGifts: 'choose three players', spreadCounters: 'share out counters', tapByControl: 'tap or untap permanents', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
-    dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', putRest: 'put the rest away', piles: 'separate cards into piles', hideaway: 'hide a card away', dealOut: 'look at the top cards of a library', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', reselect: 'choose what a creature attacks', ringTempts: 'the Ring tempts you', meld: 'meld cards', if: 'check a condition',
+    dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', putRest: 'put the rest away', piles: 'separate cards into piles', hideaway: 'hide a card away', dealOut: 'look at the top cards of a library', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', flipOver: 'flip it', transform: 'transform', cloak: 'cloak a card', reselect: 'choose what a creature attacks', ringTempts: 'the Ring tempts you', meld: 'meld cards', if: 'check a condition',
   };
   const parts = e.steps.map((s) => (s.op === 'manual' ? s.text
     // Which token, so that a choice between two of them can be told apart ("a Food token or a Treasure token").

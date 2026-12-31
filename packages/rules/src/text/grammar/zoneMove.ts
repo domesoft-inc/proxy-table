@@ -3,7 +3,7 @@
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
 import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount, count, forEach } from './quantity.js';
 import { counterKind } from './counterWords.js';
@@ -11,7 +11,7 @@ import { objectRef, target, severalTargets } from './target.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
-type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
+type How = Pick<Move, 'tapped' | 'transformed' | 'flipped' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
 
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
@@ -20,6 +20,7 @@ const howPart: P<How> = alt<P<How>[]>(
   map(lit('tapped and transformed'), () => ({ tapped: true as const, transformed: true as const })),
   map(word('tapped'), () => ({ tapped: true as const })),
   map(word('transformed'), () => ({ transformed: true as const })),
+  map(word('flipped'), () => ({ flipped: true as const })),
   map(word('attacking'), () => ({ attacking: true as const })),
   map(lit('under your control'), () => ({ under: 'you' as const })),
   map(alt(lit("under its owner's control"), lit("under their owner's control"), lit("under their owners' control")), () => ({ under: 'owner' as const })),
@@ -46,7 +47,7 @@ export const how: P<How> = map(many(howPart), (parts) => {
 /** The fields in one fixed order, so the same words give the same IR. */
 export const arrive = (what: Move['what'], h: How): Move => ({
   op: 'move', what, to: 'battlefield',
-  ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}),
+  ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}), ...(h.flipped ? { flipped: true as const } : {}),
   ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.countersIf ? { countersIf: h.countersIf } : {}), ...(h.attacking ? { attacking: true as const } : {}), ...(h.attackingWho ? { attackingWho: h.attackingWho } : {}),
   ...(h.attachTo ? { attachTo: h.attachTo } : {}),
 });
@@ -97,6 +98,11 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Target player shuffles their graveyard into their library" (CR 701.24).
   map(seq(target, lit('shuffles their graveyard into their library')), ([whose]): Steps | null =>
     (whose.t !== 'target' || whose.req.what !== 'player' || whose.req.max !== 1 ? null : [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard' }, of: whose } }])),
+  // "Target player shuffles up to three target cards from their graveyard into their library" (CR 601.2c, 701.24d).
+  map(seq(target, word('shuffles'), target, lit('from their graveyard into their library')), ([by, , what]): Steps | null => {
+    if (by.t !== 'target' || by.req.what !== 'player' || by.req.max !== 1 || what.t !== 'target' || what.req.what !== 'object' || what.req.upTo || what.req.filter?.zone !== undefined || !/\bcards?$/.test(what.req.text)) return null;
+    return [{ op: 'shuffleInto', by, what: { ...what, req: { ...what.req, filter: sortFilter({ ...what.req.filter, zone: 'graveyard' }), share: 'owner', shareWithPrevious: true, text: what.req.text + ' from their graveyard' } } }];
+  }),
   // "Put target card from a graveyard on your choice of the top or bottom of its owner's library" (CR 401.4, 608.2d).
   map(seq(word('put'), objectRef, lit('on your choice of the top or bottom of its owner\'s library')), ([, what]): Steps | null => (what.t === 'each' || what.t === 'several' || (what.t === 'target' && what.req.max !== 1) ? null : [{ op: 'ownerTucks', what, by: 'you' }])),
   // "Exile a card from your graveyard at random": the generator chooses.
@@ -111,6 +117,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('exile'), opt(lit('all cards from')), alt(map(lit("target player's library"), () => 'any' as const), map(lit("target opponent's library"), () => 'opponent' as const))), ([, , players]): Steps => [{ op: 'exile', what: { t: 'each', filter: { zone: 'library' }, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } } }]),
   map(lit('that player shuffles their hand into their library'), (): Steps => [{ op: 'move', what: { t: 'each', filter: { zone: 'hand' }, of: { t: 'bound', name: 'player' } }, to: 'library' }, { op: 'shuffle', who: 'thatPlayer' }]),
   map(seq(word('put'), objectRef, alt(lit("into its owner's library third from the top"), lit('into your library third from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
+  map(seq(word('put'), objectRef, alt(lit("into its owner's library second from the top"), lit('into your library second from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 1 }]),
   // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).
   map(seq(word('put'), objectRef, lit("into ~ owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what: what.t === 'self' ? { t: 'it' } : what, to: 'library', pos: 2 }]),
   map(seq(word('put'), objectRef, lit("into its owner's library beneath the rolled number of cards")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'rolled' }]),
@@ -127,7 +134,6 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   ]),
   // "Shuffle any number of target cards from your graveyard into your library" (CR 701.24): one shuffle for all of them.
   map(seq(word('shuffle'), objectRef, lit('into your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'shuffleInto', what }] : null)),
-  map(seq(word('put'), objectRef, lit('on the bottom of your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'move', what, to: 'library', pos: 'bottom' }] : null)),
   // "Shuffle ~ and your graveyard into your library": one shuffle for all of them; ~ goes to its owner's library wherever it is (CR 400.3, 701.24).
   map(seq(lit('shuffle ~ and your graveyard into'), alt(lit('your library'), lit("their owner's library"), lit("their owners' libraries"), lit("its owner's library"))), (): Steps =>
     [{ op: 'shuffleInto', what: { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: { zone: 'graveyard', controller: 'you' } }] } }]),
@@ -224,7 +230,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Put your commander into your hand from the command zone" (CR 903.6): which one is chosen when there are two.
   map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'move', what: { t: 'it' }, to: 'hand' }]),
   map(seq(word('put'), objectRef, lit('into your hand')), ([, what]): Steps => [{ op: 'returnToHand', what }]),
-  map(seq(word('put'), objectRef, lit("on top of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'top' }]),
-  map(seq(word('put'), objectRef, lit('on top of your library')), ([, what]): Steps | null => (what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you' ? [{ op: 'move', what, to: 'library', pos: 'top' }] : null)),
-  map(seq(word('put'), objectRef, lit("on the bottom of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'bottom' }]),
+  // CR 401.4: of several, whoever owns them says how they lie, whether "in any order" is written or not (effects/tuck.ts).
+  map(seq(word('put'), objectRef, alt(map(lit('on top of'), () => 'top' as const), map(lit('on the bottom of'), () => 'bottom' as const)), alt(map(lit('your library'), () => 'your' as const), map(alt(lit("its owner's library"), lit("their owner's library"), lit("their owners' libraries")), () => 'owner' as const)), opt(alt(map(lit('in a random order'), () => 'random' as const), map(lit('in any order'), () => 'any' as const)))), ([, what, pos, whose, how]): Steps | null =>
+    (whose === 'your' && !yourYard(what) ? null : [{ op: 'move', what, to: 'library', pos, ...(how === 'random' ? { random: true as const } : {}) }])),
 );

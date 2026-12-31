@@ -141,6 +141,8 @@ const itWords: P<Ref> = alt<P<Ref>[]>(
 
 /** "it's an Equipment", "that creature has flying", "it has two or more +1/+1 counters on it": only inside an effect. */
 const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  // "Exile target card from an opponent's graveyard. If no cards are in that graveyard, ...": the card's owner's (CR 404.2).
+  map(alt(lit('no cards are in that graveyard'), lit('there are no cards in that graveyard')), (): ConditionIR => ({ c: 'compare', a: { cards: 'graveyard', of: 'ownerOfIt' }, cmp: '<=', b: 0 })),
   // "Return target permanent to its owner's hand. If it was an artifact, ...": as it was before it moved (CR 608.2h).
   (t, i, c) => { const of = c.was; return of === undefined ? null : map(seq(lit('it was'), isA), ([, filter]): ConditionIR => ({ c: 'result', of, filter, was: true }))(t, i, c); },
   // "If its power is 4 or greater", "if its power is greater than each other creature's power" (itsStats.ts).
@@ -172,6 +174,9 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // (The comma must follow: "If they don't have flying, ..." is another sentence.)
   map(lit("you can't choose an opponent this way"), () => ({ c: 'nobodyChosen' as const })),
   map(seq(alt(lit("you can't"), lit('you cannot')), ahead(punct(','))), () => ({ c: 'couldNot' as const })),
+  // "That player sacrifices a creature of their choice. If the player can't, ...", "... discards a card at random. If the player does, ...".
+  map(seq(alt(lit("the player can't"), lit("that player can't"), lit("they can't")), ahead(punct(','))), () => ({ c: 'couldNot' as const, they: true as const })),
+  map(seq(alt(lit('the player does'), lit('that player does')), ahead(punct(','))), () => ({ c: 'not' as const, cond: { c: 'couldNot' as const, they: true as const } })),
   map(seq(alt(lit("they don't"), lit('they do not'), lit("that player doesn't"), lit("its controller doesn't")), ahead(punct(','))), () => ({ c: 'unpaid' as const })),
   // "Counter target spell unless its controller pays {2}. If they do, ..." (CR 118.12a, 608.2c): compile.ts checks that such a payment came before.
   map(seq(alt(lit('they do'), lit('that player does'), lit('its controller does')), ahead(punct(','))), () => ({ c: 'not' as const, cond: { c: 'unpaid' as const } })),
@@ -253,6 +258,9 @@ const playerSaid: P<ConditionIR> = map(seq(others, saidOfPlayer), ([who, cond]) 
 const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you control'), moreFewer, counted, word('than'), others), ([, cmp, f, , who]) => (who === 'eachPlayer' || who === 'aPlayer' ? null : versus(who, f, cmp))),
   map(seq(others, word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([who, , cmp, f]) => (who === 'eachPlayer' || who === 'aPlayer' ? null : versus(who, f, cmp === '>' ? '<' : '>'))),
+  // "An opponent controls at least four more creatures than you": one of them by so many (CR 608.2c).
+  map(seq(others, word('controls', 'control'), lit('at least'), number, word('more'), counted, lit('than you'), opt(word('do'))), ([who, , , n, , f]): ConditionIR | null => (who === 'eachPlayer' || who === 'aPlayer' ? null
+    : { c: 'forPlayer', who, cond: { c: 'compare', a: { count: sortFilter({ ...f, controller: 'thatPlayer' }) }, cmp: '>=', b: { minus: [{ count: sortFilter({ ...f, controller: 'you' }) }, 0 - n] } } })),
   map(seq(others, word('has', 'have'), number, alt(map(lit('or less life'), () => '<=' as const), map(lit('or more life'), () => '>=' as const))), ([who, , n, cmp]) =>
     ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp, b: n } })),
   map(seq(others, word('has', 'have'), atLeast, word('cards'), theirZone), ([who, , n, , zone]) =>
@@ -337,6 +345,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('your opponents control'), atLeast, filterPhrase), ([, n, f]) => (f.f.controller !== undefined ? null : { c: 'controls' as const, filter: theirs(f.f), n })),
   map(seq(lit('an opponent controls'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'forPlayer' as const, who: 'anOpponent' as const, cond: { c: 'controls' as const, filter: sortFilter({ ...f.f, controller: 'thatPlayer' }), n } })),
   map(seq(lit('an opponent controls'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural ? null : { c: 'controls' as const, filter: theirs(f.f) })),
+  // One's own turns are counted, extra ones among them (state.ts countTurn).
+  map(seq(lit("it's your first"), punct(','), word('second'), punct(','), lit('or third turn of the game')), () => ({ c: 'all' as const, conds: [{ c: 'yourTurn' as const }, { c: 'compare' as const, a: { yours: 'turnsTaken' as const }, cmp: '<=' as const, b: 3 }] })),
   map(lit("it's your turn"), () => ({ c: 'yourTurn' as const })),
   // "there are thirty or more counters among artifacts and creatures you control" (CR 122.1).
   map(seq(lit('there are'), atLeast, lit('counters among'), filterPhrase), ([, n, , f]) => (f.plural ? { c: 'compare' as const, a: { total: 'counters' as const, of: f.f }, cmp: n[0], b: n[1] } : null)),
@@ -418,6 +428,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "A card exiled with it has flying".
   map(seq(alt(lit('a card exiled with ~ has'), lit('a card exiled with it has')), keywordName), ([, kw]) => ({ c: 'compare' as const, a: { count: { keyword: kw, linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('there are'), atLeast, lit('cards exiled with ~')), ([, n]) => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: n[0], b: n[1] })),
+  // "~ is enchanted by two or more Auras" (CR 303.4).
+  map(seq(alt(lit('~'), word('it')), lit('is enchanted by'), atLeast, word('auras')), ([, , n]) => ({ c: 'compare' as const, a: { count: { subtypes: ['Aura'], attachedTo: 'self' as const } }, cmp: n[0], b: n[1] })),
   // "~ has a counter on it": of whatever kind.
   map(lit('~ has a counter on it'), () => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: '>=' as const, b: 1 })),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
