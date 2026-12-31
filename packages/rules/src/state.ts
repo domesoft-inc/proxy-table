@@ -1212,6 +1212,8 @@ export interface ContinuousEffect {
   youControl?: true;
   /** "For as long as ~ remains tapped" (CR 611.2b): it also ends as source untaps. */
   sourceTapped?: true;
+  /** "Until this card is cast from exile": the card in exile; it ends as that is cast (casting.ts), and is the spell while that is being cast. */
+  untilCast?: ObjId;
 }
 
 /** A replacement or prevention effect that is not derived from a static ability (CR 614, 615). */

@@ -20,6 +20,7 @@ export const duration: P<Duration> = alt<P<Duration>[]>(
   map(alt(lit('for as long as you control ~'), lit('as long as you control ~')), () => 'whileYouControlSource' as const),
   map(lit('for as long as ~ remains on the battlefield'), () => 'whileSource' as const),
   map(alt(lit('until ~ leaves the battlefield'), lit('for as long as ~ is on the battlefield')), () => 'whileSource' as const),
+  map(lit('until ~ is cast from exile'), () => 'untilSelfCast' as const),
 );
 
 export const DURATION_WORDS: Readonly<Record<Duration, string>> = {
@@ -27,5 +28,5 @@ export const DURATION_WORDS: Readonly<Record<Duration, string>> = {
   whileSource: 'until ~ leaves the battlefield', whileYouControlSource: 'for as long as you control ~', permanent: '',
   untilEndOfYourNextTurn: 'until the end of your next turn', untilYourNextEndStep: 'until the beginning of your next end step',
   whileSourceTapped: 'for as long as ~ remains tapped', whileYouControlSourceTapped: 'for as long as you control ~ and ~ remains tapped',
-  untilYourNextUpkeep: 'until the beginning of your next upkeep',
+  untilYourNextUpkeep: 'until the beginning of your next upkeep', untilSelfCast: 'until ~ is cast from exile',
 };

@@ -16,7 +16,7 @@ import { canSee } from '../view.js';
 import { lookingAt } from './choices.js';
 import { began as startsCasting, noteHere } from './results.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { durationOf, sourceOver, tiedDur, MANUAL, THOSE, askFor, filterEnv, objectsOf, players, quantity } from './context.js';
+import { durationOf, sourceOver, tiedDur, MANUAL, THOSE, askFor, filterEnv, objectsAfterCost, objectsOf, players, quantity } from './context.js';
 import { costText } from '../text/explain.js';
 import { nextInt } from '../rng.js';
 
@@ -45,7 +45,7 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
     if (run.self !== null) grantCast(state, [], run.you, durationOf(run, step.dur), { linked: true, source: run.self, ...(step.less ? { less: step.less } : {}), ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }) });
     return 'next';
   }
-  const ids = objectsOf(run, step.what);
+  const ids = objectsAfterCost(run, step.what);
   // Another player's card that lies face up in exile, for all to see, is cast like one's own: it
   // resolves under its caster's control and goes to its owner's zones (CR 400.3, 601.2a, 608.3).
   const open = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile' && (!o.status.faceDown || canSee(state, o, run.you)); });

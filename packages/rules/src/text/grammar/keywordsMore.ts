@@ -53,6 +53,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('encore', 'embalm', 'eternalize', 'echo'), dash, cost), ([kw, , c]) => ({ kw: kw as 'encore' | 'embalm' | 'eternalize' | 'echo', cost: c })),
   map(word('gravestorm', 'demonstrate'), (kw) => ({ kw: kw as 'gravestorm' | 'demonstrate' })),
   map(lit('job select'), () => ({ kw: 'jobSelect' as const })),
+  map(seq(lit('beam me up'), opt(dash), cost), ([, , c]) => ({ kw: 'beamMeUp' as const, cost: c })),
   map(seq(word('harmonize', 'escalate'), dash, cost), ([kw, , c]) => ({ kw: kw as 'harmonize' | 'escalate', cost: c })),
   map(seq(word('impending'), atLeastOne, dash, cost), ([, n, , c]) => ({ kw: 'impending' as const, n, cost: c })),
   // "Devour land 3" (CR 702.82c): a kind of permanent by its type or subtype, and nothing more said of it.

@@ -355,6 +355,8 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   // cast it": the permission is the exiled object's and ends as it leaves (CR 400.7, 609.4b).
   map(seq(lit('for as long as'), thoseCards, lit('remains exiled'), opt(punct(',')), lit('you may cast'), thoseCards, opt(anyMana)), ([, , , , , , any]) => mayCast(IT, 'permanent', { anyMana: any !== undefined })),
   map(seq(lit('you may cast'), thoseCards, lit('for as long as it remains exiled'), opt(lazy(() => spendAny))), ([, , , any]) => mayCast(IT, 'permanent', { anyMana: any })),
+  // Of the card its own cost exiled: the ability finds it there (CR 400.7j).
+  map(lit('you may cast ~ for as long as it remains exiled'), () => mayCast({ t: 'self' }, 'permanent', {})),
   // "You may cast target Zombie creature card from your graveyard this turn" (CR 601.2a, 611.2).
   map(seq(dur, punct(','), lit('you may cast'), target, opt(unpaid)), ([d, , , what, free]) => (ownGraveyardCard(what) ? mayCast(what, d, { free: free !== undefined }) : null)),
   map(seq(lit('you may'), word('cast', 'play'), target, dur), ([, verb, what, d]) => (ownGraveyardCard(what) ? mayCast(what, d, { play: verb === 'play' }) : null)),

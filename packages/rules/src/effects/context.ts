@@ -827,6 +827,7 @@ export function tiedDur(dur: unknown): Pick<ContinuousEffect, 'youControl' | 'so
 export function durationOf(run: Run, dur: Duration): EffectDuration {
   if (isLaterWords(dur)) return laterDuration(run.state, run.you, dur);
   // "For as long as you control ~" and "... remains tapped" are stored as whileSource with a mark (tiedDur, addEffect).
+  if (dur === 'untilSelfCast') return 'permanent';
   const d = tiedDur(dur) ? 'whileSource' : dur as EffectDuration;
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;
 }
@@ -841,12 +842,13 @@ export function sourceOver(run: Run, dur: unknown): boolean {
 export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjId[], modify: Modification, dur: Duration): void {
   const { state } = run;
   if (objs.length === 0) return;
+  const card = dur === 'untilSelfCast' ? objectsAfterCost(run, { t: 'self' }).find((id) => findObject(state, id)?.zone === 'exile') : undefined;
   state.effects.push({
     id: newId(state, 'e', (id) => state.effects.some((e) => e.id === id)),
     layer, timestamp: stamp(state), source: run.self, controller: run.you,
     // CR 611.2c: the set of objects is fixed when the effect begins.
     affected: { locked: [...objs] }, modify, cda: false, duration: durationOf(run, dur), createdTurn: state.turn.number, origin: 'resolved',
-    ...(run.self !== null ? tiedDur(dur) ?? {} : {}),
+    ...(run.self !== null ? tiedDur(dur) ?? {} : {}), ...(card === undefined ? {} : { untilCast: card }),
   });
 }
 

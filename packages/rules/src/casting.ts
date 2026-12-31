@@ -988,6 +988,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (finishSpecial(state, lib, obj)) return;
       // CR 601.2i: the spell becomes cast, the ability activated.
       st.complete = true;
+      // CR 611.2a: what lasted until this card was cast from exile is over (zones.ts).
+      if (state.effects.some((e) => e.untilCast === obj.id)) state.effects = state.effects.filter((e) => e.untilCast !== obj.id);
       announceTargets(state, obj);
       if (st.kind === 'spell') {
         noteAsCast(state, lib, obj);

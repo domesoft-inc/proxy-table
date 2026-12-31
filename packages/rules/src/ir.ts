@@ -116,6 +116,8 @@ export const MORE_KEYWORDS = [
   'splitSecond',
   // Cast from the graveyard for its cost with a creature's power taken off it (castWays.ts, convoke.ts, CR 702.180): takes a cost.
   'harmonize',
+  // Cast from the graveyard for its cost and a creature returned to its owner's hand (castWays.ts, CR 702.196): takes a cost.
+  'beamMeUp',
   // An alternative cost after which it is no creature while it has time counters (castWays.ts, keywordEnters.ts, CR 702.176): takes n and a cost.
   'impending',
   // A cost for each mode beyond the first (casting.ts, CR 702.120): takes a cost.
@@ -156,7 +158,7 @@ export type KeywordId = Stage1Keyword | Stage4Keyword | (typeof MORE_KEYWORDS)[n
 /** A cost that is the object's own mana cost, less so much generic mana, with more to pay on top, or {X} for its mana value (RuleModIR spellsHave, cardsHave). */
 export interface OwnCost { less?: number; plus?: CostPart[]; value?: true }
 /** Keywords that let a card be cast from its owner's graveyard (castWays.ts yardCost). */
-export const YARD_WAYS = ['flashback', 'escape', 'harmonize', 'jumpStart', 'mayhem', 'retrace'] as const satisfies readonly KeywordId[];
+export const YARD_WAYS = ['beamMeUp', 'flashback', 'escape', 'harmonize', 'jumpStart', 'mayhem', 'retrace'] as const satisfies readonly KeywordId[];
 /** Alternative costs a rule may give to spells as they are cast (castWays.ts waysGiven). */
 export const GIVEN_WAYS = ['blitz', 'emerge', 'prowl', 'freerunning', 'dash'] as const satisfies readonly KeywordId[];
 
@@ -3017,7 +3019,9 @@ export type Duration = 'untilEOT' | 'untilYourNextTurn' | 'whileSource' | 'perma
    */
   | 'whileYouControlSource'
   /** "For as long as ~ remains tapped", and with "you control ~ and" (CR 611.2b): it ends for good as the source untaps or leaves. */
-  | 'whileSourceTapped' | 'whileYouControlSourceTapped';
+  | 'whileSourceTapped' | 'whileYouControlSourceTapped'
+  /** "Until this card is cast from exile" (CR 611.2a), of the card its cost exiled: for good if it never is (ContinuousEffect.untilCast). */
+  | 'untilSelfCast';
 
 // ---------------------------------------------------------------------------------------------
 // Small builders for IR supplied as data (Stage 1 cards, intrinsic abilities, tests)

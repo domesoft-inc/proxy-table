@@ -266,6 +266,8 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
   const own: CostIR | null = a.ownManaCost ? (manaCost === null ? null : { mana: [...manaCost], parts: a.cost?.parts ?? [] }) : a.cost ?? null;
   if (a.kw === 'flashback' || a.kw === 'escape' || a.kw === 'harmonize') return own;
   if (a.kw === 'mayhem') return (readTurnLog(state)?.discardedCards ?? []).includes(obj.id) ? own : null;
+  // CR 702.196a: a creature its caster controls goes back to its owner's hand as part of the cost.
+  if (a.kw === 'beamMeUp') return own && { ...own, parts: [...own.parts, { k: 'returnToHand', what: { t: 'choose', filter: { types: ['creature'] } }, n: 1 }] };
   // CR 702.133a: its own costs, and a card discarded.
   if (a.kw === 'jumpStart') return manaCost === null ? null : { mana: [...manaCost], parts: [{ k: 'discard', what: { t: 'choose', filter: { zone: 'hand' } }, n: 1 }] };
   if (a.kw === 'retrace') return manaCost === null ? null : { mana: [...manaCost], parts: [{ k: 'discard', what: { t: 'choose', filter: { types: ['land'], zone: 'hand' } }, n: 1 }] };
@@ -328,7 +330,7 @@ export const sneakTime = (state: GameState, seat: Seat): boolean => state.turn.a
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate', beamMeUp: 'beam me up' };
 
 /** What a rule says becomes of the spell and of the permanent it becomes. */
 const onward = (r: CastFrom): Permission => ({ ...(r.after ? { after: r.after } : {}), ...(r.enterWith ? { enterWith: r.enterWith } : {}) });
@@ -778,11 +780,11 @@ export function grantCast(state: GameState, objs: readonly ObjId[], seat: Seat, 
 /** Whether zone is one whose cards only some players may see (CR 400.2). */
 export const hiddenZone = (zone: ZoneName): boolean => zone === 'hand' || zone === 'library';
 
-/** CR 702.34a, 702.133a: the spell was cast from a graveyard by its flashback ability, or by harmonize or jump-start, which exile it too. */
+/** CR 702.34a, 702.133a: the spell was cast from a graveyard by its flashback ability, or by harmonize, jump-start or beam me up (CR 702.196a), which exile it too. */
 export function flashedBack(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   if (obj.kind !== 'card' || obj.stack?.kind !== 'spell') return false;
   // The way it was cast says (castWays.ts): a card with flashback cast from a graveyard some other way is not exiled.
-  if (obj.stack.way !== undefined) return obj.stack.way.tag === 'flashback' || obj.stack.way.tag === 'harmonize' || obj.stack.way.tag === 'jumpStart';
+  if (obj.stack.way !== undefined) return obj.stack.way.tag === 'flashback' || obj.stack.way.tag === 'harmonize' || obj.stack.way.tag === 'jumpStart' || obj.stack.way.tag === 'beamMeUp';
   return obj.stack.castFrom === 'graveyard' && chars(state, lib, obj.id).keywords.includes('flashback');
 }
 
