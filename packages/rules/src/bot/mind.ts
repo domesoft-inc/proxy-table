@@ -584,7 +584,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       return { k: 'modes', modes: taken };
     }
     // All he can pay (the engine says how much that is). An X of nothing is not worth the card: think again.
-    case 'x': return b.max !== null && b.max > 0 ? { k: 'x', x: b.max } : 'back';
+    case 'x': if (b.only) return { k: 'x', x: b.only[0] as number };   // The cheapest thing it can give.
+      return b.max !== null && b.max > 0 ? { k: 'x', x: b.max } : 'back';
     // Not for a quarter of the life he has left ("Pay 1 life: Add {C}", over and over).
     case 'pay': return b.plan === null || lifeIn(b.takes) * 4 > Math.max(16, v.players.find((x) => x.seat === t.me)?.life ?? 0) ? 'back' : { k: 'pay', plan: b.plan };
     case 'attackers': {
@@ -843,8 +844,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     for (const id of [...given]) if (sum(given.filter((x) => x !== id)) >= need) given = given.filter((x) => x !== id);
     return sum(given) >= need ? { k: 'chooseObjects', objs: given } : null;
   }
-  // "Two that share a card type": the pair the question suggests.
-  if (b.shareCardType) return null;
+  // "Two that share a card type": those the question suggests.
+  if (b.alike) return null;
   if (b.atMost) {
     // "With total mana value 4 or less" (CR 608.2d): the best first, as long as it still fits under the limit.
     // What costs the most is what is most worth getting without paying for it.

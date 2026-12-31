@@ -5,7 +5,7 @@
 // never deadlock on an absent player (CR 101.4 and docs/RULES-ENGINE.md sections 2.4, 7).
 // Whether an answer is LEGAL is decided by the module that asked (contracts.PROMPT_OWNER);
 // isAnswerShape below only checks that it is the right kind of answer and well formed.
-import type { CostIR, TargetReq } from './ir.js';
+import type { Alike, CostIR, TargetReq } from './ir.js';
 import type { ManaType, ObjId, Seat, Target, ZoneName } from './state.js';
 import type { Color } from '@proxytable/shared';
 
@@ -50,7 +50,8 @@ export type PromptBody =
   | { k: 'modes'; min: number; max: number; texts: string[]; orNone?: true }
   /** CR 107.3a: announce X. max is the most the player could pay; null when unbounded. */
   /** min: "X can't be 0". */
-  | { k: 'x'; max: number | null; min?: number }
+  /** only: X is one of these, as the mana value of something given for it ("discard a card with mana value X"). */
+  | { k: 'x'; max: number | null; min?: number; only?: number[] }
   /** CR 601.2d: divide total among the targets, at least min each; most[i], when given, is all that among[i] can take. */
   | { k: 'divide'; total: number; among: Target[]; min: number; most?: number[]; /** What of among[i] the share is taken from, when that has to be said (its shield counters, its charge counters). */ of?: string[] }
   /**
@@ -104,8 +105,8 @@ export type PromptBody =
       atLeast?: { stat: 'power' | 'toughness' | 'manaValue'; n: number; values: Record<ObjId, number> }
       /** "that share a land type" (CR 205.3i): an answer whose cards have no land type in common is refused (answers.ts). */
       shareLandType?: true;
-      /** "Two that share a card type" (CR 205.2a): an answer whose cards have no card type in common is refused (answers.ts). */
-      shareCardType?: true }
+      /** "Two that share a card type" (CR 205.2a), "three with different names": an answer whose cards do not go together is refused (answers.ts). */
+      alike?: Alike }
   | { k: 'choosePlayer'; options: Seat[]; text: string }
   | { k: 'chooseColor'; options: Color[]; text: string }
   | { k: 'chooseNumber'; min: number; max: number; text: string }

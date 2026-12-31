@@ -17,6 +17,7 @@ import { getDef, hasBack } from '../library.js';
 import { matchesObjectFilter } from '../layers.js';
 import { holdPhased, phaseOut } from '../phasing.js';
 import { controlForbidden, heldOn } from '../playerRules.js';
+import { canUnattach, unattach } from '../unattach.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
@@ -245,11 +246,7 @@ export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
   // "Unattach ~": the thing named comes off what it is on (CR 701.3d).
   if (step.itself) {
     for (const id of hosts) {
-      const obj = getObject(state, id);
-      const on = obj.attachedTo;
-      if (!on || !('obj' in on) || heldOn(state, lib, obj)) continue;
-      obj.attachedTo = null;
-      emit(state, 'public', { k: 'attach', obj: id, to: null, from: on.obj });
+      if (canUnattach(state, lib, id)) unattach(state, getObject(state, id));
     }
     return 'next';
   }

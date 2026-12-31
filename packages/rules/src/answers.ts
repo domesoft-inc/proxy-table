@@ -11,7 +11,7 @@ import { PROMPT_OWNER } from './contracts.js';
 import * as costs from './costs.js';
 import { chars } from './characteristics.js';
 import { crewAnswerProblem } from './crew.js';
-import { shareCardType, withSharedType } from './landTypes.js';
+import { goTogether, UNLIKE, withSharedType } from './landTypes.js';
 import * as mulligan from './mulligan.js';
 import type { CardLibrary } from './library.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
@@ -68,6 +68,7 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
     }
     case 'x': {
       const a = answer as AnswerOf<'x'>;
+      if (body.only && !body.only.includes(a.x)) return 'X can be ' + body.only.join(', ').replace(/, (\d+)$/, ' or $1') + ' here: the mana value of something you can give for it.';
       if (body.min !== undefined && a.x < body.min) return 'X must be at least ' + body.min + '.';
       return body.max !== null && a.x > body.max ? 'X can be at most ' + body.max + '.' : null;
     }
@@ -167,10 +168,10 @@ function landTypeProblem(state: GameState, lib: CardLibrary, prompt: Prompt, ans
   return withSharedType(state, lib, there).length === there.length ? null : 'Those have no land type in common: choose cards that share one.';
 }
 
-/** Why a choice of cards that must "share a card type" is no answer (CR 205.2a), or null. */
+/** Why a choice of cards that must "share a card type" (CR 205.2a), a color or a name is no answer, or null. */
 function cardTypeProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
-  if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.shareCardType) return null;
-  return shareCardType(state, lib, answer.objs.filter((id) => findObject(state, id) !== undefined)) ? null : 'Those have no card type in common: choose cards that share one.';
+  if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.alike) return null;
+  return goTogether(state, lib, answer.objs.filter((id) => findObject(state, id) !== undefined), prompt.body.alike) ? null : UNLIKE[prompt.body.alike];
 }
 
 /** The longest free text a player may answer with (a creature type, a name). */

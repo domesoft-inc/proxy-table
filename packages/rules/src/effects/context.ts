@@ -266,6 +266,8 @@ function becameOf(run: Run): ObjId | null {
 function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
+    // CR 201.5a.
+    case 'giver': return ref.id !== undefined && findObject(state, ref.id)?.zone === 'battlefield' ? [ref.id] : [];
     case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return now !== null ? [now] : []; }
     case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...(ref.share === 'color' ? sameColored : sameNamed)(run, aim, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
@@ -540,6 +542,8 @@ export function movedTo(run: Run, old: ObjId): GameObject | undefined {
 
 /** The characteristics a reference speaks of, also for an object that is gone (CR 608.2h). */
 export function derivedOf(run: Run, ref: Ref): Derived | null {
+  // The permanent that gave the ability, which its cost may have sacrificed (CR 608.2h).
+  if (ref.t === 'giver') return ref.id === undefined ? null : findObject(run.state, ref.id)?.zone === 'battlefield' ? chars(run.state, run.lib, ref.id) : leftAs(run.state, ref.id);
   // "the sacrificed creature": what was sacrificed to pay for the ability, as it last was (CR 608.2h).
   if (ref.t === 'bound' && ref.name === SACRIFICED) {
     const handed = run.st.bindings[SACRIFICED];
@@ -834,6 +838,7 @@ export function tiedDur(dur: unknown): Pick<ContinuousEffect, 'youControl' | 'so
 export function durationOf(run: Run, dur: Duration): EffectDuration {
   if (isLaterWords(dur)) return laterDuration(run.state, run.you, dur);
   // "For as long as you control ~" and "... remains tapped" are stored as whileSource with a mark (tiedDur, addEffect).
+  if (dur === 'untilSelfCast') return 'permanent';
   const d = tiedDur(dur) ? 'whileSource' : dur as EffectDuration;
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;
 }
@@ -848,12 +853,13 @@ export function sourceOver(run: Run, dur: unknown): boolean {
 export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjId[], modify: Modification, dur: Duration): void {
   const { state } = run;
   if (objs.length === 0) return;
+  const card = dur === 'untilSelfCast' ? objectsAfterCost(run, { t: 'self' }).find((id) => findObject(state, id)?.zone === 'exile') : undefined;
   state.effects.push({
     id: newId(state, 'e', (id) => state.effects.some((e) => e.id === id)),
     layer, timestamp: stamp(state), source: run.self, controller: run.you,
     // CR 611.2c: the set of objects is fixed when the effect begins.
     affected: { locked: [...objs] }, modify, cda: false, duration: durationOf(run, dur), createdTurn: state.turn.number, origin: 'resolved',
-    ...(run.self !== null ? tiedDur(dur) ?? {} : {}),
+    ...(run.self !== null ? tiedDur(dur) ?? {} : {}), ...(card === undefined ? {} : { untilCast: card }),
   });
 }
 

@@ -905,10 +905,13 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const source = st.source === null ? undefined : findObject(state, st.source);
           const could = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
             : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
-          const max = Math.min(could, ...mostXs(state, lib, seat, obj));
+          // "Discard a card with mana value X": X is one of the mana values there are to give, and nothing in between.
+          const only = st.ability?.kind === 'activated' && costs.asksValueX(st.ability.cost) ? valuedXs(state, lib, seat, obj, steps, st.ability.cost) : undefined;
+          if (only?.length === 0) { endCast(state, 'cancelled'); return; }
+          const max = only ? Math.max(...only) : Math.min(could, ...mostXs(state, lib, seat, obj));
           // "X can't be 0", and nothing more can be paid: it can't be activated (CR 602.2b, 601.2b).
           if (st.ability?.kind === 'activated' && (st.ability.xMin ?? 0) > max) { endCast(state, 'cancelled'); return; }
-          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', body: { k: 'x', max, ...(st.ability?.kind === 'activated' && st.ability.xMin !== undefined ? { min: st.ability.xMin } : {}) }, default: { k: 'x', x: st.ability?.kind === 'activated' ? st.ability.xMin ?? 0 : 0 } });
+          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', ...(only ? { private: true as const } : {}), body: { k: 'x', max, ...(only ? { min: only[0] as number, only } : st.ability?.kind === 'activated' && st.ability.xMin !== undefined ? { min: st.ability.xMin } : {}) }, default: { k: 'x', x: only ? only[0] as number : st.ability?.kind === 'activated' ? st.ability.xMin ?? 0 : 0 } });
           ask(state, prompt, { ...t, stage: 3 });
           return;
         }
@@ -991,6 +994,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (finishSpecial(state, lib, obj)) return;
       // CR 601.2i: the spell becomes cast, the ability activated.
       st.complete = true;
+      // CR 611.2a: what lasted until this card was cast from exile is over (zones.ts).
+      if (state.effects.some((e) => e.untilCast === obj.id)) state.effects = state.effects.filter((e) => e.untilCast !== obj.id);
       announceTargets(state, obj);
       if (st.kind === 'spell') {
         noteAsCast(state, lib, obj);
@@ -1303,6 +1308,18 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
 }
 
 /** The mana cost being paid has {X} in it (CR 107.3). */
+/** The values X may have where it is the mana value of what is given ("sacrifice an artifact with mana value X"), those that can be paid (CR 107.3a). */
+function valuedXs(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, steps: readonly StepIR[], cost: CostIR): number[] {
+  const st = obj.stack;
+  if (!st) return [];
+  const was = st.x;
+  try {
+    return costs.valuesForX(state, lib, seat, cost, st.source).filter((x) => { st.x = x; return costs.couldPayFor(state, lib, seat, wholeCost(state, lib, obj, steps), obj.id, x); });
+  } finally {
+    st.x = was;
+  }
+}
+
 function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const st = obj.stack;
   if (!st) return false;
@@ -1311,7 +1328,7 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const ofModes = extraModeCosts(state, lib, obj, st, effectSteps(state, lib, obj)).flatMap((extra) => extra.mana ?? []);
   const mana = d ? [...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
   // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
-  return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && st.ability.loyaltyX !== undefined)
+  return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && (st.ability.loyaltyX !== undefined || costs.asksValueX(st.ability.cost)))
     || wholeCost(state, lib, obj, []).parts.some((p) => 'n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n);
 }
 

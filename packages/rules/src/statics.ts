@@ -566,7 +566,7 @@ function abilityEffects(
       modify = { k: 'setColors', colors: [color] };
     }
     if (modify.k === 'control') modify = { k: 'control', to: you };
-    if (modify.k === 'addAbilities') modify = chosenQuality(modify, obj);
+    if (modify.k === 'addAbilities') modify = byGiver(chosenQuality(modify, obj), obj.id);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
     if (modify.k === 'addPT' && /"(?:timesAttacked|ofEach)"/.test(JSON.stringify(modify))) modify = { k: 'addPT', power: eachOwn(state, modify.power, everyone, you, obj.id), toughness: eachOwn(state, modify.toughness, everyone, you, obj.id) };
@@ -720,6 +720,14 @@ function makesEffects(abilities: readonly AbilityIR[]): boolean {
 /** Whether a static ability changes who controls something (CR 613.1b): characteristics.controllerOf must then run the layers. */
 export function staticControl(state: GameState, lib: CardLibrary): boolean {
   return staticEffects(state, lib).some((e) => e.layer === '2');
+}
+
+const naming = new WeakMap<object, boolean>();
+/** Abilities that call the permanent giving them by name (CR 201.5a), with which permanent that is. */
+function byGiver<M extends ContinuousEffect['modify']>(m: M, id: string): M {
+  let names = naming.get(m);
+  if (names === undefined) naming.set(m, (names = JSON.stringify(m).includes('"giver"')));
+  return names ? JSON.parse(JSON.stringify(m).split('{"t":"giver"}').join(JSON.stringify({ t: 'giver', id })).split('"giver":true').join('"giver":' + JSON.stringify(id))) as M : m;
 }
 
 /**

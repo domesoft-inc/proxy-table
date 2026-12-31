@@ -5,7 +5,8 @@
 import type { ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
-import { filterPhrase, sortFilter } from './filter.js';
+import type { Narrow } from './leaveForKind.js';
+import { castAmong, soMany } from './leaveForKind.js';
 import { amount, forEach, thatMany, whereX } from './quantity.js';
 
 type Impulse = Extract<StepIR, { op: 'impulse' }>;
@@ -22,20 +23,14 @@ const dur: P<Impulse['dur']> = alt<P<Impulse['dur']>[]>(
   map(lit('for as long as ~ remains on the battlefield'), () => 'whileSource' as const),
 );
 /** "play those cards", "cast spells from among them", "play lands and cast spells from among those cards". */
-/** "Noncreature spells", "an artifact spell": which of them may be cast, and whether it is one alone. */
-const spellKind: P<Pick<Impulse, 'only' | 'once'>> = map(seq(opt(word('a', 'an')), filterPhrase), ([one, f]) => {
-  const { zone, ...only } = f.f;
-  return zone !== 'stack' || only.controller !== undefined || only.onStack !== undefined || f.plural !== (one === undefined) || Object.keys(only).some((k) => !SPELL_WORDS.includes(k)) ? null
-    : { ...(Object.keys(only).length > 0 ? { only: sortFilter(only) } : {}), ...(one ? { once: true as const } : {}) };
-});
-/** What can be asked of a card in exile as of the spell it would be. */
-const SPELL_WORDS: readonly string[] = ['types', 'subtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'manaValue'];
-const verb: P<Pick<Impulse, 'castOnly' | 'only' | 'once'>> = alt<P<Pick<Impulse, 'castOnly' | 'only' | 'once'>>[]>(
-  map(seq(word('cast'), lazy(() => spellKind), lit('from among'), those), ([, k]) => ({ castOnly: true as const, ...k })),
+const verb: P<{ castOnly?: true } & Narrow> = alt<P<{ castOnly?: true } & Narrow>[]>(
   map(seq(lit('play lands and cast spells from among'), those), () => ({})),
   map(seq(lit('cast spells from among'), those), () => ({ castOnly: true as const })),
   map(seq(word('play'), those), () => ({})),
   map(seq(word('cast'), those), () => ({ castOnly: true as const })),
+  // "Cast red spells from among them", "play one of those cards", "cast up to two of them".
+  map(seq(castAmong, those), ([k]) => ({ castOnly: true as const, ...k })),
+  map(seq(word('play', 'cast'), soMany, those), ([v, k]) => ({ ...(v === 'cast' ? { castOnly: true as const } : {}), ...k })),
 );
 const spell = alt(lit('(those|that) (spells|spell)'), lit('spells cast this way'), word('it', 'them'));
 /** CR 609.4b. */
@@ -43,12 +38,12 @@ const anyMana = map(seq(opt(punct(',')), word('and'), alt(
   map(seq(opt(word('you')), lit('may spend mana as though it were mana of any'), word('color', 'type'), lit('to cast'), spell), ([, , kind]) => (kind === 'color' ? 'color' as const : true as const)),
   map(seq(lit('mana of any type can be spent to cast'), spell), () => true as const),
 )), ([, , kind]) => kind);
-const leave: P<Pick<Impulse, 'dur' | 'castOnly' | 'anyMana' | 'only' | 'once' | 'free'>> = map(seq(alt(
+const leave: P<Pick<Impulse, 'dur' | 'castOnly' | 'anyMana' | 'only' | 'uses' | 'free'>> = map(seq(alt(
   map(seq(dur, opt(punct(',')), lit('you may'), verb), ([d, , , v]) => ({ dur: d, ...v })),
   map(seq(lit('you may'), verb, dur), ([, v, d]) => ({ dur: d, ...v })),
 ), opt(lit('without paying (their|its) mana (costs|cost)')), opt(anyMana)), ([said, free, any]) =>
-  // "A spell": good for one, which is kept for a turn only (castWays.ts usePermission). Without paying: only as spells, never "play those cards ..." here.
-  ((said.once && said.dur !== 'untilEOT') || (free && !said.castOnly) || (free && any) ? null : { ...said, ...(free ? { free: true as const } : {}), ...(any ? { anyMana: any } : {}) }));
+  // (Without paying: only as spells of a kind or so many. Of the very cards that is read as they are exiled, by casts.ts.)
+  ((free && !said.castOnly && said.uses === undefined) || (free && any) || (free && said.uses === undefined && said.only === undefined) ? null : { ...said, ...(free ? { free: true as const } : {}), ...(any ? { anyMana: any } : {}) }));
 
 /** Whose library: yours when of is absent. */
 const library: P<{ of?: Ref }> = alt<P<{ of?: Ref }>[]>(
@@ -74,7 +69,9 @@ const stop = alt(punct('.'), seq(punct(','), word('then', 'and')), punct(','), w
 export const playUntilNext: P<StepIR[]> = map(seq(lit('exile the top card of your library . you may'), word('play', 'cast'), alt(lit('that card'), word('it')), lit('until you exile another card with ~')), ([, v]): StepIR[] =>
   [{ op: 'impulse', who: 'you', n: 1, dur: 'permanent', untilNext: true, ...(v === 'cast' ? { castOnly: true as const } : {}) }]);
 
-export const exiledPlay: P<StepIR[]> = map(seq(alt(head, manyHead), opt(paidMore), stop, opt(word('then')), leave, not(lit('without paying'))), ([h, more, , , said]): StepIR[] => {
+export const exiledPlay: P<StepIR[]> = map(seq(alt(head, manyHead), opt(paidMore), stop, opt(word('then')), leave, not(lit('without paying'))), ([h, more, , , said]): StepIR[] | null => {
+  // "One of those cards", of a single card exiled here: another instruction exiled the rest, which this leave would not know.
+  if (said.uses !== undefined && h.n === 1 && h.of === undefined) return null;
   const { of, ...top } = h;
   const step = (n: Quantity, yours = false): StepIR => ({ op: 'impulse', who: 'you', ...top, ...(of && !yours ? { of } : {}), n, ...said });
   return more === undefined ? [step(h.n)] : [{ op: 'if', cond: { c: 'extraPaid' }, then: { steps: [step(more.n, more.yours)] }, otherwise: { steps: [step(h.n)] } }];

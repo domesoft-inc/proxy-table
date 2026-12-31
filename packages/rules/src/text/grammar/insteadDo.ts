@@ -159,5 +159,15 @@ const draws: P<Rep> = (t, i, c) => {
   return done(steps, t.length);
 };
 
+/** "The next time you would draw a card this turn, each opponent discards a card instead" (CR 614.1a, 614.11): for one draw, the effect that makes it. */
+export const nextDraw: P<StepIR[]> = (t, i, c) => {
+  const head = seq(lit('the next time you would draw a card this turn'), comma)(t, i, c);
+  if (!head) return null;
+  const first = word('instead')(t, head.i, c);
+  const steps = plain(rest(t, first ? first.i : head.i, c, first === null) ?? [], { player: false, amount: false, self: false, it: false });
+  if (!steps || steps.length === 0 || (steps.length === 1 && steps[0]?.op === 'draw')) return null;
+  return { v: [{ op: 'replace', rep: { event: 'draw', match: { player: 'you' }, apply: { k: 'instead', effect: { steps } } }, dur: 'untilEOT', once: true }], i: t.length };
+};
+
 /** Read after every older form: these take all the words that are left. */
 export const insteadDo: P<Rep> = alt<P<Rep>[]>(prevented, turned, draws);

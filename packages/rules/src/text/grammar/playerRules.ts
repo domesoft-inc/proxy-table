@@ -534,7 +534,7 @@ export const landPermission: P<StepIR[]> = alt<P<StepIR[]>[]>(
   }),
   map(seq(lit('you may cast'), flashSpells, thisTurn, lit('as though (they|it) had flash')), ([, spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
   map(seq(lit('you may cast'), flashSpells, lit('as though (they|it) had flash'), thisTurn), ([, spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
-  map(seq(thisTurn, punct(','), lit('you may cast'), flashSpells, lit('as though (they|it) had flash')), ([, , , spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
+  map(seq(duration, punct(','), lit('you may cast'), flashSpells, lit('as though (they|it) had flash')), ([dur, , , spells]) => (dur === 'untilEOT' || dur === 'untilYourNextTurn' ? [ruleStep('you', { k: 'flashFor', who: 'you', spells }, dur)] : null)),
   map(lit('you may play an additional land this turn'), () => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n: 1 }, 'untilEOT')]),
   map(seq(lit('you may play'), opt(lit('up to')), number, lit('additional lands this turn')), ([, , n]) => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n }, 'untilEOT')]),
 );

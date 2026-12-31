@@ -547,3 +547,8 @@ describe('costs and requirements of combat in the prompts (CR 508.1g, 509.1c-d)'
     expect(p.answer()).toEqual({ k: 'pay', plan: null, back: true });
   });
 });
+
+it('says which values X may have when it is the mana value of a card given for it', () => {
+  const p = panel(prompt({ k: 'x', min: 2, max: 5, only: [2, 5] }, { k: 'x', x: 2 }));
+  expect(p.root.textContent).toContain('(2 or 5)');
+});

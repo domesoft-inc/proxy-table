@@ -1419,6 +1419,7 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
   bolster (CR 701.39) picks in `effects/choices.ts`.
 - What a cost did to the ability's own source (`PaidRecord.source`): the ability finds the card where the cost put it, now or
   in what it sets up for later (CR 400.7j).
+- Beam me up (CR 702.196) is a way to cast from the graveyard whose cost includes a creature returned to hand (`castWays.ts`).
 - Escalate, devour, dredge, impending, harmonize and flanking (CR 702.120, 702.82, 702.52, 702.176,
   702.180, 702.25): `casting.ts`, `keywordEnters.ts`, `replaceTasks.ts`, `keywordAbilities.ts`.
 - Costs may discard a whole hand (`all`), mill (`mill`) or put counters on the source

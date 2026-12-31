@@ -4,6 +4,7 @@
 // never assumed (section 3.1): a manual step or an unread cost part makes it 'partial'; a target
 // phrase that was not understood makes it 'none' (targets are never guessed); a line nothing
 // reads is an 'unread' ability with its words kept.
+import { ofGiver } from './settleGiver.js';
 import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
@@ -865,7 +866,7 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   const aimed00 = settleTargeter(either);
   const aimed0 = aimed00 === null ? null : settleOthers(aimed00, span.text);
   const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(settleItself(aimed0, span.text)));
-  if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : 'who the other players are');
+  if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : aimed0 === null ? 'who the other players are' : 'other than which of them it counts');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || xOfItself(aimed) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   if (aimed.kind === 'triggered' && strayX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
@@ -1189,10 +1190,15 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     const read: Parameters<typeof buildCost>[0][number][] = [];
     const unreadParts: CostPart[] = [];
     let any = false;
+    const upToFrom = ([s, e]: [number, number]) => whole(seq(opt(word('and')), many(costPart, opt(word('and')), 1)))(before.slice(s, e), 0, c);
     for (let k = 0; k < parts.length; k++) {
       const [s, e] = parts[k] as [number, number];
       const upTo = (end: number) => whole(seq(opt(word('and')), many(costPart, opt(word('and')), 1)))(before.slice(s, end), 0, c);
       let r = upTo(e);
+      // "Sacrifice a red creature, a green creature, and a white creature": what follows the comma is no cost by itself, so it is of the same list.
+      if (r && k + 1 < parts.length && !upToFrom(parts[k + 1] as [number, number])) {
+        for (let j = k + 1; j < parts.length; j++) { const more = upTo((parts[j] as [number, number])[1]); if (more) { r = more; k = j; break; } }
+      }
       // "... from among other artifacts, creatures, and planeswalkers you control": the commas are of the list, not of the cost.
       for (let j = k + 1; !r && j < parts.length; j++) { r = upTo((parts[j] as [number, number])[1]); if (r) k = j; }
       if (r) { read.push(...r.v[1]); any = true; } else unreadParts.push({ k: 'unread', text: sliceText(text, toks, s, e) });
@@ -2425,7 +2431,7 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     try {
       // (A line under an anchor word is not an ability that simply applies: anchors.ts.)
       // ("As ~ enters, choose ..." is read by enterChoice.ts, which also says what a line under an anchor word is.)
-      const made = (lo || f.isSpell ? null : enterChoiceLine(p, spanOf(p), offered)) ?? anchoredTo(lo ? compilePiece(p, f, lo) : chosenSentences(p, (q) => compilePiece(q, f)), p.label, offered, card.text);
+      const made = (lo || f.isSpell ? null : enterChoiceLine(p, spanOf(p), offered)) ?? anchoredTo(lo ? compilePiece(p, f, lo) : chosenSentences(p, (q) => compilePiece(q, f)), p.label, offered, card.text).map((a) => ofGiver(a, p.raw, f.name) ?? unread(p.text, spanOf(p), 'the ability it gives names the card that gives it'));
       // On a permanent each line is an ability of its own (CR 113.2c). A line that reads as none,
       // and that begins "Then" or speaks of "that creature" without saying which, goes on from the
       // triggered or activated ability on the line above (CR 608.2c), whatever comes of reading

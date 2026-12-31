@@ -2,7 +2,7 @@
 // event nor a number made earlier in the effect says how many, "that many" is how many objects the
 // instruction right before it really acted on. Only after an instruction that acts on a whole group
 // ("all creatures"), and only at the same level of the same effect; settleAmount.ts leaves the rest by hand.
-import type { EffectIR, Quantity, ResultOf, StepIR } from '../ir.js';
+import type { EffectIR, Quantity, Ref, ResultOf, StepIR } from '../ir.js';
 import { countsMoved } from '../ir.js';
 import { carriesAmount } from './settleAmount.js';
 import { saidByCostOrLoss } from './grammar/thisWay.js';
@@ -14,23 +14,63 @@ const MANY = '{"bound":"amount"}';
 
 /**
  * "Create X Soldier creature tokens. If X is 5 or more, destroy all other creatures": said by an instant
- * or sorcery, which is no creature itself, "other" is other than the tokens just created (CR 608.2c).
- * An ability of a permanent means the same by "create a token that's a copy of it ... Then exile all
- * other Nightmare tokens you control"; of others than tokens it is left as read, other than its source.
+ * or sorcery, which is no creature itself, "other" is other than what was just spoken of: tokens just
+ * created, a creature chosen, targeted or given something, a whole group (CR 608.2c).
  */
-export function settleOtherThanTokens(body: AbilityBody): AbilityBody {
-  if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
-  const spell = body.kind === 'spell';
-  const others = (s: StepIR): StepIR => ((s.op === 'destroy' || s.op === 'exile') && s.what.t === 'each' && s.what.filter.other === true && s.what.filter.notRef === undefined && (spell || s.what.filter.token === true)
-    ? { ...s, what: { ...s.what, filter: Object.fromEntries([...Object.entries(s.what.filter).filter(([k]) => k !== 'other'), ['notRef', { t: 'it' }]]) } } as StepIR : s);
-  const steps = body.effect.steps.map((s, i, all): StepIR => {
-    // "Choose a creature at random. Untap it. Then destroy all other creatures": other than the one chosen, which every instruction between spoke of.
-    const from = all.slice(0, i).map((x) => x.op).lastIndexOf('chooses');
-    if (spell && from >= 0 && all.slice(from + 1, i).every((x) => 'what' in x && (x.what as { t: string }).t === 'it')) return others(s);
-    if (all[i - 1]?.op !== 'token') return s;
-    return s.op === 'if' && !s.otherwise ? { ...s, then: { steps: s.then.steps.map((x, k) => (k === 0 ? others(x) : x)) } } : others(s);
+export function settleOtherThanTokens(body: AbilityBody): AbilityBody | null {
+  if (body.kind === 'spell' && countsOthers(body.effect.steps)) return null;
+  if (body.kind === 'spell') return { ...body, effect: { steps: othersOf(body.effect.steps, false).map(besidesSacrificed) } };
+  // An ability of a permanent: only after a choice, which "other" then leaves out ("Choose up to three Elves. You may exile all other creatures"), or of
+  // tokens after one that was just created ("Create a token ... Then exile all other Spirit tokens you control").
+  return body.kind === 'keyword' || !('effect' in body) || !body.effect.steps.some((s) => isChoice(s) || s.op === 'token') ? body : { ...body, effect: { ...body.effect, steps: othersOf(body.effect.steps, false, true) } };
+}
+
+/** What an instruction acts on, where that is said of permanents: what "other" may leave out in the next one. */
+const actsOn = (s: StepIR): Ref | undefined => ('what' in s ? s.what as Ref : s.op === 'counters' ? s.on : s.op === 'damage' ? s.to : undefined);
+/** What was named before is what "other" leaves out: "target creature gets +2/+1. Each other creature you control gets +1/+1", "Zombies you control get +2/+1. Other creatures you control get +1/+1". */
+const names = (s: StepIR | undefined, before: boolean): boolean => {
+  if (s === undefined) return before;
+  if (s.op === 'token' || isChoice(s)) return true;
+  const r = actsOn(s);
+  return r !== undefined && (r.t === 'each' || (r.t === 'target' && r.req.what === 'object') || (r.t === 'it' && before));
+};
+/**
+ * "Attacking creatures you control get +1/+0 for each other attacking creature", "Destroy target creature. If another creature died this
+ * turn, draw a card": other than each of them, or than the target, which a count made by a spell cannot leave out. Left to the players.
+ */
+function countsOthers(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  // An ability it gives counts for what has the ability.
+  if ('abilities' in o) return false;
+  const f = (o.count ?? (o.turned !== undefined ? o.filter : undefined)) as { other?: true; notRef?: unknown } | undefined;
+  return (f?.other === true && f.notRef === undefined) || Object.values(o).some(countsOthers);
+}
+/** "You may sacrifice an Elf. If you do, return all other Elf cards from your graveyard to the battlefield": other than the one just sacrificed (CR 608.2c). */
+function besidesSacrificed(s: StepIR): StepIR {
+  if (s.op !== 'may' || !s.ifYouDo || !s.body.steps.some((x) => x.op === 'playerSacrifices')) return s;
+  return { ...s, ifYouDo: { ...s.ifYouDo, steps: s.ifYouDo.steps.map((x) => {
+    const r = actsOn(x);
+    if (r?.t !== 'each' || r.filter.other !== true || r.filter.zone !== 'graveyard' || !('what' in x)) return x;
+    const { other: _other, ...rest } = r.filter;
+    return { ...x, what: { ...r, filter: { ...rest, notRef: { t: 'result', of: 'sacrificed' } } } } as StepIR;
+  }) } };
+}
+const isChoice = (s: StepIR): boolean => s.op === 'chooses' || (s.op === 'eachDoes' && s.body.steps.some(isChoice));
+function othersOf(steps: readonly StepIR[], named: boolean, choices = false): StepIR[] {
+  let before = named;
+  return steps.map((s, at) => {
+    const r = actsOn(s);
+    let out = s;
+    if ((before || (choices && r?.t === 'each' && r.filter.token === true && steps[at - 1]?.op === 'token')) && r?.t === 'each' && r.filter.other === true && r.filter.notRef === undefined && (r.filter.zone ?? 'battlefield') === 'battlefield') {
+      const { other: _other, ...rest } = r.filter;
+      const now: Ref = { ...r, filter: { ...rest, notRef: { t: 'it' } } };
+      out = { ...s, ['what' in s ? 'what' : s.op === 'counters' ? 'on' : 'to']: now } as StepIR;
+    } else if (s.op === 'if') out = { ...s, then: { steps: othersOf(s.then.steps, before, choices) }, ...(s.otherwise ? { otherwise: { steps: othersOf(s.otherwise.steps, before, choices) } } : {}) };
+    else if (s.op === 'may' && before) out = { ...s, body: { ...s.body, steps: othersOf(s.body.steps, before, choices) } };
+    before = choices ? isChoice(s) : names(s, before);
+    return out;
   });
-  return { ...body, effect: { ...body.effect, steps } };
 }
 
 /**

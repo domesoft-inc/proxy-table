@@ -113,6 +113,9 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [{ op: 'exile', what: { t: 'each', filter: f.f } }, { op: 'exile', what: { t: 'each', filter: { zone: 'graveyard' } } }])),
   map(seq(word('exile'), opt(lit('all cards from')), wholeGraveyards), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
+  // "Exile all creature cards from target player's graveyard."
+  map(seq(lit('exile all'), filterPhrase, word('from'), theirGraveyard), ([, f, , what]): Steps | null =>
+    (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined || what.t !== 'each' ? null : [{ op: 'exile', what: { ...what, filter: sortFilter({ ...f.f, zone: 'graveyard' }) } }])),
   // "Exile all cards from target player's library, then that player shuffles their hand into their library."
   map(seq(word('exile'), opt(lit('all cards from')), alt(map(lit("target player's library"), () => 'any' as const), map(lit("target opponent's library"), () => 'opponent' as const))), ([, , players]): Steps => [{ op: 'exile', what: { t: 'each', filter: { zone: 'library' }, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } } }]),
   map(lit('that player shuffles their hand into their library'), (): Steps => [{ op: 'move', what: { t: 'each', filter: { zone: 'hand' }, of: { t: 'bound', name: 'player' } }, to: 'library' }, { op: 'shuffle', who: 'thatPlayer' }]),

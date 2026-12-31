@@ -23,7 +23,7 @@ export function replace(run: Run, step: StepOf<'replace'>): Out {
     id: newId(state, 'rp', (id) => state.replacements.some((e) => e.id === id)),
     source: run.self, controller: run.you, event: step.rep.event, match: step.rep.match, apply: step.rep.apply,
     optional: false, self: false, repeatable: false, duration: durationOf(run, step.dur), createdTurn: state.turn.number,
-    ...(objs ? { objs } : {}), ...(sources ? { sources } : {}), sourceName: sourceDerived(run)?.name ?? 'an effect',
+    ...(step.once ? { once: true as const } : {}), ...(objs ? { objs } : {}), ...(sources ? { sources } : {}), sourceName: sourceDerived(run)?.name ?? 'an effect',
   });
   if (objs && objs.length > 0) run.memo.them = objs;
   else if (sources && sources.length > 0) run.memo.them = sources;
