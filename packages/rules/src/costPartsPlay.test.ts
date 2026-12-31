@@ -122,3 +122,35 @@ it('says them', () => {
 it.each(['Discard two cards with the same color', 'Unattach a creature', 'Sacrifice a red creature, a green creature, and a happy one', 'Discard a card with mana value Y'])('not: %s', (cost) => {
   expect(readings(written('Test Odd', 'Artifact', '{1}', cost + ': You gain 1 life.'))).not.toEqual(['understood']);
 });
+
+describe('an ability that names the Equipment giving it (CR 201.5a)', () => {
+  const table = (text: string): PlayTable => {
+    const t = playTable({ battlefield: [[readCard('Test Torch', 'Artifact — Equipment', '{1}', 'Equipped creature has "' + text + '"\nEquip {0}'), creature('Test Elk', '{1}', 3, 3)], [creature('Test Wolf', '{1}', 2, 2)]] });
+    t.sc.state.objects[t.sc.id('Test Torch')]!.attachedTo = { obj: t.sc.id('Test Elk') };
+    return t;
+  };
+  const use = (t: PlayTable, ...aims: Parameters<typeof aimAt>): void => {
+    const h = playableActions(t.sc.state, t.sc.lib, 0).find((x) => x.obj === t.sc.id('Test Elk') && x.action.t === 'activate');
+    if (h?.action.t !== 'activate') throw new Error('nothing to activate');
+    t.activate(0, 'Test Elk', h.action.ability, aimAt(...aims));
+  };
+  it('the Equipment is sacrificed and deals the damage', () => {
+    const t = table('{T}, Sacrifice Test Torch: Test Torch deals 2 damage to any target.');
+    use(t, [1]);
+    expect([t.life(1), zoneOf(t, 'Test Torch'), zoneOf(t, 'Test Elk')]).toEqual([38, 'graveyard', 'battlefield']);
+    expect(t.sc.state.objects[t.sc.id('Test Elk')]?.status.tapped).toBe(true);
+  });
+  it('the Equipment comes off, deals the damage and goes back to the hand', () => {
+    const t = table("{T}, Unattach Test Torch: It deals 1 damage to any target. Return Test Torch to its owner's hand.");
+    use(t, [1]);
+    expect([t.life(1), zoneOf(t, 'Test Torch'), zoneOf(t, 'Test Elk')]).toEqual([39, 'hand', 'battlefield']);
+  });
+  it('"this creature" beside it is the creature', () => {
+    const t = table('{T}, Unattach Test Torch: This creature deals damage equal to its power to any target.');
+    use(t, [1]);
+    expect([t.life(1), t.sc.state.objects[t.sc.id('Test Torch')]?.attachedTo, zoneOf(t, 'Test Elk')]).toEqual([37, null, 'battlefield']);
+  });
+  it.each(['{T}: This creature deals 1 damage to any target. Return Test Torch to its owner\'s hand.', '{T}, Remove a charge counter from Test Torch: Draw a card.', 'Whenever this creature attacks, sacrifice Test Torch.'])('left by hand: %s', (text) => {
+    expect(readings(written('Test Torch', 'Artifact — Equipment', '{1}', 'Equipped creature has "' + text + '"'))).not.toEqual(['understood']);
+  });
+});

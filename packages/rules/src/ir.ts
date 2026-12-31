@@ -349,7 +349,7 @@ export type CostPart =
   /** exile: "exile the top card of your library", which is no milling (CR 406.1). */
   | { k: 'mill'; n: Quantity; exile?: true }
   /** "Unattach ~" (CR 701.3d): payable only while the source is attached to something. */
-  | { k: 'unattach'; n: Quantity }
+  | { k: 'unattach'; n: Quantity; /** Of the Equipment that gives the ability (Ref giver). */ giver?: true | string }
   /** "Exert ~" (CR 701.43a): it won't untap during the payer's next untap step. */
   | { k: 'exert'; n: Quantity }
   /** "Pay {E}{E}": that many energy counters off the payer (CR 107.14). */
@@ -357,7 +357,7 @@ export type CostPart =
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */
   | { k: 'unread'; text: string };
 /** What a cost part is paid with: this very object, or the payer's choice among matching objects. */
-export type Selection = { t: 'self' } | { t: 'choose'; filter: ObjectFilter; /** Chosen before as the cost was: only this object (emerge, CR 702.119c). */ only?: string };
+export type Selection = { t: 'self' } | { t: 'giver'; id?: string } | { t: 'choose'; filter: ObjectFilter; /** Chosen before as the cost was: only this object (emerge, CR 702.119c). */ only?: string };
 
 /** The parts that name objects to pay with. */
 export type ObjectCostPart = Extract<CostPart, { what: Selection }>;
@@ -1334,6 +1334,8 @@ export type Ref =
   /** alike: "target creature and all other creatures with the same name as that creature": the target, and every permanent of that description that has its name (CR 201.2). */
   | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter; /** With alike: those that share a color with the target instead ("each other creature that shares a color with it", CR 105.2). */ share?: 'color' } // the i-th target requirement of the ability
   /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
+  /** The permanent that gives this ability to the one that has it, when the ability calls it by name (CR 201.5a; text/settleGiver.ts). id: which one, filled in as it is given (statics.ts). */
+  | { t: 'giver'; id?: string }
   /** itself: "deals damage to itself": the one dealing the damage, whatever else was spoken of before (CR 608.2h; effects/damage.ts). */
   | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true;
       /** A note of the reader beside noun, taken off with it (text/settleThat.ts): "each of them", said of things that are still there. */ each?: true }

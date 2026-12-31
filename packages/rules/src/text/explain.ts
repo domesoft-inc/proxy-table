@@ -1,6 +1,7 @@
 // The ability IR back to canonical English (docs/RULES-ENGINE.md section 3.2, step 7), for confirm
 // prompts, the "Engine reads:" panel and the round-trip tests: compile(explain(ir)) gives ir back
 // (spans aside) for everything the compiler produces. "~" stands for the card.
+import type { Selection } from '../ir.js';
 import { enterChoiceText } from './enterChoice.js';
 import type { ReplaceWords } from './explainReplace.js';
 import { replacementNewer } from './explainReplaceMore.js';
@@ -209,6 +210,7 @@ function targetText(req: TargetReq): string {
 function refText(r: Ref): string {
   switch (r.t) {
     case 'self': return '~';
+    case 'giver': return 'the permanent that gives this ability';
     case 'it': return r.noun ? 'that ' + r.noun : r.itself ? 'itself' : 'it';
     case 'target': return targetText(r.req) + (r.alike && r.share === 'color' ? ' and each other ' + filterText(r.alike) + ' that shares a color with it' : r.alike ? ' and all other ' + filterText(r.alike, true) + ' with the same name as that ' + (r.req.filter?.types?.length === 1 ? r.req.filter.types[0] : 'permanent') : '');
     // A whole graveyard (grammar/zoneMove.ts).
@@ -1614,10 +1616,12 @@ function anyNumberGiven(p: CostPart): string {
 
 const ALIKE_TEXT = { cardType: ' that share a card type', color: ' that share a color', name: ' with the same name', names: ' with different names' };
 function costPartText(p: CostPart): string {
-  return costPartWords(p) + ('alike' in p && p.alike && !p.orYard ? ALIKE_TEXT[p.alike] : '');
+  if ('what' in p && p.what?.t === 'giver') return 'Sacrifice the permanent that gives this ability';
+  if (p.k === 'unattach' && p.giver) return 'Unattach the permanent that gives this ability';
+  return costPartWords(p as OwnPart<CostPart>) + ('alike' in p && p.alike && !p.orYard ? ALIKE_TEXT[p.alike] : '');
 }
 
-function costPartWords(p: CostPart): string {
+function costPartWords(p: OwnPart<CostPart>): string {
   switch (p.k) {
     case 'sacrifice':
       if (p.what.t !== 'self' && p.what.filter.anyOf?.some((f) => f.token === true) && p.what.filter.anyOf.some((f) => f.types?.includes('enchantment'))) return 'sacrifice an artifact, enchantment, or token';
@@ -1628,6 +1632,8 @@ function costPartWords(p: CostPart): string {
       return 'put a card from your hand on top of your library';
     case 'discard': return p.random ? 'discard ' + (p.n === 1 ? 'a card' : amountText(p.n) + ' cards') + ' at random' : p.what.t === 'choose' && p.what.filter.namedAsSelf ? 'discard another card named ~' : p.all ? 'discard your hand' : p.what.t === 'self' ? 'discard ~' : 'discard ' + (p.n === 1 ? article(filterText({ ...p.what.t === 'choose' ? p.what.filter : {}, zone: undefined } as ObjectFilter)) : amountText(p.n) + ' ' + filterText({ ...(p.what.t === 'choose' ? p.what.filter : {}), zone: undefined } as ObjectFilter, true));
     case 'exile':
+/** A part about its own source or about things that are chosen: the permanent that gives the ability is said before. */
+type OwnPart<T> = T extends { what: Selection } ? Omit<T, 'what'> & { what: Exclude<Selection, { t: 'giver' }> } : T;
       if (p.totalMana !== undefined) return 'collect evidence ' + p.totalMana;
       if (p.top && p.what.t === 'choose') return 'exile the top ' + cardWords({ ...p.what.filter, zone: undefined } as ObjectFilter, false) + ' of your graveyard';
       if (p.orMore && !p.orYard && p.what.t === 'choose') return 'exile ' + amountText(p.n) + ' or more ' + filterText(p.what.filter, true);

@@ -264,6 +264,8 @@ function becameOf(run: Run): ObjId | null {
 function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
+    // CR 201.5a.
+    case 'giver': return ref.id !== undefined && findObject(state, ref.id)?.zone === 'battlefield' ? [ref.id] : [];
     case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return now !== null ? [now] : []; }
     case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...(ref.share === 'color' ? sameColored : sameNamed)(run, aim, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
@@ -534,6 +536,8 @@ export function movedTo(run: Run, old: ObjId): GameObject | undefined {
 
 /** The characteristics a reference speaks of, also for an object that is gone (CR 608.2h). */
 export function derivedOf(run: Run, ref: Ref): Derived | null {
+  // The permanent that gave the ability, which its cost may have sacrificed (CR 608.2h).
+  if (ref.t === 'giver') return ref.id === undefined ? null : findObject(run.state, ref.id)?.zone === 'battlefield' ? chars(run.state, run.lib, ref.id) : leftAs(run.state, ref.id);
   // "the sacrificed creature": what was sacrificed to pay for the ability, as it last was (CR 608.2h).
   if (ref.t === 'bound' && ref.name === SACRIFICED) {
     const handed = run.st.bindings[SACRIFICED];

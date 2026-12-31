@@ -585,9 +585,14 @@ function fitsPart(state: GameState, lib: CardLibrary, seat: Seat, filter: Object
   return matchesFilter(filter, d, { controller: seat, source, attached: attachedIn(state, lib) }) && matchesObjectFilter(state, { ...filter, zone: d.zone }, d, seat, source, { lib });
 }
 
+/** The very permanent a part speaks of: its own source, or the one that gives the ability (CR 201.5a); undefined when it is chosen. */
+const theOne = (part: ObjectPart, source: ObjId | null): ObjId | null | undefined => (part.what.t === 'self' ? source : part.what.t === 'giver' ? part.what.id ?? null : undefined);
+const comesOff = (part: Extract<CostPart, { k: 'unattach' }>, source: ObjId | null): ObjId | null => (part.giver === undefined ? source : part.giver === true ? null : part.giver);
+
 /** Every object seat could pay this part with. */
 export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart, source: ObjId | null): ObjId[] {
-  if (part.what.t === 'self') return source !== null && usable(state, lib, seat, part, source, source, null) ? [source] : [];
+  const one = theOne(part, source);
+  if (one !== undefined) return one !== null && usable(state, lib, seat, part, source, one, null) ? [one] : [];
   const zone = zoneOfPart(part);
   // A spell is not in hand any more when its costs are paid (CR 601.2a): it cannot be discarded to itself.
   if (part.opponents) return zoneList(state, 'exile').filter((id) => usable(state, lib, seat, part, source, id, null));
@@ -699,7 +704,7 @@ export function canPutOn(state: GameState, lib: CardLibrary, source: ObjId | nul
   return source !== null && findObject(state, source)?.zone === 'battlefield' && !countersForbidden(state, lib, { obj: source }, kind);
 }
 
-interface PartsCheck { ok: true; objects: Resolved[]; life: number; energy: number; counters: { on: ObjId; kind: string; n: number }[]; put: { kind: string; n: number }[]; mill: number; exileTop: number; exert: boolean; unattach: boolean }
+interface PartsCheck { ok: true; objects: Resolved[]; life: number; energy: number; counters: { on: ObjId; kind: string; n: number }[]; put: { kind: string; n: number }[]; mill: number; exileTop: number; exert: boolean; unattach: ObjId | null }
 
 /** Checks every non-mana part of a cost; chosen[i] are the objects for parts[i]. */
 function checkParts(
@@ -714,7 +719,7 @@ function checkParts(
   let mill = 0;
   let exileTop = 0;
   let exerts = false;
-  let unattaches = false;
+  let unattaches: ObjId | null = null;
   for (let i = 0; i < cost.parts.length; i++) {
     const part = cost.parts[i] as CostPart;
     if (part.k === 'unread') return refuse('This cost was not understood and has to be paid by hand: ' + part.text);
@@ -759,8 +764,8 @@ function checkParts(
       continue;
     }
     if (part.k === 'unattach') {
-      if (!canUnattach(state, lib, source)) return refuse('It is attached to nothing, or cannot be unattached.');
-      unattaches = true;
+      if (!canUnattach(state, lib, comesOff(part, source))) return refuse('It is attached to nothing, or cannot be unattached.');
+      unattaches = comesOff(part, source);
       continue;
     }
     if (part.k === 'mill') {
@@ -769,9 +774,10 @@ function checkParts(
       continue;
     }
     let objs: ObjId[];
-    if (part.what.t === 'self') {
-      if (source === null || !usable(state, lib, seat, part, source, source, null)) return refuse('This cannot be used to ' + WORD[part.k] + ' itself now.');
-      objs = [source];
+    const one = theOne(part, source);
+    if (one !== undefined) {
+      if (one === null || !usable(state, lib, seat, part, source, one, null)) return refuse('This cannot be used to ' + WORD[part.k] + ' itself now.');
+      objs = [one];
     } else if (part.all) {
       objs = candidatesFor(state, lib, seat, part, source);
     } else if (part.random) {
@@ -787,7 +793,7 @@ function checkParts(
       if (crew === undefined && evidence === undefined && (part.orMore ? objs.length < n : objs.length !== n)) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
       if (part.alike && !goTogether(state, lib, objs, part.alike)) return refuse(UNLIKE[part.alike]);
       for (const id of objs) {
-        if (!usable(state, lib, seat, part, source, id, part.what.filter)) return refuse('One of the things chosen to ' + WORD[part.k] + ' does not qualify.');
+        if (!usable(state, lib, seat, part, source, id, part.what.t === 'choose' ? part.what.filter : null)) return refuse('One of the things chosen to ' + WORD[part.k] + ' does not qualify.');
       }
     }
     for (const id of objs) {
@@ -939,7 +945,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
   }
   if (parts.exert) exert(state, seat, source as ObjId);
-  if (parts.unattach) unattach(state, getObject(state, source as ObjId));
+  if (parts.unattach !== null) unattach(state, getObject(state, parts.unattach));
   for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat, 0, undefined, true);
   const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-millCount(state, lib, seat, parts.mill)).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
   if (parts.exileTop > 0) {
@@ -1051,7 +1057,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     } else if (part.k === 'exert') {
       if (source === null || findObject(state, source)?.zone !== 'battlefield') return false;
     } else if (part.k === 'unattach') {
-      if (!canUnattach(state, lib, source)) return false;
+      if (!canUnattach(state, lib, comesOff(part, source))) return false;
     } else if (part.k === 'mill') {
       mill += n;   // (What is exiled off the top of the library counts too.)
       if (state.zones.library[seat]!.length < mill) return false;
@@ -1061,7 +1067,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower) === null) return false;
     } else if (evidenceOf(part) !== undefined) {
       if (suggestEvidence(state, lib, candidatesFor(state, lib, seat, part as ObjectPart, source), evidenceOf(part) as number) === null) return false;
-    } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'self' ? 1 : n)) return false;
+    } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'choose' ? n : 1)) return false;
   }
   if (!enoughTogether(removals)) return false;
   const several = choosingParts(cost, x ?? 0).filter((c) => c.part.totalPower === undefined && evidenceOf(c.part) === undefined);

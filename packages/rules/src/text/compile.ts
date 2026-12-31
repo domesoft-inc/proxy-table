@@ -4,6 +4,7 @@
 // never assumed (section 3.1): a manual step or an unread cost part makes it 'partial'; a target
 // phrase that was not understood makes it 'none' (targets are never guessed); a line nothing
 // reads is an 'unread' ability with its words kept.
+import { ofGiver } from './settleGiver.js';
 import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
@@ -2415,7 +2416,7 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     try {
       // (A line under an anchor word is not an ability that simply applies: anchors.ts.)
       // ("As ~ enters, choose ..." is read by enterChoice.ts, which also says what a line under an anchor word is.)
-      const made = (lo || f.isSpell ? null : enterChoiceLine(p, spanOf(p), offered)) ?? anchoredTo(lo ? compilePiece(p, f, lo) : chosenSentences(p, (q) => compilePiece(q, f)), p.label, offered, card.text);
+      const made = (lo || f.isSpell ? null : enterChoiceLine(p, spanOf(p), offered)) ?? anchoredTo(lo ? compilePiece(p, f, lo) : chosenSentences(p, (q) => compilePiece(q, f)), p.label, offered, card.text).map((a) => ofGiver(a, p.raw, f.name) ?? unread(p.text, spanOf(p), 'the ability it gives names the card that gives it'));
       // On a permanent each line is an ability of its own (CR 113.2c). A line that reads as none,
       // and that begins "Then" or speaks of "that creature" without saying which, goes on from the
       // triggered or activated ability on the line above (CR 608.2c), whatever comes of reading
