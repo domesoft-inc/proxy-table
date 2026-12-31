@@ -60,9 +60,12 @@ check the claim rather than assume either way.
   access token (fine-grained, this repository only, "Pull requests: Read and write"); its comments
   then appear under that person's name. Without the secret, or once the token has expired, ask by
   hand.
-- **At most 100 files.** CodeRabbit refuses a larger pull request. Lockfiles and recorded snapshots do
-  not count, and neither does documentation (see `path_filters` in `.coderabbit.yaml`). Split a larger
-  change into pull requests that each stay under the limit.
+- **At most 500 files.** CodeRabbit refuses a larger pull request with a "Review skipped: too many
+  files" comment that gives the count and the limit (it was 100 until late 2026; go by what the
+  comment says). Lockfiles and recorded snapshots do not count, and neither does documentation (see
+  `path_filters` in `.coderabbit.yaml`). Split a larger change into pull requests that each stay
+  under the limit; changing a pull request's base to an earlier branch of the same work is the
+  simplest split.
 - **Stacked pull requests.** For a pull request whose base is another branch, merge the base first, then retarget the second one to `main` before merging it: a stacked
   pull request merged after its base lands in the base branch, not in `main`.
 
