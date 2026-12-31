@@ -84,6 +84,8 @@ export interface Memo {
   q: QStep[];
   /** The effect's own lists of modes are '_chosen' and '_list' in q, so that a 'modal' there is one inside another instruction. Absent in a resolution begun in a game saved before that. */
   listed?: true;
+  /** Explore: whether the card revealed was a land card. */
+  saw?: boolean;
   sub: number;
   scr: Json;
   /** What the card whose name this effect had chosen must be (StepIR chooseValue kind, CR 201.4a). */
@@ -403,6 +405,10 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return alive([src && src.zone === 'battlefield' ? controllerOf(state, run.lib, src) : run.st.sourceLki?.controller ?? run.you]);
     }
     case 'eachOpponent': return opponentsOf(state, run.you);
+    case 'thosePlayers': {
+      const named = Object.entries(run.st.bindings).flatMap(([k, b]) => ((k === 'player' || k.startsWith('alsoPlayer')) && 'player' in b ? [b.player] : []));
+      return apnapOrder(state).filter((s) => named.includes(s));
+    }
     case 'eachOtherOpponent': {
       // Every opponent but the player the event was about; when nobody was, nothing is guessed.
       const that = players(run, 'thatPlayer');

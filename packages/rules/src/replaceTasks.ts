@@ -4,8 +4,8 @@
 // own, and the event is carried out when the order is known: before state-based actions are next
 // checked, because the agenda runs first (as zones.askLoyalty).
 //
-// The task is a 'custom' task of the zones module named 'replCounters', 'replLife' or
-// 'replDraw', or 'replUntap' for "you may untap a permanent instead"; its memo holds the event and the picks so far (replace.ts replays them).
+// The task is a 'custom' task of the zones module named 'replCounters', 'replPlayer' (counters on a
+// player), 'replMill' (cards milled for a cost), 'replLife' or 'replDraw', or 'replUntap' for "you may untap a permanent instead"; its memo holds the event and the picks so far (replace.ts replays them).
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { changeCounters } from './effects/counters.js';
@@ -14,12 +14,12 @@ import type { CardLibrary } from './library.js';
 import { randomizeBottom } from './bottom.js';
 import { countersForbidden, lifeLocked } from './playerRules.js';
 import type { Applicable, OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
+import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainPlan, markUsed, millEffects, orderPrompt, playerCounterEffects, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
 import * as zones from './zones.js';
 
-const NAMES: readonly string[] = ['replCounters', 'replLife', 'replDraw', 'replUntap'];
+const NAMES: readonly string[] = ['replCounters', 'replPlayer', 'replMill', 'replLife', 'replDraw', 'replUntap'];
 export const isReplaceTask = (t: Task): boolean => t.k === 'custom' && NAMES.includes(t.name);
 
 const picksOf = (t: Task): number[] => (Array.isArray(t.memo.picks) ? (t.memo.picks as Json[]).filter((x): x is number => typeof x === 'number') : []);
@@ -50,22 +50,58 @@ export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind:
   start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(noEffect ? { noEffect } : {}), picks: [] } }, () => undefined);
 }
 
+/** Puts the counters, or hands on the question about their number. */
+function countersToPlayer(state: GameState, lib: CardLibrary, seat: Seat, kind: string, n: number, by: Seat, source: ObjId | undefined, p: Picker, asks: (q: OrderAsk) => void): void {
+  const plan = amountPlan(playerCounterEffects(state, lib, kind, by, seat), n, p);
+  if (plan.ask) { asks({ seat, options: plan.ask.map((o) => o + ' (' + n + ' ' + kind + ')') }); return; }
+  for (const c of plan.applied) markUsed(state, c);
+  changeCounters(state, { player: seat }, kind, plan.n, by, source);
+}
+
+/** The same for a player, who says the order themselves (CR 616.1): poison counters from damage (CR 120.3b), and those from proliferating. The caller has checked that they can get them. */
+export function putPlayerCounters(state: GameState, lib: CardLibrary, seat: Seat, kind: string, n: number, by: Seat, source?: ObjId): void {
+  if (n <= 0) return;
+  countersToPlayer(state, lib, seat, kind, n, by, source, { picks: [], used: 0 }, () => {
+    start(state, lib, { k: 'custom', module: 'zones', name: 'replPlayer', stage: 0, memo: { seat, kind, n, by, source: source ?? null, picks: [] } }, () => undefined);
+  });
+}
+
+/** Mills n cards, or as many as the effects on it make of them. */
+function milled(state: GameState, lib: CardLibrary, seat: Seat, n: number, p: Picker, asks: (q: OrderAsk) => void, dry: boolean): number {
+  const plan = amountPlan(millEffects(state, lib, seat), n, p);
+  if (plan.ask) { asks({ seat, options: plan.ask.map((o) => o + ' (' + n + ' milled)') }); return 0; }
+  for (const c of plan.applied) markUsed(state, c);
+  if (!dry && plan.n > 0) zones.moveObjects(state, lib, zoneList(state, 'library', seat).slice(-plan.n).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
+  return plan.n;
+}
+
+/**
+ * How many cards a player mills to pay a cost (CR 701.13, 614.1a). Where two or more effects make a difference by their
+ * order it is 0: the player is asked (CR 616.1), and the cards are milled as soon as they have answered.
+ */
+export function millForCost(state: GameState, lib: CardLibrary, seat: Seat, n: number): number {
+  if (n <= 0) return 0;
+  return milled(state, lib, seat, n, { picks: [], used: 0 }, () => {
+    start(state, lib, { k: 'custom', module: 'zones', name: 'replMill', stage: 0, memo: { seat, n, picks: [] } }, () => undefined);
+  }, true);
+}
+
 /** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. */
 export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: number): void {
   if (n <= 0) return;
-  if (gainTurnedToLoss(state, lib, seat)) { if (!lifeLocked(state, lib, seat, 'lose')) lost(state, seat, n); return; }
-  const plan = amountPlan(lifeGainEffects(state, lib, seat), n, { picks: [], used: 0 });
+  const plan = lifeGainPlan(state, lib, seat, n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    gained(state, seat, plan.n);
+    if (plan.lost) lost(state, lib, seat, plan.n); else gained(state, seat, plan.n);
     return;
   }
   start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n, picks: [] } }, () => undefined);
 }
 
-function lost(state: GameState, seat: Seat, n: number): void {
+/** A gain turned into a loss is a loss, which may be forbidden too (CR 119.8). */
+function lost(state: GameState, lib: CardLibrary, seat: Seat, n: number): void {
   const p = state.players[seat];
-  if (!p) return;
+  if (!p || n <= 0 || lifeLocked(state, lib, seat, 'lose')) return;
   p.life -= n;
   emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'loss' });
 }
@@ -204,10 +240,19 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
   if (t.name === 'replLife') {
     const n = typeof t.memo.n === 'number' ? t.memo.n : 0;
     if (lifeLocked(state, lib, seat, 'gain')) return;
-    const plan = amountPlan(lifeGainEffects(state, lib, seat), n, p);
+    const plan = lifeGainPlan(state, lib, seat, n, p);
     if (plan.ask) { again({ seat, options: plan.ask.map((o) => o + ' (' + n + ' life)') }, null); return; }
     for (const c of plan.applied) markUsed(state, c);
-    gained(state, seat, plan.n);
+    if (plan.lost) lost(state, lib, seat, plan.n); else gained(state, seat, plan.n);
+    return;
+  }
+  if (t.name === 'replPlayer') {
+    const { kind, n, by, source } = t.memo;
+    if (typeof kind === 'string' && typeof n === 'number' && typeof by === 'number') countersToPlayer(state, lib, seat, kind, n, by, typeof source === 'string' ? source : undefined, p, (q) => { again(q, null); });
+    return;
+  }
+  if (t.name === 'replMill') {
+    if (typeof t.memo.n === 'number') milled(state, lib, seat, t.memo.n, p, (q) => { again(q, null); }, false);
     return;
   }
   if (t.name === 'replDraw') {

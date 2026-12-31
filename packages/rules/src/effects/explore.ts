@@ -38,6 +38,7 @@ export function explore(run: Run, step: StepOf<'explore'>, answers: Answer[] | n
     const card = topOf(state, seat, 1)[0];
     const land = card !== undefined && hasType(chars(state, lib, card), 'land');
     if (card !== undefined) showTo(state, [card], 'all');
+    if (card !== undefined) memo.saw = land;
     if (land) moveAll(run, [card], 'hand', 'effect');
     else if (here !== null) putCounters(state, lib, here, '+1/+1', 1, seat);
     if (card !== undefined && !land) {
@@ -50,7 +51,7 @@ export function explore(run: Run, step: StepOf<'explore'>, answers: Answer[] | n
   } else if (answers[0]?.k === 'yesNo' && answers[0].yes && typeof memo.scr === 'string' && topOf(state, seat, 1)[0] === memo.scr) {
     moveAll(run, [memo.scr], 'graveyard', 'effect');
   }
-  noteActed(state, here ?? it.id, 'explores');
+  noteActed(state, here ?? it.id, 'explores', typeof memo.saw === 'boolean' ? { land: memo.saw } : {});
   if (here !== null) memo.them = [here];
   return 'next';
 }

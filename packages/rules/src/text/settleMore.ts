@@ -32,7 +32,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'trait' && isRec(x)) out.add(x.colorsAll ? 'traitSeen' : 'trait');
+    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.adventure ? 'traitSeen' : 'trait');
     if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'sharesNameWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'powerIs' || k === 'parity' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'manaValueYard' || k === 'sameNameAsSource' || k === 'dealtDamageTo' || k === 'hasDealtDamage') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
@@ -113,6 +113,15 @@ function notTheDead(v: unknown): unknown {
 /** What a trigger or a condition can look at besides the object (triggers.ts moreEnv): the source and what it is attached to. */
 const seenFromSource = (v: unknown): boolean => comparedWith(v).every((r) => r.t === 'self' || r.t === 'enchanted' || r.t === 'equipped');
 const only = (v: unknown, ...allowed: string[]): boolean => [...moreFields(v)].every((k) => allowed.includes(k));
+
+/**
+ * "Whenever you cast a spell with mana value less than ~'s power", "... greater than the number of experience counters
+ * you have": amounts the trigger can work out as the spell is cast (triggers.ts quantity), of the source or of you.
+ */
+const countsFromSource = (w: TriggerIR): boolean => {
+  const n = w.ev === 'cast' && !w.or ? w.filter?.manaValueVs?.n : undefined;
+  return typeof n === 'object' && !moreFields([w.filter?.not, w.filter?.anyOf]).has('manaValueVs') && (('countersOn' in n && n.countersOn.t === 'self') || ('stat' in n && n.of.t === 'self') || ('playerCounters' in n && n.of === 'you') || ('cards' in n && n.of === 'you' && n.cards === 'hand'));
+};
 
 /** Events of one or more cards that move together, which effects/pick.ts finds again. */
 const KEEPS_TOGETHER: readonly string[] = ['mills', 'discards', 'leavesGraveyard', 'putIntoGraveyard'];
@@ -372,7 +381,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       if (hasIt && ownStat({ when: first, cond }) && !/\bthan (?:his|her) (?:power|toughness)\b/i.test(text)) return null;
       const when = hasIt ? itIsSelf(first) : first;
       const ifCond = fought && cond.c === 'turnFact' && cond.fact.k === 'inCombat' ? { ...cond, fact: { ...cond.fact, what: { t: 'self' as const } } } : hasIt && cond ? itIsSelf(cond) : cond;
-      if (!seenFromSource({ when, ifCond }) || moreFields({ when, ifCond }).has('notRef') || moreFields({ when, ifCond }).has('manaValueVs') || moreFields({ when, ifCond }).has('powerIs') || moreFields({ when, ifCond }).has('parity') || offBattlefield({ when, ifCond })) return null;
+      if (!seenFromSource({ when, ifCond }) || moreFields({ when, ifCond }).has('notRef') || moreFields({ when: countsFromSource(when) ? null : when, ifCond }).has('manaValueVs') || moreFields({ when, ifCond }).has('powerIs') || moreFields({ when, ifCond }).has('parity') || offBattlefield({ when, ifCond })) return null;
       const gone = events.some((w) => w.ev === 'dies' || w.ev === 'leaves');
       const said = b.effect as EffectIR;
       // "... destroy all creatures blocking or blocked by it", first thing after "When ~ dies": by ~.

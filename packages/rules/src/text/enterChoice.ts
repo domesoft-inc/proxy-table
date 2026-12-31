@@ -192,7 +192,7 @@ function speaksOf(v: unknown, into: Set<Kind>): Set<Kind> {
   if (v.chosenType === true || ((v.k === 'addTypes' || v.k === 'setTypes') && v.chosen === true)) into.add('creatureType');
   if (v.chosenColor === true || v.choices === 'chosenColor') into.add('color');
   if (v.chosenName === true) into.add('cardName');
-  if (v.targetsChosenPlayer === true || v.chosenSide === true) into.add('player');
+  if (v.targetsChosenPlayer === true || v.chosenSide === true || (typeof v.ev === 'string' && v.player === 'chosen')) into.add('player');
   for (const [k, x] of Object.entries(v)) if (k !== 'span') speaksOf(x, into);
   return into;
 }
@@ -228,7 +228,8 @@ function placed(a: AbilityIR): boolean {
       });
     case 'triggered': {
       const { effect: _effect, ...event } = a;
-      return !speaksOf(event, new Set()).has('player');
+      // "Whenever the chosen player ...": the event's own player is asked from the source (enchantPlayer.ts eventPlayerIs).
+      return !speaksOf({ ...event, when: { ...a.when, player: undefined } }, new Set()).has('player');
     }
     case 'activated': return !speaks(a.cost) && !speaks(a.cond);
     case 'spell': return true;

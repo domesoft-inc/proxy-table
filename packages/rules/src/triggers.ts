@@ -163,7 +163,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
 /** What a filter of a trigger or a condition may ask about besides the object: "~" as it is or last was, and what it is attached to. */
 function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): FilterEnv {
   return {
-    ...(lib ? { lib } : {}),
+    ...(lib ? { lib, amount: (q: Quantity) => quantity(state, lib, q, ctx) } : {}),
     look: (ref) => {
       if (ctx.source === null) return null;
       const src = findObject(state, ctx.source);
@@ -188,7 +188,7 @@ export const CAST_MANA = 'castMana';
 /** Whether an intervening "if" asks for X itself ("if X is 5 or more"). */
 const condOfX = (c: ConditionIR | undefined): boolean => c?.c === 'compare' && typeof c.a === 'object' && 'x' in c.a;
 
-function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
+function castBindings(fact: { ev: TriggerIR['ev']; subject?: Derived | null; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   const reads = bindingsRead(ir.effect);
   // CR 701.37c, 702.37f, 702.168e: X of another ability of the card is the one chosen as its cost was paid; so of cycling (text/linkedX.ts).
@@ -196,6 +196,8 @@ function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: numbe
   if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
   // "with one or more targets, draw that many cards": how many it was cast with.
   if (ir.when.aimed) out.amount = { n: fact.aimedAt ?? 0 };
+  // "With mana value equal to the number of ... , ~ deals that much damage": the number the two share.
+  if (ir.when.filter?.manaValueVs?.cmp === '=' && reads.has('amount')) out.amount = { n: fact.subject?.manaValue ?? 0 };
   // Storm (CR 702.40a): the spells cast before it this turn, fixed as it triggers; copies are not cast and never counted.
   if (fact.ev === 'cast' && fact.before !== undefined && reads.has('castBefore')) out.castBefore = { n: fact.before };
   if (fact.ev === 'cast' && fact.nth !== undefined && reads.has('castNth')) out.castNth = { n: fact.nth };
@@ -554,6 +556,8 @@ interface Fact {
   cycled?: true;
   /** Whose spell or ability caused a discard. */
   by?: Seat;
+  /** For explores: what was revealed. */
+  explored?: 'land' | 'nonland';
   /** For scries: which it was. For damage: dealt to a player. For a Class: the level it became. */
   looked?: 'scry' | 'surveil';
   toPlayer?: true;
@@ -883,12 +887,12 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'ringTempts': return [{ ...base, ev: 'ringTempts', subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.bearer === null ? {} : { it: { obj: b.bearer } }) } }];
     case 'acted': {
       const f = objFact(b.act, b.obj) ?? leftFact(b.act, b.obj);
-      return f ? [b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
+      return f ? [b.act === 'explores' && b.land !== undefined ? { ...f, explored: b.land ? 'land' : 'nonland' } : b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
       if (b.k === 'transform' && b.flipped) return [];
       const f = objFact(b.k === 'monstrous' ? 'becomesMonstrous' : b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
-      return f ? [b.k === 'monstrous' && b.x !== undefined ? { ...f, x: b.x } : f] : [];
+      return f ? [b.k === 'monstrous' && b.x !== undefined ? { ...f, x: b.x } : b.k === 'tap' && b.by !== undefined ? { ...f, by: b.by } : f] : [];
     }
     case 'target': {
       // CR 603.2, 702.21a: each permanent that becomes a target, with what targets it.
@@ -1176,6 +1180,7 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
   if ((when.cycled || when.cycling) && !fact.cycled) return false;
   // The discard of the source itself: collect has looked at where the card came from.
   if (when.itself && fact.ev !== 'discards') return false;
+  if (when.more?.byYou && fact.by !== ctx.controller) return false;
   if (when.causedBy && (fact.by === undefined || fact.by === fact.player || fact.by === ctx.controller)) return false;
   // "Is put into exile from the battlefield": only when it left for one of those zones (CR 603.6c).
   if (when.undying && (fact.to === undefined || fact.to === 'graveyard')) return false;
@@ -1536,6 +1541,23 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     return n;
   };
 
+  /** The players one event of several was about (TriggerMore.players), and all that they were dealt (CR 603.2c). */
+  const playersOf = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx): Record<string, Binding> => {
+    if (e.e.k === 'attack') {
+      const at = new Set<Seat>();
+      for (const x of events) if (x.e.k === 'attack') for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && typeof f.attacked === 'number' && triggerMatches(state, when, f, ctx, lib)) at.add(f.attacked);
+      return when.whose !== undefined ? {} : Object.fromEntries([...at].map((player, i) => [i === 0 ? 'player' : 'alsoPlayer' + i, { player }]));
+    }
+    if (e.e.k !== 'damage') return {};
+    const seats = new Set<Seat>();
+    let n = 0;
+    for (const x of events) {
+      if (x.e.k !== 'damage' || !('player' in x.e.to) || (!when.oneOrMore && damageRun(x) !== damageRun(e))) continue;
+      for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, f, ctx, lib)) { seats.add(x.e.to.player); n += x.e.n; }
+    }
+    return { ...Object.fromEntries([...seats].map((player, i) => [i === 0 ? 'player' : 'alsoPlayer' + i, { player }])), players: { n: seats.size }, amount: { n } };
+  };
+
   /**
    * "Whenever ~ deals damage" speaks of all that one source deals at the same time, and triggers once for it (CR 603.2c,
    * 510.2): the first event of it, and what the ability is told. "That much" is the total; "it" is what dealt the
@@ -1645,10 +1667,16 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const blockOnce = (fact.ev === 'becomesBlocked' || fact.ev === 'blocks') && !when.opposing && !when.oneOrMore;
           if (when.oneOrMore || blockOnce) {
             // Counters: once for each permanent they are put on. "Attacks a player other than you": once for each such player.
-            const what = e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' ? 'a' + String(fact.attacked ?? 'w' + String(fact.attackedOf)) 
+            const what = when.more?.players ? e.e.k : e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' ? 'a' + String(fact.attacked ?? 'w' + String(fact.attackedOf)) 
               // Damage to a player: once for each player dealt damage, however many of them dealt it.
               : e.e.k === 'damage' && when.ev === 'dealsDamage' && when.whose !== undefined ? 'damage' + String(fact.player) : e.e.k;
             const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : e.e.k === 'zone' ? 'z' + e.e.batch : e.e.k === 'target' ? 't' + e.e.obj : what);
+            if (once.has(key)) return;
+            once.add(key);
+          }
+          // A source that damages several opponents at one time: once (TriggerMore.players).
+          if (when.more?.players && !when.oneOrMore && e.e.k === 'damage') {
+            const key = c.d.id + '/' + index + '/players' + damageRun(e);
             if (once.has(key)) return;
             once.add(key);
           }
@@ -1720,7 +1748,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const together: Record<string, Binding> = {};
           if (when.oneOrMore && e.e.k === 'damage' && e.e.combat && when.filter) {
             const filter = when.filter;
-            const dealt = [...new Set(events.flatMap((x) => (x.e.k === 'damage' && x.e.combat && 'player' in x.e.to && (when.whose === undefined || x.e.to.player === fact.player) ? [x.e.src] : [])))]
+            const dealt = [...new Set(events.flatMap((x) => (x.e.k === 'damage' && x.e.combat && 'player' in x.e.to && (when.whose === undefined || when.more?.players || x.e.to.player === fact.player) ? [x.e.src] : [])))]
               .filter((id) => id !== fact.subject?.id && (() => { const d = find(id); return d !== null && matchesFilter(state, filter, d, ctx); })());
             dealt.forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
@@ -1776,6 +1804,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
                 // "That much", "the damage dealt" by one or more: what they dealt that player together.
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
+                ...(when.more?.players ? playersOf(when, fact, e, ctx) : {}),
                 ...(countsMoved(when) ? { amount: { n: movedTogether(when, fact, e, ctx) } } : {}),
                 ...(when.more?.aboutTarget ? aimedAtBy(when, fact, ctx) : {}),
                 // The player the intervening "if" spoke of, not the one whose step it is.

@@ -4,19 +4,24 @@
 // number chosen earlier in the same effect (effects/chance.ts). Anywhere else the words are not
 // read, and the line is left to the players.
 import { countsMoved } from '../ir.js';
-import type { EffectIR, StepIR, TriggerIR } from '../ir.js';
+import type { EffectIR, Quantity, StepIR, TriggerIR } from '../ir.js';
 import { ownWords } from './settleCast.js';
 import type { AbilityBody } from './templates/table.js';
 
 /** Trigger events whose facts carry an amount. */
 export function carriesAmount(w: TriggerIR): boolean {
-  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'getsCounters', 'prevented'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true;
+  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'counterRemoved', 'getsCounters', 'paysLife', 'prevented'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true
+    // "A spell with mana value equal to the number of doom counters on ~": the number both are (triggers.ts).
+    || (w.ev === 'cast' && w.filter?.manaValueVs?.cmp === '=');
 }
 
 /** A delayed trigger's own event (CR 603.7): the same, but for attackers, which only a printed trigger counts. */
 const laterCarries = (w: TriggerIR): boolean => [w, ...(w.or ?? [])].every((x) => x.ev !== 'attacks' && carriesAmount(x));
 
 const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
+
+/** Parts of an instruction with instructions, or whole abilities, of their own: judged as they are. */
+const OTHERS: ReadonlySet<string> = new Set([...INNER, 'modes', 'abilities', 'ability', 'spec', 'whenSpent', 'except']);
 
 /**
  * Whether these steps use "that many" in any way before one of them, at their own level, has rolled a die or had a number chosen.
@@ -30,6 +35,23 @@ function usesBeforeMaking(steps: readonly StepIR[]): boolean {
   return false;
 }
 
+/** "If one or more creatures died this turn, you gain that much life": the number the condition is about (CR 603.4). */
+export function amountOfCondition<B extends AbilityBody>(body: B): B {
+  if (body.kind !== 'triggered' || carriesAmount(body.when) || body.when.or) return body;
+  // "Whenever a creature you control with one or more counters on it dies, exile that many cards": the counters it had (CR 603.10a).
+  const kind = body.when.ev === 'dies' && !body.when.oneOrMore ? body.when.filter?.counters?.kind : undefined;
+  const [first, ...later] = body.effect.steps;
+  if (kind !== undefined && first && usesBeforeMaking([first]) && !/"op":"(delayed|may)"|"abilities"/.test(JSON.stringify(first)) && !JSON.stringify(later).includes('"bound":"amount"')) {
+    const had = JSON.stringify({ countersOn: { t: 'it' }, kind } satisfies Quantity);
+    return { ...body, effect: { ...body.effect, steps: [JSON.parse(JSON.stringify(first).replaceAll('{"bound":"amount"}', had)) as StepIR, ...later] } };
+  }
+  const asked = body.ifCond;
+  if (asked?.c !== 'happened' || asked.n !== undefined || asked.who === 'opponent' || (asked.what !== 'creatureDied' && asked.what !== 'lifeGained')) return body;
+  if (!usesBeforeMaking(body.effect.steps) || /"op":"delayed"|"abilities"/.test(JSON.stringify(body.effect))) return body;
+  const number = JSON.stringify({ happened: asked.what, who: asked.who } satisfies Quantity);
+  return { ...body, effect: JSON.parse(JSON.stringify(body.effect).replaceAll('{"bound":"amount"}', number)) as EffectIR };
+}
+
 /** null when a "draw that many" of this ability has no number to stand on. */
 export function settleAmount(body: AbilityBody): AbilityBody | null {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
@@ -40,11 +62,8 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
   const visit = (steps: readonly StepIR[], had: boolean): boolean => {
     let have = had;
     for (const s of steps) {
-      if ((s.op === 'draw' || s.op === 'token' || s.op === 'addMana' || s.op === 'revealUntil' || s.op === 'search') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
-      // "up to that many target creatures": the same.
-      if (!have && ownWords(s).includes('"upTo":{"bound":"amount"}') && s.op !== 'may') ok = false;
-      // "with mana value less than or equal to that damage": the same.
-      if (!have && /"manaValueVs":\{"cmp":"[<>=!]+","n":\{"bound":"amount"/.test(ownWords(s))) ok = false;
+      // "Draw that many", "that much damage", "up to that many target creatures", "with mana value less than or equal to that damage": in its own words anywhere.
+      if (!have && ownWords(Object.fromEntries(Object.entries(s).filter(([k]) => !OTHERS.has(k)))).includes('"bound":"amount"')) ok = false;
       if (s.op === 'roll' || s.op === 'chooseValue') have = true;
       // A delayed trigger has its own event (CR 603.7): "that many" in it is that event's number or none.
       if (s.op === 'delayed') {
