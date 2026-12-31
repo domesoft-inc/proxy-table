@@ -587,3 +587,26 @@ describe('a permanent that gives spells a keyword (CR 611.3a, 613)', () => {
     expect([t.life(0), t.life(1)]).toStrictEqual([43, 34]);
   });
 });
+
+describe('numbers a static ability counts', () => {
+  it('the X of a commander on the stack is part of its mana value (CR 202.3e)', () => {
+    const t = playTable({ battlefield: [[being('Herald', 'Elf', '0/1', 'This creature gets +X/+X, where X is the greatest mana value among your commanders.')], []], command: [[asCommander(being('Hydra', 'Hydra', '1/1', '', '{X}{G}'))], []], pools: ['GGGGG', ''] });
+    expect(see(t, 'Test Herald').power).toBe(1);
+    t.put(0, 'Test Hydra', (p) => (p.body.k === 'x' ? { k: 'x', x: 4 } : undefined));
+    expect(see(t, 'Test Hydra').manaValue).toBe(5);
+    expect(see(t, 'Test Herald').power).toBe(5);
+  });
+  it('differently named cards in a graveyard count once for each name', () => {
+    const t = playTable({ battlefield: [[being('Keeper', 'Elf', '1/1', 'This creature gets +X/+X, where X is the number of differently named creature cards in your graveyard.')], []], graveyards: [[ox('Ant'), ox('Ant')], []] });
+    expect(see(t, 'Test Keeper').power).toBe(2);
+  });
+  it('a token that entered is no nontoken creature', () => {
+    const run = (first: CardSpec): number => {
+      const t = playTable({ battlefield: [[being('Probe', 'Elf', '1/1', 'As long as a nontoken creature entered under your control this turn, Test Probe gets +1/+1.')], []], hands: [[first], []] });
+      t.cast(0, first.card.name);
+      return see(t, 'Test Probe').power as number;
+    };
+    expect(run(being('Cub', 'Bear', '1/1', '', '{0}'))).toBe(2);
+    expect(run(spell('Seed', 'Create a 1/1 green Saproling creature token.'))).toBe(1);
+  });
+});
