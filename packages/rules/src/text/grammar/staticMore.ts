@@ -29,6 +29,9 @@ const PRINTED: ReadonlySet<string> = new Set([
 const printed = (f: ObjectFilter): boolean =>
   Object.keys(f).every((k) => PRINTED.has(k)) && (f.not === undefined || printed(f.not)) && (f.anyOf ?? []).every(printed) && f.controller !== 'defendingPlayer';
 
+/** How many cards somebody has in hand is known to all (CR 402.3); how many of a kind is not, and a size would tell. */
+const handSize = (f: ObjectFilter): boolean => f.zone === 'hand' && Object.keys(f).every((k) => k === 'zone' || k === 'controller');
+
 /** Whether statics.ts works the amount out by itself (statics.ts quantityPrinted). */
 export function staticAmount(q: Quantity): boolean {
   if (typeof q === 'number') return true;
@@ -38,7 +41,7 @@ export function staticAmount(q: Quantity): boolean {
   if ('countersAmong' in q) return printed(q.countersAmong);
   // Of one player only when it is the one chosen for the source (chosen.ts); nothing else can be told without the stack.
   if ('count' in q && q.of !== undefined && !(q.of.t === 'player' && q.of.p === 'chosenPlayer' && !q.counters)) return false;
-  if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard' || (q.count.zone === 'hand' && Object.keys(q.count).length === 1)) && printed(q.count);
+  if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard' || handSize(q.count)) && printed(q.count);
   if ('colorsAmong' in q) return !q.cast && (q.colorsAmong.zone === undefined || q.colorsAmong.zone === 'battlefield') && printed(q.colorsAmong);
   if ('kindsAmong' in q) return q.kind !== 'power' && printed(q.kindsAmong);
   if ('party' in q) return true;

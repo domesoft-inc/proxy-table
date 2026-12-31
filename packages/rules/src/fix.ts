@@ -13,7 +13,7 @@ import type { Action, FixOp, FixOf } from './actions.js';
 import { dropPending, pushTask } from './agenda.js';
 import { endCast } from './casting.js';
 import { chars, controllerOf } from './characteristics.js';
-import { setBlessing } from './blessing.js';
+import { ENDURING_STORY, setBlessing } from './blessing.js';
 import { chosenProblem, writeChosen } from './chosen.js';
 import { createEmblem, removeEmblem } from './emblems.js';
 import { setDayNightByFix, showOtherFace } from './dayNight.js';
@@ -264,7 +264,7 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
     case 'speed': return c.seat(op.seat) ?? (Number.isInteger(op.set) && op.set >= 0 && op.set <= MAX_SPEED ? null : 'Speed is a number from 0 to 4.');
     case 'dayNight': return op.is === null || op.is === 'day' || op.is === 'night' ? null : 'Say day, night or neither.';
     case 'monarch': return op.seat === null ? null : c.seat(op.seat);
-    case 'blessing': return c.seat(op.seat) ?? (typeof op.has === 'boolean' ? null : 'Say whether they have it.');
+    case 'blessing': case 'story': return c.seat(op.seat) ?? (typeof op.has === 'boolean' ? null : 'Say whether they have it.');
     case 'emblem': return c.seat(op.seat) ?? (typeof op.text === 'string' && op.text.trim() !== '' && op.text.length <= MAX_TEXT ? null : 'Type what the emblem says.');
     case 'removeEmblem': return typeof op.obj === 'string' && state.objects[op.obj]?.kind === 'emblem' ? null : 'That is not an emblem.';
     case 'reaskPrompt': return state.pending ? null : 'No question is waiting.';
@@ -743,6 +743,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'dayNight': setDayNightByFix(state, lib, op.is); return;
     case 'monarch': setMonarchByFix(state, op.seat); return;
     case 'blessing': setBlessing(state, op.seat, op.has); return;
+    case 'story': setBlessing(state, op.seat, op.has, ENDURING_STORY); return;
     case 'emblem': createEmblem(state, op.seat, compileText(op.text, {})); return;
     case 'removeEmblem': removeEmblem(state, op.obj); return;
     case 'undoVerdict': undoVerdict(state); return;

@@ -225,12 +225,14 @@ export function selfNames(rawName: string, subtypes: readonly string[] = [], poo
   for (let k = 2; k < bw.length; k++) add(bw.slice(0, k).join(' '));
   // A rank and a surname: "Ensign Vale" for "Ensign Mira Vale".
   if (bw.length > 2 && /^[A-Z]/.test(bw[0] as string) && !RULES_WORDS.has((bw[0] as string).toLowerCase()) && /^[A-Z]/.test(bw[bw.length - 1] as string)) add(bw[0] + ' ' + bw[bw.length - 1]);
-  const words = base.split(/\s+/).filter((x) => /^[A-Z][A-Za-z'-]+$/.test(x));
+  // (Letters with accents too: "Áldan" for "Áldan the Old".)
+  const words = base.split(/\s+/).filter((x) => /^\p{Lu}[\p{L}'-]+$/u.test(x));
   const own = new Set(subtypes.map((s) => s.toLowerCase()));
   const short = new Set<string>();
   if (base.split(/\s+/).length >= 2) {
     for (const cand of [words[0], words[words.length - 1]]) {
-      if (!cand || cand.length < 4) continue;
+      // A word of three letters may be any word of the rules, but none with an accent is.
+      if (!cand || cand.length < (/[^A-Za-z'-]/.test(cand) ? 3 : 4)) continue;
       const lower = cand.toLowerCase();
       if (NEVER_SHORT.has(lower) || own.has(lower) || exact.has(cand)) continue;
       short.add(cand);
@@ -276,8 +278,16 @@ function absorbNameWords(s: string, words: readonly string[]): string {
 const AS_A_KIND_BEFORE = new Set(['a', 'an', 'each', 'another', 'other', 'target', 'all', 'every', 'any', 'no', 'non', 'one', 'two', 'three', 'four', 'five', 'x', 'more', 'those', 'these', 'chosen']);
 const AS_A_KIND_AFTER = new Set(['creature', 'creatures', 'token', 'tokens', 'card', 'cards', 'spell', 'spells', 'permanent', 'permanents', 'artifact', 'artifacts', 'enchantment', 'enchantments', 'land', 'lands']);
 
+const KEYWORD_SHORT = /^(?:Escape|Echo|Madness|Miracle|Suspend|Evoke|Bestow)$/;
+/** A card named after what it does (CR 701): "Regenerate target creature." on Regenerate, "sacrifice a creature" on Sacrifice. */
+function isTheAction(hit: string, src: string, at: number): boolean {
+  return /^(?:sacrifice|regenerate)$/i.test(hit) && /^ (?:target|an?|another|all|each) /.test(src.slice(at + hit.length));
+}
+
 /** Replaces self-references with "~" (CR 201.5): names, "this creature" and the like, pronouns. */
 export function replaceSelf(s: string, names: SelfNames): string {
+  // "Manifest dread." on Manifest Dread: a sentence that is the name and nothing more is what is done.
+  if (names.exact.some((n) => s.length === n.length + 1 && s.endsWith('.') && s.toLowerCase().startsWith(n.toLowerCase()))) return s;
   // (Each long pattern below runs only on a text that has the plain words it is about: this is run over every line of every card.)
   // "Create Ember Bright, a legendary ... token" on a card named Ash Bright: the token's own name, whatever word of it the card has too (CR 111.4).
   // "Partner with Berin Vale" on a card named Alva Vale: the other card's name, never this card's (CR 702.124j).
@@ -299,6 +309,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
     out = out.replace(nameRe(n), (hit: string, ...rest: unknown[]) => {
       const at = rest[rest.length - 2] as number;
       const src = rest[rest.length - 1] as string;
+      if (isTheAction(hit, src, at)) return hit;
       if (names.kinds?.includes(n.toLowerCase()) && /\beach $/i.test(src.slice(0, at))) return hit;
       // A card named as a keyword or another word of the rules ("Enchanted creature has fear" on Fear): the word, unless written as a name.
       if (!n.includes(' ') && /^[a-z]/.test(hit) && (RULES_WORDS.has(hit) || KEYWORD_ALONE.test(hit) || keywordByName(hit) !== null)) return hit;
@@ -322,6 +333,8 @@ export function replaceSelf(s: string, names: SelfNames): string {
       // A line that is nothing but the word is a keyword line, not a sentence about the card.
       const lineEnd = at + hit.length === src.length || src[at + hit.length] === '\n';
       if (lineStart && lineEnd) return hit;
+      // "Escape—{1}{R}, ..." on Escape Speed: the same with its cost.
+      if (lineStart && KEYWORD_SHORT.test(hit) && /^\s*—/.test(src.slice(at + hit.length))) return hit;
       // "Umbra armor" on a card named Bear Umbra: the keyword (CR 702.89).
       if (lineStart && /^(?:Umbra|Totem)$/.test(hit) && /^ armor\b/.test(src.slice(at + hit.length))) return hit;
       // A word of the name that is also what things are called ("for each Whelp you control", "a 1/1
@@ -427,10 +440,10 @@ function oddLabel(s: string): RegExpExecArray | null {
   return m;
 }
 
-const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|forecast)$/i;
+const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|power-up|forecast)$/i;
 const KEYWORD_WITH_DASH = /^(?:waterbend|ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|morph|megamorph|disguise|crew|enchant|protection|level|bestow|partner|impending|prototype)\b/i;
 /** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
-const KEYWORD_ALONE = /^(?:squad|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|miracle|entwine|disturb|prowl|surge|freerunning|sneak|emerge|encore|embalm|eternalize|echo|harmonize|escalate|awaken \d+)$/i;
+const KEYWORD_ALONE = /^(?:squad|buyback|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|miracle|entwine|disturb|prowl|surge|freerunning|sneak|emerge|encore|embalm|eternalize|echo|harmonize|escalate|awaken \d+)$/i;
 
 /**
  * Drops a flavour name or ability word in front of a dash: "Mamba Mode — When ~ attacks, ..."
@@ -458,7 +471,7 @@ export function stripLabel(s: string): { text: string; label?: string } {
   // (Of a keyword list, the keyword that has the dash is the last one: "Flash, ward—Pay 2 life".)
   if (label === '' || KEYWORD_ALONE.test(label) || KEYWORD_WITH_DASH.test(label) || KEYWORD_WITH_DASH.test(label.split(/,\s*/).pop() ?? '') || label.split(/\s+/).length > 8) return { text: s };
   // Words before a dash that the rules give a meaning (unlike an ability word, CR 207.2c): a Case
-  // that is solved (CR 719.3), max speed (CR 702.179), boast (CR 702.142), exhaust (CR 702.177),
+  // that is solved (CR 719.3), max speed (CR 702.179), boast (CR 702.142), exhaust (CR 702.177), power-up (CR 702.193),
   // forecast (CR 702.57). Kept, so the line is not read as though it always applied.
   // Nor who faces a villainous choice (CR 701.55a): that is the beginning of the sentence.
   if (RULES_LABEL.test(label) || /\bfaces? a villainous choice$/i.test(label)) return { text: s };
@@ -507,7 +520,7 @@ export function normalizeLine(raw: string, ctx: NormContext, line = 1): NormLine
   const early = stripLabel(words.text.trim());
   const labelled = early.label !== undefined
     ? { text: replaceSelf(early.text, names).trim(), label: early.label }
-    : stripLabel(replaceSelf(words.text, names).trim());
+    : stripLabel(replaceSelf(words.text.trim(), names).trim());
   let label = labelled.label;
   const pats = applyTypos(labelled.text, own.length > 0 ? rules.filter((r) => r.kind === 'pattern') : PATTERN_TYPOS);
   const typo = { text: pats.text, notes: [...words.notes, ...pats.notes] };

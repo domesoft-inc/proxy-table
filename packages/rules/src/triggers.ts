@@ -14,7 +14,7 @@
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers, roomsAgain, triggerStopped } from './replace.js';
 import { auraInYard } from './auraYard.js';
-import { hasBlessing } from './blessing.js';
+import { hasBlessing, hasStory } from './blessing.js';
 import { onlyIfPaid, paidKeyword } from './copyKeywords.js';
 import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
@@ -389,6 +389,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return n === null ? null : isPrime(n);
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
+    case 'extraTurn': return state.turn.extra !== undefined;
     case 'beenAttacked': return (state.turn.combat?.declared ?? []).some((a) => a.seat === ctx.controller);
     case 'sparedYou': return sparedYou(state, ctx.controller);
     case 'sameNamed': {
@@ -504,7 +505,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
     case 'completedDungeon': return hasCompleted(state, ctx.controller, c.name);
-    case 'designated': return c.as === 'initiative' ? initiativeOf(state) === ctx.controller : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
+    case 'designated': return c.as === 'enduringStory' ? hasStory(state, ctx.controller) : c.as === 'initiative' ? initiativeOf(state) === ctx.controller : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
   }
 }
@@ -554,7 +555,7 @@ interface Fact {
   toPlayer?: true;
   level?: number;
   /** For an ability activated: a mana ability, or what else is asked of it. */
-  activated?: 'mana' | { exhaust: boolean; loyalty: boolean };
+  activated?: 'mana' | { exhaust: boolean; loyalty: boolean; powerUp?: boolean };
   step: GameState['turn']['step'] | null;
   /** How many times it triggers (CR 603.2c): once per card drawn. */
   times: number;
@@ -923,7 +924,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.
       const st = findObject(around.state, b.obj)?.stack;
       const subject = st ? (st.source !== null ? find(st.source) : null) ?? st.sourceLki : null;
-      return [{ ...base, ev: 'activates', ...(st?.ability?.kind === 'activated' ? { activated: { exhaust: st.ability.exhaust === true, loyalty: st.ability.loyalty !== undefined } } : {}), subject, player: b.controller, bindings: { player: { player: b.controller }, ...(subject ? { it: { obj: subject.id } } : {}) } }, ...dilemma(st?.modes ?? [])];
+      return [{ ...base, ev: 'activates', ...(st?.ability?.kind === 'activated' ? { activated: { exhaust: st.ability.exhaust === true, powerUp: st.ability.powerUp === true, loyalty: st.ability.loyalty !== undefined } } : {}), subject, player: b.controller, bindings: { player: { player: b.controller }, ...(subject ? { it: { obj: subject.id } } : {}) } }, ...dilemma(st?.modes ?? [])];
     }
     case 'mana': {
       // CR 605.1a, 605.3b: activating a mana ability is activating an ability, though nothing goes on the stack.
@@ -979,6 +980,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const f = objFact('crewed', b.obj);
       return f ? [f] : [];
     }
+    case 'foretold':
+      return [{ ...base, ev: 'foretells', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'bent':
       return [{ ...base, ev: 'bends', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'scried':

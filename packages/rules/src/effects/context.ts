@@ -1,6 +1,7 @@
 // What every executor shares (effects.ts drives, effects/*.ts carry out): the instruction queue and
 // the resolution in progress (Run, Memo), asking a question, and the lookups that work out what an
 // instruction speaks of: objects, players, numbers, conditions.
+import { withOthers } from '../merged.js';
 import { ask } from '../agenda.js';
 import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../casting.js';
 import { ENLISTED } from '../enlist.js';
@@ -232,8 +233,7 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
   const found = anyObjectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone !== 'phased');
   if (ref.t !== 'self' && ref.t !== 'it' && ref.t !== 'bound') return found;
   // CR 731.3c: what finds one card of a merged permanent that left finds the others that left with it.
-  const beside = found.flatMap((id) => findObject(run.state, id)?.together ?? []).filter((id) => findObject(run.state, id) !== undefined && !found.includes(id));
-  return beside.length === 0 ? found : [...found, ...new Set(beside)];
+  return withOthers(run.state, found);
 }
 
 /** The other permanents of the description with the name of one of these; what has no name (face down, CR 708.2) shares none. */
@@ -287,7 +287,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       const zone = seen.filter.zone ?? 'battlefield';
       const owners = ref.of ? playersOfRef(run, ref.of) : null;
       // Wither and infect leave no marked damage: the log is brought up to date before it is asked (CR 702.80a).
-      if (seen.filter.wasDealtDamage) syncTurnLog(state, lib);
+      if (seen.filter.wasDealtDamage || seen.filter.hasDealtDamage) syncTurnLog(state, lib);
       return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(zone === 'battlefield' ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
     }
     // The driver asks which one before the instruction runs (effects/pick.ts); reached any other way, nobody was asked.

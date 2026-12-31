@@ -127,7 +127,7 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
   if (obj.kind !== 'spellCopy' || obj.copyOf === null || obj.stack === null) return false;
   const d = chars(state, lib, obj.id);
   if (!isPermanentSpell(d)) return false;
-  const def: TokenDef = { values: clone(obj.copyOf), def: obj.stack.copy?.def ?? null };
+  const def: TokenDef = { values: clone(printedValues(state, lib, obj) ?? obj.copyOf), def: obj.stack.copy?.def ?? null };
   // CR 709.5e, 608.3f: the copy of a Room spell is a Room with both doors, the one of the half that was cast unlocked.
   const card = def.def === null ? undefined : findDef(lib, def.def);
   const door: 0 | 1 | null = card && isRoom(card) ? (obj.face === 'back' ? 1 : 0) : null;

@@ -159,6 +159,7 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('exile'), word('another'), filterPhrase), ([, , f]) => (f.plural || f.f.zone !== 'graveyard' ? null : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { ...f.f, other: true as const } }, n: 1 } })),
   // The materials of craft (CR 702.167a-b), as sameWords.ts writes the keyword out: permanents and cards alike.
   map(lit('exile one or more things from among your permanents and graveyard'), () => ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { other: true as const } }, n: 1, orMore: true as const, orYard: true as const } })),
+  map(lit('exile two things that share a card type from among your permanents and graveyard'), () => ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { other: true as const } }, n: 2, orYard: true as const, shareCardType: true as const } })),
   map(seq(word('exile'), alt(map(seq(number, lit('or more')), ([n]) => ({ n, orMore: true as const })), map(count, (n) => ({ n }))), filterPhrase, lit('from among your permanents and graveyard')), ([, n, f]) =>
     (f.f.zone !== undefined || f.f.controller !== undefined || typeof n.n !== 'number' ? null : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, ...n, orYard: true as const } })),
   // "four or more red instant and/or sorcery cards from your graveyard".

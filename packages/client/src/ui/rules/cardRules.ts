@@ -302,6 +302,7 @@ export function playerMenu(ui: Ui, seat: number): MenuEntry[] {
     p.initiative ? { label: 'No longer has the initiative', action: () => void fix({ op: 'initiative', seat: null }) } : { label: 'Give them the initiative', action: () => void fix({ op: 'initiative', seat }) },
     { label: 'Their dungeon…', action: () => void openFixPanel(rules, { kind: 'dungeon', values: { seat } }) },
     { label: p.blessing ? "Take the city's blessing away" : "Give the city's blessing", action: () => void fix({ op: 'blessing', seat, has: !p.blessing }) },
+    { label: p.story ? 'Take the enduring story away' : 'Give an enduring story', action: () => void fix({ op: 'story', seat, has: !p.story }) },
     { label: 'Give an emblem…', action: () => void openFixPanel(rules, { kind: 'emblem', values: { seat } }) },
     ...(p.emblems ?? []).map((e) => ({ label: 'Remove emblem: ' + e.text.join(' ').slice(0, 60), action: () => void fix({ op: 'removeEmblem', obj: e.id }) })),
   );

@@ -13,10 +13,11 @@ import { givenStatics } from './givenKeywords.js';
 import { castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.js';
 import { castFromMore, castSelfFrom } from './castFromMore.js';
 import { yardPlays } from './yardPlay.js';
-import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, many, map, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
+import { anyMana } from './spending.js';
 import { asLongAs, asLongAsIt, condition, unless, whileFirst } from './condition.js';
 import { cost } from './cost.js';
 import { granted, kwAbility } from './effect.js';
@@ -49,7 +50,7 @@ const manyEquipment: P<Affected> = (t, i, c) => {
   return f && next?.k === 'word' && ['have', 'get', 'are', 'gain', 'lose', "can't"].includes(next.w) ? { v: { filter: f.v.f }, i: f.i } : null;
 };
 
-export const affected: P<Affected> = alt<P<Affected>[]>(
+export const affected: P<Affected> = remembered(alt<P<Affected>[]>(
   manyEquipment,
   // "~ and creatures you control have hexproof": either.
   map(seq(lit('~ and'), filterPhrase), ([, f]) => (f.plural && f.f.controller === 'you' ? { filter: { anyOf: [{ nameIsSelf: true as const }, f.f] } } : null)),
@@ -61,7 +62,7 @@ export const affected: P<Affected> = alt<P<Affected>[]>(
   // "Skeletons you control and other Zombies you control": either.
   map(seq(filterPhrase, word('and'), filterPhrase), ([a, , b]) => (a.plural && b.plural ? { filter: { anyOf: [a.f, b.f] } } : null)),
   map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null)),
-);
+));
 
 const addPT: P<[Quantity, Quantity]> = tok((tk) => {
   if (tk.k !== 'pt' || !/^[+-]\d+$/.test(tk.p) || !/^[+-]\d+$/.test(tk.t)) return null;
@@ -185,6 +186,7 @@ const changes = (who: Affected): P<StaticIR[]> => (t, i, c) => {
 
 /** After what a static ability does: "as long as ...", "if ...", "during your turn", "during turns other than yours" (CR 611.3a). */
 const heldWhileOther: P<ConditionIR> = alt<P<ConditionIR>[]>(map(seq(alt(lit('as long as'), word('if')), condition), ([, k]) => k),
+  map(lit('during extra turns'), () => ({ c: 'extraTurn' as const })),
   map(alt(lit('during your turn'), lit('on your turn')), () => ({ c: 'yourTurn' as const })), map(alt(lit('during turns other than yours'), lit("during your opponents' turns")), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })));
 const heldWhile: P<ConditionIR> = alt<P<ConditionIR>[]>(asLongAs, heldWhileOther);
 /** "Enchanted creature has shroud as long as it's untapped": "it" is that creature. */
@@ -315,6 +317,8 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
     ({ mods: [rule({ k: 'costChange', spells: { typeOfExiled: true }, who: 'you', delta, reduce: true })] })),
   map(seq(spellsYouCast, word('cost', 'costs'), manaRun, word('less', 'more'), opt(lit('to cast'))), ([s, , delta, dir]) =>
     ({ mods: [rule({ k: 'costChange', spells: s.spells, who: s.who, delta, reduce: dir === 'less' })] })),
+  map(seq(lit('if you would roll one or more dice'), punct(','), lit('instead roll that many dice plus one and ignore the lowest roll')), () => ({ mods: [rule({ k: 'extraDie' })] })),
+  map(anyMana, (m) => ({ mods: [rule({ k: 'anyMana', ...m })] })),
   map(seq(lit('while voting'), punct(','), alt(map(lit('you may vote an additional time'), () => true), map(lit('you get an additional vote'), () => false))), ([, , may]) => ({ mods: [rule({ k: 'extraVote', ...(may ? { may: true as const } : {}) })] })),
   map(lit('you may play an additional land on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: 1 })] })),
   map(seq(lit('you may play'), number, lit('additional lands on each of your turns')), ([, n]) => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n })] })),
@@ -442,8 +446,15 @@ const noActivating: P<StaticRead> = map(
   seq(lit('activated abilities of'), filterPhrase, lit("can't be activated"), opt(lit("unless they're mana abilities"))),
   ([, f, , except]): StaticRead => ({ mods: [rule({ k: 'cantActivate', affected: { filter: f.f }, ...(except !== undefined ? { exceptMana: true as const } : {}) })] }));
 
-/** Who has goaded what is itself asked of the static abilities (rules.ts), so none of them can ask it back. */
-const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.stringify(r).includes('"goaded":true') ? null : r));
+/** "Another player can pay up to {5} of ~'s cost", "... up to {X} of ~'s cost. You choose the value of X" (CR 702.132a). */
+const assist: P<StaticRead> = map(seq(lit('another player can pay up to'), manaRun, alt(lit("of ~ 's cost"), lit("of this spell's cost")), opt(seq(punct('.'), lit('you choose the value of x')))), ([, mana, , x]): StaticRead | null => {
+  const s = mana[0];
+  if (mana.length !== 1 || !s || (x !== undefined) !== (s.kind === 'x')) return null;
+  return s.kind === 'generic' ? { mods: [rule({ k: 'assist', n: s.n })] } : s.kind === 'x' ? { mods: [rule({ k: 'assist', n: 'x' })] } : null;
+});
+
+/** Who has goaded what is itself asked of the static abilities (rules.ts), so none of them can ask it back; but what can't attack or block goads nothing. */
+const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.stringify(r).includes('"goaded":true') && !(r.cond === undefined && r.mods.every((m) => 'rule' in m && ['cantAttack', 'cantBlock', 'cantBeBlocked'].includes(m.rule.k))) ? null : r));
 
 /** "You, planeswalkers you control, and other creatures you control have hexproof" (CR 702.11b, 702.11d): the player and each of the groups. */
 const youAndYours: P<StaticRead> = (t, i, c) => {
@@ -480,7 +491,7 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   // What the card says of its own cost (CR 113.6d), and a spell's rule that works on the stack (CR 113.6): grammar/playerRules.ts.
   map(lazy(() => costChangeStatic as P<StaticRead>), (r) => (r.mods.every((m) => 'rule' in m && m.rule.k === 'costChange' && m.rule.self) ? r : null)),
   map(lazy(() => playerRuleStatic as P<StaticRead>), (r) => (r.zone === 'stack' ? r : null)),
-  lazy(() => castOnly as P<StaticRead>), lazy(() => mostX as P<StaticRead>),
+  lazy(() => assist), lazy(() => castOnly as P<StaticRead>), lazy(() => mostX as P<StaticRead>),
   lazy(() => castSelfFrom),
   ...castSpellRules.map((p) => lazy(() => p)),   // an optional additional cost, another cost on a condition (grammar/casts.ts)
 );

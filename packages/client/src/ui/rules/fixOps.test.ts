@@ -35,7 +35,7 @@ describe('the fix forms', () => {
     const all: FixKind[] = [
       'move', 'tap', 'counters', 'damage', 'choice', 'pt', 'keyword', 'control', 'attach', 'transform', 'merge', 'split', 'removeFromCombat', 'addAttacker', 'addBlocker',
       'removeStackItem', 'addStackItem', 'token', 'life', 'commanderDamage', 'commanderCasts', 'addMana', 'draw', 'mill', 'shuffle', 'reveal', 'look',
-      'setStep', 'setPriority', 'dayNight', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'mark', 'haunt', 'encode', 'initiative', 'dungeon', 'dungeonDone', 'speed', 'blessing', 'emblem', 'removeEmblem', 'duplicateToken',
+      'setStep', 'setPriority', 'dayNight', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'mark', 'haunt', 'encode', 'initiative', 'dungeon', 'dungeonDone', 'speed', 'blessing', 'story', 'emblem', 'removeEmblem', 'duplicateToken',
     ];
     expect([...FIX_KINDS].sort()).toEqual([...all].sort());
     for (const kind of FIX_KINDS) expect(FIX_FORMS[kind]!.label).not.toBe('');
@@ -163,6 +163,7 @@ describe('the fix forms', () => {
       dungeonDone: { seat: a, name: 'Lost Mine of Phandelver', done: true },
       speed: { seat: a, set: 2 },
       blessing: { seat: a, has: true },
+      story: { seat: a, has: true },
       emblem: { seat: a, text: 'Creatures you control get +1/+1.' },
       removeEmblem: { obj: 'nothing' },
       reaskPrompt: {},

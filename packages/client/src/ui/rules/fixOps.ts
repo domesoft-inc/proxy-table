@@ -226,6 +226,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
   dungeon: { label: 'Put a player in a room of a dungeon', group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'name', label: 'Dungeon', kind: 'dungeonOrNone', initial: 'Lost Mine of Phandelver' }, { key: 'room', label: 'Room (1: the first)', kind: 'int', initial: 1 }] },
   dungeonDone: { label: 'Say which dungeons a player has completed', group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'name', label: 'Dungeon', kind: 'dungeon', initial: 'Lost Mine of Phandelver' }, { key: 'done', label: 'Completed', kind: 'bool', initial: true }] },
   speed: { label: "Set a player's speed", group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'set', label: 'Speed (0: none, 4: max speed)', kind: 'int', initial: 1 }] },
+  story: { label: 'Give or take an enduring story', group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'has', label: 'Has it', kind: 'bool', initial: true }] },
   blessing: { label: "Give or take the city's blessing", group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'has', label: 'Has it', kind: 'bool', initial: true }] },
   emblem: { label: 'Give an emblem', group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'text', label: 'What the emblem says', kind: 'text', initial: '' }] },
   removeEmblem: { label: 'Remove an emblem', group: 'Players', fields: [{ key: 'obj', label: 'Emblem', kind: 'obj' }] },

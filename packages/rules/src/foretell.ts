@@ -8,12 +8,14 @@
 // A foretold card is a face-down card in exile that only its owner may look at (view.canSee), with a
 // designation of its own: a new object after any zone change has none (CR 400.7). "Was foretold" is
 // kept with the spell, whatever cost it was cast for (CR 702.143c).
+import { clone } from './clone.js';
 import { emit } from './events.js';
 import type { AbilityIR, AbilityOf, ConditionIR, Quantity, StepIR } from './ir.js';
 import { dataSpan } from './ir.js';
 import { chars } from './characteristics.js';
 import type { CardLibrary } from './library.js';
 import type { GameObject, GameState, Seat, ZoneName } from './state.js';
+import { noteSort } from './costs.js';
 import { findObject, makeMoveRequest } from './state.js';
 import { quantity as amountAround } from './triggers.js';
 import * as zones from './zones.js';
@@ -37,16 +39,19 @@ export function foretellAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[]
 }
 
 /** Why seat cannot foretell a card of their hand now, or null; casting.activateProblem has checked priority, the zone and whose it is. */
-export const foretellProblem = (state: GameState, seat: Seat): string | null =>
-  (state.turn.active === seat ? null : 'You can foretell a card only during your own turn.');
+export const foretellProblem = (state: GameState, seat: Seat, anyTurn: boolean): string | null =>
+  (state.turn.active === seat || anyTurn ? null : 'You can foretell a card only during your own turn.');
 
 /** The cost is paid: the card is exiled face down. */
 export function foretell(state: GameState, lib: CardLibrary, card: GameObject, seat: Seat): void {
+  const cost = chars(state, lib, card.id).abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'foretell' && a.ir.cost ? [{ given: a.origin.k === 'rule', cost: a.ir.cost }] : []))[0];
   const moved = zones.moveObject(state, lib, makeMoveRequest(card.id, 'exile', 'effect', { faceDown: true }));
   const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
   if (!now || now.zone !== 'exile') return;
   now.designations = [FORETOLD];
-  emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + ' foretells a card.' });
+  if (cost?.given) now.foretoldFor = clone(cost.cost);
+  noteSort(state, seat, 'foretell');
+  emit(state, 'public', { k: 'foretold', seat });
 }
 
 /** How the spell obj is, or the permanent it became, had been cast (ConditionIR castHow). */

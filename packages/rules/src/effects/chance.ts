@@ -9,6 +9,7 @@ import { COLORS } from '../state.js';
 import { emit } from '../events.js';
 import type { Answer } from '../prompts.js';
 import { nextInt } from '../rng.js';
+import { ruleBoard } from '../rules.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, quantity, whole } from './context.js';
 
@@ -17,6 +18,24 @@ export const MAX_SIDES = 1000;
 /** The most dice one instruction rolls: each is a line in the log. */
 const MAX_DICE = 100;
 
+/**
+ * So many dice rolled, with one more for each "roll that many dice plus one and ignore the lowest roll" of the player
+ * (CR 706.6, 616.1: one after the other). An ignored roll never happened: it is told in words, and is no roll event.
+ */
+function rolled(run: Run, sides: number, n: number): number[] {
+  const { state } = run;
+  const kept = Array.from({ length: n }, () => nextInt(state, sides) + 1);
+  if (n > 0) for (const { rule, src } of ruleBoard(state, run.lib).mods) {
+    if (rule.k !== 'extraDie' || src.controller !== run.you) continue;
+    kept.push(nextInt(state, sides) + 1);
+    const lowest = Math.min(...kept);
+    kept.splice(kept.lastIndexOf(lowest), 1);
+    emit(state, 'public', { k: 'note', text: src.name + ': one more die is rolled, and a ' + lowest + ' is ignored.' });
+  }
+  for (const result of kept) emit(state, 'public', { k: 'roll', seat: run.you, sides, result });
+  return kept;
+}
+
 export function roll(run: Run, step: StepOf<'roll'>): Out {
   const { state } = run;
   if (!Number.isInteger(step.sides) || step.sides < 1 || step.sides > MAX_SIDES) return MANUAL('Roll the die (the engine has no die with ' + step.sides + ' sides).');
@@ -24,8 +43,7 @@ export function roll(run: Run, step: StepOf<'roll'>): Out {
     const n = whole(quantity(run, step.n));
     const more = step.more === undefined ? 0 : whole(quantity(run, step.more));
     if (n === null || more === null || n + more > MAX_DICE) return MANUAL('Roll the dice (the engine could not work out how many).');
-    const shown = Array.from({ length: n + more }, () => nextInt(state, step.sides) + 1);
-    for (const result of shown) emit(state, 'public', { k: 'roll', seat: run.you, sides: step.sides, result });
+    const shown = rolled(run, step.sides, n + more);
     const b = run.st.bindings;
     b.rolledEven = { n: shown.filter((x) => x % 2 === 0).length };
     b.rolledOdd = { n: shown.filter((x) => x % 2 !== 0).length };
@@ -35,11 +53,10 @@ export function roll(run: Run, step: StepOf<'roll'>): Out {
     return 'next';
   }
   // CR 706.1a: one of the numbers from 1 to the number of sides, each as likely as the others.
-  const result = nextInt(state, step.sides) + 1;
+  const result = rolled(run, step.sides, 1)[0] as number;
   run.st.bindings.rolled = { n: result };
   // "That much", "that many" right after a roll is the result: the number said last.
   run.st.bindings.amount = { n: result };
-  emit(state, 'public', { k: 'roll', seat: run.you, sides: step.sides, result });
   return 'next';
 }
 

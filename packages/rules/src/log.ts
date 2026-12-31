@@ -282,6 +282,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       const left = event.was?.hand === undefined ? '' : ' (hand: ' + event.was.hand + ', library: ' + event.was.library + ')';
       return who(e.seat) + ' draws ' + count(e.n, 'card') + left + '.';
     }
+    case 'foretold': return who(e.seat) + ' foretells a card.';
     case 'bent': return who(e.seat) + ' ' + e.kind + 'bends.';
     case 'scried': return who(e.seat) + (e.surveil ? ' surveils.' : ' scries.');
     case 'evidence': return who(e.seat) + ' collects evidence.';
@@ -358,6 +359,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'designation':
       if (e.as === 'initiative') return e.seat === null ? 'Nobody has the initiative any more.' : who(e.seat) + ' takes the initiative.';
       if (e.as === 'monarch') return e.seat === null ? 'There is no monarch any more.' : who(e.seat) + ' becomes the monarch.';
+      if (e.as === 'enduringStory') return e.seat === null ? (e.from === undefined ? null : who(e.from) + ' no longer has an enduring story.') : who(e.seat) + ' has an enduring story for the rest of the game.';
       return e.seat === null ? (e.from === undefined ? null : who(e.from) + " no longer has the city's blessing.") : who(e.seat) + " gets the city's blessing for the rest of the game.";
     case 'note': return e.text.replace(/\bSeat (\d+)\b/g, (seat: string, n: string) => names[Number(n) - 1] ?? seat);
     case 'noEffect': return capital(obj(e.obj)) + ' changes nothing as it resolves. If it should have, use a fix.';
@@ -414,6 +416,7 @@ function fixText(state: GameState, lib: CardLibrary, op: FixOp, who: (s: Seat) =
     case 'dayNight': return op.is === null ? 'says it is neither day nor night' : 'makes it ' + op.is;
     case 'monarch': return op.seat === null ? 'says nobody is the monarch' : 'makes ' + who(op.seat) + ' the monarch';
     case 'blessing': return (op.has ? 'gives ' + who(op.seat) : 'takes from ' + who(op.seat)) + " the city's blessing";
+    case 'story': return (op.has ? 'gives ' + who(op.seat) : 'takes from ' + who(op.seat)) + ' an enduring story';
     case 'emblem': return 'gives ' + who(op.seat) + ' an emblem: ' + op.text;
     case 'removeEmblem': return 'removes an emblem' + (state.objects[op.obj] ? ' of ' + who((state.objects[op.obj] as GameObject).owner) + ': ' + emblemText(state.objects[op.obj] as GameObject).join(' ') : '');
     case 'reaskPrompt': return 'asks the waiting question again';

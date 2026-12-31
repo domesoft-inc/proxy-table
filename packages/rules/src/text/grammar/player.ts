@@ -2,10 +2,10 @@
 // (CR 102, 115.1, 506.2).
 import type { PlayerRef } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, self, seq, word } from './kit.js';
+import { alt, lit, map, remembered, self, seq, word } from './kit.js';
 
 /** A player as the subject or object of an instruction. */
-export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
+export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   // Of an Aura on a player who is attacked: only the active player attacks (CR 506.2), and only as an opponent of yours (text/settleMore.ts keeps it there).
   map(lit('each opponent attacking that player'), () => 'attackingOpponent' as const),
   map(lit('each player other than its controller'), () => 'eachButControllerOfIt' as const),
@@ -54,7 +54,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit('the monarch'), () => 'monarch' as const),
   map(lit('the promised opponent'), () => 'giftee' as const),
   map(lit('you'), () => 'you' as const),
-);
+));
 
 /** The canonical words for a player (explain.ts). */
 export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {

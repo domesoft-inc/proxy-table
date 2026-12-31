@@ -1,7 +1,7 @@
 // Moving permanents and cards: destroy, exile, sacrifice, return to hand, put somewhere (CR 701.8,
 // 701.21, 400).
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
-import { randomizeBottom } from './looks.js';
+import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { noteBend } from '../bends.js';
 import { makePrompt } from '../agenda.js';
 import type { Derived } from '../state.js';
@@ -16,12 +16,12 @@ import { nextInt } from '../rng.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeMadeToSacrifice } from '../playerRules.js';
 import { grantCast } from '../castWays.js';
-import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
+import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
-import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
-import { withArmor } from '../umbra.js';
+import { asEntering, orderPrompt } from '../replace.js';
+import { settleDestruction, type Saves } from '../destruction.js';
 import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { ordersOf, tuck } from './tuck.js';
@@ -30,7 +30,7 @@ import { exileLinked } from './linked.js';
 import { noteLinks } from '../linked.js';
 import { movedTo } from './context.js';
 
-export function destroy(run: Run, step: StepOf<'destroy'>): Out {
+export function destroy(run: Run, step: StepOf<'destroy'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   // CR 701.8, 702.12b.
   const all = objectsOf(run, step.what);
@@ -42,9 +42,19 @@ export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const ids = all.filter((id) => {
     if (step.spareThem && memo.them.includes(id)) return false;
     const o = getObject(state, id);
-    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id)) && !useShieldCounter(state, id);
+    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible');
   });
-  const destroyed = moveNoted(run, 'destroyed', withArmor(state, lib, ids, step.noRegenerate === true), 'graveyard', 'destroy');   // CR 702.89a
+  // What stands in for it, and which of several (CR 616.1): asked before anything is destroyed.
+  const asked = memo.scr as { saves: Saves; about: ObjId; options: string[] } | null;
+  const saves: Saves = { ...asked?.saves };
+  if (asked && answers?.[0]?.k === 'replacement') saves[asked.about] = asked.options[answers[0].choice] ?? '';
+  const settled = settleDestruction(state, lib, ids, { noRegenerate: step.noRegenerate === true }, saves);
+  if ('ask' in settled) {
+    memo.scr = { saves, about: settled.about, options: settled.options } as never;
+    return askFor(run, orderPrompt(state, settled.ask, settled.about));
+  }
+  memo.scr = null;
+  const destroyed = moveNoted(run, 'destroyed', settled.goes, 'graveyard', 'destroy');
   // What was not destroyed (indestructible, regenerated, replaced) is still what the text
   // goes on about: "Destroy target permanent. Its controller creates ..." (CR 608.2c).
   memo.them = [...destroyed, ...all.filter((id) => findObject(state, id)?.zone === 'battlefield'), ...vanished(run)];

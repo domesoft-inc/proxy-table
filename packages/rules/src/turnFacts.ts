@@ -163,7 +163,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
       if (b.from === 'hand' && b.to === 'graveyard' && (b.cause === 'discard' || b.cause === 'cycle') && b.new !== null) (turnLog(state).discardedCards ??= []).push(b.new);
-      if (b.from === 'battlefield' && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);
+      if ((b.from === 'battlefield' || b.part) && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);
       return;
     }
     case 'created': {
@@ -421,7 +421,7 @@ function dealtTo(state: GameState, id: ObjId, fact: Extract<TurnFactIR, { k: 'de
 }
 
 /** Whether the object dealt damage this turn to anything at all (permanents are in the log state.ts keeps). */
-function dealtAny(state: GameState, id: ObjId, combat: boolean): boolean {
+export function dealtAny(state: GameState, id: ObjId, combat: boolean): boolean {
   const log = readTurnLog(state);
   if (!log) return false;
   if (((combat ? log.combatDealtToPlayers : log.dealtToPlayers)?.[id] ?? []).length > 0) return true;

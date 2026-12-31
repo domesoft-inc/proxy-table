@@ -212,7 +212,8 @@ function unshared(state: GameState, lib: CardLibrary, obj: GameObject, reqs: rea
   if (!reqs.some((r) => r.share)) return out;
   const asked = announcedReqs(state, lib, obj);
   asked.forEach((req, i) => {
-    if (!req.share) return;
+    // (Whose card one is never changes, so that is not asked again.)
+    if (!req.share || req.share === 'owner') return;
     const from = req.shareWithPrevious ? i - 1 : i;
     const pair = { ...req, kinds: withTheGone(state, req, chosen.slice(from, i + 1).flat()), apart: false, groups: [] };
     const problem = apartProblem(from < i ? [{ ...pair, share: undefined }, pair] as TargetReq[] : [pair as TargetReq], chosen.slice(from, i + 1));

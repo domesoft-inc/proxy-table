@@ -8,7 +8,7 @@
 // marks the permanent a kicked spell becomes (wasKicked, markKicked).
 import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
-import { chars } from './characteristics.js';
+import { allChars, chars } from './characteristics.js';
 import { clone } from './clone.js';
 import type { AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, StepIR } from './ir.js';
 import { GIFTS, namesObjects } from './ir.js';
@@ -16,7 +16,7 @@ import type { PaidKeyword } from './copyKeywords.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, StackData, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
-import { canPay, partsProblem } from './costs.js';
+import { canPay, keywordCost, partsProblem } from './costs.js';
 import { cannotPayPrompt } from './castWays.js';
 import { costText } from './text/explain.js';
 import { splicedCosts, splicedNotes } from './splice.js';
@@ -24,7 +24,7 @@ import { splicedCosts, splicedNotes } from './splice.js';
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
 export function kickerCosts(state: GameState, lib: CardLibrary, id: ObjId): CostIR[] {
   const out: CostIR[] = [];
-  for (const a of chars(state, lib, id).abilities) if (a.ir.kind === 'keyword' && (a.ir.kw === 'kicker' || a.ir.kw === 'buyback') && a.ir.cost) out.push(a.ir.cost);
+  for (const a of chars(state, lib, id).abilities) if (a.ir.kind === 'keyword' && (a.ir.kw === 'kicker' || a.ir.kw === 'buyback') && a.ir.cost) out.push(a.ir.kw === 'buyback' ? keywordCost(state, lib, findObject(state, id)?.controller ?? 0, 'buyback', a.ir.cost).cost : a.ir.cost);
   return out;
 }
 
@@ -95,12 +95,14 @@ const ofParts = (cost: CostIR): CostIR => ({ parts: cost.parts });
 /** One of the costs below; once: it is paid once or not at all. */
 interface Repeatable { cost: CostIR; kw: string; name: string; once?: true }
 
+const CASUALTY_BY_X = 'Casualty X';
+
 /** Casualty (CR 702.153a) and conspire (CR 702.78a): a cost that may be paid once, for a copy. */
-function copyCosts(d: Derived): Repeatable[] {
+function copyCosts(d: Derived, x: number): Repeatable[] {
   return d.abilities.flatMap(({ ir }): Repeatable[] => {
     if (ir.kind !== 'keyword') return [];
-    // Casualty X: X is as much as the creature's power, so any creature with power 0 or greater will do.
-    if (ir.kw === 'casualty' && ir.arg === 'x') return [{ kw: 'casualty', name: 'Casualty X', once: true, cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { types: ['creature'], power: ['>=', 0] } }, n: 1 }] } }];
+    // Casualty X: its caster says what X is before anything is sacrificed (CR 601.2b); until then any creature might do.
+    if (ir.kw === 'casualty' && ir.arg === 'x') return [{ kw: 'casualty', name: CASUALTY_BY_X, once: true, cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { types: ['creature'], power: ['>=', x] } }, n: 1 }] } }];
     if (ir.kw === 'casualty' && ir.n !== undefined) return [{ kw: 'casualty', name: 'Casualty ' + ir.n, once: true, cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { types: ['creature'], power: ['>=', ir.n] } }, n: 1 }] } }];
     // A spell of no color shares none, so nothing can be tapped for it.
     if (ir.kw === 'conspire' && d.colors.length > 0) return [{ kw: 'conspire', name: 'Conspire', once: true, cost: { parts: [{ k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], colors: [...d.colors], tapped: false } }, n: 2 }] } }];
@@ -116,7 +118,7 @@ function repeatable(state: GameState, lib: CardLibrary, id: ObjId): Repeatable[]
     return [{ kw: FOR_LESS, name: GIVEN[part.k] ?? 'For less', cost: { parts: [clone(part)] } }];
   }).slice(0, 1);
   return given.concat(chars(state, lib, id).abilities.flatMap(({ ir }) => (ir.kind === 'keyword' && (ir.kw === 'squad' || ir.kw === 'replicate' || ir.kw === 'multikicker') && ir.cost && readable(ir.cost)
-    ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : [])), copyCosts(chars(state, lib, id)));
+    ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : [])), copyCosts(chars(state, lib, id), findObject(state, id)?.stack?.casualtyX ?? 0));
 }
 
 /** "You may sacrifice any number of ...; this spell costs {1} less for each", among the costs paid any number of times. */
@@ -170,8 +172,22 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
   const ways = repeatable(state, lib, id);
   const paid = Array.isArray(t.memo.paid) ? t.memo.paid.filter((n): n is number => typeof n === 'number') : [];
   const most = (): number => { const way = ways[paid.length]; return way ? Math.min(way.once ? 1 : MOST_TIMES, timesPayable(state, lib, obj.controller, way.cost, id, paid.flatMap((n, i) => Array.from({ length: n }, () => (ways[i] as { cost: CostIR }).cost)))) : 0; };
-  if (t.stage >= 1) {
+  const askX = (): void => ask(state, makePrompt(state, {
+    seat: obj.controller, for: obj.id, title: 'choosing X for a sacrifice',
+    body: { k: 'chooseNumber', min: 0, max: mostPower(), text: 'Casualty X: what is X? You sacrifice a creature with power X or greater.' }, default: { k: 'chooseNumber', n: mostPower() },
+  }), { ...t, stage: 1, memo: { ...t.memo, ...(paid.length > 0 ? { paid } : {}), x: true } });
+  /** The most X can be: the greatest power among the creatures that could be sacrificed. */
+  const mostPower = (): number => Math.max(0, ...allChars(state, lib, 'battlefield').filter((d) => d.controller === obj.controller && d.types.includes('creature')).map((d) => d.power ?? 0));
+  if (t.memo.x === true) {
+    if (t.stage === 0) { askX(); return; }
     const answer = takeAnswers(state).answers[0];
+    st.casualtyX = Math.min(mostPower(), Math.max(0, answer?.k === 'chooseNumber' ? Math.trunc(answer.n) : 0));
+    const { x: _x, ...rest } = t.memo;
+    t = { ...t, memo: rest };
+    paid.push(1);
+  } else if (t.stage >= 1) {
+    const answer = takeAnswers(state).answers[0];
+    if (answer?.k === 'yesNo' && answer.yes && ways[paid.length]?.name === CASUALTY_BY_X) { askX(); return; }
     paid.push(answer?.k === 'yesNo' ? (answer.yes ? 1 : 0) : answer?.k === 'chooseNumber' ? Math.min(most(), Math.max(0, Math.trunc(answer.n))) : 0);
   }
   // One question for each instance; one that cannot be paid even once is not asked for.

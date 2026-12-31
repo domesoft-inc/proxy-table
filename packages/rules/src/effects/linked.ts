@@ -1,6 +1,7 @@
 // Linked abilities carried out (CR 607, 610.3; linked.ts keeps what they link): an exile that lasts
 // until the source leaves the battlefield, an exile or a choice another ability of the same card
 // speaks of, and the references "the exiled card", "a card exiled with ~", "the chosen creature".
+import { withOthers } from '../merged.js';
 import { chars } from '../characteristics.js';
 import { emit } from '../events.js';
 import type { Comparison, Ref } from '../ir.js';
@@ -29,7 +30,7 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
     // It does not matter what becomes of the source (CR 610.3).
     const there = moveNoted(run, 'exiled', objectsOf(run, step.what), 'exile', 'effect');
     memo.them = there;
-    const items = (resultItems(run, 'exiled') ?? []).flatMap((x) => (x.now !== null && there.includes(x.now) ? [{ id: x.now, to: x.lki.zone }] : []));
+    const items = (resultItems(run, 'exiled') ?? []).flatMap((x) => (x.now !== null && there.includes(x.now) ? withOthers(state, [x.now]).map((id) => ({ id, to: x.lki.zone })) : []));
     if (items.length > 0) state.untilMonarch = [...(state.untilMonarch ?? []), { controller: run.you, held: items }];
     return 'next';
   }

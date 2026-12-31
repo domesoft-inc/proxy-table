@@ -340,6 +340,8 @@ export interface GameObject {
   attachedTo: Target | null;
   /** Seats that may see the object where it would be hidden (CR 701.20 reveal, look). */
   revealedTo: Seat[] | 'all';
+  /** In exile, foretold: the foretell cost another card gave it, which it keeps (CR 702.143a, 702.143d); its own is on the card. */
+  foretoldFor?: CostIR;
   /** In a hand, shown to everyone for a while (hidden.ts hideShown): for its miracle, until that ability has left the stack (CR 702.94b); for its forecast, until a step that is no upkeep begins (CR 702.57b); to pay for a spell or ability, while that is on the stack; by an effect ('now'), until it has resolved (CR 701.20a). Absent otherwise. */
   shownFor?: 'miracle' | 'upkeep' | 'now' | { stack: ObjId };
   /** With shownFor: the seats that knew the card before it was shown, and go on knowing it. */
@@ -387,6 +389,8 @@ export interface GameObject {
   pile?: MergedPart[];
   /** With pile: when the part on top came, among the parts (MergedPart.nth). */
   nth?: number;
+  /** With pile: the copy effects that were on it before parts merged with it, by their ids, and the last part (MergedPart.nth) there was then. Later parts are on top of or under what the effect makes of it (CR 613.2, 731.2a). */
+  copiedAt?: Record<string, number>;
   /** How many times it has mutated (CR 702.140d). */
   mutated?: number;
   /** What it devoured as it entered, as each was then (CR 702.82b). */
@@ -527,6 +531,8 @@ export interface StackData {
   buybackAt?: number;
   /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
   times?: number;
+  /** Casualty X: the X chosen as its cost was announced (CR 702.153a, 601.2b). */
+  casualtyX?: number;
   /** The same for each instance of such a keyword in the order it has them, where it has several (CR 702.56b, 702.157b). */
   timesEach?: { kw: string; n: number }[];
   /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
@@ -577,6 +583,8 @@ export interface CastWay {
   alt?: CostIR;
   /** Which alternative cost: 'flashback' (CR 702.34), 'escape' (CR 702.138), 'spectacle' (CR 702.137), or 'alternative' for one the card words itself. */
   tag?: string;
+  /** Cast prototyped by this way, whatever it pays (CR 719.3): beside the tag, which says whose cost or leave it is. */
+  prototyped?: true;
   /** "Spells you cast this way cost {2} less to cast" (CR 601.2f). */
   less?: CostSymbol[];
   /** "Mana of any type can be spent to cast it" (CR 609.4b): what it costs is the same, any mana pays for it. */
@@ -728,7 +736,7 @@ export interface PlayerState {
   speed?: number;
   /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
   spedUp?: number;
-  /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c). Absent when there is none. */
+  /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c), 'enduringStory' (CR 702.195b). Absent when there is none. */
   designations?: string[];
 }
 
@@ -952,6 +960,8 @@ export interface TurnLog {
   targeted?: Record<string, number[]>;
   /** The activated abilities with targets, in order: who activated each, and the objects it targeted as they were then (CR 602.2b, 115.1). */
   aimedAbilities?: { seat: Seat; at: Derived[] }[];
+  /** How many equip and cycling abilities each seat activated, and cards it foretold (costs.ts noteSort). */
+  sorts?: Partial<Record<'equip' | 'cycling' | 'foretell', number[]>>;
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];
@@ -1549,7 +1559,7 @@ export type Task = TaskBase & (
   /** Put the waiting triggered abilities on the stack; seats still to order theirs, APNAP (CR 603.3b). */
   | { k: 'putTriggers'; seats: Seat[] }
   /** A state-based action that needs a choice: legend rule (CR 704.5j), commander return (CR 704.6d). */
-  | { k: 'sbaChoice'; what: 'legend' | 'commander'; objs: ObjId[] }
+  | { k: 'sbaChoice'; what: 'legend' | 'commander' | 'destroy'; objs: ObjId[] }
   /** A move waiting for its owner's commander choice (CR 903.9b). */
   | { k: 'move'; req: MoveRequest }
   /** The loop guard stopped automation (docs 2.1): the active player fixes the board by hand. */
@@ -1717,6 +1727,8 @@ export interface GameState {
    * had there. Never a face-down one. Absent when there is none; gone once the stack is empty.
    */
   leftSpells?: Record<ObjId, GameObject>;
+  /** What its controller chose to stand in for the destruction of a permanent by damage (destruction.ts), until the state-based actions that ask have been performed. */
+  saves?: Record<ObjId, string>;
   delayed: DelayedTrigger[];
   /** Triggered, not yet on the stack (CR 603.3). */
   pendingTriggers: PendingTrigger[];
