@@ -1,7 +1,8 @@
 // Plays a store sound or an emote's voice, at the volume the player set for card sounds.
 import { audioContext } from '../audio/context.js';
 import { Throttle } from '../audio/policy.js';
-import { gainFor } from '../audio/volumes.js';
+import { gainFor, VOLUMES_KEY } from '../audio/volumes.js';
+import { onPref } from '../prefs.js';
 import { SOUNDS } from './content/sounds.js';
 import { buildSound } from './sound/builder.js';
 import { RATE } from './sound/dsp.js';
@@ -37,15 +38,31 @@ const voices = new Throttle(40, 6);
 /** How long a sound holds one of the voices, at most. */
 const VOICE_S = 1.5;
 
+/** Every sound goes out through this one, so that a mute also reaches those booked but not yet heard. */
+let out: { ctx: AudioContext; gain: GainNode } | null = null;
+const level = (): number => gainFor('cards') * 0.7;
+function output(ctx: AudioContext): GainNode {
+  if (out?.ctx !== ctx) {
+    out = { ctx, gain: ctx.createGain() };
+    out.gain.gain.value = level();
+    out.gain.connect(ctx.destination);
+  }
+  return out.gain;
+}
+onPref(VOLUMES_KEY, () => {
+  if (out) out.gain.gain.value = level();
+});
+
 /**
  * Whether a sound asked for now may be heard. A browser keeps audio off until the first click, and
  * whatever was started before it would all sound at once on that click: so only the newest sound
  * waits, and not for long. It has to wait a little: a new context is never running straight away,
- * not even after a click.
+ * not even after a click. One asked for with a delay belongs to the sound before it (the horns and the
+ * jingle of a new level), and waits with it.
  */
-async function awake(ctx: AudioContext): Promise<boolean> {
+async function awake(ctx: AudioContext, after: number): Promise<boolean> {
   if (ctx.state === 'running') return true;
-  const mine = ++asleep;
+  const mine = after > 0 ? asleep : ++asleep;
   const asked = performance.now();
   await ctx.resume();
   return mine === asleep && performance.now() - asked < FRESH_MS;
@@ -55,7 +72,7 @@ async function start(id: string, after: number): Promise<void> {
   const wanted = performance.now();
   if (gainFor('cards') <= 0) return;
   const ctx = audioContext();
-  if (!ctx || !(await awake(ctx))) return;
+  if (!ctx || !(await awake(ctx, after))) return;
   let buffer = ready.get(id) ?? null;
   let delay = after;
   if (!buffer) {
@@ -67,15 +84,12 @@ async function start(id: string, after: number): Promise<void> {
     delay += (asked - entry.asked) / 1000;
   }
   // Read again: it may have been muted in the meantime.
-  const volume = gainFor('cards');
-  if (!buffer || volume <= 0 || performance.now() - wanted > LATE_MS) return;
+  if (!buffer || gainFor('cards') <= 0 || performance.now() - wanted > LATE_MS) return;
   const at = ctx.currentTime + delay;
   if (!voices.take(id, at * 1000, Math.min(VOICE_S, buffer.duration) * 1000)) return;
   const source = ctx.createBufferSource();
   source.buffer = buffer;
-  const master = ctx.createGain();
-  master.gain.value = volume * 0.7;
-  source.connect(master).connect(ctx.destination);
+  source.connect(output(ctx));
   source.start(at);
 }
 

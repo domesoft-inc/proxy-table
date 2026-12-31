@@ -6,6 +6,13 @@ export interface Played {
   buffer: { length: number; channels: Float32Array[] };
   /** When it was told to start, in seconds on the context's clock. */
   at: number;
+  /** The gains on its way out multiplied, as they are now. */
+  readonly volume: number;
+}
+
+interface Node {
+  gain?: { value: number };
+  to?: Node;
 }
 
 export interface FakeAudio {
@@ -54,15 +61,35 @@ export function fakeAudio(options: { locked?: boolean } = {}): FakeAudio {
       return { length, duration: length / rate, channels, getChannelData: (i: number) => channels[i]! };
     }
     createGain() {
-      return { gain: { value: 1 }, connect: <T>(to: T): T => to };
+      return {
+        gain: { value: 1 },
+        to: undefined as Node | undefined,
+        connect<T>(to: T): T {
+          this.to = to as Node;
+          return to;
+        },
+      };
     }
     createBufferSource() {
       const context = this;
       return {
         buffer: null as unknown as Played['buffer'],
-        connect: <T>(to: T): T => to,
+        to: undefined as Node | undefined,
+        connect<T>(to: T): T {
+          this.to = to as Node;
+          return to;
+        },
         start(at = 0) {
-          played.push({ buffer: this.buffer, at: Math.max(at, context.currentTime) });
+          const first = this.to;
+          played.push({
+            buffer: this.buffer,
+            at: Math.max(at, context.currentTime),
+            get volume() {
+              let volume = 1;
+              for (let node = first; node; node = node.to) volume *= node.gain?.value ?? 1;
+              return volume;
+            },
+          });
         },
         stop() {},
       };

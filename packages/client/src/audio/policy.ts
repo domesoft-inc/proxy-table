@@ -9,24 +9,30 @@ export function pickIndex(count: number, last: number | undefined, rng: () => nu
   return avoid && i >= last ? i + 1 : i;
 }
 
-/** A per-slot cooldown and a cap on sounds playing at once. Times are in milliseconds. */
+interface Booking {
+  key: string;
+  start: number;
+  end: number;
+}
+/** No sound is booked further ahead than this, so one that ended this long before a new one no longer matters. */
+const AHEAD_MS = 10_000;
+
+/** A per-slot cooldown and a cap on sounds playing at once. Times are in milliseconds, and may be booked ahead and out of order. */
 export class Throttle {
-  private readonly lastStart = new Map<string, number>();
-  private ends: number[] = [];
+  private booked: Booking[] = [];
 
   constructor(
     private readonly cooldownMs = 250,
     private readonly maxVoices = 4,
   ) {}
 
-  /** True, and the sound is booked, if it may start now. */
-  take(key: string, now: number, durationMs: number): boolean {
-    this.ends = this.ends.filter((end) => end > now);
-    const last = this.lastStart.get(key);
-    if (last !== undefined && now - last < this.cooldownMs) return false;
-    if (this.ends.length >= this.maxVoices) return false;
-    this.lastStart.set(key, now);
-    this.ends.push(now + durationMs);
+  /** True, and the sound is booked, if it may start at `at`. */
+  take(key: string, at: number, durationMs: number): boolean {
+    this.booked = this.booked.filter((b) => Math.max(b.end, b.start + this.cooldownMs) > at - AHEAD_MS);
+    const end = at + durationMs;
+    if (this.booked.some((b) => b.key === key && Math.abs(at - b.start) < this.cooldownMs)) return false;
+    if (this.booked.filter((b) => b.end > at && (b.start <= at || b.start < end)).length >= this.maxVoices) return false;
+    this.booked.push({ key, start: at, end });
     return true;
   }
 }
