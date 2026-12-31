@@ -381,6 +381,8 @@ export type StepIR =
   /** to: "if that spell is countered this way, put it on top of its owner's library instead" (CR 701.6a). */
   /** ifTopMatches: only if the card then revealed from the top of your library has its mana value. */
   | { op: 'counter'; what: Ref; unless?: CostIR;
+      /** "unless its controller pays {X}, where X is ...": the X of unless, worked out as the payment is asked (CR 107.3c, 608.2h). */
+      x?: Quantity;
       /** "If that spell is countered this way, exile it instead of putting it into its owner's graveyard" (CR 614.1a). The card is "it" afterwards. */
       exiles?: true; to?: 'library'; ifTopMatches?: true }
   /**
@@ -1533,7 +1535,7 @@ export type Quantity =
   /** "For each poison counter they have": the player the event or the instruction is about (CR 122.1f). */
   | { poisonOf: 'thatPlayer' }
   /** "the greatest mana value among your commanders", wherever they are (CR 903.3, 202.3). */
-  | { commandersValue: 'greatest' }
+  | { commandersValue: 'greatest'; /** "... of a commander you own on the battlefield or in the command zone": only those there. */ here?: true }
   /** "the total mana value of those cards": of what the instruction before acted on (CR 202.3, 608.2c). */
   | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */

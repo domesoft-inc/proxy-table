@@ -129,10 +129,10 @@ export function commanderCasts(state: GameState, you: Seat): number {
 }
 
 /** The greatest mana value among the commanders a player owns, in whichever zone each is (CR 903.3, 202.3b); 0 with none. */
-export function greatestCommander(state: GameState, lib: CardLibrary, you: Seat): number {
+export function greatestCommander(state: GameState, lib: CardLibrary, you: Seat, here?: true): number {
   let most = 0;
   for (const o of Object.values(state.objects)) {
-    if (o.owner !== you || !isCommander(state, o)) continue;
+    if (o.owner !== you || !isCommander(state, o) || (here && o.zone !== 'battlefield' && o.zone !== 'command')) continue;
     const v = printedValues(state, lib, o);
     // CR 202.3e: on the stack each {X} is the X announced.
     const x = o.zone === 'stack' && o.stack?.kind === 'spell' ? o.stack.x ?? 0 : 0;
@@ -186,7 +186,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('party' in q) return partySize(all.filter((p) => p.controller === you && p.v.types.includes('creature')).map((p) => p.v));
   if ('playerCounters' in q) return state.players[you]?.counters[q.playerCounters] ?? 0;
   if ('yours' in q) return yourNumber(state, you, q.yours);
-  if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you) : null;
+  if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you, q.here) : null;
   if ('commanderColors' in q) return lib ? commanderColors(state, lib, you) : null;
   if ('commanderCasts' in q) return q.commanderCasts !== 'you' ? null : commanderCasts(state, you);
   if ('minus' in q) {

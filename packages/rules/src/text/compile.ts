@@ -1007,7 +1007,7 @@ function colonAt(toks: readonly Token[]): number {
 /** Reads "cost: effect". null when the part before the colon is not a cost. */
 /** "This ability costs {1} less to activate for each ..." or "... if ...": the sentence of its own after an activated ability's effect. */
 // Only outside quotation marks: one inside a quoted ability belongs to that ability, which is read by itself (CR 113.3).
-const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}) less to activate (if|for each) ([^."]+)\.(?=\s|$)/i;
+const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}|\{x\}) less to activate(?: (if|for each)|, (where x is)) ([^."]+)\.(?=\s|$)/i;
 
 /** That sentence read as the same cost change said of a spell (grammar/playerRules.ts), or null when it is not read whole. */
 function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR } | null {
@@ -1055,7 +1055,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     return body && body.kind === 'activated' ? { ...body, xMin: 1 } : null;
   }
   const said = LESS_TO_ACTIVATE.exec(printed);
-  const less = said ? abilityLess(said[2] as string, said[3] as string, said[4] as string, c) : null;
+  const less = said ? abilityLess(said[2] as string, said[3] ?? ', ' + (said[4] as string), said[5] as string, c) : null;
   if (said && !less) return null;
   const text = said ? (said[1] as string) + printed.slice(said[0].length) : printed;
   const toks = said ? lex(text) : lexed;

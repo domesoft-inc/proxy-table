@@ -1437,6 +1437,9 @@ function defineX(steps: StepIR[], q: Quantity): StepIR[] {
     // "pay {X}, where X is ...": the {X} of the cost is that amount (StepIR pay x, CR 107.3c).
     const rec = v as Partial<Extract<StepIR, { op: 'pay' }>>;
     if (rec.op === 'pay' && rec.x === undefined && ((rec.cost?.mana ?? []).some((s) => s.kind === 'x') || (rec.cost?.parts ?? []).some((p) => p.k === 'life' && typeof p.n === 'object' && 'x' in p.n))) return { ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x, k)])), x: q };
+    // "Counter target spell unless its controller pays {X}, where X is ...": the same.
+    const no = v as Partial<Extract<StepIR, { op: 'counter' }>>;
+    if (no.op === 'counter' && no.x === undefined && (no.unless?.mana ?? []).some((s) => s.kind === 'x')) return { ...v, x: q };
     // "You may pay one or more {E}. If you do, ... X ..., where X is the amount of {E} paid this way": the payer says how much is paid.
     if (rec.op === 'pay' && energyChosen(v as StepIR)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'cost' ? x : put(x, k)]));
     // "with mana value X or less ..., where X is ~'s power": the description gets the amount.

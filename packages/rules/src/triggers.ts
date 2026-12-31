@@ -237,7 +237,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('unspentMana' in q) return playerOf(state, ctx.controller).pool.length;
   if ('playerCounters' in q) return playerOf(state, ctx.controller).counters[q.playerCounters] ?? 0;
   if ('yours' in q) return yourNumber(state, ctx.controller, q.yours);
-  if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller);
+  if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller, q.here);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'defendingPlayer' && ctx.defender !== undefined ? playerOf(state, ctx.defender).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
