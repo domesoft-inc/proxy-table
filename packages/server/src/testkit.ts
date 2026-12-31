@@ -71,7 +71,9 @@ export class TestClient {
 
   static connect(server: RunningServer, opts?: ClientOptions): Promise<TestClient> {
     return new Promise((resolve, reject) => {
-      const client = new TestClient(new WebSocket(`ws://127.0.0.1:${server.port}`, opts));
+      // Not compressed unless a test asks for it (compression.test.ts): what one broadcast sends then comes at
+      // once, and what is left unread is as large as it looks.
+      const client = new TestClient(new WebSocket(`ws://127.0.0.1:${server.port}`, { perMessageDeflate: false, ...opts }));
       clients.push(client);
       client.ws.once('open', () => resolve(client));
       client.ws.once('error', reject);

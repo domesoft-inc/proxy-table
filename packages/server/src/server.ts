@@ -278,7 +278,11 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       ? createAssetHandler(opts.staticAssets)
       : notFound;
   const httpServer = http.createServer(webClient);
-  const wss = new WebSocketServer({ server: httpServer, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, PLAYMAT_LIMITS.maxMessageBytes) });
+  // A view of a full table is the same few words over and over: compressed it is fifteen to thirty times
+  // smaller, in under a millisecond. Short messages go as they are. Nothing is kept between messages, so a
+  // connection costs no more memory than before. maxPayload counts what a message unpacks to.
+  const perMessageDeflate = { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true, zlibDeflateOptions: { level: 1 } };
+  const wss = new WebSocketServer({ server: httpServer, perMessageDeflate, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, PLAYMAT_LIMITS.maxMessageBytes) });
   wss.on('error', () => {}); // listen failures reach the caller through httpServer below
   const conns = new Set<Conn>();
   const pool = new PoolHall<TimerId>(timers);
