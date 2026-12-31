@@ -7,12 +7,15 @@
 // The original line is kept beside the result for display (Span.text).
 import type { TypoRule } from './typos.js';
 import { TYPOS } from './typos.js';
+import { keywordByName } from '../keywords.js';
 import { KNOWN_SUBTYPES, RULES_WORDS, singular } from './grammar/vocab.js';
 
 export interface NormContext {
   name: string;
   /** Subtypes of the card's type line, which are never short self-names. */
   subtypes?: readonly string[];
+  /** The subtypes of every card of the pool: a word of the name that is one of them is that kind of thing where it can be. */
+  pool?: readonly string[];
   /** Typo rules added by the group's override file. */
   typos?: readonly TypoRule[];
 }
@@ -166,10 +169,41 @@ const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLo
   'search']);
 
 /** How a card's text may name the card: exact names, short forms, and the name's words. */
-export interface SelfNames { exact: string[]; short: string[]; words: string[]; /** Names that are also a type of the card, in lower case. */ kinds?: string[]; /** The words of the name before its title break, in order. */ base?: string[] }
+export interface SelfNames { exact: string[]; short: string[]; words: string[]; /** Names that are also a type of the card, in lower case. */ kinds?: string[]; /** The words of the name before its title break, in order. */ base?: string[]; /** Every subtype known, in lower case. */ types?: ReadonlySet<string> }
+
+const TYPES = new WeakMap<readonly string[], ReadonlySet<string>>();
+/** The subtypes of a pool with the common ones and the one of two words (CR 205.3m), in lower case, made once for each pool. */
+function typesOf(pool: readonly string[]): ReadonlySet<string> {
+  let made = TYPES.get(pool);
+  if (!made) TYPES.set(pool, made = new Set([...pool, ...KNOWN_SUBTYPES, 'Time Lord'].map((s) => s.toLowerCase())));
+  return made;
+}
+
+const TOKEN_AFTER = /^(?: [A-Z][\w'-]*)*(?: (?:legendary|snow|artifact|enchantment|land|creature))* tokens?\b/;
+/** What stands before one creature type of an object: its colour ("becomes a blue Ember"). */
+const KIND_BEFORE = /\b(?:white|blue|black|red|green|colorless|legendary) $/i;
+/**
+ * Whether a word of the name says something else where it stands (at, in src), so that it is not the card (CR 201.5):
+ * the name of a token or of another card after "named" ("named Ember Imp" on Ember Mage), what is created ("a 2/2 black
+ * Ember Imp creature token"), or a creature type: the plural ("Embers you control"), or after a colour.
+ */
+function saysOther(src: string, at: number, hit: string, names: SelfNames, whole: boolean): boolean {
+  const before = src.slice(Math.max(0, at - 60), at);
+  const after = src.slice(at + hit.length, at + hit.length + 80);
+  if (/\bnamed (?:[A-Z][\w'-]* )*$/.test(before) && (!whole || /^(?:'s)? [A-Z]/.test(after) || !before.endsWith('named '))) return true;
+  if (/^(?:'s)? tempts you/.test(after)) return true;
+  if (TOKEN_AFTER.test(after) && !/\bthis $/i.test(before)) return true;
+  // ("Time Lord" on Time Lord Riddle; a name before its title break is the card, whatever type it has too.)
+  if (whole && (names.exact[0] === hit || !hit.includes(' '))) return false;
+  const kind = singular(hit);
+  return names.types?.has(kind.w) === true && (kind.plural || hit.includes(' ') || KIND_BEFORE.test(before));
+}
+/** A line that begins with a keyword and its cost ("Escape—{1}{R}", "Waterbend {4}: ..."), or is one: never the card. */
+const keywordThere = (src: string, at: number, hit: string): boolean =>
+  (at === 0 || src[at - 1] === '\n') && /^(?:\s*(?:\n|$)|\s?—| \{)/.test(src.slice(at + hit.length, at + hit.length + 12));
 
 /** The ways the text may name its own card: full names any case, short forms capitalised only. */
-export function selfNames(rawName: string, subtypes: readonly string[] = []): SelfNames {
+export function selfNames(rawName: string, subtypes: readonly string[] = [], pool: readonly string[] = []): SelfNames {
   const name = plainCharacters(rawName).replace(/\s+/g, ' ').trim();
   const exact = new Set<string>();
   const add = (s: string): void => { const t = s.trim(); if (t.length >= 2) exact.add(t); };
@@ -205,7 +239,7 @@ export function selfNames(rawName: string, subtypes: readonly string[] = []): Se
   const byLength = (a: string, b: string): number => b.length - a.length;
   const nameWords = [...new Set(name.toLowerCase().split(/[^a-z0-9'-]+/).filter((x) => x.length >= 2 && !RULES_WORDS.has(x) || ['of', 'the'].includes(x)))];
   const kinds = [...exact].map((x) => x.toLowerCase()).filter((x) => own.has(x));
-  return { exact: [...exact].sort(byLength), short: [...short].sort(byLength), words: nameWords, base: base.split(/\s+/).filter((x) => x !== ''), kinds };
+  return { exact: [...exact].sort(byLength), short: [...short].sort(byLength), words: nameWords, base: base.split(/\s+/).filter((x) => x !== ''), kinds, types: typesOf(pool) };
 }
 
 /** Words of the card's name standing next to "~" are part of the same reference. */
@@ -274,7 +308,10 @@ export function replaceSelf(s: string, names: SelfNames): string {
       const at = rest[rest.length - 2] as number;
       const src = rest[rest.length - 1] as string;
       if (isTheAction(hit, src, at)) return hit;
-      return names.kinds?.includes(n.toLowerCase()) && /\beach $/i.test(src.slice(0, at)) ? hit : '~';
+      if (names.kinds?.includes(n.toLowerCase()) && /\beach $/i.test(src.slice(0, at))) return hit;
+      // A card named as a keyword or another word of the rules ("Enchanted creature has fear" on Fear): the word, unless written as a name.
+      if (!n.includes(' ') && /^[a-z]/.test(hit) && (RULES_WORDS.has(hit) || KEYWORD_ALONE.test(hit) || keywordByName(hit) !== null)) return hit;
+      return saysOther(src, at, hit, names, true) ? hit : '~';
     });
   }
   out = misspelledName(out, names);
@@ -287,6 +324,10 @@ export function replaceSelf(s: string, names: SelfNames): string {
       const src = rest[rest.length - 1] as string;
       const lineStart = at === 0 || src[at - 1] === '\n';
       if (lineStart && src[at + hit.length] === ':') return hit;
+      if (keywordThere(src, at, hit) || saysOther(src, at, hit, names, false)) return hit;
+      // "Enchanted permanent is a Sol Ring" on Ember Ring: another card's name.
+      const other = /\bis an? ([A-Z][\w'-]*) $/.exec(src.slice(Math.max(0, at - 40), at));
+      if (other && !names.words.includes((other[1] as string).toLowerCase())) return hit;
       // A line that is nothing but the word is a keyword line, not a sentence about the card.
       const lineEnd = at + hit.length === src.length || src[at + hit.length] === '\n';
       if (lineStart && lineEnd) return hit;
@@ -314,7 +355,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
   if (out.includes('~')) out = out.replace(TITLE_AFTER_SELF, '~');
   // "the ~" and "~ ~" from a name used with its article or twice over.
   // (But "if ... was spent to cast ~, ~ enters with ..." says it twice: the comma ends the condition.)
-  out = out.replace(/\bthe ~/gi, '~').replace(/(\bto cast )?~(?:\s*,?\s+~)+/g, (all, cast: string | undefined) => (cast !== undefined && /^to cast ~, ~$/i.test(all) ? all : (cast ?? '') + '~'));
+  out = out.replace(/\bthe ~/gi, '~').replace(/(\bto cast )?~(?:\s*,?\s+~)+/g, (all, cast: string | undefined, at: number, src: string) => ((cast !== undefined && /^to cast ~, ~$/i.test(all)) || (all === '~, ~' && src.slice(0, at).endsWith('named ')) ? all : (cast ?? '') + '~'));
   // A card of two ("Ash and Ember deal combat damage"): one object all the same (CR 201.5).
   out = out.replace(/\b(when(?:ever)? ~) (deal|attack|enter|die|block|become)\b(?=[ ,])/gi, '$1 $2s');
   if (!/\b(?:he|she|him|his|her)/i.test(out)) return out;
@@ -356,8 +397,12 @@ function misspelledName(s: string, names: SelfNames): string {
     if (k === 0 || slips === 0) continue;
     const lower = bare(first);
     // (The plural of a kind is that kind: "Squirrels" on a card named Squirrel Keeper.)
-    if (k === 1 && (lower.length < 6 || NEVER_SHORT.has(lower) || NEVER_SHORT.has(singular(lower).w) || /'s$/.test(first.replace(/[.,:;]+$/, '')))) continue;
+    if (k === 1 && (lower.length < 6 || NEVER_SHORT.has(lower) || NEVER_SHORT.has(singular(lower).w) || NOT_A_LABEL_WORD.has(lower) || /'s$/.test(first.replace(/[.,:;]+$/, '')))) continue;
     const lastTok = toks[i + 2 * (k - 1)] as string;
+    const src = toks.join('');
+    const at = toks.slice(0, i).join('').length;
+    const hit = toks.slice(i, i + 2 * (k - 1) + 1).join('');
+    if (keywordThere(src, at, hit) || saysOther(src, at, hit.replace(/[.,:;]+$/, ''), names, false) || /^(?:an?|another|each)$/i.test(toks[i - 2] ?? '')) continue;
     const tail = /[.,:;]+$/.exec(lastTok)?.[0] ?? '';
     for (let j = i; j <= i + 2 * (k - 1); j++) toks[j] = '';
     toks[i] = '~' + tail;
@@ -396,7 +441,7 @@ function oddLabel(s: string): RegExpExecArray | null {
 const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|power-up|forecast)$/i;
 const KEYWORD_WITH_DASH = /^(?:waterbend|ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|morph|megamorph|disguise|crew|enchant|protection|level|bestow|partner|impending|prototype)\b/i;
 /** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
-const KEYWORD_ALONE = /^(?:squad|buyback|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|miracle|entwine|disturb|prowl|surge|freerunning|emerge|encore|embalm|eternalize|echo|harmonize|escalate|awaken \d+)$/i;
+const KEYWORD_ALONE = /^(?:squad|buyback|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|miracle|entwine|disturb|prowl|surge|freerunning|sneak|emerge|encore|embalm|eternalize|echo|harmonize|escalate|awaken \d+)$/i;
 
 /**
  * Drops a flavour name or ability word in front of a dash: "Mamba Mode — When ~ attacks, ..."
@@ -450,11 +495,12 @@ export function loyaltyCost(s: string): string {
 const WORD_TYPOS = TYPOS.filter((r) => r.kind === 'word');
 const PATTERN_TYPOS = TYPOS.filter((r) => r.kind === 'pattern');
 
+const NO_POOL: readonly string[] = [];
 /** The names of the card in hand, worked out once for all its lines. */
 const SELF_NAMES = new WeakMap<NormContext, SelfNames>();
 function selfNamesFor(ctx: NormContext): SelfNames {
   let names = SELF_NAMES.get(ctx);
-  if (!names) SELF_NAMES.set(ctx, names = selfNames(ctx.name, ctx.subtypes ?? []));
+  if (!names) SELF_NAMES.set(ctx, names = selfNames(ctx.name, ctx.subtypes ?? [], ctx.pool ?? NO_POOL));
   return names;
 }
 

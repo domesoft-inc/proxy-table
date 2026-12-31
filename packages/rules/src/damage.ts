@@ -225,24 +225,48 @@ function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Deri
     }
     return list;
   };
-  const queue = given.map((hit, i) => ({ hit, i, seen: [] as string[] }));
+  interface Part { hit: Hit; i: number; seen: string[] }
+  const queue = given.map((hit, i): Part => ({ hit, i, seen: [] }));
+  const targetOf = (hit: Hit): Derived | null => ('obj' in hit.to ? byId.get(hit.to.obj) ?? null : null);
+  const affected = (hit: Hit): Seat | undefined => ('player' in hit.to ? hit.to.player : targetOf(hit)?.controller);
+  const optionsOf = ({ hit, seen }: Part): Elsewhere[] => {
+    const target = targetOf(hit);
+    return hit.n <= 0 || (!hit.unpreventable && prevention(state, lib, board, hit, target, combat).all) ? [] : applying(hit, target, seen);
+  };
+  const about = (hit: Hit): string => ' (' + hit.n + ' damage from ' + hit.src.name + ' to ' + ('player' in hit.to ? 'you' : nameOf(hit.to)) + ')';
   for (let part = queue.shift(); part !== undefined; part = queue.shift()) {
-    const { hit, i, seen } = part;
-    const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
-    const kept = hit.n <= 0 || (!hit.unpreventable && prevention(state, lib, board, hit, target, combat).all);
-    const options = kept ? [] : applying(hit, target, seen);
+    const options = optionsOf(part);
     let r = options[0];
-    if (!r) { out.hits.push(hit); out.from.push(i); continue; }
-    const seat = 'player' in hit.to ? hit.to.player : target?.controller;
+    if (!r) { out.hits.push(part.hit); out.from.push(part.i); continue; }
+    const seat = affected(part.hit);
     if (seat !== undefined && options.some((o) => o.like !== options[0]?.like)) {
       const pick = picks[out.picked];
       if (pick === undefined || !Number.isInteger(pick) || pick < 0) {
-        const about = ' (' + hit.n + ' damage from ' + hit.src.name + ' to ' + ('player' in hit.to ? 'you' : nameOf(hit.to)) + ')';
-        out.ask ??= { seat, options: options.map((o) => o.words + about) };
+        const what = about(part.hit);
+        out.ask ??= { seat, options: options.map((o) => o.words + what) };
       } else r = options[Math.min(pick, options.length - 1)] as Elsewhere;
       out.picked += 1;
     }
     const spent = r.next ? out.used.get(r.next.id) ?? 0 : 0;
+    // Damage from several sources at once, more than the effect has left: the same player says which of it goes elsewhere (CR 615.7, of shields).
+    if (r.next && !r.next.nextTime && seat !== undefined) {
+      const { key } = r;
+      const rivals = queue.filter((p) => affected(p.hit) === seat && optionsOf(p).some((o) => o.key === key));
+      const at = [part, ...rivals];
+      if (rivals.length > 0 && at.reduce((n, p) => n + p.hit.n, 0) > r.next.left - spent) {
+        const pick = picks[out.picked];
+        out.picked += 1;
+        const { words } = r;
+        if (pick === undefined || !Number.isInteger(pick) || pick < 0) out.ask ??= { seat, title: 'choosing which damage is dealt elsewhere', options: at.map((p) => words + about(p.hit)) };
+        else if (pick > 0) {
+          const other = at[Math.min(pick, at.length - 1)] as Part;
+          queue.splice(queue.indexOf(other), 1);
+          queue.unshift(part);
+          part = other;
+        }
+      }
+    }
+    const { hit, i, seen } = part;
     const n = !r.next || r.next.nextTime ? hit.n : Math.min(hit.n, r.next.left - spent);
     if (r.next) out.used.set(r.next.id, spent + n);
     const now = [...seen, r.key];

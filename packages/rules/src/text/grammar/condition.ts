@@ -108,6 +108,8 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~'), alt(lit("isn't"), lit('is not')), word('attacking')), () => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { attacking: true as const } } })),
   map(seq(lit('~'), doesntHave, word('a', 'an', 'any'), counterKind, onIt), ([, , , kind]) => noCounter(SELF, kind)),
   map(seq(lit('~ has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
+  map(seq(lit('~ is attacking or'), opt(lit('~ is')), word('blocking')), () => ({ c: 'any' as const, conds: [{ attacking: true as const }, { blocking: true as const }].map((filter) => ({ c: 'is' as const, what: SELF, filter })) })),
+  map(seq(lit('~'), doesntHave, keywordName), ([, , kw]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { keyword: kw } } })),
   map(seq(lit('~'), word('is'), isA), ([, , filter]) => ({ c: 'is' as const, what: SELF, filter })),
   map(seq(lit('~ has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('~ has'), atLeast, someCounters), ([, n]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] })),
@@ -192,7 +194,7 @@ const theirs = (f: ObjectFilter): ObjectFilter => sortFilter({ ...f, controller:
 
 const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3), map(word('fourth'), () => 4));
 const youHave = alt(lit("you've"), lit('you have'), word('you'));
-const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
+const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(seq(lit('instant and'), punct('/'), lit('or sorcery (spell|spells)')), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
 const once = (what: Happening, who: 'you' | 'opponent' | 'anyone'): Extract<ConditionIR, { c: 'happened' }> => ({ c: 'happened', what, who });
 
 /** What happened earlier this turn (state.ts TurnLog). */
@@ -259,7 +261,7 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who, cond: { c: 'happened' as const, what, who: 'thatPlayer' as const, n } })),
   // Corrupted (an ability word, CR 207.2c): "an opponent has three or more poison counters" (CR 122.1f).
   map(seq(others, word('has', 'have'), atLeast, lit('poison counters')), ([who, , n]) => ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { poison: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
-  map(seq(lit('a graveyard has'), alt(map(seq(atLeast, word('cards')), ([n]) => n), map(seq(number, word('cards'), lit('or more')), ([n]) => ['>=', n] as [Comparison, number]))), ([, n]) =>
+  map(seq(lit('a graveyard has'), alt(map(seq(atLeast, word('cards')), ([n]) => n), map(seq(number, word('cards'), lit('or more')), ([n]) => ['>=', n] as [Comparison, number])), opt(lit('in it'))), ([, n]) =>
     ({ c: 'forPlayer' as const, who: 'aPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
 );
 
@@ -346,6 +348,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit("it's a combat phase"), () => ({ c: 'combatPhase' as const })),
   map(lit("it's the first combat phase of the turn"), () => ({ c: 'combatPhase' as const, first: true as const })),
   map(lit("it's the first combat phase of your turn"), () => ({ c: 'combatPhase' as const, first: true as const, whose: 'your' as const })),
+  map(lit("it's your combat phase"), () => ({ c: 'combatPhase' as const, whose: 'your' as const })),
   map(lit("it's your main phase"), () => ({ c: 'mainPhase' as const, whose: 'your' as const })),
   map(lit('it is your turn'), () => ({ c: 'yourTurn' as const })),
   map(lit("it's not your turn"), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),

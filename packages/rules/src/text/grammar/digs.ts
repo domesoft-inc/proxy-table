@@ -1,16 +1,18 @@
 // "Look at the top five cards of your library. You may reveal ... from among them and put ... into your
-// hand. Put the rest on the bottom ..." in the wordings the shorter readings of effect.ts leave out
-// (CR 701.20, 608.2d):
-//  - cards of unlike kinds: "a land or legendary Turtle card", "a Knight, Aura, or legendary artifact card";
-//  - "up to two creature cards", "any number of Elf cards and put the revealed cards into your hand";
-//  - one of each of several kinds: "a creature card and/or a land card" (StepIR dig oneOf);
-//  - "look at that many cards from the top of your library", "the top X cards ..., where X is ...".
-import type { ObjectFilter, Quantity, StepIR } from '../../ir.js';
+// hand. Put the rest on the bottom ..." (CR 701.20, 608.2d) in every wording the short readings of effect.ts
+// (dig, digAmong) leave out; what is looked at and put back on top, or only shown, is library.ts:
+//  - how many are looked at: "that many cards from the top of your library", "the top X cards ..., where X is ...";
+//  - how many may be taken: "up to two of them", "any number of", "each of those cards";
+//  - which: "a Knight, Aura, or legendary artifact card", "a creature card and/or a land card" (StepIR dig oneOf);
+//  - a second sentence for the rest, "then shuffle", and another number on a condition ("If this spell was
+//    kicked, put two of those cards into your hand instead.").
+// Each is read whole, to what becomes of the last card, or not at all.
+import type { ConditionIR, ObjectFilter, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
-import type { P } from './kit.js';
-import { alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
+import { ifCond } from './condition.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { thatMany, whereX } from './quantity.js';
+import { alt, lazy, lit, map, not, opt, punct, seq, word, type P } from './kit.js';
+import { amount, thatMany, whereX } from './quantity.js';
 
 type Dig = Extract<StepIR, { op: 'dig' }>;
 type Kind = { f: ObjectFilter; plural: boolean };
@@ -21,7 +23,7 @@ const bare = (f: ObjectFilter): ObjectFilter | null => {
 };
 
 /** "land or legendary Turtle card", "Knight, Aura, Equipment, or legendary artifact card": each word group is a kind of its own, said of a card. */
-export const unlikeKinds: P<Kind> = (t, i, c) => {
+const unlikeKinds: P<Kind> = (t, i, c) => {
   let end = i;
   while (end < i + 16 && t[end] && !(t[end]?.k === 'word' && ['card', 'cards'].includes((t[end] as { w: string }).w))) {
     const tk = t[end] as Token;
@@ -45,9 +47,9 @@ export const unlikeKinds: P<Kind> = (t, i, c) => {
   return { v: { f: { anyOf }, plural: noun.w === 'cards' }, i: end + 1 };
 };
 
-const among = alt(lit('from among them'), lit('from among those cards'), lit('from among the revealed cards'));
+const among = alt(lit('from among them'), lit('from among those cards'), lit('from among the revealed cards'), lit('revealed this way'));
 /** A description that goes right up to "from among them". */
-const described: P<Kind> = (t, i, c) => {
+const kind: P<Kind> = (t, i, c) => {
   for (const p of [map(filterPhrase, (k) => { const f = bare(k.f); return f && { f, plural: k.plural }; }), unlikeKinds]) {
     const r = p(t, i, c);
     if (r && among(t, r.i, c)) return r;
@@ -57,7 +59,7 @@ const described: P<Kind> = (t, i, c) => {
 
 const andOr = alt(seq(punct(','), opt(alt(seq(word('and'), punct('/'), word('or')), word('and')))), seq(word('and'), punct('/'), word('or')));
 /** "a creature card and/or a land card", "an Angel card, a Demon card, and/or a Dragon card": up to one of each. */
-export const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
+const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
   const item = map(seq(word('a', 'an'), filterPhrase), ([, k]) => (k.plural ? null : bare(k.f)));
   const out: ObjectFilter[] = [];
   let at = i;
@@ -74,54 +76,110 @@ export const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
   }
 };
 
-type To = 'hand' | 'battlefield' | 'library';
-type Which = { take: Quantity | 'n'; f?: ObjectFilter; oneOf?: ObjectFilter[]; one?: true };
-const which: P<Which> = alt<P<Which>[]>(
-  map(oneOfEach, (oneOf) => ({ take: oneOf.length, f: { anyOf: oneOf }, oneOf })),
-  // "A Bear creature card or a Forest card": one card, of either kind.
-  map(seq(word('a', 'an'), filterPhrase, word('or'), word('a', 'an'), described), ([, a, , , b]) => { const f = bare(a.f); return a.plural || b.plural || !f ? null : { take: 1, f: { anyOf: [f, b.f] }, one: true as const }; }),
-  map(seq(word('a', 'an'), described), ([, k]) => (k.plural ? null : { take: 1, f: k.f, one: true as const })),
-  map(seq(lit('up to'), number, described), ([, n, k]) => (k.plural !== (n !== 1) || n < 1 ? null : { take: n, f: k.f })),
-  map(seq(lit('any number of'), described), ([, k]) => (k.plural ? { take: 'n' as const, f: k.f } : null)),
+type To = 'hand' | 'battlefield' | 'graveyard' | 'library';
+type Rest = { rest: Dig['rest']; random?: true; order?: true; shuffle?: true };
+/** What is taken, before it is known how many cards are looked at: all, any number, or a number of them. */
+interface Take { take: Quantity | 'any' | 'every'; filter?: ObjectFilter; oneOf?: ObjectFilter[]; to: To; tapped?: true; attacking?: true; shown?: true; must?: true }
+
+const next = alt(seq(punct('.'), opt(word('then'))), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
+const topCards: P<Quantity> = alt(map(lit('the top card of your library'), () => 1 as Quantity), map(seq(lit('the top'), amount, lit('cards of your library')), ([, n]) => n), map(seq(thatMany, lit('cards from the top of your library')), ([n]) => n));
+/** The cards looked at; x: what the sentence says X is, in what is taken too. */
+interface Head { n: Quantity; reveal: boolean; x?: Quantity }
+const head: P<Head> = map(seq(alt(map(lit('look at'), () => false), map(word('reveal'), () => true)), topCards, opt(seq(opt(punct(',')), whereX))), ([reveal, n, x]) =>
+  (x === undefined ? { n, reveal } : typeof n === 'object' && 'x' in n ? { n, reveal, x: x[1] } : null));
+
+const ofThose = alt(lit('of them'), lit('of those cards'), lit('of the revealed cards'));
+type Where = Pick<Take, 'to' | 'tapped' | 'attacking'>;
+const to: P<Where> = alt<P<Where>[]>(
+  map(lit('into your hand'), () => ({ to: 'hand' as const })),
+  map(lit('into your graveyard'), () => ({ to: 'graveyard' as const })),
+  map(seq(opt(word('back')), lit('on top of your library')), () => ({ to: 'library' as const })),
+  map(seq(lit('onto the battlefield'), opt(seq(word('tapped'), opt(lit('and attacking'))))), ([, how]) => ({ to: 'battlefield' as const, ...(how ? { tapped: true as const } : {}), ...(how?.[1] ? { attacking: true as const } : {}) })),
+);
+const may: P<boolean> = map(opt(lit('you may')), (m) => m !== undefined);
+const one: P<Quantity> = alt(map(word('one'), () => 1 as Quantity), amount);
+
+/** "Put two of those cards", "put up to two of them", "you may put any number of them": whichever cards they are. */
+const some: P<Take> = map(
+  seq(may, word('put'), alt<P<{ n: Quantity | 'any' | 'every'; upTo: boolean }>[]>(
+    map(seq(lit('any number'), ofThose), () => ({ n: 'any' as const, upTo: true })),
+    map(alt(lit('each of those cards'), lit('all of them'), lit('all of those cards')), () => ({ n: 'every' as const, upTo: false })),
+    map(seq(lit('up to'), one, ofThose), ([, n]) => ({ n, upTo: true })),
+    map(seq(one, opt(ofThose), not(filterPhrase)), ([n]) => ({ n, upTo: false })),
+  ), to),
+  ([mayTake, , { n, upTo }, t]): Take => ({ take: n, ...(mayTake || upTo ? { filter: {} } : {}), ...t }),
 );
 
-export interface DigWords {
-  topCards: P<Quantity>;
-  breakWord: P<unknown>;
-  takeTo: P<'hand' | 'battlefield'>;
-  theRest: P<unknown>;
-  restWhere: P<'bottom' | 'top' | 'graveyard' | 'hand'>;
-  defineX: (steps: StepIR[], q: Quantity) => StepIR[];
+type Kinds = Pick<Take, 'take' | 'filter' | 'oneOf'>;
+const kinds: P<Kinds> = alt<P<Kinds>[]>(
+  map(oneOfEach, (oneOf) => ({ take: oneOf.length, filter: { anyOf: oneOf }, oneOf })),
+  // "A Bear creature card or a Forest card": one card, of either kind.
+  map(seq(word('a', 'an'), filterPhrase, word('or'), word('a', 'an'), kind), ([, a, , , b]) => { const f = bare(a.f); return a.plural || b.plural || !f ? null : { take: 1, filter: { anyOf: [f, b.f] } }; }),
+  map(seq(word('a', 'an'), kind), ([, k]) => (k.plural ? null : { take: 1, filter: k.f })),
+  map(seq(lit('up to'), amount, kind), ([, n, k]) => (k.plural === (n === 1) ? null : { take: n, filter: k.f })),
+  map(seq(lit('any number of'), kind), ([, k]) => (k.plural ? { take: 'any' as const, filter: k.f } : null)),
+);
+
+/** "You may reveal up to two artifact cards from among them and put them into your hand", "you may put a land card from among them onto the battlefield tapped". */
+const described: P<Take> = alt<P<Take>[]>(
+  map(seq(may, word('reveal'), kinds, among, opt(punct(',')), opt(word('and', 'then')), word('put'), alt(word('it', 'them'), lit('that card'), lit('those cards'), lit('the revealed cards')), to),
+    // (Without "you may" one of them would have to be shown, and nobody could tell that it was there.)
+    ([mayTake, , k, , , , , , t]): Take | null => (!mayTake && (k.take === 1 || k.oneOf) ? null : { ...k, ...t, shown: true })),
+  map(seq(may, word('put'), kinds, among, to), ([mayTake, , k, , t]): Take | null => ({ ...k, ...t, ...(mayTake || (k.take !== 1 && !k.oneOf) ? {} : { must: true as const }) })),
+);
+
+const how: P<Pick<Rest, 'random' | 'order'>> = map(opt(alt(map(lit('in any order'), () => 'order' as const), map(lit('in a random order'), () => 'random' as const))), (o) => (o === undefined ? {} : { [o]: true as const }));
+const theRest = seq(opt(word('put')), alt(lit('the rest'), lit('the other'), lit('the others')), opt(alt(lit('of the cards'), lit('of the revealed cards'), lit('of those cards'))));
+const rest: P<Rest> = alt<P<Rest>[]>(
+  map(seq(theRest, alt(lit('on the bottom'), lit('at the bottom')), opt(lit('of your library')), how), ([, , , o]) => ({ rest: 'bottom' as const, ...o })),
+  map(seq(theRest, opt(word('back')), lit('on top of your library'), opt(lit('in any order'))), ([, , , order]) => ({ rest: 'top' as const, ...(order ? { order: true as const } : {}) })),
+  map(seq(theRest, lit('into your graveyard')), () => ({ rest: 'graveyard' as const })),
+  map(seq(theRest, lit('into your hand')), () => ({ rest: 'hand' as const })),
+);
+const shuffled: P<Rest> = map(word('shuffle'), () => ({ rest: 'top' as const, shuffle: true as const }));
+
+function made(h: Head, t: Take, r: Rest): Dig | null {
+  // Several cards on top of the library would lie in an order nobody was asked for (CR 401.4).
+  // One kind of card that must be taken: only told from cards everybody sees. Cards already where they go are not moved.
+  if ((t.must && (!h.reveal || t.oneOf)) || t.to === r.rest || (t.to === 'library' && (r.rest === 'top' || t.take !== 1)) || (t.oneOf && h.n === 1)) return null;
+  const { shuffle: _s, ...where } = r;
+  return {
+    op: 'dig', who: 'you', n: h.n, take: t.take === 'any' || t.take === 'every' ? h.n : t.take, to: t.to, ...where, ...(t.filter ? { filter: t.filter } : {}), ...(t.oneOf ? { oneOf: t.oneOf } : {}), ...(t.tapped ? { tapped: true as const } : {}), ...(t.attacking ? { attacking: true as const } : {}),
+    ...(h.reveal ? { reveal: true as const } : t.shown ? { revealTaken: true as const } : {}), ...(t.must ? { must: true as const } : {}),
+  };
 }
 
-/** The whole of it, from "look at" to where the rest goes; its order on the bottom is the caller's to add. */
-export function digWide(w: DigWords): P<StepIR[]> {
-  const many: P<Quantity> = alt(w.topCards, map(seq(thatMany, lit('cards from the top of your library')), ([n]) => n));
-  const to_: P<To> = alt<P<To>[]>(w.takeTo, map(seq(opt(word('back')), lit('on top of your library')), () => 'library' as const));
-  const ofThem = alt(lit('of them'), lit('of those cards'));
-  const taken = alt(lit('the revealed cards'), lit('those cards'), lit('that card'), word('it', 'them'));
-  const act: P<{ shown: boolean; k: Which; to: To; may: boolean }> = alt<P<{ shown: boolean; k: Which; to: To; may: boolean }>[]>(
-    map(seq(opt(lit('you may')), word('reveal'), which, among, opt(punct(',')), opt(word('and', 'then')), word('put'), taken, to_), ([may, , k, , , , , , to]) => ({ shown: true, k, to, may: may !== undefined })),
-    map(seq(opt(lit('you may')), word('put'), which, among, to_), ([may, , k, , to]) => ({ shown: false, k, to, may: may !== undefined })),
-    // "Put one of those cards into your hand", "you may put one of them back on top of your library", "put up to one of them ...": any card fits.
-    map(seq(opt(lit('you may')), word('put'), opt(lit('up to')), number, ofThem, to_), ([may, , upTo, n, , to]) =>
-      ({ shown: false, k: { take: n, ...(may !== undefined || upTo !== undefined ? { f: {} } : {}) }, to, may: may !== undefined || upTo !== undefined })),
+const either = alt(described, some);
+/** defineX: puts what X is where it is spoken of (effect.ts). */
+const stepsOf = (defineX: (steps: StepIR[], q: Quantity) => StepIR[]) => (h: Head, t: Take, r: Rest, other?: { cond: ConditionIR; t: Take }): StepIR[] | null => {
+  // An X in what is taken ("with mana value X or less") that nothing says the number of.
+  if (/"(?:x|manaValueX)"/.test(JSON.stringify([t, other?.t])) && !(typeof h.n === 'object' && 'x' in h.n)) return null;
+  const s = made(h, t, r);
+  const o = other ? made(h, other.t, r) : null;
+  if (s === null || (other && o === null)) return null;
+  const all: StepIR[] = [other && o ? { op: 'if', cond: other.cond, then: { steps: [o] }, otherwise: { steps: [s] } } : s];
+  if (r.shuffle) all.push({ op: 'shuffle', who: 'you' });
+  return h.x === undefined ? all : defineX(all, h.x);
+};
+/** "If this spell was kicked, put two of those cards into your hand instead", "put two of them into your hand instead of one if ...". */
+const instead: P<{ cond: ConditionIR; t: Take }> = alt<P<{ cond: ConditionIR; t: Take }>[]>(
+  map(seq(lazy(() => ifCond), opt(punct(',')), opt(word('instead')), either, opt(word('instead')), opt(lit('of one'))), ([cond, , before, t, after]) => ((before === undefined) === (after === undefined) ? null : { cond, t })),
+  map(seq(either, word('instead'), opt(lit('of one')), lazy(() => ifCond)), ([t, , , cond]) => ({ cond, t })),
+);
+
+export function digs(defineX: (steps: StepIR[], q: Quantity) => StepIR[]): P<StepIR[]> {
+  const steps = stepsOf(defineX);
+  return alt<P<StepIR[]>[]>(
+    // "Put one of them into your hand. If ..., put two of them into your hand instead. Put the rest ..."
+    map(seq(head, next, either, next, instead, next, alt(rest, shuffled)), ([h, , t, , o, , r]) => steps(h, t, r, o)),
+    // "Put one of them into your hand and the rest .... If ..., put two of them into your hand instead of one."
+    map(seq(head, next, either, next, rest, punct('.'), instead), ([h, , t, , r, , o]) => steps(h, t, r, o)),
+    // "If ..., put two of those cards into your hand. Otherwise, put one of them into your hand. Then put the rest ..."
+    map(seq(head, next, lazy(() => ifCond), opt(punct(',')), either, punct('.'), word('otherwise'), opt(punct(',')), either, next, rest), ([h, , cond, , o, , , , t, , r]) => steps(h, t, r, { cond, t: o })),
+    map(seq(head, next, either, next, alt(rest, shuffled)), ([h, , t, , r]) => steps(h, t, r)),
+    // "You may look at the top four cards of your library. If you do, ..."
+    map(seq(lit('you may'), head, next, lit('if you do'), opt(punct(',')), either, next, rest), ([, h, , , , t, , r]) => { const s = steps(h, t, r); return s && [{ op: 'may', who: 'you', body: { steps: s } }]; }),
+    // "Put one of them into your graveyard.": the others stay where they are.
+    map(seq(head, next, some), ([h, , t]) => (t.to === 'graveyard' ? steps(h, t, { rest: 'top' }) : null)),
   );
-  // "Look at the top two cards of your library. Put one of them into your graveyard": the others stay where they are.
-  const oneBuried: P<StepIR[]> = map(seq(lit('look at'), w.topCards, w.breakWord, lit('put one'), ofThem, lit('into your graveyard'), not(seq(opt(punct(',')), word('and', 'then')))), ([, n]) => [{ op: 'dig', who: 'you', n, take: 1, to: 'graveyard', rest: 'top' }]);
-  return alt(oneBuried, map(seq(opt(lit('you may')), alt(lit('look at'), word('reveal')), many, opt(seq(opt(punct(',')), whereX)), w.breakWord, opt(seq(lit('if you do'), opt(punct(',')))), act, opt(word('tapped')), opt(lit('and attacking')), alt(seq(punct('.'), word('then'), word('put'), lit('the rest')), w.theRest), w.restWhere),
-    ([mayLook, head, n, x, , did, { shown, k, to, may }, tapped, attacking, , rest]): StepIR[] | null => {
-      if ((mayLook === undefined) !== (did === undefined)) return null;
-      // "Put a land card from among them ..." with no "you may": one must be taken, which effect.ts reads.
-      if ((!may && k.take !== 'n' && (k.one || k.oneOf)) || to === rest || (to === 'library' && (rest === 'top' || k.take !== 1)) || (tapped !== undefined && to !== 'battlefield') || (attacking !== undefined && tapped === undefined)) return null;
-      // (Several cards on top of the library would lie in an order nobody was asked for, CR 401.4.)
-      const reveal = head === 'reveal';
-      if (reveal && shown) return null;
-      const count = x === undefined ? n : typeof n === 'object' && 'x' in n ? x[1] : null;
-      if (count === null) return null;
-      const step: Dig = { op: 'dig', who: 'you', n, take: k.take === 'n' ? n : k.take, ...(k.f ? { filter: k.f } : {}), ...(k.oneOf ? { oneOf: k.oneOf } : {}), to, rest, ...(reveal ? { reveal: true as const } : {}), ...(shown ? { revealTaken: true as const } : {}),
-        ...(tapped !== undefined ? { tapped: true as const } : {}), ...(attacking !== undefined ? { attacking: true as const } : {}) };
-      const steps = x === undefined ? [step] : w.defineX([step], x[1]);
-      return mayLook === undefined ? steps : [{ op: 'may', who: 'you', body: { steps } }];
-    }));
 }

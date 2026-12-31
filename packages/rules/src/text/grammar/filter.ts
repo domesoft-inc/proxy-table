@@ -249,7 +249,7 @@ const thatIs: P<Suffix> = alt<P<Suffix>[]>(
 );
 
 /** "Permanent you own" (CR 108.3): said of what is on the battlefield; a card you own elsewhere is another phrase. */
-const ownedByYou = map(seq(lit('you own'), not(word('in', 'from', 'and', 'but'))), (): Suffix => ({ owner: 'you' }));
+const ownedByYou = map(seq(lit('you own'), not(alt(word('in', 'and', 'but'), seq(word('from'), not(lit('the battlefield')))))), (): Suffix => ({ owner: 'you' }));
 const youOwn: P<Suffix> = (t, i, c) => {
   const before = t[i - 1];
   if (!before || before.k !== 'word' || /^(cards?|spells?|own|control)$/.test(before.w)) return null;
@@ -480,7 +480,7 @@ const aimedAt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, { f
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'sameNameAsSource', 'name',
-    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'hasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'faceDown', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
+    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'hasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'faceDown', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'manaValueYard', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.
   if (f.sharesTypeWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesTypeWith }); }

@@ -41,7 +41,7 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(bareCard, many(map(seq(word('and'), bareCard), ([, f]) => f)), lit('(is|are) in your graveyard')), ([first, more]): ConditionIR =>
     (more.length === 0 ? compare({ count: first }, '>=', 1) : { c: 'all', conds: [first, ...more].map((f) => compare({ count: f }, '>=', 1)) })),
   map(lit('there are no cards in your graveyard'), () => compare({ cards: 'graveyard', of: 'you' }, '<=', 0)),
-  map(seq(lit('there are'), atLeast, lit('cards in a single graveyard')), ([, [cmp, n]]): ConditionIR | null => (cmp !== '>=' ? null : { c: 'forPlayer', who: 'aPlayer', cond: compare({ cards: 'graveyard', of: 'thatPlayer' }, cmp, n) })),
+  map(seq(lit('there are'), atLeast, alt(lit('cards in a single graveyard'), lit('cards in a graveyard'))), ([, [cmp, n]]): ConditionIR | null => (cmp !== '>=' ? null : { c: 'forPlayer', who: 'aPlayer', cond: compare({ cards: 'graveyard', of: 'thatPlayer' }, cmp, n) })),
   map(seq(lit('no opponent controls'), word('a', 'an'), things), ([, , f]) => (f.plural ? null : nobodys(f.f))),
   map(seq(alt(lit('your opponents control no'), lit('no opponent controls any')), things), ([, f]) => (f.plural ? nobodys(f.f) : null)),
   // "a creature has a -1/-1 counter on it": anybody's.
@@ -53,6 +53,22 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you had another creature enter the battlefield under your control this turn" (CR 603.6a): as it was as it entered.
   map(seq(lit('you had'), alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), things, word('enter'), opt(lit('the battlefield')), lit('under your control'), thisTurn), ([, other, f]) =>
     (f.plural ? null : compare({ turned: 'entered', filter: other ? sortFilter({ ...f.f, other: true }) : f.f, who: 'you' }, '>=', 1))),
+  map(seq(atLeast, lit('cards left your graveyard'), thisTurn), ([n]): ConditionIR | null => (n[0] === '>=' ? { c: 'happened', what: 'cardLeftGraveyard', who: 'you', n } : null)),
+  map(alt(lit('there are more cards in your graveyard than your library'), lit('there are more cards in your graveyard than in your library')), (): ConditionIR => ({ c: 'compare', a: { cards: 'graveyard', of: 'you' }, cmp: '>', b: { cards: 'library', of: 'you' } })),
+  map(seq(lit('you own'), word('a', 'an'), filterPhrase, lit('in exile')), ([, , f]) => (f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : compare({ count: sortFilter({ ...f.f, zone: 'exile', controller: 'you' }) }, '>=', 1))),
+  // "a card in exile" can read as one description.
+  map(seq(lit('you own'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined || f.f.zone !== 'exile' ? null : compare({ count: sortFilter({ ...f.f, controller: 'you' }) }, '>=', 1))),
+  // "there are twenty-five or more loyalty counters among Clerics you control" (CR 122.1).
+  map(seq(lit('there are'), atLeast, counterKind, lit('counters among'), filterPhrase), ([, [cmp, n], kind, , f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? compare({ countersAmong: f.f, kind }, cmp, n) : null)),
+  map(seq(lit('you control'), atLeast, lit('differently named'), things), ([, [cmp, n], , f]) => (f.plural ? compare({ distinctNames: sortFilter({ ...f.f, controller: 'you', zone: 'battlefield' }) }, cmp, n) : null)),
+  // "a creature is blocking ~", "at least one creature is blocking ~" (CR 509.1g).
+  map(seq(alt(map(word('a', 'an'), () => ['>=', 1] as [Comparison, number]), atLeast), things, lit('(is|are) blocking ~')), ([[cmp, n], f]) => compare({ count: sortFilter({ ...f.f, blocking: true, inCombatWith: SELF }) }, cmp, n)),
+  // "an opponent was dealt combat damage by a legendary creature this turn" (CR 510.2): of any one of them; what dealt it as it was then.
+  map(seq(alt(lit('an opponent was dealt combat damage'), lit('an opponent has been dealt combat damage')), opt(seq(lit('by'), word('a', 'an'), things)), thisTurn), ([, by]): ConditionIR | null =>
+    (by?.[2].plural ? null : { c: 'forPlayer', who: 'anOpponent', cond: { c: 'turnFact', fact: { k: 'wasDealtBy', by: [by?.[2].f ?? {}], combat: true } } })),
+  // "~ or another artifact entered the battlefield under your control this turn" (CR 400.7, 603.6a).
+  map(seq(lit('~ or another'), things, word('entered'), opt(lit('the battlefield')), lit('under your control'), thisTurn), ([, f]): ConditionIR | null =>
+    (f.plural ? null : { c: 'any', conds: [{ c: 'is', what: SELF, filter: { enteredThisTurn: true } }, compare({ turned: 'entered', filter: sortFilter({ ...f.f, other: true }), who: 'you' }, '>=', 1)] })),
   map(seq(lit('creatures you control have total toughness'), number, lit('or greater')), ([, n]) => compare({ total: 'toughness', of: { types: ['creature'], controller: 'you' } }, '>=', n)),
   map(seq(alt(lit('~'), word('it', 'he', 'she')), alt(lit("hasn't dealt"), lit('has not dealt')), opt(word('combat')), lit('damage yet')), ([, , combat]): ConditionIR => not({ c: 'turnFact', fact: { k: 'dealtEver', by: SELF, ...(combat !== undefined ? { combat: true as const } : {}) } })),
 );
@@ -61,6 +77,7 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
 const state: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(word('attacking'), () => ({ attacking: true })),
   map(word('blocking'), () => ({ blocking: true })),
+  map(word('blocked'), () => ({ blocked: true })),   // CR 509.1h: an attacking creature that is, or was, blocked this combat.
   map(alt(lit('enchanted or equipped'), lit('equipped or enchanted')), () => ({ anyOf: [{ attached: 'enchanted' as const }, { attached: 'equipped' as const }] })),
   map(word('equipped'), () => ({ attached: 'equipped' as const })),
   map(word('enchanted'), () => ({ attached: 'enchanted' as const })),

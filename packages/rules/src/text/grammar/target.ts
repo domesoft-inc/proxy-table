@@ -48,6 +48,33 @@ const howMany: P<HowMany> = alt<P<HowMany>[]>(
 const fixed: typeof howMany = map(howMany, (n) => (n.upTo ? null : n));
 
 /** "target activated or triggered ability you control", "target spell, activated ability, or triggered ability" (CR 113.9, 701.6a). */
+type OnStack = NonNullable<ObjectFilter['onStack']>;
+/** One kind of a list: "noncreature spell", "triggered ability". */
+const stackKind: P<{ on: OnStack[number]; spell?: ObjectFilter }> = alt<P<{ on: OnStack[number]; spell?: ObjectFilter }>[]>(
+  map(lit('activated ability'), () => ({ on: 'activated' as const })),
+  map(lit('triggered ability'), () => ({ on: 'triggered' as const })),
+  map(filterPhrase, ({ f: { zone, ...spell }, plural }) => (plural || zone !== 'stack' ? null : { on: 'spell' as const, spell })),
+);
+/**
+ * "activated ability, triggered ability, or noncreature spell", "instant spell, sorcery spell, or triggered ability" (CR 113.3, 115.1):
+ * onStack has every kind named, anyOf which spells. What stands after the last kind would be said of all of them, so nothing may but whose it is.
+ */
+const stackKinds: P<ObjectFilter> = map(many(stackKind, alt(seq(punct(','), word('or')), punct(','), word('or')), 2), (kinds): ObjectFilter | null => {
+  const on = [...new Set(kinds.map((k) => k.on))];
+  const spells = kinds.flatMap((k) => (k.spell ? [k.spell] : []));
+  if (on.length < 2 || spells.length === 0 || spells.some((s) => s.controller !== undefined || s.targets !== undefined || s.anyOf !== undefined || s.targetsYou)) return null;
+  const abilities = on.filter((k) => k !== 'spell');
+  return { zone: 'stack', onStack: on, ...(spells.some((s) => Object.keys(s).length === 0) ? {} : { anyOf: [...spells.map((s) => sortFilter(s)), { onStack: abilities }] }) };
+});
+/** "spell or ability that targets you or a creature you control", "spell or ability an opponent controls": of either (CR 113.7, 115.1). */
+const spellOrAbility: P<ObjectFilter> = map(seq(lit('spell or ability'), alt<P<ObjectFilter>[]>(
+  map(seq(lit('that targets you or'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { anyOf: [{ targetsYou: true as const, onStack: ALL_ON_STACK }, { targets: onlyThere(f.f), onStack: ALL_ON_STACK }] })),
+  map(lit('that targets you'), () => ({ targetsYou: true as const })),
+  map(seq(lit('that targets'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { targets: onlyThere(f.f) })),
+)), ([, about]): ObjectFilter => sortFilter({ ...about, zone: 'stack', onStack: ALL_ON_STACK }));
+const ALL_ON_STACK: OnStack = ['spell', 'activated', 'triggered'];
+const onlyThere = ({ zone: _z, ...f }: ObjectFilter): ObjectFilter => f;
+
 const stackItem: P<ObjectFilter> = map(seq(alt(
   map(seq(lit('spell'), punct(','), lit('activated ability'), punct(','), lit('or triggered ability')), (): ObjectFilter['onStack'] => ['spell', 'activated', 'triggered']),
   map(lit('activated or triggered ability'), (): ObjectFilter['onStack'] => ['activated', 'triggered']),
@@ -143,6 +170,7 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
     return ta && tb && na && JSON.stringify(na) === JSON.stringify(nb) && JSON.stringify(ra) === JSON.stringify(rb)
       ? req('object', n.min, n.max, { filter: sortFilter({ ...a.f, types: [...ta, ...tb] }) }) : null;
   }),
+  map(seq(fixed, word('target'), alt(spellOrAbility, stackKinds)), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
   map(seq(fixed, word('target'), stackItem), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
   map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
   kindsOfTarget,
@@ -166,11 +194,19 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
 export const targetReq: P<TargetReq> = remembered((t, i, c) => {
   // "any number of target creature cards with total power 10 or less from your graveyard": a limit on them all together (together.ts).
   const limited = withTogether(targetKinds, t, i, c);
-  if (limited && limited.v.what === 'object' && limited.v.max > 1 && (!limited.v.upTo || limited.limit.equal?.stat === 'owner')) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
+  // "Exile up to three target cards from a single graveyard" (CR 404.2): where they are, and that it is one player's.
+  if (limited?.limit.equal?.stat === 'graveyard') {
+    if (limited.v.what !== 'object' || limited.v.max < 2 || limited.v.or || !limited.v.filter || limited.v.filter.zone !== undefined || limited.v.filter.controller !== undefined || !isCards(t[limited.i - 5])) return null;
+    return { v: { ...limited.v, ...limited.limit, filter: sortFilter({ ...limited.v.filter, zone: 'graveyard' }), text: phraseText(t, i, limited.i) }, i: limited.i };
+  }
+  if (limited && limited.v.what === 'object' && limited.v.max > 1 && !limited.v.upTo) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
   const r = targetKinds(t, i, c);
   if (!r) return null;
-  return { v: { ...r.v, text: phraseText(t, i, r.i) }, i: r.i };
+  // "Two target cards from an opponent's graveyard": both from that one's.
+  const theirs = r.v.what === 'object' && r.v.max > 1 && r.v.filter?.zone === 'graveyard' && r.v.filter.controller === 'opponent' && !r.v.upTo && lit("an opponent's graveyard")(t, r.i - 3, c)?.i === r.i;
+  return { v: { ...r.v, ...(theirs ? { equal: { stat: 'graveyard' as const } } : {}), text: phraseText(t, i, r.i) }, i: r.i };
 });
+const isCards = (tk: Token | undefined): boolean => tk?.k === 'word' && tk.w === 'cards';
 
 function phraseText(t: readonly Token[], from: number, to: number): string {
   return t.slice(from, to).map((tk) => (tk.k === 'word' ? (tk.raw === 'X' || /[A-Z]/.test(tk.raw.slice(1)) || (/^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w)) ? tk.raw : tk.w) : tk.k === 'num' ? String(tk.n) : tk.k === 'self' ? '~' : tk.k === 'punct' ? tk.p : tk.k === 'pt' ? tk.p + '/' + tk.t : '')).join(' ').replace(/ ,/g, ',');

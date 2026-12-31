@@ -79,6 +79,8 @@ export const spentCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('at least'), number, colorWord, lit('mana was spent'), paidFor), ([, n, type, , of]): ConditionIR => ({ c: 'compare', a: { spent: type, of }, cmp: '>=', b: n })),
   map(seq(lit('at least'), number, lit('mana of the same color was spent'), paidFor), ([, n, , of]): ConditionIR =>
     ({ c: 'any', conds: (['W', 'U', 'B', 'R', 'G'] as const).map((spent) => ({ c: 'compare' as const, a: { spent, of }, cmp: '>=' as const, b: n })) })),
+  // "{R}{G} was spent to cast this spell": of each at least one.
+  map(seq(manaType, manaType, lit('was spent'), paidFor), ([a, b, , of]): ConditionIR | null => (a === b ? null : { c: 'all', conds: [a, b].map((spent) => ({ c: 'compare' as const, a: { spent, of }, cmp: '>=' as const, b: 1 })) })),
   map(seq(manaType, lit('was spent'), paidFor), ([type, , of]): ConditionIR => ({ c: 'compare', a: { spent: type, of }, cmp: '>=', b: 1 })),
   // "Three or more mana from creatures was spent to cast it" (CR 106.3).
   map(seq(number, lit('or more mana from'), filterPhrase, lit('was spent'), paidFor), ([n, , f, , of]): ConditionIR | null => (!f.plural || f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { c: 'compare', a: { spent: 'any', of, from: f.f }, cmp: '>=', b: n })),

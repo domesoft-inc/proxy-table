@@ -27,6 +27,8 @@ const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'dis
  */
 export function carriedSubject(before: StepIR | undefined, verb: Token | undefined, at: number): Token[] | null {
   if (!before || !verb || verb.k !== 'word' || !CARRIED_VERBS.has(verb.w)) return null;
+  // "Target creature's controller sacrifices it and draws a card": that player, not you (CR 608.2c).
+  if (before.op === 'sacrifice' && before.byController) return lex(PLAYER_WORDS.controllerOfIt).map((tk) => ({ ...tk, from: at, to: at }));
   if (!('who' in before) || before.who === undefined || before.who === 'you' || before.op === 'may' || before.op === 'pay') return null;
   return lex(PLAYER_WORDS[before.who]).map((tk) => ({ ...tk, from: at, to: at }));
 }

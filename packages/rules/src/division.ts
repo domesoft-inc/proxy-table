@@ -18,7 +18,7 @@ import { allChars, chars } from './characteristics.js';
 import type { ModeLists } from './modes.js';
 import { chosenSteps, modeLists } from './modes.js';
 import type { GameObject, GameState, Seat, StackData, Target } from './state.js';
-import { opponentsOf } from './state.js';
+import { findObject, opponentsOf } from './state.js';
 import { itOf, quantity } from './triggers.js';
 
 type Divided = Extract<StepIR, { op: 'damage' | 'counters' }> & { divide: true };
@@ -96,7 +96,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
     // "Controlled by different players", "with total power 10 or less", "with equal toughness": judged over the targets together (targetChoice.ts).
     if (req.apartPlayers) return { ...req, groups: state.players.map((_p, i) => board.filter((c) => c.controller === i).map((c) => c.id)) };
     if (req.atMost) return { ...req, atMost: { ...req.atMost, values: valuesOf(req.atMost.stat) } };
-    if (req.equal) req = { ...req, equal: { ...req.equal, values: req.equal.stat === 'owner' ? Object.fromEntries(board.map((c) => [c.id, c.owner])) : valuesOf(req.equal.stat) } };
+    if (req.equal) req = { ...req, equal: { ...req.equal, values: req.equal.stat === 'graveyard' ? Object.fromEntries(board.map((c) => [c.id, c.owner])) : valuesOf(req.equal.stat) } };
     if (req.upTo === undefined || !st) return req;
     const n = totalOf(state, lib, obj, st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
     const { upTo: _u, exactly, ...rest } = req;

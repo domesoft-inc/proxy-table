@@ -1,6 +1,6 @@
 // Words for what is done with cards an effect set aside (ir.ts Ref aside, StepIR putRest, chooses
 // aside, castNow of them), as grammar/aside.ts reads them.
-import type { ObjectFilter, StepIR } from '../ir.js';
+import type { ObjectFilter, PileFate, Ref, StepIR } from '../ir.js';
 
 type FilterText = (f: ObjectFilter, many?: boolean) => string;
 type Total = { stat: 'power' | 'toughness' | 'manaValue'; n: unknown };
@@ -30,4 +30,17 @@ export function takeAsideText(s: Extract<StepIR, { op: 'chooses' }>, next: StepI
   // Without "up to" one has to be put there: nobody is asked whether.
   return (s.upTo ? 'you may ' : '') + 'put ' + (many ? 'any number of ' + kind : article(kind)) + total(s.atMost) + ' from among them '
     + (next.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (!s.upTo && next.under === 'you' ? ' under your control' : '') + (next.tapped ? ' tapped' : '') + (next.counters ? ' with a ' + next.counters.kind + ' counter on it' : ''));
+}
+
+const PILE_GOES: Readonly<Record<PileFate, string>> = {
+  hand: 'put into your hand', graveyard: 'put into your graveyard', library: 'shuffled into your library', exile: 'exiled', battlefield: 'put onto the battlefield',
+  sacrifice: 'sacrificed', destroy: 'destroyed', destroyForGood: "destroyed and can't be regenerated", stays: 'left alone',
+};
+/** Piles you make, and cards another player chooses among (StepIR piles); null for the piles an opponent makes. */
+export function pilesText(s: Extract<StepIR, { op: 'piles' }>, words: { ref: (r: Ref) => string; player: string; filter: (f: ObjectFilter) => string }): string | null {
+  if (!s.pick && s.maker !== 'you') return null;
+  const what = s.of ? words.ref(s.of) : 'those cards';
+  const rest = s.other === 'stays' ? '' : (s.pick ? ' and the rest are ' : ' and the other is ') + PILE_GOES[s.other];
+  if (s.pick) return words.player + ' chooses ' + (s.pick.filter ? words.filter(s.pick.filter) + ' among them' : s.pick.n + ' of them') + ': what is chosen is ' + PILE_GOES[s.one] + rest;
+  return 'separate ' + what + ' into two piles, and ' + words.player + ' chooses one: that pile is ' + PILE_GOES[s.one] + rest;
 }

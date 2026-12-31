@@ -73,6 +73,26 @@ describe('cards taken from the top of the library', () => {
   });
 });
 
+describe('the rest back on top in any order (CR 401.4)', () => {
+  it('the player says the order; a single card is not asked about', () => {
+    const text = 'Look at the top four cards of your library. Put one of them into your hand and the rest on top of your library in any order.';
+    for (const t of [playTable({ hands: [[spell(text)], []], libraries: [pages, []] })]) {
+      const seen: Prompt[] = [];
+      t.cast(0, 'Test Sift', (p) => {
+        if (p.body.k !== 'chooseObjects') return undefined;
+        seen.push(p);
+        return { k: 'chooseObjects', objs: (seen.length === 1 ? ['Test Page 2'] : ['Test Page 4', 'Test Page 1']).map((n) => t.sc.id(n)) };
+      });
+      expect(names(t, 'library').reverse()).toStrictEqual(['Test Page 4', 'Test Page 1', 'Test Page 3', 'Test Page 5']);
+      expect(seen.map((p) => p.private)).toStrictEqual([true, true]);
+    }
+    const u = playTable({ hands: [[spell(text.replace('four', 'two'))], []], libraries: [pages, []] });
+    const seen: Prompt[] = [];
+    u.cast(0, 'Test Sift', take(u, seen, 'Test Page 2'));
+    expect([seen.length, names(u, 'library').reverse()[0]]).toStrictEqual([1, 'Test Page 1']);
+  });
+});
+
 describe('not read', () => {
   it.each([
     // Who may see that there was none?

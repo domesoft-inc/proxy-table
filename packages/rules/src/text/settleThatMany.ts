@@ -72,6 +72,8 @@ export function settleThatMany(read: AbilityBody): AbilityBody {
       // "Sacrifice any number of lands. Search your library for up to that many land cards": as many as you chose to.
       if (!made && s.op === 'search' && before?.op === 'sacrifice' && before.what.t === 'it' && e.steps[i - 2]?.op === 'chooses' && ownWords(s).includes(MANY)) return JSON.parse(JSON.stringify(s).split(MANY).join(JSON.stringify({ result: 'sacrificed' }))) as StepIR;
       if (made || !before || of === undefined || !('what' in before) || (before.what as { t: string }).t !== 'each' || !ownWords(s).includes(MANY)) return s;
+      // "At the beginning of the next end step, ... that many": a step of the turn has no number of its own; how many it was is handed on to it (CR 603.7c).
+      if (s.op === 'delayed' && s.when.ev === 'step' && !s.when.or && s.watch === undefined) return { ...s, tally: of };
       if (s.op !== 'draw' && s.op !== 'revealUntil' && s.op !== 'gainLife' && s.op !== 'token' && s.op !== 'search') return s;
       return JSON.parse(JSON.stringify(s).split(MANY).join(JSON.stringify({ result: of }))) as StepIR;
     }) };

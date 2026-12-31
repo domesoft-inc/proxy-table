@@ -29,7 +29,6 @@ import type { KeywordRead } from './keyword.js';
 import { keywordItems } from './keyword.js';
 import { addChosenMana, addMana, restriction } from './mana.js';
 import { LATER } from './filterMore.js';
-import { digTakes } from './digTakes.js';
 import { untils } from './untils.js';
 import { searchMore, searchMoreAcross } from './searchMore.js';
 import { searchTheirs } from './searchTheirs.js';
@@ -63,7 +62,7 @@ import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.
 import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever } from './laterTimes.js';
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
-import { digWide } from './digs.js';
+import { digs } from './digs.js';
 import { afterEither, calledOff, deed, eitherPay, mayEither, offerActions, unlessEither } from './offers.js';
 import { reselects, reselectsEach, saidOfThatPlayer, temptingClauses } from './tempting.js';
 import { alsoDeals, spellDeals } from './alsoDeals.js';
@@ -83,7 +82,7 @@ import { ownWords } from '../settleCast.js';
 import { voteClauses } from './voting.js';
 import { exiledPlay, playUntilNext } from './exiledPlay.js';
 import { auraToToken, raceExile } from './raceExile.js';
-import { clashes, oddOrEven, processOf } from './clash.js';
+import { clashes, oddOrEven, processOf, repeats } from './clash.js';
 import { sharedKeywords } from './sharedKeywords.js';
 import { withNames } from './named.js';
 
@@ -385,6 +384,8 @@ const counters: P<Steps> = alt(
 const aReplacement = lazy(() => alt(...replacementClauses));
 /** "up to two target creatures each get ...": the word adds nothing. */
 const each_ = opt(word('each'));
+/** An ability is given to an object; what a player gains (protection, hexproof) is a rule about that player (playerRules.ts, CR 113.3, 702.16j). */
+const canHave = (what: Ref): boolean => what.t !== 'target' || what.req.what === 'object';
 
 // "Target creature becomes a Treasure artifact with '...' and loses all other card types and abilities" (CR 205.1a, 613.1d, 613.1f): its supertypes stay.
 const becomesTreasure: P<Steps> = map(seq(objectRef, word('becomes'), lit('a treasure artifact with'), lazy(() => quotedAbilities), lit('and loses all other card types and abilities')), ([what, , , abilities]): Steps =>
@@ -452,8 +453,8 @@ const pump: P<Steps> = longest(
     [{ op: 'grant', what, abilities, dur }, { op: 'pump', what: { t: 'it' }, p, t: tg, dur }] as Steps),
   map(seq(duration, punct(','), objectRef, each_, word('get', 'gets'), ptChange, opt(seq(word('and'), word('gain', 'gains'), granted))), ([dur, , what, , , [p, tg], more]) =>
     (more ? [{ op: 'pump', what, p, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities: more[2], dur }] : [{ op: 'pump', what, p, t: tg, dur }]) as Steps),
-  map(seq(duration, punct(','), objectRef, each_, word('gain', 'gains'), granted), ([dur, , what, , , abilities]) => one({ op: 'grant', what, abilities, dur })),
-  map(seq(objectRef, each_, word('gain', 'gains'), granted, duration), ([what, , , abilities, dur]) => one({ op: 'grant', what, abilities, dur })),
+  map(seq(duration, punct(','), objectRef, each_, word('gain', 'gains'), granted), ([dur, , what, , , abilities]) => (canHave(what) ? one({ op: 'grant', what, abilities, dur }) : null)),
+  map(seq(objectRef, each_, word('gain', 'gains'), granted, duration), ([what, , , abilities, dur]) => (canHave(what) ? one({ op: 'grant', what, abilities, dur }) : null)),
   // "~ gains "{T}: Add {G}."" with no duration: from then on (CR 611.2a). Only said of the card itself.
   map(seq(lit('~'), word('gains'), quotedAbilities), ([, , abilities]) => one({ op: 'grant', what: { t: 'self' }, abilities, dur: 'permanent' })),
   // "Whenever you cast a Dragon creature spell ..., it gains "When this creature dies, exile it."": the spell, and the permanent it becomes (CR 400.7a).
@@ -796,7 +797,7 @@ const dig: P<Steps> = alt<P<Steps>[]>(
     ([, , , , f]) => (f.plural ? null : one({ op: 'dig', who: 'you', n: 1, take: 1, filter: cardFilter(f.f), to: 'hand', rest: 'top', revealTaken: true }))),
   map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, word('put'), takeCount, opt(lit('of them')), takeTo, theRest, restWhere, not(seq(punct('.'), word('if')))),
     ([head, n, , , take, , to, , rest]) => one({ op: 'dig', who: 'you', n, take, to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : {}) })),
-  // ("If ..., put two of them into your hand instead" after it, and "of those cards": digTakes.ts.)
+  // ("If ..., put two of them into your hand instead" after it, and "of those cards": digs.ts.)
   // "You may put one of them into your hand": any card fits (an empty filter), and taking none is allowed (CR 608.2d).
   map(seq(lit('look at'), topCards, breakWord, lit('you may put one of them'), takeTo, theRest, restWhere),
     ([, n, , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: {}, to, rest: rest as 'bottom' })),
@@ -837,7 +838,7 @@ const digAmong: P<Steps> = map(
   },
 );
 
-const digMore: P<Steps> = digWide({ topCards, breakWord, takeTo, theRest, restWhere, defineX });
+const digMore: P<Steps> = digs(defineX);
 
 /** "... on the bottom of your library in a random order": nobody knows which of them is where; "in any order": the player says (CR 401.4). */
 const inSomeOrder = (p: P<Steps>): P<Steps> => (t, i, c) => {
@@ -847,7 +848,7 @@ const inSomeOrder = (p: P<Steps>): P<Steps> => (t, i, c) => {
   const may = first?.op === 'may' && first.body.steps.length === 1 && first.body.steps[0]?.op === 'dig' ? first : null;
   const s = may ? may.body.steps[0] : first;
   const one = (dug: StepIR): Steps => [may ? { ...may, body: { steps: [dug] } } : dug];
-  if (!r || s?.op !== 'dig' || s.rest !== 'bottom') return r;
+  if (!r || s?.op !== 'dig' || (s.rest !== 'bottom' && s.rest !== 'top')) return r;
   const at = lit('random order')(t, r.i - 2, c);
   if (at && at.i === r.i) return { v: one({ ...s, random: true }), i: r.i };
   const any = lit('any order')(t, r.i - 2, c);
@@ -925,7 +926,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(allOrAll, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), digTakes, inSomeOrder(lazy(() => digMore)), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(allOrAll, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1130,7 +1131,8 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "exile target creature until ~ leaves the battlefield", "put a card exiled with ~ onto the battlefield" (linked.ts).
   ...linkClauses({ objectRef, filterPhrase, how, howMany: chosenHowMany, chosen: chosenAmong }),
   // "Exile the top two cards of your library", and nothing more said of them here (what is "exiled with ~" is links.ts's).
-  map(seq(word('exile'), topCards), ([, n]) => one({ op: 'exile', what: { t: 'top', n, who: 'you' } })),
+  // Face down: nobody may look at it, not even you (CR 406.3).
+  map(seq(word('exile'), topCards, opt(lit('face down'))), ([, n, down]) => one({ op: 'exile', what: { t: 'top', n, who: 'you' }, ...(down !== undefined ? { faceDown: true as const } : {}) })),
 );
 
 /** Words between clauses: ", then", "and", ",". Filler words cost nothing (docs section 3.1). */
@@ -1205,6 +1207,10 @@ export interface EffectRead {
   perTurn?: number;
   /** "Activate only once" (CR 602.5b). */
   onlyOnce?: true;
+  /** "Activate only as an instant" (CR 605.3a). */
+  asInstant?: true;
+  /** "Activate only if this card is in your graveyard" (CR 113.6). */
+  inYard?: true;
   /** "Any player may activate this ability" (CR 602.2). */
   who?: 'anyPlayer' | 'anyOpponent';
 }
@@ -1493,6 +1499,7 @@ export function sentences(toks: readonly Token[]): [number, number][] {
   return out;
 }
 
+const COPY_THAT_SPELL = lit('copy that spell and you may choose new targets for the copy');
 /** A damage instruction whose source is a bare "it" ("that creature deals" names its own, settleThat.ts). */
 const itDeals = (s: StepIR): s is StepIR & { op: 'damage' } => s.op === 'damage' && s.from?.t === 'it' && !('noun' in s.from);
 const DEALER = 'sameDealer';
@@ -1521,6 +1528,9 @@ function shortFor(y: readonly Token[], prev: readonly StepIR[], c: ParseCtx): St
   const dmg = whole(seq(opt(alt(lit('~'), word('it'))), word('deal', 'deals'), amount, word('damage')))(y, 0, c);
   const wasDmg = only('damage');
   if (dmg && wasDmg) return [{ ...wasDmg, n: dmg.v[2] }];
+  // "Instead ~ deals 6 damage to that permanent or player and the damage can't be prevented": to whatever the one target was (CR 115.4, 615.12).
+  const fixed = whole(seq(opt(alt(lit('~'), word('it'))), word('deals'), amount, lit('damage to that permanent or player'), opt(lit("and the damage can't be prevented"))))(y, 0, c);
+  if (fixed && wasDmg && !wasDmg.from && wasDmg.to.t === 'target' && wasDmg.to.req.what === 'any' && wasDmg.to.req.max === 1) return [{ ...wasDmg, n: fixed.v[2], ...(fixed.v[4] ? { unpreventable: true as const } : {}) }];
   const made = whole(seq(word('create'), amount, opt(alt(lit('of them'), lit('of those tokens')))))(y, 0, c);
   const wasToken = only('token');
   if (made && wasToken && typeof wasToken.n === 'number') return [{ ...wasToken, n: made.v[1] }];
@@ -1722,6 +1732,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const c: ParseCtx = { ...outer, ...(made.length > 0 ? { names: withNames(outer.names ?? [], made) } : {}), ...(was ? { was } : {}) };
     const t = toks.slice(0, e);
     const whole = (p: P<unknown>): boolean => p(t, s, c)?.i === e;
+    const often = repeats(t, s, c);
+    if (often?.i === e) { out.steps.push(often.v); return; }
     if (whole(sorceryAndOnce)) { out.sorcery = true; out.oncePerTurn = true; return; }
     const onceIf = onceAndIf(t, s, c);
     if (onceIf && onceIf.i === e && out.cond === undefined) { out.oncePerTurn = true; out.cond = onceIf.v; return; }
@@ -1956,6 +1968,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps[out.steps.length - 1] = lastCast.op === 'delayed' ? { ...lastCast, body: { steps: [...lastCast.body.steps.slice(0, -1), kept] } } : kept;
       return;
     }
+    // "You may cast target instant card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead": the same of a permission.
+    if (lastCast?.op === 'mayCast' && !lastCast.after && !lastCast.play && whole(ifYardExile)) { out.steps[out.steps.length - 1] = { ...lastCast, after: 'exile' }; return; }
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win ? { ...l, win: body(won) } : null))) return;
@@ -1991,19 +2005,20 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       return;
     }
     /** Puts Y, toks[y0, y1), in the place of what the sentence before said while cond holds; false when that is not plain. */
-    const inPlace = (cond: ConditionIR, y0: number, y1: number, whole: boolean): boolean => {
-      const prev = out.steps.slice(prevFrom);
+    const inPlace = (cond: ConditionIR, y0: number, y1: number, whole: boolean, all = false): boolean => {
+      const from = all ? 0 : prevFrom;
+      const prev = out.steps.slice(from);
       let then = shortFor(toks.slice(y0, y1), prev, c) ?? chain(text, toks, y0, y1, c);
       // "Counter that spell unless its controller pays {4}": an instruction of more than clauses.
       if (then.some((x) => x.op === 'manual')) then = effectBody(text, toks, c, y0, y1).steps;
       const y = spellDeals(cond, t, y0, { steps: then }).steps;
       // Said after several sentences, "instead X" is in place of the last only where X is plainly the same kind of instruction.
-      if (whole && prevFrom > 0 && y[0]?.op !== prev[0]?.op) return false;
+      if (whole && from > 0 && y[0]?.op !== prev[0]?.op) return false;
       // "It deals 1 damage to ... If ..., it deals 3 damage to ... instead": "it" that deals is the same
       // source in both sentences, never what the first was dealt to. It is set aside while the two are folded.
       const dealer = prev.some(itDeals);
-      const folded = dealer ? foldInstead(prev.map(hideDealer), cond, y.map(hideDealer)) : foldInstead(prev, cond, y);
-      if (folded) out.steps = [...out.steps.slice(0, prevFrom), ...(showDealer(folded) as StepIR[])];
+      const folded = dealer ? foldInstead(prev.map(hideDealer), cond, y.map(hideDealer), all) : foldInstead(prev, cond, y, all);
+      if (folded) out.steps = [...out.steps.slice(0, from), ...(showDealer(folded) as StepIR[])];
       return folded !== null;
     };
     // "That creature gets -13/-13 until end of turn instead if a creature died this turn": the condition said last.
@@ -2025,6 +2040,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       }
       // "If ..., instead X": the same, with the word said first.
       const insteadFirst = at(t, cnd.i, word('instead'), c);
+      // ("Instead of all that": compile.ts, of a line of its own.)
+      const ofAll = insteadFirst === null ? null : at(t, insteadFirst, lit('of all that'), c);
+      if (ofAll !== null && ofAll < e) {
+        if (!inPlace(cnd.v[1], ofAll, e, true, true)) out.steps.push({ op: 'manual', text: sliceText(text, toks, s, e) });
+        return;
+      }
       if (insteadFirst !== null && insteadFirst < e && inPlace(cnd.v[1], insteadFirst, e, true)) return;
       // "Create a ... token. If you rolled 6 or higher, instead create that token and a Treasure token": the one token either way, and the other with it.
       const besides = seq(lit('instead create that token and'), ahead(word('a', 'an')))(t, cnd.i, c);
@@ -2204,6 +2225,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (forTurn && forTurn.i < e) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: body(forTurn.i), dur: 'untilEOT' }); return; }
     // Delayed triggers (CR 603.7): the moment first or last in the sentence.
     const first = seq(delayedWhen, opt(punct(',')))(t, s, c);
+    // "At the beginning of the next end step, reveal cards from the top of your library until ..., put ..., then shuffle": one instruction of several parts, read whole.
+    const firstAll = first && first.i < e ? acrossSentences(all, first.i, c) : null;
+    if (first && firstAll && firstAll.i >= e && boundary(firstAll.i)) { out.steps.push({ op: 'delayed', when: first.v[0], body: { steps: firstAll.v } }); skipTo = firstAll.i; return; }
     if (first && first.i < e) { out.steps.push({ op: 'delayed', when: first.v[0], body: body(first.i) }); return; }
     // ("If you do, sacrifice it at ..." is read below: the condition is looked at now.)
     const doneFirst = at(t, s, lit('if you do'), c) !== null;
@@ -2242,6 +2266,11 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         // "That spell" is the one the mana is spent on; no other spell is in sight.
         const spells = { steps: then.steps.map((x) => (x.op === 'uncounterable' ? { ...x, what: { t: 'it' as const } } : x)) };
         out.steps[out.steps.length - 1] = { ...last, whenSpent: { ...spentOn.v, effect: spells, text: sliceText(text, toks, s, e) } };
+        return;
+      }
+      // "Copy that spell and you may choose new targets for the copy": the spell the mana was spent on (spentRiders.ts binds it).
+      if (spentOn.v.on && at(t, spentOn.i, COPY_THAT_SPELL, c) === e) {
+        out.steps[out.steps.length - 1] = { ...last, whenSpent: { ...spentOn.v, effect: { steps: [{ op: 'copySpell', what: { t: 'bound', name: 'it' }, newTargets: true }] }, text: sliceText(text, toks, s, e) } };
         return;
       }
       if (then.steps.length > 0 && !/"op":"manual"|"t":"target"|"targetPlayer"|"targetOpponent"|"t":"it"|"thatPlayer"|"OfIt"/.test(JSON.stringify(then)) && !ownWords(then).includes('"bound":"amount"')) {

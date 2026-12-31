@@ -1,60 +1,87 @@
-// Targets that all come "from a single graveyard" (CR 404.2, 601.2c).
+// Several target cards told together: "from a single graveyard", "from an opponent's graveyard to their hand"
+// (CR 404.2, 601.2c), "one target instant card and one target sorcery card from your graveyard"; and what a
+// player targeted by damage has ("the number of cards in that player's hand"), or shows ("each green card in it").
 import { describe, expect, it } from 'vitest';
-import type { TargetReq } from './ir.js';
-import { apartProblem } from './targetChoice.js';
-import { aimAt, both, playTable, readCard, readings, written } from './testing/play.js';
+import { playableActions } from './casting.js';
+import { isAutomatic } from './effects/automatic.js';
+import type { Answer, Prompt } from './prompts.js';
+import type { PlayTable } from './testing/play.js';
+import { aimAt, playTable, readCard, written } from './testing/play.js';
+import { basic, creature, sorcery } from './testing/scenario.js';
 
-const deck = (name: string) => readCard(name, 'Sorcery', '{U}', 'Draw a card.');
-const [a, b, c, d] = ['Test Ash', 'Test Bone', 'Test Clay', 'Test Dust'].map(deck) as [ReturnType<typeof deck>, ReturnType<typeof deck>, ReturnType<typeof deck>, ReturnType<typeof deck>];
+const reads = (text: string): boolean => written('Test Words', 'Instant', '{1}', text).extra?.every(isAutomatic) ?? false;
+const spell = (name: string, text: string) => readCard(name, 'Sorcery', '{G}', text);
+const bear = (name: string) => creature(name, '{G}', 2, 2);
+/** Answers the target prompt: names for each requirement in order. */
+const aim = (...lists: string[][]) => (p: Prompt, t: PlayTable): Answer | undefined =>
+  (p.body.k === 'targets' ? { k: 'targets', chosen: lists.map((names) => names.map((n) => ({ obj: t.sc.id(n) }))) } : undefined);
 
-describe('cards from a single graveyard', () => {
-  it('exiles those chosen, when one graveyard holds them all', () => {
-    const spell = readCard('Test Sweep', 'Sorcery', '{B}', 'Exile up to three target cards from a single graveyard.');
-    const t = playTable({ hands: [[spell], []], graveyards: [[c], [a, b, d]] });
-    t.cast(0, 'Test Sweep', aimAt(['Test Ash', 'Test Bone']));
-    expect(t.sc.state.zones.graveyard.map((z) => t.names(z).filter((n) => n !== 'Test Sweep'))).toEqual([['Test Clay'], ['Test Dust']]);
+describe('reads', () => {
+  it.each([
+    'Exile up to three target cards from a single graveyard.',
+    'Exile two target creature cards from a single graveyard.',
+    "Return two target cards from an opponent's graveyard to their hand.",
+    'Return up to one target instant card and up to one target sorcery card from your graveyard to your hand.',
+    "~ deals damage to target player equal to the number of cards in that player's hand.",
+    'Target opponent reveals their hand. You draw a card for each Forest and green card in it.',
+  ])('%s', (text) => expect(reads(text)).toBe(true));
+  it.each([
+    'Exile up to three target creatures from a single graveyard.',
+    'Return target creature to their hand.',
+    'Return target creature and target land card from your graveyard to your hand.',
+    'You draw a card for each green card in it.',
+    'Target player mills two cards. You draw a card for each green card in it.',
+  ])('not: %s', (text) => expect(reads(text)).toBe(false));
+});
+
+describe('"from a single graveyard"', () => {
+  const sweep = spell('Test Sweep', 'Exile up to three target cards from a single graveyard.');
+  const pair = spell('Test Pair', 'Exile two target cards from a single graveyard.');
+  it('takes cards of one player, and refuses a choice across two', () => {
+    const t = playTable({ hands: [[sweep]], graveyards: [[bear('Test Mine')], [bear('Test Theirs'), bear('Test Other')]] });
+    expect(() => t.cast(0, 'Test Sweep', aim(['Test Mine', 'Test Theirs']))).toThrow(/one graveyard/);
+    const u = playTable({ hands: [[sweep]], graveyards: [[bear('Test Mine')], [bear('Test Theirs'), bear('Test Other')]] });
+    u.cast(0, 'Test Sweep', aim(['Test Theirs', 'Test Other']));
+    expect(['Test Mine', 'Test Theirs', 'Test Other'].map((n) => u.sc.find(n).zone)).toStrictEqual(['graveyard', 'exile', 'exile']);
   });
-  it('refuses cards of two graveyards together', () => {
-    const spell = readCard('Test Sweep', 'Sorcery', '{X}{B}', 'Exile X target cards from a single graveyard.');
-    const t = playTable({ hands: [[spell], []], graveyards: [[c], [a, b, d]] });
-    expect(() => t.cast(0, 'Test Sweep', both((p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined), aimAt(['Test Ash', 'Test Clay'])))).toThrow(/one graveyard/);
-    const req: TargetReq = { what: 'object', filter: { zone: 'graveyard' }, min: 0, max: 3, text: 'up to three target cards from a single graveyard', equal: { stat: 'owner', values: { x: 0, y: 1, z: 1 } } };
-    expect(apartProblem([req], [[{ obj: 'x' }, { obj: 'y' }]])).toMatch(/one graveyard/);
-    expect(apartProblem([req], [[{ obj: 'z' }, { obj: 'y' }]])).toBeNull();
-  });
-  it('one card alone is not said so', () => {
-    expect(readings(written('Test Odd', 'Sorcery', '{B}', 'Exile target card from a single graveyard.'))).toEqual(['none']);
-  });
-  it('two targets of one graveyard need a graveyard that has two', () => {
-    const spell = readCard('Test Pair', 'Sorcery', '{B}', 'Exile two target cards from a single graveyard.');
-    const offered = (yards: typeof a[][]): boolean => {
-      const t = playTable({ hands: [[spell], []], graveyards: yards });
-      try { t.cast(0, 'Test Pair'); } catch { return false; }
-      return t.sc.state.zones.exile.length === 2;
-    };
-    expect(offered([[c], [a]])).toBe(false);
-    // What is taken when nobody says otherwise is a legal choice too.
-    expect(offered([[c], [a, b]])).toBe(true);
+  it('is not offered where no one graveyard has enough, and the first suggestion is one that can be chosen', () => {
+    const offered = (t: PlayTable): boolean => playableActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast' && h.obj === t.sc.id('Test Pair'));
+    expect(offered(playTable({ hands: [[pair]], graveyards: [[bear('Test Mine')], [bear('Test Theirs')]] }))).toBe(false);
+    const t = playTable({ hands: [[pair]], graveyards: [[bear('Test Mine')], [bear('Test Theirs'), bear('Test Other')]] });
+    expect(offered(t)).toBe(true);
+    t.cast(0, 'Test Pair');
+    expect(['Test Mine', 'Test Theirs', 'Test Other'].map((n) => t.sc.find(n).zone)).toStrictEqual(['graveyard', 'exile', 'exile']);
   });
 });
 
-describe('a player shuffles target cards from their graveyard into their library', () => {
-  const spell = readCard('Test Stream', 'Instant', '{U}', 'Target player shuffles up to three target cards from their graveyard into their library.');
-  const table = () => playTable({ hands: [[spell], []], graveyards: [[c], [a, b, d]], libraries: [[], [deck('Test Old')]] });
-  it('takes only cards of that player', () => {
-    const t = table();
-    t.cast(0, 'Test Stream', aimAt([1], ['Test Ash', 'Test Bone']));
-    expect(t.names(t.sc.state.zones.library[1]!).sort()).toEqual(['Test Ash', 'Test Bone', 'Test Old']);
-    expect(t.names(t.sc.state.zones.graveyard[1]!)).toEqual(['Test Dust']);
-    expect(() => table().cast(0, 'Test Stream', aimAt([1], ['Test Clay']))).toThrow(/player chosen before/);
+it('two cards of an opponent go to the hand of that opponent', () => {
+  const back = spell('Test Mercy', "Return two target cards from an opponent's graveyard to their hand.");
+  const t = playTable({ hands: [[back]], graveyards: [[], [bear('Test A'), bear('Test B')]] });
+  t.cast(0, 'Test Mercy', aim(['Test A', 'Test B']));
+  expect([t.names(t.hand(0)), t.names(t.hand(1)).sort()]).toStrictEqual([[], ['Test A', 'Test B']]);
+});
+
+it('one instant card and one sorcery card, each chosen as its own target', () => {
+  const fetch = spell('Test Fetch', 'Return up to one target instant card and up to one target sorcery card from your graveyard to your hand.');
+  const zap = readCard('Test Zap', 'Instant', '{R}', 'You gain 1 life.');
+  const t = playTable({ hands: [[fetch]], graveyards: [[zap, sorcery('Test Rite', '{B}'), bear('Test A')]] });
+  t.cast(0, 'Test Fetch', aim(['Test Zap'], ['Test Rite']));
+  expect([t.names(t.hand(0)).sort(), t.sc.find('Test A').zone]).toStrictEqual([['Test Rite', 'Test Zap'], 'graveyard']);
+});
+
+it('damage by the cards in the hand of the player it is aimed at', () => {
+  const storm = spell('Test Squall', "~ deals damage to target player equal to the number of cards in that player's hand.");
+  const t = playTable({ hands: [[storm, bear('Test Kept')], [bear('Test A'), bear('Test B'), bear('Test C')]] });
+  t.cast(0, 'Test Squall', aimAt([1]));
+  expect([t.life(0), t.life(1)]).toStrictEqual([40, 37]);
+});
+
+it('"for each Forest and green card in it": each card of the hand shown that is either, once', () => {
+  const gaze = spell('Test Gaze', 'Target opponent reveals their hand. You draw a card for each Forest and green card in it.');
+  const t = playTable({
+    hands: [[gaze], [bear('Test A'), basic('Forest', 'Test Wood'), basic('Swamp', 'Test Mire')]],
+    libraries: [Array.from({ length: 5 }, (_x, i) => basic('Island', 'Spare ' + i))],
   });
-  it('shuffles that library when no card is chosen', () => {
-    const t = playTable({ hands: [[spell], []], libraries: [[], [a, b, c, d]] });
-    const shuffled = JSON.stringify(t.sc.state.rng);
-    t.cast(0, 'Test Stream', aimAt([1], []));
-    expect(JSON.stringify(t.sc.state.rng)).not.toBe(shuffled);
-  });
-  it('cards, and theirs, or it is not read', () => {
-    expect(readings(written('Test Odd', 'Instant', '{U}', 'Target player shuffles up to three target creatures from their graveyard into their library.'))).toEqual(['none']);
-  });
+  t.cast(0, 'Test Gaze', aimAt([1]));
+  expect(t.hand(0)).toHaveLength(2);
 });

@@ -20,7 +20,7 @@ export interface WhenSpentRead { on?: ObjectFilter; sharesCommanderType?: true; 
 
 const trigger = alt(lit('when that mana is spent to cast'), lit('when you spend this mana to cast'));
 /** No trigger: what is said of the spell applies as it is cast (CR 106.6). */
-const applies = alt(lit('if you spend this mana to cast'), lit('if that mana is spent on'), lit('if that mana is spent to cast'), lit('if any of that mana is spent on'));
+const applies = alt(lit('if you spend this mana to cast'), lit('if that mana is spent on'), lit('if this mana is spent on'), lit('if this mana is spent to cast'), lit('if that mana is spent to cast'), lit('if any of that mana is spent on'));
 export const whenManaSpent: P<WhenSpentRead> = (t, i, c) => alt<P<WhenSpentRead>[]>(
   // "When you spend this mana to cast your commander" (CR 903.3).
   map(seq(alt(map(trigger, () => false), map(applies, () => true)), lit('your commander'), punct(',')), ([now]) => ({ on: { commander: true }, yours: true as const, ...(now ? { now: true as const } : {}) })),

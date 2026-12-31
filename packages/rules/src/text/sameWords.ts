@@ -91,6 +91,14 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // "Hexproof from blue and from black" is two abilities, as with protection (CR 702.11f).
+  [/\b(hexproof from (?:white|blue|black|red|green)) and from (?=(?:white|blue|black|red|green)\b)/gi, '$1 and hexproof from '],
+  // "The creature" just put onto the battlefield, spoken of once more.
+  [/(\bput a[^.]*? card from your hand onto the battlefield\. That creature gains haste\. Sacrifice )the creature\b/gi, '$1it'],
+  [/\bWhen you cast your next (.+? spell) this turn, copy that spell\b/g, 'When you next cast an $1 this turn, copy that spell'],
+  [/\b(If X is \w+ or more, )also create\b/g, '$1create'],
+  [/\btwo times X\b/g, 'twice X'],
+  [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.
   [/(attach [^.\n]+? to it\. When [^,\n]+? leaves the battlefield, )that creature's controller sacrifices it\./g, '$1sacrifice enchanted creature by its controller.'],
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
@@ -243,6 +251,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Sacrificing none draws none, so "If you do" adds nothing (CR 608.2c).
   [/\b([Ss]acrifice any number of [^.]+?)\. (?:If you do, )?[Dd]raw that many cards\./g, '$1, then draw that many cards.'],
   [/\bEach land and Ally you control has\b/g, 'Lands and Allies you control have'],
+  // "Surveil 2, then choose a card in your graveyard. ...": two instructions one after the other (CR 608.2c).
+  [/\b([Ss]urveil \d+), then choose (an? [^.]*card in your graveyard\.)/g, '$1. Choose $2'],
+  // "Any card" to be found is a card (CR 701.23c).
+  [/\b([Ss]earch your library for )any card\b/g, '$1a card'],
   // "If C, instead do X." is "If C, do X instead." (CR 608.2c), for a search that ends in its shuffle.
   [/\b(If [^.]+?), instead (search [^.]+?, put them onto the battlefield tapped, then shuffle)\./g, '$1, $2 instead.'],
   [/\b(If [^.]+?), (search [^.]+?) instead, (put them onto the battlefield tapped, then shuffle)\./g, '$1, $2, $3 instead.'],
@@ -371,6 +383,25 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^Affinity for ([a-z ]+)s(?: \([^)\n]*\))?$/gm, 'This spell costs {1} less to cast for each $1 you control.'],
   // Affinity (CR 702.41a) of a spell that is still to come.
   [/\b(The next [^\n.]*you cast this turn) has affinity for artifacts\./g, '$1 costs {1} less to cast for each artifact you control.'],
+  // Only permanents are dealt excess damage (CR 120.10); of damage to one target creature that is that creature.
+  [/\b(excess damage (?:was )?dealt) to a permanent this way\b/g, '$1 this way'],
+  [/^([^\n]*damage to target creature\b(?![^\n]*(?:any target|each))[^\n]*?)\b((?:the amount of )?)(excess damage (?:was )?dealt) to (?:that|a) creature this way\b/gm, '$1$3 this way'],
+  [/\b([Ee])xile cards from the top of your library equal to ([^.,]+)\. You may play those cards\b/g, '$1xile the top X cards of your library, where X is $2. You may play those cards'],
+  // "They" is the player the instruction is about, and the greatest is said of what they control.
+  [/\b(Target (?:player|opponent) (?:gains|loses) (?:X life, where X is|life equal to) the (?:number of|greatest (?:power|toughness|mana value) among) [a-z ]+?) they control\./gi, '$1 that player controls.'],
+  [/\b(Target (?:player|opponent) (?:gains|loses) (?:X life, where X is|life equal to) the number of cards in) their (hand|graveyard)\./gi, "$1 that player's $2."],
+  [/\b(sacrifices an? )(creature|permanent|artifact|enchantment) they control with the greatest (power|toughness|mana value)\./gi, '$1$2 with the greatest $3 among $2s they control.'],
+  [/\bexile all opponents' graveyards\b/gi, "exile each opponent's graveyard"],
+  // Two things for one while, one of the player and one of permanents, are two instructions.
+  [/\bUntil end of turn, your life total can't change, and (permanents you control gain [a-z ]+)\./g, "Your life total can't change this turn. $1 until end of turn."],
+  // "They" is the player chosen in the sentence before.
+  [/^(Choose target (?:opponent|player)\. [^\n]*?\b(?:permanents|creatures|artifacts|enchantments|lands)) they control\b/gm, '$1 that player controls'],
+  // Which of two boosts is chosen as it resolves (CR 608.2d): the one, or if you don't, the other.
+  [/^(.*?)([Tt]arget [^.:,]*|~|[Tt]his creature) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. If you don't, it gets $4 until end of turn$5."],
+  // "It" in an activated ability of ~ that speaks of nothing else is ~ (CR 509.1g).
+  [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature it's blocking\./gm, '$1~ deals $2 damage to target creature blocked by ~.'],
+  [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature that's blocking it\./gm, '$1~ deals $2 damage to target creature blocking ~.'],
+  [/\bEach player may draw a card, then each player who drew a card this way gains\b/g, 'Each player may draw a card. Each player who does gains'],
   [/\bartifact creature and\/or Vehicle you control/g, 'artifact creature or Vehicle you control'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];

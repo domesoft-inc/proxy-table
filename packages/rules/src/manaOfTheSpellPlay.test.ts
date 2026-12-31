@@ -59,7 +59,7 @@ describe('of the permanent itself, as it enters', () => {
 });
 
 describe('left by hand', () => {
-  it.each(['Whenever Test Card attacks, if {C} was spent to cast it, you gain 1 life.', 'Whenever a creature enters, if {C} was spent to cast it, you gain 1 life.', 'When Test Card enters, if {B}{R}{G} was spent to cast it, you gain 1 life.'])('%s', (text) => {
+  it.each(['Whenever Test Card attacks, if {C} was spent to cast it, you gain 1 life.', 'Whenever a creature enters, if {C} was spent to cast it, you gain 1 life.', 'When Test Card enters, if {B}{R}{U} was spent to cast it, you gain 1 life.'])('%s', (text) => {
     expect(readings(written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' }))).not.toContain('understood');
   });
 });

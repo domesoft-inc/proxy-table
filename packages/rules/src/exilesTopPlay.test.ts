@@ -24,7 +24,7 @@ describe('reading', () => {
   });
 
   it.each([
-    'Whenever you draw a card, exile the top card of your library face down.',
+    'Whenever you draw a card, exile the top card of your library face down in two piles.',
     'Whenever ~ deals combat damage to a player, that player exiles the top card of your library.',
     'Whenever ~ deals combat damage to a player, that player exiles the top four cards of their library. If two or more of those cards have the same name, repeat this process.',
   ])('not: %s', (line) => {

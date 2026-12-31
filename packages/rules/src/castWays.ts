@@ -28,6 +28,7 @@ import { couldMutate } from './casting.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { everyCreatureType, shareCreatureType } from './creatureTypes.js';
+import { SNEAK_TAG, UNBLOCKED_BACK } from './dash.js';
 import { canPay, candidatesFor, secretlyShort, sorceryNow } from './costs.js';
 import type { AbilityIR, AbilityOf, CostIR, CostPart, ObjectFilter, RuleModIR } from './ir.js';
 import { keywordAbility } from './ir.js';
@@ -315,10 +316,13 @@ const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly Abil
 
 interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' | 'mutate' }
 
+/** CR 702.190a: during the declare blockers step of the seat's own turn. */
+export const sneakTime = (state: GameState, seat: Seat): boolean => state.turn.active === seat && state.turn.step === 'declareBlockers';
+
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', emerge: 'emerge', mutate: 'mutate' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate' };
 
 /** What a rule says becomes of the spell and of the permanent it becomes. */
 const onward = (r: CastFrom): Permission => ({ ...(r.after ? { after: r.after } : {}), ...(r.enterWith ? { enterWith: r.enterWith } : {}) });
@@ -467,6 +471,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         if (condition(state, lib, { c: 'happened', what: 'lifeLost', who: 'opponent' }, { controller: seat, source: obj.id }) === true) out.push(altWay('spectacle', a.cost, p));
       } else if (a.kind === 'keyword' && (a.kw === 'prowl' || a.kw === 'surge' || a.kw === 'freerunning') && a.cost) {
         if (earned(state, seat, a.kw, d)) out.push(altWay(a.kw, a.cost, p));
+      } else if (a.kind === 'keyword' && a.kw === 'sneak' && a.cost) {
+        // CR 702.190a: an unblocked creature goes back to hand with it. This cost says when it may be paid; the other ways keep their own timing (casting.ts waysOf).
+        if (sneakTime(state, seat)) out.push(altWay(SNEAK_TAG, { ...a.cost, parts: [...a.cost.parts, UNBLOCKED_BACK] }, p));
       } else if (a.kind === 'keyword' && a.kw === 'emerge' && a.cost) {
         out.push(...emergeWays(state, lib, seat, a, obj.id, p));
       } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'blitz' || a.kw === 'evoke' || a.kw === 'impending') && a.cost) {

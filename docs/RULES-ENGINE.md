@@ -632,7 +632,7 @@ The keywords the engine knows are the table in `keywords.ts`; what it carries ou
 module list (1.1). Keyword abilities it does not have yet are in `text/gaps.ts`. A keyword the group
 invents and explains in reminder text is read from the explanation (3.2).
 
-**Alternative costs with a condition or a sacrifice** (`castWays.ts`): disturb (the back face, from the graveyard), prowl, surge, freerunning (what dealt combat damage this turn is in the turn's log) and emerge (one way for each creature that could be sacrificed). Madness is a move changed in `zones.ts` and a trigger from exile; entwine is a cost kept with the modes; level symbols are read by `text/compile.ts` like station symbols. Entwine where all the modes are two or more above the number said, and madness on a land, stay by hand.
+**Alternative costs with a condition or a sacrifice** (`castWays.ts`): disturb (the back face, from the graveyard), sneak (only in the declare blockers step of your turn, whatever the spell; `casting.ts` `sneakWays`), prowl, surge, freerunning (what dealt combat damage this turn is in the turn's log) and emerge (one way for each creature that could be sacrificed). Madness is a move changed in `zones.ts` and a trigger from exile; entwine is a cost kept with the modes; level symbols are read by `text/compile.ts` like station symbols. Entwine where all the modes are two or more above the number said, and madness on a land, stay by hand.
 
 **Left to the players for good:** banding, companion, attractions, stickers, subgames.
 

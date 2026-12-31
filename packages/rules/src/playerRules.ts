@@ -392,7 +392,8 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
     const source = by.stack && by.stack.kind !== 'spell' ? by.stack.source : by.id;
     const types = (source !== null && findObject(state, source) ? chars(state, lib, source) : by.stack?.sourceLki)?.types ?? [];
     if (cants(state, lib, target.player, 'protected').some(({ rule }) => rule.filter?.types?.some((type) => types.includes(type)))) return true;
-    return cants(state, lib, target.player, 'beTargeted').some(({ rule }) => rule.by !== 'opponents' || by.controller !== target.player);
+    return cants(state, lib, target.player, 'beTargeted').some(({ rule }) =>
+      (rule.by !== 'opponents' || by.controller !== target.player) && (rule.colors === undefined || rule.colors.some((c) => sourceOf(state, lib, by)?.colors.includes(c))));
   }
   const it = findObject(state, target.obj);
   if (!it || it.zone !== 'battlefield') return false;

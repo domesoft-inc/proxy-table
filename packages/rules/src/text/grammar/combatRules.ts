@@ -202,6 +202,8 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
     map(seq(alt(word('blocks', 'block'), lit('must block')), whom, turnOrCombat, lit('if able')), ([, w, combat]) =>
       (lead === undefined && what.t !== 'self' ? [step(what, { k: 'mustBlock', whom: w }, 'untilEOT', combat)] : null)),
     map(seq(lit('must be blocked'), turnOrCombat, lit('if able')), ([, combat]) => (lead === undefined ? [step(what, { k: 'mustBeBlocked' }, 'untilEOT', combat)] : null)),
+    // "Each combat this turn": every one there is, as "this turn" says.
+    map(lit('must be blocked each combat this turn if able'), () => (lead === undefined ? [step(what, { k: 'mustBeBlocked' }, 'untilEOT')] : null)),
     map(lit('must be blocked if able'), () => (lead === undefined ? null : [step(what, { k: 'mustBeBlocked' }, lead)])),
     // CR 508.1g, 509.1d: costs to attack and to block.
     map(seq(alt(map(lit("can't attack or block"), () => 'both' as const), map(lit("can't attack"), () => 'attackCost' as const), map(lit("can't block"), () => 'blockCost' as const)), opt(duration), unlessPaid, opt(duration)),

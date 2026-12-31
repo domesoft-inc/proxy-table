@@ -103,7 +103,7 @@ export interface Applicable {
 /** The answers so far about the order, and how many of them a plan has used. */
 export interface Picker { picks: readonly number[]; used: number }
 /** A decision the picks do not answer yet: who decides, between what. */
-export interface OrderAsk { seat: Seat; options: string[] }
+export interface OrderAsk { seat: Seat; options: string[]; title?: string }
 
 const usedThisTurn = (state: GameState, key: string): boolean => state.usedReplacements?.turn === state.turn.number && state.usedReplacements.keys.includes(key);
 
@@ -206,7 +206,7 @@ export function chooseNext<T extends Applicable>(cands: readonly T[], p: Picker)
 /** The question about the order, for the affected player (CR 616.1). */
 export function orderPrompt(state: GameState, ask: OrderAsk, about: ObjId | null = null): Prompt {
   return makePrompt(state, {
-    seat: ask.seat, for: about, title: 'choosing which replacement effect applies first',
+    seat: ask.seat, for: about, title: ask.title ?? 'choosing which replacement effect applies first',
     body: { k: 'replacement', options: ask.options }, default: { k: 'replacement', choice: 0 },
   });
 }

@@ -10,9 +10,10 @@ import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { condition } from './condition.js';
+import { counterKind } from './counterWords.js';
 
 /** What "Activate only ..." says: the fields of an activated ability it sets. */
-export interface ActivationRead { sorcery?: true; oncePerTurn?: true; perTurn?: number; cond?: ConditionIR; during?: Step[]; /** "Activate only once": never again, for as long as it is that object. */ onlyOnce?: true }
+export interface ActivationRead { sorcery?: true; oncePerTurn?: true; /** "As an instant", of a mana ability: with priority only, never while a cost is being paid. */ asInstant?: true; /** "If this card is in your graveyard". */ inYard?: true; perTurn?: number; cond?: ConditionIR; during?: Step[]; /** "Activate only once": never again, for as long as it is that object. */ onlyOnce?: true }
 
 /** The steps of the combat phase (CR 506.1). */
 const COMBAT: readonly Step[] = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
@@ -50,7 +51,14 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(lit("if you've been attacked this step"), () => ({ cond: { c: 'beenAttacked' as const } })),
   map(lit('during combat on your turn'), () => ({ during: [...COMBAT], cond: yourTurn() })),
   map(alt(lit('during combat'), lit('during the combat phase')), () => ({ during: [...COMBAT] })),
+  map(lit('during the end of combat step'), () => ({ during: ['endCombat' as const] })),
   map(seq(word('during'), many(stepName, word('or'), 1)), ([, steps]) => (new Set(steps).size === steps.length ? { during: steps } : null)),
+  map(lit('before the end of combat step'), () => ({ during: [...BEFORE_DAMAGE, 'firstStrikeDamage', 'combatDamage'] as Step[] })),
+  map(lit('as an instant'), () => ({ asInstant: true as const })),
+  // Then it works from there and nowhere else (CR 113.6).
+  map(alt(lit('if this card is in your graveyard'), lit('if ~ is in your graveyard')), () => ({ inYard: true as const })),
+  // "It" is what has the ability: nothing else has been spoken of in this sentence.
+  map(seq(lit('if it has no'), counterKind, lit('counters on it')), ([, kind]) => ({ cond: { c: 'compare' as const, a: { countersOn: { t: 'self' as const }, kind }, cmp: '<=' as const, b: 0 } })),
   map(lit('during any upkeep step'), () => ({ during: ['upkeep' as const] })),
   // Said of whoever activates it (whoAndWhen).
   map(lit('during their draw step'), () => ({ during: ['draw' as const], cond: yourTurn() })),
@@ -76,6 +84,8 @@ function merge(parts: readonly ActivationRead[]): ActivationRead | null {
   for (const p of parts) {
     if (p.during) { if (out.during) return null; out.during = p.during; }
     if (p.sorcery) out.sorcery = true;
+    if (p.inYard) out.inYard = true;
+    if (p.asInstant) out.asInstant = true;
     if (p.oncePerTurn) { if (out.perTurn !== undefined) return null; out.oncePerTurn = true; }
     if (p.onlyOnce) out.onlyOnce = true;
     if (p.perTurn !== undefined) { if (out.perTurn !== undefined || out.oncePerTurn) return null; out.perTurn = p.perTurn; }
@@ -84,10 +94,10 @@ function merge(parts: readonly ActivationRead[]): ActivationRead | null {
   // "This step" is the declare attackers step or the words mean something else.
   if (JSON.stringify(out.cond ?? null).includes('beenAttacked') && !(out.during?.length === 1 && out.during[0] === 'declareAttackers')) return null;
   // "As a sorcery" already says when (CR 307.1): with steps named too, the words disagree.
-  return (out.sorcery && out.during) || (out.onlyOnce && (out.oncePerTurn || out.perTurn !== undefined)) ? null : out;
+  return (out.sorcery && (out.during || out.asInstant)) || (out.onlyOnce && (out.oncePerTurn || out.perTurn !== undefined)) ? null : out;
 }
 
-const parts: P<ActivationRead> = map(seq(part, many(seq(opt(punct(',')), word('and'), opt(word('only')), part))), ([first, more]) => merge([first, ...more.map((m) => m[3])]));
+const parts: P<ActivationRead> = map(seq(part, many(alt(map(seq(opt(punct(',')), word('and'), opt(word('only')), part), (m) => m[3]), map(seq(punct(','), word('only'), part), (m) => m[2])))), ([first, more]) => merge([first, ...more]));
 
 /** "X can't be greater than the number of players in the game" (CR 107.3a, 601.2b): of the spell's own X. */
 export const mostX: P<{ mods: StaticIR[] }> = map(seq(lit("x can't be greater than"), lazy(() => quantityPhrase)), ([, n]) => ({ mods: [{ rule: { k: 'mostX' as const, n } }] }));
@@ -108,7 +118,7 @@ const notEarly: P<{ mods: StaticIR[] }> = map(seq(lit("you can't cast"), alt(lit
  * its own casting. Only a condition and steps make sense for a spell.
  */
 export const castOnly: P<{ mods: StaticIR[] }> = alt(notEarly, map(seq(word('cast'), alt(lit('~'), lit('this spell')), word('only'), parts), ([, , , r]) => {
-  if (r.sorcery || r.oncePerTurn || r.perTurn !== undefined || r.onlyOnce || (!r.cond && !r.during)) return null;
+  if (r.sorcery || r.asInstant || r.inYard || r.oncePerTurn || r.perTurn !== undefined || r.onlyOnce || (!r.cond && !r.during)) return null;
   return { mods: [{ rule: { k: 'castOnlyIf' as const, ...(r.cond ? { cond: r.cond } : {}), ...(r.during ? { during: r.during } : {}) } }] };
 }));
 

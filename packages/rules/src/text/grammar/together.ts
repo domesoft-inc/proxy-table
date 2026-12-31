@@ -4,7 +4,7 @@
 import type { TargetReq, TotalStat } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { ahead, alt, lit, map, number, opt, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, seq, word } from './kit.js';
 
 export type Together = Pick<TargetReq, 'atMost' | 'equal' | 'apartPlayers'>;
 
@@ -14,8 +14,7 @@ const stat: P<TotalStat> = alt<P<TotalStat>[]>(
 const together: P<Together> = alt<P<Together>[]>(
   map(seq(lit('with total'), stat, number, lit('or less')), ([, s, n]) => ({ atMost: { stat: s, n } })),
   map(seq(lit('with equal'), stat), ([, s]) => ({ equal: { stat: s } })),
-  // "From a single graveyard" (CR 404.2): read as "from a graveyard", and all of them of one owner.
-  map(seq(word('single'), ahead(word('graveyard'))), () => ({ equal: { stat: 'owner' as const } })),
+  map(lit('from a single graveyard'), () => ({ equal: { stat: 'graveyard' as const } })),
   map(alt(lit('controlled by different players'), lit('with different controllers')), () => ({ apartPlayers: true as const })),
 );
 
