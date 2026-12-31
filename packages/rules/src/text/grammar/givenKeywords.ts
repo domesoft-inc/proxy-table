@@ -8,7 +8,7 @@
 //    to its mana cost."
 // Only keywords whose work reads what the object has now, never what is printed on the card.
 import type { AbilityIR, CostPart, KeywordId, ObjectFilter, OwnCost, RuleModIR, StaticIR, StepIR } from '../../ir.js';
-import { YARD_WAYS, keywordAbility } from '../../ir.js';
+import { GIVEN_WAYS, YARD_WAYS, keywordAbility } from '../../ir.js';
 import { asLongAs, whileFirst } from './condition.js';
 import type { ConditionIR } from '../../ir.js';
 import { cost } from './cost.js';
@@ -23,9 +23,9 @@ interface StaticRead { mods: StaticIR[]; cond?: ConditionIR }
 interface Given { ability: AbilityIR; own?: OwnCost }
 
 /** What a spell may be given: read off the spell on the stack as it is paid for, cast or resolves. */
-const OF_SPELLS: readonly KeywordId[] = ['storm', 'cascade', 'gravestorm', 'demonstrate', 'rebound', 'conspire', 'casualty', 'ripple', 'replicate', 'splitSecond', 'convoke', 'improvise', 'delve'];
+const OF_SPELLS: readonly KeywordId[] = ['storm', 'cascade', 'gravestorm', 'demonstrate', 'rebound', 'conspire', 'casualty', 'ripple', 'replicate', 'splitSecond', 'convoke', 'improvise', 'delve', ...GIVEN_WAYS];
 /** What a card may be given in a hand, and in a graveyard. */
-const IN_HAND: readonly KeywordId[] = ['cycling', 'miracle', 'warp'];
+const IN_HAND: readonly KeywordId[] = ['cycling', 'miracle', 'warp', 'foretell'];
 const IN_YARD: readonly KeywordId[] = ['unearth', 'encore', 'embalm', 'eternalize', 'dredge', ...YARD_WAYS];
 
 const whole = (k: KeywordRead): AbilityIR | null => {
@@ -43,7 +43,7 @@ const said = (allowed: readonly KeywordId[]): P<Given> => alt<P<Given>[]>(
 );
 
 /** The keywords whose cost another sentence says, by their word. */
-const OWN: Readonly<Record<string, KeywordId>> = { encore: 'encore', embalm: 'embalm', eternalize: 'eternalize', unearth: 'unearth', escape: 'escape', flashback: 'flashback', mayhem: 'mayhem', harmonize: 'harmonize', miracle: 'miracle', replicate: 'replicate' };
+const OWN: Readonly<Record<string, KeywordId>> = { encore: 'encore', embalm: 'embalm', eternalize: 'eternalize', unearth: 'unearth', escape: 'escape', flashback: 'flashback', mayhem: 'mayhem', harmonize: 'harmonize', miracle: 'miracle', replicate: 'replicate', blitz: 'blitz', emerge: 'emerge', foretell: 'foretell' };
 const ownWord = word(...Object.keys(OWN), 'scavenge');
 const reduced: P<number> = map(seq(alt(lit('reduced by'), word('minus')), cost), ([, c]) => (c.parts.length === 0 && c.mana?.length === 1 && c.mana[0]?.kind === 'generic' ? c.mana[0].n : null));
 /** "Exile three other cards from your graveyard", on top of the mana cost. */

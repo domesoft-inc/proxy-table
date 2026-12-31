@@ -21,7 +21,7 @@
 // Hidden information (CR 401.2, 401.5): the top card of a library is offered only to a player who
 // may see it, by a reveal or by "you may look at the top card of your library any time"
 // (seenTopCards, which view.ts uses for what that seat is shown, and nobody else).
-import { giftsIn, giftsToCard, isYardWay, lentToCard } from './spellKeywords.js';
+import { giftsIn, giftsToCard, giftsToSpell, isYardWay, lentToCard } from './spellKeywords.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { couldMutate } from './casting.js';
@@ -30,7 +30,7 @@ import { clone } from './clone.js';
 import { everyCreatureType, shareCreatureType } from './creatureTypes.js';
 import { canPay, candidatesFor, keywordCost, secretlyShort, sorceryNow } from './costs.js';
 import type { AbilityIR, AbilityOf, CostIR, CostPart, ObjectFilter, RuleModIR } from './ir.js';
-import { keywordAbility } from './ir.js';
+import { GIVEN_WAYS, keywordAbility } from './ir.js';
 import { foretoldBefore } from './foretell.js';
 import { matchBody } from './layers.js';
 import type { Prompt } from './prompts.js';
@@ -242,6 +242,12 @@ function grantedYardKeywords(state: GameState, lib: CardLibrary, obj: GameObject
   return out;
 }
 
+/** "Each creature spell you cast has emerge", "Dinosaur spells you cast have prowl {2}{R}" (CR 611.3a): the ways to cast that a rule gives, asked of the card about to be cast (spellKeywords.ts). */
+function waysGiven(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): AbilityIR[] {
+  const gifts = nowhere(state) && !state.playerRules?.length ? null : giftsIn(state, lib);
+  return gifts === null || gifts().length === 0 ? [] : giftsToSpell(state, lib, d, seat, gifts).filter((a) => a.kind === 'keyword' && (GIVEN_WAYS as readonly string[]).includes(a.kw));
+}
+
 /** "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a, 611.3a): evoke as each such rule gives it. */
 export function evokeGiven(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): AbilityIR[] {
   if (nowhere(state)) return [];
@@ -313,7 +319,7 @@ function emergeWays(state: GameState, lib: CardLibrary, seat: Seat, a: AbilityOf
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null || (a.kind === 'keyword' && a.kw === 'disturb'));
 
-interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' | 'mutate' }
+interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: CastFrom['using'] }
 
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
@@ -370,9 +376,9 @@ function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
  * where it is and who allows that, and by what may be paid (CR 601.2a-b, 118.9). Timing, rules
  * that forbid and whether it can be paid are the caller's (casting.castProblem, playableActions).
  * noManaCost: the face has no mana cost (CR 202.1b), which nobody can pay (CR 118.6); only a way
- * with another cost is left then. The ordinary way, when there is one, comes first.
+ * with another cost is left then. bestowing: asked by bestow.ts, for whom a leave to use bestow is one to cast the card. The ordinary way, when there is one, comes first.
  */
-export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, abilities: readonly AbilityIR[], manaCost: readonly CostSymbol[], noManaCost: boolean): WayOption[] {
+export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, abilities: readonly AbilityIR[], manaCost: readonly CostSymbol[], noManaCost: boolean, bestowing = false): WayOption[] {
   const out: WayOption[] = [];
   // The copy of a prepare spell may be cast from exile by the controller of its permanent (CR 723.3c; casting.ts).
   const copy = obj.kind === 'spellCopy' && obj.zone === 'exile' && obj.controller === seat;
@@ -397,7 +403,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       }
     }
     // CR 702.143a: a foretold card, for its foretell cost.
-    if (foretoldBefore(state, obj, seat)) for (const a of abilities) if (a.kind === 'keyword' && a.kw === 'foretell' && a.cost) out.push(altWay('foretell', a.cost, {}));
+    if (obj.foretoldFor && foretoldBefore(state, obj, seat)) out.push(altWay('foretell', obj.foretoldFor, {}));
+    else if (foretoldBefore(state, obj, seat)) for (const a of abilities) if (a.kind === 'keyword' && a.kw === 'foretell' && a.cost) out.push(altWay('foretell', a.cost, {}));
     for (const r of ownZoneRules(state, lib, obj, abilities)) perms.push({ via: obj.id, ...(r.instead ? { instead: r.instead } : {}), ...(r.extra ? { extra: r.extra } : {}), ...(r.using ? { using: r.using } : {}), ...onward(r) });
     for (const s of staticsFor(state, lib, seat, obj, d)) perms.push(said(s));
     for (const e of grants(state, seat, obj.id)) {
@@ -435,9 +442,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       out.push({ way, text: 'Cast it without paying its mana cost' });
       continue;
     }
-    if (p.using) {
+    if (p.using && !(bestowing && p.using === 'bestow')) {
       // "You may cast ~ from your graveyard using its blitz ability": for that cost and no other (CR 118.9a).
-      for (const a of abilities) if (a.kind === 'keyword' && a.kw === p.using && a.cost && (a.kw !== 'mutate' || couldMutate(state, lib, seat, obj))) out.push(pricedWay(state, lib, seat, a.kw, a.cost, p));
+      if (p.using !== 'bestow') for (const a of abilities) if (a.kind === 'keyword' && a.kw === p.using && a.cost && (a.kw !== 'mutate' || couldMutate(state, lib, seat, obj))) out.push(pricedWay(state, lib, seat, a.kw, a.cost, p));
       continue;
     }
     if (!noManaCost) {
@@ -467,7 +474,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       out.push(altWay('alternative', r.cost, { ...p, plain: undefined, via: p.via ?? m.src.id, ...(r.once ? { once: true as const, key } : {}) }));
     }
     // The card's own alternative costs, with their conditions (CR 118.9, 702.137a), and evoke that a permanent gives to spells cast from hand.
-    for (const a of [...abilities, ...(zone === 'hand' ? evokeGiven(state, lib, seat, d) : [])]) {
+    for (const a of [...abilities, ...(zone === 'hand' ? evokeGiven(state, lib, seat, d) : []), ...waysGiven(state, lib, seat, d)]) {
       if (a.kind === 'keyword' && a.kw === 'spectacle' && a.cost) {
         // CR 702.137a: only if an opponent lost life this turn.
         if (condition(state, lib, { c: 'happened', what: 'lifeLost', who: 'opponent' }, { controller: seat, source: obj.id }) === true) out.push(altWay('spectacle', a.cost, p));

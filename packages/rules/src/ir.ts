@@ -157,6 +157,8 @@ export type KeywordId = Stage1Keyword | Stage4Keyword | (typeof MORE_KEYWORDS)[n
 export interface OwnCost { less?: number; plus?: CostPart[]; value?: true }
 /** Keywords that let a card be cast from its owner's graveyard (castWays.ts yardCost). */
 export const YARD_WAYS = ['flashback', 'escape', 'harmonize', 'jumpStart', 'mayhem', 'retrace'] as const satisfies readonly KeywordId[];
+/** Alternative costs a rule may give to spells as they are cast (castWays.ts waysGiven). */
+export const GIVEN_WAYS = ['blitz', 'emerge', 'prowl', 'dash'] as const satisfies readonly KeywordId[];
 
 /**
  * One ability of a card face (CR 113.3). conf is the confidence of the whole ability; why says,
@@ -2440,7 +2442,7 @@ export type RuleModIR =
       /** With play: "a land ... or cast ...": cards says what the spells are, and any land may be played too. */
       orLand?: true;
       /** "Using its blitz ability": only for the cost of that keyword (CR 118.9a). */
-      using?: 'blitz' | 'mutate';
+      using?: 'blitz' | 'mutate' | 'warp' | 'bestow';
       /** Of zone 'exile': only cards with this kind of counter, whoever owns them (CR 122.2). */
       counter?: string;
       /** With counter: only those this player's own abilities put it on. */
