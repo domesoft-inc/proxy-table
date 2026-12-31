@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { mainOf, advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, playTable, readCard, readings, say, pick, written } from './testing/play.js';
+import { aimAt, both, countersOf, fight, playTable, readCard, readings, say, pick, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
@@ -236,5 +236,67 @@ describe('"its toughness" after "if you sacrificed an Angel this way" is the sac
       t.activate(0, 'Test Sire', 0, pick('Test Gift'));
       expect(t.sc.state.zones.battlefield.length).toBe(1 + tokens);
     }
+  });
+});
+
+describe('"that much" and "that many", one play for each shape of the sentence (CR 608.2c, 608.2h)', () => {
+  const at1: Chooser = (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 1 }]] } : undefined);
+  const put = (t: PlayTable, name: string, kind: string, n: number): void => { t.sc.state.objects[t.sc.id(name)]!.counters[kind] = n; };
+
+  it('the loyalty counters removed, by paying for its own ability and by damage', () => {
+    const t = playTable({ libraries: libraries(), pools: ['', 'R'], hands: [[], [readCard('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to target planeswalker.')]],
+      battlefield: [[readCard('Test Pyre', 'Legendary Planeswalker — Pyre', '{R}', 'Whenever one or more loyalty counters are removed from Test Pyre, she deals that much damage to target opponent or planeswalker.\n[−2]: You gain 1 life.')], []] });
+    put(t, 'Test Pyre', 'loyalty', 6);
+    t.activate(0, 'Test Pyre', 1, at1);
+    expect(lives(t)).toStrictEqual([41, 38]);
+    t.d.pass(0);
+    t.cast(1, 'Test Bolt', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[p.seat === 1 ? { obj: t.sc.id('Test Pyre') } : { player: 1 }]] } : undefined));
+    expect(lives(t)).toStrictEqual([41, 35]);
+  });
+
+  it('the counters removed to pay: any number, and all of them', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[
+      readCard('Test Tank', 'Artifact', '{2}', '{T}, Remove any number of charge counters from this artifact: It deals that much damage to any target.'),
+      readCard('Test Charm', 'Artifact', '{2}', '{T}, Remove all charge counters from this artifact: It deals that much damage to any target.')], []] });
+    put(t, 'Test Tank', 'charge', 5);
+    put(t, 'Test Charm', 'charge', 4);
+    t.activate(0, 'Test Tank', 0, both((p) => (p.body.k === 'x' ? { k: 'x', x: 3 } : undefined), at1));
+    expect([lives(t)[1], countersOf(t, 'Test Tank', 'charge')]).toStrictEqual([37, 2]);
+    t.activate(0, 'Test Charm', 0, at1);
+    expect([lives(t)[1], countersOf(t, 'Test Charm', 'charge')]).toStrictEqual([33, 0]);
+  });
+
+  it('the life paid', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[readCard('Test Font', 'Enchantment', '{B}', 'Whenever you pay life, put that many blood counters on this enchantment.'), readCard('Test Altar', 'Artifact', '{1}', '{0}, Pay 3 life: You gain 1 life.')], []] });
+    t.activate(0, 'Test Altar', 0);
+    expect([lives(t)[0], countersOf(t, 'Test Font', 'blood')]).toStrictEqual([38, 3]);
+  });
+
+  it('the cards drawn for its power are discarded, as many as were drawn', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[readCard('Test Spinner', 'Creature — Horror', '{B}', 'Whenever this creature attacks, you may draw cards equal to its power. If you do, discard that many cards.', '3/3')], []] });
+    fight(t, [['Test Spinner', 1]], [], say(true));
+    expect([t.hand(0).length, t.sc.state.zones.graveyard[0]!.length, lives(t)[1]]).toStrictEqual([0, 3, 37]);
+  });
+
+  it('"Otherwise, you lose that much life": the mana value, though only the other branch says of what', () => {
+    const t = playTable({ libraries: libraries(), graveyards: [[readCard('Test Fallen', 'Creature — Ox', '{3}{B}', '', '2/2')], []],
+      hands: [[readCard('Test Return', 'Sorcery', '{B}', "Kicker {2}\nReturn target creature card from your graveyard to the battlefield. If this spell was kicked, you gain life equal to that card's mana value. Otherwise, you lose that much life.")], []] });
+    t.cast(0, 'Test Return', both(aimAt(['Test Fallen']), say(false)));
+    expect([t.sc.find('Test Fallen').zone, lives(t)[0]]).toStrictEqual(['battlefield', 36]);
+  });
+
+  it('"Draw a card for each Island you control, then discard that many cards"', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[basic('Island', 'I1'), basic('Island', 'I2')], []],
+      hands: [[readCard('Test Stand', 'Sorcery', '{U}', 'You gain 2 life for each Plains you control. Draw a card for each Island you control, then discard that many cards.')], []] });
+    t.cast(0, 'Test Stand');
+    expect([t.hand(0).length, t.sc.state.zones.graveyard[0]!.length]).toStrictEqual([0, 3]);
+  });
+});
+
+describe('"exile that card" after a token was made (CR 608.2c)', () => {
+  it('is the card of the event, not the token', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[readCard('Test Wight', 'Creature — Zombie', '{B}', 'Whenever a creature dealt damage by this creature this turn dies, create a tapped 2/2 black Zombie creature token and exile that card.', '4/4')], [bear('Test Prey')]] });
+    fight(t, [['Test Wight', 1]], [['Test Prey', 'Test Wight']]);
+    expect([t.sc.find('Test Prey').zone, t.sc.state.zones.battlefield.length]).toStrictEqual(['exile', 2]);
   });
 });

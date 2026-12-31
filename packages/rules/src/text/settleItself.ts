@@ -139,6 +139,10 @@ function declined(e: EffectIR): EffectIR {
   }) };
 }
 
+/** "Whenever a creature ... dies, create a token and exile that card": a token is no card (CR 108.2b), so it is the card of the event. */
+const notTheToken = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR =>
+  ((s.op === 'exile' || s.op === 'move') && e.steps[i - 1]?.op === 'token' && s.what.t === 'it' && s.what.noun === 'card' ? { ...s, what: { t: 'bound', name: 'it' } } : s)) });
+
 /** words: the ability as it is written. */
 export function settleItself(body: AbilityBody, words: string): AbilityBody {
   if (body.kind !== 'triggered' && body.kind !== 'activated') return body;
@@ -150,7 +154,8 @@ export function settleItself(body: AbilityBody, words: string): AbilityBody {
     if (first === undefined) return body;
     const later = about ? { ...body.effect, steps: [first, ...byItself({ steps: rest }).steps] } : byItself(body.effect);
     const them = /\bdamage to them\b/i.test(words) && events(body.when).every((w) => OF_A_PLAYER.has(w.ev) && w.oneOrMore !== true);
-    return { ...body, effect: them ? toThem(later) : later };
+    const out = them ? toThem(later) : later;
+    return { ...body, effect: notTheToken(out) };
   }
   // "... deals 1 damage to them": one player is meant, the one of the event (a group of things would have been named first).
   const { e } = own(body.effect, /\bdamage to them\b/i.test(words));
