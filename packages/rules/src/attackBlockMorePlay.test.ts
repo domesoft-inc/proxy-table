@@ -39,6 +39,8 @@ describe('reading', () => {
     "Test Guard can't block unless you control more creatures than attacking player's friend.",
     'Creatures with flying can block only creatures with style.',
     "As long as Test Guard's power is 5 or greater, it gets +1/+1.",
+    'Test Guard gets +1/+1 as long as its toughness is 3 or less.',
+    'Equipped creature gets +1/+1 as long as its power is 3 or less.',
   ])('is not read: %s', (text) => expect(conf(text)).toStrictEqual(['none']));
 });
 
