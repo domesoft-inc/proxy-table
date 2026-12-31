@@ -8,7 +8,8 @@
 //    asks for the division; anything else is not guessed: the ability stays unread.
 import type { CostIR, CostPart, EffectIR, StepIR } from '../ir.js';
 import type { AbilityBody } from './templates/table.js';
-import { CHOSEN_VALUE, FLIPS_WON, ROLLED } from './grammar/chanceWords.js';
+import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
+import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, ROLLED } from './grammar/chanceWords.js';
 import { titleCase, singular } from './grammar/vocab.js';
 
 const RANDOM_MODES = /^choose (one|two|three) at random\s*[—:.-]?\s*$/i;
@@ -53,28 +54,52 @@ function listedSacrifice(cost: CostIR): CostIR {
 /** The effects inside one instruction, in the order they are carried out; abilities it hands out are not its own. */
 const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
 
+const EITHER = [['then', 'otherwise'], ['ifYouDo', 'ifYouDont']] as const;
+
 /**
  * Whether every number an instruction speaks of was made by an instruction before it (in reading
  * order, branches included), and every divided amount is one the engine asks to be divided: an
  * instruction of the ability itself, on a target, with a number or X to divide.
  */
-function wellFounded(effect: EffectIR): boolean {
-  const have = new Set<string>();
+function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
+  let have = new Set<string>(given);
   let ok = true;
   const visit = (steps: readonly StepIR[], top: boolean): void => {
     for (const s of steps) {
       const rec = s as unknown as Record<string, unknown>;
       const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(INNER as readonly string[]).includes(k) && k !== 'modes' && k !== 'abilities' && k !== 'spec')));
-      for (const name of [ROLLED, CHOSEN_VALUE, FLIPS_WON]) if (own.includes('"bound":"' + name + '"') && !have.has(name)) ok = false;
+      for (const name of [ROLLED, CHOSEN_VALUE, FLIPS_WON, CLASH_WON]) if (own.includes('"bound":"' + name + '"') && !have.has(name)) ok = false;
+      // Votes are counted only after the vote, for the options it had; what got the most only after a vote for objects.
+      for (const m of own.matchAll(/"bound":"((?:votes:|against:)[^"]*|votesCast)(?::[a-z]+)?"/g)) if (!have.has(m[1] as string)) ok = false;
+      if (own.includes('"bound":"votesCast:') && !have.has('voted')) ok = false;
+      // "For each even result", "if you rolled 6 exactly seven times": of several dice.
+      if (/"bound":"rolled(?:Even|Odd|:\d+)"/.test(own) && !have.has('dice')) ok = false;
+      // "Of the chosen quality": only of the choice between odd and even.
+      if (own.includes('"parity":') && !have.has('odd')) ok = false;
+      if (own.includes('"t":"voted"') && !have.has('voted')) ok = false;
       if ((s.op === 'damage' || s.op === 'counters') && s.divide) {
         const ref = s.op === 'damage' ? s.to : s.on;
-        const known = typeof s.n === 'number' || (typeof s.n === 'object' && 'x' in s.n);
+        const known = typeof s.n === 'number' || (typeof s.n === 'object' && ('x' in s.n || 'asCast' in s.n));
         if (!top || ref.t !== 'target' || !known) ok = false;
       }
-      if (s.op === 'roll') have.add(ROLLED);
-      if (s.op === 'chooseValue') have.add(CHOSEN_VALUE);
+      if (s.op === 'vote') { for (const n of [...have]) if (n.startsWith(VOTES) || n.startsWith(AGAINST) || n === 'voted') have.delete(n); have.add(VOTES_CAST); if (!s.options) have.add('voted'); for (const o of s.options ?? []) { have.add(VOTES + o); have.add(AGAINST + o); } }
+      if (s.op === 'roll') { if (s.n === undefined) { have.add(ROLLED); have.delete('dice'); } else { have.delete(ROLLED); have.add('dice'); } }
+      if (s.op === 'chooseValue') { have.add(CHOSEN_VALUE); if (s.options?.join() === 'odd,even') have.add('odd'); else have.delete('odd'); }
+      if (s.op === 'clash') have.add(CLASH_WON);
       if (s.op === 'flip') have.add(FLIPS_WON);
-      for (const key of INNER) { const inner = rec[key] as EffectIR | undefined; if (inner) visit(inner.steps, false); }
+      // Of two branches only one is carried out: each starts from what there was, and what both leave stays (CR 608.2c).
+      const apart = EITHER.find(([a, b]) => rec[a] !== undefined && rec[b] !== undefined);
+      for (const key of INNER) {
+        const inner = rec[key] as EffectIR | undefined;
+        if (!inner || key === apart?.[1]) continue;
+        const before = new Set(have);
+        visit(inner.steps, false);
+        if (key !== apart?.[0]) continue;
+        const one = have;
+        have = before;
+        visit((rec[apart[1]] as EffectIR).steps, false);
+        have = new Set([...have].filter((x) => one.has(x)));
+      }
       // A mode is on the same footing as the instructions around the list (CR 700.2).
       if (s.op === 'modal') for (const m of s.modes) visit(m.steps, top);
     }
@@ -92,7 +117,8 @@ function wellFounded(effect: EffectIR): boolean {
 export function settleChance(body: AbilityBody): AbilityBody | null {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const effect: EffectIR = { steps: randomModal(body.effect.steps) };
-  if (!wellFounded(effect)) return null;
+  // "Whenever you roll a 4 or higher, ... the result": the die the event was about.
+  if (!wellFounded(effect, body.kind === 'triggered' && body.when.ev === 'rolls' && !body.when.or ? [ROLLED] : [])) return null;
   const out = { ...body, effect } as AbilityBody;
   return out.kind === 'activated' ? { ...out, cost: listedSacrifice(out.cost) } : out;
 }

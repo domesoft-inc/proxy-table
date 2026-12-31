@@ -4,26 +4,39 @@ import { makePrompt, pushTask } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { emit } from '../events.js';
-import type { AbilityOf, ConditionIR } from '../ir.js';
+import type { AbilityOf, ConditionIR, EffectIR, StepIR } from '../ir.js';
 import { dataSpan } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { newId, nextInt } from '../rng.js';
 import { manaSpent, spentFrom } from '../spent.js';
-import { condition, syncTurnLog } from '../triggers.js';
+import { condition, playerOfEvent, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
+import { MAY_TITLE, inWords, lookingAt, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
-import { isPlaying } from '../state.js';
+import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
+import type { GameState, ObjId, Target } from '../state.js';
+import { findObject, isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
-import { damagedObjects, mostDealtTo, resultItems } from './results.js';
+import { damagedObjects, mostDealtTo, resultItems, resultObjects } from './results.js';
 import { resolvedTimes, turnFact } from '../turnFacts.js';
+
+/** What a spell that is on the stack no more targeted, from the last event that announced it; nothing when it had no target. */
+function lastTargets(state: GameState, id: ObjId): Target[] {
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const b = state.events[i]?.e;
+    if (b?.k === 'target' && b.obj === id) return b.targets;
+  }
+  return [];
+}
 
 export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): Out {
   const { state } = run;
-  if (answers) {
+  // Back from the look alone (below): the condition is asked again.
+  const looked = answers?.[0]?.k === 'chooseObjects';
+  if (answers && !looked) {
     const a = answers[0];
     return a?.k === 'yesNo' && a.yes ? step.then.steps : step.otherwise?.steps ?? [];
   }
@@ -35,8 +48,31 @@ export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): 
       body: { k: 'yesNo', text: 'Is this true? ' + (step.cond.c === 'manual' ? step.cond.text : step.cond.c === 'couldNot' ? 'what the card said to do just before could not be done' : step.cond.c === 'unpaid' ? 'the player did not pay' : 'the condition of this effect') }, default: { k: 'yesNo', yes: false },
     }));
   }
-  return holds ? step.then.steps : step.otherwise?.steps ?? [];
+  const [taken, other] = holds ? [step.then.steps, step.otherwise?.steps ?? []] : [step.otherwise?.steps ?? [], step.then.steps];
+  // "Look at the top card of your library. If it's a land card, you may ...": a question for a land card alone would tell
+  // everybody what it is (CR 400.2, 701.20e, hidden.ts). Whoever looks at another card is told to go on, which to the others is the same.
+  const title = asksAbout(run, step) ? offerTitle(other) : null;
+  if (!looked && title !== null && offerTitle(taken) !== title) {
+    const seen = (run.memo.aside ?? []).filter((id) => findObject(state, id)?.zone === 'library');
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title, private: true,
+      body: { k: 'chooseObjects', from: seen, min: 0, max: 0, text: 'You are looking at ' + (seen.length === 1 ? 'this card. Nothing can be done with it now: go on when you have seen it.' : 'these cards. Nothing can be done with them now: go on when you have seen them.') },
+      default: { k: 'chooseObjects', objs: [] },
+    }));
+  }
+  return taken;
 }
+
+/** What the others read while the player is asked by the first of these instructions whether they do something; null when it asks nothing of the kind. */
+function offerTitle(steps: readonly StepIR[]): string | null {
+  const [first] = steps;
+  if (first?.op === 'may' && first.who === 'you' && !first.whoRef && !first.must) return MAY_TITLE;
+  return first?.op === 'castNow' && first.optional && !first.by && first.what.t === 'it' ? 'deciding whether to ' + (first.play ? 'play' : 'cast') + ' a card' : null;
+}
+
+/** Whether what is done next hangs on a card that only the player who looks at it knows, and one answer to that would be a question to them. */
+export const asksAbout = (run: Run, step: StepOf<'if'>): boolean => lookingAt(run, run.you) && /"t":"(it|aside)"/.test(JSON.stringify(step.cond))
+  && (offerTitle(step.then.steps) !== null || offerTitle(step.otherwise?.steps ?? []) !== null);
 
 export function flip(run: Run, step: StepOf<'flip'>): Out {
   const { state } = run;
@@ -62,19 +98,37 @@ export function flip(run: Run, step: StepOf<'flip'>): Out {
 
 export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
   const { state, lib, memo } = run;
+  if (step.ifThem && memo.them.length === 0) return 'next';
   // CR 603.12: the reflexive triggered ability goes on the stack, with targets chosen then.
   const ability: AbilityOf<'triggered'> = {
     kind: 'triggered', conf: run.st.confidence, span: dataSpan(step.text), when: { ev: 'step' }, optional: false, effect: clone(step.effect),
   };
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
+  const many = step.tally ? resultItems(run, step.tally) : null;
+  if (many !== null) bindings.amount = { n: many.length };
+  // "Sacrifice a creature. When you do, ... the sacrificed creature's power": the one just sacrificed, as it last was (CR 603.12, 608.2h).
+  if (JSON.stringify(step.effect).includes('"name":"' + SACRIFICED + '"')) {
+    const was = derivedOf(run, { t: 'bound', name: SACRIFICED });
+    if (was) bindings[SACRIFICED] = { lki: clone(was) };
+  }
   const made = zones.createStackAbility(state, lib, {
     kind: 'triggered', controller: run.you, source: run.st.source ?? (run.st.kind === 'spell' ? run.obj.id : null), ability, abilityIndex: null,
     text: step.text, confidence: run.st.confidence, bindings, sourceLki: sourceDerived(run),
   });
+  // "Pay {X}. When you do, ... X": the X just chosen.
+  const st = state.objects[made]?.stack;
+  if (st && run.st.x !== null) st.x = run.st.x;
   emit(state, 'public', { k: 'trigger', obj: made, controller: run.you });
   pushTask(state, { k: 'custom', module: 'triggers', name: 'targets', stage: 0, memo: { obj: made } });
   return 'next';
+}
+
+/** What a delayed ability is called where it waits and on the stack: its words, and which object they speak of, so that two of a kind can be told apart (CR 603.7c). */
+function laterText(run: Run, body: EffectIR, bindings: Run['st']['bindings']): string {
+  const it = JSON.stringify(body).includes('"t":"it"') ? bindings.it : undefined;
+  const seen = it && 'obj' in it ? openName(run, it.obj) : '';
+  return inWords(run, body) + (seen === '' ? '' : ' (' + seen + ')');
 }
 
 export function delayed(run: Run, step: StepOf<'delayed'>): Out {
@@ -99,6 +153,8 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
+  // Of several that are watched, "it" is the one the event will be about, not the others with it.
+  if (step.watch === 'object' || step.watch === 'damaged') for (const name of Object.keys(bindings)) if (/^also\d+$/.test(name)) delete bindings[name];
   // "... for each of those cards that are still exiled": the cards the instruction before exiled, each by its id there (CR 603.7c, 400.7).
   // A delayed trigger that was handed those cards and sets up another one (it exiled none itself)
   // hands the same cards on, all of them: "it" alone would be one card.
@@ -106,6 +162,11 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   if (JSON.stringify(step.body).includes('"stillExiled"') && (memo.impulsed === true || handed.length === 0)) {
     for (const name of handed) delete bindings[name];
     memo.them.forEach((id, i) => { bindings['those' + i] = { obj: id }; });
+  }
+  // "Whenever ... this turn, copy the exiled card": the cards this effect exiled, by their ids there (CR 603.7c).
+  if (/"what":\{"t":"result","of":"exiled"\}/.test(JSON.stringify(step.body)) && JSON.stringify(step.body).includes('"copy":true')) {
+    for (const name of handed) delete bindings[name];
+    resultObjects(run, 'exiled').forEach((id, i) => { bindings['those' + i] = { obj: id }; });
   }
   if (when.of !== undefined) {
     // "At the beginning of its controller's next end step": who that is, is settled now (CR 603.7c),
@@ -119,15 +180,15 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self,
-    when, effect: clone(step.body), bindings, once: step.dur === undefined, duration: step.dur === 'untilEOT' ? 'untilEOT' : 'permanent', confidence: run.st.confidence,
-    text: describe(step.body), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
+    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
+    text: laterText(run, step.body, bindings), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
   return 'next';
 }
 
-function holdsNow(run: Run, cond: ConditionIR): boolean | null {
+export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
   // What this very effect has done so far this turn counts (CR 608.2h): the log is brought up to date first.
-  if (cond.c === 'happened' || cond.c === 'turnFact' || (cond.c === 'is' && cond.filter.enteredThisTurn)) syncTurnLog(run.state, run.lib);
+  if (JSON.stringify(cond).includes('"turned"') || cond.c === 'happened' || cond.c === 'turnFact' || (cond.c === 'is' && cond.filter.enteredThisTurn)) syncTurnLog(run.state, run.lib);
   switch (cond.c) {
     case 'is': {
       // What the instruction speaks of, as it is now or last was (CR 608.2h); nothing there, nothing true.
@@ -152,11 +213,26 @@ function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       return { '<': a < b, '<=': a <= b, '=': a === b, '>=': a >= b, '>': a > b, '!=': a !== b }[cond.cmp];
     }
     // What the instruction just before did (effects.ts keeps it in the memo); null when it was not watched.
+    case 'castThisWay': {
+      const spell = run.memo.them.map((id) => findObject(run.state, id)).find((o) => o?.zone === 'stack' && o.stack?.kind === 'spell');
+      return spell !== undefined && (!cond.filter || matchBody(run.state, { ...cond.filter, controller: 'any' }, chars(run.state, run.lib, spell.id), run.you, run.self, filterEnv(run)));
+    }
+    case 'spellTargets': {
+      // A spell that has left the stack since targeted what it last did there (CR 608.2h): its targets were announced.
+      const there = objectsOf(run, cond.what).filter((id) => findObject(run.state, id)?.stack);
+      const about = cond.what.t === 'it' ? run.st.bindings.it : cond.what.t === 'bound' ? run.st.bindings[cond.what.name] : undefined;
+      const list = there.length === 0 && about && 'obj' in about ? lastTargets(run.state, about.obj) : there.flatMap((id) => findObject(run.state, id)?.stack?.targets ?? []).flat();
+      return list.some((t) => ('player' in t ? cond.player === true : findObject(run.state, t.obj)?.zone === 'battlefield' && matchBody(run.state, cond.filter, chars(run.state, run.lib, t.obj), run.you, run.self, filterEnv(run))));
+    }
+    case 'playerChosen': return run.st.bindings.player !== undefined;
+    case 'stillThere': return objectsOf(run, { t: 'aside' }).length > 0;
+    case 'nobodyChosen': return run.memo.nobody === true;
     case 'couldNot': return typeof run.memo.did === 'boolean' ? !run.memo.did : null;
     case 'unpaid': return typeof run.memo.paid === 'boolean' ? !run.memo.paid : null;
     // What an earlier instruction of this effect really did (results.ts, CR 608.2c).
     case 'result': {
-      const items = resultItems(run, cond.of, cond.filter, cond.paid);
+      if (cond.hand) return true;
+      const items = resultItems(run, cond.of, cond.filter, cond.paid, cond.was);
       if (items === null) return null;
       const [cmp, n] = cond.n ?? ['>=', 1];
       const have = items.length;
@@ -188,7 +264,12 @@ function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     }
     default: {
       const def = run.st.bindings.defender;
-      return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(def && 'player' in def ? { defender: def.player } : {}) });
+      // The player the event was about, or the one an earlier instruction named. Asked only when the condition
+      // speaks of them: with nobody to be found the engine notes that it is blind.
+      const speaks = JSON.stringify(cond, (k, v: unknown) => (k === 'playersWho' ? undefined : v)).includes('"who":"thatPlayer"');
+      const it = cond.c === 'forPlayer' && cond.who === 'thatPlayer' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
+      const about = playerOfEvent(run.st.bindings, it) ?? (speaks ? players(run, 'thatPlayer')[0] : undefined);
+      return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) });
     }
   }
 }

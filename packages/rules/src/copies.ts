@@ -8,12 +8,14 @@
 // cast. It is not cast (no 'cast' event, so "whenever you cast" does not see it and it is not
 // counted among the spells of the turn), and it ceases to exist anywhere but on the stack.
 //
+// A spell that has left the stack before an ability copies it is copied as it last was (CR 608.2h):
+// zones.ts keeps it in GameState.leftSpells.
+//
 // What is NOT done here, and is left to the players by the callers (effects/copies.ts):
-//  - a spell that has left the stack is not copied from what it last was;
 //  - a copy of a double-faced permanent spell (CR 707.10g: the token would have two faces);
 //  - a copy of a face-down spell (CR 708.4).
 import { makePrompt } from './agenda.js';
-import { isLegalTarget, isPermanentSpell, targetCandidates } from './casting.js';
+import { isLegalTarget, isPermanentSpell, namedReqs, targetCandidates } from './casting.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { announcedReqs } from './division.js';
@@ -22,7 +24,7 @@ import type { AbilityIR, TargetReq } from './ir.js';
 import { OTHER_SUBTYPES } from './ir.js';
 import { markGifted, markKicked, wasGifted, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
-import { findDef, printedValues } from './library.js';
+import { findDef, hasBack, printedValues } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { CopiableValues, GameObject, GameState, Modification, ObjId, Seat, StackData, Target, TokenDef } from './state.js';
 import { cardOf, findObject, makeMoveRequest } from './state.js';
@@ -34,14 +36,17 @@ export const MAX_COPIES = 100;
 
 /** Why the engine does not copy this spell by itself, in words for the player; null when it does. */
 export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject | undefined): string | null {
-  if (!orig || orig.zone !== 'stack' || orig.stack === null || orig.stack.kind !== 'spell' || !orig.stack.complete) return 'that spell is not on the stack any more';
+  if (!orig || orig.zone !== 'stack' || orig.stack === null || !orig.stack.complete) return 'that spell is not on the stack any more';
+  // An ability is all on the stack object itself (CR 113.7a, 707.10); one put there by hand is only words.
+  if (orig.kind === 'ability') return orig.stack.ability !== null ? null : 'the game does not know what that ability does';
+  if (orig.stack.kind !== 'spell') return 'that spell is not on the stack any more';
   if (orig.kind !== 'card' && orig.kind !== 'spellCopy') return 'that is not a spell';
   if (orig.status.faceDown) return 'the spell is face down';
   if (printedValues(state, lib, orig) === null) return 'the game cannot tell what the spell is';
   // CR 707.10g: the copy of a double-faced permanent spell has both faces, and so has the token it becomes.
   const card = cardOf(state, orig);
   const def = card ? findDef(lib, card.def) : undefined;
-  if (def && def.faces.length > 1 && isPermanentSpell(chars(state, lib, orig.id))) return 'the spell is a double-faced permanent card';
+  if (def && hasBack(def) && isPermanentSpell(findObject(state, orig.id) ? chars(state, lib, orig.id) : printedValues(state, lib, orig) as CopiableValues)) return 'the spell is a double-faced permanent card';
   return null;
 }
 
@@ -52,6 +57,13 @@ export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject
  */
 export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameObject, controller: Seat): ObjId {
   const st = orig.stack as StackData;
+  if (orig.kind === 'ability') {
+    // CR 707.10: the copy has the same source and every decision; nothing was paid for it.
+    const id = zones.createStackAbility(state, lib, { controller, kind: st.kind, text: st.text, confidence: st.confidence, source: st.source, sourceLki: st.sourceLki, ability: st.ability, abilityIndex: st.abilityIndex, bindings: st.bindings } as Parameters<typeof zones.createStackAbility>[2]);
+    const copy = findObject(state, id) as GameObject;
+    copy.stack = { ...clone(st), paid: { ...clone(st.paid), mana: [], life: 0, tax: 0 }, complete: true };
+    return id;
+  }
   const values = printedValues(state, lib, orig) as CopiableValues;
   const stack: StackData = {
     ...clone(st),
@@ -62,6 +74,9 @@ export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameO
     complete: true,
     copy: { def: cardOf(state, orig)?.def ?? st.copy?.def ?? null },
   };
+  delete stack.castInMain;
+  delete stack.castCopy;
+  delete stack.enterWith;   // Said of the spell itself, not one of its decisions (CR 707.10).
   return zones.createSpellCopy(state, { values, face: orig.face, controller, stack });
 }
 
@@ -100,7 +115,7 @@ export function newTargetsPrompt(state: GameState, lib: CardLibrary, copy: GameO
   });
   return makePrompt(state, {
     seat: copy.controller, for: copy.id, title: 'choosing new targets for a copy',
-    body: { k: 'targets', reqs: offer.reqs, legal: offer.legal },
+    body: { k: 'targets', reqs: namedReqs(state, lib, copy, offer.reqs), legal: offer.legal },
     default: { k: 'targets', chosen: apartProblem(offer.reqs, keep) === null ? keep : firstTargets(offer.reqs, offer.legal) ?? keep },
   });
 }
@@ -119,7 +134,7 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
   const target = d.subtypes.includes('Aura') ? obj.stack.targets[0]?.[0] ?? null : null;
   const kicked = wasKicked(obj);
   const gifted = wasGifted(obj);
-  const made = zones.createToken(state, lib, def, obj.controller, { n: 1, tapped: false, attacking: null, copied: true })[0];
+  const made = zones.createToken(state, lib, def, obj.controller, { n: 1, tapped: false, attacking: null, copied: true, spell: obj })[0];
   const token = made === undefined ? undefined : findObject(state, made);
   if (token && target !== null && ('player' in target || findObject(state, target.obj)?.zone === 'battlefield')) {
     token.attachedTo = clone(target);

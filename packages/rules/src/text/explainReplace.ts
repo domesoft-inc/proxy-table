@@ -19,6 +19,8 @@ const num = (n: number): string => NUMBERS[n] ?? String(n);
 /** "a red source you control": a description that has nothing but a colour, a controller and "another" is a source. */
 function sourceText(f: ObjectFilter | 'self', w: ReplaceWords): string {
   if (f === 'self') return '~';
+  // "a Shaman or another Wizard you control".
+  if (f.anyOf && Object.keys(f).length === 1) return f.anyOf.map((x, i) => { const { controller, ...rest } = x; return sourceText(i === (f.anyOf ?? []).length - 1 ? x : controller ? rest : x, w); }).join(' or ');
   const keys = Object.keys(f).filter((k) => k !== 'colors' && k !== 'controller' && k !== 'other');
   if (keys.length > 0) return f.other ? 'another ' + w.a({ ...f, other: undefined } as ObjectFilter).replace(/^an? /, '') : w.a(f);
   const color = f.colors && f.colors[0] ? COLOR_NAMES[f.colors[0]] + ' ' : '';
@@ -27,13 +29,14 @@ function sourceText(f: ObjectFilter | 'self', w: ReplaceWords): string {
 
 const thing = (what: ObjectFilter | 'self', w: ReplaceWords): string => {
   if (what === 'self') return '~';
+  if (what.anyOf && Object.keys(what).length === 1) return sourceText(what, w);
   return what.other ? 'another ' + w.a({ ...what, other: undefined } as ObjectFilter).replace(/^an? /, '') : w.a(what);
 };
 
 function damageWords(r: ReplacementIR, source: string, when: string): string | null {
   const m = r.match;
   if (r.apply.k !== 'change') return null;
-  const to = m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
+  const to = m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
     : m.what !== undefined ? ' to a creature' : ' to a permanent or player';
   const how = (r.apply.times ?? 1) === 2 ? 'double that damage' : 'that much damage plus ' + (typeof r.apply.by === 'number' ? r.apply.by : 0);
   return 'if ' + source + ' would deal ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + to + when + ', it deals ' + how + ' instead';
@@ -44,6 +47,8 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   const a = r.apply;
   const m = r.match;
   const once = r.limit === 'oncePerTurn' ? 'Once each turn, if ' : 'If ';
+  if (r.event === 'zoneChange' && m.anywhere !== undefined && a.k === 'moveInstead')
+    return "If a card would be put into an opponent's graveyard from anywhere, " + (a.counters ? 'instead exile it with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : 'exile it instead');
   if (r.event === 'zoneChange' && m.what !== undefined && (a.k === 'moveInstead' || a.k === 'returnInstead')) {
     const head = once + thing(m.what, w) + ' would die, ';
     // "... instead exile that card and create a 2/2 black Zombie creature token": the token is part of what happens instead.
@@ -74,14 +79,17 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     return 'If you would gain life, you gain ' + ((a.times ?? 1) === 2 ? 'twice that much life' : 'that much life plus ' + (typeof a.by === 'number' ? a.by : 0)) + ' instead';
   }
   if (r.event === 'draw' && a.k === 'revealKindInstead') return 'If you would draw a card, you may instead choose land or nonland, reveal cards until you reveal one of that kind, and put it into your hand and the rest on the bottom';
+  if (r.event === 'draw' && a.k === 'drawInstead') return 'If an opponent would draw a card' + (m.notStepDraw ? ' except the first one they draw in each of their draw steps' : '') + ', instead that player skips that draw and you draw a card';
   if (r.event === 'draw' && a.k === 'untapInstead') return 'If you would draw a card, you may untap ' + thing(a.filter, w) + ' instead';
-  if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card, draw ' + num(a.times ?? 1) + ' cards instead';
+  if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card' + (m.notStepDraw ? ' except the first one you draw in each of your draw steps' : '') + ', draw ' + num(a.times ?? 1) + ' cards instead';
+  if (r.event === 'proliferate' && a.k === 'change') return 'If you would proliferate, proliferate twice instead';
   if (r.event === 'scry' && a.k === 'instead') {
     const s = a.effect.steps[0];
     if (!s || s.op !== 'loseLife' || typeof s.n !== 'number') return null;
     return m.attachedController ? "If enchanted creature's controller would scry, that player loses " + s.n + ' life instead' : 'If you would scry, you lose ' + s.n + ' life instead';
   }
   if (r.event === 'triggerFires' && m.drawn && m.source !== undefined) return 'If a player drawing a card causes a triggered ability of ' + thing(m.source, w) + ' to trigger, that ability triggers an additional time';
+  if (r.event === 'triggerFires' && m.cause && m.source !== undefined) return 'If ' + (m.cause.ev === 'cast' ? 'you' : thing(m.cause.what, w)) + (m.cause.ev === 'cast' ? ' casting or copying ' + thing({ ...m.cause.what, controller: 'any' }, w) : m.cause.ev === 'enters' ? ' entering' : m.cause.ev === 'attacks' ? ' attacking' : ' dying') + ' causes a triggered ability of ' + thing(m.source, w) + ' to trigger, that ability triggers an additional time';
   if (r.event === 'triggerFires' && m.source !== undefined) return 'If a triggered ability of ' + thing(m.source, w) + ' triggers, that ability triggers an additional time';
   return null;
 }

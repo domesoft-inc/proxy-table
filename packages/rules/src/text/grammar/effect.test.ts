@@ -79,8 +79,8 @@ describe('effect wordings: zone moves, counters by name, other players (CR 110.2
     ['discard a black card', [{ op: 'discard', who: 'you', n: 1, filter: { colors: ['B'] } }]],
     ['discard a card', [{ op: 'discard', who: 'you', n: 1 }]],
     ['that player discards their hand', [{ op: 'discard', who: 'thatPlayer', n: { cards: 'hand', of: 'thatPlayer' } }]],
-    // One hand each: a group has no single number of cards.
-    ['each opponent discards their hand', null],
+    // One hand each: a group has no single number of cards, so every card is meant.
+    ['each opponent discards their hand', [{ op: 'discard', who: 'eachOpponent', n: 0, all: true }]],
     ['that player searches their library for a card, puts it into their hand', [{ op: 'search', who: 'thatPlayer', filter: {}, to: 'hand', n: 1 }]],
     ['that player search your library for a card, put it into your hand', null],
     ['search your library for up to two basic land cards, put them onto the battlefield tapped', [{ op: 'search', who: 'you', filter: { types: ['land'], supertypes: ['basic'] }, to: 'battlefield', n: 2, tapped: true }]],

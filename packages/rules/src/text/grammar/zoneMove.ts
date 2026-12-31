@@ -1,17 +1,17 @@
 // Zone changes an effect makes (CR 400.7, 110.2): back to a hand, onto the battlefield from a
 // graveyard, exile or a hand, and onto or under a library. How a permanent arrives is said after
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
-import type { StepIR } from '../../ir.js';
+import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, opt, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { count } from './quantity.js';
+import { amount, count, forEach } from './quantity.js';
 import { counterKind } from './counterWords.js';
-import { objectRef } from './target.js';
+import { objectRef, target } from './target.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
-type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'under' | 'counters'>;
+type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'under' | 'counters' | 'attachTo'>;
 
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
@@ -23,6 +23,8 @@ const howPart: P<How> = alt<P<How>[]>(
   map(alt(lit("under its owner's control"), lit("under their owner's control"), lit("under their owners' control")), () => ({ under: 'owner' as const })),
   // After "choose an opponent": the player chosen (CR 110.2a; settle keeps "that player" to effects that name one).
   map(alt(lit('under their control'), lit("under that player's control"), lit("under that opponent's control")), () => ({ under: 'thatPlayer' as const })),
+  // "attached to that creature" (CR 303.4i, 301.5).
+  map(seq(lit('attached to'), objectRef), ([, r]) => (r.t === 'each' || r.t === 'several' ? null : { attachTo: r })),
   // "with a +1/+1 counter on it", "with two charge counters on it" (CR 122.6).
   map(seq(word('with'), count, counterKind, word('counter', 'counters'), lit('on (it|them)')), ([, n, kind]) => (typeof n === 'number' ? { counters: { kind, n } } : null)),
 );
@@ -44,28 +46,64 @@ export const arrive = (what: Move['what'], h: How): Move => ({
   op: 'move', what, to: 'battlefield',
   ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}),
   ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.attacking ? { attacking: true as const } : {}),
+  ...(h.attachTo ? { attachTo: h.attachTo } : {}),
 });
 
 const ownersHand = alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"), lit('to its owners hand'), lit("to their owner's hands"), lit('to your hand'));
 
 /** "target player's graveyard": every card that player has there, the player being the target (CR 115.1). */
 const theirGraveyard: P<Move['what']> = map(alt(
+  // "any number of target players' graveyards": none, one or several of them.
+  map(lit("any number of target players' graveyards"), () => ({ players: 'any' as const, text: 'any number of target players', min: 0, max: 99 })),
   map(lit("target player's graveyard"), () => ({ players: 'any' as const, text: 'target player' })),
   map(lit("target opponent's graveyard"), () => ({ players: 'opponent' as const, text: 'target opponent' })),
-), (who) => ({ t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who.players, min: 1, max: 1, text: who.text } } }));
+), (who) => ({ t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who.players, min: 'min' in who ? who.min : 1, max: 'max' in who ? who.max : 1, text: who.text } } }));
 
 /** The chooser's own is what "chooses" means: the words "you control" are not said twice. */
 const theirOwn = ({ controller: _c, ...f }: Extract<Move['what'], { t: 'each' }>['filter']) => f;
 
+/** Whole graveyards with no target: "all graveyards", "each opponent's graveyard", "your graveyard" (CR 404.1). */
+const wholeGraveyards: P<Move['what']> = map(alt(
+  map(alt(lit('all graveyards'), lit("each player's graveyard")), () => ({})),
+  map(alt(lit("each opponent's graveyard"), lit("your opponents' graveyards")), () => ({ controller: 'opponent' as const })),
+  map(lit('your graveyard'), () => ({ controller: 'you' as const })),
+), (whose) => ({ t: 'each' as const, filter: { ...whose, zone: 'graveyard' as const } }));
+
+/** Target cards of your own graveyard: "your library" is then their owner's (CR 400.3). */
+const yourYard = (what: Ref): boolean => what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you';
+
 export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
+  // "Target player puts all the cards from their graveyard on the bottom of their library in a random order" (CR 401.4).
+  map(seq(target, word('puts'), alt(lit('all the cards from their graveyard'), lit('all cards from their graveyard'), lit('their graveyard')), lit('on the bottom of their library'), opt(lit('in a random order'))), ([whose, , , , random]): Steps | null =>
+    (whose.t !== 'target' || whose.req.what !== 'player' ? null : [{ op: 'move', what: { t: 'each', filter: { zone: 'graveyard' }, of: whose }, to: 'library', pos: 'bottom', ...(random ? { random: true as const } : {}) }])),
+  // "Exile a card from your graveyard at random": the generator chooses.
+  map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('at random')), ([, , f]): Steps | null =>
+    (f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'you' ? null : [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true, random: true }, { op: 'exile', what: { t: 'it' } }])),
+  // "Exile all creatures and graveyards": the permanents first; none of them is in a graveyard by then, so the graveyards are what they were.
+  map(seq(lit('exile all'), filterPhrase, word('and'), alt(lit('graveyards'), lit('all graveyards'))), ([, f]): Steps | null =>
+    (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [{ op: 'exile', what: { t: 'each', filter: f.f } }, { op: 'exile', what: { t: 'each', filter: { zone: 'graveyard' } } }])),
+  map(seq(word('exile'), opt(lit('all cards from')), wholeGraveyards), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('put'), objectRef, lit("into its owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
   // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).
   map(seq(word('put'), objectRef, lit("into ~ owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what: what.t === 'self' ? { t: 'it' } : what, to: 'library', pos: 2 }]),
   map(seq(word('shuffle'), objectRef, lit("into its owner's library")), ([, what]): Steps => [{ op: 'shuffleInto', what }]),
+  // "Put your commander into your hand from the command zone" (CR 903.3): with two of them, one is chosen.
+  map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'returnToHand', what: { t: 'it' } }]),
+  // "Each player shuffles their hand and graveyard into their library" (CR 701.24): one shuffle for both.
+  map(alt(map(lit('each player shuffles their hand and graveyard into their library'), () => 'eachPlayer' as const), map(lit('shuffle your hand and graveyard into your library'), () => 'you' as const)), (who): Steps => [
+    ...(['hand', 'graveyard'] as const).map((zone): StepIR => ({ op: 'move', what: { t: 'each', filter: who === 'you' ? { zone, controller: 'you' } : { zone } }, to: 'library' })),
+    { op: 'shuffle', who },
+  ]),
+  // "Shuffle any number of target cards from your graveyard into your library" (CR 701.24): one shuffle for all of them.
+  map(seq(word('shuffle'), objectRef, lit('into your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'shuffleInto', what }] : null)),
+  map(seq(word('put'), objectRef, lit('on the bottom of your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'move', what, to: 'library', pos: 'bottom' }] : null)),
   map(lit('shuffle your graveyard into your library'), (): Steps => [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard', controller: 'you' } } }]),
   map(seq(word('return'), objectRef, ownersHand), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   // "return a land you control to its owner's hand": your own, chosen as it resolves, not a target (CR 608.2d, 115.1).
+  // "Return another permanent card from your graveyard to your hand", after some were sacrificed: another than those (settleThisWay below says which).
+  map(seq(word('return'), word('another'), filterPhrase, lit('to your hand')), ([, , f]): Steps | null =>
+    (f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'you' ? null : [{ op: 'chooses', who: 'you', filter: sortFilter({ ...f.f, notRef: { t: 'result', of: 'sacrificed' } }), n: 1, any: true }, { op: 'returnToHand', what: { t: 'it' } }])),
   map(seq(word('return'), alt(count, map(word('another'), () => 'another' as const)), filterPhrase, alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"))), ([, n, f]): Steps | null =>
     (f.f.controller === 'you' && f.f.zone === undefined && !f.f.linkedTo ? [{ op: 'chooses', who: 'you', filter: theirOwn(n === 'another' ? sortFilter({ ...f.f, other: true }) : f.f), n: n === 'another' ? 1 : n }, { op: 'returnToHand', what: { t: 'it' } }] : null)),
   // "Put the exiled card into its owner's hand" (CR 607.2a).
@@ -73,6 +111,12 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "return it to the battlefield transformed under its owner's control" (CR 712.14a).
   map(seq(word('return'), objectRef, lit('to the battlefield'), how), ([, what, , h]): Steps => [arrive(what, h)]),
   map(seq(word('put'), objectRef, lit('onto the battlefield'), how), ([, what, , h]): Steps => [arrive(what, h)]),
+  // "Put a permanent card from your hand onto the battlefield for each free vote": up to that many, since each may be left out.
+  map(seq(word('put'), word('a', 'an'), filterPhrase, lit('onto the battlefield'), how, lazy(() => forEach)), ([, , f, , h, n]): Steps | null => {
+    if (f.f.zone !== 'hand' || f.f.controller !== 'you' || f.plural) return null;
+    const { controller: _c, ...filter } = f.f;
+    return [{ op: 'chooses', who: 'you', filter, n, upTo: true }, arrive({ t: 'it' }, h)];
+  }),
   // "put a land card from your hand onto the battlefield": chosen as the effect resolves, not a
   // target (CR 608.2d, 115.1). Only from the zones of the player the effect speaks to.
   map(seq(word('put'), count, filterPhrase, lit('onto the battlefield'), how), ([, n, f, , h]): Steps | null => {
@@ -81,6 +125,39 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     if (f.f.zone !== 'hand' || f.f.controller !== 'you') return null;
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n }, arrive({ t: 'it' }, h)];
+  }),
+  // "put a creature card and/or a land card from your hand onto the battlefield": up to one of each, chosen in turn and put there together (CR 608.2d, 608.2f).
+  map(seq(word('put'), word('a', 'an'), filterPhrase, word('and'), punct('/'), word('or'), word('a', 'an'), filterPhrase, lit('onto the battlefield'), how), ([, , a, , , , , b, , h]): Steps | null => {
+    if (a.plural || b.plural || b.f.zone !== 'hand' || b.f.controller !== 'you' || (a.f.zone !== undefined && a.f.zone !== 'hand') || (a.f.controller !== undefined && a.f.controller !== 'you')) return null;
+    const one = (f: ObjectFilter): ObjectFilter => { const { controller: _c, ...rest } = f; return { ...rest, zone: 'hand' }; };
+    return [{ op: 'chooses', who: 'you', filter: one(a.f), n: 1, upTo: true }, { op: 'chooses', who: 'you', filter: one(b.f), n: 1, upTo: true, plus: true }, arrive({ t: 'it' }, h)];
+  }),
+  // "put a land card from your hand or graveyard onto the battlefield tapped".
+  // "put up to X land cards from your hand and/or graveyard onto the battlefield tapped": fewer may be chosen, from either or both.
+  map(seq(word('put'), lit('up to'), amount, filterPhrase, word('and'), punct('/'), lit('or graveyard onto the battlefield'), how), ([, , n, { f, plural }, , , , h]): Steps | null => {
+    if (!plural || f.zone !== 'hand' || f.controller !== 'you') return null;
+    const { controller: _c, ...filter } = f;
+    return [{ op: 'chooses', who: 'you', filter, n, upTo: true, orYard: true }, arrive({ t: 'it' }, h)];
+  }),
+  map(seq(word('put'), word('a', 'an'), filterPhrase, lit('or graveyard onto the battlefield'), how), ([, , { f, plural }, , h]): Steps | null => {
+    if (plural || f.zone !== 'hand' || f.controller !== 'you') return null;
+    const { controller: _c, ...filter } = f;
+    return [{ op: 'chooses', who: 'you', filter, n: 1, orYard: true }, arrive({ t: 'it' }, h)];
+  }),
+  // "Put up to three land cards from your hand onto the battlefield": fewer, or none, may be chosen (CR 608.2d).
+  map(seq(word('put'), lit('up to'), amount, filterPhrase, lit('onto the battlefield'), how), ([, , n, f, , h]): Steps | null => {
+    if (f.f.zone !== 'hand' || f.f.controller !== 'you') return null;
+    const { controller: _c, ...filter } = f.f;
+    return [{ op: 'chooses', who: 'you', filter, n, upTo: true }, arrive({ t: 'it' }, h)];
+  }),
+  // "Put a land card from a graveyard onto the battlefield under your control": one graveyard, anybody's (CR 608.2d, 404.2).
+  map(seq(word('put'), word('a', 'an'), filterPhrase, lit('onto the battlefield'), how), ([, , f, , h]): Steps | null =>
+    (f.f.zone === 'graveyard' && f.f.controller === undefined && !f.plural && h.under === 'you' && !f.f.linkedTo ? [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true }, arrive({ t: 'it' }, h)] : null)),
+  // "put two cards from your hand on top of your library in any order" (CR 401.4): the last one chosen ends up on top.
+  map(seq(word('put'), count, filterPhrase, alt(map(lit('on top of your library'), () => 'top' as const), map(lit('on the bottom of your library'), () => 'bottom' as const)), opt(lit('in any order'))), ([, n, f, pos]): Steps | null => {
+    if (f.f.zone !== 'hand' || f.f.controller !== 'you') return null;
+    const { controller: _c, ...filter } = f.f;
+    return [{ op: 'chooses', who: 'you', filter, n }, { op: 'move', what: { t: 'it' }, to: 'library', pos }];
   }),
   map(seq(word('put'), objectRef, lit('into your hand')), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   map(seq(word('put'), objectRef, lit("on top of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'top' }]),

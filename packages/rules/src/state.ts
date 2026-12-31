@@ -32,6 +32,7 @@ import type {
   SpendRestrictionIR,
   TriggerIR,
   ManaSpentIR,
+  ReplacementIR,
 } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import type { PromptGroup } from './prompts.js';
@@ -51,7 +52,9 @@ export type CardKey = string;
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 /** The zones (CR 400.1). The ante zone is not supported. */
-export type ZoneName = 'library' | 'hand' | 'graveyard' | 'battlefield' | 'stack' | 'exile' | 'command';
+export type ZoneName = 'library' | 'hand' | 'graveyard' | 'battlefield' | 'stack' | 'exile' | 'command'
+  /** No zone of the rules: where the engine keeps phased-out permanents, which are treated as though they do not exist (CR 702.26b; phasing.ts). Not in ZONE_NAMES. */
+  | 'phased';
 export const ZONE_NAMES: readonly ZoneName[] = ['library', 'hand', 'graveyard', 'battlefield', 'stack', 'exile', 'command'];
 /** Zones each player has their own of (CR 400.2). */
 export type PlayerZone = 'library' | 'hand' | 'graveyard';
@@ -124,6 +127,15 @@ export interface CopiableValues {
   toughness: StatValue | null;
   loyalty: StatValue | null;
   abilities: AbilityIR[];
+  /** The prepare spell of a preparation card (CR 723.2b). */
+  inset?: InsetSpell;
+}
+
+/** The spell in the inset frame of a preparation card (CR 723.2): what a copy of it is cast as. */
+export interface InsetSpell {
+  values: CopiableValues;
+  text: string;
+  noManaCost: boolean;
 }
 
 /**
@@ -133,6 +145,8 @@ export interface CopiableValues {
  */
 export interface TokenDef {
   values: CopiableValues;
+  /** The other face of a double-faced token (CR 111.10i, 701.27); turning it over puts each in the other's place. */
+  back?: CopiableValues;
   def: DefKey | null;
 }
 
@@ -180,6 +194,8 @@ export interface Derived {
   baseToughness: number | null;
   /** Last known information of a creature that was attacking as it left (CR 608.2h). */
   leftAttacking?: true;
+  /** And the player it was attacking, when it was a player. */
+  leftAttacked?: Seat;
   /** Printed loyalty off the battlefield, loyalty counters on it (CR 209.1, 306.5c). */
   loyalty: number | null;
   abilities: DerivedAbility[];
@@ -200,6 +216,8 @@ export interface Derived {
    * information taken as an object moves has it (zones.ts).
    */
   copied?: true;
+  /** What was attached to a permanent as it left the battlefield (CR 603.10a, 608.2h), also what left with it; absent when nothing was. */
+  wore?: { id: ObjId; controller: Seat; subtypes: string[] }[];
   /**
    * Whether a permanent is every creature type (changeling, CR 702.73a), as the layers worked it
    * out, and kept only when that is not what its keywords say: true for one whose changeling was
@@ -234,8 +252,11 @@ export interface PhysicalCard {
  */
 export type ObjectKind = 'card' | 'token' | 'spellCopy' | 'ability' | 'emblem';
 
-/** Status of a permanent (CR 110.5). Flipped is not supported; phasing never happens (kept false). */
-export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: false }
+/** Status of a permanent (CR 110.5). Flipped is not supported; phasedOut goes with the zone 'phased' (phasing.ts). */
+export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: boolean }
+
+/** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). */
+export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId }
 
 /** An object in a zone (CR 109.1). Everything in every zone is one of these. */
 export interface GameObject {
@@ -243,6 +264,8 @@ export interface GameObject {
   kind: ObjectKind;
   /** The physical card, for kind 'card'. null otherwise. */
   card: CardKey | null;
+  /** The modes already chosen for its "choose one that hasn't been chosen" abilities (CR 700.2), each as the ability's place and the mode's. */
+  modesChosen?: string[];
   /** For kind 'token'. null otherwise. */
   tokenDef: TokenDef | null;
   owner: Seat;
@@ -261,6 +284,8 @@ export interface GameObject {
   zone: ZoneName;
   /** Which face is up (CR 712). */
   face: 'front' | 'back';
+  /** A split card on the stack, or looked at as it would be cast: only the half that face names (CR 709.3b). Absent on anything else. */
+  half?: true;
   /** Layer 1 (CR 707.2): set when the object is a copy. null: values come from the def or tokenDef. */
   copyOf: CopiableValues | null;
   status: ObjectStatus;
@@ -284,6 +309,8 @@ export interface GameObject {
   attachedTo: Target | null;
   /** Seats that may see the object where it would be hidden (CR 701.20 reveal, look). */
   revealedTo: Seat[] | 'all';
+  /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
+  onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */
   stack: StackData | null;
   /**
@@ -304,12 +331,19 @@ export interface GameObject {
   /**
    * Markers of a permanent that last until it leaves the battlefield (a new object has none, CR
    * 400.7): 'renowned' (CR 702.112b), and 'kicked' for a permanent whose spell was kicked (CR
-   * 702.33d-e), and 'gifted' for one whose spell had its gift promised (CR 702.174). Absent when it
+   * 702.33d-e), 'gifted' for one whose spell had its gift promised (CR 702.174), and 'evoked' for one
+   * whose spell was cast for its evoke cost (CR 702.74a). Absent when it
    * has none.
    */
   designations?: string[];
-  /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
+  /** The turn whose upkeep is the first of its controller's since it came under their control; kept only for a permanent with echo (CR 702.30a). */
+  echoTurn?: number;
+  /** How often the squad or multikicker cost of the spell that became it was paid (CR 702.157a, 702.33c). */
   paidTimes?: number;
+  /** The same for each instance of such a keyword, where it had several (StackData.timesEach). */
+  paidEach?: { kw: string; n: number }[];
+  /** The X announced for the spell that became it, for its own "when it enters" (CR 107.3m). */
+  announcedX?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
   melded?: ObjId[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
@@ -337,6 +371,8 @@ export type StackKind = 'spell' | 'activated' | 'triggered' | 'manual';
 export interface PaidRecord {
   mana: ManaUnit[];
   life: number;
+  /** How many Phyrexian mana symbols life was paid for, when any was (CR 107.4f, 702.150a). */
+  phyrexian?: number;
   /** Commander tax included in the total cost, in generic mana (CR 903.8). */
   tax: number;
   /** Ids (as they were when paid) of objects tapped, sacrificed, discarded, exiled or returned as a cost. */
@@ -345,6 +381,8 @@ export interface PaidRecord {
   discarded: ObjId[];
   exiled: ObjId[];
   returned: ObjId[];
+  /** What a creature returned as a cost was attacking as it left (ninjutsu, CR 702.49c). */
+  attacked?: Target;
 }
 
 /** A value bound while an ability triggers or resolves: "that creature", "the sacrificed creature's power". */
@@ -353,6 +391,8 @@ export type Binding = { obj: ObjId } | { player: Seat } | { n: number } | { lki:
 /** The stack-only part of an object: a spell, an ability or a manual item (CR 405, 113.7a). */
 export interface StackData {
   kind: StackKind;
+  /** Counters an effect said the permanent this spell becomes enters with (CR 614.12). */
+  enterWith?: Record<string, number>;
   /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */
   lostTargets?: ObjId[];
   /** The object the ability came from. null for a spell (it is its own source) and for rule-made items. */
@@ -384,6 +424,10 @@ export interface StackData {
   paid: PaidRecord;
   /** The zone a spell was cast from. null for abilities. */
   castFrom: ZoneName | null;
+  /** It was cast during its caster's main phase; noted only for a card that asks (ConditionIR castHow yourMain). */
+  castInMain?: true;
+  /** A mana ability carrying out what it says: it is never on the stack for the players, and its controller has priority again after it (CR 605.3b; manaRider.ts). */
+  atOnce?: true;
   /** Decides at resolution: automatic, confirm the reading first, or resolve by hand. */
   confidence: Confidence;
   bindings: Record<string, Binding>;
@@ -394,14 +438,26 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
-  /** How often squad or replicate was paid (CR 702.157a, 702.56a); absent for never. */
+  /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
   times?: number;
+  /** The same for each instance of such a keyword in the order it has them, where it has several (CR 702.56b, 702.157b). */
+  timesEach?: { kw: string; n: number }[];
   /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
   either?: number;
   /** The opponent a gift was promised to (CR 702.174a); null once its caster has declined. */
   giftTo?: Seat | null;
   /** The creatures tapped to convoke it (CR 702.51); absent before its caster has said. */
   convoked?: ObjId[];
+  /** The card was a foretold card before it was cast (CR 702.143c; foretell.ts). */
+  foretold?: true;
+  /** Amounts worked out as the spell was cast (Quantity asCast), by the amount asked for. */
+  asCast?: Record<string, number>;
+  /** How many artifacts were tapped to improvise it (CR 702.126) and cards exiled to delve (CR 702.66): each pays for {1}. */
+  genericHelp?: number;
+  /** The creature tapped for its harmonize cost, and how much generic mana that took off (CR 702.180a; it is part of genericHelp). */
+  harmonized?: { obj: ObjId; n: number };
+  /** Which of convoke, improvise and delve its caster has been asked about, so that each is asked once. */
+  helpAsked?: string[];
   /**
    * How the spell is cast when it is not simply for its mana cost from where a card is normally
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.
@@ -414,6 +470,8 @@ export interface StackData {
    * spell it copies had, so a view can show its picture. Absent on everything else.
    */
   copy?: { def: DefKey | null };
+  /** A copy that is itself cast and paid for: a prepare spell (CR 723.3c). A copy of that spell is not. */
+  castCopy?: true;
 }
 
 /** How a spell is being cast (StackData.way, castWays.ts). */
@@ -428,8 +486,17 @@ export interface CastWay {
   less?: CostSymbol[];
   /** "Mana of any type can be spent to cast it" (CR 609.4b): what it costs is the same, any mana pays for it. */
   anyMana?: true;
+  /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a). */
+  exile?: true;
+  /** "... put it on the bottom of its owner's library instead" (CR 614.1a). */
+  bottom?: true;
   /** The object whose ability or effect lets the card be cast from where it was ("a spell cast this way"). */
   via?: ObjId;
+  /** What the permission has its caster pay on top (CR 118.8), and what becomes of the permanent the spell is (RuleModIR castFrom extra, then). */
+  extra?: CostIR['parts'];
+  then?: 'tapped' | 'haste';
+  thenOf?: ObjectFilter;
+  gains?: AbilityIR[];
   /** The permission is good for one spell a turn ("once during each of your turns"): casting by it uses it up (castWays.usePermission). */
   once?: true;
   /** With once: which permission of that object it is (castWays.permissionKey), when the object has more than one. */
@@ -507,6 +574,8 @@ export interface PlayerState {
   /** Other player counters: energy, experience (CR 122.1). */
   counters: Record<string, number>;
   pool: ManaUnit[];
+  /** Whom their creatures attacked in the last combat phase of theirs that ended ("during your last combat"); absent when no player was attacked. */
+  lastCombat?: { obj: ObjId; seat: Seat }[];
   /** Lands played this turn and how many the player may play (CR 305.2). */
   landsPlayed: number;
   landDrops: number;
@@ -521,12 +590,23 @@ export interface PlayerState {
   maxHandSize: number | null;
   /** The number of this player's most recent turn; 0 before their first. See isSummoningSick(). */
   lastTurn: number;
+  /** The number of this player's turn before that one, and how many turns they have taken this game; absent before their first. */
+  prevTurn?: number;
+  /** While the last upkeep step of theirs was skipped: the number of the turn of the last one they did have (CR 702.30a). Absent otherwise: it was in prevTurn. */
+  lastUpkeep?: number;
+  turnsTaken?: number;
+  /** The total power of the creatures this player last declared as attackers, as they were declared (CR 508.1). */
+  attackedPower?: number;
+  /** Whom this player attacked (the player, not a planeswalker of theirs; CR 508.1b) and in which turn: this turn or their one before. */
+  attackedPlayers?: { seat: Seat; turn: number }[];
   /** playing; lost: out by a rule; left: conceded or removed. Both are out of the game (CR 800.4a). */
   status: 'playing' | 'lost' | 'left';
   lossReason: LossReason | null;
   stops: StopPrefs;
   /** "Always yield to this ability": keys from yieldKey(). */
   yields: string[];
+  /** How many times the Ring has tempted this player (CR 701.54c); absent for never. */
+  ring?: number;
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c). Absent when there is none. */
   designations?: string[];
 }
@@ -534,6 +614,29 @@ export interface PlayerState {
 // ---------------------------------------------------------------------------------------------
 // Turn and combat
 // ---------------------------------------------------------------------------------------------
+
+/** A turn of seat's begins (CR 500.1), or is made theirs by a fix. */
+export function countTurn(state: GameState, seat: Seat, n: number): void {
+  const p = playerOf(state, seat);
+  if (p.lastTurn === n) return;
+  p.prevTurn = p.lastTurn;
+  p.lastTurn = n;
+  p.turnsTaken = (p.turnsTaken ?? 0) + 1;
+  if (p.attackedPlayers) p.attackedPlayers = p.attackedPlayers.filter((a) => a.turn >= (p.prevTurn ?? 0));
+}
+
+/** The players who attacked seat during their last turn: the last one they finished. */
+export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
+  return state.players.filter((p) => p.seat !== seat && p.status === 'playing'
+    && (p.attackedPlayers ?? []).some((a) => a.seat === seat && a.turn === (state.turn.active === p.seat ? p.prevTurn : p.lastTurn))).map((p) => p.seat);
+}
+
+/** The amounts of Quantity yours. */
+export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast'): number {
+  if (what === 'turnsTaken') return playerOf(state, seat).turnsTaken ?? 0;
+  if (what === 'attackedPower') return state.turn.active === seat && state.turn.combat?.attackersDeclared ? playerOf(state, seat).attackedPower ?? 0 : 0;
+  return attackersLastTurn(state, seat).length;
+}
 
 export interface CombatAttacker {
   id: ObjId;
@@ -566,6 +669,8 @@ export interface CombatBlocker { id: ObjId; blocking: ObjId[] }
 export interface CombatState {
   attackers: CombatAttacker[];
   blockers: CombatBlocker[];
+  /** Which player each creature declared attacking a player attacks (CR 508.1); absent when none does. */
+  declared?: { obj: ObjId; seat: Seat }[];
   /** CR 508.1 and 509.1 have been completed this combat. */
   attackersDeclared: boolean;
   blockersDeclared: boolean;
@@ -579,6 +684,8 @@ export interface CombatState {
    * 506.4) and a permanent a fix put there, creature or not, is left alone. Absent when there is none.
    */
   animated?: ObjId[];
+  /** Attackers that enlisted a creature as they were declared (CR 702.154). Absent when none did. */
+  enlisted?: ObjId[];
 }
 
 export interface TurnState {
@@ -593,9 +700,13 @@ export interface TurnState {
   passes: Seat[];
   /** The current step's turn-based actions have been performed (CR 703.3). */
   tbaDone: boolean;
+  /** The active player has drawn a card in this draw step ("except the first one you draw in each of your draw steps"). */
+  drewInStep?: true;
   combat: CombatState | null;
   /** Another cleanup step follows this one (CR 514.3a). */
   extraCleanup: boolean;
+  /** How many combat phases have begun this turn, the present one included ("if it's the first combat phase of the turn", CR 500.8); absent for none. */
+  combats?: number;
   /**
    * The step was chosen by hand by this seat: it does not pass by itself here, whatever its stops
    * say, until it moves on with a pass of its own (or the step ends).
@@ -613,6 +724,8 @@ export interface TurnState {
   extra?: { after: Seat };
   /** Extra phases still to come directly after the phase being played, next first (CR 500.8: the most recently made first). */
   extraPhases?: ExtraPhase[];
+  /** An extra phase has begun this turn. */
+  hadExtraPhase?: true;
   /** The phase being played is an extra one (CR 500.8); resume: the step the turn goes on with once no extra phase is left. */
   extraPhase?: { resume: Step };
   /** Turns, steps and phases players are still to skip, each used up by one skip (CR 614.10a). */
@@ -624,7 +737,11 @@ export interface TurnState {
 }
 
 /** An extra phase waiting (CR 500.8). untap: permanents that untap as it begins. */
-export interface ExtraPhase { phase: 'combat' | 'main'; untap?: ObjId[] }
+/**
+ * untap: these as it begins. begins: "at the beginning of that combat", a delayed trigger made as that phase begins, so not when it is skipped (CR 500.11, 603.7).
+ * mains: it waits until that many main phases more have ended ("after the second main phase this turn").
+ */
+export interface ExtraPhase { phase: 'combat' | 'main'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
 export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string }
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */
@@ -641,6 +758,8 @@ export interface TurnLog {
   /** Spells cast by each seat (CR 601.2i), and those that were not creature spells. */
   spells: number[];
   noncreatureSpells: number[];
+  /** Instant and sorcery spells cast by each seat; absent until one is. */
+  instantSorcerySpells?: number[];
   /** Life lost and gained by each seat (CR 119.3); paying life and damage are losses. */
   lifeLost: number[];
   lifeGained: number[];
@@ -649,6 +768,8 @@ export interface TurnLog {
   /** Creatures each seat attacked with (CR 508.1), and the attackers themselves. */
   attackedWith: number[];
   attacked: ObjId[];
+  /** Those that attacked more than once this turn: how many times (in another combat phase); absent until one does. */
+  attackedAgain?: Record<ObjId, number>;
   /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
   commanderAttacked?: Seat[];
   /** For each object dealt damage this turn, the objects that dealt it (CR 120). */
@@ -666,6 +787,14 @@ export interface TurnLog {
   lifeLossTimes?: number[];
   /** Tokens each seat created (CR 111.1). */
   tokensCreated?: number[];
+  /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
+  permanentsDied?: number[];
+  /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
+  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean }[];
+  /** Cards that left each seat's graveyard (CR 400.7). */
+  leftGraveyard?: number[];
+  /** How often each seat put counters on a creature (CR 122.6). */
+  countersOnCreatures?: number[];
   /** The players each seat attacked (CR 508.1), each once. */
   playersAttacked?: Seat[][];
   /** Permanents each seat sacrificed (CR 701.21), by card type; '*' counts them all. */
@@ -677,8 +806,26 @@ export interface TurnLog {
   combatDealtToPlayers?: Record<ObjId, Seat[]>;
   /** How often each permanent (its id) and player ("p" and the seat) became a target this turn, by the seat that controls the spell or ability (CR 115.1). */
   targeted?: Record<string, number[]>;
+  /** The activated abilities with targets, in order: who activated each, and the objects it targeted as they were then (CR 602.2b, 115.1). */
+  aimedAbilities?: { seat: Seat; at: Derived[] }[];
+  /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
+  asDied?: Derived[];
+  asEntered?: Derived[];
+  /** The same of the spells cast this turn (CR 601.2i). */
+  asCast?: Derived[];
+  /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
+  asDealt?: { by: Derived; to: Seat; combat: boolean }[];
+  /** Permanents counters were put on this turn (CR 122.6). */
+  gotCounters?: ObjId[];
+  /** Cards put into each seat's graveyard from their hand or library (CR 404.1). */
+  buriedUnplayed?: number[];
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
+  /** How many cards each seat discarded this turn, and how often each permanent became tapped. */
+  discards?: number[];
+  tappedTimes?: Record<ObjId, number>;
+  /** Cards discarded into a graveyard this turn, by the ids they have there (CR 701.9, 400.7). */
+  discardedCards?: ObjId[];
   /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
   died?: ObjId[];
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */
@@ -718,12 +865,25 @@ export function readTurnLog(state: GameState): TurnLog | null {
   return have && have.turn === state.turn.number ? have : null;
 }
 
+/** How many of these names are the one most of them are (CR 201.2; an object without a name shares it with nothing, 201.2b). */
+export function mostOfAName(names: readonly string[]): number {
+  const by = new Map<string, number>();
+  for (const name of names) if (name !== '') by.set(name, (by.get(name) ?? 0) + 1);
+  return Math.max(0, ...by.values());
+}
+
 /** How much of something happened this turn, for a seat or for everyone. */
-function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: CardType): number {
+function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: CardType | 'nontoken'): number {
   const log = readTurnLog(state);
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
+  if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
+  if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
+  if (what === 'cardDiscarded') return seats.reduce((n, s) => n + (log.discards?.[s] ?? 0), 0);
+  if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
+  if (what === 'buriedUnplayed') return seats.reduce((n, s) => n + (log.buriedUnplayed?.[s] ?? 0), 0);
+  if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);
   if (what === 'damageToOpponents') return seats.reduce((n, s) => n + (log.damageToPlayers?.[s] ?? []).reduce((m, d, to) => m + (to === s ? 0 : d), 0), 0);
@@ -737,7 +897,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
 }
 
 /** What happened this turn, as a number: for one player, or the most among the opponents, or for all. */
-export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'anyone', you: Seat, of?: CardType): number {
+export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'anyone', you: Seat, of?: CardType | 'nontoken'): number {
   const all = Array.from({ length: state.seats }, (_, s) => s);
   if (who === 'you') return happenedCount(state, what, [you], of);
   if (who === 'anyone') return happenedCount(state, what, all, of);
@@ -782,13 +942,20 @@ export type Modification =
   /** "Are every creature type" (CR 205.3m). elsewhere: also its controller's creature spells and owned creature cards off the battlefield. */
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
-  | { k: 'addLinkedActivated' }
-  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                       // 4 (CR 205.1b)
+  /** cards: "of all land cards exiled with ~"; creature cards when absent. */
+  | { k: 'addLinkedActivated'; cards?: CardType }
+  /**
+   * "Has the power, toughness, and creature types of the last creature card exiled with it" (CR 607.2a,
+   * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.
+   */
+  | { k: 'asLastExiled'; what: 'size' | 'creatureTypes'; keep?: string[] }
+  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts). */ chosen?: true }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
   | { k: 'setColors'; colors: Color[] }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5
   | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
-  | { k: 'removeAbilities'; which: 'all' | KeywordId[] }                             // 6
+  /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
+  | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true }              // 6
   | { k: 'setPT'; power: Quantity | null; toughness: Quantity | null }               // 7a when from a CDA, else 7b
   | { k: 'addPT'; power: Quantity; toughness: Quantity }                             // 7c
   /** "can't have its power or toughness increased": what 7c would add from then on is left out; counters: those it had as the effect began. */
@@ -870,8 +1037,14 @@ export interface ReplacementEffect {
  */
 export interface RuleEffect {
   id: string;
-  rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate';
+  rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender';
   objs: ObjId[];
+  /** Instead of objs: whatever fits when it is asked, of this player's only with matchSeat (CR 611.2c, an effect that changes no characteristic). */
+  match?: import('./ir.js').ObjectFilter;
+  matchSeat?: Seat;
+  /** With duration 'whileSource': the permanent it ends with; youControl: and once controller no longer controls that (control.ts). */
+  source?: ObjId;
+  youControl?: true;
   /** For 'mustAttack': the creatures are goaded by controller (CR 701.15). */
   goad?: true;
   /** Who made it; for 'mayPlay', who may play the cards. */
@@ -882,6 +1055,8 @@ export interface RuleEffect {
    */
   duration: EffectDuration | 'nextUntap' | 'untilEndOfYourNextTurn';
   createdTurn: number;
+  /** With nextUntap: that player's next untap step, whoever controls the permanent then (exert, CR 701.43a); its controller's when not said. */
+  untapOf?: Seat;
   /**
    * For 'mayPlay', what the permission says beyond "you may play them" (castWays.ts): free, "without
    * paying its mana cost" (CR 118.9); less, a cost reduction for spells cast by it; source, the
@@ -889,7 +1064,14 @@ export interface RuleEffect {
    */
   cast?: { free?: true; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). */
-    anyMana?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true };
+    anyMana?: true;
+    /** Where the spell goes instead of a graveyard (CR 614.1a). */
+    after?: 'exile' | 'bottom';
+    /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
+    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
+    /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
+    /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
+    linked?: true };
 }
 
 /**
@@ -935,12 +1117,20 @@ export interface CombatRuleEffect {
   /** With duration 'whileSource': the permanent it ends with; youControl: and only while the effect's controller controls that. */
   source?: ObjId;
   youControl?: true;
+  /** Of each of objs, only while it has a counter of this kind ("for as long as it has a vow counter on it"). */
+  whileCounter?: string;
   /** With match: only what this player controls ("creatures that player controls"). */
   matchSeat?: Seat;
+  /** With cantBeBlockedBy: only the blockers this player controls ("can't be blocked by creatures that player controls"). */
+  bySeat?: Seat;
   controller: Seat;
   duration: EffectDuration;
   createdTurn: number;
   combat?: true;
+  /** With rule mustAttackYou: the player to attack, when it is not controller. */
+  whom?: Seat;
+  /** Only in the next turn of this player, after the one it was made in ("during their next turn"). */
+  inTurnOf?: Seat;
 }
 
 /**
@@ -953,6 +1143,14 @@ export interface PreventionShield {
   combat: boolean;
   /** null: everything. */
   objs: ObjId[] | null;
+  /**
+   * Instead of objs: whatever fits as the damage would be dealt, for this player, of matchSeat's only, but for except
+   * (CR 611.2c, an effect that changes no characteristic).
+   */
+  match?: import('./ir.js').ObjectFilter;
+  you?: Seat;
+  matchSeat?: Seat;
+  except?: ObjId[];
   /** Damage dealt to the objects, by them, or either. */
   side: 'to' | 'by' | 'both';
   /** A shield that is used up (CR 615.7): how much damage it still prevents. Absent: all of it. */
@@ -967,7 +1165,12 @@ export interface PreventionShield {
   sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
+  /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */
+  after?: ({ counters: string } | { tokens: import('./ir.js').TokenSpec }) & { you: Seat; source: ObjId | null };
 }
+
+/** Damage to a player and the creatures they control that is dealt to one creature instead (CR 614.9), for one turn. */
+export interface DamageRedirect { turn: number; seat: Seat; to: ObjId }
 
 /** A delayed triggered ability (CR 603.7). */
 export interface DelayedTrigger {
@@ -1038,6 +1241,10 @@ export interface MoveRequest {
   controller: Seat | null;
   tapped: boolean;
   faceDown: boolean;
+  /** With faceDown, to exile: who may look at it there (GameObject.onlyFor). */
+  onlyFor?: Seat[];
+  /** On the battlefield: the spell it was had been cast bestowed (CR 702.103b, bestow.ts). */
+  bestowed?: true;
   /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
   face?: 'back';
   /** Counters it enters with. */
@@ -1049,8 +1256,14 @@ export interface MoveRequest {
   asked?: ZoneName;
   /** What the controller of the object answered so far about the order of the replacement effects on this move (CR 616.1; replace.ts). */
   replPicks?: number[];
+  /** The replacement effects of permanents that leave in the same event: they still apply to it, however the moves are carried out one by one (CR 614.4; zones.ts moveObjects). */
+  wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR }[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */
   linkTo?: ObjId;
+  /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */
+  x?: number;
+  /** Sacrificed as this permanent enters (devour, CR 702.82a): neither of the two sees what becomes of the other (triggers.ts). */
+  asEnters?: ObjId;
 }
 export type MoveCause =
   | 'draw' | 'play' | 'cast' | 'resolve' | 'countered' | 'destroy' | 'sacrifice' | 'discard' | 'mill'
@@ -1229,12 +1442,15 @@ export interface GameState {
   ruleEffects: RuleEffect[];
   /** "Prevent all damage that would be dealt this turn ..." from resolved effects (CR 615.1); absent until one is made. */
   shields?: PreventionShield[];
+  redirects?: DamageRedirect[];
   /** Rules about players from resolved effects ("you may play an additional land this turn"); absent until one is made. */
   playerRules?: PlayerRuleEffect[];
   /** The last "wins the game" or "loses the game" effect the table was asked about, kept so that a fix can take it back; absent when none. */
   verdict?: GameVerdict;
   /** The monarch (CR 726.1): at most one player; absent while there is none (monarch.ts). */
   monarch?: Seat;
+  /** What was exiled "until an opponent becomes the monarch", an opponent of controller, and where each goes back to (CR 610.3; monarch.ts). Absent with none. */
+  untilMonarch?: { controller: Seat; held: { id: ObjId; to: ZoneName }[] }[];
   /** Combat rules from resolved effects (CR 611.2): blocking restrictions and requirements, attack and block costs; absent until one is made. */
   combatRules?: CombatRuleEffect[];
   /**
@@ -1244,11 +1460,25 @@ export interface GameState {
    */
   leftLinks?: Record<ObjId, LinkedObjects>;
   /**
+   * State triggers (CR 603.8) whose win or loss the table said no to: source and ability index.
+   * While its state goes on it would trigger again at once, and ask again without end; it is
+   * offered again only once the state has been untrue in between (stateTriggers.ts).
+   */
+  refusedStates?: { source: ObjId; ability: number }[];
+  /** The permanents that are phased out, in the order they did (CR 702.26; phasing.ts); absent when there are none. */
+  phased?: PhasedOut[];
+  /**
    * The copiable values of the permanents that left the battlefield most recently, by the id each
    * had there: what a copy of one "as it last existed" is made from (CR 608.2h, 707.2; zones.ts).
    * Face-down permanents are left out. Absent until one left.
    */
   leftValues?: Record<ObjId, TokenDef>;
+  /**
+   * Spells that left the stack while an ability on the stack, or about to go there, was still to copy
+   * them, each as it last was with its modes, X and targets (CR 608.2h, 707.10; zones.ts), by the id it
+   * had there. Never a face-down one. Absent when there is none; gone once the stack is empty.
+   */
+  leftSpells?: Record<ObjId, GameObject>;
   delayed: DelayedTrigger[];
   /** Triggered, not yet on the stack (CR 603.3). */
   pendingTriggers: PendingTrigger[];
@@ -1369,6 +1599,9 @@ export function emptyPaid(): PaidRecord {
 }
 
 /** Stack data with nothing chosen yet. */
+/** The binding of a triggered ability that holds the X announced for the spell it speaks of (CR 107.3k, 107.3m). */
+export const ANNOUNCED_X = 'announcedX';
+
 export function makeStackData(init: { kind: StackKind; text: string; confidence: Confidence } & Partial<StackData>): StackData {
   return {
     source: null, sourceLki: null, ability: null, abilityIndex: null,
@@ -1441,6 +1674,7 @@ export function zoneList(state: GameState, zone: ZoneName, seat?: Seat): ObjId[]
     if (!list) throw new Error('zone ' + zone + ' needs a seat in range');
     return list;
   }
+  if (zone === 'phased') return (state.phased ?? []).map((p) => p.id);
   return state.zones[zone];
 }
 
@@ -1539,6 +1773,9 @@ export function isSummoningSick(state: GameState, obj: GameObject): boolean {
   return obj.controlSinceTurn >= playerOf(state, obj.heldBy ?? obj.controller).lastTurn;
 }
 
+/** CR 702.30a: whether the permanent came under its controller's control since the beginning of their last upkeep; asked in their upkeep (turn.ts notes it as the turn begins). */
+export const sinceLastUpkeep = (state: GameState, obj: GameObject | undefined): boolean => obj?.echoTurn === state.turn.number;
+
 export function hasKeyword(d: Derived, kw: KeywordId): boolean {
   return d.keywords.includes(kw);
 }
@@ -1635,6 +1872,10 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
   };
   for (const zone of PLAYER_ZONES) state.zones[zone].forEach((list, seat) => list.forEach((id) => visit(id, zone, seat)));
   for (const zone of SHARED_ZONES) state.zones[zone].forEach((id) => visit(id, zone, null));
+  for (const p of state.phased ?? []) {
+    visit(p.id, 'phased', null);
+    if (!seatOk(p.seat)) say('phased-out object ' + p.id + ' was controlled by seat ' + p.seat + ', out of range');
+  }
 
   // Objects.
   for (const [id, obj] of Object.entries(state.objects)) {
@@ -1642,7 +1883,7 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
     if (!seen.has(id)) say('object ' + id + ' is in no zone');
     if (!seatOk(obj.owner)) say('object ' + id + ' owner ' + obj.owner + ' is out of range');
     if (!seatOk(obj.controller)) say('object ' + id + ' controller ' + obj.controller + ' is out of range');
-    if (obj.zone !== 'battlefield' && obj.zone !== 'stack' && obj.controller !== obj.owner) {
+    if (obj.zone !== 'battlefield' && obj.zone !== 'phased' && obj.zone !== 'stack' && obj.controller !== obj.owner) {
       say('object ' + id + ' in ' + obj.zone + ' has a controller other than its owner');
     }
     if ((obj.kind === 'card') !== (obj.card !== null)) say('object ' + id + ' of kind ' + obj.kind + ' has card ' + obj.card);
@@ -1658,7 +1899,8 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
       }
     }
     if ((obj.zone === 'stack') !== (obj.stack !== null)) say('object ' + id + ' in ' + obj.zone + (obj.stack ? ' has' : ' lacks') + ' stack data');
-    if (obj.zone !== 'battlefield') {
+    if (obj.status.phasedOut !== (obj.zone === 'phased')) say('object ' + id + ' in ' + obj.zone + ' has phasedOut ' + obj.status.phasedOut);
+    if (obj.zone !== 'battlefield' && obj.zone !== 'phased') {
       if (obj.status.tapped) say('object ' + id + ' is tapped in ' + obj.zone);
       if (obj.damage !== 0) say('object ' + id + ' has damage in ' + obj.zone);
       if (obj.attachedTo !== null) say('object ' + id + ' is attached in ' + obj.zone);
@@ -1667,7 +1909,8 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
     for (const [kind, n] of Object.entries(obj.counters)) {
       if (!count(n) || n === 0) say('object ' + id + ' has ' + n + ' ' + kind + ' counters');
     }
-    if (obj.attachedTo !== null) {
+    // What is phased out may have been attached to something that has left since; it is settled as it phases in (CR 702.26i).
+    if (obj.attachedTo !== null && obj.zone !== 'phased') {
       targetOk(obj.attachedTo, 'object ' + id + ' attachedTo');
       if ('obj' in obj.attachedTo) {
         if (obj.attachedTo.obj === id) say('object ' + id + ' is attached to itself');

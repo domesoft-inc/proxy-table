@@ -22,7 +22,8 @@ function withoutNested(steps: readonly StepIR[]): string {
  *   engine would not know whom the words mean. An instant or sorcery is attached to nobody.
  * - A state trigger (CR 603.8) triggers again as soon as it has left the stack while its state is
  *   still true. It is read only when its effect first takes its own source off the battlefield
- *   ("sacrifice ~", "sacrifice it"): then it cannot trigger twice, whatever the state. Any other
+ *   ("sacrifice ~", "sacrifice it"): then it cannot trigger twice, whatever the state. Or when all it does is make
+ *   somebody win or lose, which the table confirms (effects/gameEnd.ts). Any other
  *   is left to the players, who know when to stop.
  */
 export function settleDesignations(body: AbilityBody | null): AbilityBody | null {
@@ -31,6 +32,8 @@ export function settleDesignations(body: AbilityBody | null): AbilityBody | null
   if (body.kind === 'static' || body.kind === 'replacement' || body.kind === 'keyword') return NAMED.test(all) ? null : body;
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   if (body.kind === 'spell' && ENCHANTED.test(all)) return null;
+  // "The exiled card's owner" is about what another ability of the permanent exiled (CR 607.2a), not about this effect's own exile.
+  if (all.includes('"ownersOfExiled"') && (body.kind === 'spell' || /"op":"exile/.test(all))) return null;
   if (body.kind === 'activated' && (NAMED.test(JSON.stringify(body.cost)) || (body.cond !== undefined && NAMED.test(JSON.stringify(body.cond))))) return null;
   if (body.kind !== 'triggered') return body;
   if (body.ifCond !== undefined && NAMED.test(JSON.stringify(body.ifCond))) return null;
@@ -38,7 +41,13 @@ export function settleDesignations(body: AbilityBody | null): AbilityBody | null
   if (body.when.player !== undefined && NAMED.test(JSON.stringify(body.when))) return null;
   if (body.when.ev !== 'state') return /"ev":"state"/.test(withoutNested(body.effect.steps)) ? null : body;
   if (body.optional || body.limit !== undefined || body.when.cond === undefined) return null;
-  const [first, ...rest] = body.effect.steps;
+  const [said, ...others] = body.effect.steps;  // The reader joins "Sacrifice it. When you do, ..." into one instruction: taken apart again here.
+  const joined = said?.op === 'may' && said.must && said.whenYouDo && said.body.steps.length === 1 ? said.whenYouDo.steps : null;
+  if (joined && /"t":"target"|"op":"manual"|"c":"manual"/.test(JSON.stringify(joined))) return null;
+  const first = joined && said?.op === 'may' ? said.body.steps[0] : said;
+  const rest: StepIR[] = joined ? [{ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: { steps: [...joined, ...others] } }] : others;
+  // "When ~ has twenty or more counters on it, you win the game": the table is asked, and after a no the state waits (stateTriggers.ts refuseState).
+  if (first && rest.length === 0 && (first.op === 'winGame' || first.op === 'loseGame') && first.whoRef === undefined && !/target/i.test(first.who)) return body;
   if (!first || !LEAVES.includes(first.op) || !('what' in first)) return null;
   const what = (first as { what: Ref }).what;
   if (what.t !== 'self' && what.t !== 'it') return null;

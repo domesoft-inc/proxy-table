@@ -101,14 +101,16 @@ describe('left to the players where the engine could not judge them', () => {
   });
 
   it('an amount about "that creature" for each of several creatures is not one amount', () => {
-    expect(manual(one("At the beginning of your upkeep, put a number of +1/+1 counters on each other creature you control equal to that creature's toughness."))).toHaveLength(1);
+    // (Counters by each one's own number are read as such: StepIR counters own.)
+    expect(one("At the beginning of your upkeep, put a number of +1/+1 counters on each other creature you control equal to that creature's toughness.")).toMatchObject({ effect: { steps: [{ op: 'counters', n: 0, own: 'toughness' }] } });
     expect(manual(one('Whenever ~ attacks, creatures you control gain trample and get +X/+X until end of turn, where X is its power.'))).toHaveLength(1);
     expect(isAutomatic(one('Whenever ~ attacks, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control.'))).toBe(true);
   });
 
   it('protection from a quality the rules module could not judge', () => {
     expect(one('Protection from creatures that are enchanted').kind).toBe('unread');
-    expect(one('Protection from multicolored').kind).toBe('unread');
+    expect(one('Protection from multicolored things').kind).toBe('unread');
+    expect(isAutomatic(one('Protection from multicolored'))).toBe(true);
     expect(isAutomatic(one('Protection from creatures with +1/+1 counters on them'))).toBe(true);
   });
 

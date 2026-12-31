@@ -37,6 +37,8 @@ function withIt<T>(v: T, r: Ref): T {
     const rec = x as Record<string, unknown>;
     // "If that land is a Mountain" after damage to any target: not the target (referents.ts); settleThat.ts finds the land.
     if (rec.t === 'it' && typeof rec.noun === 'string' && fits(rec.noun as ThatNoun, kindsOfRef(r) ?? null) === 'no') return rec;
+    // A "nonland permanent card" is no land either.
+    if (rec.t === 'it' && typeof rec.noun === 'string' && r.t === 'target' && (r.req.filter?.not?.types as string[] | undefined)?.includes(rec.noun)) return rec;
     // "Deals 1 damage to any target. If that creature ...": the target, unless the event was about a creature too (settleThat.ts looks).
     if (rec.t === 'it' && typeof rec.noun === 'string' && r.t === 'target' && r.req.what === 'any') return { t: 'bound', name: INSTEAD_OF, noun: rec.noun };
     if (rec.t === 'it' || (rec.t === 'target' && r.t === 'target' && same(rec, r))) return r.t === 'target' ? { t: 'bound', name: INSTEAD_OF } : r;
@@ -45,10 +47,16 @@ function withIt<T>(v: T, r: Ref): T {
   return put(v) as T;
 }
 
+/** The one instruction of a "you may" with nothing hanging on it. */
+function plainMay(s: StepIR | undefined): StepIR | null {
+  return s?.op === 'may' && s.who === 'you' && s.body.steps.length === 1 && !s.ifYouDo && !s.whenYouDo && !s.ifYouDont && !s.must && !s.once && s.again === undefined ? s.body.steps[0] as StepIR : null;
+}
+
 /**
  * The steps that take the place of prev (the instructions of the sentence before) once "If cond,
  * then instead." follows; null when it is not plain what is replaced:
  *  - the sentence before is one instruction: Y takes its place;
+ *  - it is a choice and what is done with it: Y takes the place of both;
  *  - it is several, and Y begins by saying the first of them again and goes on: Y takes the place
  *    of them all ("draw a card, then discard a card. If ..., draw a card and ... instead");
  *  - it is several, and Y is as many instructions of the same kinds in the same order: Y says the
@@ -61,6 +69,25 @@ function withIt<T>(v: T, r: Ref): T {
  */
 export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: readonly StepIR[]): StepIR[] | null {
   if (prev.length === 0 || then.length === 0) return null;
+  // "Return up to two creature cards from your graveyard to the battlefield. If ..., return all of them instead":
+  // the choice and what is done with it are one instruction, and Y, which names its own objects, takes its place.
+  const [picks, does] = prev.slice(-2);
+  if (picks?.op === 'chooses' && picks.who === 'you' && does && then.length === 1 && then[0]?.op === does.op && 'what' in does && does.what?.t === 'it'
+    && !/"t":"it"|OfIt"/.test(JSON.stringify([cond, then])) && !prev.slice(0, -2).some((s) => NOT_PLAIN.includes(s.op))) {
+    return [...prev.slice(0, -2), { op: 'if', cond, then: { steps: [...then] }, otherwise: { steps: [picks, does] } }];
+  }
+  // "You may return target card to your hand. If ..., you may return that card to the battlefield instead": both are left to you, and the
+  // first is what you may still do when you turn the second down (CR 608.2d: which of them is chosen as it is carried out).
+  const offer = prev.length === 1 ? plainMay(prev[0]) : null;
+  const better = then.length === 1 ? plainMay(then[0]) : null;
+  if (offer && better) {
+    const inner = foldInstead([offer], cond, [better]);
+    const s = inner?.length === 1 ? inner[0] : undefined;
+    const ref = objectRefs(offer);
+    if (s?.op !== 'if' || ref.length !== 1) return null;
+    const may = (body: StepIR[], rest?: StepIR[]): StepIR => ({ op: 'may', who: 'you', body: { steps: body }, ...(rest ? { ifYouDont: { steps: rest } } : {}) });
+    return [{ ...s, then: { steps: [may(s.then.steps, [may([withIt(offer, ref[0] as Ref)])])] }, otherwise: { steps: [may([offer])] } }];
+  }
   if (prev.some((s) => NOT_PLAIN.includes(s.op)) || then.some((s) => s.op === 'manual')) return null;
   let keep: StepIR[];
   let replaced: StepIR[];

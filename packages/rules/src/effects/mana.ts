@@ -1,18 +1,20 @@
 // Adding mana (CR 106).
 import type { Color } from '@proxytable/shared';
 import { makePrompt } from '../agenda.js';
+import { allChars } from '../characteristics.js';
 import { chosenFor } from '../chosen.js';
 import { clone } from '../clone.js';
-import { isLandsMana, landsCouldProduce } from '../couldProduce.js';
+import { colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from '../couldProduce.js';
 import { emit } from '../events.js';
 import type { StepIR } from '../ir.js';
 import { findDef } from '../library.js';
+import { matchesObjectFilter } from '../layers.js';
 import { addMana, restrictionWith } from '../mana.js';
 import type { Answer } from '../prompts.js';
 import type { ManaType } from '../state.js';
 import { COLORS } from '../state.js';
 import type { Out, Run } from './context.js';
-import { MANUAL, askFor, quantity, whole } from './context.js';
+import { MANUAL, askFor, filterEnv, quantity, whole } from './context.js';
 
 // --- mana ------------------------------------------------------------------------------------
 
@@ -31,6 +33,11 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     const colors = new Set<Color>();
     for (const card of Object.values(state.cards)) if (card.commander && card.owner === run.you) for (const c of findDef(run.lib, card.def)?.colorIdentity ?? []) colors.add(c);
     options = COLORS.filter((c) => colors.has(c)).map((c) => [c]);
+  } else if (isAmongMana(step.choices)) options = colorsOf(state, run.lib, run.you, step.choices, run.self).map((m) => [m]);
+  else if (typeof step.choices === 'object' && 'eachColorAmong' in step.choices) {
+    const f = step.choices.eachColorAmong;
+    const seen = new Set(allChars(state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(state, f, d, run.you, run.self, filterEnv(run))).flatMap((d) => d.colors));
+    options = seen.size === 0 ? [] : [COLORS.filter((c) => seen.has(c))];
   } else if (isLandsMana(step.choices)) options = landsCouldProduce(state, run.lib, run.you, step.choices).map((m) => [m]);
   else options = step.choices.map((c) => [...c] as ManaType[]);
   // No colour to choose from (CR 106.5) or an amount of nothing: no mana, and that is what the text says.
@@ -38,7 +45,9 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   const add = (made: ManaType[]): Out => {
     // CR 106.4.
     addMana(state, run.you, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));
-    emit(state, 'public', { k: 'mana', seat: run.you, source: run.self, added: made });
+    emit(state, 'public', { k: 'mana', seat: run.you, source: run.self, added: made,
+      // A mana ability carried out step by step (mana.ts slowMana), with {T} in its cost (CR 106.12).
+      ...(run.st.ability?.kind === 'activated' && run.st.ability.mana && run.st.ability.cost.tap ? { tapped: true as const } : {}) });
     return 'next';
   };
   if (step.combination && options.length > 1) {
@@ -76,7 +85,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     if (!answers) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing which mana to add',
-        body: { k: 'modes', min: 1, max: 1, texts: options.map((o) => 'Add ' + o.map((m) => '{' + m + '}').join('')) },
+        body: { k: 'modes', min: 1, max: 1, texts: options.map((o) => { const one = o.map((m) => '{' + m + '}').join(''); return 'Add ' + (n <= 10 ? one.repeat(n) : one + ' ' + n + ' times'); }) },
         default: { k: 'modes', modes: [0] },
       }));
     }

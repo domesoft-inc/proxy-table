@@ -13,7 +13,7 @@ import { openFixPanel } from './fixPanel.js';
 import { costPips } from './pay.js';
 import { reportable } from './report.js';
 import { openReportDialog } from './reportDialog.js';
-import { answerText, costText, forYou, objName, planText, sameTarget, seatName, targetName, type Names } from './words.js';
+import { answerText, costText, forYou, objName, planText, sameTarget, seatName, targetName, withNames, type Names } from './words.js';
 
 /** Kinds answered by a button of their own; every other question also needs the big button's answer. */
 const ANSWERS_ITSELF = new Set(['mulligan', 'yesNo']);
@@ -208,6 +208,8 @@ function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLEleme
             h('span.r-pay-label', null, 'Pay'),
             h('span.r-plan-text', null, auto > 0 ? 'taps the ' + (auto === 1 ? 'card' : auto + ' cards') + ' marked Auto' : owed === 0 ? 'spends your floating mana' : planText(names, b.plan)),
           ),
+      // Mana that costs more than tapping (life, a sacrifice, a counter) is not taken without saying so.
+      b.takes && b.takes.length > 0 ? h('div.r-pay-row.r-pay-takes', null, h('span.r-pay-label', null, 'Also costs'), h('span.r-pay-changes-text', null, b.takes.join('; '))) : null,
     ),
     h(
       'div.r-prompt-actions',
@@ -221,7 +223,7 @@ function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLEleme
 
 function body(c: Ctx): (HTMLElement | null)[] {
   const { prompt, draft, names } = c;
-  const b = prompt.body as Prompt['body'];
+  const b = withNames(names, prompt.body);
   switch (b.k) {
     case 'mulligan':
       return [
@@ -263,7 +265,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       ];
     case 'modes':
       return [
-        h('p', null, 'Choose ' + rangeText(b.min, b.max) + ':'),
+        h('p', null, 'Choose ' + rangeText(b.min, b.max) + (b.orNone ? ', or none' : '') + ':'),
         h('div.r-list.r-modes', null, ...modeTexts(b.texts, c.rules.view?.stack ?? []).map((text, i) => numbered(c, chip(text, draft.modes.includes(i), () => (draft.toggleMode(i), c.redraw()))))),
         foot(c),
       ];
@@ -272,8 +274,8 @@ function body(c: Ctx): (HTMLElement | null)[] {
     case 'divide': {
       const left = b.total - draft.amounts.reduce((a, n) => a + n, 0);
       return [
-        h('p', null, 'Divide ' + b.total + ' among them (at least ' + b.min + ' each).'),
-        ...b.among.map((t, i) => h('label.r-field.r-amount', null, h('span.r-amount-name', null, targetName(names, t)), stepper(c, draft.amounts[i] ?? 0, b.min, b.total, (n) => (draft.amounts[i] = n)))),
+        h('p', null, 'Divide ' + b.total + ' among them' + (b.min > 0 ? ' (at least ' + b.min + ' each).' : '.')),
+        ...b.among.map((t, i) => h('label.r-field.r-amount', null, h('span.r-amount-name', null, targetName(names, t) + (b.of?.[i] ? ' (' + b.of[i] + ')' : '')), stepper(c, draft.amounts[i] ?? 0, b.min, Math.min(b.total, b.most?.[i] ?? b.total), (n) => (draft.amounts[i] = n)))),
         left === 0 ? null : h('p.r-left', null, left > 0 ? left + ' left to give out' : -left + ' too many'),
         foot(c),
       ];
@@ -392,7 +394,9 @@ function body(c: Ctx): (HTMLElement | null)[] {
       return [
         h('p', null, b.text + ' (' + rangeText(b.min, b.max) + ')'),
         h('p.muted', null, 'Click the glowing cards, or the names here.'),
-        h('div.r-chips', null, ...b.from.map((id) => numbered(c, chip(objName(names, id), draft.objs.includes(id), () => (draft.toggleObj(id, b.max), c.redraw()))))),
+        h('div.r-chips', null, ...b.from.map((id) => numbered(c, chip(objName(names, id) + (b.atMost ? ' (' + (b.atMost.values[id] ?? 0) + ')' : ''), draft.objs.includes(id), () => (draft.toggleObj(id, b.max), c.redraw()))))),
+        // A limit on the total ("with total mana value 4 or less"): each with what it counts for, and the total so far.
+        b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,
         foot(c),
       ];
     case 'choosePlayer':

@@ -24,7 +24,7 @@ const xChange: P<[string | number, string | number]> = tok((tk) => {
 const PRINTED: ReadonlySet<string> = new Set([
   'types', 'allTypes', 'subtypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'controller', 'tapped', 'other', 'nameIsSelf', 'token', 'name',
   // baseEither: base values are set below the layer this counts for (CR 613.4).
-  'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'anyOf', 'baseEither', 'owner',
+  'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'attachedTo', 'anyOf', 'baseEither', 'owner', 'commander', 'xCost',
 ]);
 const printed = (f: ObjectFilter): boolean =>
   Object.keys(f).every((k) => PRINTED.has(k)) && (f.not === undefined || printed(f.not)) && (f.anyOf ?? []).every(printed) && f.controller !== 'defendingPlayer';
@@ -33,12 +33,20 @@ const printed = (f: ObjectFilter): boolean =>
 export function staticAmount(q: Quantity): boolean {
   if (typeof q === 'number') return true;
   if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard') && printed(q.count);
+  if ('colorsAmong' in q) return !q.cast && (q.colorsAmong.zone === undefined || q.colorsAmong.zone === 'battlefield') && printed(q.colorsAmong);
+  if ('playerCounters' in q || 'commandersValue' in q) return true;
   if ('devotion' in q || 'commanderCasts' in q || 'players' in q && q.players === 'opponents') return true;
+  if ('total' in q && q.total === 'counters') return (q.of.zone === undefined || q.of.zone === 'battlefield') && printed(q.of);
+  if ('unspentMana' in q || 'timesAttacked' in q) return true;
+  // Mana value is printed: no layer has to run first (CR 202.3).
+  if ('total' in q && q.also) { const { also, ...one } = q; return staticAmount(one) && staticAmount({ ...one, of: also }); }
+  if ('total' in q && q.total === 'manaValue' && (q.of.zone === undefined || q.of.zone === 'battlefield')) return printed(q.of);
+  if ('mostOfOpponent' in q) return printed(q.mostOfOpponent);
   if ('total' in q) return (q.of.zone === 'graveyard' || q.of.zone === 'hand') && q.of.controller === 'you' && printed(Object.fromEntries(Object.entries(q.of).filter(([k]) => k !== 'power' && k !== 'toughness' && k !== 'manaValue')) as ObjectFilter) && !q.of.counters && !q.of.damaged && !q.of.attached;
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';
   if ('countersOn' in q) return q.countersOn.t === 'self';
-  if ('happened' in q) return true;
+  if ('happened' in q || 'startingLife' in q) return true;
   if ('times' in q) return staticAmount(q.of);
   if ('minus' in q) return staticAmount(q.minus[0]) && staticAmount(q.minus[1]);
   return false;

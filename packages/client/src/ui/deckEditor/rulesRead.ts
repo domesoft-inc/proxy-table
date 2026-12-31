@@ -45,7 +45,9 @@ function readCards(list: readonly RulesCard[]): Map<DefKey, CardDef> {
     const def = makeDef({
       owner: OWNER,
       card: asWire(w),
-      ...(backWire ? { back: asWire(backWire), extraBack: compiled.faces[1]?.abilities ?? [] } : {}),
+      ...(backWire ? { back: asWire(backWire) } : {}),
+      // The other face, or the second part of a card written in two.
+      ...(compiled.faces[1] ? { extraBack: compiled.faces[1].abilities } : {}),
       extra: compiled.faces[0]?.abilities ?? [],
     });
     def.compiled = compiled;

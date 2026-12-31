@@ -21,6 +21,7 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
       return s.atEndStep ? first + ". At the beginning of that turn's end step, " + w.chain(s.atEndStep) : first;
     }
     case 'extraPhase':
+      if (s.untapEach || s.after) return (s.after ? 'after the second main phase this turn, there is ' : 'after this phase, there is ') + phasesText(s.phases) + (s.untapEach ? '. At the beginning of that combat, untap ' + w.ref({ t: 'each', filter: s.untapEach }) : '');
       return s.untap ? 'untap ' + w.ref(s.untap) + ' after this phase and there is ' + phasesText(s.phases) : 'after this phase, there is ' + phasesText(s.phases);
     case 'endTurn': return 'end the turn';
     case 'endCombat': return 'end the combat phase';

@@ -2,21 +2,27 @@
 // transform, attach (CR 613, 701.3, 701.15, 701.27).
 import { makePrompt } from '../agenda.js';
 import { isSpellOnStack } from '../spellEffects.js';
-import { chars, controllerOf } from '../characteristics.js';
+import { allChars, chars, controllerOf } from '../characteristics.js';
+import { chosenFor } from '../chosen.js';
 import { clone } from '../clone.js';
 import { removeFromCombat } from '../combat.js';
 import { emit } from '../events.js';
+import type { AbilityIR, Ref, Duration, ObjectFilter } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
-import { getDef } from '../library.js';
+import { getDef, hasBack } from '../library.js';
+import { matchesObjectFilter } from '../layers.js';
+import { phaseOut } from '../phasing.js';
 import { controlForbidden, heldOn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
+import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
-import type { GameState, ObjId } from '../state.js';
+import { mayEnchant } from '../sba.js';
+import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addEffect, addRule, askFor, durationOf, objectsOf, quantity } from './context.js';
+import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, objectsOf, playersOfRef, quantity, spokenOf } from './context.js';
 import { began, noteHere } from './results.js';
 
 export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Answer[] | null): Out {
@@ -47,12 +53,21 @@ export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Ans
   return 'next';
 }
 
+const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+
 export function pump(run: Run, step: StepOf<'pump'>): Out {
   const { state, memo } = run;
   const p = quantity(run, step.p);
   const t = quantity(run, step.t);
   if (p === null || t === null) return MANUAL('Change the power and toughness (the engine could not work out the amount).');
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  if (step.double) {
+    // CR 701.10b: each gets as much as it has now; what one of them gets does not count for another.
+    const now = ids.map((id) => chars(state, run.lib, id));
+    for (const d of now) addEffect(run, '7c', [d.id], { k: 'addPT', power: step.double === 'toughness' ? 0 : d.power ?? 0, toughness: step.double === 'power' ? 0 : d.toughness ?? 0 }, step.dur);
+    memo.them = ids;
+    return 'next';
+  }
   // CR 613.4c, 611.2c.
   addEffect(run, '7c', ids, { k: 'addPT', power: p, toughness: t }, step.dur);
   memo.them = ids;
@@ -69,7 +84,7 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   let abilities = step.abilities;
   if (step.oneOf && abilities.length > 1) {
     // "Gains your choice of flying, vigilance, or lifelink" (CR 608.2d): chosen now, in front of everyone.
-    const names = abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : a.span.text));
+    const names = abilities.map((a) => (a.kind === 'keyword' ? (a.kw === 'protection' && a.filter?.colors?.length === 1 ? 'protection from ' + COLOR_WORDS[a.filter.colors[0] ?? 'W'] : KEYWORDS[a.kw].name.toLowerCase()) : a.span.text));
     if (!answers && ids.length > 0) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing an ability',
@@ -86,20 +101,93 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   return 'next';
 }
 
+const WALKS: readonly string[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk'];
+
+/** "Creatures you control gain flying if a creature you control has flying. The same is true for ...": looked at once, as the instruction begins (CR 608.2c), and each quality of a protection by itself. */
+export function shareKeywords(run: Run, step: StepOf<'shareKeywords'>): Out {
+  const { state, lib, memo } = run;
+  const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  const kinds = new Set<string>(step.kinds.flatMap((k) => (k === 'landwalk' ? WALKS : [k])));
+  const found = new Map<string, AbilityIR>();
+  for (const d of allChars(state, lib, 'battlefield')) {
+    if (!matchesObjectFilter(state, step.among, d, run.you, run.self, filterEnv(run))) continue;
+    for (const { ir } of d.abilities) {
+      if (ir.kind !== 'keyword' || !kinds.has(ir.kw)) continue;
+      let filter = ir.filter;
+      if (filter?.chosenColor) {
+        // "Protection from the chosen color": the colour chosen for the creature that has it, not for the one that gets it.
+        const color = chosenFor(state, d.id, null).color;
+        const { chosenColor: _c, ...rest } = filter;
+        if (color === undefined) continue;
+        filter = { ...rest, colors: [color] };
+      }
+      const given = { ...clone(ir), ...(filter ? { filter } : {}) };
+      found.set(JSON.stringify([ir.kw, filter ?? null]), given);
+    }
+  }
+  if (found.size > 0) addEffect(run, '6', ids, { k: 'addAbilities', abilities: [...found.values()] }, step.dur);
+  memo.them = ids;
+  return 'next';
+}
+
+/** "~ phases out" (CR 702.26b): with what is attached, until the untap step of whoever controls it now. */
+export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
+  const ids = objectsOf(run, step.what);
+  phaseOut(run.state, run.lib, ids);
+  run.memo.them = ids;
+  return 'next';
+}
+
 export function goad(run: Run, step: StepOf<'goad'>): Out {
   const { state, memo } = run;
   // CR 701.15a-b: until your next turn they attack each combat if able, and attack a player
   // other than you if able (combat.ts reads who goaded them).
   const ids = objectsOf(run, step.what);
-  addRule(state, 'mustAttack', ids, run.you, 'untilYourNextTurn', true);
+  if (step.dur === undefined) addRule(state, 'mustAttack', ids, run.you, 'untilYourNextTurn', true);
+  else {
+    // "For as long as you control ~" (CR 611.2b): over already when that is no longer so (control.ts ends it later).
+    const source = run.self === null ? undefined : findObject(state, run.self);
+    if (!source || source.zone !== 'battlefield' || controllerOf(state, run.lib, source) !== run.you) { memo.them = ids; return 'next'; }
+    addRule(state, 'mustAttack', ids, run.you, 'whileSource', true, { source: source.id, youControl: true });
+  }
   memo.them = ids;
   return 'next';
+}
+
+/** What a description may say that only the resolving effect knows: such a group is fixed as it resolves. */
+const ONLY_NOW: readonly string[] = ['other', 'notRef', 'namedAsSelf', 'nameIsSelf', 'manaValueX', 'manaValueVs', 'powerVs', 'powerIs', 'attached', 'attachedTo', 'inCombatWith', 'linkedTo', 'chosenColor', 'chosenType'];
+
+/**
+ * "Creatures without flying can't block this turn", "creatures you control with defender can attack
+ * this turn as though they didn't have defender": it changes no characteristic, so it is not fixed on
+ * the creatures there are now (CR 611.2c). Detained permanents are named one by one (CR 701.35a) and
+ * "during its controller's next untap step" speaks of those there are: neither is for the turn only.
+ * except: whether the caller can leave out single ones ("creatures other than target creature").
+ */
+export function openGroup(run: Run, what: Extract<Ref, { t: 'each' }>, except = false): { match: ObjectFilter; matchSeat?: Seat; except?: ObjId[] } | null {
+  const { notRef, ...plain } = what.filter;
+  const left = except && notRef ? objectsOf(run, notRef) : undefined;
+  if (Object.keys(left ? plain : what.filter).some((k) => ONLY_NOW.includes(k))) return null;
+  const of = what.of === undefined ? undefined : playersOfRef(run, what.of);
+  if (of !== undefined && of.length !== 1) return null;
+  const seen = spokenOf(run, left ? plain : what.filter);
+  if (seen === null) return null;
+  const seat = of?.[0] ?? seen.seat;
+  return { match: JSON.parse(JSON.stringify(seen.filter)) as ObjectFilter, ...(seat === undefined ? {} : { matchSeat: seat }), ...(left ? { except: left } : {}) };
 }
 
 export function rule(run: Run, step: StepOf<'rule'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
-  addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur));
+  const open = step.what.t === 'each' && step.dur === 'untilEOT' && step.rule !== 'cantActivate' ? openGroup(run, step.what) : null;
+  if (open) {
+    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], ...open, controller: run.you, duration: durationOf(run, step.dur as Duration), createdTurn: state.turn.number });
+    memo.them = ids;
+    return 'next';
+  }
+  // The source it lasts with (CR 611.2b): control.ts ends it when that has gone.
+  const tied = run.self !== null && (step.dur === 'whileSource' || step.dur === 'whileYouControlSource') ? { source: run.self, youControl: step.dur === 'whileYouControlSource' } : undefined;
+  addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur), undefined, tied);
   memo.them = ids;
   return 'next';
 }
@@ -112,10 +200,25 @@ export function transform(run: Run, step: StepOf<'transform'>): Out {
   return 'next';
 }
 
-export function attachStep(run: Run, step: StepOf<'attach'>): Out {
+export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
-  const what = objectsOf(run, step.what)[0];
-  const to = objectsOf(run, step.to)[0];
+  let what = objectsOf(run, step.what)[0];
+  let to = objectsOf(run, step.to)[0];
+  // "an Equipment you control", "to a creature you control": chosen as this is carried out, not targeted (CR 608.2d, 701.3).
+  const open = step.pick === undefined ? null : step[step.pick];
+  if (open) {
+    const other = open === step.what ? to : what;
+    const from = objectsOf(run, open).filter((id) => id !== other && (other === undefined || (open === step.what ? mayAttach(state, lib, id, other) : mayAttach(state, lib, other, id))));
+    if (other !== undefined && !answers && from.length > 1) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing for an effect',
+        body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose what ' + (open === step.what ? 'is attached to ' : '') + chars(state, lib, other).name + (open === step.what ? '.' : ' is attached to.') },
+        default: { k: 'chooseObjects', objs: from.slice(0, 1) },
+      }));
+    }
+    const chosen = chosenOf(answers, 0).find((id) => from.includes(id)) ?? from[0];
+    if (open === step.what) what = chosen; else to = chosen;
+  }
   if (what === undefined || to === undefined || what === to) return 'next';
   attach(state, lib, what, to);
   return 'next';
@@ -124,9 +227,16 @@ export function attachStep(run: Run, step: StepOf<'attach'>): Out {
 /** CR 701.27: turns a two-faced permanent over; anything else stays as it is. */
 export function turnOver(run: Run, id: ObjId): void {
   const o = findObject(run.state, id);
+  if (o?.tokenDef?.back) {
+    // A double-faced token (CR 111.10i): its faces are kept with it, no card stands behind it.
+    o.tokenDef = { ...o.tokenDef, values: o.tokenDef.back, back: o.tokenDef.values };
+    o.face = o.face === 'front' ? 'back' : 'front';
+    emit(run.state, 'public', { k: 'transform', obj: id });
+    return;
+  }
   if (!o || o.card === null) return;
   const card = run.state.cards[o.card];
-  if (!card || getDef(run.lib, card.def).faces.length < 2) return;
+  if (!card || !hasBack(getDef(run.lib, card.def))) return;
   o.face = o.face === 'front' ? 'back' : 'front';
   emit(run.state, 'public', { k: 'transform', obj: id });
   // CR 306.5b speaks only of entering: a permanent that turns into a planeswalker has no loyalty
@@ -134,19 +244,25 @@ export function turnOver(run: Run, id: ObjId): void {
   zones.loyaltyAfterTransform(run.state, run.lib, id);
 }
 
+/** Whether the rules let this Aura, Equipment or Fortification go on that permanent: protection (CR 702.16c-d), an Equipment on a noncreature (CR 301.5c), what an Aura enchants (CR 303.4j). */
+function mayAttach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjId): boolean {
+  const d = chars(state, lib, what);
+  const h = chars(state, lib, to);
+  if (protectedFrom(state, h, d)) return false;
+  if (d.subtypes.includes('Equipment') && !hasType(h, 'creature')) return false;
+  return !d.subtypes.includes('Aura') || mayEnchant(d, h);
+}
+
 /**
  * Attaches an Aura, Equipment or Fortification to a permanent (CR 701.3). Nothing happens when
- * the rules forbid it: protection (CR 702.16c-d), an Equipment on a noncreature (CR 301.5c).
+ * the rules forbid it (mayAttach).
  * The attachment gets a new timestamp (CR 613.7e).
  */
 export function attach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjId): boolean {
   const obj = findObject(state, what);
   const host = findObject(state, to);
   if (!obj || !host || obj.zone !== 'battlefield' || host.zone !== 'battlefield' || what === to) return false;
-  const d = chars(state, lib, what);
-  const h = chars(state, lib, to);
-  if (protectedFrom(state, h, d)) return false;
-  if (d.subtypes.includes('Equipment') && !hasType(h, 'creature')) return false;
+  if (!mayAttach(state, lib, what, to)) return false;
   if (obj.attachedTo && 'obj' in obj.attachedTo && obj.attachedTo.obj === to) return true;   // CR 701.3b
   // Moving it would unattach it from where it is (CR 701.3d), which a rule may say can't happen (CR 101.2).
   if (heldOn(state, lib, obj)) return false;

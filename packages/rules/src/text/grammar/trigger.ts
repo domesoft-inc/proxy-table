@@ -3,9 +3,10 @@
 import type { ObjectFilter, TriggerIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, map, not, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { ordinal } from './condition.js';
+import { which } from './castRecord.js';
 import { bareCardName } from './named.js';
 import { linkedSubject } from './linked.js';
 import { nthTime } from './triggerLimits.js';
@@ -20,6 +21,10 @@ export const subject: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   linkedSubject,
   // "When Brass Warden enters": any object with that name, whoever controls it (named.ts).
   map(bareCardName, (name): ObjectFilter => ({ name })),
+  // "your commander": one you own; "a commander you control": anybody's (CR 903.3d).
+  map(lit('your commander'), (): ObjectFilter => ({ commander: true, owner: 'you' })),
+  map(lit('a commander you control'), (): ObjectFilter => ({ controller: 'you', commander: true })),
+  map(lit('a commander an opponent controls'), (): ObjectFilter => ({ controller: 'opponent', commander: true })),
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : f.f)),
   map(seq(word('another'), filterPhrase), ([, f]) => (f.plural ? null : sortFilter({ ...f.f, other: true }))),
 );
@@ -128,6 +133,9 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     (a.subject ? null : { ev: 'enters' as const, ...a, ...(y === undefined || !a.filter ? {} : { filter: withController(a.filter, y) }), ...how })),
   map(seq(alt(attachedSubject, groupSubject), word('dies', 'die')), ([a]) => ({ ev: 'dies' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(attacks|attack) alone')), ([a]) => (a.oneOrMore ? null : { ev: 'attacks' as const, ...a, alone: true as const })),
+  map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), lazy(() => which)), ([a, , as]) => ({ ev: 'attacks' as const, ...a, defender: 'player' as const, defenderIs: as })),
+  // "Attacks (you) and isn't blocked", "attack you and aren't blocked" (CR 509.3g).
+  map(seq(alt(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f }))), word('attacks', 'attack'), opt(attacked), word('and'), word("isn't", "aren't"), word('blocked')), ([a, , d]) => ({ ev: 'unblocked' as const, ...a, ...(d === undefined ? {} : { defender: d }), ...('oneOrMore' in a && a.oneOrMore && a.filter?.controller === 'opponent' ? { whose: 'opponent' as const } : {}) })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), attacked), ([a, , d]) => ({ ev: 'attacks' as const, ...a, defender: d })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack')), ([a]) => ({ ev: 'attacks' as const, ...a })),
   // "blocks alone": the only creature declared as a blocker (CR 506.5).
@@ -145,6 +153,7 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "Whenever you attack": one or more creatures you control attack (CR 508.1).
   // "Whenever you attack a player": once for each player attacked (triggers.ts).
   map(seq(lit('you attack'), alt(map(lit('a player'), () => 'player' as const), map(alt(lit('an opponent'), lit('one of your opponents')), () => 'notYou' as const))), ([, d]) => ({ ev: 'attacks' as const, filter: { types: ['creature' as const], controller: 'you' as const }, oneOrMore: true as const, defender: d })),
+  map(lit('you attack with your commander'), () => ({ ev: 'attacks' as const, filter: { controller: 'you' as const, commander: true, owner: 'you' as const }, oneOrMore: true as const })),
   map(alt(lit('you attack with one or more creatures'), lit('you attack')), () => ({ ev: 'attacks' as const, filter: { types: ['creature' as const], controller: 'you' as const }, oneOrMore: true as const })),
 );
 
@@ -153,6 +162,8 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('attacks alone')), ([f]) => ({ ev: 'attacks' as const, filter: f, alone: true as const })),
   // "becomes blocked by a creature": once for each creature that blocks it (CR 509.3d).
   opposingEvent(map(seq(subject, lit('becomes blocked by'), word('a', 'an'), filterPhrase), ([f, , , o]) => (o.plural ? null : { ev: 'becomesBlocked' as const, filter: f, opposing: kindOf(o.f) }))),
+  // "Whenever a creature blocks ~": the same event, said of the other side.
+  opposingEvent(map(seq(word('a', 'an'), filterPhrase, word('blocks'), lit('~')), ([, o]) => (o.plural ? null : { ev: 'becomesBlocked' as const, filter: { nameIsSelf: true }, opposing: kindOf(o.f) }))),
   map(seq(subject, lit('becomes blocked')), ([f]) => ({ ev: 'becomesBlocked' as const, filter: f })),
   map(seq(subject, lit('blocks alone')), ([f]) => ({ ev: 'blocks' as const, filter: f, alone: true as const })),
   // "blocks a creature": once for each attacking creature it blocks (CR 509.3b). "blocks by a
@@ -161,6 +172,13 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   opposingEvent(map(seq(subject, word('blocks'), opt(word('by')), word('a', 'an'), filterPhrase), ([f, , , , o]) => (o.plural ? null : { ev: 'blocks' as const, filter: f, opposing: kindOf(o.f) }))),
   // "untaps" is "becomes untapped" (CR 701.26b, 603.2e).
   map(seq(subject, alt(lit('becomes untapped'), word('untaps'))), ([f]) => ({ ev: 'untapped' as const, filter: f })),
+  map(seq(subject, lit('exploits a creature')), ([f]) => ({ ev: 'exploits' as const, filter: f })),   // CR 702.110b
+  map(seq(subject, word('explores', 'connives')), ([f, ev]) => ({ ev: ev as 'explores' | 'connives', filter: f })),   // CR 701.44, 701.50
+  // "Whenever you exert a creature" (CR 701.43): only its controller exerts a permanent.
+  map(seq(lit('you exert'), subject), ([, f]) => ({ ev: 'exerted' as const, filter: f.nameIsSelf ? f : withController(f, 'you') })),
+  map(seq(subject, lit('enlists a creature')), ([f]) => ({ ev: 'enlists' as const, filter: f })),   // CR 702.154
+  map(seq(subject, lit('becomes monstrous')), ([f]) => ({ ev: 'becomesMonstrous' as const, filter: f })),   // CR 701.37b
+  map(seq(subject, lit('is turned face up')), ([f]) => ({ ev: 'turnedFaceUp' as const, filter: f })),   // CR 708.8
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
   map(seq(subject, word('enters'), theBattlefield, tappedOrNot, underYourControl), ([f, , , how, y]) => ({ ev: 'enters' as const, filter: withController(f, y), ...how })),
   map(seq(subject, lit('dies or is put into exile from the battlefield')), ([f]): TriggerIR => ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] })),
@@ -176,6 +194,9 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "your graveyard": only a card, or a token, you own (CR 404.2), whoever controlled it. Not "dies": that is any graveyard.
   map(seq(subject, lit('is put into your graveyard from the battlefield')), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f, whose: 'your' as const, from: ['battlefield' as const] })),
   map(seq(subject, lit('leaves the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f })),
+  // "attacks the player with the most life or tied for most life", "attacks the monarch" (CR 702.105a, 726.1).
+  map(seq(subject, word('attacks'), alt(lit('a player'), lit('an opponent')), lit('who has more life than you')), ([f]) => ({ ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderIs: 'moreLife' as const })),
+  map(seq(subject, word('attacks'), lazy(() => which)), ([f, , as]) => ({ ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderIs: as })),
   map(seq(subject, word('attacks'), attacked), ([f, , d]) => ({ ev: 'attacks' as const, filter: f, defender: d })),
   map(seq(subject, word('attacks')), ([f]) => ({ ev: 'attacks' as const, filter: f })),
   map(seq(subject, word('blocks')), ([f]) => ({ ev: 'blocks' as const, filter: f })),
@@ -196,6 +217,9 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "... of a spell or ability an opponent controls": whose is who controls what targets it.
   map(seq(subject, lit('becomes the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([f, , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, filter: f, ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
+  map(seq(subject, lit('becomes the target of a spell'), opt(controlledBy)), ([f, , by]) => ({ ev: 'becomesTarget' as const, filter: f, bySpell: true as const, ...(by ? { whose: by } : {}) })),
+  // "One or more creatures you control become the target of an activated ability": once for each such ability (CR 603.2c).
+  map(seq(lit('one or more'), filterPhrase, lit('become the target of an activated ability'), opt(controlledBy)), ([, f, , by]) => (!f.plural || f.f.zone !== undefined ? null : { ev: 'becomesTarget' as const, filter: f.f, oneOrMore: true as const, byActivated: true as const, ...(by ? { whose: by } : {}) })),
   // "You become the target", "you or a creature you control becomes the target" (CR 115.1).
   map(seq(word('you'), opt(seq(word('or'), subject)), word('become', 'becomes'), lit('the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([, or, , , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, you: or ? 'also' as const : 'only' as const, ...(or ? { filter: or[1] } : {}), ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
@@ -211,6 +235,29 @@ export const whoseWord: P<'your' | 'opponent' | 'each'> = alt(
 /** "you cast an instant or sorcery spell", "an opponent draws a card", "you gain life". */
 const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('you cast ~'), () => ({ ev: 'cast' as const, filter: SELF, whose: 'your' as const })),
+  // Magecraft: "you cast or copy an instant or sorcery spell" (CR 707.10: a copy is not cast).
+  map(seq(whoseWord, alt(lit('cast or copy'), lit('casts or copies')), word('a', 'an'), filterPhrase), ([w, , , f]) => {
+    const { zone, ...rest } = f.f;
+    if (zone !== 'stack' || f.plural) return null;
+    const what = Object.keys(rest).length === 0 ? {} : { filter: sortFilter(rest) };
+    return { ev: 'cast' as const, ...what, whose: w, or: [{ ev: 'copies' as const, ...what, whose: w }] };
+  }),
+  // "your first noncreature spell each turn", "their first instant, sorcery, or Villain spell each turn".
+  map(seq(whoseWord, word('cast', 'casts'), word('your', 'their'), ordinal, filterPhrase, lit('each turn')), ([w, , , nth, f]) => {
+    const { zone, ...rest } = f.f;
+    return zone !== 'stack' || f.plural || Object.keys(rest).length === 0 ? null : { ev: 'cast' as const, filter: sortFilter(rest), whose: w, nth };
+  }),
+  // "a player casts a spell from a graveyard" (CR 601.2a): any graveyard.
+  map(seq(whoseWord, word('cast', 'casts'), word('a', 'an'), filterPhrase), ([w, , , f]) => {
+    const { zone, ...rest } = f.f;
+    return zone !== 'graveyard' || f.plural || rest.controller !== undefined ? null : { ev: 'cast' as const, ...(Object.keys(rest).length === 0 ? {} : { filter: sortFilter(rest) }), whose: w, from: ['graveyard' as const] };
+  }),
+  map(seq(whoseWord, word('create', 'creates'), alt(map(lit('one or more'), () => true), map(word('a', 'an'), () => false)), filterPhrase), ([w, , many, f]) => {
+    if (f.f.token !== true || f.plural !== many || f.f.controller !== undefined || f.f.zone !== undefined) return null;
+    const { token: _token, ...rest } = f.f;
+    return { ev: 'createsToken' as const, whose: w, ...(many ? { oneOrMore: true as const } : {}), ...(Object.keys(rest).length === 0 ? {} : { filter: rest }) };
+  }),
+  map(seq(whoseWord, alt(lit('commit a crime'), lit('commits a crime'))), ([w]) => ({ ev: 'crime' as const, whose: w })),
   map(seq(whoseWord, word('cast', 'casts'), word('a', 'an'), filterPhrase), ([w, , , f]) => {
     const filter: ObjectFilter = { ...f.f };
     // ("an instant or sorcery" without "spell": what is cast is a spell, and only a spell is either, CR 304.1, 307.1.)
@@ -264,6 +311,7 @@ const stepEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(lit('the beginning of'), whoseStep, stepName), ([, w, s]) => ({ ev: 'step' as const, step: s, whose: w })),
   map(alt(lit('the beginning of combat on your turn'), lit('the beginning of your combat on your turn')), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'your' as const })),
   map(lit('the beginning of each combat'), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),
+  map(lit('end of combat on your turn'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'your' as const })),
   map(lit('the end of combat'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'each' as const })),
 );
 

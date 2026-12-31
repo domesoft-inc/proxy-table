@@ -62,8 +62,9 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `linked.ts` | Linked abilities: what a permanent exiled or chose is kept on that object (`GameObject.linked`), so a new object has none; `zones.ts` calls `afterMove`, which returns the cards held "until ~ leaves the battlefield" at once and keeps the links of a permanent that left for its leaves and sacrifice abilities (`GameState.leftLinks`). `text/links.ts` joins the abilities of one card after reading; `ObjectView.exiledWith` tells clients which exiled card lies with which permanent | 607, 610.3, 400.7, 406.3 |
 | `later.ts` | Durations that end in a later turn of one player (`EffectDuration.untilTurnOf`): until the end of your next turn, until your next end step or upkeep. Asked by `layers.ts` and ended in `turn.ts` | 500.5, 611.2 |
 | `turnOrder.ts` | What waits in the turn structure, as plain lists on `TurnState`: extra turns (`extraTurns`, the most recent first, each with what it carries for its end step in `extraTurnRiders`), extra phases of this turn (`extraPhases`), and skips used up when they apply (`skips`). `turn.ts` takes from them (`leavePhase`, `goTo`, `beginNextTurn`) and also ends the turn or the combat phase (`endTheTurn`, `endTheCombat`); `fix.ts` and `multiplayer.ts` drop what can no longer be played and say so | 500.7, 500.8, 500.11, 614.10, 725, 800.4 |
+| `phasing.ts` | Phasing (CR 702.26): a phased-out permanent keeps its id and all it remembers, but is taken out of the battlefield's list (its zone reads `phased`, `GameState.phased` says who controlled it and what it went out with), so nothing that looks at the battlefield finds it; it comes back as that player's untap step begins (502.1). The view lists such permanents apart (`SeatView.phased`); moving one with a fix brings it back |
 | `restrictions.ts` | When and by whom an ability may be activated or a spell cast, from the card's own words: steps, a number of times a turn, "any player may activate", "cast only if / only during". Asked by `casting.ts` and `mana.ts` for the legal actions and again when the action is taken; the refusal says why and carries the usual "do it anyway" | 601.3, 602.2, 602.5 |
-| `replace.ts` | Replacement effects (pure planners that replay the affected player's picks): enters tapped / with counters (also "unless ..." and other permanents' "enter tapped"), "would die, exile it instead" and "return it to the battlefield instead" (also once each turn), token and counter doubling and "plus an additional token", damage "plus N" and doubled, life gained, cards drawn, scry replaced, "triggers an additional time". Two or more on one event: the affected player is asked which applies first, a self-replacement effect first, each once per event. The commander's 903.9b choice is in `zones.ts` | 614, 614.5, 614.15, 616.1 |
+| `replace.ts` | Replacement effects (pure planners that replay the affected player's picks): enters tapped / with counters (also "unless ..." and other permanents' "enter tapped"), "would die, exile it instead" and "return it to the battlefield instead" (also once each turn), token and counter doubling and "plus an additional token", damage "plus N" and doubled, life gained, cards drawn, scry replaced, "triggers an additional time" (also only for what an entering, attacking or dying permanent caused: `EventFilter.cause`, 603.2d). Two or more on one event: the affected player is asked which applies first, a self-replacement effect first, each once per event. The commander's 903.9b choice is in `zones.ts` | 614, 614.5, 614.15, 616.1 |
 | `replaceTasks.ts` | The same for places that cannot stop to ask (counters put by proliferate, riot or as a permanent enters, lifelink's gain, a draw inside another action): the question goes on the agenda as a `zones` task and the event is finished when it is answered | 616.1, 122.6 |
 | `events.ts` | `GameEvent` union, a ring of the last 512 with per-event visibility. `seq` only ever goes up, also through a cancel. Events are never changed once emitted, so a draft shares them with the state it came from | 603.2, 603.10 |
 | `turn.ts` | Steps, turn-based actions, land drop count, skipping the first draw, cleanup discard, extra cleanup | 500-514, 703, 103.8 |
@@ -72,6 +73,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `casting.ts` | 601.2a-i as a resumable sequence; 602 activation; play land (116.2a); cancel (734) | 601, 602, 116, 305, 734 |
 | `costs.ts` | Cost model and payment: mana, {T}/{Q}, sacrifice, discard, life, counters, exile | 118, 107.3 (X) |
 | `mana.ts` | Mana pool with restrictions, mana abilities outside the stack, emptying between steps | 106, 605 |
+| `manaRider.ts` | What a mana ability does besides adding mana, carried out at once (through `effectsRunner.ts`, the door to `effects.ts`) | 605.1a, 605.3b |
 | `payment.ts` | Concrete auto-pay planner (which sources to tap for what) plus manual pay from pool | 601.2g-h, 118.3 |
 | `combat.ts` | Declare attackers (multiple players), blockers APNAP, requirements and restrictions, damage assignment, first-strike step, commander damage. Blocking requirements (509.1c) are obeyed as far as a search of the possible blocks can tell; past `MAX_BLOCK_SEARCH` any legal declaration stands and a `requirement` event names who was left out. A cost to attack or block (508.1g-j, 509.1d-g) is asked through the pay prompt (`declaring`) after the declaration is chosen and before it is made; "back" takes the declaration back | 506-511, 802 |
 | `keywords.ts` | Data table of keyword abilities: evasion, combat damage, static rule hooks | 702 |
@@ -83,19 +85,21 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `damage.ts` | Dealing damage, shared by combat and effects: protection and static prevention, infect, wither, toxic, deathtouch, lifelink, commander damage, planeswalkers. `shieldQuestion` is the decision an affected player owes before the damage is dealt | 120, 702.2, 702.15, 702.90 |
 | `shields.ts` | Prevention shields that are used up (`PreventionShield.left`): a plan that replays the affected players' picks, which of several simultaneous hits a shield is used on and which of two prevention effects on one hit applies first; unpreventable damage leaves a shield alone; a `prevented` event for "when damage is prevented this way" | 615.7, 615.12, 615.13, 616.1 |
 | `spent.ts` | The mana spent on a spell or ability (`StackData.paid`), kept on the permanent a spell becomes only when one of its abilities asks (`GameObject.castMana`), and what produced it | 106.3, 601.2h |
-| `keywordAbilities.ts` | The triggered abilities melee, myriad, rampage, renown and vanishing stand for, built as IR when the keyword is on an object (hooked into `builtin.ts`); `effects/designations.ts` carries out the `designate` step (renowned); `effects/myriad.ts` makes myriad's tokens and their exile at end of combat | 702.121, 702.116, 702.23, 702.112, 702.63 |
+| `keywordAbilities.ts` | The abilities melee, myriad, rampage, renown, vanishing, evoke, echo, encore, embalm, eternalize, job select, dethrone, annihilator, afflict, bushido, battle cry, training, decayed and backup (its abilities put with it by `text/settleBackup.ts`) stand for, built as IR when the keyword is on an object (hooked into `builtin.ts`); evoke's cost is one of the ways of `castWays.ts`; `effects/encore.ts` makes encore's tokens; `effects/designations.ts` carries out the `designate` step (renowned); `effects/myriad.ts` makes myriad's tokens and their exile at end of combat; `effects/attackWhat.ts` asks what a creature put onto the battlefield attacking attacks, when there is more than one thing (508.4) | 702.121, 702.116, 702.23, 702.112, 702.63, 702.74, 702.30, 702.141, 702.128, 702.129, 702.182, 702.105, 702.165 |
 | `copyValues.ts`, `effects/becomeCopy.ts` | The copiable values of an object with the copy effects on it, and a permanent that "becomes a copy of" an object: a layer 1 effect with its exceptions. The view says so on the battlefield (`ObjectRulesView.copy`, beside the copied `name`; `ObjectView.def` still names the card it is by itself), and the table draws the copied card with a "copy" mark (`client/src/ui/rules/adapter.ts`) | 707.2, 707.3, 707.9, 613.1a |
-| `keywordCrewSuspend.ts`, `crew.ts`, `suspend.ts`, `effects/suspend.ts` | Crew: an activated ability whose cost is tapping untapped creatures with total power N or more (`CostPart.totalPower`; the question and its check in `costs.ts` and `crew.ts`), making the Vehicle an artifact creature until end of turn; a seat that could crew is given priority at its own beginning of combat and, when attacked, at declare attackers whatever its stops say (`priority.ts`, `crewMatters`). Suspend: an ability of the card in hand marked `special`, paid like a cost and carried out without the stack (`suspend.finishSpecial`, called from `casting.ts`); two triggered abilities that work in exile (the upkeep counter, the cast when the last one comes off: `castSuspended`, through `castDuringResolution`); haste for a creature cast that way (`stack.ts`); "exile ... with N time counters on it. If it doesn't have suspend, it gains suspend" (`StepIR` `suspend`, the designation `suspend` on the exiled card; reader in `text/grammar/suspend.ts`) | 702.122, 301.7, 702.62 |
+| `keywordCrewSuspend.ts`, `crew.ts`, `suspend.ts`, `effects/suspend.ts` | Crew: an activated ability whose cost is tapping untapped creatures with total power N or more (`CostPart.totalPower`; the question and its check in `costs.ts` and `crew.ts`), making the Vehicle an artifact creature until end of turn; a seat that could crew is given priority at its own beginning of combat and, when attacked, at declare attackers whatever its stops say (`priority.ts`, `crewMatters`). Suspend: an ability of the card in hand marked `special`, paid like a cost and carried out without the stack (`suspend.finishSpecial`, called from `casting.ts`); two triggered abilities that work in exile (the upkeep counter, the cast when the last one comes off, which its owner may refuse: `castSuspended`, through `castDuringResolution`); haste for a creature cast that way (`stack.ts`); "exile ... with N time counters on it. If it doesn't have suspend, it gains suspend" (`StepIR` `suspend`, the designation `suspend` on the exiled card; reader in `text/grammar/suspend.ts`) | 702.122, 301.7, 702.62 |
 | `keywordEnters.ts` | What a keyword does as its permanent enters: riot's choice of a +1/+1 counter or haste (asked from `zones.ts`), vanishing's time counters (`replace.ts`) | 702.136, 702.63 |
 | `chosen.ts`, `enterChoice.ts` | A choice made as a permanent enters ("As ~ enters, choose a color": a colour, creature types, a card name, a player, an opponent, an anchor word). `enterChoice.ts` asks its controller once it has entered, before state-based actions and triggers (asked from `zones.ts`, as riot is); `chosen.ts` keeps the answer on the object (`GameObject.chosen`, lost with the object, never copied, shown in the view) and is what filters ("of the chosen type"), "the chosen player", "mana of the chosen color" and an anchor word's abilities (`AbilityIR.onlyIfWord`) read. The fix `choice` sets or clears it. The reader is `text/enterChoice.ts` | 614.12, 607.2d, 400.7 |
 | `kicker.ts` | Kicker: the question while casting, the cost added to the total and named in the pay prompt, "if it was kicked" for the spell and the permanent it becomes; `text/grammar/keywordsMore.ts` reads these keywords and the keyword actions connive and detain | 702.33, 601.2b, 701.50, 701.35 |
 | `castWays.ts` | Ways to cast a card: permissions to cast or play from a graveyard, exile or the top of a library (statics `castFrom`, effects `RuleEffect` 'mayPlay', flashback, escape), what is paid (mana cost, an alternative cost, nothing: `StackData.way`), the question which way and the one about optional additional costs while casting, flash by a static ability, "look at the top card of your library any time" (`seenTopCards`, used by `view.ts`). `casting.castDuringResolution` casts a card while an effect resolves (the function for "cast it without paying its mana cost"); `effects/casts.ts` carries out `mayCast` and `castNow`; `text/grammar/casts.ts` reads the wordings | 601.2a-b, 601.3, 118.8, 118.9, 305.1, 401.5, 608.2g, 702.34, 702.137, 702.138 |
+| `hidden.ts` | Whether a hand holds a card the others do not know (`holdsSecret`): who may then be the only one to know that nothing in it fits is asked, or told so in private, all the same (see "Questions about hidden cards") | 400.2 |
 | `couldProduce.ts` | "One mana of any color that a land an opponent controls could produce", "any type that a land you control could produce": the colours or types the mana abilities of those lands could make, whatever their costs and whether the lands are tapped; lands that only look at each other make nothing (`ir.ts` `LandsMana`) | 106.7 |
 | `spentRiders.ts` | "When that mana is spent to cast a creature spell that shares a creature type with your commander, scry 1": the mana carries the rider (`ManaUnit.whenSpent`), and each unit spent on a spell that fits triggers once as the spell is cast | 106.6, 603.7 |
 | `creatureTypes.ts` | Which subtypes are creature types, sharing one, and changeling: every creature type in every zone (`state.hasSubtype` and the other matchers ask here) | 205.3m, 702.73 |
 | `enterReveal.ts` | "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless you revealed a Dragon card this way or ...": asked in private as it enters (`ReplacementIR.unlessReveal`, `replace.ts`, `zones.ts`) | 614.1c, 614.12 |
-| `dash.ts`, `spellEffects.ts` | Dash: the alternative cost (`castWays.ts`), haste and the return at the next end step. What an effect gives a permanent spell on the stack, the permanent it becomes keeps | 702.109, 400.7a |
-| `copies.ts` | Copies of spells: the copy is made on the stack with the modes, X and targets of the spell, is not cast, and may get new targets where the text says so (`copySpellOnStack`, `newTargetsOffer`); as it resolves a copy of a permanent spell becomes a token (`copyBecomesToken`, called by `stack.ts`); `withExceptions` applies "except it isn't legendary" and the like to the copiable values of a token copy. `copyKeywords.ts` holds what storm and cascade stand for (the storm count is the binding `castBefore`, set by `triggers.ts` as the spell is cast); `effects/copies.ts` carries out `copySpell` and `cascade`; `text/grammar/copies.ts` reads the wordings. `triggers.ts` lets a spell on the stack see its own casting ("when you cast this spell") | 707.2, 707.9, 707.10, 702.40, 702.85, 111.12 |
+| `foretell.ts` | Foretell: a special action from the hand (finished in `suspend.ts`) that exiles the card face down, known to its owner only; the cast from exile on a later turn is one of the ways of `castWays.ts`. Also what a spell remembers of how it was cast (from exile, foretold, an amount worked out as it was cast) | 702.143, 116.2h |
+| `dash.ts`, `spellEffects.ts` | Dash and blitz: the alternative cost (`castWays.ts`), haste and the return, or the sacrifice, at the next end step. What an effect gives a permanent spell on the stack, the permanent it becomes keeps | 702.109, 702.152, 400.7a |
+| `copies.ts` | Copies of spells: the copy is made on the stack with the modes, X and targets of the spell, is not cast, and may get new targets where the text says so (`copySpellOnStack`, `newTargetsOffer`); as it resolves a copy of a permanent spell becomes a token (`copyBecomesToken`, called by `stack.ts`); `withExceptions` applies "except it isn't legendary" and the like to the copiable values of a token copy. `copyKeywords.ts` holds what storm, gravestorm, demonstrate and cascade stand for (the storm count is the binding `castBefore`, set by `triggers.ts` as the spell is cast); `effects/copies.ts` carries out `copySpell` and `cascade`; `text/grammar/copies.ts` reads the wordings. `triggers.ts` lets a spell on the stack see its own casting ("when you cast this spell") | 707.2, 707.9, 707.10, 702.40, 702.85, 111.12 |
 | `monarch.ts`, `blessing.ts`, `emblems.ts`, `enchantPlayer.ts`, `stateTriggers.ts` | Designations of players and what goes with them. The monarch is `GameState.monarch` (one seat or absent): `becomeMonarch` asks `playerRules.cantBecomeMonarch`, `monarchTriggers` (called by `triggers.collect` for each event) makes the two rule triggers (a card at the monarch's end step; a creature's combat damage to the monarch makes its controller the monarch), `monarchLeft` (called by `multiplayer.ts`) hands it on when the monarch leaves. The city's blessing is `'cityBlessing'` in `PlayerState.designations`, given by `checkAscend` (called with the state-based actions, for a permanent with ascend) and `ascendAsResolving` (`stack.ts`, for a spell), never taken. An emblem is a `GameObject` of kind `emblem` in the command zone whose abilities are its copiable values (`copyOf`): `statics.ts` and `rules.ts` count it among the sources of static abilities, `triggers.ts` among those that see events. An Aura with "enchant player" is attached to a player (`attachedTo: { player }`; `casting.ts`, `stack.ts` and `sba.ts` already knew how), and `enchantedPlayer` says who that is. `collectStateTriggers` (called by `priority.advance` after `triggers.collect`) puts a state trigger among the pending ones when its state is true and that trigger is neither pending nor on the stack. `effects/designations.ts` carries out `becomeMonarch` and `emblem`; `text/grammar/designations.ts` reads the wordings and `text/settleDesignations.ts` keeps them to where the engine knows whom the words mean. All of it is public and in the view (`PlayerView.monarch`, `blessing`, `emblems`); the fixes `monarch`, `blessing`, `emblem` and `removeEmblem` give and take each | 726, 702.131, 114, 303.4, 702.5d, 704.5m, 603.8 |
 | `builtin.ts` | The predefined tokens (Treasure, Food, Clue, Blood, Gold, Map) and the abilities keywords stand for (prowess, exalted, undying, persist, ward, equip, cycling) | 111.10, 702 |
 | `prompts.ts` | `Prompt`, `PromptBody`, `PromptGroup`, `Answer` types (one answer shape per prompt kind) and `isAnswerShape`, the structural check. Legality is `answers.ts` | 101.4, 601.2 |
@@ -117,29 +121,39 @@ an entry. The executors live in `effects/`, one file per group of ops:
 
 | File (under `src/effects/`) | Ops |
 |---|---|
-| `cards.ts` | draw, discard, mill, scry, surveil, search, shuffle, dig, impulse |
+| `cards.ts` | draw, discard, mill, scry, surveil, search (also by several players at once), shuffle, dig, impulse |
 | `zones.ts` | destroy, exile, sacrifice, playerSacrifices, returnToHand, move |
-| `permanents.ts` | tap, untap, pump, grant, goad, rule, transform, attach |
+| `permanents.ts` | tap, untap, pump, grant, shareKeywords, goad, rule, transform, attach |
 | `control.ts` | control, exchangeControl |
 | `become.ts` | become: "becomes a 3/3 Elk creature", "loses all abilities", base power and toughness, switching them: one continuous effect per layer it changes (CR 613.1d-f, 613.4b, 613.4d) |
 | `counters.ts` | counters, proliferate |
+| `behold.ts` | behold (CR 701.4) |
+| `takeCounters.ts` | takeCounters: counters of any kind taken off (CR 122.1) |
+| `exchangeLife.ts` | life totals exchanged (CR 701.12) |
 | `tokens.ts` | token |
 | `mana.ts` | addMana |
 | `damage.ts` | gainLife, loseLife, damage, fight, prevent (all damage for the turn, or a shield that is used up) |
 | `choices.ts` | modal, may, choosePlayer, chooses (one player among their own, or with `any` among the objects of every player the filter allows; `upTo`: fewer or none; told of a group: each player in turn order, in the open, CR 101.4) |
+| `inTurn.ts` | eachDoes: the same instructions for each of several players in turn order, a "may" at their start decided by all first (CR 101.4); eachOne: the same for each of several objects |
 | `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil; and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
+| `aside.ts` | putRest ("the rest on the bottom in a random order"), aim ("choose target ..." and nothing more; what follows speaks of it), and what an Aura put onto the battlefield by an effect, or a token that is a copy of one, enchants (CR 303.4f) |
+| `raceExile.ts` | revealSwap (each of two players reveals a card and loses life by the other's), exileEach and keepOut (each player exiles until a card of a kind; one of the cards is taken out of what may be cast) |
+| `piles.ts` | piles (one player separates cards into two piles, another chooses one of them, CR 701.33) |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
 | `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`) |
+| `reselect.ts` | reselect (what an attacking creature attacks is chosen again, CR 508.7) |
+| `ring.ts` | ringTempts (the Ring's level and its bearer; the emblem's abilities are in `src/ring.ts`, CR 701.54) |
+| `dealOut.ts` | dealOut (one of the top cards to each place named: hand, bottom, graveyard, exile; only who looks sees them) |
 | `counterspells.ts` | counter, pay (one payer decides it; `each`: every player decides in turn order, then pays, then each answer's outcome; `together`: one cost shared out, paid in full or not at all; `x`: the value of {X}), `_player` (who "that player" is for one player's outcome) |
-| `gameEnd.ts` | loseGame, winGame (always one yes/no question to the controller first, default no; a yes can be taken back with the `undoVerdict` fix), playerRule (a rule about players for a while, kept in `GameState.playerRules`) |
+| `gameEnd.ts` | loseGame, winGame (always one yes/no question to the controller first, default no; a yes can be taken back with the `undoVerdict` fix; after a no a state trigger waits until its state has ended, `GameState.refusedStates`), playerRule (a rule about players for a while, kept in `GameState.playerRules`) |
 | `byHand.ts` | manual |
 | `combat.ts` | combatRule (a combat rule for the turn: who can't block it, must block, "all creatures able to block it do so", a cost to attack or block; kept in `state.combatRules`), becomeBlocked |
 | `turns.ts` | extraTurn (with what happens at that turn's end step), extraPhase (in the ending phase: by hand), endTurn and endCombat (the rest of the instructions first, then the stack is exiled and the game moves on in the middle of the resolution), skip, removeFromCombat |
 | `context.ts` | no op: what every executor shares (`Run`, `askFor`, `objectsOf`, `players`, `quantity`, `moveAll`, ...) |
 | `automatic.ts` | no op: `fullyAutomatic` and `isAutomatic` |
 | `linked.ts` | exile with `until`, `linked` or `faceDown` (handed over by `zones.ts`), link ("choose a creature" that another ability of the card calls "the chosen creature"); `linkedObjects` for `Ref` `linked` |
-| `copies.ts` | copySpell (one or several copies, by the controller or by another player who may decline; new targets asked one copy at a time), cascade (exile from the top one card at a time until a nonland card of lesser mana value, the free cast through `casting.castDuringResolution`, the rest to the bottom in a random order) |
+| `copies.ts` | copySpell (one or several copies, by the controller or by another player who may decline; new targets asked one copy at a time; a spell that has left the stack is copied from `GameState.leftSpells`, where `zones.ts` keeps it while something is still to copy it, CR 608.2h), cascade (exile from the top one card at a time until a nonland card of lesser mana value, the free cast through `casting.castDuringResolution`, the rest to the bottom in a random order) |
 | `designations.ts` | designate (renowned), becomeMonarch (one player, or left to the table when the words name several), emblem (the controller gets an emblem with the abilities read from the quoted words) |
 | `results.ts` | no op: what the instructions of the resolving effect really did (`Memo.res`), for "this way": `moveNoted`, `noteHere`, `began`, `resultItems`, `resultAmount` |
 
@@ -159,7 +173,7 @@ The real types are in `packages/rules/src/state.ts`, `events.ts`, `prompts.ts` a
 - **`StackData`** has no `controller` (it is `GameObject.controller`), and carries a copy of the ability's IR (`ability`, with `abilityIndex` and `text`) instead of `abilityRef`: granted, intrinsic and token abilities have no def index, and CR 113.7a wants the ability independent of its source. `complete` is false until 601.2i.
 - **`Target`** (`{ obj } | { player }`) replaces the mixed `Seat | ObjId` and `TargetChoice`/`Candidate` spellings everywhere.
 - **`GameState`** adds `settings` (`RulesSettings`), `stage` (`'mulligan' | 'playing' | 'over'`) and `casting` (the cancel checkpoint of CR 734.1, a whole earlier state, never nested).
-- **`PlayerState`** adds `maxHandSize` and `lastTurn` (for summoning sickness, CR 302.6); `StopPrefs` holds the per-step stops, "pass until" and the commander auto-answer.
+- **`PlayerState`** adds `maxHandSize`, `lastTurn` (for summoning sickness, CR 302.6), `prevTurn`, `turnsTaken` and what it attacked with and whom (`attackedPower`, `attackedPlayers`, and by creature `lastCombat`; asked by `Quantity` `yours`); `StopPrefs` holds the per-step stops, "pass until" and the commander auto-answer.
 - **`TurnState`** adds `tbaDone`, `extraTurns` and `startingPlayer` (and, all optional, `extraTurnRiders`, `extra`, `extraPhases`, `extraPhase` and `skips`: `turnOrder.ts`); `CombatState` adds `attackersDeclared` and `blockersDeclared`.
 - **Designations** (all optional, absent until used): `GameState.monarch` is the seat of the monarch (CR 726); `PlayerState.designations` holds `'cityBlessing'` (CR 702.131c). An emblem (CR 114) is an object of kind `emblem` in `zones.command` with its abilities in `copyOf`.
 - **`ReplacementEffect`** is `event`, `match` (`EventFilter`) and `apply` (`ReplacementOutcome`); `ReplacementIR` in `ir.ts` has the same three. Effects, replacements and delayed triggers carry a duration and the turn they began.
@@ -211,7 +225,7 @@ interface GameObject {
   owner: Seat; controller: Seat;
   face: 'front' | 'back';                      // 712
   copyOf?: CopiableValues;                     // layer 1 (707.2); otherwise from def or token
-  status: { tapped: boolean; faceDown: boolean; phasedOut: false };   // 110.5 status
+  status: { tapped: boolean; faceDown: boolean; phasedOut: boolean };   // 110.5 status
   counters: Record<string, number>;            // 122
   damage: number; deathtouched: boolean;       // 120.3, 704.5g/h
   timestamp: number;
@@ -406,7 +420,7 @@ Indestructible (702.12) stops "destroy" but not 704.5f.
 - delayed triggers (603.7);
 - built-in rule triggers.
 
-The intervening "if" is checked when the ability triggers and again on resolution (603.4). Each trigger becomes a `PendingTrigger`. At the next priority check, `putPendingTriggers` groups them by controller in APNAP order. A controller with two or more gets an `orderTriggers` prompt; the default is the order the triggers happened. Then the two-part 603.3b ordering applies.
+The intervening "if" is checked when the ability triggers and again on resolution (603.4). Each trigger becomes a `PendingTrigger`. At the next priority check, `putPendingTriggers` groups them by controller in APNAP order. A controller with two or more gets an `orderTriggers` prompt; the default is the order the triggers happened. There is no prompt when all of them are one ability of one permanent that says nothing of what triggered it, or the same ability of several objects that says nothing of its source either: any order is the same. Triggers of different objects that still read alike are named by their object. Then the two-part 603.3b ordering applies.
 
 ### 2.4 Prompts and simultaneous decisions (101.4)
 
@@ -428,9 +442,14 @@ Specific procedures:
 
 **A mana ability with X in its cost** ("{T}, Remove X storage counters from ~: Add X mana in any combination of colors", 107.3, 605.3): the `manaAbility` action queues the `xMana` task of `mana.ts`, which asks for X (0 to the counters there are) and then for the mana, pays and adds it at once. It is offered with priority only, never tapped by a payment plan, and refused while a payment is open (cancel, activate it, pay from the pool).
 
+**A mana ability that does more** ("{T}: Add {B} or {G}. ~ deals 1 damage to you", 605.1a: no target, it could add mana, no loyalty ability, and neither its cost nor its effect moves a card to or from a library) carries out everything it says at once, without the stack, also while a cost is being paid (605.3a-b; `manaRider.ts`). A payment plan uses such a source only after the free ones, takes as little life as it can, never deals the player their last damage, and leaves a rider that draws, looks or rolls to the player. One that would ask a question is refused while a payment is open. What the quick path cannot do (a creature to sacrifice, X tokens to tap, mana in the cost together with a rider) is activated step by step like any ability (`slowMana`, the `activate` action, with priority only) and still resolves at once.
+
 **`payment.ts`: a concrete planner.**
 - It is a small backtracking search over the pool plus the untapped, legally activatable mana abilities, and it returns `PaymentPlan { taps: {source, ability, choice}[]; fromPool: number[]; life: number; x?: number }`.
 - Preference order: pool mana first; sources with a single colour before flexible ones; lands before creatures; avoid sacrifice sources (Treasure) and Phyrexian life unless they are the only way.
+- It makes no more mana than is needed where it can: a source of two for one leftover symbol gives way to a source of one that costs no more to use (106.4).
+- A mana ability that takes nothing but counters, or nothing but life, is planned as often as there are counters or life for it, never the last life (118.3); every other source is used once.
+- For a spell that counts the colors of mana spent on it (sunburst 702.44a, converge), the plan with the most colors is proposed among those that tap no more and cost no more.
 - It handles hybrid, two-generic hybrid, Phyrexian (keeping the bare `{P}` meaning from `manaCost.ts`), snow, X and commander tax (903.8), and the cost changes coming from rule mods (601.2f).
 - **Reuse:** `packages/shared/src/affordability.ts` `evaluateCast()` stays the quick feasibility check behind legal-action highlights. The engine builds `SourceProfile`s from its own mana abilities, so highlights and payment use one model. Its `Requirement` expansion (`resolveCost`) can be exported and reused by the planner.
 - **Override:** the `pay` prompt shows the proposed plan. The player can accept it, or tap sources by hand (each tap is a `manaAbility` action that fills the pool) and then "pay from pool". Partial payment is not allowed (601.2h), so the prompt stays open until the cost is covered or the cast is cancelled. A cost that cannot be paid as things stand is asked with `plan: null`, and `defaultAnswer` for it is `cancel`. A cost with no mana in it (`{T}`, life, a sacrifice already chosen) is paid without a question.
@@ -585,8 +604,7 @@ The keywords the engine knows are the table in `keywords.ts`; what it carries ou
 module list (1.1). Keyword abilities it does not have yet are in `text/gaps.ts`. A keyword the group
 invents and explains in reminder text is read from the explanation (3.2).
 
-**Left to the players for good:** banding, phasing, morph, disguise and manifest (cloak is built,
-`cloak.ts`), mutate, companion, dungeons, the Ring, attractions, day and night, stickers, subgames.
+**Left to the players for good:** banding, mutate, companion, dungeons, the Ring, attractions, day and night, stickers, subgames.
 
 ### 3.5 Tokens
 
@@ -679,7 +697,7 @@ The rules layer is in `ui/rules/` and does nothing at a free table.
 | `newGame(lib, setup, seed)` | A new game: commanders in the command zone, libraries shuffled, hands drawn, the first mulligan question waiting. `setup` is `{ decks: { commanders, cards }[] (def keys), settings, startingPlayer }`; `lib` is a `CardLibrary` from `makeLibrary(makeDef(...))`. |
 | `apply(state, lib, seat, action, v)` | The only way a game changes. Returns `{ ok: true, state, events, final }` or `{ ok: false, reason, fix }`. Never mutates `state`; never throws for anything a player sent. `final` means the action cannot be undone (it showed hidden cards). |
 | `viewFor(state, lib, seat \| null)` | Everything one seat (or a spectator) may see: `SeatView`, with `myPrompt`, `myActions`, `waiting`. |
-| `legalActions(state, lib, seat)` | What the seat can do now, as hints with labels. Everything offered is accepted. |
+| `legalActions(state, lib, seat)` | What the seat can do now, as hints with labels. Everything offered is accepted. A cast or activation with a cost other than mana that cannot be paid (a sacrifice, a discard, life) is not offered, and `apply` refuses it with the reason; one that only lacks mana may be begun, as mana can be made while paying (601.2g). |
 | `defaultAnswer(state, lib, seat)` | The action that moves the game on for that seat: its prompt's default, `cancel` for a cost it cannot pay, `pass` with priority; null when the game is not waiting for it. |
 | `waitingOn(state)` | Who the game waits for, with text safe for everyone. Empty only when the game is over. |
 | `describeEvent(state, lib, event, names)` | The public log line of an event, or null. |
@@ -892,11 +910,14 @@ a partly understood one asks only for the part that was not read.
   (603.2h; `TriggerLimitIR`); a trigger may be the nth card drawn or loss of life of a turn
   (`TriggerIR.nth`), "during each of their turns" (`turn: 'theirs'`); "Choose one that hasn't
   been chosen this turn" on an activated ability shuts the modes chosen earlier (700.2), and the
-  ability when none is left. All of it lives in `TurnLog`, which is replaced each turn, so
+  ability when none is left; without "this turn" the modes stay shut for as long as the permanent stays
+  (`GameObject.modesChosen`). What died or entered this turn is counted by a description too
+  (`Quantity` turned, `text/grammar/turnObjects.ts`): "for each nontoken creature that died this turn",
+  "if another Human died under your control this turn"; the log keeps the objects as they were, and a
+  static ability cannot ask it. All of the rest lives in `TurnLog`, which is replaced each turn, so
   nothing needs resetting. "If <condition>, A. Otherwise, B." after a trigger is one effect with
-  two branches chosen on resolution (608.2c), not an intervening "if". Not read: the same
-  sentences without "this turn" ("the second time this ability resolves", "that hasn't been
-  chosen"), a number of targets that is worked out ("up to X target creatures, where X is ...").
+  two branches chosen on resolution (608.2c), not an intervening "if". Not read: "the second
+  time this ability resolves" without "this turn", a number of targets that is worked out ("up to X target creatures, where X is ...").
   A resolving effect sees what it has itself done this turn ("draw a card, then ... if you've
   drawn three or more cards this turn", 608.2h).
 - **"When ... this turn" inside an effect** is a delayed trigger that triggers every time until
@@ -930,7 +951,7 @@ a partly understood one asks only for the part that was not read.
   the engine carries out entirely by itself (`isAutomatic`).
 
 **What still resolves by hand:** anything read as `none`, which includes every line with a word nobody read (the whole-line rule, 3.1);
-a step whose amount cannot be worked out; explore on the Map token; and what is listed in
+a step whose amount cannot be worked out; and what is listed in
 `text/gaps.ts`. A static or replacement ability the reader did not understand is ignored by the
 engine and applied with fix, as before.
 
@@ -942,12 +963,15 @@ engine and applied with fix, as before.
   third case) is not compared, and a loop is applied in timestamp order with the "check this"
   mark. A static ability's condition and "for each" count are read from copiable values and
   counters, not from other continuous effects. A static ability granted by another effect is
-  applied only when all it changes is power and toughness (layer 7); one that would change
-  types, colours or abilities is not applied, and the permanents it would touch say "check this".
+  applied only when all it changes is power and toughness (layer 7) or keywords of the permanent
+  that has it ("During your turn, this creature has first strike"); one that would change types,
+  colours or the abilities of others is not applied, and the permanents it would touch say "check this".
   A keyword counter on a permanent that loses all abilities is taken with them and flagged: the
   engine does not keep when a counter was put on (613.7).
 - 616.1: the affected player is asked the order of replacement effects on a zone change, tokens,
-  counters, damage, life gained, cards drawn. Simplifications: "enters tapped" and "enters
+  counters, damage, life gained, cards drawn; not when all of them would send the object to the
+  same place in the same way, nor when all of them only add to an amount or all only multiply it.
+  Simplifications: "enters tapped" and "enters
   with counters" are applied together without a question (they do not change one another); a
   permanent entering under two or more counter-changing effects is put onto the battlefield with
   its own counters and the question follows at once, before state-based actions; damage is asked
@@ -958,11 +982,13 @@ engine and applied with fix, as before.
   (615.7, 616.1), with two simplifications: a pick uses a shield on as much of one hit as it can
   stop, and everything else that prevents a hit (static abilities, protection, "prevent all")
   is one choice together.
-- 118.12: a payment inside an effect is yes or no; the engine pays with its own mana plan and the
-  first candidates for anything to be chosen.
+- 118.12: a payment inside an effect is yes or no; the engine pays with its own mana plan, and the
+  payer picks what is sacrificed, discarded or returned. A "counter ... unless" and a payment
+  several players make take the first candidates for anything to be chosen.
 - 701.15: goad forces the attack and, while there is another player to attack for nothing, keeps the
   creature off those who goaded it (`combat.ts openTargets`).
 - 701.20e, 701.22: after scry, surveil and `dig` the cards not moved keep their order.
+- 113.7, 115.2: "target spell" is never an ability; "target activated or triggered ability" (`ObjectFilter.onStack`) can be countered or copied (`copies.ts`), and an item put on the stack by hand counts as either. "Target spell or creature" is one target with two filters (`TargetReq.or`). "Destroy target artifact and target enchantment" is one instruction on several targets (`Ref` several), all destroyed at once.
 - 601.2c, 115.3: "another target" is checked across requirements where the requirement is marked
   `apart` (`TargetReq.apart`, `targetChoice.ts`): its targets are none of those chosen for the
   requirements before it, the default answer respects that, and a spell or ability with no such
@@ -1036,7 +1062,8 @@ again. What is left, with counts, is in `text/gaps.ts`.
 - Steps: `proliferate`, `flip` (coin), `prevent` (all damage or combat damage this turn, to or
   by something: `GameState.shields`), counters removed wholesale (`counters.all`), a token for
   a targeted player (`token.underRef`), mana kept until end of turn (`addMana.keep`).
-- Statics: "is a Wizard in addition to its other types", "is green in addition to its other
+- Statics: "is a Wizard in addition to its other types", "can't be blocked except by N or more
+  creatures" (any N; menace is two: `rules.ts fewestBlockers`, the prompt's `needs`), "is green in addition to its other
   colors", "can't be blocked except by creatures with flying", "without flying" in a filter.
 - Invented keyword actions: a word explained in reminder text where it is used ("..., muster.
   (Draw a card, then discard a card. ...)") is learned with the card pool and means its
@@ -1045,8 +1072,8 @@ again. What is left, with counts, is in `text/gaps.ts`.
 
 Rules knowingly simplified in this batch:
 
-- CR 714.4: a Saga is sacrificed once its last chapter ability has left the stack; chapter
-  abilities trigger when lore counters are put on (714.2b), and removing counters does not
+- CR 704.5s: a Saga is sacrificed once its last chapter ability has left the stack; chapter
+  abilities trigger when lore counters are put on (715.2b), and removing counters does not
   retrigger. "Read ahead" is not supported.
 - CR 705: a coin flip is the seeded generator; "flip N coins", heads or tails called by a player
   and effects that change flips are by hand.
@@ -1107,7 +1134,8 @@ Rules knowingly simplified in this batch:
   and is no card to return afterwards (CR 111.8). The IR reads it as a condition (`result`,
   `dealtThisWay`), an amount (`{ result }`: "for each creature sacrificed this way", "the life
   gained this way", "the excess damage dealt this way") and an object reference (`{ t: 'result' }`:
-  "return up to two creatures sacrificed this way to the battlefield", chosen with `move.pick`).
+  "return up to two creatures sacrificed this way to the battlefield", chosen with `move.pick`; with `card`,
+  "a creature card put into a graveyard this way", judged by what the card is there).
   `settleThisWay` keeps a phrase only where one earlier instruction of the effect can be meant;
   with none, a discard or sacrifice in the ability's own cost is meant (`paid`); anything else
   stays by hand.
@@ -1123,6 +1151,30 @@ Rules knowingly simplified in this batch:
   of X (not yet acted on when C is looked at). Short forms take the rest from X: "it deals 4
   damage instead", "create two instead", "it gains double strike instead". Anywhere else the
   sentence is one by-hand step inside the "if", so Y is never done on top of X.
+- Payments, counters and damage told apart by what was done: "you may pay {X}" and "you may pay any
+  amount of {R}" ask yes or no and then for the number (`effects/counterspells.ts` payChosen; `xIn`
+  is the only colour that counts), which the rest of the effect has as X. "When you do" after a
+  payment is a reflexive ability whose targets are chosen once it is paid (CR 603.12a); "If you do"
+  has its targets from the start. "Excess damage is dealt to that creature's controller instead"
+  (`damage.spill`, CR 120.4a) splits the hit before anything is prevented. "Put its counters on"
+  (`counters.like`) copies what a permanent had as it left (CR 122.8), "choose any number of ...
+  that had a counter put on them this way" (`chooses.among` with `controller: 'you'`) is read only
+  right after the counters were put.
+- "Attacks and isn't blocked" is the event `unblocked`, told once blockers are declared (CR 509.3g).
+  "For as long as ~ remains on the battlefield, A, B, and C" gives every part the duration
+  (`text/grammar/durationFirst.ts`), "For each X this way, ..." is a count said first
+  (`text/grammar/forEachFirst.ts`). What is exiled "until an opponent becomes the monarch" waits in
+  `GameState.untilMonarch`, whatever becomes of the source (CR 610.3; `monarch.ts`). "Goaded for as
+  long as you control ~" is a goad with a source that ends as control of it does (`control.ts`). A
+  spell "countered this way" may be exiled (`counter.exiles`) and is then "it", to be cast.
+- `takeCounters` (`effects/takeCounters.ts`) asks how many counters of each kind come off: one kind after
+  the other where the text gives a number to keep to, all at once for "any number". "Lands you control
+  enter untapped" is applied after everything that says tapped (CR 616.1). What an attack was is kept as
+  it was declared (`attackedPower`, CR 608.2i).
+- Exert (`exert.ts`, CR 701.43) is a question asked as attackers are declared, which says what exerting
+  gives each attacker (`combat.ts`, exertGains); the permanent then stays tapped through its controller's
+  next untap step. Enlist (`enlist.ts`, CR 702.154) is asked right after it, one attacker at a time, and
+  before a cost of attacking is paid. An exchange of life totals, or of one with a toughness (`effects/exchangeLife.ts`, CR 701.12), happens whole or not at all.
 - Later times, graveyard abilities and restrictions (`later.ts`, `restrictions.ts`,
   `text/grammar/laterTimes.ts`, `text/grammar/activateOnly.ts`): a delayed trigger may name whose
   step it waits for (`TriggerIR.of`, settled to a seat when it is made: the controller of the
@@ -1158,7 +1210,9 @@ Rules knowingly simplified in this batch:
   offered with the refusal.
 - The modes prompt carries each mode in words (`modal.texts`, the bullet lines as written;
   modes given as data are explained from their instructions): at casting, for a modal trigger as
-  it is put on the stack, and for a modal instruction met while resolving.
+  it is put on the stack, and for a modal instruction met while resolving. A mode whose targets are
+  not there ends in "(nothing to target)", as long as enough others are left, and is refused (CR 700.2a, 700.2b).
+  A triggered ability with fewer such modes left than it needs is removed and nobody is asked (CR 603.3c).
 - A quoted ability belongs to what gets it (CR 113.3): `casting.targetReqs` no longer walks
   the abilities of a token or of "gains ...", nor a reflexive or delayed trigger an effect sets
   up (CR 603.12, 603.7), whose targets are numbered from 0 on their own and chosen when that
@@ -1186,12 +1240,52 @@ Rules knowingly simplified in this batch:
 
 Simplified on purpose: "choose another player" is "choose an opponent" (no teams, CR 102.2-3).
 
+- What each of several players does by themselves (CR 101.4, 608.2c; StepIR `eachDoes`,
+  `effects/inTurn.ts`, `text/grammar/inTurn.ts`, `text/settleInTurn.ts`): "each player may discard their
+  hand and draw five cards", "each opponent who controls ... loses 2 life", "each player searches their
+  library for ...", and afterwards "each player who discarded a card this way", "each opponent who
+  doesn't". The whole body is done for one player after another in turn order, each being "that player";
+  who they are is settled before the first. "Who does" is read only after such an instruction. When the
+  body begins with "may", all of them decide first, in turn order, before anybody does anything (CR
+  101.4), and who could only do nothing is not asked (a whole hand can be discarded also when it is empty,
+  CR 118.5: `wholeHand` in `ir.ts`). A search of the library, a discard and a sacrifice
+  are chosen by all who do it before any of it happens, the hidden ones at the same time and in private,
+  and then done together (`_searchTogether`, `_discardTogether`, `_sacrificeTogether`, CR 101.4a); what
+  follows ("discard a card, then draw a card") is done one player after the other. A search that divides
+  what it finds, and a discard at random, are still done in each one's own turn.
+- "Choose target ..." as a sentence of its own (StepIR `aim`, CR 115.1): "that creature", "it" and "the
+  chosen creature" after it are that target, not a new one. Only one such sentence in a text.
+- Votes (CR 701.38, `effects/vote.ts`; the question says what comes of the vote) are taken in turn order from the player named; assimilate (CR
+  701.72), costs to attack "you or planeswalkers you control" and by counters (CR 508.1g-h), and one
+  permanent of each kind kept by every player (StepIR `chooses` with `kinds`).
+- "That many" right after an instruction on a whole group ("exile all creatures you control, then draw
+  that many cards") is how many it really acted on (`text/settleThatMany.ts`).
+- Cards taken off a library and what several sentences say about them (`text/grammar/aside.ts`,
+  `effects/aside.ts`): the look, the reveal or the exile keeps them in the resolution's memo (`Ref`
+  `aside`), and each sentence after it takes from what is still there: "you may cast it without paying its
+  mana cost", "if you don't, put that card into your hand", "you may cast any number of spells from among
+  them", "put a land card from among them onto the battlefield", "put the rest on the bottom". A list whose
+  rest is not said is read only when the cards were exiled (they stay there) or it is one card on top.
+- Which X a triggered ability means (CR 107.3; `text/linkedX.ts`): an X no sentence of it defines is that of the
+  spell the event is about, or the one paid for the card's own cycling cost, morph or disguise cost or
+  monstrosity (CR 701.37c, 702.37f, 702.168e). Any other X nobody chooses, so the ability stays by hand.
+- "The same is true for ..." (`text/grammar/sharedKeywords.ts`): each keyword one of the described creatures
+  has is handed on, landwalk and protection each with its own quality (CR 702.14a, 702.16a).
+- What follows "when you do" and speaks of its target as "it" is part of that ability (CR 603.12a). "That many"
+  in it is how many cards were discarded only when their number was open; after "discard a card" it stays the
+  amount of the event before.
+- A limit on a total (`text/grammar/together.ts`, CR 601.2c, 608.2d): "any number of ... with total power
+  N or less", "with equal toughness", "controlled by different players". The prompt or the requirement
+  carries the limit and each object's value (`atMost`, `equal`); the engine refuses an answer above it,
+  the client shows the total, and the computer player stays under it.
+- Split second (CR 702.61) is kept in `playerRules.ts`: only mana abilities while the spell is on the stack.
 - Looks, reveals, wider searches and choices without targets (CR 701.20, 701.23, 401.4, 402.3,
   608.2d; `effects/looks.ts`, `text/grammar/library.ts`, `text/explainLibrary.ts`): "look at the
   top N cards of your / target opponent's / that player's library" with "put them back in any
   order", "reveal the top card of your library" followed by "If it's a ..., put it ..., otherwise
   ...", "target opponent reveals their hand", "look at target opponent's hand", "reveal cards from
-  the top of your library until you reveal a ... card" (`revealUntil`), a search of "your hand,
+  the top of your library until you reveal a ... card" (`revealUntil`; also until several of them, "that
+  many" or X, into exile, for another player, and behind an "if ..."), a search of "your hand,
   graveyard, and/or library" (the player says whether the library is searched; it is shuffled only
   then), "any number of cards named ~", "reveal and put it", two cards found put in two places,
   and a card put on top after the shuffle; "tap up to two creatures", "exile up to two cards from a
@@ -1208,17 +1302,17 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   to the owner as well, an own look shown to all, a look that never ends, a search that shows the
   library to all, and a card put on top shown to all. Still by hand: one of two looks joined by
   "; or" (neither half runs), a choice an ability ends on that a later ability speaks of ("when
-  the chosen creature dies"), "When you do" after an instruction that is not optional, and
-  "in a random order" after dig (read as any order: the IR has `dig.random` and the executor
-  obeys it, but the reader does not set it yet, because that changes the random games of the
-  golden files).
+  the chosen creature dies") and "When you do" after an instruction that is not optional. The rest
+  of a dig goes on the bottom in an order nobody knows ("in a random order", `dig.random`) or in
+  one the player is asked for ("in any order", `dig.order`).
 
 Chance, chosen values and divided amounts (`effects/chance.ts`, `division.ts`, `random.ts`,
 `keywordCounters.ts`; reader in `text/grammar/chance.ts`, `chanceWords.ts`, `text/settleChance.ts`):
 
 - Every random number is `rng.nextInt` on the state, and every roll, flip and random pick is a
   public event with a log line (`roll`, `coin`, `random`), so the same seed plays the same game.
-- `roll` (CR 706) rolls one die and binds `rolled`; what the card does with the result is the
+- `roll` (CR 706) rolls one die, or `n` of them, and binds `rolled` (of several also how many were even
+  or odd and how many showed each number); what the card does with the result is the
   instructions after it. A results table (CR 706.3) has no op of its own: `split.ts` joins the
   rows to the line that rolls and each row becomes an `if` that compares `rolled`; rows that
   leave the die, meet another row, or are not read leave the whole table unread or by hand.
@@ -1242,8 +1336,75 @@ Chance, chosen values and divided amounts (`effects/chance.ts`, `division.ts`, `
 
 Simplified on purpose: a keyword counter's ability is added as layer 6 begins, so an effect
 that removes all abilities always removes it, also when the counter came later (by timestamp it
-would stay). A roll with a modifier ("roll a d20 and add ..."), several dice at once, rerolls,
-and "a card at random" from a zone other than a hand are by hand.
+would stay). A roll with a modifier ("roll a d20 and add ..."), rerolls,
+and "a card at random" from a zone other than a hand or your own graveyard are by hand.
+
+**Wordings of preconstructed decks.**
+
+- Clash (CR 701.30) and "repeat this process" (CR 608.2c, bounded so that it ends) are in `effects/clash.ts`, read by
+  `text/grammar/clash.ts`; leave to play cards from a graveyard by permanent type, or by a card that gains an ability,
+  is read by `text/grammar/yardPlay.ts`.
+- A card exiled face down (CR 406.3) is known only to the seats in `GameObject.onlyFor`: those that could see it as it was
+  exiled, when the cards are not all the controller's own. Its owner is told nothing. "Until end of turn, you may play cards
+  exiled with ~" is one permission (`cast.linked`) that also covers what is exiled later (CR 611.2c).
+- "Copy it. You may cast the copy" (CR 707.12) is `castNow` with `copy`: `castDuringResolution` makes the copy only as it
+  is cast, so one that is not cast never exists. It is an ordinary spell its controller cast (`StackData.castCopy`).
+- `redirect` (CR 614.9) moves damage to another permanent, `ownerTucks` (CR 401.4) lets an owner choose the top or bottom of
+  their library, and `prevent.after` (CR 615.5) does something with the amount prevented.
+- `Derived.wore`, on last known information only, is what was attached to a permanent as it left (CR 603.10a), also what
+  left with it: "whenever an enchanted creature dies", "a modified creature died this turn".
+- `TargetReq.byChance`: the generator chooses the target as a triggered ability is put on the stack (CR 603.3d).
+- `convoke.ts` asks for what helps to pay a spell: creatures for convoke (CR 702.51), artifacts for
+  improvise (CR 702.126), cards in the graveyard for delve (CR 702.66). The answer proposed is the
+  fewest that make the cost payable; taking the cast back undoes it.
+- `discover` (CR 701.57) shares cascade's executor; a card not cast goes to the hand. `monstrosity`,
+  `adapt` and `populate` (CR 701.37, 701.46, 701.36) are read in `grammar/keywordsMore.ts`.
+- A cost may exile the card itself from a graveyard or hand (`CostPart.from`), which also says where
+  the ability works (CR 113.6m).
+- Facts of the turn: `cardLeftGraveyard` and `counterOnCreature` (CR 603.4). `altCost` may have a
+  condition and any cost, or none ("without paying its mana cost", CR 118.9).
+- A card written in two parts (split cards, Adventures, Omens, prepare spells) is taken apart in
+  `halves.ts`, and `castWays.ts` offers which part to cast among the ways to cast it.
+- Escalate, devour, dredge, impending, harmonize and flanking (CR 702.120, 702.82, 702.52, 702.176,
+  702.180, 702.25): `casting.ts`, `keywordEnters.ts`, `replaceTasks.ts`, `keywordAbilities.ts`.
+- Costs may discard a whole hand (`all`), mill (`mill`) or put counters on the source
+  (`putCounters`). The rule `ignoresDefender` lets a creature attack despite defender (CR 702.3b).
+- `playersWho` counts the players a condition about "that player" holds for; `forPlayer` with
+  `thatPlayer` asks it of the player the event was about. Where nobody is named it is by hand.
+- `chooseValue` of a creature type is remembered by the spell that asks (`chosen.ts`); an ability
+  of a permanent that asks for one as it resolves stays partial.
+- A static ability with zone `graveyard` makes its effects from there (CR 113.6b; `statics.ts`),
+  effects of the layers only, no rule changes.
+- Morph, megamorph and disguise (CR 702.37, 702.168; `faceDown.ts`): casting the card face down for {3}
+  is one of its ways to cast it, judged as the 2/2 it would be; it lies face down on the stack until
+  its caster has said which way, so the question tells nobody the card. `cloak.ts` turns it up. What
+  was face down is revealed as it leaves the battlefield or the stack and as the game ends (CR 708.9).
+- Bestow (CR 702.103; `bestow.ts`): one more way to cast the card, judged as the Aura it would be and
+  offered only with something to enchant. `characteristics.ts` makes it an Aura while the spell has that
+  way or the permanent has the mark `bestowed` and is attached; `unattach` takes the mark away, so it is
+  a creature again and not put into the graveyard (`sba.ts`). A card an effect lets a player cast is
+  offered it too when its mana cost is to be paid; not when it is cast without paying (one alternative
+  cost only, CR 118.9a), nor when the effect asks for a creature spell, which the Aura is not (CR 702.103d).
+- "You may choose two —" (`modal.orNone`): the prompt for the modes accepts none as well (CR 603.3c).
+- Something from each player's own hand (`chooses` with a filter in the zone `hand`; `chooseFromHands` in
+  `effects/choices.ts`): every player is asked in private and at the same time, also one who holds
+  nothing that fits, and only then is anything moved (CR 101.4a).
+- Questions about hidden cards. A question that comes only when a card fits, or only when several do, tells the
+  others what a hand, a library or a card face down holds (CR 400.2). So where the answer hangs on cards that only
+  the player asked knows, they are asked whatever fits: with nothing to choose, by a private `chooseObjects` prompt
+  with an empty choice and the same `title`, whose text says why. This holds for discarding and choosing cards of a
+  kind (`effects/cards.ts`, `effects/choices.ts`), for costs paid with them (`costs.secretlyShort`, used by
+  `effects/counterspells.ts`, `castWays.ts`, `kicker.ts` and `casting.ts`), for "if it's a land card, you may"
+  (`effects/flow.ts`), for casting a card face down (`effects/casts.ts`, `casting.ts`) and for beholding. A new
+  question of this kind must do the same; `hiddenPass.test.ts` compares what the other seats are sent byte for byte.
+- A move sent to a seat does not carry the key of the physical card, except for a commander leaving the command zone
+  (`view.eventsFor`): the key is the same in every zone, and would let a card be followed through a hand.
+- An extra phase may come after a main phase counted from here (`ExtraPhase.mains`) and untap a group
+  as it begins (`untapEach`), worked out then (CR 500.8).
+- "Target player" said in two modes is two targets; "each mode must target a different player" marks
+  them `apart` (CR 601.2c, 700.2). `counters.byThem`: the player the group belongs to puts them.
+- A creature or a card in your graveyard "at random" (`chooses.random`) is drawn from the state's
+  generator without a prompt; `greatest` limits a choice or a sacrifice to the greatest power or mana value.
 
 ---
 
@@ -1296,7 +1457,7 @@ and "a card at random" from a zone other than a hand are by hand.
 
 - Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
-- Face-down mechanics (708 morph/disguise/manifest; cloaking the top card of a library is built), mutate and merging (731), phasing (702.26), banding.
+- Mutate and merging (731), banding.
 - Subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers, day/night.
 - The full dependency system (613.8) beyond what section 6 describes.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.

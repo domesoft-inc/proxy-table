@@ -393,7 +393,8 @@ export class RulesRoom implements RulesHost {
       if (events.length > 0 || lines.length > 0) send(this.g, seat, { t: 'rulesEvents', events, lines });
       const count = game.counts[seat];
       if (count) {
-        countEvents(count, seat, events, byHand, this.now());
+        // Counted with the key of each card, which the events sent above leave out: the count is the host's own.
+        countEvents(count, seat, eventsFor(game.state, game.lib, seat, all, 'kept'), byHand, this.now());
         countView(count, this.viewMsg(seat).view, seat);
       }
     });

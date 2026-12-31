@@ -5,6 +5,7 @@ import type { AbilityIR, AbilityOf, CostIR, KeywordId, ObjectFilter, TargetReq }
 import { dataSpan, keywordAbility } from './ir.js';
 import type { CopiableValues, Derived, DerivedAbility } from './state.js';
 import { MORE_ABILITY_KEYWORDS, moreKeywordAbilities } from './keywordAbilities.js';
+import { filterText } from './text/explain.js';
 
 const understood = <T extends object>(text: string, body: T): T & { conf: 'understood'; span: ReturnType<typeof dataSpan> } =>
   ({ ...body, conf: 'understood' as const, span: dataSpan(text) });
@@ -90,17 +91,43 @@ export const PREDEFINED_TOKENS: Readonly<Record<string, CopiableValues>> = deepF
   Gold: artifactToken('Gold', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('Sacrifice this artifact: Add one mana of any color.', {
     kind: 'activated', cost: { parts: [SAC_SELF] }, effect: { steps: [{ op: 'addMana', choices: 'anyColor', n: 1 }] }, mana: true, timing: 'instant',
   })]),
+  // CR 111.10i: a double-faced token; TOKEN_BACKS has its other face.
+  Incubator: artifactToken('Incubator', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{2}: Transform this token.', {
+    kind: 'activated', cost: { mana: generic(2), parts: [] }, effect: { steps: [{ op: 'transform', what: { t: 'self' } }] }, mana: false, timing: 'instant',
+  })]),
   // CR 111.10.
   Mutagen: artifactToken('Mutagen', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.', {
     kind: 'activated', cost: { mana: generic(1), tap: true, parts: [SAC_SELF] },
     effect: { steps: [{ op: 'counters', on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, text: 'target creature' } }, kind: '+1/+1', n: 1 }] }, mana: false, timing: 'sorcery',
   })]),
-  // Explore (CR 701.44) has no executor: the Map's own ability is carried out by hand.
-  Map: artifactToken('Map', [{
-    kind: 'activated', conf: 'partial', span: dataSpan('{1}, {T}, Sacrifice this artifact: Target creature you control explores. Activate only as a sorcery.'),
-    cost: { mana: generic(1), tap: true, parts: [SAC_SELF] },
-    effect: { steps: [{ op: 'manual', text: 'Target creature you control explores.' }] }, mana: false, timing: 'sorcery',
-  }]),
+  // CR 111.10e: an enchantment.
+  Shard: { ...artifactToken('Shard', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{2}, Sacrifice this token: Scry 1, then draw a card.', {
+    kind: 'activated', cost: { mana: generic(2), parts: [SAC_SELF] }, effect: { steps: [{ op: 'scry', who: 'you', n: 1 }, { op: 'draw', who: 'you', n: 1 }] }, mana: false, timing: 'instant',
+  })]), types: ['enchantment'] },
+  // CR 111.10h.
+  Powerstone: artifactToken('Powerstone', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{T}: Add {C}. This mana can\'t be spent to cast a nonartifact spell.', {
+    kind: 'activated', cost: { tap: true, parts: [] }, mana: true, timing: 'instant',
+    effect: { steps: [{ op: 'addMana', choices: [['C']], n: 1, restriction: { k: 'spellsOrAbilities', filter: { types: ['artifact'] }, anyAbility: true, anyCost: true } }] },
+  })]),
+  // CR 111.10t.
+  Junk: artifactToken('Junk', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.', {
+    kind: 'activated', cost: { tap: true, parts: [SAC_SELF] }, effect: { steps: [{ op: 'impulse', who: 'you', n: 1, dur: 'untilEOT' }] }, mana: false, timing: 'sorcery',
+  })]),
+  // CR 111.10u.
+  Lander: artifactToken('Lander', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.', {
+    kind: 'activated', cost: { mana: generic(2), tap: true, parts: [SAC_SELF] },
+    effect: { steps: [{ op: 'search', who: 'you', filter: { types: ['land'], supertypes: ['basic'] }, to: 'battlefield', n: 1, tapped: true }, { op: 'shuffle', who: 'you' }] }, mana: false, timing: 'instant',
+  })]),
+  // CR 111.10s, 701.44.
+  Map: artifactToken('Map', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{1}, {T}, Sacrifice this artifact: Target creature you control explores. Activate only as a sorcery.', {
+    kind: 'activated', cost: { mana: generic(1), tap: true, parts: [SAC_SELF] },
+    effect: { steps: [{ op: 'explore', what: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], controller: 'you' }, min: 1, max: 1, text: 'target creature you control' } } }] }, mana: false, timing: 'sorcery',
+  })]),
+});
+
+/** The back face of the predefined tokens that have one (CR 111.10i). */
+export const TOKEN_BACKS: Readonly<Record<string, CopiableValues>> = deepFreeze({
+  Incubator: { name: 'Phyrexian Token', manaCost: [], colors: [], supertypes: [], types: ['artifact', 'creature'], subtypes: ['Phyrexian'], power: { n: 0, star: false }, toughness: { n: 0, star: false }, loyalty: null, abilities: [] },
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -154,7 +181,7 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
       if (!a.cost) return null;
       return understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>(a.span.text, {
         kind: 'activated', cost: a.cost, mana: false, timing: 'sorcery',
-        effect: { steps: [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: EQUIP_TARGET } }] },
+        effect: { steps: [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: a.filter ? { ...EQUIP_TARGET, filter: { ...a.filter, types: ['creature'], controller: 'you' }, text: 'target ' + filterText({ ...a.filter, types: ['creature'], controller: 'you' }) } : EQUIP_TARGET } }] },
       });
     case 'partnerWith':
       // CR 702.124j: as it enters, a target player may search for the named card.

@@ -1,6 +1,7 @@
 // "If you cast it" (ConditionIR youCast, CR 603.4) is said of the permanent itself as it enters:
 // the reading stands only as the intervening "if" of "When ~ enters, ...". Anywhere else "it" could
 // be something the engine keeps no such record of, and the line is left to the players.
+import type { StepIR } from '../ir.js';
 import type { AbilityBody } from './templates/table.js';
 
 /**
@@ -10,7 +11,28 @@ import type { AbilityBody } from './templates/table.js';
 export const ownWords = (x: unknown): string => JSON.stringify(x, (key, value: unknown) => (key === 'abilities' ? undefined : value)) ?? '';
 
 /** null when "you cast it" is said anywhere but there. */
+/**
+ * "It enters with an additional counter" is said of a spell on the stack: by "whenever you cast", "when you
+ * next cast ..." or mana spent on it, before anything else is spoken of. Elsewhere "it" is something else, and the words stay by hand.
+ */
+function enterWithFits(body: AbilityBody): boolean {
+  // (A quoted ability it hands on is judged as the line it is.)
+  const words = ownWords(body);
+  const all = (words.match(/"op":"enterWith"/g) ?? []).length;
+  if (all === 0) return true;
+  // "It gains sunburst": +1/+1 counters only on what enters as a creature (CR 702.44a), so of creature spells only.
+  if (words.includes('"of":"spell"') && !(body.kind === 'triggered' && [...(body.when.filter?.types ?? []), ...(body.when.filter?.allTypes ?? [])].includes('creature'))) return false;
+  const first = (steps: readonly StepIR[]): number => (steps[0]?.op === 'enterWith' ? 1 : steps[0]?.op === 'if' ? first(steps[0].then.steps) : 0);
+  let fit = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or ? first(body.effect.steps) : 0;
+  for (const s of 'effect' in body ? body.effect.steps : []) {
+    if (s.op === 'delayed' && s.when.ev === 'cast' && !s.when.or) fit += first(s.body.steps);
+    if (s.op === 'addMana' && s.whenSpent) fit += first(s.whenSpent.effect.steps);
+  }
+  return fit === all;
+}
+
 export function settleCast(body: AbilityBody): AbilityBody | null {
+  if (!enterWithFits(body)) return null;
   const words = ownWords(body);
   const said = (words.match(/"c":"youCast"/g) ?? []).length;
   if (said === 0) return body;

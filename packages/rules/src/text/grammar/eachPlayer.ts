@@ -7,12 +7,12 @@
 import type { ObjectFilter, PlayerRef, StepIR } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, seq, tok, word } from './kit.js';
+import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
-import { filterPhrase } from './filter.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { count } from './quantity.js';
-import { subtypeWord } from './vocab.js';
+import { CARD_TYPES, subtypeWord } from './vocab.js';
 
 type Steps = StepIR[];
 
@@ -62,7 +62,105 @@ const groupSacrificesMixed: P<Steps> = map(
   },
 );
 
-export const eachPlayerClauses: P<Steps>[] = [groupReturns, groupCounters, groupSacrificesMixed];
+/**
+ * "Each player chooses six lands they control, then sacrifices the rest", "each player puts a vow
+ * counter on a creature they control and sacrifices the rest" (CR 101.4, 701.21a): the choices are
+ * made one after the other, and all the rest is sacrificed at once.
+ */
+const keepsSome: P<Steps> = map(
+  seq(player, alt(map(word('chooses'), () => ''), map(seq(word('puts'), word('a', 'an'), counterKind, lit('counter on')), ([, , kind]) => kind)), opt(lit('up to')), count, filterPhrase, lit('they control'), opt(punct(',')), word('then', 'and'), lit('sacrifices the rest')),
+  ([who, kind, upTo, n, f]): Steps | null => {
+    const filter = theirOwn(f.f);
+    if (!TOLD.includes(who) || !filter || f.plural !== (n !== 1)) return null;
+    return [
+      { op: 'chooses', who, filter, n, ...(upTo !== undefined ? { upTo: true as const } : {}) },
+      ...(kind === '' ? [] : [{ op: 'counters' as const, kind, n: 1, on: { t: 'it' as const } }]),
+      { op: 'playerSacrifices', who, filter, n: 0, all: true, rest: true },
+    ];
+  },
+);
+
+/** "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control" (CR 101.4, 608.2d). */
+const keepsUnder: P<Steps> = map(
+  seq(player, lit('chooses any number of'), filterPhrase, lit('they control with total'), word('power', 'toughness'), number, lit('or less'), opt(punct(',')), lit('then sacrifices all other'), filterPhrase, lit('they control')),
+  ([who, , f, , stat, n, , , , rest]): Steps | null => {
+    const [mine, others] = [theirOwn(f.f), theirOwn(rest.f)];
+    if (!TOLD.includes(who) || !f.plural || !mine || !others || JSON.stringify(mine) !== JSON.stringify(others)) return null;
+    return [{ op: 'chooses', who, filter: mine, n: 99, upTo: true, atMost: { stat: stat as 'power' | 'toughness', n } }, { op: 'playerSacrifices', who, filter: mine, n: 0, all: true, rest: true }];
+  },
+);
+
+/** "Each player may put a land card from their hand onto the battlefield", "each opponent exiles a card from their hand" (CR 101.4a): chosen in private by all of them, then done at once. */
+const fromHands: P<Steps> = map(
+  seq(player, opt(word('may')), word('put', 'puts', 'exile', 'exiles'), alt(map(lit('any number of'), () => ({ n: 99, upTo: true })), map(seq(lit('up to'), count), ([, n]) => ({ n, upTo: true })), map(count, (n) => ({ n, upTo: false }))), filterPhrase, lit('from their hand'),
+    opt(alt(map(lit('onto the battlefield tapped'), () => 'tapped' as const), map(lit('onto the battlefield'), () => 'play' as const), map(lit('on the bottom of their library'), () => 'bottom' as const)))),
+  ([who, may, verb, many_, f, , to]): Steps | null => {
+    if (!GROUPS.includes(who) || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined || verb.startsWith('exile') !== (to === undefined) || verb.endsWith('s') !== (may === undefined)) return null;
+    const filter = sortFilter({ ...f.f, zone: 'hand' });
+    const upTo = may !== undefined || many_.upTo;
+    // "Each player may put two cards": two or none, which is not "up to two".
+    if (may !== undefined && !many_.upTo && many_.n !== 1) return null;
+    const it = { t: 'it' as const };
+    return [{ op: 'chooses', who, filter, n: many_.n, ...(upTo ? { upTo: true as const } : {}) },
+      to === undefined ? { op: 'exile', what: it } : to === 'bottom' ? { op: 'move', what: it, to: 'library', pos: 'bottom' } : { op: 'move', what: it, to: 'battlefield', under: 'owner', ...(to === 'tapped' ? { tapped: true as const } : {}) }];
+  },
+);
+
+/** "Exile an instant or sorcery card from each graveyard", "exile a card at random from each opponent's graveyard": you choose one of each (CR 608.2d), then all are exiled at once; "each opponent exiles a card from their graveyard": they do. */
+const fromYards: P<Steps> = alt<P<Steps>[]>(
+  // "For each opponent, choose an artifact or land that player controls": not targets (CR 115.1), one of each player's; "the chosen permanents" are all of them (payments.ts mendOffer).
+  map(seq(word('for'), alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), punct(','), opt(word('you')), word('choose'), word('a', 'an'), filterPhrase, opt(lit('that player controls'))),
+    ([, who, , , , , f, said]) => {
+      const { controller, ...what } = f.f;
+      return f.plural || (what.zone !== undefined && what.zone !== 'battlefield') || (said === undefined && controller !== 'thatPlayer') || (said !== undefined && controller !== undefined) ? null : [{ op: 'chooses', who, filter: sortFilter(what), n: 1, by: 'you' as const }];
+    }),
+  map(seq(word('exile'), word('a', 'an'), filterPhrase, opt(lit('at random')), word('from'), alt(map(alt(lit('each graveyard'), lit("each player's graveyard")), () => 'eachPlayer' as const), map(lit("each opponent's graveyard"), () => 'eachOpponent' as const))), ([, , f, random, , who]): Steps | null =>
+    (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
+      : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1, ...(random !== undefined ? { random: true as const } : { by: 'you' as const }) }, { op: 'exile', what: { t: 'it' } }])),
+  map(seq(player, word('exiles'), word('a', 'an'), filterPhrase, lit('from their graveyard')), ([who, , , f]): Steps | null =>
+    (!GROUPS.includes(who) || f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1 }, { op: 'exile', what: { t: 'it' } }])),
+);
+
+const oneOfKind: P<CardType> = map(seq(word('a', 'an'), tok((tk) => (tk.k === 'word' && (CARD_TYPES as readonly string[]).includes(tk.w) && tk.w !== 'instant' && tk.w !== 'sorcery' ? (tk.w as CardType) : null))), ([, k]) => k);
+const kindsKept: P<CardType[]> = map(seq(oneOfKind, many(map(seq(alt(seq(punct(','), word('and')), punct(','), word('and')), oneOfKind), ([, k]) => k))), ([k, rest]) => [k, ...rest]);
+
+/**
+ * "For each player, you choose from among the permanents that player controls an artifact, a
+ * creature, ... Then each player sacrifices all other nonland permanents they control", "each player
+ * chooses from among the permanents they control ..., then sacrifices the rest" (CR 101.4, 701.21a).
+ */
+export const keepsOfEachKind: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('for each player'), punct(','), lit('you choose from among the'), filterPhrase, opt(lit('that player controls')), kindsKept, punct('.'), lit('then each player sacrifices all other'), filterPhrase, lit('they control')),
+    ([, , , f, , kinds, , , rest]) => kept(f.f, kinds, rest.f, true)),
+  map(seq(player, lit('chooses from among the'), filterPhrase, lit('they control'), kindsKept, opt(punct(',')), lit('then sacrifices the rest')), ([who, , f, , kinds]) => (who === 'eachPlayer' ? kept(f.f, kinds, f.f, false) : null)),
+);
+function kept(among: ObjectFilter, kinds: CardType[], rest: ObjectFilter, mine: boolean): Steps | null {
+  const [a, b] = [theirOwn(among), theirOwn(rest)];
+  if (!a || !b || a.zone !== undefined || new Set(kinds).size !== kinds.length) return null;
+  return [{ op: 'chooses', who: 'eachPlayer', filter: a, n: 1, kinds, ...(mine ? { by: 'you' as const } : {}) }, { op: 'playerSacrifices', who: 'eachPlayer', filter: b, n: 0, all: true, rest: true }];
+}
+
+/** "Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield" (CR 101.4, 608.2c). */
+export const exileSacrificeReturn: P<Steps> = map(
+  seq(lit('each player exiles all'), filterPhrase, lit('from their graveyard'), punct(','), lit('then sacrifices all'), filterPhrase, lit('they control'), punct(','), lit('then puts all cards they exiled this way onto the battlefield')),
+  ([, cards, , , , f]): Steps | null => {
+    const filter = theirOwn(f.f);
+    if (!cards.plural || !filter || (cards.f.zone !== undefined && cards.f.zone !== 'graveyard') || cards.f.controller !== undefined) return null;
+    return [
+      { op: 'exile', what: { t: 'each', filter: sortFilter({ ...cards.f, zone: 'graveyard' }) } },
+      { op: 'playerSacrifices', who: 'eachPlayer', filter, n: 0, all: true, rest: true },
+      { op: 'move', what: { t: 'it' }, to: 'battlefield', from: 'exile', under: 'owner' },
+    ];
+  },
+);
+
+/** "You and defending player each discard a card or sacrifice a permanent", "each player discards a card or sacrifices a permanent" (CR 101.4). */
+const givesUp: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('you and'), player, lit('each discard a card or sacrifice a permanent')), ([, who]): Steps | null => (who === 'you' || GROUPS.includes(who) ? null : [{ op: 'discardOrSacrifice', who, andYou: true }])),
+  map(seq(player, lit('discards a card or sacrifices a permanent')), ([who]): Steps | null => (GROUPS.includes(who) ? [{ op: 'discardOrSacrifice', who }] : null)),
+);
+
+export const eachPlayerClauses: P<Steps>[] = [givesUp, fromHands, fromYards, keepsSome, keepsUnder, groupReturns, groupCounters, groupSacrificesMixed];
 
 /**
  * The step whose player a verb without a subject goes on with ("..., then draws a card"): the

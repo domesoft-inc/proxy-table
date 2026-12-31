@@ -1,5 +1,6 @@
 // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless you revealed a
-// Dragon card this way ..." (CR 614.1c, 614.12; ReplacementIR unlessReveal).
+// Dragon card this way ..." (CR 614.1c, 614.12; ReplacementIR unlessReveal), and "you may pay 2 life.
+// If you don't, it enters tapped" (unlessPayLife).
 //
 // As for the other choices made as a permanent enters (enterChoice.ts, keywordEnters.ts), the
 // question is the next thing the agenda runs once the permanent is on the battlefield: before
@@ -10,6 +11,7 @@
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
+import { canPayLife, payLife } from './costs.js';
 import { emit } from './events.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
@@ -18,6 +20,12 @@ import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject } from './state.js';
 
 export const ENTER_REVEAL = 'enterReveal';
+
+/** What may be done as it enters so that it does not enter tapped: a card revealed, or life paid ("you may pay 2 life. If you don't, it enters tapped"). */
+export type EnterAsk = ObjectFilter | { payLife: number };
+/** The first payment asked for; each is asked on its own, and it stays tapped unless every one of them is made. */
+const lifeAsked = (asks: readonly EnterAsk[]): number | null => { for (const a of asks) if ('payLife' in a) return a.payLife; return null; };
+const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a));
 
 /** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */
 function queue(state: GameState, t: Task): void {
@@ -35,12 +43,14 @@ function fitting(state: GameState, lib: CardLibrary, seat: Seat, filters: readon
  * from entering tapped (replace.ts found no other reason that excuses it). A permanent that
  * something else already has enter tapped stays so, and nothing is asked.
  */
-export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, filters: readonly ObjectFilter[]): void {
+export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, filters: readonly EnterAsk[]): void {
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield' || filters.length === 0 || obj.status.tapped) return;
   obj.status.tapped = true;
   const seat = controllerOf(state, lib, obj);
-  if ((state.zones.hand[seat] ?? []).length === 0) return;
+  const life = lifeAsked(filters);
+  // CR 119.4: only a player with that much life can pay it.
+  if (life !== null ? !canPayLife(state, lib, seat, life) : (state.zones.hand[seat] ?? []).length === 0) return;
   queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat, filters: clone(filters) as unknown as Json } });
 }
 
@@ -48,11 +58,24 @@ export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjI
 export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): void {
   const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
   const seat = typeof t.memo.seat === 'number' ? t.memo.seat : 0;
-  const filters = (Array.isArray(t.memo.filters) ? t.memo.filters : []) as ObjectFilter[];
+  const asks = (Array.isArray(t.memo.filters) ? t.memo.filters : []) as EnterAsk[];
+  const filters = cardsAsked(asks);
+  const life = lifeAsked(asks);
   const obj = findObject(state, id);
   const there = obj !== undefined && obj.zone === 'battlefield';
   if (t.stage >= 1) {
     const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
+    if (life !== null) {
+      if (!there || !obj || answer?.k !== 'yesNo' || !answer.yes || !canPayLife(state, lib, seat, life)) return;
+      payLife(state, seat, life);
+      // It was not there yet as the life was paid: its own abilities do not see it (triggers.ts).
+      const paid = state.events[state.events.length - 1]?.e;
+      if (paid?.k === 'life') paid.asEnters = id;
+      const rest = asks.filter((_a, i) => i !== asks.findIndex((a) => 'payLife' in a));
+      if (rest.length === 0) obj.status.tapped = false;
+      else queue(state, { ...t, stage: 0, memo: { ...t.memo, filters: clone(rest) as unknown as Json } });
+      return;
+    }
     if (!there || !obj || !answer || answer.k !== 'chooseObjects') return;
     const card = answer.objs.find((c) => fitting(state, lib, seat, filters).includes(c));
     if (card === undefined) return;
@@ -63,7 +86,17 @@ export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): voi
     return;
   }
   if (!there || !obj) return;
+  // CR 119.4: a further payment too can only be made with that much life.
+  if (life !== null ? !canPayLife(state, lib, seat, life) : (state.zones.hand[seat] ?? []).length === 0) return;
   const name = chars(state, lib, id).name;
+  if (life !== null) {
+    ask(state, makePrompt(state, {
+      seat, for: id, title: 'deciding whether to pay life as ' + name + ' enters',
+      body: { k: 'yesNo', text: 'As ' + name + ' enters, pay ' + life + ' life? If you don\'t, it enters tapped.' },
+      default: { k: 'yesNo', yes: false },
+    }), { ...t, stage: 1 });
+    return;
+  }
   ask(state, makePrompt(state, {
     seat, for: id, title: 'deciding whether to reveal a card as ' + name + ' enters', private: true,
     body: { k: 'chooseObjects', from: fitting(state, lib, seat, filters), min: 0, max: 1, text: 'As ' + name + ' enters, you may reveal one of these cards from your hand. If you reveal none, it enters tapped.' },

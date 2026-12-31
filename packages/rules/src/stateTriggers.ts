@@ -34,6 +34,11 @@ function busy(state: GameState, source: ObjId, index: number): boolean {
   return objectsIn(state, 'stack').some((o) => o.stack !== null && o.stack.source === source && o.stack.abilityIndex === index && isStateTrigger(o.stack.ability));
 }
 
+/** The table said no to the win or loss of this state trigger: it waits until its state has ended once. */
+export function refuseState(state: GameState, source: ObjId, ability: number): void {
+  state.refusedStates = [...(state.refusedStates ?? []).filter((r) => state.objects[r.source] !== undefined && !(r.source === source && r.ability === ability)), { source, ability }];
+}
+
 /** Adds the state triggers whose state is true now to state.pendingTriggers; returns how many. */
 export function collectStateTriggers(state: GameState, lib: CardLibrary): number {
   if (state.result !== null) return 0;
@@ -45,7 +50,13 @@ export function collectStateTriggers(state: GameState, lib: CardLibrary): number
       if (!isPlaying(state, d.controller) || busy(state, d.id, index)) return;
       const ctx = { controller: d.controller, source: d.id, lib };
       // Only a state the engine can tell is true triggers; one it cannot tell is never guessed.
-      if (condition(state, lib, ir.when.cond, ctx) !== true) return;
+      const holds = condition(state, lib, ir.when.cond, ctx);
+      if (state.refusedStates?.some((r) => r.source === d.id && r.ability === index)) {
+        if (holds !== false) return;
+        const left = state.refusedStates.filter((r) => !(r.source === d.id && r.ability === index));
+        if (left.length > 0) state.refusedStates = left; else delete state.refusedStates;
+      }
+      if (holds !== true) return;
       if (ir.ifCond && condition(state, lib, ir.ifCond, ctx) === false) return;
       state.pendingTriggers.push({
         id: newId(state, 't', (id) => state.pendingTriggers.some((t) => t.id === id)),

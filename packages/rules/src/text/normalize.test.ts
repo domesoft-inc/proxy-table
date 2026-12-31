@@ -39,6 +39,7 @@ describe('normalizeLine: self-references become ~ (CR 201.5)', () => {
   });
 
   it('lists exact names, short forms and the name words', () => {
+    expect(replaceSelf('Tap Ensign Vale.', selfNames('Ensign Mira Vale, Pilot'))).toBe('Tap ~.');
     const n = selfNames('Brindle Fox, Hedge Warden');
     expect(n.exact).toContain('Brindle Fox');
     expect(n.exact).toContain('Brindle Fox, Hedge Warden');

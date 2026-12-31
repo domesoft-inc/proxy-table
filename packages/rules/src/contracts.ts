@@ -103,7 +103,7 @@ import type { CardLibrary, DefKey } from './library.js';
 import type { Answer, AttackOption, BlockOption, PaymentPlan, Prompt, PromptKind } from './prompts.js';
 import type { RngState } from './rng.js';
 import type {
-  CardKey, CombatState, Derived, GameResult, GameState, LossReason, ManaType, ManaUnit, MoveRequest, ObjId,
+  GameObject, CardKey, CombatState, Derived, GameResult, GameState, LossReason, ManaType, ManaUnit, MoveRequest, ObjId,
   ObjectKind, PaidRecord, PlayerState, RulesSettings, Seat, StackKind, Step, StopPrefs, Target, TaskKind,
   TaskOf, TokenDef, ZoneName, Binding,
 } from './state.js';
@@ -237,7 +237,7 @@ export interface ZonesModule {
    * with def cloned into tokenDef; emits 'created' events. Refuses nothing: the caller checks
    * LIMITS.maxBattlefield. Returns the new ids.
    */
-  createToken(state: GameState, lib: CardLibrary, def: TokenDef, controller: Seat, opts: { n: number; tapped: boolean; attacking: Target | null; copied?: true }): ObjId[];
+  createToken(state: GameState, lib: CardLibrary, def: TokenDef, controller: Seat, opts: { n: number; tapped: boolean; attacking: Target | null; copied?: true; /** The copy of a permanent spell the token is as it resolves (CR 608.3f): how it enters may ask for the X and the times it was kicked. */ spell?: GameObject; /** What the same instruction created before these: they enter together (CR 614.12). */ beside?: readonly ObjId[]; /** Counters each of them enters with (CR 122.6). */ counters?: { kind: string; n: number } }): ObjId[];
   /**
    * Creates an 'ability' object on top of the stack (CR 113.3b-c, 405.1, 603.3, 602.2a) with
    * the given stack data and a fresh timestamp. No event: the caller emits 'activate' or 'trigger'.
@@ -288,6 +288,8 @@ export interface SeatView {
   players: PlayerView[];
   /** Public zones in full, in zone order. A face-down object the viewer may not look at has def null. */
   battlefield: ObjectView[];
+  /** The phased-out permanents (CR 702.26), each under the player who controlled it when it did; absent when there are none. */
+  phased?: ObjectView[];
   exile: ObjectView[];
   command: ObjectView[];
   graveyards: ObjectView[][];
@@ -428,7 +430,8 @@ export interface StackItemView {
   kind: StackKind;
   controller: Seat;
   /** The spell's card, or the ability's source as it was. */
-  source: { key: DefKey; name: string } | null;
+  /** part: of a card written in two parts (split, adventurer, omen, preparation), the name of the one this is; name is then the whole card's. */
+  source: { key: DefKey; name: string; part?: string } | null;
   text: string;
   targets: Target[][];
   x: number | null;

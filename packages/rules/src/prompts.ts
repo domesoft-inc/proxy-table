@@ -45,12 +45,12 @@ export type PromptBody =
   | { k: 'bottom'; n: number; from: ObjId[] }
   /** CR 601.2c: choose targets; legal[i] lists the candidates for reqs[i]. */
   | { k: 'targets'; reqs: TargetReq[]; legal: Target[][] }
-  /** CR 601.2b, 700.2: choose between min and max of these modes. */
-  | { k: 'modes'; min: number; max: number; texts: string[] }
+  /** CR 601.2b, 700.2: choose between min and max of these modes. orNone: or none at all ("you may choose two"). */
+  | { k: 'modes'; min: number; max: number; texts: string[]; orNone?: true }
   /** CR 107.3a: announce X. max is the most the player could pay; null when unbounded. */
   | { k: 'x'; max: number | null }
-  /** CR 601.2d: divide total among the targets, at least min each. */
-  | { k: 'divide'; total: number; among: Target[]; min: number }
+  /** CR 601.2d: divide total among the targets, at least min each; most[i], when given, is all that among[i] can take. */
+  | { k: 'divide'; total: number; among: Target[]; min: number; most?: number[]; /** What of among[i] the share is taken from, when that has to be said (its shield counters, its charge counters). */ of?: string[] }
   /**
    * CR 601.2g-h: pay a cost. plan is the engine's proposal, null when it found none. While this
    * prompt is up the player may activate mana abilities (CR 605.3a) or cancel (CR 734.1).
@@ -58,6 +58,8 @@ export type PromptBody =
   | { k: 'pay'; cost: CostIR; plan: PaymentPlan | null;
       /** What changed the cost of the spell being paid for, each in words ("{1} less (Sky Warden)"), CR 601.2f; absent when nothing did. */
       changes?: string[];
+      /** What the plan takes besides tapping, for each source that costs more ("Test Staff: pay 2 life"); absent when it only taps. */
+      takes?: string[];
       /**
        * The cost is for a declaration of attackers or blockers (CR 508.1g-j, 509.1d-g), not for
        * anything on the stack: the answer may then be back, which takes the declaration back.
@@ -68,7 +70,9 @@ export type PromptBody =
   /** CR 508.1: declare attackers. must lists creatures required to attack if able (508.1d). */
   | { k: 'attackers'; options: AttackOption[]; must: ObjId[] }
   /** CR 509.1: declare blockers, for one defending player (802.4). */
-  | { k: 'blockers'; options: BlockOption[] }
+  | { k: 'blockers'; options: BlockOption[];
+      /** Attackers one creature alone can't block, and how many it takes (menace, "except by three or more creatures", CR 509.1b). */
+      needs?: Record<ObjId, number> }
   /**
    * CR 510.1c-d: assign one attacker's (or blocker's) combat damage among what it may damage.
    * recipients are in the suggested order; lethal[i] is what recipients[i] still needs to be
@@ -87,7 +91,11 @@ export type PromptBody =
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */
       totalPower?: number;
       /** "that each have different names" (CR 201.2a): an answer with two cards of one name is refused (answers.ts). */
-      differentNames?: true }
+      differentNames?: true;
+      /** "with total mana value 4 or less" (CR 608.2d): what those chosen have between them; values says what each has (answers.ts checks it). */
+      atMost?: { stat: 'power' | 'toughness' | 'manaValue'; n: number; values: Record<ObjId, number> }
+      /** "that share a land type" (CR 205.3i): an answer whose cards have no land type in common is refused (answers.ts). */
+      shareLandType?: true }
   | { k: 'choosePlayer'; options: Seat[]; text: string }
   | { k: 'chooseColor'; options: Color[]; text: string }
   | { k: 'chooseNumber'; min: number; max: number; text: string }

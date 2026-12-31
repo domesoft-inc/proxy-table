@@ -282,6 +282,14 @@ describe('the question panel', () => {
     expect(plain.root.elements().some((el) => el.className.includes('r-pay-changes'))).toBe(false);
   });
 
+  it('the pay window says what the plan costs besides tapping, and nothing when it only taps', () => {
+    const cost = { mana: [{ kind: 'generic', n: 1 }] as never, parts: [] };
+    const dear = panel(prompt({ k: 'pay', cost, plan: PLAN, takes: ['Test Staff: pay 2 life'] }, { k: 'pay', plan: PLAN }));
+    expect(dear.root.find('takes', (el) => el.className.includes('r-pay-takes')).textContent).toBe('Also costsTest Staff: pay 2 life');
+    const plain = panel(prompt({ k: 'pay', cost, plan: PLAN }, { k: 'pay', plan: PLAN }));
+    expect(plain.root.elements().some((el) => el.className.includes('r-pay-takes'))).toBe(false);
+  });
+
   it('with no way to pay, the window says so and the big button cancels', () => {
     const p = panel(prompt({ k: 'pay', cost: { mana: [{ kind: 'generic', n: 9 }] as never, parts: [] }, plan: null }, { k: 'pay', plan: null }), {
       myActions: [{ action: { t: 'cancel' }, obj: null, label: 'Cancel' }],
@@ -302,6 +310,26 @@ describe('the question panel', () => {
     expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['h1', 'h2'] });
     p.primary();
     expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['h1', 'h2'] });
+  });
+
+  it('a choice with a limit on the total names each with what it counts for, and is not sent above the limit', () => {
+    const limit = { k: 'chooseObjects' as const, from: ['a1', 'b1'], min: 0, max: 2, text: 'Choose any number.', atMost: { stat: 'manaValue' as const, n: 4, values: { a1: 2, b1: 3 } } };
+    const p = panel(prompt(limit, { k: 'chooseObjects', objs: [] }));
+    p.root.button('Dawn Recruit (2)').click();
+    expect(p.root.textContent).toContain('Total 2 of at most 4');
+    p.root.button('Grave Whisperer (3)').click();
+    expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 5: no more than 4.');
+    p.root.button('Dawn Recruit (2)').click();
+    p.primary();
+    expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['b1'] });
+  });
+
+  it('targets with a limit on their total are not sent above it', () => {
+    const req = { what: 'object' as const, min: 0, max: 9, text: 'any number of target creatures with total power 3 or less', atMost: { stat: 'power' as const, n: 3, values: { a1: 2, b1: 2 } } };
+    const p = panel(prompt({ k: 'targets', reqs: [req], legal: [[{ obj: 'a1' }, { obj: 'b1' }]] }, { k: 'targets', chosen: [[]] }));
+    p.root.button('Dawn Recruit').click();
+    p.root.button('Grave Whisperer').click();
+    expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toContain('Total power 4: no more than 3');
   });
 
   it('crewing a Vehicle: each creature is named with its power, the total is shown, and too little power is not sent', () => {
@@ -453,6 +481,17 @@ describe('the question panel', () => {
     expect(p.sent).toEqual([]);
     p.controller.primary(null);
     expect(p.sent.at(-1)).toEqual({ t: 'rules', action: { t: 'answer', prompt: 'p9', answer: { k: 'vote', choice: 0 } }, v: 5 });
+  });
+});
+
+describe('a player in the words of a question', () => {
+  it('is known to the engine only as "Seat 2": the panel says the name, in a question, a mode and an effect\'s words', () => {
+    const asked = (body: Prompt['body'], dflt: Answer): string => panel(prompt(body, dflt)).root.textContent;
+    const yes = asked({ k: 'yesNo', text: 'Does Seat 2 get one more of each kind of counter they have?' }, { k: 'yesNo', yes: false });
+    expect(yes).toContain('Does Bob get one more of each kind of counter they have?');
+    expect(asked({ k: 'modes', min: 1, max: 1, texts: ['Seat 1 (you)', 'Seat 2'] }, { k: 'modes', modes: [0] })).toMatch(/Ann \(you\).*Bob/);
+    // A seat nobody sits in stays as it is.
+    expect(asked({ k: 'yesNo', text: 'Attack Seat 3?' }, { k: 'yesNo', yes: false })).toContain('Attack Seat 3?');
   });
 });
 

@@ -10,7 +10,12 @@ async function load() {
   const manager = new AudioManager(new SoundLibrary(() => createMemoryStore()));
   return { manager, setVolume, built: vi.spyOn(Mix.prototype, 'render') };
 }
-const pass = (ms = 50) => vi.advanceTimersByTimeAsync(ms);
+// The sound recipes are fetched on demand, and a fetch is not on the fake clock: wait for it too.
+const pass = async (ms = 50) => {
+  await vi.advanceTimersByTimeAsync(ms);
+  await vi.dynamicImportSettled();
+  await vi.advanceTimersByTimeAsync(0);
+};
 
 beforeEach(() => {
   vi.resetModules();

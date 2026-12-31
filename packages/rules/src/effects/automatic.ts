@@ -14,7 +14,7 @@ export function fullyAutomatic(steps: readonly StepIR[]): boolean {
       case 'may': return ok(s.body) && ok(s.ifYouDo) && ok(s.whenYouDo) && ok(s.ifYouDont);
       case 'flip': return ok(s.win) && ok(s.lose);
       case 'modal': return s.modes.every((m) => ok(m));
-      case 'delayed': return ok(s.body);
+      case 'delayed': case 'eachDoes': case 'eachOne': case 'process': return ok(s.body);
       case 'pay': case 'if': return ok(s.then) && ok(s.otherwise);
       default: return true;
     }
@@ -23,6 +23,14 @@ export function fullyAutomatic(steps: readonly StepIR[]): boolean {
 
 /** The layers of power and toughness (CR 613.4): where a static ability a permanent is given is applied. */
 const PT_LAYERS: readonly string[] = ['7a', '7b', '7c', '7d'];
+
+/**
+ * Whether the engine applies this part of a static ability a permanent was given (layers.ts applyGranted): a
+ * rule, power and toughness, and keywords the permanent gives itself ("During your turn, this creature has
+ * first strike"). Changeling is not among those: it says what the permanent is, which layer 4 settled.
+ */
+export const givenPartWorks = (m: Extract<import('../ir.js').AbilityIR, { kind: 'static' }>['mods'][number]): boolean =>
+  'rule' in m || PT_LAYERS.includes(m.layer) || (m.layer === '6' && 't' in m.affected && m.affected.t === 'self' && m.modify.k === 'addAbilities' && m.modify.abilities.every((a) => a.kind === 'keyword' && a.kw !== 'changeling'));
 
 /**
  * Whether the engine applies a replacement effect itself (replace.ts): the event and what happens
@@ -34,14 +42,15 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
   if (rep.optional) return rep.event === 'draw' && (a.k === 'untapInstead' || a.k === 'revealKindInstead');
   const fixed = a.k === 'change' && typeof a.by === 'number';
   switch (rep.event) {
-    case 'enter': return a.k === 'entersTapped' || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self');
+    case 'enter': return a.k === 'entersTapped' || a.k === 'entersUntapped' || (a.k === 'entersPrepared' && rep.match.what === 'self') || (a.k === 'entersAsCopy' && rep.match.what === 'self' && nested((a.except ?? []).flatMap((m) => (m.k === 'addAbilities' ? m.abilities : [])))) || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self');
     case 'zoneChange': return a.k === 'moveInstead' || a.k === 'returnInstead';
     case 'damage': return a.k === 'prevent' || fixed;
     case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities)) || (a.k === 'otherTokens' && a.tokens.every((t) => nested(t.abilities)));
     case 'counters': return fixed && rep.match.counter !== undefined && rep.match.what !== undefined;
     case 'life': return fixed && rep.match.life === 'gain';
-    case 'draw': return fixed && a.by === 0;
+    case 'draw': return a.k === 'drawInstead' || (fixed && a.by === 0);
     case 'triggerFires': return fixed;
+    case 'proliferate': return a.k === 'change' && a.times === 2;
     case 'scry': return a.k === 'instead' && a.effect.steps.length === 1 && a.effect.steps.every((s) => (s.op === 'loseLife' || s.op === 'gainLife') && typeof s.n === 'number' && s.who === 'thatPlayer');
     default: return false;
   }
@@ -57,7 +66,7 @@ const KEYWORDS_BY_HAND: readonly string[] = [];
  */
 /** "The greatest power among creatures on the battlefield": a static ability cannot work that out (statics.ts). */
 const totalsOnBattlefield = (v: unknown): boolean => typeof v === 'object' && v !== null
-  && (('total' in v && 'of' in v && ((v as { of: { zone?: string } }).of.zone ?? 'battlefield') === 'battlefield') || Object.values(v).some(totalsOnBattlefield));
+  && (('total' in v && v.total !== 'counters' && 'of' in v && ((v as { of: { zone?: string } }).of.zone ?? 'battlefield') === 'battlefield') || Object.values(v).some(totalsOnBattlefield));
 
 export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
   type AbilityIR = import('../ir.js').AbilityIR;
@@ -65,17 +74,18 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
   const costOk = (c: CostIR | undefined): boolean => c === undefined || c.parts.every((p) => p.k !== 'unread');
   const nested = (abs: readonly AbilityIR[]): boolean => abs.every(isAutomatic);
   // A static ability a permanent is given, when it changes characteristics (CR 613.1), is applied
-  // only if all of it works in layer 7 (layers.ts applyGranted); given one that changes types,
-  // colours or abilities, the permanent says "check this". Rule changes are read as given.
-  const given = (abs: readonly AbilityIR[]): boolean => nested(abs) && abs.every((x) => x.kind !== 'static' || x.mods.every((m) => 'rule' in m || PT_LAYERS.includes(m.layer)));
+  // only if every part of it is one layers.ts applyGranted applies; given one that changes types,
+  // colours or the abilities of others, the permanent says "check this". Rule changes are read as given.
+  const given = (abs: readonly AbilityIR[]): boolean => nested(abs) && abs.every((x) => x.kind !== 'static' || x.mods.every(givenPartWorks));
   const stepsOk = (steps: readonly StepIR[]): boolean => fullyAutomatic(steps) && steps.every((s) => {
     if (s.op === 'grant') return given(s.abilities);
+    if (s.op === 'become') return s.mods.every((m) => m.modify.k !== 'addAbilities' || given(m.modify.abilities));
     if (s.op === 'token') return nested(s.spec.abilities);
     if (s.op === 'may') return stepsOk(s.body.steps) && stepsOk(s.ifYouDo?.steps ?? []) && stepsOk(s.whenYouDo?.steps ?? []) && stepsOk(s.ifYouDont?.steps ?? []);
     if (s.op === 'flip') return stepsOk(s.win?.steps ?? []) && stepsOk(s.lose?.steps ?? []);
     if (s.op === 'modal') return s.modes.every((m) => stepsOk(m.steps));
     if (s.op === 'pay' || s.op === 'if') return (s.op === 'if' ? s.cond.c !== 'manual' : costOk(s.cost)) && stepsOk(s.then?.steps ?? []) && stepsOk(s.otherwise?.steps ?? []);
-    if (s.op === 'delayed') return stepsOk(s.body.steps);
+    if (s.op === 'delayed' || s.op === 'eachDoes' || s.op === 'eachOne') return stepsOk(s.body.steps);
     if (s.op === 'addMana') return s.restriction?.k !== 'manual';
     if (s.op === 'combatRule') return !('cost' in s.rule) || payableByEngine(s.rule.cost);
     if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined : s.rep.event === 'damage' || s.rep.event === 'token');
@@ -89,7 +99,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     case 'triggered': return a.ifCond?.c !== 'manual' && stepsOk(a.effect.steps) && !(a.when.ev === 'cast' && a.effect.steps[0]?.op === 'become' && a.effect.steps[0].what.t === 'it');
     case 'static':
       return a.cond?.c !== 'manual' && !totalsOnBattlefield(a.cond) && a.mods.every((m) => ('rule' in m
-        ? m.rule.k !== 'manual' && !((m.rule.k === 'attackCost' || m.rule.k === 'blockCost') && !payableByEngine(m.rule.cost))
+        ? m.rule.k !== 'manual' && !((m.rule.k === 'attackCost' || m.rule.k === 'blockCost') && !m.rule.perCounters && !payableByEngine(m.rule.cost))
           // A cost to cast the card that was not read whole is paid by hand; so is a condition nobody read (castWays.ts).
           && !((m.rule.k === 'altCost' || m.rule.k === 'additionalCost') && !costOk(m.rule.cost)) && !(m.rule.k === 'additionalCost' && m.rule.or && !costOk(m.rule.or)) && !(m.rule.k === 'altCost' && m.rule.cond?.c === 'manual')
         : m.modify.k !== 'addAbilities' || given(m.modify.abilities)));

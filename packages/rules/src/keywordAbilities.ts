@@ -7,12 +7,13 @@
 // kicker is a cost (kicker.ts). Connive and detain are keyword actions: the reader writes them as
 // instructions (text/grammar/keywordsMore.ts).
 import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from './ir.js';
-import { dataSpan } from './ir.js';
-import { CASCADE, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
+import { foretellAbilities } from './foretell.js';
+import { dataSpan, keywordAbility } from './ir.js';
+import { CASCADE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, suspendAbilities } from './keywordCrewSuspend.js';
 
 type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
-const made = (text: string, body: Triggered): AbilityIR => freeze({ ...body, conf: 'understood' as const, span: dataSpan(text) });
+const made = (text: string, body: Triggered | Omit<AbilityOf<'activated'>, 'conf' | 'span'>): AbilityIR => freeze({ ...body, conf: 'understood' as const, span: dataSpan(text) });
 
 function freeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
@@ -22,6 +23,7 @@ function freeze<T>(value: T): T {
   return value;
 }
 
+const NONE: readonly AbilityIR[] = [];
 const SELF: ObjectFilter = { nameIsSelf: true };
 const ME = { t: 'self' as const };
 
@@ -117,7 +119,33 @@ const MENTOR: AbilityIR[] = [made('Mentor (when it attacks, a +1/+1 counter on t
 })];
 
 const IT = { t: 'it' as const };
+
+/** CR 702.25a: once for each creature without flanking that blocks it; each instance triggers by itself (CR 702.25b). */
+const FLANKING: AbilityIR[] = [made('Flanking (when a creature without flanking blocks it, that creature gets -1/-1 until end of turn)', {
+  kind: 'triggered', when: { ev: 'becomesBlocked', filter: SELF, opposing: { types: ['creature'], not: { keyword: 'flanking' } } }, optional: false,
+  effect: { steps: [{ op: 'pump', what: IT, p: -1, t: -1, dur: 'untilEOT' }] },
+})];
+
+/** The way a spell cast for its impending cost is marked (StackData.way). */
+export const IMPENDING_TAG = 'impending';
+
+/** CR 702.176a: while its impending cost was paid and it has a time counter; that it is no creature meanwhile is a static ability the reader writes with the keyword (compile.ts), so that the layers see it. */
+const IMPENDING: AbilityIR[] = [made('Impending (at the beginning of your end step, if its impending cost was paid and it has a time counter on it, remove one)', {
+  kind: 'triggered', when: { ev: 'step', step: 'end', whose: 'your' }, optional: false,
+  ifCond: { c: 'all', conds: [{ c: 'is', what: ME, filter: { designation: 'impended' } }, { c: 'compare', a: { countersOn: ME, kind: 'time' }, cmp: '>=', b: 1 }] },
+  effect: { steps: [{ op: 'counters', kind: 'time', n: 1, on: ME, remove: true }] },
+})];
 const bigger = (stat: 'power' | 'toughness'): ConditionIR => ({ c: 'compare', a: { stat, of: IT }, cmp: '>', b: { stat, of: ME } });
+
+/** The way a spell cast for its evoke cost is marked (StackData.way). */
+export const EVOKE_TAG = 'evoke';
+
+/** CR 702.74a: the condition is looked at as it triggers and again as it resolves (CR 603.4). */
+const EVOKE: AbilityIR[] = [made('Evoke (when it enters, if its evoke cost was paid, its controller sacrifices it)', {
+  kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+  ifCond: { c: 'is', what: ME, filter: { designation: 'evoked' } },
+  effect: { steps: [{ op: 'sacrifice', what: ME, byController: true }] },
+})];
 
 /** CR 702.100a: the comparison is an intervening "if", looked at again as it resolves. */
 const EVOLVE: AbilityIR[] = [made('Evolve (when a creature you control with greater power or toughness enters, a +1/+1 counter on it)', {
@@ -136,13 +164,137 @@ function fabricate(n: number): AbilityIR[] {
   })];
 }
 
-const NUMBERED = { rampage, renown, mobilize, hideaway, fabricate } as const;
+const OF_CARD = { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: ME };
+type Activated = Omit<AbilityOf<'activated'>, 'conf' | 'span'>;
+/** "[cost], Exile this card from your graveyard: ... Activate only as a sorcery." */
+const fromYard = (a: AbilityOf<'keyword'>, effect: AbilityOf<'activated'>['effect']): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
+  kind: 'activated', conf: 'understood', span: dataSpan(a.span.text),
+  cost: { ...a.cost, parts: [...a.cost.parts, { k: 'exile', what: ME, n: 1, from: 'graveyard' }] }, mana: false, timing: 'sorcery', zone: 'graveyard', effect,
+} satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>]);
+
+/** CR 702.128a, 702.129a: a copy of the card with no mana cost, a Zombie besides, white; or black and 4/4. */
+const embalmed = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => fromYard(a, { steps: [{ op: 'token', n: 1, spec: { ...OF_CARD, except: { noManaCost: true, mods: [
+  { k: 'setColors', colors: [a.kw === 'embalm' ? 'W' : 'B'] },
+  ...(a.kw === 'embalm' ? [] : [{ k: 'setPT' as const, power: 4, toughness: 4 }]),
+  { k: 'addTypes', supertypes: [], types: [], subtypes: ['Zombie'] },
+] } } }] });
+
+/** CR 702.182a: the token, then this Equipment attached to it. */
+const JOB_SELECT: AbilityIR[] = [made('Job select (when it enters, create a 1/1 colorless Hero creature token, then attach it to that token)', {
+  kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+  effect: { steps: [
+    { op: 'token', n: 1, spec: { colors: [], supertypes: [], types: ['creature'], subtypes: ['Hero'], power: 1, toughness: 1, abilities: [] } },
+    { op: 'attach', what: ME, to: { t: 'it' } },
+  ] },
+})];
+
+/** CR 702.30a: the condition is looked at as it triggers and again as it resolves (CR 603.4). */
+const echo = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
+  kind: 'triggered', conf: 'understood', span: dataSpan(a.span.text), when: { ev: 'step', step: 'upkeep', whose: 'your' }, optional: false,
+  ifCond: { c: 'sinceLastUpkeep' },
+  effect: { steps: [{ op: 'pay', who: 'you', cost: a.cost, otherwise: { steps: [{ op: 'sacrifice', what: ME }] } }] },
+}]);
+
+/** CR 702.110a-b: it exploits a creature as its controller sacrifices one, also when that is itself. */
+const EXPLOIT: AbilityIR[] = [made('Exploit (when it enters, you may sacrifice a creature)', {
+  kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+  effect: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'playerSacrifices', who: 'you', filter: { types: ['creature'] }, n: 1, exploits: true }] } }] },
+})];
+
+/** CR 702.49a-c: activated from the hand while an attacker of yours is unblocked; the card enters attacking what that one attacked. */
+const ninjutsu = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
+  kind: 'activated', conf: 'understood', span: dataSpan(a.span.text),
+  cost: { ...a.cost, parts: [...a.cost.parts, { k: 'returnToHand', what: { t: 'choose', filter: { types: ['creature'], controller: 'you', attacking: true, blocked: false } }, n: 1 }] },
+  mana: false, timing: 'instant', zone: 'hand', shown: true, effect: { steps: [{ op: 'move', what: ME, to: 'battlefield', from: 'hand', under: 'you', tapped: true, attacking: true, asReturned: true }] },
+} satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>]);
+
+/** CR 702.92a. */
+const LIVING_WEAPON: AbilityIR[] = [made('Living weapon (when it enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it)', {
+  kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+  effect: { steps: [
+    { op: 'token', spec: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: ['Phyrexian', 'Germ'], power: 0, toughness: 0, abilities: [] }, n: 1 },
+    { op: 'attach', what: ME, to: IT },
+  ] },
+})];
+
+/**
+ * CR 702.184a: another untapped creature you control is tapped (not the {T} of that creature, so one that came this
+ * turn will do, CR 302.6), and its power is counted as the ability resolves, or as it last was.
+ */
+const STATION: AbilityIR[] = [made('Station (tap another untapped creature you control: put charge counters equal to its power on this permanent; only as a sorcery)', {
+  kind: 'activated', cost: { parts: [{ k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], tapped: false, other: true } }, n: 1 }] }, mana: false, timing: 'sorcery',
+  effect: { steps: [{ op: 'counters', kind: 'charge', n: { stat: 'power', of: { t: 'bound', name: 'tappedForCost' } }, on: ME }] },
+})];
+
+/** CR 702.84a: back from the graveyard with haste, for this turn; whatever would take it from the battlefield exiles it. */
+function unearth(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  if (!a.cost) return NONE;
+  return [{
+    kind: 'activated', conf: 'understood', span: dataSpan(a.span.text), cost: a.cost, mana: false, timing: 'sorcery', zone: 'graveyard',
+    effect: { steps: [
+      { op: 'move', what: ME, to: 'battlefield', from: 'graveyard' },
+      { op: 'grant', what: IT, abilities: [keywordAbility('haste')], dur: 'permanent' },
+      { op: 'replace', rep: { event: 'zoneChange', match: {}, apply: { k: 'moveInstead', to: 'exile' } }, dur: 'permanent', what: IT },
+      { op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [{ op: 'exile', what: IT }] } },
+    ] },
+  }];
+}
+
+/** CR 702.105a: it triggers for a player only, not for a planeswalker they control, and nothing is asked again as it resolves. */
+const DETHRONE: AbilityIR[] = [made('Dethrone (when it attacks the player with the most life or tied for most life, a +1/+1 counter on it)', {
+  kind: 'triggered', when: { ev: 'attacks', filter: SELF, defender: 'player', defenderIs: 'mostLife' }, optional: false,
+  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
+})];
+
+/** CR 702.165a: the counters, and to another creature than itself the abilities printed below (text/settleBackup.ts puts them with the keyword). */
+function backup(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  if (!a.n || !a.gives) return NONE;
+  return [{
+    kind: 'triggered', conf: 'understood', span: dataSpan(a.span.text), when: { ev: 'enters', filter: SELF }, optional: false,
+    effect: { steps: [
+      { op: 'counters', kind: '+1/+1', n: a.n, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, text: 'target creature' } } },
+      { op: 'if', cond: { c: 'is', what: IT, filter: { other: true } }, then: { steps: [{ op: 'grant', what: IT, abilities: a.gives, dur: 'untilEOT' }] } },
+    ] },
+  }];
+}
+
+const ATTACKS = { ev: 'attacks' as const, filter: SELF };
+/** CR 702.86a. */
+const annihilator = (n: number): AbilityIR[] => [made('Annihilator ' + n + ' (when it attacks, defending player sacrifices ' + n + ' permanent' + (n === 1 ? '' : 's') + ')', {
+  kind: 'triggered', when: ATTACKS, optional: false, effect: { steps: [{ op: 'playerSacrifices', who: 'defendingPlayer', filter: { zone: 'battlefield' }, n }] },
+})];
+/** CR 702.130a. */
+const afflict = (n: number): AbilityIR[] => [made('Afflict ' + n + ' (when it becomes blocked, defending player loses ' + n + ' life)', {
+  kind: 'triggered', when: { ev: 'becomesBlocked', filter: SELF }, optional: false, effect: { steps: [{ op: 'loseLife', who: 'defendingPlayer', n }] },
+})];
+/** CR 702.45a: blocking and becoming blocked never happen to one creature at once. */
+const bushido = (n: number): AbilityIR[] => (['blocks', 'becomesBlocked'] as const).map((ev) => made('Bushido ' + n + ' (when it blocks or becomes blocked, +' + n + '/+' + n + ' until end of turn)', {
+  kind: 'triggered', when: { ev, filter: SELF }, optional: false, effect: { steps: [{ op: 'pump', what: ME, p: n, t: n, dur: 'untilEOT' }] },
+}));
+/** CR 702.91a. */
+const BATTLE_CRY: AbilityIR[] = [made('Battle cry (when it attacks, each other attacking creature gets +1/+0 until end of turn)', {
+  kind: 'triggered', when: ATTACKS, optional: false,
+  effect: { steps: [{ op: 'pump', what: { t: 'each', filter: { types: ['creature'], other: true, attacking: true } }, p: 1, t: 0, dur: 'untilEOT' }] },
+})];
+/** CR 702.149a: which creatures attack, and their power, is part of the event and not asked again as it resolves. */
+const TRAINING: AbilityIR[] = [made('Training (when it attacks with another creature with greater power, a +1/+1 counter on it)', {
+  kind: 'triggered', when: { ...ATTACKS, withBigger: true }, optional: false, effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
+})];
+/** CR 702.147a: a static ability and a triggered one. */
+const DECAYED: AbilityIR[] = [
+  freeze({ kind: 'static' as const, mods: [{ rule: { k: 'cantBlock' as const, affected: ME } }], conf: 'understood' as const, span: dataSpan("Decayed (it can't block)") }),
+  made('Decayed (when it attacks, sacrifice it at end of combat)', {
+    kind: 'triggered', when: ATTACKS, optional: false, effect: { steps: [{ op: 'delayed', when: { ev: 'step', step: 'endCombat', whose: 'each' }, body: { steps: [{ op: 'sacrifice', what: ME }] } }] },
+  }),
+];
+
+const NUMBERED = { annihilator, afflict, bushido, rampage, renown, mobilize, hideaway, fabricate } as const;
 
 const BY_N = new Map<string, AbilityIR[]>();
-const NONE: AbilityIR[] = [];
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate'];
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'evoke',
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -150,6 +302,23 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'melee': return MELEE;
     case 'mentor': return MENTOR;
     case 'evolve': return EVOLVE;
+    case 'exploit': return EXPLOIT;
+    case 'ninjutsu': return ninjutsu(a);
+    case 'evoke': return EVOKE;
+    case 'flanking': return FLANKING;
+    case 'impending': return IMPENDING;
+    case 'foretell': return foretellAbilities(a);
+    case 'dethrone': return DETHRONE;
+    case 'battleCry': return BATTLE_CRY;
+    case 'training': return TRAINING;
+    case 'decayed': return DECAYED;
+    case 'backup': return backup(a);
+    case 'encore': return fromYard(a, { steps: [{ op: 'encore' }] });   // CR 702.141a, effects/encore.ts
+    case 'embalm': case 'eternalize': return embalmed(a);
+    case 'jobSelect': return JOB_SELECT;
+    case 'echo': return echo(a);
+    case 'gravestorm': return GRAVESTORM;   // copyKeywords.ts
+    case 'demonstrate': return DEMONSTRATE;
     case 'myriad': return MYRIAD;
     case 'syphon': return SYPHON;
     case 'storm': return STORM;       // copyKeywords.ts
@@ -157,9 +326,12 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'squad': return SQUAD;
     case 'replicate': return REPLICATE;
     case 'vanishing': return VANISHING;
+    case 'livingWeapon': return LIVING_WEAPON;
+    case 'unearth': return unearth(a);
+    case 'station': return STATION;
     case 'crew': return crewAbilities(a);
     case 'suspend': return suspendAbilities(a);
-    case 'rampage': case 'renown': case 'mobilize': case 'hideaway': case 'fabricate': {
+    case 'annihilator': case 'afflict': case 'bushido': case 'rampage': case 'renown': case 'mobilize': case 'hideaway': case 'fabricate': {
       // A number that was not read (data only: the reader always gives one) makes nothing rather than a guess.
       if (a.n === undefined || !Number.isInteger(a.n) || a.n < 1) return NONE;
       const key = a.kw + a.n;

@@ -141,7 +141,7 @@ export class BotSeat {
   /** The cards of its own deck, as they were sent for its seat: the only cards it knows by name. */
   learn(cards: readonly RulesCard[], reset: boolean): void {
     if (reset) this.cards.clear();
-    for (const { name, manaCost, typeLine, text } of cards) this.cards.set(cardKey(name), { manaCost, typeLine, text });
+    for (const { name, manaCost, typeLine, text, layout } of cards) this.cards.set(cardKey(name), { manaCost, typeLine, text, layout });
   }
 
   // ---- Peer ------------------------------------------------------------------------------------

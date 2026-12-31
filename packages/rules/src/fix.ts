@@ -7,6 +7,7 @@
 // the zone events fire and triggers, the commander rule (CR 903.9b) and state-based actions see
 // them; characteristic changes become ContinuousEffects with origin 'fix'. Every fix is logged
 // with one public 'fix' event, emitted before its effects so the log reads in order.
+import { unattach } from './bestow.js';
 import { copiableValuesOf, isCopying } from './copyValues.js';
 import type { Action, FixOp, FixOf } from './actions.js';
 import { dropPending, pushTask } from './agenda.js';
@@ -28,14 +29,15 @@ import { KEYWORD_IDS, keywordAbility } from './ir.js';
 import { tapsToAttack } from './keywords.js';
 import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
-import { findDef } from './library.js';
+import { findDef, hasBack } from './library.js';
 import { newId } from './rng.js';
 import { removeFromStack } from './stack.js';
 import { endThisCombat } from './turn.js';
+import { phaseIn } from './phasing.js';
 import { givePriority } from './priority.js';
 import type {
   ContinuousEffect, EffectDuration, GameObject, GameState, Layer, ManaType, Modification, ObjId, Seat, Step, Target, TokenDef, ZoneName } from './state.js';
-import { COLORS, MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
+import { COLORS, MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
 import { canSee } from './view.js';
 import { completeTokenDef } from './tokenDefs.js';
 import { createStackAbility, createToken, draw, loyaltyAfterTransform, moveObject, moveObjects, shuffleLibrary } from './zones.js';
@@ -176,7 +178,7 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       const obj = findObject(state, op.obj) as GameObject;
       const card = obj.card === null ? undefined : state.cards[obj.card];
       const def = card ? findDef(lib, card.def) : undefined;
-      return def && def.faces.length > 1 ? null : 'That card has only one face.';
+      return def && hasBack(def) ? null : 'That card has only one face.';
     }
     case 'removeFromCombat': return c.onBattlefield(op.obj);
     case 'addAttacker':
@@ -334,7 +336,7 @@ function addBlocker(state: GameState, op: FixOf<'addBlocker'>): void {
 /** The tasks that are the work of one step (turn.ts, combat.ts): they go when a fix leaves the step. */
 const STEP_TASKS: readonly string[] = ['turnBasedAction', 'declareAttackers', 'declareBlockers', 'combatDamage', 'cleanup', 'endStep'];
 
-/** The steps whose beginning does something once a turn: untap (CR 502.3), draw (CR 504.1), a Saga's lore counter (CR 714.3b). */
+/** The steps whose beginning does something once a turn: untap (CR 502.3), draw (CR 504.1), a Saga's lore counter (CR 715.3c). */
 const ONCE_A_TURN: readonly Step[] = ['untap', 'draw', 'main1'];
 
 /** The attacks made earlier this turn, outside a combat that is still going on. */
@@ -466,8 +468,7 @@ function setStep(state: GameState, lib: CardLibrary, seat: Seat, op: FixOf<'setS
     }
     turn.active = op.active;
     // CR 302.6: this is that player's turn now, so what they already control can attack and tap.
-    const p = state.players[op.active];
-    if (p) p.lastTurn = turn.number;
+    if (state.players[op.active]) countTurn(state, op.active, turn.number);
   }
   // The step begins again: its turn-based actions run, then priority (CR 500.2, 703.4).
   turn.tbaDone = false;
@@ -494,6 +495,16 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): void {
   switch (op.op) {
     case 'move': {
+      // Putting a phased-out permanent anywhere brings it back first; onto the battlefield, that is all it takes.
+      if (findObject(state, op.obj)?.zone === 'phased') {
+        phaseIn(state, [op.obj]);
+        if (op.to === 'battlefield') {
+          // The same permanent, under whom and tapped as was asked for.
+          if (op.controller !== null && findObject(state, op.obj)?.controller !== op.controller) carryOut(state, lib, seat, { op: 'control', obj: op.obj, to: op.controller, until: 'permanent' });
+          if (op.tapped && findObject(state, op.obj)?.status.tapped === false) carryOut(state, lib, seat, { op: 'tap', obj: op.obj, tapped: true });
+          return;
+        }
+      }
       const from = findObject(state, op.obj)?.zone ?? null;
       // The spell being cast is taken off the stack: its cast is over now, as for 'removeStackItem'
       // (stack.removeFromStack), also when the move itself waits for a commander's owner
@@ -554,7 +565,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     }
     case 'attach': {
       const obj = findObject(state, op.obj) as GameObject;
-      obj.attachedTo = op.to === null ? null : clone(op.to);
+      if (op.to === null) unattach(obj); else obj.attachedTo = clone(op.to);
       emit(state, 'public', { k: 'attach', obj: obj.id, to: op.to === null ? null : clone(op.to) });
       return;
     }

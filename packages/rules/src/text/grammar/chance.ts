@@ -15,6 +15,7 @@
 //  - "put a +1/+1 counter and your choice of a flying, lifelink, or indestructible counter on ~";
 //  - "deals 5 damage divided as you choose among any number of targets", "distribute three +1/+1
 //    counters among one, two, or three target creatures".
+import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, Quantity, Ref, StepIR, TargetReq } from '../../ir.js';
 import { KEYWORDS } from '../../keywords.js';
 import type { Token } from '../lexer.js';
@@ -27,7 +28,7 @@ import { duration } from './duration.js';
 import { clause, granted, kwAbility } from './effect.js';
 import { filterPhrase } from './filter.js';
 import { player } from './player.js';
-import { amount, count } from './quantity.js';
+import { amount, count, forEach } from './quantity.js';
 import { objectRef, target, ANY_NUMBER } from './target.js';
 import { PREDEFINED_TOKENS } from './token.js';
 import { PLAIN_KEYWORDS, RULES_WORDS, keywordName, singular, titleCase } from './vocab.js';
@@ -69,6 +70,9 @@ const byResult: P<Steps> = map(seq(word('destroy', 'exile'), target, lit('with m
 
 /** "roll a d6", and "roll a d6: <what the result decides>" written as one sentence. */
 const roll: P<Steps> = alt<P<Steps>[]>(
+  // "Roll X six-sided dice", "roll a six-sided die plus an additional six-sided die for each mana from Treasures spent to activate this ability".
+  map(seq(rollHead, lit('plus an additional'), die, forEach), ([sides, , again, more]): Steps | null => (again !== sides ? null : [{ op: 'roll', sides, n: 1, more }])),
+  map(seq(opt(word('you')), word('roll'), amount, die), ([, , n, sides]): Steps | null => (n === 1 || sides < 2 ? null : [{ op: 'roll', sides, n }])),
   map(seq(rollHead, punct(':'), alt(byResult, lazy(() => clause))), ([sides, , then]): Steps => [rollStep(sides), ...then]),
   map(rollHead, (sides): Steps => [rollStep(sides)]),
 );
@@ -141,6 +145,8 @@ const randomDiscard: P<Steps> = map(seq(opt(player), word('discard', 'discards')
 const listSep = alt(seq(punct(','), word('or')), punct(','), word('or'));
 /** "choose a number from 1 to 10", "choose a number between 1 and 6", "choose 8 or 24" (CR 608.2d). */
 const chooseNumber: P<Steps> = alt<P<Steps>[]>(
+  // "choose a creature type": of a spell (text/enterChoice.ts settleChoices); a permanent's "as ~ enters" is another thing.
+  map(seq(opt(word('you')), lit('choose a creature type')), (): Steps => [{ op: 'chooseValue', of: 'creatureType' }]),
   map(seq(opt(word('you')), word('choose'), lit('a number'), alt(seq(word('from'), number, word('to'), number), seq(word('between'), number, word('and'), number))), ([, , , [, lo, , hi]]): Steps | null =>
     (hi < lo ? null : [{ op: 'chooseValue', of: 'number', min: lo, max: hi }])),
   map(seq(opt(word('you')), word('choose'), many(digits, listSep, 2)), ([, , values]): Steps | null =>
@@ -181,6 +187,14 @@ const gainsChoice: P<Steps> = alt<P<Steps>[]>(
     [{ op: 'grant', what, abilities, dur, oneOf: true }]),
   map(seq(duration, punct(','), objectRef, opt(word('each')), word('gain', 'gains'), lit('your choice of'), many(plainKeyword, listSep, 2)), ([dur, , what, , , , abilities]): Steps =>
     [{ op: 'grant', what, abilities, dur, oneOf: true }]),
+);
+
+const COLORS_OF: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
+/** "Creatures you control gain protection from the color of your choice": one of the five, chosen as the instruction runs (CR 608.2d, 702.16a). */
+const anyProtection = (): AbilityIR[] => COLORS_OF.map((color) => kwAbility({ kw: 'protection', filter: { colors: [color] } }));
+const gainsProtection: P<Steps> = alt<P<Steps>[]>(
+  map(seq(objectRef, opt(word('each')), word('gain', 'gains'), lit('protection from the color of your choice'), duration), ([what, , , , dur]): Steps => [{ op: 'grant', what, abilities: anyProtection(), dur, oneOf: true }]),
+  map(seq(duration, punct(','), objectRef, opt(word('each')), word('gain', 'gains'), lit('protection from the color of your choice')), ([dur, , what]): Steps => [{ op: 'grant', what, abilities: anyProtection(), dur, oneOf: true }]),
 );
 
 /** A counter's kind in a list: a keyword by its name ("first strike"), a "+1/+1", or one other word. */
@@ -250,4 +264,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, gainsChoice, counterChoice, dividedDamage, dividedCounters, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, gainsChoice, gainsProtection, counterChoice, dividedDamage, dividedCounters, getsCommaGains];

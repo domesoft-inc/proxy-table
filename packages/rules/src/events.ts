@@ -5,6 +5,7 @@
 // ones into log lines. apply() returns the ones an action produced, for cues and tests.
 //
 // state.events is a bounded ring, not a history: old events fall off once triggers have read them.
+import { namedWords } from './ownWords.js';
 import type { FixOp } from './actions.js';
 import type { CardKey, Derived, GameState, LossReason, MoveCause, ObjId, Seat, Step, Target, ZoneName } from './state.js';
 import { HIDDEN_ZONES } from './state.js';
@@ -57,7 +58,7 @@ function detailOf(state: GameState, body: EventBody): EventDetail | null {
       if (obj.status.faceDown || (lki && (lki.faceDown || HIDDEN_ZONES.includes(lki.zone)))) return null;
       return {
         ...(lki && lki.kind !== 'ability' && lki.name !== '' ? { name: lki.name } : {}),
-        ...(st.text !== '' ? { text: st.text } : {}),
+        ...(st.text !== '' ? { text: namedWords(st.text, lki?.name || 'this permanent') } : {}),
         ...(st.x !== null ? { x: st.x } : {}),
         ...(st.castFrom !== null ? { from: st.castFrom } : {}),
         ...(st.way && st.way.label !== '' ? { way: st.way.label } : {}),
@@ -100,29 +101,41 @@ export type EventBody =
    * held: what was attached to a permanent that left the battlefield and stays behind (CR 603.10a:
    * "when equipped creature dies" looks back at what it was attached to).
    */
-  | { k: 'zone'; from: ZoneName; to: ZoneName; old: ObjId; new: ObjId | null; card: CardKey | null; seat: Seat; cause: MoveCause; lki: Derived; batch: number; held?: ObjId[] }
+  | { k: 'zone'; from: ZoneName; to: ZoneName; old: ObjId; new: ObjId | null; card: CardKey | null; seat: Seat; cause: MoveCause; lki: Derived; batch: number; held?: ObjId[];
+      /** A discard for the card's own cycling: the X announced for it. */
+      x?: number;
+      /** Sacrificed as this permanent entered (MoveRequest.asEnters). */
+      asEnters?: ObjId }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
   | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
   | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat }
   /** A stack object resolved (CR 608), was countered (CR 701.6), or was removed for having no legal target (CR 608.2b). */
   | { k: 'resolve' | 'countered' | 'fizzled'; obj: ObjId }
-  /** The last chapter ability of a Saga has resolved (CR 714.2e). */
+  /** The last chapter ability of a Saga has resolved (CR 715.2e). */
   | { k: 'chapterResolved'; saga: ObjId }
   /** Damage dealt (CR 120.3). commander: the card key when it is combat damage from a commander to a player (CR 903.10a). */
   | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null }
-  | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix' }
+  | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix';
+      /** Paid as this permanent entered: it was not there yet (CR 614.12). */
+      asEnters?: ObjId }
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
   | { k: 'draw'; seat: Seat; n: number }
   | { k: 'tap' | 'untap'; obj: ObjId }
+  /** A permanent phased out, or in again (CR 702.26): no zone change, and nothing triggers on it. */
+  | { k: 'phase'; obj: ObjId; out: boolean }
   | { k: 'counters'; on: Target; kind: string; delta: number;
       /** The player who put them on or took them off, when a player did (CR 122.1, 122.6); absent for state-based actions, damage and fixes. */
       by?: Seat }
   | { k: 'mana'; seat: Seat; source: ObjId | null; added: string[];
       /** The mana came from activating a mana ability of source (CR 605.1a, 605.3b), which is an activation though it never uses the stack. */
-      activated?: true }
+      activated?: true;
+      /** With {T} in the cost of that ability: the permanent was tapped for mana (CR 106.12). */
+      tapped?: true }
   | { k: 'attack'; obj: ObjId; target: Target }
   | { k: 'block'; obj: ObjId; attacker: ObjId }
+  /** No creature was declared as a blocker for this attacker (CR 509.3g); said only while an ability on the battlefield asks. */
+  | { k: 'unblocked'; obj: ObjId; target: Target }
   | { k: 'attach'; obj: ObjId; to: Target | null }
   /** A shield that is used up prevented n damage to something (CR 615.7, 615.13); shield is PreventionShield.id. */
   | { k: 'prevented'; shield: string; to: Target; n: number }
@@ -150,6 +163,8 @@ export type EventBody =
   | { k: 'shuffle'; seat: Seat }
   /** A player flipped a coin for a spell or ability (CR 705); won: they won the flip. */
   | { k: 'coin'; seat: Seat; won: boolean }
+  /** Players clashed (CR 701.30): who revealed a card, and who won, if anybody. */
+  | { k: 'clash'; seats: Seat[]; won: Seat | null }
   /** A player rolled a die for a spell or ability (CR 706.1): sides is the kind of die, result the number it showed. */
   | { k: 'roll'; seat: Seat; sides: number; result: number }
   /**
@@ -169,6 +184,18 @@ export type EventBody =
   | { k: 'target'; obj: ObjId; controller: Seat; targets: Target[] }
   /** A permanent turned to its other face (CR 701.27). */
   | { k: 'transform'; obj: ObjId }
+  /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp';
+      /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */
+      x?: number }
+  /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */
+  | { k: 'acted'; obj: ObjId; act: 'enlists'; tapped: ObjId }
+  /** What an attacking creature attacks was chosen again (CR 508.7); it did not attack a second time. */
+  | { k: 'reselected'; obj: ObjId; target: Target }
+  /** The Ring tempted a player, whose Ring-bearer is now that creature; null: they had none to choose (CR 701.54). */
+  | { k: 'ringTempts'; seat: Seat; bearer: ObjId | null }
+  /** A permanent became monstrous (CR 701.37b). */
+  | { k: 'monstrous'; obj: ObjId; /** The X of the ability that made it so (CR 701.37c). */ x?: number }
   /** The loop guard stopped automation (docs/RULES-ENGINE.md section 2.1). */
   | { k: 'loop' }
   /**

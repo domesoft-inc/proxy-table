@@ -20,7 +20,8 @@ type Copy = Extract<StepIR, { op: 'becomeCopy' }>;
 
 /** One exception: a Modification, or 'name' for "its name is ~". */
 const oneException: P<Modification | 'name' | 'ability'> = alt<P<Modification | 'name' | 'ability'>[]>(
-  map(lit('it has this ability'), () => 'ability' as const),
+  // "It has vigilance and this ability": the verb said once.
+  map(alt(lit('it has this ability'), lit('this ability')), () => 'ability' as const),
   map(alt(lit('its name is ~'), lit("it's named ~"), lit('it is named ~')), () => 'name' as const),
   map(alt(lit("it's legendary in addition to its other types"), lit('it is legendary in addition to its other types')),
     (): Modification => ({ k: 'addTypes', supertypes: ['legendary'], types: [], subtypes: [] })),
@@ -36,13 +37,18 @@ const becomes: P<Copy> = map(
     // One permanent, or each of a kind, and one thing to copy.
     const each = what.t === 'each' && (what.filter.zone ?? 'battlefield') === 'battlefield' && what.of === undefined && !('saidIt' in what);
     const one = (r: Ref): boolean => r.t === 'self' || r.t === 'it' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1 && r.req.what === 'object');
-    if (!(each || one(what)) || !one(of) || (what.t === of.t && what.t !== 'target')) return null;
+    if (!(each || one(what)) || !(one(of) || of.t === 'oneOf') || (what.t === of.t && what.t !== 'target')) return null;
     if (lead !== undefined && tail !== undefined) return null;
     const said = except ? except[2] : [];
     if (said.filter((x) => x === 'name').length > 1) return null;
     // "Except its name is ~" is the source's own name: read only when the source is what becomes the copy (CR 707.9b).
     if (said.includes('name') && what.t !== 'self') return null;
     if (said.includes('ability') && what.t !== 'self') return null;
+    // "Each other token you control becomes a copy of that token": other than that token, not than the source.
+    if (what.t === 'each' && what.filter.other && of.t === 'it') {
+      const { other: _o, ...rest } = what.filter;
+      what = { ...what, filter: { ...rest, notRef: { t: 'it' } } };
+    }
     const mods = said.filter((x): x is Modification => x !== 'name' && x !== 'ability');
     return {
       op: 'becomeCopy', what, of, dur: lead !== undefined || tail !== undefined ? 'untilEOT' : 'permanent',

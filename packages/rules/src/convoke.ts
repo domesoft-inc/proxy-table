@@ -1,5 +1,8 @@
 // Convoke (CR 702.51): as a spell's cost is paid, each untapped creature its caster taps pays for
-// {1} or for one mana of that creature's color (CR 702.51a-b).
+// {1} or for one mana of that creature's color (CR 702.51a-b). Improvise (CR 702.126) taps
+// artifacts and delve (CR 702.66) exiles cards of the graveyard, each for {1}: neither is an
+// additional or alternative cost, and both apply once the total cost is known. A spell cast for its
+// harmonize cost (CR 702.180) costs less by the power of one creature tapped, asked in the same place.
 //
 // casting.ts queues the question just before the total cost is paid, so the creatures tapped here
 // cannot also be tapped for mana; cancelling the cast untaps them with everything else (CR 734.1).
@@ -8,9 +11,12 @@ import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { emit } from './events.js';
+import { matchBody } from './layers.js';
+import { ruleBoard } from './rules.js';
 import type { CardLibrary } from './library.js';
-import type { GameState, ObjId, Seat, Task } from './state.js';
-import { findObject } from './state.js';
+import type { Derived, GameObject, GameState, ObjId, Seat, Task } from './state.js';
+import { findObject, makeMoveRequest, zoneList } from './state.js';
+import { moveObjects } from './zones.js';
 
 /** The untapped creatures a player could tap for convoke (CR 702.51a). */
 export function convokers(state: GameState, lib: CardLibrary, seat: Seat): { id: ObjId; colors: readonly Color[] }[] {
@@ -126,42 +132,150 @@ export function convokeWays(mana: readonly CostSymbol[], creatures: readonly Con
 const mostPaid = (mana: readonly CostSymbol[], creatures: readonly Convoker[]): ObjId[] =>
   convokeWays(mana, creatures).reduce<ObjId[]>((best, w) => (w.paid.length > best.length ? w.paid : best), []);
 
-/** The task that asks which creatures convoke, or null when nobody is to be asked. */
-export function convokeTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
-  const obj = findObject(state, spell);
-  if (!obj?.stack || obj.stack.kind !== 'spell' || obj.stack.convoked !== undefined) return null;
-  if (!chars(state, lib, spell).keywords.includes('convoke') || convokers(state, lib, obj.controller).length === 0) return null;
-  return { k: 'custom', module: 'casting', name: 'convoke', stage: 0, memo: { obj: spell } };
+/** How a spell may be paid in part with something besides mana: by tapping permanents, or by exiling cards. */
+type HelpKind = 'convoke' | 'improvise' | 'delve' | 'harmonize';
+const HELP: readonly HelpKind[] = ['convoke', 'improvise', 'delve', 'harmonize'];
+/** The way a spell cast for its harmonize cost is marked (StackData.way): only then does harmonize help to pay (CR 702.180a). */
+const HARMONIZE_TAG = 'harmonize';
+/** The keywords a spell is cast with: its own, and those a static ability says spells like it have ("nonartifact spells you cast have improvise", CR 611.3a). */
+export function helpWords(state: GameState, lib: CardLibrary, seat: Seat, spell: Derived): string[] {
+  const more = ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'spellsHelped' && m.src.controller === seat && matchBody(state, m.rule.spells, spell, seat, m.src.id) ? [m.rule.by] : []));
+  return more.length === 0 ? [...spell.keywords] : [...new Set([...spell.keywords, ...more])];
 }
 
-/** mana: what the spell costs, so that no more creatures are offered than could pay for something. */
-export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: readonly CostSymbol[]): void {
+const helps = (kind: HelpKind, keywords: readonly string[], tag: string | undefined): boolean => (kind === 'harmonize' ? tag === HARMONIZE_TAG : keywords.includes(kind));
+
+/** What each of them has the caster do, for the question. */
+const ASKS: Record<HelpKind, { title: string; text: string }> = {
+  convoke: { title: 'choosing creatures to convoke with', text: 'Convoke: tap any of your creatures. Each pays for {1} or one mana of its color.' },
+  improvise: { title: 'choosing artifacts to improvise with', text: 'Improvise: tap any of your artifacts. Each pays for {1}.' },
+  delve: { title: 'choosing cards to delve', text: 'Delve: exile any number of cards from your graveyard. Each pays for {1}.' },
+  harmonize: { title: 'choosing a creature to harmonize with', text: 'Harmonize: you may tap one of your creatures. The spell costs {1} less for each point of its power.' },
+};
+
+/**
+ * What could pay for part of a spell with these keywords: the untapped creatures for convoke (CR
+ * 702.51a), the untapped artifacts for improvise (CR 702.126a) and the cards of its caster's
+ * graveyard for delve (CR 702.66a). An artifact or an exiled card pays for generic mana only, as
+ * one that has no color to pay with. spell: the card itself, which cannot be exiled for itself.
+ * tag: the way it is cast; for its harmonize cost, the creature with the most power stands for as
+ * many payers of {1} (CR 702.180a).
+ */
+export function helpers(state: GameState, lib: CardLibrary, seat: Seat, keywords: readonly string[], spell: ObjId | null, tag?: string): Convoker[] {
+  const counted = new Set<ObjId>();
+  return HELP.flatMap((kind) => {
+    if (!helps(kind, keywords, tag)) return [];
+    // One permanent helps once: an artifact creature counts for convoke, which its colors can pay for, and not for improvise as well.
+    const all = helpersOf(state, lib, seat, kind, spell).filter((c) => !counted.has(c.id));
+    if (kind !== 'harmonize') for (const c of all) counted.add(c.id);
+    return kind === 'harmonize' ? byPower(Math.max(0, ...all.map((c) => powerOf(state, lib, c.id)))) : all;
+  });
+}
+
+const powerOf = (state: GameState, lib: CardLibrary, id: ObjId): number => Math.max(0, chars(state, lib, id).power ?? 0);
+/** A creature of this power, as so many payers of {1}. */
+const byPower = (power: number): Convoker[] => Array.from({ length: power }, (_x, i) => ({ id: 'power' + i, colors: [] }));
+
+function helpersOf(state: GameState, lib: CardLibrary, seat: Seat, kind: HelpKind, spell: ObjId | null): Convoker[] {
+  if (kind === 'convoke' || kind === 'harmonize') return convokers(state, lib, seat);
+  if (kind === 'delve') return zoneList(state, 'graveyard', seat).filter((id) => id !== spell).map((id) => ({ id, colors: [] }));
+  return state.zones.battlefield.flatMap((id) => {
+    const d = chars(state, lib, id);
+    return d.controller === seat && d.types.includes('artifact') && !findObject(state, id)?.status.tapped ? [{ id, colors: [] }] : [];
+  });
+}
+
+/** What has been tapped or exiled to pay for part of this spell, as payers of its cost. */
+export function helped(state: GameState, lib: CardLibrary, spell: GameObject): Convoker[] {
+  const st = spell.stack;
+  return [
+    ...(st?.convoked ?? []).map((id) => ({ id, colors: chars(state, lib, id).colors })),
+    ...Array.from({ length: st?.genericHelp ?? 0 }, (_x, i) => ({ id: 'help' + i, colors: [] })),
+  ];
+}
+
+/** The task that asks what helps to pay, or null when nobody is to be asked (any more). */
+export function convokeTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
+  const obj = findObject(state, spell);
+  if (!obj?.stack || obj.stack.kind !== 'spell') return null;
+  const asked = obj.stack.helpAsked ?? [];
+  const words = helpWords(state, lib, obj.controller, chars(state, lib, spell));
+  const kind = HELP.find((k) => helps(k, words, obj.stack?.way?.tag) && !asked.includes(k) && helpersOf(state, lib, obj.controller, k, spell).length > 0);
+  if (!kind) return null;
+  return { k: 'custom', module: 'casting', name: 'convoke', stage: 0, memo: { obj: spell, kind } };
+}
+
+/**
+ * mana: what the spell costs, so that no more are offered than could pay for something. payable:
+ * whether its caster could pay what is left; the answer proposed is the fewest helpers with which
+ * they could, so that a player who just goes on, and the computer player, can cast what was offered.
+ * What helps is tapped by then and makes no mana (tapped), so those that make none are proposed first.
+ */
+export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: readonly CostSymbol[], payable: (mana: CostSymbol[], tapped: readonly ObjId[]) => boolean): void {
   const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const kind = HELP.find((k) => k === t.memo.kind) ?? 'convoke';
   const obj = findObject(state, id);
   const st = obj?.stack;
   if (!obj || !st || state.casting?.obj !== id) {
     if (state.pending !== null && t.stage > 0) state.pending = null;
     return;
   }
-  const able = convokers(state, lib, obj.controller);
+  const able = helpersOf(state, lib, obj.controller, kind, id);
+  const done = (): void => { st.helpAsked = [...(st.helpAsked ?? []), kind]; };
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
     const chosen = answer?.k === 'chooseObjects' ? able.filter((c) => answer.objs.includes(c.id)) : [];
-    st.convoked = mostPaid(mana, chosen);
-    for (const c of st.convoked) {
-      const creature = findObject(state, c);
-      if (!creature) continue;
-      creature.status.tapped = true;
+    done();
+    if (kind === 'harmonize') {
+      const one = chosen[0];
+      const permanent = one ? findObject(state, one.id) : undefined;
+      if (!permanent) return;
+      const off = mostPaid(mana, byPower(powerOf(state, lib, permanent.id))).length;
+      st.genericHelp = (st.genericHelp ?? 0) + off;
+      if (off > 0) st.harmonized = { obj: permanent.id, n: off };
+      permanent.status.tapped = true;
+      emit(state, 'public', { k: 'tap', obj: permanent.id });
+      return;
+    }
+    const paid = mostPaid(mana, chosen);
+    if (kind === 'convoke') st.convoked = paid;
+    else if (paid.length > 0) st.genericHelp = (st.genericHelp ?? 0) + paid.length;
+    if (kind === 'delve') {
+      moveObjects(state, lib, paid.map((c) => makeMoveRequest(c, 'exile', 'cost')));
+      return;
+    }
+    for (const c of paid) {
+      const permanent = findObject(state, c);
+      if (!permanent) continue;
+      permanent.status.tapped = true;
       emit(state, 'public', { k: 'tap', obj: c });
     }
     return;
   }
-  // No more than can pay for something, so that a creature chosen is a creature tapped.
+  if (kind === 'harmonize') {
+    // Proposed: nobody if the cost can be paid as it is, else the creature of the least power with which it can.
+    const weakest = [...able].sort((a, b) => powerOf(state, lib, a.id) - powerOf(state, lib, b.id));
+    const enough = (c: Convoker): boolean => { const pay = byPower(powerOf(state, lib, c.id)); return convokeWays(mana, pay).some((w) => payable(w.mana, [c.id])); };
+    const one = payable([...mana], []) ? undefined : weakest.find(enough);
+    ask(state, makePrompt(state, {
+      seat: obj.controller, for: obj.id, title: ASKS[kind].title,
+      body: { k: 'chooseObjects', from: able.map((c) => c.id), min: 0, max: 1, text: ASKS[kind].text },
+      default: { k: 'chooseObjects', objs: one ? [one.id] : [] },
+    }), { ...t, stage: 1 });
+    return;
+  }
+  // No more than can pay for something, so that whatever is chosen is used.
   const max = mostPaid(mana, able).length;
-  if (max === 0) { st.convoked = []; return; }
+  if (max === 0) { done(); return; }
+  const makesMana = (c: Convoker): boolean => kind !== 'delve' && chars(state, lib, c.id).abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana === true);
+  const first = [...able.filter((c) => !makesMana(c)), ...able.filter(makesMana)];
+  const works = (n: number): boolean => convokeWays(mana, first.slice(0, n)).some((w) => w.paid.length === n && payable(w.mana, kind === 'delve' ? [] : w.paid));
+  let least = 0;
+  while (least < max && !works(least)) least++;
+  const enough = works(least);
   ask(state, makePrompt(state, {
-    seat: obj.controller, for: obj.id, title: 'choosing creatures to convoke with',
-    body: { k: 'chooseObjects', from: able.map((c) => c.id), min: 0, max, text: 'Convoke: tap any of your creatures. Each pays for {1} or one mana of its color.' },
-    default: { k: 'chooseObjects', objs: [] },
+    seat: obj.controller, for: obj.id, title: ASKS[kind].title,
+    body: { k: 'chooseObjects', from: able.map((c) => c.id), min: 0, max, text: ASKS[kind].text },
+    default: { k: 'chooseObjects', objs: enough ? first.slice(0, least).map((c) => c.id) : [] },
   }), { ...t, stage: 1 });
 }

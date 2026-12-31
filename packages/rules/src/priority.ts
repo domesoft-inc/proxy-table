@@ -13,7 +13,7 @@ import { chars } from './characteristics.js';
 import { hashState, LOOP_HASH_OMIT } from './clone.js';
 import * as combat from './combat.js';
 import { settleControl } from './control.js';
-import type { ModuleName, PriorityModule } from './contracts.js';
+import type { ActionHint, ModuleName, PriorityModule } from './contracts.js';
 import { TASK_OWNER } from './contracts.js';
 import * as costs from './costs.js';
 import { emit } from './events.js';
@@ -278,8 +278,15 @@ function autoPass(state: GameState, lib: CardLibrary, seat: Seat): boolean {
   if (!stop) return true;
   // Opt-in, and it leaks: pass when there is nothing the seat could do but pass. Mana abilities
   // do not count: mana with nothing to spend it on is nothing to do.
-  if (stops.skipWhenNothingToDo && !casting.playableActions(state, lib, seat).some((h) => h.action.t !== 'pass' && h.action.t !== 'manaAbility')) return true;
+  if (stops.skipWhenNothingToDo && !casting.playableActions(state, lib, seat).some((h) => h.action.t !== 'pass' && h.action.t !== 'manaAbility' && !onlyMana(state, lib, h))) return true;
   return false;
+}
+
+/** A mana ability activated step by step (mana.ts slowMana) that does nothing but add mana: it is one all the same. */
+function onlyMana(state: GameState, lib: CardLibrary, h: ActionHint): boolean {
+  if (h.action.t !== 'activate') return false;
+  const ir = chars(state, lib, h.action.obj).abilities[h.action.ability]?.ir;
+  return ir?.kind === 'activated' && ir.mana && ir.effect.steps.every((s) => s.op === 'addMana');
 }
 
 /**

@@ -2,19 +2,35 @@
 // generator in the state (rng.ts) and is an event everyone sees; what the card does with the
 // result or with the choice is the "if" instructions that follow (the 'rolled' and 'chosenValue' bindings).
 import { makePrompt } from '../agenda.js';
-import { rememberWord } from '../enterChoice.js';
+import { rememberType, rememberWord, typesToOffer } from '../enterChoice.js';
 import { emit } from '../events.js';
 import type { Answer } from '../prompts.js';
 import { nextInt } from '../rng.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor } from './context.js';
+import { MANUAL, askFor, quantity, whole } from './context.js';
 
 /** The most sides a die may have: far more than any card asks for, and well inside what the generator draws from. */
 export const MAX_SIDES = 1000;
+/** The most dice one instruction rolls: each is a line in the log. */
+const MAX_DICE = 100;
 
 export function roll(run: Run, step: StepOf<'roll'>): Out {
   const { state } = run;
   if (!Number.isInteger(step.sides) || step.sides < 1 || step.sides > MAX_SIDES) return MANUAL('Roll the die (the engine has no die with ' + step.sides + ' sides).');
+  if (step.n !== undefined) {
+    const n = whole(quantity(run, step.n));
+    const more = step.more === undefined ? 0 : whole(quantity(run, step.more));
+    if (n === null || more === null || n + more > MAX_DICE) return MANUAL('Roll the dice (the engine could not work out how many).');
+    const shown = Array.from({ length: n + more }, () => nextInt(state, step.sides) + 1);
+    for (const result of shown) emit(state, 'public', { k: 'roll', seat: run.you, sides: step.sides, result });
+    const b = run.st.bindings;
+    b.rolledEven = { n: shown.filter((x) => x % 2 === 0).length };
+    b.rolledOdd = { n: shown.filter((x) => x % 2 !== 0).length };
+    // Of the dice rolled now alone: a face the last ones had and these have not was not rolled (CR 706.2).
+    for (const name of Object.keys(b)) if (name.startsWith('rolled:')) delete b[name];
+    for (let k = 1; k <= Math.max(20, step.sides); k++) { const times = shown.filter((x) => x === k).length; if (times > 0 || k <= 20) b['rolled:' + k] = { n: times }; }
+    return 'next';
+  }
   // CR 706.1a: one of the numbers from 1 to the number of sides, each as likely as the others.
   const result = nextInt(state, step.sides) + 1;
   run.st.bindings.rolled = { n: result };
@@ -47,6 +63,20 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
     run.st.bindings.chosenValue = { n };
     run.st.bindings.amount = { n };
     say(String(n));
+    return 'next';
+  }
+  if (step.of === 'creatureType') {
+    const { options, fallback } = typesToOffer(state, run.lib);
+    if (!answers) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing for an effect',
+        body: { k: 'chooseType', options, free: true, text: 'Choose a creature type (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback },
+      }));
+    }
+    const a = answers[0];
+    const type = a && a.k === 'chooseType' && a.type.trim() !== '' ? a.type : fallback;
+    rememberType(state, run.obj.id, type);
+    say(type);
     return 'next';
   }
   const options = step.of === 'number' ? (step.values ?? []).map(String) : step.options ?? [];

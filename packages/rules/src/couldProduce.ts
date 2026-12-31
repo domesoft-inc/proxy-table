@@ -16,13 +16,22 @@ import { allChars } from './characteristics.js';
 import { manaOfChosen } from './chosen.js';
 import { identity } from './commander.js';
 import { countersOf } from './filterMore.js';
-import { matchesObjectFilter } from './layers.js';
-import type { AbilityIR, LandsMana, Quantity } from './ir.js';
+import { matchBody, matchesObjectFilter } from './layers.js';
+import type { AbilityIR, AmongMana, LandsMana, Quantity, StepIR } from './ir.js';
 import type { CardLibrary } from './library.js';
-import type { Derived, GameState, ManaType, Seat } from './state.js';
+import type { Derived, GameState, ManaType, ObjId, Seat } from './state.js';
 import { COLORS, MANA_TYPES } from './state.js';
+import { condition } from './triggers.js';
 
 /** Whether choices of an addMana step is the "that a land ... could produce" form. */
+export const isAmongMana = (choices: unknown): choices is AmongMana => typeof choices === 'object' && choices !== null && 'colorsOf' in choices;
+
+/** The colours among the permanents spoken of (CR 105.2), as the board is now. source: the one that says it, which "other" leaves out. */
+export function colorsOf(state: GameState, lib: CardLibrary, seat: Seat, spec: AmongMana, source: ObjId | null): ManaType[] {
+  const there = allChars(state, lib, 'battlefield').filter((d) => matchesObjectFilter(state, spec.colorsOf, d, seat, source)).flatMap((d) => d.colors);
+  return COLORS.filter((c) => there.includes(c));
+}
+
 export function isLandsMana(choices: unknown): choices is LandsMana {
   return typeof choices === 'object' && choices !== null && !Array.isArray(choices) && 'lands' in choices;
 }
@@ -88,6 +97,12 @@ function byHand(ir: AbilityIR): ManaType[] | null {
   return MANA_TYPES.filter((m) => out.has(m));
 }
 
+/** The instruction a mana ability's "if ... instead" comes to right now; null when the engine cannot tell. */
+export function branchNow(state: GameState, lib: CardLibrary, d: Derived, s: Extract<StepIR, { op: 'if' }>): StepIR | null {
+  const holds = condition(state, lib, s.cond, { controller: d.controller, source: d.id });
+  return holds === null ? null : (holds ? s.then : s.otherwise)?.steps[0] ?? null;
+}
+
 /** What one land's mana abilities would add, given what every land is known to make so far. */
 function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly Derived[], known: Readonly<Record<string, ManaType[]>>, board: readonly Derived[]): ManaType[] {
   const out = new Set<ManaType>();
@@ -98,8 +113,9 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
     if (hand !== null) { for (const m of hand) out.add(m); continue; }
     // Activated mana abilities (CR 605.1a).
     if (ir.kind !== 'activated' || !ir.mana) continue;
-    for (const step of ir.effect.steps) {
-      if (step.op !== 'addMana') continue;
+    for (const said of ir.effect.steps) {
+      const step = said.op === 'if' ? branchNow(state, lib, d, said) : said;
+      if (step === null || step.op !== 'addMana') continue;
       // "Add {G} for each charge counter on ~" with no counter on it, or "for each creature you
       // control" with none, would add nothing now (CR 106.7), as would an amount of none; an amount
       // the engine cannot tell is taken to be some.
@@ -110,6 +126,10 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       else if (c === 'chosenColor') for (const g of [...(step.or ?? []), ...manaOfChosen(d)]) for (const m of g) out.add(m as ManaType);
       else if (c === 'commanderIdentity') {
         for (const m of identity(lib, Object.values(state.cards).filter((card) => card.commander && card.owner === d.controller).map((card) => card.def))) out.add(m);
+      } else if (isAmongMana(c)) {
+        for (const m of colorsOf(state, lib, d.controller, c, d.id)) out.add(m);
+      } else if (typeof c === 'object' && 'eachColorAmong' in c) {
+        for (const o of board) if (matchBody(state, c.eachColorAmong, o, d.controller, d.id)) for (const m of o.colors) out.add(m);
       } else if (isLandsMana(c)) {
         for (const other of lands) {
           if ((c.lands === 'you') !== (other.controller === d.controller)) continue;

@@ -4,9 +4,26 @@
 // not where the text says "another target" or "other target": that requirement is marked apart
 // (TargetReq.apart), and its targets may be none of those chosen for the requirements before it.
 // Within one requirement no target is ever chosen twice (answers.ts).
-import type { TargetReq } from './ir.js';
+import type { TargetReq, TotalStat } from './ir.js';
 import type { Target } from './state.js';
 import { sameTarget } from './state.js';
+
+const STAT_WORDS: Readonly<Record<TotalStat, string>> = { power: 'power', toughness: 'toughness', manaValue: 'mana value' };
+
+/** Why these may not be chosen together under "with total power 10 or less" (CR 601.2c, 608.2d), or null. */
+export function totalProblem(limit: { stat: TotalStat; n: number }, values: Readonly<Record<string, number>>, ids: readonly string[]): string | null {
+  const total = ids.reduce((sum, id) => sum + (values[id] ?? 0), 0);
+  return total <= limit.n ? null : 'Those have total ' + STAT_WORDS[limit.stat] + ' ' + total + ': choose ones with ' + limit.n + ' or less between them.';
+}
+
+/** What is wrong with the targets of one requirement taken together: their total, or that they differ (TargetReq.atMost, equal). */
+function togetherProblem(req: TargetReq, chosen: readonly Target[]): string | null {
+  const ids = chosen.flatMap((t) => ('obj' in t ? [t.obj] : []));
+  const total = req.atMost?.values ? totalProblem(req.atMost, req.atMost.values, ids) : null;
+  if (total !== null) return total;
+  const values = req.equal?.values;
+  return req.equal && values && new Set(ids.map((id) => values[id])).size > 1 ? 'Choose ones with equal ' + STAT_WORDS[req.equal.stat] + ' for ' + req.text + '.' : null;
+}
 
 /** What is wrong with these choices between the requirements; null when nothing is. */
 export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (readonly Target[] | undefined)[]): string | null {
@@ -14,9 +31,11 @@ export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (reado
     const of = (t: Target): number => (req.groups ?? []).findIndex((g) => 'obj' in t && g.includes(t.obj));
     const seen = (chosen[i] ?? []).map(of).filter((g) => g >= 0);
     if (new Set(seen).size < seen.length) return 'Choose at most one target each of those players controls for ' + req.text + '.';
+    const together = togetherProblem(req, chosen[i] ?? []);
+    if (together !== null) return together;
     if (!req.apart) continue;
     const before = chosen.slice(0, i).flatMap((list) => list ?? []);
-    if ((chosen[i] ?? []).some((t) => before.some((b) => sameTarget(b, t)))) return 'Choose a different target for ' + req.text + ': it says "another target".';
+    if ((chosen[i] ?? []).some((t) => before.some((b) => sameTarget(b, t)))) return 'Choose a different target for ' + req.text + ': the text asks for another one than those before it.';
   }
   return null;
 }

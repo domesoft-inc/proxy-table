@@ -5,6 +5,7 @@
 // condition.ts and quantity.ts each list this file's parser once.
 import type { CardType } from '../../state.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref, TurnFactIR } from '../../ir.js';
+import { enlistedCondition } from './enlist.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
@@ -19,18 +20,19 @@ const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), 
 const thisTurn = lit('this turn');
 
 type Happened = Extract<ConditionIR, { c: 'happened' }>;
-const did = (what: Happening, who: Happened['who'], n?: [Comparison, number], of?: CardType): Happened =>
+const did = (what: Happening, who: Happened['who'], n?: [Comparison, number], of?: CardType | 'nontoken'): Happened =>
   ({ c: 'happened', what, who, ...(n ? { n } : {}), ...(of ? { of } : {}) });
 
 /** The one card type a sacrifice is counted by ("artifacts"); undefined for "permanents"; null for anything the log does not count by. */
-function sacrificedKind(f: ObjectFilter): CardType | undefined | null {
+function sacrificedKind(f: ObjectFilter): CardType | 'nontoken' | undefined | null {
   const { zone: _z, ...rest } = f;
   const keys = Object.keys(rest);
   if (keys.length === 0) return undefined;
+  if (keys.length === 1 && rest.token === false) return 'nontoken';
   return keys.length === 1 && rest.types?.length === 1 ? rest.types[0] as CardType : null;
 }
 
-const spellKind: P<'spell' | 'noncreatureSpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
+const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
 
 /**
  * What "you" did this turn, after "you've": the new facts, and the old ones a sentence may join
@@ -106,6 +108,18 @@ const dealtTo: P<'player' | 'opponent' | undefined> = opt(alt(map(lit('to a play
 const dealtDamage: P<ConditionIR> = map(seq(dealer, word('dealt'), opt(word('combat')), word('damage'), dealtTo, thisTurn), ([by, , combat, , to]) =>
   fact({ k: 'dealtDamage', by, ...(combat ? { combat: true as const } : {}), ...(to ? { to } : {}) }));
 
+/** "a counter was put on ~ this turn" (CR 122.6). */
+const gotCounter: P<ConditionIR> = map(seq(alt(lit('a counter was put on ~'), lit('one or more counters were put on ~')), thisTurn), () => fact({ k: 'gotCounter', what: SELF }));
+
+/** "~", "a Dragon", "~ or a Dragon": what dealt damage, each a description of its own. */
+const dealers: P<ObjectFilter[]> = many(alt<P<ObjectFilter>[]>(
+  map(lit('~'), () => ({ nameIsSelf: true as const })),
+  map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : f.f)),
+), word('or'), 1);
+/** "(the number of your opponents who) were dealt combat damage by ~ or a Dragon this turn" (CR 510.2), of each of those players. */
+export const wereDealtBy: P<ConditionIR> = map(seq(lit('(was|were) dealt'), opt(word('combat')), lit('damage by'), dealers, thisTurn), ([, combat, , by]) =>
+  fact({ k: 'wasDealtBy', by, ...(combat !== undefined ? { combat: true as const } : {}) }));
+
 /** "~ was blocking or blocked this turn", "~ blocked this turn", "~ was blocked this turn" (CR 509.1). */
 const inCombat: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~'), alt(lit('was blocking or blocked'), lit('blocked or was blocked'), lit('was blocking or was blocked')), thisTurn), () => fact({ k: 'inCombat', what: SELF })),
@@ -123,7 +137,7 @@ const entered: P<ConditionIR> = map(
   seq(alt(map(lit('~'), () => SELF), map(alt(word('it'), lit('that (creature|permanent|artifact|land|token)')), () => IT)), word('entered'), opt(lit('the battlefield')), thisTurn),
   ([what]) => ({ c: 'is' as const, what, filter: { enteredThisTurn: true as const } }));
 
-const stat: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
+export const statWord: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 const than: P<Comparison> = alt<P<Comparison>[]>(
   map(lit('is less than or equal to'), () => '<=' as const),
   map(lit('is greater than or equal to'), () => '>=' as const),
@@ -131,9 +145,9 @@ const than: P<Comparison> = alt<P<Comparison>[]>(
   map(lit('is greater than'), () => '>' as const),
 );
 /** "the toughness of the equipped creature": the same as "equipped creature's toughness". */
-const statOf: P<Quantity> = map(seq(word('the'), stat, word('of'), alt(attached, map(lit('~'), () => SELF))), ([, s, , of]) => ({ stat: s, of }));
+const statOf: P<Quantity> = map(seq(word('the'), statWord, word('of'), alt(attached, map(lit('~'), () => SELF))), ([, s, , of]) => ({ stat: s, of }));
 /** "its mana value is less than the toughness of the equipped creature": a stat of what the event or the instruction before was about. */
-const itsStat: P<ConditionIR> = map(seq(word('its'), stat, than, alt(statOf, lazy(() => quantityPhrase))), ([, s, cmp, b]) => ({ c: 'compare' as const, a: { stat: s, of: IT }, cmp, b }));
+const itsStat: P<ConditionIR> = map(seq(alt<P<unknown>[]>(word('its'), lit("that card's")), statWord, than, alt(statOf, lazy(() => quantityPhrase))), ([, s, cmp, b]) => ({ c: 'compare' as const, a: { stat: s, of: IT }, cmp, b }));
 
 /**
  * "a creature or planeswalker an opponent controlled was dealt excess damage this turn" (CR 120.10):
@@ -148,7 +162,7 @@ const excess: P<ConditionIR> = map(
   });
 
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, dealtDamage, inCombat, resolved, entered, itsStat, excess);
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition);
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */
 export const turnFactAmount: P<Quantity> = map(seq(lit('the number of cards'), youHave, word('drew', 'drawn'), thisTurn), () => ({ happened: 'cardDrawn' as const, who: 'you' as const }));

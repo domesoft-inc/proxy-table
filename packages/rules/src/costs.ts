@@ -5,28 +5,35 @@
 // state untouched, and only then is anything done. The 'pay' task asks the player to accept the
 // planner's proposal (payment.ts) or to pay from the pool after tapping by hand (CR 605.3a).
 import type { Color, CostSymbol } from '@proxytable/shared';
-import { ask, makePrompt, openPrompts, takeAnswer, takeAnswers } from './agenda.js';
+import { ask, makePrompt, openPrompts, takeAnswer, takeAnswers, pushTask } from './agenda.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
-import { tax } from './commander.js';
+import { commanderColors, tax } from './commander.js';
 import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contracts.js';
 import { emit } from './events.js';
-import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity } from './ir.js';
+import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
+import { namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
-  activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, unitsOf,
+  type PayTarget, activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, tappedForAttack, TAPPED_FOR_ATTACK, unitsOf,
 } from './mana.js';
-import { exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
+import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
+import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
-import { cantBeSacrificed, counted, lifeLocked, spellCostChanges } from './playerRules.js';
-import { condition } from './triggers.js';
-import type { PaymentPlan, Prompt } from './prompts.js';
-import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, zoneList } from './state.js';
+import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
+import { putCounters } from './replaceTasks.js';
+import { condition, syncTurnLog } from './triggers.js';
+import { matchBody, matchesObjectFilter } from './layers.js';
+import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
+import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
+import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
 import { kickerNotes } from './kicker.js';
+import { costText } from './text/explain.js';
 import { payableWith, wayCost, wayNotes } from './castWays.js';
+import { hasAttached } from './filterMore.js';
+import { holdsSecret } from './hidden.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -202,7 +209,7 @@ export function changedParts(state: GameState, lib: CardLibrary, seat: Seat, d: 
 
 /** An activated ability's cost with what makes it cheaper taken off (CR 602.2b, 601.2f), as the permanent stands. */
 export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, ir: AbilityOf<'activated'>): CostIR {
-  const off = ir.cost.mana ? activationLess(state, lib, seat, source, ir.less) : 0;
+  const off = ir.cost.mana ? activationLess(state, lib, seat, source, ir.less) + equipLess(state, lib, seat, ir, null) : 0;
   if (off === 0 || !ir.cost.mana) return ir.cost;
   const sum = split(ir.cost.mana, 0);
   reduceBy(sum, { kind: 'generic', n: off });
@@ -222,6 +229,38 @@ function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: 
   return less.n * Math.max(0, Math.floor(times));
 }
 
+/** Whether an activated ability is the one equip stands for (CR 702.6a; builtin.ts keywordAbilityOf). */
+const isEquip = (ir: AbilityOf<'activated'>): boolean => /^equip\b/i.test(ir.span.text) && ir.effect.steps[0]?.op === 'attach';
+
+/**
+ * What "equip abilities you activate cost {N} less to activate" takes off (CR 602.2b, 601.2f). targets null: the ability
+ * is only offered, and the creature that says it of itself may still become its target.
+ */
+function equipLess(state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf<'activated'>, targets: readonly Target[] | null): number {
+  const equip = isEquip(ir);
+  let off = 0;
+  for (const m of ruleBoard(state, lib).mods) {
+    if (m.rule.k === 'activateLess' && m.src.controller === seat) { off += aimedLess(state, lib, seat, m.rule, m.src.id, ir, targets); continue; }
+    if (!equip) continue;
+    if (m.rule.k !== 'equipLess' || m.src.controller !== seat) continue;
+    if (m.rule.self && targets !== null && !targets.some((t) => 'obj' in t && t.obj === m.src.id)) continue;
+    off += m.rule.n;
+  }
+  return off;
+}
+
+/** The same for "the first activated ability you activate during your turn that targets a creature you control": 0 unless this one is it. */
+function aimedLess(state: GameState, lib: CardLibrary, seat: Seat, r: Extract<RuleModIR, { k: 'activateLess' }>, src: ObjId, ir: AbilityOf<'activated'>, targets: readonly Target[] | null): number {
+  if (r.yourTurn && state.turn.active !== seat) return 0;
+  if (targets === null ? !JSON.stringify(ir.effect).includes('"t":"target"') : !targets.some((t) => 'obj' in t && findObject(state, t.obj) !== undefined && matchesObjectFilter(state, r.targets, chars(state, lib, t.obj), seat, src))) return 0;
+  if (r.first) {
+    syncTurnLog(state, lib);
+    // Each earlier one is judged by its targets as they were when it was activated (CR 603.2h by analogy: what did happen).
+    if ((readTurnLog(state)?.aimedAbilities ?? []).some((a) => a.seat === seat && a.at.some((d) => matchesObjectFilter(state, r.targets, d, seat, src)))) return 0;
+  }
+  return r.n;
+}
+
 /** Builds a cost without absent-or-undefined fields: state must stay plain JSON. */
 function costOf(mana: CostSymbol[] | null, tap: boolean, untap: boolean, parts: CostPart[]): CostIR {
   const cost: CostIR = { parts };
@@ -238,7 +277,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const x = sd.x ?? 0;
   let base: CostIR = { parts: [] };
   if (sd.kind === 'spell') {
-    if (obj.kind !== 'spellCopy') {
+    if (obj.kind !== 'spellCopy' || sd.castCopy) {
       const d = chars(state, lib, id);
       // CR 601.2b, 118.9: the way it is cast says what is paid: the mana cost, another cost
       // (flashback, escape, spectacle), or nothing in its place (castWays.ts).
@@ -273,7 +312,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const hasMana = base.mana !== undefined;
   const sum = split(base.mana ?? [], x);
   // Additional costs and cost increases, then reductions (CR 601.2f).
-  if (sd.kind === 'spell' && obj.kind !== 'spellCopy') {
+  if (sd.kind === 'spell' && (obj.kind !== 'spellCopy' || sd.castCopy)) {
     if (sd.castFrom === 'command' && obj.card !== null) sum.generic += tax(state, obj.card);
     const changes = costChanges(state, lib, id);
     for (const s of changes.add) {
@@ -297,7 +336,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   }
   // "This ability costs {1} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f).
   const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
-  const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less);
+  const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
   if (off > 0) reduceBy(sum, { kind: 'generic', n: off });
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
   return costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
@@ -307,28 +346,44 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
 // Non-mana parts
 // ---------------------------------------------------------------------------------------------
 
-type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' }>;
+type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' }>;
 
-const quantity = (q: Quantity, x: number | null): number | null =>
+const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: CardLibrary; seat: Seat }): number | null =>
+  typeof q === 'object' && 'commanderColors' in q ? (who ? commanderColors(who.state, who.lib, who.seat) : null) :
   typeof q === 'number' ? (Number.isInteger(q) && q >= 0 ? q : null) : typeof q === 'object' && 'x' in q ? x : null;
 
-const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap' };
+const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', toGraveyard: 'put into its owner\'s graveyard', counterOn: 'put counters on' };
 
 /** The zone the objects of a part come from. */
 function zoneOfPart(part: ObjectPart): ZoneName {
   if (part.what.t === 'choose' && part.what.filter.zone) return part.what.filter.zone;
+  if (part.from) return part.from;
   return part.k === 'discard' ? 'hand' : 'battlefield';
 }
+
+/** "A modified creature" (CR 700.9): whether an Equipment, or an Aura of who controls it, is attached to this permanent. */
+const attachedIn = (state: GameState, lib: CardLibrary) => (f: ObjectFilter, d: Derived): boolean =>
+  f.attached !== undefined && (f.attachedBy === undefined || f.attachedBy === 'itsController') && hasAttached(state, d.id, f.attached, { lib }, f.attachedBy === 'itsController' ? d.controller : undefined, f.attachedKind);
 
 /** Whether seat may use this object for the part: where it is, whose it is, what it is, whether it is tapped. */
 function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart, source: ObjId | null, id: ObjId, filter: ObjectFilter | null): boolean {
   const obj = findObject(state, id);
   if (!obj || obj.zone !== zoneOfPart(part)) return false;
-  if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat : obj.owner !== seat) return false;
+  // What the source itself exiled may be anybody's card (CR 607.2a).
+  if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat : obj.owner !== seat && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
   if (part.k === 'tapOther' && obj.status.tapped) return false;
+  // No creature is unblocked before blockers are declared (CR 509.1h, 702.49a).
+  if (part.k === 'returnToHand' && part.what.t === 'choose' && part.what.filter.blocked === false
+    && (state.turn.combat?.blockersDeclared !== true || state.turn.combat.attackers.find((a) => a.id === id)?.blocked !== false)) return false;
+  if (part.k === 'counterOn' && !canPutOn(state, lib, id, part.counter?.kind ?? '')) return false;   // CR 701.68b
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
   if (filter === null) return true;
-  return matchesFilter(filter, chars(state, lib, id), { controller: seat, source });
+  return fitsPart(state, lib, seat, filter, chars(state, lib, id), source);
+}
+
+/** Whether something fits what a cost says is given for it, also where that needs the source or the game ("exiled with ~", CR 607.2a; "of the chosen type", CR 607.2d). */
+function fitsPart(state: GameState, lib: CardLibrary, seat: Seat, filter: ObjectFilter, d: Derived, source: ObjId | null): boolean {
+  return matchesFilter(filter, d, { controller: seat, source, attached: attachedIn(state, lib) }) && matchesObjectFilter(state, { ...filter, zone: d.zone }, d, seat, source, { lib });
 }
 
 /** Every object seat could pay this part with. */
@@ -340,33 +395,163 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   return ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
 }
 
+/** Different objects for every part that has to be chosen for, or null when there are not enough of them: one permanent never pays for two parts (CR 118.3). Kuhn's matching, over a handful of candidates. */
+export function apart(wants: readonly { from: readonly ObjId[]; n: number }[]): ObjId[][] | null {
+  const slots = wants.flatMap((w, k) => Array.from({ length: w.n }, () => k));
+  const held = new Map<ObjId, number>();
+  const place = (slot: number, seen: Set<ObjId>): boolean => (wants[slots[slot] as number]?.from ?? []).some((id) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    const now = held.get(id);
+    if (now !== undefined && !place(now, seen)) return false;
+    held.set(id, slot);
+    return true;
+  });
+  if (!slots.every((_k, slot) => place(slot, new Set()))) return null;
+  const out: ObjId[][] = wants.map(() => []);
+  for (const [id, slot] of held) out[slots[slot] as number]?.push(id);
+  return out;
+}
+
+type RemovePart = Extract<CostPart, { k: 'removeCounters' }>;
+/** Whether the payer says which counters these are: from which permanent, or of which kind ("remove a counter from ~"). */
+const spreads = (part: CostPart): boolean => part.k === 'removeCounters' && (part.among !== undefined || part.kind === '*');
+/** One counter of a choice: the permanent it comes off and its kind. */
+const counterKey = (id: ObjId, kind: string): string => id + '|' + kind;
+const counterOf = (key: string): { on: ObjId; kind: string } => ({ on: key.slice(0, key.indexOf('|')), kind: key.slice(key.indexOf('|') + 1) });
+/** Where the counters of such a part can come from, with how many of each kind each permanent has (CR 118.3). */
+function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: RemovePart, source: ObjId | null): { id: ObjId; kind: string; has: number }[] {
+  const kinds = (id: ObjId): { id: ObjId; kind: string; has: number }[] => Object.entries(getObject(state, id).counters)
+    .filter(([kind, has]) => has > 0 && (part.kind === '*' || kind === part.kind)).map(([kind, has]) => ({ id, kind, has }));
+  if (part.among === undefined) return source !== null && findObject(state, source)?.zone === 'battlefield' ? kinds(source) : [];
+  if (typeof part.one === 'string') return findObject(state, part.one)?.zone === 'battlefield' ? kinds(part.one) : [];
+  return allChars(state, lib, 'battlefield').filter((d) => controllerOf(state, lib, getObject(state, d.id)) === seat && fitsPart(state, lib, seat, part.among ?? {}, d, source))
+    .flatMap((d) => kinds(d.id));
+}
+/** The permanents that hold n of them by themselves. */
+const holders = (from: readonly { id: ObjId; has: number }[], n: number): ObjId[] => [...new Set(from.map((c) => c.id))].filter((id) => sumOf(from.filter((c) => c.id === id)) >= n);
+/** Whether there are enough: together, or on one permanent when they must all come off one. */
+const enoughOf = (part: RemovePart, from: readonly { id: ObjId; has: number }[], n: number): boolean => (part.one === true && n > 0 ? holders(from, n).length > 0 : sumOf(from) >= n);
+const sumOf = (list: readonly { has: number }[]): number => list.reduce((n, c) => n + c.has, 0);
+
+/** What one part of a cost takes off, and where from; one: all of it off one permanent. */
+interface Removal { from: { id: ObjId; kind: string; has: number }[]; n: number; one: boolean }
+/**
+ * Whether the counters suffice for every part at once (CR 601.2h): one counter pays for one of them.
+ * Enough for any of the parts together, among the counters those parts could take, is enough for all.
+ */
+function enoughTogether(all: readonly Removal[]): boolean {
+  const single = all.findIndex((r) => r.one && r.n > 0);
+  if (single >= 0) {
+    const r = all[single] as Removal;
+    return holders(r.from, r.n).some((id) => enoughTogether(all.map((x, i) => (i === single ? { ...x, from: x.from.filter((c) => c.id === id), one: false } : x))));
+  }
+  for (let set = 1; set < 2 ** all.length; set++) {
+    const some = all.filter((_r, i) => (set >> i) % 2 === 1);
+    const from = new Map(some.flatMap((r) => r.from).map((c) => [c.id + ' ' + c.kind, c]));
+    if (sumOf([...from.values()]) < some.reduce((n, r) => n + r.n, 0)) return false;
+  }
+  return true;
+}
+
+/** The question how the removal is spread: one share for each permanent that has such counters, no more than it has. */
+function spreadPrompt(state: GameState, lib: CardLibrary, ctx: PayContext, part: RemovePart, n: number): Prompt {
+  const from = counterSources(state, lib, ctx.seat, part, ctx.source);
+  let left = n;
+  const amounts = from.map((c) => { const take = Math.min(left, c.has); left -= take; return take; });
+  return makePrompt(state, {
+    seat: ctx.seat, title: 'removing ' + (part.kind === '*' ? '' : part.kind + ' ') + 'counters to pay a cost', for: ctx.obj,
+    body: { k: 'divide', total: n, among: from.map((c) => ({ obj: c.id })), min: 0, most: from.map((c) => c.has), ...(part.kind === '*' ? { of: from.map((c) => c.kind + ' counters') } : {}) }, default: { k: 'divide', amounts },
+  });
+}
+
+/**
+ * The counters a part takes when they can come off in one way only: one kind on one permanent, all there are, none.
+ * Then there is nothing to ask (CR 118.3). null: it is the payer's choice.
+ */
+function onlySpread(from: readonly { id: ObjId; kind: string; has: number }[], n: number): string[] | null {
+  if (n > 0 && from.length !== 1 && sumOf(from) !== n) return null;
+  return from.flatMap((s) => Array.from({ length: s.has }, () => counterKey(s.id, s.kind))).slice(0, n);
+}
+
+/** For a payment inside an effect (effects/counterspells.ts): the question how a cost's counters are spread, or null when it has none to spread or there is one way only. */
+export function askSpread(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, obj: ObjId): Prompt | null {
+  const part = cost.parts.find((p): p is RemovePart => p.k === 'removeCounters' && spreads(p));
+  return part && typeof part.n === 'number' && onlySpread(counterSources(state, lib, seat, part, source), part.n) === null ? spreadPrompt(state, lib, { seat, source, obj } as PayContext, part, part.n) : null;
+}
+/** The counters taken, as payCost wants them (one entry for each): as amounts says, else the first there are. */
+export function spreadPicks(state: GameState, lib: CardLibrary, seat: Seat, part: CostPart, source: ObjId | null, amounts?: readonly number[]): string[] {
+  if (part.k !== 'removeCounters' || !spreads(part) || typeof part.n !== 'number') return [];
+  const from = counterSources(state, lib, seat, part, source);
+  const keys = from.flatMap((c, i) => Array.from({ length: Math.min(c.has, amounts === undefined ? c.has : amounts[i] ?? 0) }, () => counterKey(c.id, c.kind)));
+  return keys.slice(0, part.n);
+}
+
+/** The cost with the permanent named that part i takes its counters from. */
+const fromOne = (cost: CostIR, i: number, id: ObjId): CostIR => ({ ...cost, parts: cost.parts.map((p, k) => (k === i && p.k === 'removeCounters' ? { ...p, one: id } : p)) });
+
 interface Resolved { part: ObjectPart; objs: ObjId[] }
-interface PartsCheck { ok: true; objects: Resolved[]; life: number; counters: { kind: string; n: number }[] }
+/** Whether counters of a kind can be put on the source as a cost: it is on the battlefield and no rule in force forbids it (CR 118.3, 614.17b). */
+export function canPutOn(state: GameState, lib: CardLibrary, source: ObjId | null, kind: string): boolean {
+  return source !== null && findObject(state, source)?.zone === 'battlefield' && !countersForbidden(state, lib, { obj: source }, kind);
+}
+
+interface PartsCheck { ok: true; objects: Resolved[]; life: number; counters: { on: ObjId; kind: string; n: number }[]; put: { kind: string; n: number }[]; mill: number }
 
 /** Checks every non-mana part of a cost; chosen[i] are the objects for parts[i]. */
 function checkParts(
   state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, chosen: readonly (readonly ObjId[])[], x: number | null,
 ): PartsCheck | Refusal {
   const objects: Resolved[] = [];
-  const counters: { kind: string; n: number }[] = [];
+  const counters: { on: ObjId; kind: string; n: number }[] = [];
+  const put: { kind: string; n: number }[] = [];
   const taken = new Set<ObjId>();
   let life = 0;
+  let mill = 0;
   for (let i = 0; i < cost.parts.length; i++) {
     const part = cost.parts[i] as CostPart;
     if (part.k === 'unread') return refuse('This cost was not understood and has to be paid by hand: ' + part.text);
-    const n = quantity(part.n, x);
+    const n = quantity(part.n, x, { state, lib, seat });
     if (n === null) return refuse('The engine cannot work out how much this costs. Pay it by hand.');
     if (part.k === 'life') { life += n; continue; }
     if (part.k === 'removeCounters') {
-      const have = source === null ? undefined : findObject(state, source);
-      if (!have || (have.counters[part.kind] ?? 0) < n) return refuse('There are not enough ' + part.kind + ' counters to remove.');
-      counters.push({ kind: part.kind, n });
+      // One entry of the choice for each counter: the permanent it comes off.
+      if (spreads(part)) {
+        const few = 'There are not enough ' + (part.kind === '*' ? '' : part.kind + ' ') + 'counters to remove.';
+        const keys = chosen[i] ?? [];
+        const from = counterSources(state, lib, seat, part, source);
+        if (keys.length !== n || (part.one !== undefined && new Set(keys.map((k) => counterOf(k).on)).size > 1)) return refuse(few);
+        for (const key of new Set(keys)) {
+          const c = counterOf(key);
+          counters.push({ ...c, n: keys.filter((x) => x === key).length });
+          const wanted = counters.filter((o) => o.on === c.on && o.kind === c.kind).reduce((s, o) => s + o.n, 0);
+          if ((from.find((s) => s.id === c.on && s.kind === c.kind)?.has ?? 0) < wanted) return refuse(few);
+        }
+        continue;
+      }
+      const from = source === null ? [] : Array.from({ length: n }, () => source);
+      if ( (source === null || !findObject(state, source))) return refuse('There are not enough ' + part.kind + ' counters to remove.');
+      for (const id of new Set(from)) counters.push({ on: id, kind: part.kind, n: from.filter((x) => x === id).length });
+      const wanted = (id: ObjId): number => counters.filter((c) => c.on === id && c.kind === part.kind).reduce((s, c) => s + c.n, 0);
+      if (from.some((id) => (getObject(state, id).counters[part.kind] ?? 0) < wanted(id))) return refuse('There are not enough ' + part.kind + ' counters to remove.');
+      continue;
+    }
+    if (part.k === 'putCounters') {
+      if (!canPutOn(state, lib, source, part.kind)) return refuse('The ' + part.kind + ' counters cannot be put on it now.');
+      put.push({ kind: part.kind, n });
+      continue;
+    }
+    if (part.k === 'mill') {
+      mill += n;
+      if (state.zones.library[seat]!.length < mill) return refuse('There are not enough cards in your library to mill.');
       continue;
     }
     let objs: ObjId[];
     if (part.what.t === 'self') {
       if (source === null || !usable(state, lib, seat, part, source, source, null)) return refuse('This cannot be used to ' + WORD[part.k] + ' itself now.');
       objs = [source];
+    } else if (part.all) {
+      objs = candidatesFor(state, lib, seat, part, source);
     } else {
       objs = [...(chosen[i] ?? [])];
       // CR 702.122a: crew taps any number, whose power adds up to the total or more.
@@ -385,14 +570,14 @@ function checkParts(
     }
     objects.push({ part, objs });
   }
-  return { ok: true, objects, life, counters };
+  return { ok: true, objects, life, counters, put, mill };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Checking a payment plan
 // ---------------------------------------------------------------------------------------------
 
-interface PlanCheck { ok: true; virtual: ManaUnit[]; spend: number[]; life: number; tapLife: number }
+interface PlanCheck { ok: true; virtual: ManaUnit[]; spend: number[]; life: number; tapLife: number; hurt: number }
 
 /**
  * Whether the plan really pays the mana of the cost, and what it would do (CR 601.2g-h, 605.3a):
@@ -409,6 +594,7 @@ function checkPlan(
   const tapped = new Set<ObjId>();
   const sacrificed = new Set<ObjId>();
   let tapLife = 0;
+  let hurt = 0;
   for (const tap of plan.taps) {
     const checked = checkActivation(state, lib, seat, tap.source, tap.ability);
     if (!checked.ok) return checked;
@@ -425,10 +611,13 @@ function checkPlan(
     const picked = pickOption(info, option < 0 ? -1 : option);
     if (typeof picked !== 'number') return refuse(d.name + ' cannot add that mana.');
     tapLife += info.life;
+    hurt += info.riderLife ?? 0;
     virtual.push(...unitsOf(d, info, picked));
   }
   // (CR 119.4: a cost of no life can be paid at any life total, 0 or less included.)
   if (plan.life + tapLife > 0 && plan.life + tapLife > playerOf(state, seat).life) return refuse('You do not have enough life.');
+  // What the mana's own ability takes is gone before life is paid as a cost (CR 601.2g-h, 605.3b).
+  if (plan.life > 0 && plan.life + tapLife + hurt > playerOf(state, seat).life) return refuse('You do not have enough life.');
   if (plan.life + tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
   const seen = new Set<number>();
   const target = payTargetOf(state, lib, forObj);
@@ -442,7 +631,7 @@ function checkPlan(
   if (!exactlyPays(symbols, x ?? 0, spent, plan.life)) {
     return refuse(plan.fromPool.length === 0 && symbols.length > 0 ? 'The plan does not pay the cost.' : 'The mana in the plan does not exactly pay the cost.');
   }
-  return { ok: true, virtual, spend: [...plan.fromPool], life: plan.life, tapLife };
+  return { ok: true, virtual, spend: [...plan.fromPool], life: plan.life, tapLife, hurt };
 }
 
 /** The ability's source for a stack object, or null for a spell. */
@@ -451,8 +640,8 @@ function sourceOf(state: GameState, id: ObjId | null): ObjId | null {
   return obj?.stack?.kind !== undefined && obj.stack.kind !== 'spell' ? obj.stack.source : null;
 }
 
-function lifeOfParts(cost: CostIR, x: number | null): number {
-  return cost.parts.reduce((n, p) => n + (p.k === 'life' ? quantity(p.n, x) ?? 0 : 0), 0);
+function lifeOfParts(cost: CostIR, x: number | null, who: { state: GameState; lib: CardLibrary; seat: Seat }): number {
+  return cost.parts.reduce((n, p) => n + (p.k === 'life' ? quantity(p.n, x, who) ?? 0 : 0), 0);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -483,7 +672,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   const checked = checkPlan(state, lib, seat, symbols, plan, x, forObj, cost.tap ? source : null);
   if (!checked.ok) return checked;
   const lifeTotal = checked.life + parts.life;
-  if (lifeTotal + checked.tapLife > 0 && lifeTotal + checked.tapLife > playerOf(state, seat).life) return refuse('You do not have enough life.');
+  if (lifeTotal + checked.tapLife > 0 && lifeTotal + checked.tapLife + (lifeTotal > 0 ? checked.hurt : 0) > playerOf(state, seat).life) return refuse('You do not have enough life.');
   if (lifeTotal + checked.tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
 
   // 2. Doing it.
@@ -500,15 +689,17 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const i of spend) pool.splice(i, 1);
   paid.mana = units.map((u) => clone(u));
   paid.life = pay(state, seat, lifeTotal);
+  if (checked.life > 0) paid.phyrexian = checked.life / PHYREXIAN_LIFE;
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
-    const have = getObject(state, source as ObjId);
+    const have = getObject(state, c.on);
     const left = (have.counters[c.kind] ?? 0) - c.n;
     if (left > 0) have.counters[c.kind] = left; else delete have.counters[c.kind];
     emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
   }
-  const moves = [] as ReturnType<typeof makeMoveRequest>[];
+  for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat);
+  const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-parts.mill).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
   for (const { part, objs } of parts.objects) {
     if (part.k === 'tapOther') {
       // Only crew asks for a total power (CR 702.122a); its own line says who tapped for what.
@@ -516,15 +707,24 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       for (const id of objs) { getObject(state, id).status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); paid.tapped.push(id); }
       continue;
     }
+    if (part.k === 'counterOn') { for (const id of objs) if (part.counter) putCounters(state, lib, id, part.counter.kind, part.counter.n, seat); continue; }
+    if (part.k === 'returnToHand') {
+      const was = state.turn.combat?.attackers.find((a) => objs.includes(a.id))?.target;
+      if (was) paid.attacked = clone(was);
+    }
     const to: ZoneName = part.k === 'returnToHand' ? 'hand' : part.k === 'exile' ? 'exile' : 'graveyard';
     const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? (part.cycling ? 'cycle' : 'discard') : 'cost';
-    for (const id of objs) moves.push(makeMoveRequest(id, to, cause));
+    for (const id of objs) moves.push(makeMoveRequest(id, to, cause, cause === 'cycle' && x !== null ? { x } : {}));
     const into = part.k === 'sacrifice' ? paid.sacrificed : part.k === 'discard' ? paid.discarded : part.k === 'exile' ? paid.exiled : paid.returned;
-    into.push(...objs);
+    if (part.k !== 'toGraveyard') into.push(...objs);
   }
   if (moves.length > 0) moveObjects(state, lib, moves);
   return { ok: true, paid };
 };
+
+/** Whether a player could pay this much life now (CR 119.4, 119.8), and paying it outside a cost. */
+export const canPayLife = (state: GameState, lib: CardLibrary, seat: Seat, n: number): boolean => n <= playerOf(state, seat).life && !lifeLocked(state, lib, seat, 'lose', 'payment');
+export const payLife = (state: GameState, seat: Seat, n: number): void => { pay(state, seat, n); };
 
 /** Pays life (CR 118.3b): lowers the total and tells everyone. Returns the amount. */
 function pay(state: GameState, seat: Seat, n: number): number {
@@ -539,7 +739,7 @@ function pay(state: GameState, seat: Seat, n: number): number {
 // ---------------------------------------------------------------------------------------------
 
 /** canPay for a payment made for the stack object forObj, with X announced as x. */
-export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null): boolean {
+export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null, target?: PayTarget): boolean {
   if (cost.tap || cost.untap) {
     const obj = source === null ? undefined : findObject(state, source);
     if (!obj || obj.zone !== 'battlefield' || controllerOf(state, lib, obj) !== seat) return false;
@@ -548,27 +748,75 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     if (sickForTap(state, obj, chars(state, lib, obj.id))) return false;
   }
   let life = 0;
+  let mill = 0;
+  const removals: Removal[] = [];
   for (const part of cost.parts) {
     if (part.k === 'unread') return false;
-    const n = quantity(part.n, x ?? 0);
+    const n = quantity(part.n, x ?? 0, { state, lib, seat });
     if (n === null) return false;
     if (part.k === 'life') life += n;
-    else if (part.k === 'removeCounters') {
+    else if (part.k === 'removeCounters' && spreads(part)) {
+      removals.push({ from: counterSources(state, lib, seat, part, source), n, one: part.one === true });
+    } else if (part.k === 'removeCounters') {
       const obj = source === null ? undefined : findObject(state, source);
       if (!obj || (obj.counters[part.kind] ?? 0) < n) return false;
+      removals.push({ from: [{ id: obj.id, kind: part.kind, has: obj.counters[part.kind] ?? 0 }], n, one: false });
+    } else if (part.k === 'putCounters') {
+      if (!canPutOn(state, lib, source, part.kind)) return false;
+    } else if (part.k === 'mill') {
+      mill += n;
+      if (state.zones.library[seat]!.length < mill) return false;
+    } else if (part.all) {
+      continue;   // CR 118.5: an empty hand can be discarded.
     } else if (part.k === 'tapOther' && part.totalPower !== undefined) {
       if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower) === null) return false;
     } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'self' ? 1 : n)) return false;
   }
+  if (!enoughTogether(removals)) return false;
+  const several = choosingParts(cost, x ?? 0).filter((c) => c.part.k !== 'tapOther' || c.part.totalPower === undefined);
+  if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
   if (life > 0 && life > playerOf(state, seat).life) return false;
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
-  const extra: PlanExtra = { exclude: cost.tap && source !== null ? [source] : [], reserveLife: life };
+  const extra: PlanExtra = { exclude: cost.tap && source !== null ? [source] : [], reserveLife: life, ...(target ? { target } : {}) };
   return planPaymentWith(state, lib, seat, cost, { x, forObj }, extra) !== null;
+}
+
+/** Whether seat could pay to activate this ability of a source, also with mana that may only be spent on such abilities (CR 106.6). */
+export function canPayAbility(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, d: Derived): boolean {
+  return canPayFor(state, lib, seat, cost, d.id, null, null, { kind: 'ability', d, xCost: (cost.mana ?? []).some((s) => s.kind === 'x') });
+}
+
+/**
+ * Why the parts of a cost that are not mana could not be paid, or null (CR 118.3, 601.2h): asked before a
+ * spell or ability is begun, since a question that can only be cancelled helps nobody. Mana may still be
+ * made on the way (CR 601.2g), and a part the engine does not read or count is settled by the players.
+ */
+export function partsProblem(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null): string | null {
+  const parts = cost.parts.filter((p) => p.k !== 'unread' && quantity(p.n, 0, { state, lib, seat }) !== null);
+  const can = (some: CostPart[]): boolean => canPayFor(state, lib, seat, { parts: some }, source, null, null);
+  if (parts.length === 0 || can(parts)) return null;
+  const bad = parts.filter((p) => !can([p]));
+  const name = source === null || !findObject(state, source) ? 'it' : chars(state, lib, source).name;
+  return 'You cannot pay this cost: ' + costText({ parts: bad.length > 0 ? bad : parts }).replace(/~/g, () => name) + '.';
 }
 
 /** Whether seat could pay this cost for the spell or ability obj on the stack, with this X (casting.ts bounds X by it). */
 export function couldPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, obj: ObjId, x: number): boolean {
   return canPayFor(state, lib, seat, cost, sourceOf(state, obj), obj, x);
+}
+
+/**
+ * Whether seat cannot pay a cost only because of which cards are in their hand ("discard a land card"), so that the
+ * others could take it to be payable (CR 400.2, hidden.ts): the player is told so in private, where they would be asked.
+ */
+export function secretlyShort(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null): boolean {
+  let ofHand = false;
+  const parts = cost.parts.map((part): CostPart => {
+    if (!namesObjects(part) || part.what.t !== 'choose' || part.all || zoneOfPart(part) !== 'hand') return part;
+    ofHand = true;
+    return { ...part, what: { ...part.what, filter: { zone: 'hand' } } };
+  });
+  return ofHand && holdsSecret(state, seat) && !canPay(state, lib, seat, cost, source) && canPay(state, lib, seat, { ...cost, parts }, source);
 }
 
 export const canPay: CostsModule['canPay'] = (state, lib, seat, cost, source) => canPayFor(state, lib, seat, cost, source, null, null);
@@ -595,15 +843,36 @@ function proposal(state: GameState, lib: CardLibrary, t: TaskOf<'pay'>, ctx: Pay
   return parts.ok && tapOk ? planFor(state, lib, ctx) : null;
 }
 
+/**
+ * What a plan takes besides tapping (CR 118.3, 605.3a): life, a sacrifice, counters. The payer is
+ * told before they agree to it, and not only which cards are used.
+ */
+export function planTakes(state: GameState, lib: CardLibrary, plan: PaymentPlan | null): { takes?: string[] } {
+  const takes = (plan?.taps ?? []).flatMap((t) => {
+    const d = findObject(state, t.source) ? chars(state, lib, t.source) : null;
+    const ir = d?.abilities[t.ability]?.ir;
+    if (!d || ir?.kind !== 'activated' || ir.cost.parts.length === 0) return [];
+    return [d.name + ': ' + costText({ parts: ir.cost.parts }).replace(/^[A-Z]/, (c) => c.toLowerCase()).replace(/~/g, () => 'it')];
+  });
+  return takes.length > 0 ? { takes } : {};
+}
+
+/** The proposal of a waiting question changed: what it takes changes with it. */
+function putPlan(state: GameState, lib: CardLibrary, body: Extract<PromptBody, { k: 'pay' }>, plan: PaymentPlan | null): void {
+  body.plan = plan;
+  delete body.takes;
+  Object.assign(body, planTakes(state, lib, plan));
+}
+
 /** The question, with the proposal as its default. */
 function askToPay(state: GameState, lib: CardLibrary, t: TaskOf<'pay'>, ctx: PayContext, memo: Record<string, Json>): void {
   const plan = proposal(state, lib, t, ctx, memo);
   // CR 601.2f: what made the total differ from the printed cost is said with it.
   const spell = findObject(state, t.obj);
-  const changes = [...(spell && spell.stack?.kind === 'spell' && spell.kind !== 'spellCopy' ? costChanges(state, lib, t.obj).notes : []), ...kickerNotes(state, lib, spell), ...wayNotes(state, lib, spell)];   // CR 702.33a: the kicker it includes; CR 118.9: the way it is cast
+  const changes = [...(spell && spell.stack?.kind === 'spell' && (spell.kind !== 'spellCopy' || spell.stack.castCopy) ? costChanges(state, lib, t.obj).notes : []), ...kickerNotes(state, lib, spell), ...wayNotes(state, lib, spell)];   // CR 702.33a: the kicker it includes; CR 118.9: the way it is cast
   const prompt = makePrompt(state, {
     seat: ctx.seat, title: 'paying a cost', for: ctx.obj,
-    body: { k: 'pay', cost: t.cost, plan, ...(changes.length > 0 ? { changes } : {}) }, default: { k: 'pay', plan },
+    body: { k: 'pay', cost: t.cost, plan, ...(changes.length > 0 ? { changes } : {}), ...planTakes(state, lib, plan) }, default: { k: 'pay', plan },
   });
   ask(state, prompt, { ...t, stage: 3, memo });
 }
@@ -620,31 +889,60 @@ export function refreshPayPrompt(state: GameState, lib: CardLibrary): void {
   if (prompt && prompt.body.k === 'pay' && prompt.body.declaring !== undefined) {
     // A cost to attack or block (combat.ts asks): the default pays the plan, or takes the declaration back when there is none.
     const plan = planDeclarationPayment(state, lib, prompt.seat, prompt.body.cost, t && Array.isArray(t.memo.exclude) ? (t.memo.exclude as ObjId[]) : []);
-    prompt.body.plan = plan;
+    putPlan(state, lib, prompt.body, plan);
     prompt.default = plan ? { k: 'pay', plan } : { k: 'pay', plan: null, back: true };
     return;
   }
   if (!prompt || prompt.body.k !== 'pay' || !t || t.k !== 'pay') return;
   if (!findObject(state, t.obj)?.stack) return;
   const plan = proposal(state, lib, t, contextOf(state, t), t.memo);
-  prompt.body.plan = plan;
+  putPlan(state, lib, prompt.body, plan);
   prompt.default = { k: 'pay', plan };
 }
 
 function planFor(state: GameState, lib: CardLibrary, ctx: PayContext): PaymentPlan | null {
-  const extra: PlanExtra = { exclude: ctx.cost.tap && ctx.source !== null ? [ctx.source] : [], reserveLife: lifeOfParts(ctx.cost, ctx.x) };
+  const extra: PlanExtra = { exclude: ctx.cost.tap && ctx.source !== null ? [ctx.source] : [], reserveLife: lifeOfParts(ctx.cost, ctx.x, { state, lib, seat: ctx.seat }), ...(countsColors(state, lib, ctx) ? { colors: true } : {}) };
   return planPaymentWith(state, lib, ctx.seat, ctx.cost, { x: ctx.x, forObj: ctx.obj }, extra);
+}
+
+/** Whether the colors of the mana spent on a spell matter to it: sunburst (CR 702.44a), "for each color of mana spent to cast it", or a waiting "when you next cast ..., that spell gains sunburst". */
+function countsColors(state: GameState, lib: CardLibrary, ctx: PayContext): boolean {
+  if (findObject(state, ctx.obj)?.stack?.kind !== 'spell') return false;
+  const d = chars(state, lib, ctx.obj);
+  return d.abilities.some((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'sunburst') || JSON.stringify(a.ir).includes('"spent":"colors"'))
+    || state.delayed.some((w) => w.controller === ctx.seat && w.when.ev === 'cast' && JSON.stringify(w.effect).includes('"kw":"sunburst"') && matchBody(state, { ...w.when.filter, controller: 'any' }, d, ctx.seat, w.source));
 }
 
 const SAY: Record<ObjectPart['k'], string> = {
   sacrifice: 'Choose what to sacrifice', discard: 'Choose what to discard', exile: 'Choose what to exile',
-  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap',
+  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard', counterOn: 'Choose what to put the counters on',
 };
+/** What is being paid for, by name: a spell, or the source of an ability. */
+function payingFor(state: GameState, lib: CardLibrary, ctx: PayContext): string {
+  const id = findObject(state, ctx.obj)?.stack?.kind === 'spell' ? ctx.obj : ctx.source;
+  const o = id === null ? undefined : findObject(state, id);
+  return o && !o.status.faceDown ? ' to pay for ' + chars(state, lib, o.id).name : '';
+}
 /** Prompt titles: what the player is doing, as the table reads it after their name (prompts.ts). */
 const DOING: Record<ObjectPart['k'], string> = {
   sacrifice: 'choosing what to sacrifice', discard: 'choosing what to discard', exile: 'choosing what to exile',
-  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap',
+  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on',
 };
+
+/** Whether anything among these is in a hand, which the others may not know (CR 400.2). */
+export const fromHand = (state: GameState, from: readonly ObjId[]): boolean => from.some((id) => findObject(state, id)?.zone === 'hand');
+
+/**
+ * What a part takes when there is no choice: nothing (X = 0), or exactly as many cards or permanents as there are for it.
+ * Of a hand only when that is the whole hand: else going on without a question would tell the others how many
+ * cards in it fit (CR 400.2). null: the payer is asked.
+ */
+function onlyChoice(state: GameState, seat: Seat, part: ObjectPart, from: readonly ObjId[], n: number): ObjId[] | null {
+  if (part.k === 'tapOther' && part.totalPower !== undefined) return null;
+  if (n === 0) return [];
+  if (from.length !== n) return null;
+  return !fromHand(state, from) || zoneList(state, 'hand', seat).length === n ? [...from] : null;
+}
 
 const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 && !cost.tap && !cost.untap && cost.parts.length === 0;
 
@@ -652,7 +950,7 @@ const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 &&
 function choosingParts(cost: CostIR, x: number | null): { i: number; part: ObjectPart; n: number }[] {
   const found: { i: number; part: ObjectPart; n: number }[] = [];
   cost.parts.forEach((part, i) => {
-    if (part.k === 'life' || part.k === 'removeCounters' || part.k === 'unread' || part.what.t !== 'choose') return;
+    if (!namesObjects(part) || part.what.t !== 'choose' || part.all) return;
     found.push({ i, part, n: quantity(part.n, x) ?? 0 });
   });
   return found;
@@ -687,37 +985,75 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       const need = crewOf(c);
       return need === undefined ? from.length >= c.n : suggestCrew(state, lib, from, need) !== null;
     });
-    if (choose.length > 0 && doable) {
-      const prompts: Prompt[] = choose.map((c) => {
-        const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
-        const need = crewOf(c);
-        // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
-        if (need !== undefined) {
-          return makePrompt(state, {
-            seat: ctx.seat, title: 'choosing creatures to crew with', for: ctx.obj,
-            body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need },
-            default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need) ?? [] },
-          });
-        }
-        return makePrompt(state, {
-          seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard',
-          body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] },
-          default: { k: 'chooseObjects', objs: from.slice(0, c.n) },
-        });
-      });
-      ask(state, prompts, { ...t, stage: 1, memo: { choose: choose.map((c) => c.i) } });
+    const spread = t.cost.parts.flatMap((part, i) => (part.k === 'removeCounters' && spreads(part) ? [{ i, part, n: quantity(part.n, ctx.x) ?? 0 }] : []));
+    const enough = spread.every((c) => enoughOf(c.part, counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n));
+    // "Remove X counters from a creature you control": which one first, when there is more than one that has them.
+    const whose = spread.find((c) => c.part.one === true && c.n > 0);
+    if (whose && doable && enough) {
+      const on = holders(counterSources(state, lib, ctx.seat, whose.part, ctx.source), whose.n);
+      if (on.length > 1) {
+        ask(state, makePrompt(state, {
+          seat: ctx.seat, title: 'choosing what the counters come off', for: ctx.obj,
+          body: { k: 'chooseObjects', from: on, min: 1, max: 1, text: 'Remove ' + (whose.n === 1 ? 'a counter' : whose.n + ' counters') + ' from this' }, default: { k: 'chooseObjects', objs: on.slice(0, 1) },
+        }), { ...t, stage: 1, memo: { oneOf: whose.i } });
+        return;
+      }
+      pushTask(state, { ...t, stage: 0, memo: {}, cost: fromOne(t.cost, whose.i, on[0] as ObjId) });
       return;
     }
-    memo = {};
+    if (choose.length + spread.length > 0 && doable && enough) {
+      // What can be paid in one way only is no question (CR 118.3): it is settled, and only the rest is asked. (Of two removals each may
+      // take what the other needs, so those are both asked.)
+      const settled = { i: [] as number[], objs: [] as string[][] };
+      const settle = (i: number, objs: string[] | null): boolean => { if (objs) { settled.i.push(i); settled.objs.push(objs); } return objs !== null; };
+      // One permanent never pays for two parts, so what is settled for one leaves less for the next: until nothing more is.
+      const left = (part: ObjectPart): ObjId[] => candidatesFor(state, lib, ctx.seat, part, ctx.source).filter((id) => !settled.objs.some((o) => o.includes(id)));
+      let openChoose = choose;
+      for (let was = -1; was !== openChoose.length;) {
+        was = openChoose.length;
+        openChoose = openChoose.filter((c) => !settle(c.i, onlyChoice(state, ctx.seat, c.part, left(c.part), c.n)));
+      }
+      const openSpread = spread.filter((c) => !(spread.length === 1 && settle(c.i, onlySpread(counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n))));
+      if (openChoose.length + openSpread.length === 0) memo = { choose: settled.i, chosen: settled.objs };
+      else {
+        const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
+        const prompts: Prompt[] = openChoose.map((c) => {
+          const from = left(c.part);
+          const need = crewOf(c);
+          // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
+          if (need !== undefined) {
+            return makePrompt(state, {
+              seat: ctx.seat, title: 'choosing creatures to crew with', for: ctx.obj,
+              body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need },
+              default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need) ?? [] },
+            });
+          }
+          return makePrompt(state, {
+            seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard' || fromHand(state, from),
+            body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
+            default: { k: 'chooseObjects', objs: each?.[choose.indexOf(c)] ?? from.slice(0, c.n) },
+          });
+        });
+        prompts.push(...openSpread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n)));
+        ask(state, prompts, { ...t, stage: 1, memo: { choose: [...openChoose, ...openSpread].map((c) => c.i), settled: settled.i, settledAs: settled.objs, among: openSpread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source).map((s) => counterKey(s.id, s.kind))) } });
+        return;
+      }
+    } else memo = {};
+  } else if (t.stage === 1 && typeof t.memo.oneOf === 'number') {
+    const a = takeAnswer(state, 'chooseObjects');
+    pushTask(state, { ...t, stage: 0, memo: {}, cost: fromOne(t.cost, t.memo.oneOf, a.objs[0] as ObjId) });
+    return;
   } else if (t.stage === 1) {
     const { answers } = takeAnswers(state);
     const idxs = (t.memo.choose ?? []) as number[];
-    const chosen: Json = idxs.map((_i, k) => {
+    const among = (t.memo.among ?? []) as ObjId[][];
+    const chosen: Json[] = idxs.map((_i, k) => {
       const a = answers[k];
+      if (a?.k === 'divide') return a.amounts.flatMap((n, j) => Array.from({ length: n }, () => among[k - (idxs.length - among.length)]?.[j] as ObjId));
       if (!a || a.k !== 'chooseObjects') throw new Error('pay: expected a chooseObjects answer');
       return a.objs;
     });
-    memo = { choose: idxs, chosen };
+    memo = { choose: [...idxs, ...((t.memo.settled ?? []) as number[])], chosen: [...chosen, ...((t.memo.settledAs ?? []) as string[][])] };
   } else if (t.stage >= 3) {
     const answer = takeAnswer(state, 'pay');
     const out = payCost(state, lib, ctx.seat, t.cost, ctx.source, { plan: answer.plan, x: ctx.x, chosen: chosenOf(t.cost, memo) }, ctx.obj);
@@ -770,6 +1106,8 @@ export const checkAnswer: AnswerChecker = (state, lib, prompt, answer) => {
     if (answer.back) return null;
     const plan = answer.plan ?? planPaymentWith(state, lib, prompt.seat, prompt.body.cost, { x: null, forObj: null }, { poolOnly: true });
     if (plan === null) return 'The mana in your pool cannot pay this cost yet.';
+    const busy = plan.taps.find((tap) => tappedForAttack(state).includes(tap.source));
+    if (busy) return chars(state, lib, busy.source).name + TAPPED_FOR_ATTACK;
     const checked = checkPlan(state, lib, prompt.seat, prompt.body.cost.mana ?? [], plan, null, null, null);
     return checked.ok ? null : checked.reason;
   }

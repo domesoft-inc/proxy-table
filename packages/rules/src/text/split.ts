@@ -75,7 +75,7 @@ export const BULLET = /^\s*(?:•|\*|-(?=\s))\s*/;
 const QUOTE_LINE = /^"[^"]*"\s*(?:[—-]?\s*[A-Z~][\w .'~-]*)?$/;
 // A second trigger sentence, or "~ enters tapped ..." written after a mana ability on the same line.
 // Not "When ... this turn, ...": that sets up a delayed trigger and belongs to the effect before it (CR 603.7b).
-const NEW_TRIGGER = /(?<=[.!])\s+(?=(?:When(?!\s+you\s+do|\s+damage\s+is\s+prevented\s+this\s+way)|Whenever|At the beginning of(?!\s+that\s+turn's\s+end\s+step\b))\b(?![^.,]*\bthis turn,)|~ enters tapped\b)/;
+const NEW_TRIGGER = /(?<=[.!])\s+(?=(?:When(?!\s+you\s+do|\s+damage\s+is\s+prevented\s+this\s+way)|Whenever|At the beginning of(?!\s+that\s+(?:turn's\s+end\s+step|combat)\b))\b(?![^.,]*\bthis turn,)|~ enters tapped\b)/;
 
 /**
  * A trigger sentence that speaks of the sentence before it ("When you sacrifice an Aura this way",
@@ -192,6 +192,12 @@ export function splitAbilities(lines: readonly NormLine[], opts: SplitOptions = 
 export function splitKeywordList(text: string, isKeyword: (item: string) => boolean): string[] | null {
   const body = text.replace(/[.;]\s*$/, '').trim();
   if (body === '') return null;
+  // "Equip—Pay {3} or remove a counter from ~": either cost, so an equip ability for each (CR 702.6a, 702.6e).
+  const either = /^equip\s*[—–-]\s*pay ((?:\{[^}]*\})+) or (.+)$/i.exec(body);
+  if (either) {
+    const two = ['Equip ' + either[1], 'Equip—' + either[2]];
+    return two.every(isKeyword) ? two : null;
+  }
   const items: string[] = [];
   let depth = 0;
   let cur = '';

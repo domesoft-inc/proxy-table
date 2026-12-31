@@ -79,10 +79,8 @@ describe('crew (CR 702.122)', () => {
   it('is not offered when the untapped creatures do not add up, and a tapped creature does not count', () => {
     const weak = playTable({ battlefield: [[wagon, vanilla('Test Scout', '1/1')], []] });
     expect(offered(weak, 0, 'Test Wagon', 'crew')).toBe(false);
-    // Begun all the same (the engine lets a player try), there is nothing to choose and no way to pay: the way on is to cancel.
-    weak.d.act(0, { t: 'activate', obj: weak.sc.id('Test Wagon'), ability: ruleAbility(weak, 'Test Wagon', 'crew') });
-    expect(weak.sc.state.pending?.prompts[0]?.body).toMatchObject({ k: 'pay', plan: null });
-    weak.d.act(0, { t: 'cancel' });
+    // Tried all the same it is refused: there is nothing to choose and no way to pay (CR 602.2b, 601.2h).
+    expect(weak.d.refuse(0, { t: 'activate', obj: weak.sc.id('Test Wagon'), ability: ruleAbility(weak, 'Test Wagon', 'crew') })).toMatch(/^You cannot pay this cost/);
     expect(weak.sc.find('Test Scout').status.tapped).toBe(false);
     expect(d(weak, 'Test Wagon').types).toStrictEqual(['artifact']);
     const tapped = playTable({ battlefield: [[wagon, vanilla('Test Scout', '1/1'), placed(vanilla('Test Bear', '2/2'), { tapped: true })], []] });

@@ -11,13 +11,14 @@ import { PROMPT_OWNER } from './contracts.js';
 import * as costs from './costs.js';
 import { chars } from './characteristics.js';
 import { crewAnswerProblem } from './crew.js';
+import { withSharedType } from './landTypes.js';
 import * as mulligan from './mulligan.js';
 import type { CardLibrary } from './library.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import { isAnswerShape } from './prompts.js';
 import type { GameState, Target } from './state.js';
 import { findObject, sameTarget } from './state.js';
-import { apartProblem } from './targetChoice.js';
+import { apartProblem, totalProblem } from './targetChoice.js';
 
 /** The modules that decide the rules behind a prompt. Looked up at call time, so import cycles cannot matter. */
 function ownerCheckers(): Partial<Record<ModuleName, AnswerChecker>> {
@@ -59,7 +60,8 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       const a = answer as AnswerOf<'modes'>;
       if (!a.modes.every((m) => m < body.texts.length)) return 'That mode does not exist.';
       if (!noRepeats(a.modes)) return 'Choose each mode only once.';
-      if (a.modes.length < body.min || a.modes.length > body.max) return 'Choose ' + body.min + ' to ' + body.max + ' modes.';
+      if (body.orNone && a.modes.length === 0) return null;
+      if (a.modes.length < body.min || a.modes.length > body.max) return 'Choose ' + (body.min !== body.max ? body.min + ' to ' + body.max + ' modes' : body.max === 1 ? 'one mode' : body.max + ' modes') + '.';
       return null;
     }
     case 'x': {
@@ -69,6 +71,7 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
     case 'divide': {
       const a = answer as AnswerOf<'divide'>;
       if (a.amounts.some((n) => n < body.min)) return 'Each target must get at least ' + body.min + '.';
+      if (a.amounts.some((n, i) => n > (body.most?.[i] ?? n))) return 'One of them does not have that many.';
       return sum(a.amounts) === body.total ? null : 'The amounts must add up to ' + body.total + '.';
     }
     case 'orderTriggers': {
@@ -112,7 +115,8 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       if (!noRepeats(a.objs)) return 'Choose each one only once.';
       // Fewer choices than the minimum: everything must be chosen.
       const min = Math.min(body.min, body.from.length);
-      return a.objs.length >= min && a.objs.length <= body.max ? null : 'Choose ' + (min === body.max ? String(min) : min + ' to ' + body.max) + '.';
+      if (a.objs.length < min || a.objs.length > body.max) return 'Choose ' + (min === body.max ? String(min) : min + ' to ' + body.max) + '.';
+      return body.atMost ? totalProblem(body.atMost, body.atMost.values, a.objs) : null;
     }
     case 'choosePlayer': {
       const a = answer as AnswerOf<'choosePlayer'>;
@@ -151,6 +155,13 @@ function sameNameProblem(state: GameState, lib: CardLibrary, prompt: Prompt, ans
   return new Set(names).size === names.length ? null : 'Two of those have the same name: choose cards that each have a different name.';
 }
 
+/** Why a choice of cards that must "share a land type" is no answer (CR 205.3i), or null. */
+function landTypeProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
+  if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.shareLandType) return null;
+  const there = answer.objs.filter((id) => findObject(state, id) !== undefined);
+  return withSharedType(state, lib, there).length === there.length ? null : 'Those have no land type in common: choose cards that share one.';
+}
+
 /** The longest free text a player may answer with (a creature type, a name). */
 export const MAX_FREE_TEXT = 200;
 
@@ -164,6 +175,8 @@ export const validateAnswer: AnswersModule['validateAnswer'] = (state: GameState
   // "that each have different names" (CR 201.2a) needs the game to know the names.
   const names = sameNameProblem(state, lib, prompt, answer);
   if (names !== null) return names;
+  const lands = landTypeProblem(state, lib, prompt, answer);
+  if (lands !== null) return lands;
   const owner = PROMPT_OWNER[prompt.body.k];
   if (owner === undefined) return null;
   const check = ownerCheckers()[owner];

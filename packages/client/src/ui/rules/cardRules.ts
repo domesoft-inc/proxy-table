@@ -22,7 +22,8 @@ export function hintLabel(hint: ActionHint): string {
     case 'playLand':
       return a.face === 'back' ? 'Play (back face)' : 'Play this land';
     case 'cast':
-      return a.face === 'back' ? 'Cast (back face)' : 'Cast';
+      // The two parts of a card are offered by their names ("Cast Stomp About").
+      return hint.label.startsWith('Cast ') ? hint.label : a.face === 'back' ? 'Cast (back face)' : 'Cast';
     case 'activate':
       // Suspending a card is no activation (a special action, CR 702.62a): the engine's own words say it.
       return /^Suspend \d/.test(hint.label) ? hint.label : 'Activate: ' + hint.label;
@@ -73,6 +74,8 @@ export function rulesBadges(rules: RulesController, card: CardView, zone: Zone):
   }
   // A card in exile that a permanent exiled and still speaks of ("until it leaves the battlefield", "exiled with it"), face down or not.
   if (obj?.exiledWith !== undefined) out.push(h('span.badge.r-exiled-with', { title: 'Exiled with ' + objName(names, obj.exiledWith) }, 'with ' + objName(names, obj.exiledWith)));
+  // Said of a face-down one too, whose facts only its controller is sent.
+  if (obj?.zone === 'phased' && zone === 'battlefield') out.push(h('span.badge.r-phased', { title: 'Phased out: it is treated as though it does not exist until it phases in' }, 'phased out'));
   if (!obj || !r) return out;
   if (zone === 'battlefield') {
     // A token's colors show over any picture: many tokens share a name, and some have no picture. As the game counts them now.
@@ -126,6 +129,7 @@ export function rulesClasses(rules: RulesController, card: CardView): Record<str
     'r-blocking': (obj?.rules?.blocking.length ?? 0) > 0,
     'r-attached': obj?.rules?.attachedTo != null,
     'r-sick': obj?.rules?.sick === true,
+    'r-phased': obj?.zone === 'phased',
   };
 }
 

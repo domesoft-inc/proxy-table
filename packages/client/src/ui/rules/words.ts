@@ -59,13 +59,26 @@ export function seatName(names: Names, seat: number): string {
   return names.players[seat] ?? 'Seat ' + (seat + 1);
 }
 
+/**
+ * What the engine says in a question, with the players by name: it knows a player only as "Seat 2", as in the notes of
+ * the log (packages/rules log.ts). Ids and everything else in it are as they were,
+ * also the options of a choice whose answer is the very word (a card may be named "Seat 2").
+ */
+export function withNames<T>(names: Names, said: T): T {
+  if (typeof said === 'string') return said.replace(/\bSeat (\d+)\b/g, (_seat, n: string) => seatName(names, Number(n) - 1)) as T;
+  if (Array.isArray(said)) return said.map((x: unknown) => withNames(names, x)) as T;
+  if (typeof said !== 'object' || said === null) return said;
+  const answers = 'k' in said && said.k === 'chooseType';
+  return Object.fromEntries(Object.entries(said).map(([k, v]) => [k, answers && k === 'options' ? v : withNames(names, v)])) as T;
+}
+
 /** An object's name as the viewer may know it. */
 export function objName(names: Names, id: string | null | undefined): string {
   if (id === null || id === undefined) return 'nothing';
   const obj = names.objects.get(id);
   if (obj) return shownName(obj) ?? (obj.zone === 'hand' || obj.zone === 'library' ? 'a hidden card' : 'a face-down card');
   const item = names.stack.find((s) => s.id === id);
-  if (item) return item.source ? (item.kind === 'spell' ? item.source.name : 'ability of ' + item.source.name) : item.kind === 'spell' ? 'a face-down spell' : 'an ability';
+  if (item) return item.source ? (item.kind === 'spell' ? '' : 'ability of ') + (item.source.part ?? item.source.name) : item.kind === 'spell' ? 'a face-down spell' : 'an ability';
   return 'a card no longer there';
 }
 
@@ -109,7 +122,7 @@ export function costText(cost: CostIR | null | undefined): string {
   for (const p of cost.parts ?? []) {
     if (p.k === 'unread') parts.push(p.text);
     else if (p.k === 'life') parts.push('pay life');
-    else if (p.k === 'removeCounters') parts.push('remove ' + p.kind + ' counters');
+    else if (p.k === 'removeCounters') parts.push('remove ' + p.kind + ' counters' + (p.among ? ' from among your permanents' : ''));
     else parts.push(p.k.replace(/([A-Z])/g, ' $1').toLowerCase());
   }
   return parts.join(', ') || 'nothing';

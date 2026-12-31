@@ -10,6 +10,7 @@ import { openPrompts } from './agenda.js';
 import { hasBlessing } from './blessing.js';
 import { emblemText, emblemsOf } from './emblems.js';
 import { monarchOf } from './monarch.js';
+import { namedWords, ownWords } from './ownWords.js';
 import { loseStoppedBy } from './playerRules.js';
 import { chars, controllerOf } from './characteristics.js';
 import { chosenOf, hasChoice } from './chosen.js';
@@ -36,6 +37,14 @@ function stillHidden(state: GameState, obj: GameObject): boolean {
   return Object.values(now.checkpoint.objects).some((o) => o.card === obj.card && o.zone === 'exile' && o.status.faceDown);
 }
 
+/** A card in a hand whose own ability on the stack keeps it revealed (CR 702.49b): from when the ability is activated, not while the activation can still be taken back. */
+function shownByAbility(state: GameState, obj: GameObject): boolean {
+  return state.zones.stack.some((id) => {
+    const st = state.objects[id]?.stack;
+    return st?.source === obj.id && st.complete && st.ability?.kind === 'activated' && st.ability.shown === true;
+  });
+}
+
 /**
  * Whether a seat (null: a spectator) may know which card an object is, where it is now. The one
  * rule every other module uses for "can this seat see it" (zones.ts event visibility, fix.ts
@@ -47,11 +56,15 @@ export function canSee(state: GameState, obj: GameObject, seat: Seat | null): bo
   // CR 401.2: nobody may look at a library, its owner included.
   if (obj.zone === 'library') return false;
   // CR 402.3: a player may look at their own hand.
-  if (obj.zone === 'hand') return seat !== null && seat === obj.owner;
+  if (obj.zone === 'hand') return (seat !== null && seat === obj.owner) || shownByAbility(state, obj);
   // CR 708.5: the controller of a face-down permanent or spell may look at it; a card exiled
   // face down is its owner's to look at (its controller off the battlefield, CR 406.3).
   // What a permanent hid away is for the player who controls that permanent (CR 702.75a).
+  // At the end of the game every face-down permanent and spell is shown to all (CR 708.9).
+  if (obj.status.faceDown && state.result !== null && (obj.zone === 'battlefield' || obj.zone === 'stack')) return true;
   if (stillHidden(state, obj)) return seat !== null && seat === state.casting?.seat;
+  // A card a player looked at and exiled face down is that player's to look at, not its owner's (CR 406.3).
+  if (obj.status.faceDown && obj.zone === 'exile' && obj.onlyFor) return seat !== null && (obj.onlyFor.includes(seat) || hiddenFor(state, obj.id, seat));
   if (obj.status.faceDown) return seat !== null && (seat === obj.controller || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
   return true;
 }
@@ -72,6 +85,13 @@ export function knownSource(state: GameState, obj: GameObject, seat: Seat | null
   return wasPublic || (now !== undefined && canSee(state, now, seat)) ? { key: lki.def ?? '', name: lki.name } : null;
 }
 
+/** An ability not yet activated, of a card this viewer may not know. */
+function hiddenSource(state: GameState, obj: GameObject, seat: Seat | null): boolean {
+  const source = obj.stack?.source;
+  const now = source === null || source === undefined ? undefined : findObject(state, source);
+  return obj.stack?.complete === false && now !== undefined && !canSee(state, now, seat);
+}
+
 /**
  * The events a seat (null: a spectator) may be sent, safe to send: only the events visible to
  * it (events.visibleTo), and in them no id of an object that is hidden from it now. A public
@@ -80,8 +100,10 @@ export function knownSource(state: GameState, obj: GameObject, seat: Seat | null
  * but the id would let the seat follow the card inside the hidden zone, so it is blanked
  * ('' in place of an id, null where the field allows it, dropped from a list of ids).
  * state is the state after the action that made the events. Pure; the events are not changed.
+ * keys: 'kept' leaves the key of the physical card in each move. Such events are for a host's own bookkeeping (which of a
+ * seat's cards was cast, which is a token) and are never sent to anyone.
  */
-export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null, events: readonly GameEvent[]): GameEvent[] {
+export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null, events: readonly GameEvent[], keys: 'sent' | 'kept' = 'sent'): GameEvent[] {
   const viewer = viewerSeat(state, seat);
   const hidden = new Set<string>();
   // What the view shows this seat, it may be told of: also the top card it may look at (CR 401.5).
@@ -96,9 +118,21 @@ export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null,
       sent = { ...ev };
       delete sent.was;
     }
+    if (keys === 'sent' && sent.e.k === 'zone') sent = keyless(state, sent, sent.e);
     out.push(hidden.size === 0 ? sent : (scrub(sent, hidden, null) as GameEvent));
   }
   return out;
+}
+
+/**
+ * A move without the key of the physical card, which stays the same in every zone: with it a seat could tell that the card now
+ * cast face down is the one that went back to that hand earlier (CR 400.7, 708.5). Only a commander on its way out of the
+ * command zone, which everybody sees, keeps it: a client counts its casts by it (CR 903.8).
+ */
+function keyless(state: GameState, ev: GameEvent, e: Extract<GameEvent['e'], { k: 'zone' }>): GameEvent {
+  if (e.card === null && e.lki.card === null) return ev;
+  if (e.from === 'command' && e.card !== null && state.cards[e.card]?.commander === true) return ev;
+  return { ...ev, e: { ...e, card: null, lki: { ...e.lki, card: null } } };
 }
 
 /** A copy of value without the hidden ids; the same value when it holds none. */
@@ -198,7 +232,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
       attachedTo: obj.attachedTo ? clone(obj.attachedTo) : null,
       keywords: [...d.keywords],
       conf: leastOf(d.abilities.map((a) => a.ir.conf)),
-      abilities: d.abilities.map((a, i) => ({ i, text: a.ir.span.text, conf: a.ir.conf, usable: usable.has(obj.id + '#' + i) })),
+      abilities: d.abilities.map((a, i) => ({ i, text: ownWords(a.ir.span.text, d), conf: a.ir.conf, usable: usable.has(obj.id + '#' + i) })),
       partial: d.partial,
       // CR 707.2: what a permanent is a copy of is as public as the permanent.
       ...(obj.zone === 'battlefield' && isCopying(state, obj) ? { copy: true as const } : {}),
@@ -210,6 +244,16 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     if (key === null || Object.hasOwn(readings, key)) return;
     const reading = readingOf(lib, key);
     if (reading) readings[key] = reading;
+  };
+
+  /** A card written in two parts (split, adventurer, omen, preparation) is named to the client by its whole name: the one its owner's database has the picture under. */
+  const wholeCard = (key: DefKey | null, name: string): { name: string; face: 'front' } | null => {
+    const def = key === null || key === '' ? undefined : findDef(lib, key);
+    return def?.two !== undefined && def.faces.some((f) => f.name === name) ? { name: def.name, face: 'front' } : null;
+  };
+  const sourceOf = (key: DefKey | null, name: string): NonNullable<StackItemView['source']> => {
+    const whole = wholeCard(key, name);
+    return whole ? { key: key ?? '', name: whole.name, part: name } : { key: key ?? '', name };
   };
 
   const objectView = (obj: GameObject): ObjectView => {
@@ -226,7 +270,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     const made: TokenPrint | null = token ? {
       supertypes: [...token.values.supertypes], types: [...token.values.types], subtypes: [...token.values.subtypes], colors: [...token.values.colors],
       pt: token.values.power !== null && token.values.toughness !== null ? stat(token.values.power) + '/' + stat(token.values.toughness) : null,
-      text: token.values.abilities.map((a) => a.span.text),
+      text: token.values.abilities.map((a) => ownWords(a.span.text, { kind: 'token', types: token.values.types })),
     } : null;
     return {
       id: obj.id,
@@ -235,7 +279,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
       owner: obj.owner,
       controller: controllerOf(state, lib, obj),
       // A token without a definition of its own has no key: '' says so.
-      def: values ? { key: key ?? '', name: values.name, face: obj.face, ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
+      def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
       // Only commanders: a stable key on any other card would link it across hidden zones (CR 400.7).
       card: card?.commander ? card.key : null,
       tapped: obj.status.tapped,
@@ -259,18 +303,26 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     const s = obj.stack;
     if (!s) return null;
     // That a face-down permanent can be turned up is its controller's to know until it is (CR 708.5; cloak.ts).
-    if (s.ability?.kind === 'activated' && s.ability.special?.k === 'turnUp' && obj.controller !== viewer) return null;
+    // So is which card of a hand is foretold: the words of the ability would tell it (CR 702.143a).
+    if (s.ability?.kind === 'activated' && (s.ability.special?.k === 'turnUp' || s.ability.special?.k === 'foretell') && obj.controller !== viewer) return null;
     let source: StackItemView['source'] = null;
     let text = s.text;
+    let { confidence } = s;
     if (s.kind === 'spell') {
       // CR 601.2a: a spell is public once it is on the stack, unless it was cast face down (CR 708.4).
       if (sees(obj)) {
         const values = printedValues(state, lib, obj);
         const key = defKeyOf(state, obj);
         noteReading(key);
-        if (values) source = { key: key ?? '', name: values.name };
+        if (values) source = sourceOf(key, values.name);
       } else text = '';
-    } else source = knownSource(state, obj, viewer);
+    } else {
+      const from = knownSource(state, obj, viewer);
+      source = from && sourceOf(from.key, from.name);
+      text = namedWords(text, from?.name ?? 'this permanent');
+      // An ability of a card in a hand whose cost is still being paid can be taken back (CR 602.2, 734.1): until it is activated its words would tell the card.
+      if (hiddenSource(state, obj, viewer)) { text = ''; confidence = 'understood'; }
+    }
     return {
       id: obj.id,
       kind: s.kind,
@@ -280,7 +332,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
       targets: s.targets.map((list) => list.filter(visibleTarget).map((t) => clone(t))),
       x: s.x,
       modes: [...s.modes],
-      confidence: s.confidence,
+      confidence,
       inProgress: !s.complete,
       ...(obj.kind === 'spellCopy' ? { copy: true as const } : {}),
     };
@@ -333,6 +385,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     },
     players,
     battlefield: objectsIn(state, 'battlefield').map(objectView),
+    ...(state.phased ? { phased: state.phased.flatMap((p) => { const o = findObject(state, p.id); return o ? [{ ...objectView(o), controller: p.seat }] : []; }) } : {}),
     exile: objectsIn(state, 'exile').map(objectView),
     command: objectsIn(state, 'command').map(objectView),
     graveyards: state.players.map((p) => objectsIn(state, 'graveyard', p.seat).map(objectView)),

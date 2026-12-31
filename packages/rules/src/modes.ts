@@ -15,7 +15,10 @@ export type Modal = Extract<StepIR, { op: 'modal' }>;
 export type ModeLists = readonly (readonly number[])[];
 
 /** The lists of modes chosen as a spell is cast or an ability put on the stack. One inside another instruction ("if ..., choose one") is chosen as that instruction is carried out. */
-export const modalsOf = (steps: readonly StepIR[]): Modal[] => steps.filter((s): s is Modal => s.op === 'modal');
+export const modalsOf = (steps: readonly StepIR[]): Modal[] => steps.filter((s): s is Modal => ownList(s));
+
+/** A list its controller chooses from in advance; one another player chooses from is asked about as it is carried out (CR 701.55a). */
+export const ownList = (s: { op: string; who?: unknown }): boolean => s.op === 'modal' && s.who === undefined;
 
 /** Whether the choice for this list was made, "none" included. */
 export function modesSettled(st: StackData, list: number): boolean {
@@ -48,7 +51,7 @@ export function settleModes(steps: readonly StepIR[], st: StackData, list: numbe
 /** The instructions with each list replaced by those of its chosen modes. */
 export function chosenSteps(steps: readonly StepIR[], lists: ModeLists): StepIR[] {
   let list = 0;
-  return steps.flatMap((s) => (s.op === 'modal' ? (lists[list++] ?? []).flatMap((m) => s.modes[m]?.steps ?? []) : [s]));
+  return steps.flatMap((s) => (s.op === 'modal' && ownList(s) ? (lists[list++] ?? []).flatMap((m) => s.modes[m]?.steps ?? []) : [s]));
 }
 
 /** These modes of one list and none of the others: to look at what they need by themselves. */

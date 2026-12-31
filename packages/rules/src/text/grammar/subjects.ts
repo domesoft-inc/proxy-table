@@ -34,13 +34,21 @@ const OBJECT_VERBS: ReadonlySet<string> = new Set(['untap', 'tap', 'create', 're
  * "they" are the things of the event, of which the engine knows one: not read.
  */
 function afterObjects(t: readonly Token[], i: number): boolean {
+  // Or in the same sentence: "put a +1/+1 counter on each creature you control and they gain vigilance until end of turn".
   const stop = t[i - 1];
-  if (!stop || stop.k !== 'punct' || stop.p !== '.') return false;
+  if (!stop || !((stop.k === 'punct' && stop.p === '.') || (stop.k === 'word' && stop.w === 'and'))) return false;
   let j = i - 2;
   while (j >= 0) {
     const tk = t[j] as Token;
     if (tk.k === 'punct' && (tk.p === '.' || tk.p === ':')) break;
     j -= 1;
+  }
+  // "Whenever you cast a white spell, put a +1/+1 counter on each legendary creature you control. They gain ...": the instruction is what follows the event.
+  const opens = t[j + 1];
+  if (opens && opens.k === 'word' && ['when', 'whenever', 'at'].includes(opens.w)) {
+    const comma = t.findIndex((x, k) => k > j && k < i && x.k === 'punct' && x.p === ',');
+    if (comma < 0) return false;
+    j = comma;
   }
   const first = t[j + 1];
   if (!first || first.k !== 'word') return false;

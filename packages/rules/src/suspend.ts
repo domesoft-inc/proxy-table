@@ -8,8 +8,8 @@
 //    cost is paid the card is exiled (finishSpecial), nobody can respond, and nothing was cast or
 //    activated as far as triggers go.
 //  - The other two trigger from exile (triggers.ts looks at exiled cards with such abilities): at
-//    the owner's upkeep a time counter comes off; when the last one does, the owner casts the card
-//    without paying its mana cost if able (the 'castSuspended' step, effects/suspend.ts, through
+//    the owner's upkeep a time counter comes off; when the last one does, the owner may cast the
+//    card without paying its mana cost if able; else it stays exiled (the 'castSuspended' step, effects/suspend.ts, through
 //    casting.castDuringResolution), and a creature cast that way has haste (hasteFromSuspend).
 //
 // A suspended card is exiled face up (CR 702.62 says no different; CR 406.3): it is public, and
@@ -23,13 +23,16 @@ import { flashPermitted } from './castWays.js';
 import { endCast } from './casting.js';
 import { changeCounters } from './effects/counters.js';
 import { emit } from './events.js';
+import type { AbilityIR } from './ir.js';
 import { keywordAbility } from './ir.js';
 import { SUSPENDED } from './keywordCrewSuspend.js';
 import type { CardLibrary } from './library.js';
+import type { EffectDuration } from './state.js';
 import { printedName } from './library.js';
 import { castForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { turnUp } from './cloak.js';
+import { foretell } from './foretell.js';
 import { castOnlyProblem } from './restrictions.js';
 import { newId } from './rng.js';
 import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
@@ -67,8 +70,10 @@ export function suspendProblem(state: GameState, lib: CardLibrary, seat: Seat, o
 
 /** Exiles a card with n time counters on it; returns the exiled object, or null when it went elsewhere (a commander, CR 903.9b) or nowhere. */
 export function exileWithTime(state: GameState, lib: CardLibrary, id: ObjId, n: number, by: Seat): GameObject | null {
-  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'exile', 'effect'));
-  const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+  const there = findObject(state, id);
+  // A card an instruction before exiled already ("put two time counters on that card") stays the object it is.
+  const moved = there?.zone === 'exile' ? null : zones.moveObject(state, lib, makeMoveRequest(id, 'exile', 'effect'));
+  const now = moved === null ? there : moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
   if (!now || now.zone !== 'exile') return null;
   // CR 406.3: exiled face up, for everyone to see.
   now.revealedTo = 'all';
@@ -88,12 +93,18 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
   const seat = obj.controller;
   const special = ability.special;
   const card = st.source === null ? undefined : findObject(state, st.source);
-  // The stand-in ceases to exist: nothing was activated, nothing resolves.
-  zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
+  // The stand-in ceases to exist: nothing was activated, nothing resolves. The event of that names its source as it
+  // was, which for a card being foretold only its owner may know: that one goes without an event.
+  if (special.k === 'foretell') {
+    state.zones.stack = state.zones.stack.filter((id) => id !== obj.id);
+    delete state.objects[obj.id];
+  } else zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
   if (state.casting?.obj === obj.id) endCast(state, 'finished');
   if (special.k === 'turnUp') {
     // The players may have given it to somebody else meanwhile: then it is no longer this player's to turn up.
-    if (card && controllerOf(state, lib, card) === seat) turnUp(state, card);
+    if (card && controllerOf(state, lib, card) === seat) turnUp(state, lib, card, special.mega, st.x);
+  } else if (special.k === 'foretell') {
+    if (card && card.zone === 'hand') foretell(state, lib, card, seat);
   } else if (card && card.zone === 'hand') {
     const n = special.n;
     const exiled = exileWithTime(state, lib, card.id, n, seat);
@@ -121,18 +132,23 @@ export function gainedSuspend(state: GameState, d: Derived): void {
   d.keywords = [...d.keywords, 'suspend'];
 }
 
+/** "If you do, it gains ..." of a card played by a permission: for as long as it stays (CR 611.2c). */
+export function gainsFrom(state: GameState, now: GameObject, abilities: readonly AbilityIR[], duration: EffectDuration = 'permanent'): void {
+  if (now.zone !== 'battlefield') return;
+  state.effects.push({
+    id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)),
+    layer: '6', timestamp: stamp(state), source: now.id, controller: now.controller,
+    affected: { locked: [now.id] }, modify: { k: 'addAbilities', abilities: [...abilities] },
+    cda: false, duration, createdTurn: state.turn.number, origin: 'resolved',
+  });
+}
+
 /**
  * CR 702.62a: a creature spell cast by suspend's last ability has haste, and so has the permanent
  * it becomes, until its caster loses control of it. stack.ts calls this as that spell becomes a
  * permanent. (The spell on the stack has no use for haste. The effect is kept for as long as the
  * permanent stays; ending it when another player takes control is left to the table.)
  */
-export function hasteFromSuspend(state: GameState, now: GameObject): void {
-  if (now.zone !== 'battlefield') return;
-  state.effects.push({
-    id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)),
-    layer: '6', timestamp: stamp(state), source: now.id, controller: now.controller,
-    affected: { locked: [now.id] }, modify: { k: 'addAbilities', abilities: [keywordAbility('haste')] },
-    cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved',
-  });
+export function hasteFromSuspend(state: GameState, now: GameObject, duration: EffectDuration = 'permanent'): void {
+  gainsFrom(state, now, [keywordAbility('haste')], duration);
 }

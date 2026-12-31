@@ -34,6 +34,8 @@ export function plainCharacters(s: string): string {
   return s
     .replace(/[\u{2018}\u{2019}\u{201B}\u{2032}]/gu, "'")
     .replace(/[\u{201C}\u{201D}\u{201E}\u{2033}]/gu, '"')
+    // The name of a rule, not a quoted ability (CR 704.5j).
+    .replace(/"legend rule"/gi, 'legend rule')
     .replace(/[\u{2013}\u{2014}\u{2015}\u{2012}]/gu, '—')
     .replace(/\s--\s/g, ' — ')
     .replace(/\u{2212}/gu, '-')
@@ -132,7 +134,7 @@ export function isNameCutAtTitleBreak(name: string, short: string): boolean {
 }
 
 const OBJECT_WORDS = ['creature', 'artifact', 'enchantment', 'land', 'permanent', 'card', 'spell', 'equipment', 'aura',
-  'vehicle', 'token', 'planeswalker', 'saga', 'battle', 'siege', 'instant', 'sorcery', 'artifact creature', 'legendary creature']
+  'vehicle', 'token', 'planeswalker', 'saga', 'battle', 'siege', 'spacecraft', 'planet', 'class', 'case', 'room', 'instant', 'sorcery', 'artifact creature', 'legendary creature']
   .sort((a, b) => b.length - a.length);
 const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLowerCase()), 'the', 'of', 'card', 'lord', 'king', 'queen', 'sir', 'lady']);
 
@@ -160,6 +162,8 @@ export function selfNames(rawName: string, subtypes: readonly string[] = []): Se
   // Leading words of a long name: "Darth Vader" for "Darth Vader Sith Lord".
   const bw = base.split(/\s+/);
   for (let k = 2; k < bw.length; k++) add(bw.slice(0, k).join(' '));
+  // A rank and a surname: "Ensign Vale" for "Ensign Mira Vale".
+  if (bw.length > 2 && /^[A-Z]/.test(bw[0] as string) && !RULES_WORDS.has((bw[0] as string).toLowerCase()) && /^[A-Z]/.test(bw[bw.length - 1] as string)) add(bw[0] + ' ' + bw[bw.length - 1]);
   const words = base.split(/\s+/).filter((x) => /^[A-Z][A-Za-z'-]+$/.test(x));
   const own = new Set(subtypes.map((s) => s.toLowerCase()));
   const short = new Set<string>();
@@ -212,6 +216,19 @@ const AS_A_KIND_AFTER = new Set(['creature', 'creatures', 'token', 'tokens', 'ca
 
 /** Replaces self-references with "~" (CR 201.5): names, "this creature" and the like, pronouns. */
 export function replaceSelf(s: string, names: SelfNames): string {
+  // "Create Ember Bright, a legendary ... token" on a card named Ash Bright: the token's own name, whatever word of it the card has too (CR 111.4).
+  // "Partner with Berin Vale" on a card named Alva Vale: the other card's name, never this card's (CR 702.124j).
+  const parts = s.split(/((?<=\bcreate )[A-Z][\w'-]*(?: [A-Z][\w'-]*)*(?=, a legendary\b)|(?<=^[Pp]artner with ).+)/m);
+  if (parts.length > 1) return parts.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
+  // "... token named Kobolds of Ember Keep" on Ember Keep: the token's whole name, the card's name in it too (CR 111.4).
+  const own = s.split(/(?<=\btoken named )((?:[A-Z][\w'-]* )+of (?:the )?(?:[A-Z][\w'-]*(?: |\b))+)/);
+  if (own.length > 1) return own.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
+  // "a creature named Orrin Vale, Mara's Herald" on Mara, the Quiet: the other card's name, with this card's name in it as an owner (CR 201.2).
+  const named = /(?<=\bnamed )((?:[A-Z][\w'-]*)(?:,? (?:[A-Z][\w'-]*|of|the))*)/.exec(s);
+  if (named && names.exact.some((n) => (named[1] as string).indexOf(n + "'s ") > 0) && !names.exact.some((n) => (named[1] as string).startsWith(n))) {
+    const at = named.index + (named[1] as string).length;
+    return replaceSelf(s.slice(0, named.index), names) + named[1] + replaceSelf(s.slice(at), names);
+  }
   let out = s;
   for (const n of names.exact) {
     // "Each Garruk you control" on a card named Garruk: the planeswalker type, not the card (CR 205.3j).
@@ -253,7 +270,14 @@ export function replaceSelf(s: string, names: SelfNames): string {
   out = out.replace(TITLE_AFTER_SELF, '~');
   // "the ~" and "~ ~" from a name used with its article or twice over.
   out = out.replace(/\bthe ~/gi, '~').replace(/~(?:\s*,?\s+~)+/g, '~');
+  // A card of two ("Ash and Ember deal combat damage"): one object all the same (CR 201.5).
+  out = out.replace(/\b(when(?:ever)? ~) (deal|attack|enter|die|block|become)\b(?=[ ,])/gi, '$1 $2s');
+  // In the exceptions of a copy "he" and "her" are what "it" and "its" are on other cards: "except his name is ~" (CR 707.9b).
+  out = out.replace(/(\benter as a copy of\b[^.]*?\bexcept\b)([^.]*)/i, (_, a: string, b: string) => a + b
+    .replace(/\b(?:his|her)\b/gi, 'its').replace(/\b(?:he|she)(?='s\b)/gi, 'it').replace(/\b(?:he|she)\b/gi, 'it').replace(/\bon him\b/gi, 'on it'));
   // Pronouns in a self-reference position (the group writes "him" and "her" for the card).
+  out = out.replace(/\bher(?= (?:power|toughness|mana value)\b)/gi, "~'s");
+  out = out.replace(/\b(in addition to )(?:his|her)(?= other\b)/gi, '$1its');
   out = out.replace(/\b(?:him|her)self\b/gi, 'itself').replace(/\bhis\b/gi, "~'s").replace(/\b(?:he|she)\b/gi, '~').replace(/\b(?:him|her)\b/gi, '~');
   return out;
 }
@@ -299,7 +323,7 @@ function misspelledName(s: string, names: SelfNames): string {
 const NOT_A_LABEL_WORD = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((x) => x.toLowerCase()),
   'otherwise', 'instead', 'unless', 'while', 'after', 'before', 'during', 'once', 'only', 'next', 'both', 'every', 'no', 'non', 'pay', 'remove', 'reveal',
   'activate', 'transform', 'attach', 'goad', 'scry', 'surveil', 'mill', 'search', 'shuffle', 'prevent', 'look', 'cast', 'play', 'copy', 'flip', 'roll',
-  'kicker', 'multikicker', 'suspend', 'escape', 'bestow', 'morph', 'buyback', 'echo', 'evoke', 'dash', 'madness', 'unearth', 'ninjutsu', 'overload', 'entwine', 'level']);
+  'kicker', 'multikicker', 'suspend', 'escape', 'bestow', 'morph', 'buyback', 'echo', 'evoke', 'dash', 'blitz', 'foretell', 'madness', 'unearth', 'ninjutsu', 'overload', 'entwine', 'level']);
 
 /**
  * A label the plain pattern refuses, before a dash: numbered ("3. WEAKENED — Creatures get
@@ -324,13 +348,18 @@ function oddLabel(s: string): RegExpExecArray | null {
 }
 
 const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|forecast)$/i;
-const KEYWORD_WITH_DASH = /^(?:ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|crew|enchant|protection|level|bestow|partner)\b/i;
+const KEYWORD_WITH_DASH = /^(?:ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|morph|megamorph|disguise|crew|enchant|protection|level|bestow|partner|impending)\b/i;
+/** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
+const KEYWORD_ALONE = /^(?:squad|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|encore|embalm|eternalize|echo|harmonize|escalate)$/i;
 
 /**
  * Drops a flavour name or ability word in front of a dash: "Mamba Mode — When ~ attacks, ..."
  * (CR 207.2c). Not "Choose one —" and not a keyword with its cost after a dash ("Ward—Pay 3 life").
  */
 export function stripLabel(s: string): { text: string; label?: string } {
+  // A station symbol before the name is no part of it: "8+ | Big Mode — When ~ attacks, ..." (CR 722.2a).
+  const symbol = /^(\d+\+\s*\|\s*)(\S.*)$/s.exec(s);
+  if (symbol) { const rest = stripLabel(symbol[2] as string); return { ...rest, text: (symbol[1] as string) + rest.text }; }
   const m = /^([^.:"{}—•]{1,60}?)\s*—\s*(\S.*)$/.exec(s) ?? /^([^.:"{}—•]{1,60}?)\s+-\s+(\S.*)$/.exec(s) ?? oddLabel(s);
   if (!m) {
     // A label with no dash, before a trigger word: "Big Moment Whenever ~ attacks, ...".
@@ -340,18 +369,19 @@ export function stripLabel(s: string): { text: string; label?: string } {
     // card's own name and its verb ("Cold Snap ~ gets -2/-2 as long as ..."). Never a rules word,
     // a subtype or a keyword: "Equip {2}" and "Enchanted ~ gets ..." stay as they are.
     const u = /^((?:[A-Z0-9][\w'&/-]*\s+){1,6})(?=\{[^}]+\}[^.:"—]*:\s*\S|~ (?:gets?|has|have|can't|cannot|is|enters|deals|attacks|blocks|doesn't|must|loses|gains)\b)(.*)$/.exec(s);
-    if (u && (u[1] as string).trim().split(/\s+/).every((w) => !NOT_A_LABEL_WORD.has(w.toLowerCase()) && !KEYWORD_WITH_DASH.test(w))) {
+    if (u && !KEYWORD_ALONE.test((u[1] as string).trim()) && (u[1] as string).trim().split(/\s+/).every((w) => !NOT_A_LABEL_WORD.has(w.toLowerCase()) && !KEYWORD_WITH_DASH.test(w))) {
       return { text: u[2] as string, label: (u[1] as string).trim() };
     }
     return { text: s };
   }
   const label = (m[1] as string).trim();
   // (Of a keyword list, the keyword that has the dash is the last one: "Flash, ward—Pay 2 life".)
-  if (label === '' || KEYWORD_WITH_DASH.test(label) || KEYWORD_WITH_DASH.test(label.split(/,\s*/).pop() ?? '') || label.split(/\s+/).length > 8) return { text: s };
+  if (label === '' || KEYWORD_ALONE.test(label) || KEYWORD_WITH_DASH.test(label) || KEYWORD_WITH_DASH.test(label.split(/,\s*/).pop() ?? '') || label.split(/\s+/).length > 8) return { text: s };
   // Words before a dash that the rules give a meaning (unlike an ability word, CR 207.2c): a Case
   // that is solved (CR 719.3), max speed (CR 702.179), boast (CR 702.142), exhaust (CR 702.177),
   // forecast (CR 702.57). Kept, so the line is not read as though it always applied.
-  if (RULES_LABEL.test(label)) return { text: s };
+  // Nor who faces a villainous choice (CR 701.55a): that is the beginning of the sentence.
+  if (RULES_LABEL.test(label) || /\bfaces? a villainous choice$/i.test(label)) return { text: s };
   if (/^(?:[+-]?\d+|~)$/.test(label)) return { text: s };
   return { text: m[2] as string, label };
 }
@@ -395,6 +425,8 @@ export function normalizeLine(raw: string, ctx: NormContext, line = 1): NormLine
     const inner = stripLabel((costLabel[2] as string).trim());
     if (inner.label !== undefined) { text = (costLabel[1] as string) + inner.text; label = inner.label; }
   }
+  // "protection from white and from blue" is two keyword abilities said together (CR 702.16g).
+  text = text.replace(/\b(protection from (?:white|blue|black|red|green)) and from (?=(?:white|blue|black|red|green)\b)/gi, '$1 and protection from ');
   text = text.replace(/\s+/g, ' ').replace(/\s+([.,:;])/g, '$1').replace(/([.,;])(?=[A-Za-z~{])/g, '$1 ').trim();
   const out: NormLine = {
     line, raw, text,

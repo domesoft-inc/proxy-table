@@ -9,27 +9,21 @@ import type { Answer, Prompt } from './prompts.js';
 import type { ShieldPlan } from './shields.js';
 import { amountShields, covers, plan } from './shields.js';
 import type { DamagePlan } from './replace.js';
-import { damagePlan, orderPrompt } from './replace.js';
+import { damagePlan, orderPrompt, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { countersForbidden, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
+import { countersForbidden, damageUnpreventable, damagedAsWither, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
 import { protectedFrom } from './rules.js';
-import type { Derived, GameObject, GameState, ObjId, Seat, Target } from './state.js';
+import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
+import { tokensAtOnce } from './zones.js';
 import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from './state.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
 export interface Hit { src: Derived; to: Target; n: number;
   /** CR 615.12: this damage can't be prevented (prevention effects and protection do nothing to it). */
   unpreventable?: true }
-
-const addCounters = (state: GameState, id: ObjId, kind: string, n: number, source: ObjId): void => {
-  const obj = findObject(state, id);
-  if (!obj || n <= 0) return;
-  obj.counters[kind] = countersOn(obj, kind) + n;
-  emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: n }).source = source;
-};
 
 /** The n of each "toxic n" a source has, added up (CR 702.164b). */
 function toxicOf(d: Derived): number {
@@ -49,14 +43,18 @@ function prevented(state: GameState, board: readonly Derived[], hit: Hit, target
 }
 
 /** The static abilities that prevent damage of this hit (CR 604.2, 615.1), and whose they are. */
-function staticPreventions(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { src: ObjId; n: number | 'all'; countersOnIt?: string }[] {
-  const out: { src: ObjId; n: number | 'all'; countersOnIt?: string }[] = [];
+function staticPreventions(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { src: ObjId; n: number | 'all'; countersOnIt?: string; thatMany?: true }[] {
+  const out: { src: ObjId; n: number | 'all'; countersOnIt?: string; thatMany?: true }[] = [];
   for (const src of board) {
     for (const entry of src.abilities) {
       const ir = entry.ir;
       if (ir.kind !== 'replacement' || ir.rep.event !== 'damage' || ir.rep.apply.k !== 'prevent' || ir.rep.unless) continue;
       const m = ir.rep.match;
       if (m.combat !== undefined && m.combat !== combat) continue;
+      if (m.source !== undefined && (m.source === 'self' ? hit.src.id !== src.id : !matchBody(state, m.source, hit.src, src.controller, src.id))) continue;
+      if (m.recipient !== undefined && (m.recipient === 'player') !== ('player' in hit.to)) continue;
+      if (m.theirSide && !('player' in hit.to ? hit.to.player !== src.controller : target !== null && target.controller !== src.controller)) continue;
+      if (m.toAttached && !(target !== null && src.attachedTo !== null && 'obj' in src.attachedTo && src.attachedTo.obj === target.id)) continue;
       if (m.what !== undefined) {
         if (!target) continue;
         if (m.what === 'self' ? target.id !== src.id : !matchBody(state, m.what, target, src.controller, src.id)) continue;
@@ -66,16 +64,18 @@ function staticPreventions(state: GameState, board: readonly Derived[], hit: Hit
         const seat = hit.to.player;
         if (m.player === 'you' ? seat !== src.controller : m.player === 'eachOpponent' ? seat === src.controller : m.player !== 'eachPlayer') continue;
       }
-      if (m.what === undefined && m.player === undefined) continue;
+      if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached) continue;
       const { n, countersOnIt } = ir.rep.apply;
-      if (n === 'all' || typeof n === 'number') out.push({ src: src.id, n, ...(countersOnIt !== undefined ? { countersOnIt } : {}) });
+      if (n === 'all' || typeof n === 'number') out.push({ src: src.id, n, ...(countersOnIt !== undefined ? { countersOnIt } : {}),
+        // "... and put that many counters on it", said of ~ or of what it is attached to; the others say "for each 1 damage prevented this way".
+        ...(countersOnIt !== undefined && (m.toAttached || m.what === 'self') ? { thatMany: true as const } : {}) });
     }
   }
   return out;
 }
 
 /** The same, as what prevents: all of the damage whatever its amount, or up to stop of it. */
-function prevention(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { all: boolean; stop: number } {
+function prevention(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { all: boolean; stop: number; counter?: true } {
   const ALL = { all: true, stop: 0 };
   if (target && protectedFrom(state, target, hit.src)) return ALL;
   let stop = 0;
@@ -84,21 +84,25 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
     stop += p.n;
   }
   // Effects that prevent all damage this turn (CR 615.1); a shield of another turn is over.
-  for (const s of state.shields ?? []) {
-    if (s.turn !== state.turn.number || (s.combat && !combat)) continue;
-    if (s.left !== undefined) continue;   // a shield that is used up: shields.ts
-    if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) continue;
-    if (s.seats) {
-      if ('player' in hit.to && s.seats.includes(hit.to.player)) return ALL;
-      // "to you and permanents you control": whoever controls it as the damage would be dealt (CR 615.1; shields.ts covers).
-      if (s.withPermanents && target && s.seats.includes(target.controller)) return ALL;
-      continue;
-    }
-    if (s.objs === null) return ALL;
-    if (s.side !== 'by' && target && s.objs.includes(target.id)) return ALL;
-    if (s.side !== 'to' && s.objs.includes(hit.src.id)) return ALL;
-  }
+  if ((state.shields ?? []).some((s) => shieldCovers(state, board, s, hit, target, combat))) return ALL;
+  // CR 122.1c: a shield counter, for what nothing else prevents all of.
+  if (target && (findObject(state, target.id)?.counters.shield ?? 0) > 0) return { all: true, stop: 0, counter: true };
   return { all: false, stop };
+}
+
+/** Whether a shield that prevents all damage this turn (CR 615.1) prevents this hit. */
+function shieldCovers(state: GameState, board: readonly Derived[], s: PreventionShield, hit: Hit, target: Derived | null, combat: boolean): boolean {
+    if (s.turn !== state.turn.number || (s.combat && !combat)) return false;
+    if (s.left !== undefined) return false;   // a shield that is used up: shields.ts
+    if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) return false;
+    if (s.seats) {
+      if ('player' in hit.to && s.seats.includes(hit.to.player)) return true;
+      // "to you and permanents you control": whoever controls it as the damage would be dealt (CR 615.1; shields.ts covers).
+      return s.withPermanents === true && target !== null && s.seats.includes(target.controller);
+    }
+    const of = (d: Derived): boolean => s.objs === null || s.objs.includes(d.id) || (s.match !== undefined && s.you !== undefined && !s.except?.includes(d.id)
+      && (s.matchSeat === undefined || s.matchSeat === d.controller) && matchBody(state, s.match, d, s.you, null, { all: board }));
+    return s.objs === null || (s.side !== 'by' && target !== null && of(target)) || (s.side !== 'to' && of(hit.src));
 }
 
 /**
@@ -130,19 +134,48 @@ function shieldPlan(state: GameState, board: readonly Derived[], byId: ReadonlyM
 }
 
 /**
+ * "All damage that would be dealt to you and creatures you control is dealt to that creature instead"
+ * (CR 614.9): the hit with the creature it goes to. Nothing changes when that is no longer a creature
+ * on the battlefield, or when the damage would be prevented where it was (its player would have that applied first, CR 616.1).
+ */
+function redirected(state: GameState, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: Hit, combat: boolean): Hit {
+  // Each such effect once, and again asked of where the damage goes now (CR 614.5, 616.1f).
+  let hit = given;
+  const left = [...(state.redirects ?? [])];
+  for (;;) {
+    const k = left.findIndex((r) => redirectedBy(state, board, byId, hit, combat, r) !== null);
+    if (k < 0) return hit;
+    hit = redirectedBy(state, board, byId, hit, combat, left.splice(k, 1)[0] as DamageRedirect) as Hit;
+  }
+}
+
+/** The hit as one of those effects changes it, or null where it does not apply. */
+function redirectedBy(state: GameState, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hit: Hit, combat: boolean, r: DamageRedirect): Hit | null {
+  const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
+  const to = byId.get(r.to);
+  if (r.turn !== state.turn.number || !to || !hasType(to, 'creature') || target?.id === r.to) return null;
+  if (!('player' in hit.to ? hit.to.player === r.seat : target !== null && hasType(target, 'creature') && target.controller === r.seat)) return null;
+  if (!hit.unpreventable && prevention(state, board, hit, target, combat).all) return null;
+  return { ...hit, to: { obj: r.to } };
+}
+
+/**
  * What the effects that change damage make of the hits ("that much damage plus 1", "double that
  * damage"; CR 614.1a), with what the affected players decided about their order (CR 616.1): the
  * hits with their new amounts, and the plan, whose 'after' is applied to what prevention leaves.
  */
-function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan } {
+function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan } {
+  // CR 615.12: "damage can't be prevented".
+  const hits = (damageUnpreventable(state, lib) ? given.map((h): Hit => ({ ...h, unpreventable: true })) : given).map((h) => redirected(state, board, byId, h, combat));
   const p = damagePlan(state, lib, board, byId, hits, combat, picks, (i) => {
     const hit = hits[i] as Hit;
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
+    if (hit.unpreventable) return false;
     const some = prevention(state, board, hit, target, combat);
     // Prevention of all of it gives nothing whatever the order: no choice to make.
     return !some.all && (some.stop > 0 || amountShields(state).some((s) => covers(s, hit, target, combat)));
   });
-  return { hits: hits.map((h, i) => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: p };
+  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: p };
 }
 
 /**
@@ -234,6 +267,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   const bySource = new Map<ObjId, { src: Derived; n: number }>();
   // CR 101.2, 119.7, 119.8: the rules about players and counters in force as the damage is dealt.
   const force = rulesInForce(state, lib);
+  /** What a shield counter protected in this damage (CR 122.1c). */
+  const guarded = new Set<ObjId>();
   for (const hit of hits) {
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
     let n = hit.n;
@@ -243,8 +278,25 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (!hit.unpreventable) n -= shielded ? shielded.stop[dealt.length] ?? 0 : prevented(state, board, hit, target, combat);
     // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
     const byShields = (shielded?.used ?? []).reduce((sum, u) => (u.hit === dealt.length ? sum + u.n : sum), 0);
-    for (const rider of target && n < whole ? preventionCounters(state, board, hit, target, combat, whole - Math.max(0, n) - byShields) : []) {
+    // CR 122.1c, 615.12: the counter goes also where the damage can't be prevented; hits dealt at once take one between them.
+    if (target && byShields < whole && (findObject(state, target.id)?.counters.shield ?? 0) > 0 && (hit.unpreventable || prevention(state, board, hit, target, combat).counter)) guarded.add(target.id);
+    let rest = whole - Math.max(0, n) - byShields;
+    for (const rider of target && n < whole ? preventionCounters(state, board, hit, target, combat, rest) : []) {
+      rest -= rider.n;
       if (target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, rider.n, undefined, 0, rider.src);
+    }
+    // What a shield of this turn has follow the damage it prevented (CR 615.5); where another could have prevented it too, the affected player would take this one.
+    const follows = rest > 0 && !hit.unpreventable ? (state.shields ?? []).find((s) => s.after !== undefined && shieldCovers(state, board, s, hit, target, combat))?.after : undefined;
+    if (follows && 'tokens' in follows) tokensAtOnce(state, lib, follows.you, follows.tokens, rest);
+    else if (follows && target && !countersForbidden(state, lib, { obj: target.id }, follows.counters, force)) putCounters(state, lib, target.id, follows.counters, rest, follows.you, 0, follows.source ?? undefined);
+    // Damage that can't be prevented: each such effect applies all the same, prevents nothing, and puts "that many"
+    // counters (CR 615.12, 615.12a); what is said "for each 1 damage prevented this way" is nothing then.
+    if (hit.unpreventable && target) {
+      const riders = [
+        ...staticPreventions(state, board, hit, target, combat).flatMap((p) => (p.thatMany && p.countersOnIt !== undefined ? [{ kind: p.countersOnIt, by: undefined, src: p.src as ObjId | null }] : [])),
+        ...(state.shields ?? []).flatMap((s) => (s.after && 'counters' in s.after && shieldCovers(state, board, s, hit, target, combat) ? [{ kind: s.after.counters, by: s.after.you as Seat | undefined, src: s.after.source }] : [])),
+      ];
+      for (const r of riders) if (!countersForbidden(state, lib, { obj: target.id }, r.kind, force)) putCounters(state, lib, target.id, r.kind, whole, r.by, 0, r.src ?? undefined);
     }
     if (n <= 0) { dealt.push(0); continue; }
     // The changes its affected player put after prevention apply to what is left (CR 616.1e).
@@ -288,7 +340,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null });
     if (hasType(target, 'creature')) {
       // CR 702.80a wither, 702.90c infect, 120.3d: -1/-1 counters instead of marked damage.
-      if (infect || src.keywords.includes('wither')) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) addCounters(state, obj.id, '-1/-1', n, src.id); }
+      if (infect || src.keywords.includes('wither') || damagedAsWither(force)) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) putCounters(state, lib, obj.id, '-1/-1', n, src.controller, 0, src.id); }   // CR 120.3d: that player puts them there.
       else obj.damage += n;   // CR 120.3e
       if (hasDeathtouch(src.keywords)) obj.deathtouched = true;   // CR 702.2b, for sba.ts
     }
@@ -314,6 +366,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     }
   }
   if (shielded) useShields(state, hits, shielded);
+  for (const id of guarded) useShieldCounter(state, id);
   // CR 702.15b, 702.15e: each lifelink source is its own life gain.
   for (const { src, n } of bySource.values()) {
     if (n <= 0 || !hasLifelink(src.keywords)) continue;

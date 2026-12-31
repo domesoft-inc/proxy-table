@@ -4,7 +4,8 @@
 import { removeFromCombat as leaveCombat } from '../combat.js';
 import { clone } from '../clone.js';
 import { emit } from '../events.js';
-import type { ExtraPhase, ExtraTurnRider } from '../state.js';
+import type { EffectIR } from '../ir.js';
+import type { ExtraPhase, ExtraTurnRider, GameState } from '../state.js';
 import { apnapOrder, getObject, isPlaying, phaseOf } from '../state.js';
 import { collect } from '../triggers.js';
 import { endTheCombat, endTheTurn } from '../turn.js';
@@ -37,6 +38,12 @@ export function extraTurn(run: Run, step: StepOf<'extraTurn'>): Out {
   return 'next';
 }
 
+/** How many main phases, the one being played among them, end before the second of the turn is over; null once an extra phase has begun, for then nothing says which that is. */
+function mainsUntilSecond(state: GameState): number | null {
+  if (state.turn.extraPhase !== undefined || state.turn.hadExtraPhase) return null;
+  return state.turn.step === 'main1' || phaseOf(state.turn.step) === 'beginning' ? 2 : 1;
+}
+
 /** "After this phase, there is an additional combat phase" (CR 500.8). */
 export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
   const { state, memo } = run;
@@ -45,10 +52,15 @@ export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
     return MANUAL('The game does not add a phase after the ending phase by itself: ' + describe({ steps: [step] }) + '. Use "Go to a step" to play it.');
   }
   const untap = step.untap ? objectsOf(run, step.untap).filter((id) => getObject(state, id).zone === 'battlefield') : [];
-  const phases: ExtraPhase[] = step.phases.map((phase, i) => (i === 0 && untap.length > 0 ? { phase, untap } : { phase }));
+  const mains = step.after ? mainsUntilSecond(state) : 0;
+  if (mains === null) return MANUAL('The game cannot tell which main phase is the second one after an extra phase: ' + describe({ steps: [step] }) + '. Use "Go to a step" to play it.');
+  const body: EffectIR | null = step.untapEach ? { steps: [{ op: 'untap', what: { t: 'each', filter: clone(step.untapEach) } }] } : null;
+  const begins: ExtraTurnRider | null = body && { controller: run.you, source: run.self, effect: body, bindings: clone(run.st.bindings), confidence: run.st.confidence, text: describe(body) };
+  const phases: ExtraPhase[] = step.phases.map((phase, i) => ({ phase, ...(i === 0 && untap.length > 0 ? { untap } : {}),
+    ...(i === 0 && begins ? { begins } : {}), ...(mains > 0 ? { mains } : {}) }));
   addExtraPhases(state, phases);
   if (step.untap) memo.them = untap;
-  emit(state, 'public', { k: 'note', text: 'After this phase there is ' + phaseWords(phases) + ' (' + sourceName(run) + ').' });
+  emit(state, 'public', { k: 'note', text: (step.after ? 'After the second main phase there is ' : 'After this phase there is ') + phaseWords(phases) + ' (' + sourceName(run) + ').' });
   return 'next';
 }
 

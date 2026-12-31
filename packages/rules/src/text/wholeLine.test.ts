@@ -116,8 +116,11 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
     const a = one('Whenever ~ attacks for the first time each turn, untap it.');
     expect(a.kind === 'triggered' && [a.when, a.limit]).toStrictEqual([{ ev: 'attacks', filter: { nameIsSelf: true } }, 'oncePerTurn']);
     expect(explainAbility(a)).toBe('Whenever ~ attacks, untap it. This ability triggers only once each turn.');
-    // With a condition, or said of any creature, the words could mean more than one thing: unread.
-    expect(one('Whenever ~ attacks for the first time each turn, if you control a Mountain, untap it.').kind).toBe('unread');
+    // With a condition its attacks are counted: the first one, whether or not the condition held for it.
+    const b = one('Whenever ~ attacks for the first time each turn, if you control a Mountain, untap it.');
+    expect(b.kind === 'triggered' && [b.when, b.limit]).toStrictEqual([{ ev: 'attacks', filter: { nameIsSelf: true }, nth: 1 }, undefined]);
+    expect(explainAbility(b)).toContain('for the first time each turn');
+    // Said of any creature, the words could mean more than one thing: unread.
     expect(one('Whenever a creature you control attacks for the first time each turn, draw a card.').kind).toBe('unread');
   });
 
@@ -163,8 +166,8 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
     for (const text of [
       'When ~ enters face down, create a Food token.',
       'Whenever a land you control enters tapped and crooked, choose one —\n• Untap that land.\n• Draw a card.',
-      'Whenever you cast a spell with {X} in its mana cost, draw a card.',
-      'Whenever ~ attacks while you control no other creatures, put a stun counter on it.',
+      'Whenever you cast a spell with {X} in its mana cost and its text, draw a card.',
+      'Whenever ~ attacks while no other creatures are frobnicated, put a stun counter on it.',
       'Whenever a creature attacks the frobnicated player, put a +1/+1 counter on it.',
       'Whenever an opponent draws a card except the first one they draw in each of their draw steps, you gain 1 life.',
       'When ~ enters, if you control a Mountain and a frobnicated widget, draw a card.',
@@ -186,7 +189,7 @@ describe('class 3: a sentence that speaks of the one before it stays with its li
   it('"when ... this way" is no standing trigger', () => {
     for (const text of [
       '{R}: ~ gets +1/+0 until end of turn. When its power becomes 3 this way, it deals 3 damage to any target.',
-      '{T}: Draw a card, then discard a card. When you discard a nonland card this way, put two charge counters on up to one target artifact.',
+      '{T}: Draw a card, then discard a card. When you mill a nonland card this way, put two charge counters on up to one target artifact.',
     ]) {
       const all = compileText(text);
       expect(all.map((a) => a.kind), text).toStrictEqual(['activated']);

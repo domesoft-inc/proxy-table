@@ -5,7 +5,7 @@ import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lit, map, many, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
-import { filterPhrase } from './filter.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { PLAIN_KEYWORDS, colorWord, keywordName } from './vocab.js';
 import { moreGrantable, moreKeywordReads } from './keywordsMore.js';
 import { castKeywordReads } from './casts.js';
@@ -21,6 +21,10 @@ const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 /** CR 702.16a: "from <quality>": a colour, or a kind of object. "everything" has no filter. */
 const protectionQuality: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(colorWord, (color): ObjectFilter => ({ colors: [color] })),
+  map(word('multicolored', 'monocolored'), (w): ObjectFilter => ({ colorCount: w === 'multicolored' ? ['>=', 2] : ['=', 1] })),   // CR 105.2
+  map(word('ring-bearers'), (): ObjectFilter => ({ designation: 'ringBearer' })),   // Anybody's (CR 701.54a).
+  // Chosen as the permanent that gives it entered (CR 614.12, 607.2d; statics.ts chosenQuality).
+  map(lit('the chosen (color|colour)'), (): ObjectFilter => ({ chosenColor: true })),
   // rules.ts judges the quality with nothing to compare with and no library: counters, damage and colours only.
   map(filterPhrase, (f) => (f.f.attached || f.f.inCombatWith || f.f.powerVs || f.f.notRef ? null : f.f)),
 );
@@ -42,6 +46,13 @@ const restOfLine: P<string> = (t, i) => {
 export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
+  // CR 702.6c: "Equip legendary creature {3}", "Equip Knight {1}": only such a creature.
+  map(seq(word('equip'), word('commander'), dash, cost), ([, , , c]) => ({ kw: 'equip' as const, cost: c, filter: { types: ['creature' as const], commander: true as const } })),
+  map(seq(word('equip'), filterPhrase, dash, cost), ([, f, , c]) => {
+    const { zone, ...what } = f.f;
+    if (f.plural || (zone !== undefined && zone !== 'battlefield') || what.controller !== undefined || (what.types ?? ['creature']).join() !== 'creature') return null;
+    return { kw: 'equip' as const, cost: c, filter: sortFilter({ ...what, types: ['creature'] }) };
+  }),
   map(seq(word('crew'), number), ([, n]) => ({ kw: 'crew' as const, n })),
   map(seq(word('toxic'), number), ([, n]) => ({ kw: 'toxic' as const, n })),
   map(seq(word('cycling'), dash, cost), ([, , c]) => ({ kw: 'cycling' as const, cost: c })),
@@ -64,6 +75,8 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
 /** Keywords a static ability or an effect can grant: plain ones, ward and protection. */
 const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
+  // "Equipment you control have equip {0}": one more ability beside its own (CR 702.6e).
+  map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   ...moreGrantable,
   map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) ? { kw } : null)),

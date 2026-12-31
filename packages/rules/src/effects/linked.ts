@@ -6,11 +6,12 @@ import { emit } from '../events.js';
 import type { Comparison, Ref } from '../ir.js';
 import { matchBody } from '../layers.js';
 import { linkedIds, noteLinks } from '../linked.js';
-import type { ObjId, ZoneName } from '../state.js';
+import type { ObjId, Seat, ZoneName } from '../state.js';
+import { canSee } from '../view.js';
 import { findObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, filterEnv, moveAll, objectsOf, sourceDerived } from './context.js';
-import { began, moveNoted, resultItems } from './results.js';
+import { began, moveNoted, resultItems, vanished } from './results.js';
 
 const compare = (a: number, cmp: Comparison, b: number): boolean =>
   cmp === '<' ? a < b : cmp === '<=' ? a <= b : cmp === '=' ? a === b : cmp === '>=' ? a >= b : cmp === '>' ? a > b : a !== b;
@@ -24,6 +25,14 @@ export function sourceHere(run: Run): ObjId | null {
 /** An exile with until, linked or faceDown (ir.ts); effects/zones.ts hands those here. */
 export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
   const { state, memo } = run;
+  if (step.until === 'opponentMonarch') {
+    // It does not matter what becomes of the source (CR 610.3).
+    const there = moveNoted(run, 'exiled', objectsOf(run, step.what), 'exile', 'effect');
+    memo.them = there;
+    const items = (resultItems(run, 'exiled') ?? []).flatMap((x) => (x.now !== null && there.includes(x.now) ? [{ id: x.now, to: x.lki.zone }] : []));
+    if (items.length > 0) state.untilMonarch = [...(state.untilMonarch ?? []), { controller: run.you, held: items }];
+    return 'next';
+  }
   // Only a permanent can be waited for: a spell that says so is the players' to work out.
   if (step.until && !step.holder && run.st.kind === 'spell') return MANUAL('Exile it until this leaves the battlefield (the engine only reads that on a permanent).');
   const named = step.holder ? objectsOf(run, step.holder)[0] : undefined;
@@ -35,8 +44,9 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
     emit(state, 'public', { k: 'note', text: (sourceDerived(run)?.name ?? 'Its source') + ' has already left the battlefield: nothing is exiled.' });
     return 'next';
   }
-  const arrived = moveNoted(run, 'exiled', objectsOf(run, step.what), 'exile', 'effect', step.faceDown ? { faceDown: true } : {});
-  memo.them = arrived;
+  const what = objectsOf(run, step.what);
+  const arrived = moveNoted(run, 'exiled', what, 'exile', 'effect', step.faceDown ? { faceDown: true, ...lookers(run, what) } : {});
+  memo.them = [...arrived, ...vanished(run)];
   if (arrived.length === 0 || before === null) return 'next';
   // Where each came from, as the record of what this instruction did has it (results.ts).
   const from = new Map<ObjId, ZoneName>();
@@ -49,6 +59,17 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
     memo.them = [];
   }
   return 'next';
+}
+
+/**
+ * Who may look at cards of another player's library or hand once they are exiled face down: those who could
+ * see them just before ("look at the top card of that player's library, then exile it face down"), nobody else, not their owner (CR 406.3).
+ */
+function lookers(run: Run, ids: readonly ObjId[]): { onlyFor?: Seat[] } {
+  const { state } = run;
+  const objs = ids.flatMap((id) => { const o = findObject(state, id); return o && (o.zone === 'library' || o.zone === 'hand') ? [o] : []; });
+  if (objs.length < ids.length || objs.every((o) => o.owner === run.you)) return {};
+  return { onlyFor: Array.from({ length: state.seats }, (_x, seat) => seat).filter((seat) => objs.every((o) => canSee(state, o, seat))) };
 }
 
 /** "choose a creature an opponent controls" that another ability speaks of: the source remembers the choice (CR 607.2d). "It" stays what it was. */

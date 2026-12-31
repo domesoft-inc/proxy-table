@@ -17,6 +17,9 @@ const done: P<ResultOf> = alt<P<ResultOf>[]>(
   map(word('destroyed'), () => 'destroyed' as const), map(word('sacrificed'), () => 'sacrificed' as const),
   map(word('discarded'), () => 'discarded' as const), map(word('countered'), () => 'countered' as const),
   map(word('exiled'), () => 'exiled' as const), map(word('milled'), () => 'milled' as const),
+  map(word('revealed'), () => 'revealed' as const),
+  // Of permanents: from the battlefield (CR 700.4); a card milled or discarded is said so.
+  map(lit('put into a graveyard'), () => 'died' as const),
   map(word('untapped'), () => 'untapped' as const), map(word('tapped'), () => 'tapped' as const),
   map(seq(word('returned'), opt(alt(lit("to its owner's hand"), lit("to their owners' hands"), lit("to their owner's hand"), lit('to your hand')))), () => 'returned' as const),
 );
@@ -41,9 +44,15 @@ const noun: P<{ f?: ObjectFilter; plural: boolean }> = alt<P<{ f?: ObjectFilter;
 );
 const withFilter = <T extends object>(o: T, f: ObjectFilter | undefined): T & { filter?: ObjectFilter } => (f ? { ...o, filter: f } : o);
 
+/** "creatures you controlled that were destroyed this way": whose they were as it happened (CR 608.2h). */
+const whoseWas: P<'you' | 'thatPlayer'> = map(seq(alt(map(word('you'), () => 'you' as const), map(alt(word('they'), lit('that player')), () => 'thatPlayer' as const)), lit('controlled that (was|were)')), ([w]) => w);
+const nounWhose: P<{ f?: ObjectFilter; plural: boolean }> = map(seq(noun, opt(whoseWas)), ([n, w]) => (w === undefined ? n : { plural: n.plural, f: sortFilter({ ...(n.f ?? {}), controller: w }) }));
+
 /** "for each creature sacrificed this way", "for each counter removed this way": hooked into quantity.ts forEach. */
 export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
-  map(seq(lit('for each'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? null : withFilter({ result: of }, n.f))),
+  map(seq(lit('for each'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? null : withFilter({ result: of }, n.f))),
+  map(seq(lit('for each card type among'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), types: true as const } : null)),
+  map(lit('for each player who drew a card this way'), () => ({ result: 'drew' as const })),
   map(seq(lit('for each counter removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(lit('for each 1 life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
   map(seq(lit('for each 1 life'), word('lost'), THIS_WAY), () => ({ result: 'lifeLost' as const })),
@@ -51,10 +60,14 @@ export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each creature dealt damage'), THIS_WAY), () => ({ result: 'damaged' as const })),
 );
 
+const statWord: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 const amountOf = opt(alt(lit('the amount of'), lit('the total'), word('the')));
 /** "the number of cards discarded this way", "the life gained this way", "the damage dealt this way": hooked into quantity.ts quantityPhrase. */
 export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
-  map(seq(lit('the number of'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
+  // "The total mana value of cards milled this way", "the greatest power among creatures sacrificed this way" (CR 608.2h).
+  map(seq(opt(word('the')), alt(map(seq(word('total'), statWord, word('of')), ([, s]) => ({ by: s })), map(seq(word('greatest', 'highest'), statWord, word('among')), ([, s]) => ({ by: s, greatest: true as const }))), opt(word('the')), nounWhose, done, THIS_WAY),
+    ([, s, , n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), ...s } : null)),
+  map(seq(lit('the number of'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
   map(seq(lit('the number of counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(amountOf, word('life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
   map(seq(amountOf, word('life'), word('lost'), THIS_WAY), () => ({ result: 'lifeLost' as const })),
@@ -90,13 +103,26 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If a creature dealt damage this way dies this turn, ...": a delayed trigger in the words of a condition (CR 603.7).
   map(seq(word('a', 'that', 'the'), word('creature', 'permanent'), lit('dealt damage'), THIS_WAY, lit('dies this turn')), ([, w]) =>
     ({ c: 'result' as const, of: 'died' as const, filter: { ...(w === 'creature' ? { types: ['creature' as const] } : {}), name: DIES_THIS_TURN } })),
-  map(seq(word('a', 'an'), noun, word('dies', 'died'), THIS_WAY), ([, n]) => (n.plural ? null : withFilter({ c: 'result' as const, of: 'died' as const }, n.f))),
+  map(seq(word('a', 'an'), noun, word('dies', 'died'), THIS_WAY), ([, n]) => (n.plural ? null : { c: 'result' as const, of: 'died' as const, filter: sortFilter({ ...(n.f ?? {}), zone: 'battlefield' as const }) })),
   map(seq(alt(word('it'), seq(word('that'), word('creature', 'permanent'))), word('dies', 'died'), THIS_WAY), () => ({ c: 'result' as const, of: 'died' as const, filter: { name: THAT_ONE } })),
   map(seq(word('a', 'an'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : withFilter({ c: 'result' as const, of }, n.f))),
   map(seq(orMore, noun, isWas, done, THIS_WAY), ([n, nn, , of]) => withFilter({ c: 'result' as const, of, n }, nn.f)),
+  // "If you put two or more +1/+1 counters on creatures this way".
+  map(seq(lit('you put'), number, lit('or more +1/+1 counters on creatures this way')), ([, n]) => ({ c: 'compare' as const, a: { result: 'countersPut' as const }, cmp: '>=' as const, b: n })),
   map(seq(word('no'), noun, isWas, done, THIS_WAY), ([, n, , of]) => ({ c: 'not' as const, cond: withFilter({ c: 'result' as const, of }, n.f) })),
   map(seq(theOne, done, THIS_WAY), ([, of]) => ({ c: 'result' as const, of, filter: { name: THAT_ONE } })),
-  map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null : withFilter({ c: 'result' as const, of }, n.f))),
+  map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null
+    // What others sacrificed by the same instruction is none of yours (CR 701.21a: a player sacrifices what they control).
+    : withFilter({ c: 'result' as const, of }, of === 'sacrificed' ? sortFilter({ ...(n.f ?? {}), controller: 'you' }) : n.f))),
+  // "Exile target card from a graveyard. If it was a creature card, ..."; "if the discarded card was a creature card";
+  // "if the exiled card's mana value is 4 or greater": what the instruction (or the cost) did it to, as it last was (CR 608.2h).
+  map(seq(alt(map(lit('it was'), () => 'exiled' as const), map(seq(lit('the'), word('exiled', 'discarded'), lit('card (is|was)')), ([, w]) => w as 'exiled' | 'discarded')), word('a', 'an'), noun), ([of, , n]) =>
+    (n.plural || !n.f ? null : withFilter({ c: 'result' as const, of }, n.f))),
+  map(seq(lit('the'), word('exiled', 'discarded'), lit("card's mana value is"), number, alt(map(lit('or greater'), () => '>=' as const), map(lit('or less'), () => '<=' as const))), ([, of, , n, cmp]) =>
+    ({ c: 'result' as const, of: of as 'exiled' | 'discarded', filter: { manaValue: [cmp, n] as [Comparison, number] } })),
+  // "If you don't draw a card this way": none was drawn, for whatever reason (CR 121.1).
+  map(seq(lit("you (don't|didn't) draw a card"), THIS_WAY), () => ({ c: 'compare' as const, a: { result: 'drew' as const, filter: { controller: 'you' as const } }, cmp: '=' as const, b: 0 })),
+  map(seq(lit("you can't choose"), alt(lit('an opponent'), lit('a player')), THIS_WAY), () => ({ c: 'not' as const, cond: { c: 'playerChosen' as const } })),
   map(seq(lit('excess damage'), word('is', 'was'), word('dealt'), THIS_WAY), () => ({ c: 'compare' as const, a: { result: 'excess' as const }, cmp: '>=' as const, b: 1 })),
   map(seq(dealtTo, word('dealt'), number, lit('or more damage'), THIS_WAY), ([who, , n]) => ({ c: 'dealtThisWay' as const, who, n: ['>=', n] as [Comparison, number] })),
   // "If you gained 4 or more life": the amount of the life gain that triggered the ability (CR 119.9); settleThisWay keeps it to such abilities.
@@ -114,8 +140,14 @@ const pick: P<Pick | null> = alt<P<Pick | null>[]>(
   map(number, (n) => ({ n })),
   map(opt(word('all', 'each', 'the', 'those')), () => null),
 );
-const picked: P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }> = map(seq(pick, noun, done, THIS_WAY, opt(alt(lit('from your graveyard'), lit('from (a|their|its) graveyard'), lit("from (its|their) owner's graveyard")))),
-  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}) }, pick: p }));
+/** The same thing, and whether the words are of cards ("a creature card", not "a creature"): what left the battlefield is then judged as the card it is now (CR 109.2). */
+const nounOrCard: P<{ f?: ObjectFilter; plural: boolean; card: boolean }> = (toks, i, c) => {
+  const r = noun(toks, i, c);
+  return r && { v: { ...r.v, card: toks.slice(i, r.i).some((t) => t.k === 'word' && /^cards?$/.test(t.w)) }, i: r.i };
+};
+const LEFT_FIELD: ReadonlySet<ResultOf> = new Set(['died', 'destroyed', 'sacrificed', 'exiled']);
+const picked: P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }> = map(seq(pick, nounOrCard, done, THIS_WAY, opt(alt(lit('from your graveyard'), lit('from (a|their|its) graveyard'), lit("from (its|their) owner's graveyard")))),
+  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}), ...(n.card && n.f && LEFT_FIELD.has(of) ? { card: true as const } : {}) }, pick: p }));
 type How = Pick_<Move, 'tapped' | 'under'>;
 type Pick_<T, K extends keyof T> = { [P2 in K]?: T[P2] };
 const how: P<How> = alt<P<How>[]>(
@@ -131,6 +163,10 @@ const toHand = alt(lit("to its owner's hand"), lit("to their owners' hands"), li
 /** "Return up to three creatures sacrificed this way to the battlefield under your control"; hooked into effect.ts clause. */
 export const movesThisWay: P<Steps> = alt<P<Steps>[]>(
   // "Put a permanent card from among the cards milled this way into your hand": one of them (CR 701.17c).
+  map(seq(word('put'), lit('up to'), number, filterPhrase, alt(lit('from among the cards milled this way'), lit('from among the milled cards'), lit('from among them')), alt(map(lit('into your hand'), () => 'hand' as const), map(lit('onto the battlefield'), () => 'battlefield' as const))), ([, , n, f, , to]): Steps | null => {
+    const { zone: _z, controller, ...only } = f.f;
+    return !f.plural || controller !== undefined ? null : [{ op: 'move', what: { t: 'result', of: 'milled', only: sortFilter(only) }, to, pick: { n, upTo: true } }];
+  }),
   map(seq(word('put'), word('a', 'an'), filterPhrase, alt(lit('from among the cards milled this way'), lit('from among the milled cards'), lit('from among them'), lit('milled this way')), alt(map(lit('into your hand'), () => 'hand' as const), map(lit('onto the battlefield'), () => 'battlefield' as const))), ([, , f, , to]): Steps | null => {
     if (f.plural) return null;
     const { zone: _z, controller, ...only } = f.f;
@@ -146,7 +182,7 @@ export const movesThisWay: P<Steps> = alt<P<Steps>[]>(
 );
 
 /** "Any number of other target players each gain 4 life" (CR 115.1): several players as the targets of one life change. */
-const targetPlayers: P<{ min: number; max: number; other: boolean; text: string }> = map(
+export const targetPlayers: P<{ min: number; max: number; other: boolean; text: string }> = map(
   seq(alt(map(lit('any number of'), () => ({ min: 0, max: 99, w: 'any number of' })), map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n, w: 'up to ' + n })), map(number, (n) => (n >= 2 ? { min: n, max: n, w: String(n) } : null))),
     opt(word('other')), word('target'), word('players', 'opponents')),
   ([n, other, , who]) => ({ min: n.min, max: n.max, other: other !== undefined || who === 'opponents', text: n.w + (other ? ' other' : '') + ' target ' + who }));
@@ -164,6 +200,7 @@ function leaves(s: StepIR): Kind[] {
     case 'destroy': return ['destroyed', 'died'];
     case 'sacrifice': case 'playerSacrifices': return ['sacrificed', 'died'];
     case 'discard': return ['discarded'];
+    case 'discardOrSacrifice': return ['discarded', 'sacrificed', 'died'];
     case 'counter': return ['countered'];
     case 'exile': return ['exiled'];
     case 'mill': return ['milled'];
@@ -171,9 +208,13 @@ function leaves(s: StepIR): Kind[] {
     case 'move': return s.to === 'hand' ? ['returned'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
+    case 'castNow': return ['cast'];
+    case 'look': return s.reveal ? ['revealed'] : [];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
-    case 'counters': return s.remove ? ['countersRemoved'] : [];
+    case 'takeCounters': return ['countersRemoved'];
+    case 'counters': return s.remove ? ['countersRemoved'] : s.divide ? [] : ['countersPut'];
+    case 'draw': return ['drew'];
     case 'damage': return ['damage', 'excess', 'dealt', 'damaged'];
     default: return [];
   }
@@ -227,6 +268,8 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
   const words = JSON.stringify(body.effect);
   if (!words.includes('"result"') && !words.includes('"dealtThisWay"') && !words.includes('"bound":"amount"')) return body;
   const cost: CostIR | undefined = body.kind === 'activated' ? body.cost : undefined;
+  // "The mana value of the exiled card" in a trigger that exiles nothing itself: of what another ability of the card exiled (CR 607.2a; text/links.ts keeps it to cards where one does).
+  const linked = body.kind === 'triggered' && !/exile/i.test(words.replace(/"of":"exiled"|"ownersOfExiled"/g, '')) && !/exile/i.test(JSON.stringify(body.when ?? {}));
   const gainTrigger = body.kind === 'triggered' && body.when?.ev === 'gainsLife';
   /** For each kind: the instructions that did it so far, and how many of them since "this way" was last said of it. */
   type Seen = Map<Kind, { steps: StepIR[]; since: number }>;
@@ -249,9 +292,12 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
     spoken(draft, found);
     if (found.length === 0) return s;
     for (const { node, kind } of found) {
+      if (linked && node.t === 'result' && kind === 'exiled' && node.only === undefined) { delete node.of; node.t = 'linked'; node.key = 'exiled'; continue; }
       const had = seen.get(kind);
       const before = had && had.since <= 1 ? had.steps.slice(-1) : had ? [...had.steps] : [];
       const f = node.filter as ObjectFilter | undefined;
+      // "Died", not "put into a graveyard": said apart only of an instruction that discards too (CR 700.4).
+      if (kind === 'died' && f?.zone === 'battlefield' && before[0]?.op !== 'discardOrSacrifice') { const { zone: _z, ...rest } = f; if (Object.keys(rest).length === 0) delete node.filter; else node.filter = rest; }
       const one = f?.name === THAT_ONE;
       if (f?.name === DIES_THIS_TURN) return null;
       if (one) { const { name: _n, ...rest } = f as ObjectFilter; if (Object.keys(rest).length === 0) delete node.filter; else node.filter = rest; }
@@ -282,7 +328,7 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
         const dmg = seen.get('dealt')?.steps ?? [];
         const turn = c.filter?.name === DIES_THIS_TURN;
         const only = dmg.length === 1 ? dmg[0] : undefined;
-        const { name: _n, ...rest } = c.filter ?? {};
+        const { name: _n, zone: _z, ...rest } = c.filter ?? {};
         const plain = !c.n && !c.paid && !s.otherwise && !JSON.stringify(s.then).includes('"t":"target"') && !JSON.stringify(s.then).includes('"op":"manual"');
         if (only && only.op === 'damage' && singleObject(only) && plain) {
           const then = fresh(s.then) as EffectIR;
@@ -349,7 +395,10 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
         merge(seen, ...each);
         break;
       }
-      case 'delayed': out = { ...out, body: fresh(out.body) as EffectIR }; break;
+      // "Whenever ... this turn, copy the exiled card": the cards are handed on to it (effects/flow.ts delayed).
+      case 'delayed': out = { ...out, body: (out.body.steps.every((x) => x.op === 'castNow' && x.copy) ? eff(out.body, copy(seen)) : fresh(out.body)) as EffectIR }; break;
+      // Each player's turn is one instruction together (effects/inTurn.ts).
+      case 'eachDoes': case 'eachOne': out = { ...out, body: eff(out.body, seen) as EffectIR }; break;
       default:
     }
     for (const k of leaves(out)) {
