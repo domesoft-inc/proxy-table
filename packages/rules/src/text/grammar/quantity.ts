@@ -62,6 +62,10 @@ const statOwner: P<Ref> = alt<P<Ref>[]>(
   map(lit("the tapped (creature's|permanent's|artifact's|land's)"), () => ({ t: 'bound' as const, name: TAPPED })),
 );
 /** The same thing named after "of": "the mana value of that card", "the power of the sacrificed creature". */
+/** The cards in the hand of a player who is a target of their own, met at this place in the text. */
+const theirHand = (players: 'opponent' | 'any', i: number): Quantity =>
+  ({ count: { zone: 'hand' }, of: { t: 'target', i: -i, req: { what: 'player', players, min: 1, max: 1, text: 'target ' + (players === 'any' ? 'player' : 'opponent') } } });
+
 const statOf: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
   thatRef('creature', 'spell', 'card', 'permanent', 'land', 'artifact', 'token'),
@@ -130,7 +134,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   (t, i, c) => map(lit('the damage dealt to target opponent this turn'), () => ({ damageTaken: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'opponent' as const, min: 1, max: 1, text: 'target opponent' } } }))(t, i, c),
   // "the number of cards in target opponent's hand": how many, which everybody may know (CR 402.3).
   (t, i, c) => map(alt(map(lit("the number of cards in target opponent's hand"), () => 'opponent' as const), map(lit("the number of cards in target player's hand"), () => 'any' as const)),
-    (players) => ({ count: { zone: 'hand' as const }, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players, min: 1, max: 1, text: 'target ' + (players === 'any' ? 'player' : 'opponent') } } }))(t, i, c),
+    (players) => theirHand(players, i))(t, i, c),
   map(lit("the number of cards in that player's hand"), () => ({ cards: 'hand' as const, of: 'thatPlayer' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life that player lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'thatPlayer' as const })),
   map(seq(lit('the number of'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined || !f.plural ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),
@@ -221,6 +225,8 @@ export const CAST_WORDS = 'castWords';
 
 /** "for each artifact you control": a count that multiplies the amount before it. */
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
+  // "for each card in target opponent's hand", as "the number of cards in ..." above.
+  (t, i, c) => map(seq(lit('for each card in target'), word("opponent's", "player's"), word('hand')), ([, whose]) => theirHand(whose === "opponent's" ? 'opponent' : 'any', i))(t, i, c),
   map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   lazy(() => forEachVote),
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
