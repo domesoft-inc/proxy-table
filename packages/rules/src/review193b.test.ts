@@ -114,6 +114,17 @@ describe('G41: "put a blight counter on it. Then for each blight counter on it, 
   });
 });
 
+describe('G73: a card put onto the battlefield under another player\'s control', () => {
+  it('may be an Aura that only there has something to enchant (CR 303.4f)', () => {
+    const vault = readCard('Test Vault', 'Artifact', '{1}', "When ~ enters, exile target card from a graveyard.\n{0}: Target opponent draws a card. Put an Aura card exiled with ~ onto the battlefield under that player's control.");
+    const aura = readCard('Test Aura', 'Enchantment — Aura', '{0}', 'Enchant creature you control\nEnchanted creature gets +1/+1.');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[vault], []], graveyards: [[aura], []], battlefield: [[], [ox('Theirs')]] });
+    t.cast(0, 'Test Vault', aimAt(['Test Aura']));
+    t.activate(0, 'Test Vault', 1, aimAt([1]));
+    expect([t.sc.find('Test Aura').zone, t.sc.find('Test Aura').attachedTo]).toStrictEqual(['battlefield', { obj: t.sc.id('Test Theirs') }]);
+  });
+});
+
 describe('G78: three gifts, one after the other', () => {
   it('each is given before the next player is chosen (CR 608.2c)', () => {
     const words = 'Choose a player. They put two +1/+1 counters on a creature they control. Choose a second player to draw a card. Then choose a third player to create two Treasure tokens.';
