@@ -212,6 +212,7 @@ function leaves(s: StepIR): Kind[] {
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
     case 'castNow': return ['cast'];
+    case 'revealCards': return ['revealed'];
     case 'look': return s.reveal ? ['revealed'] : [];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];

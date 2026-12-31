@@ -1,7 +1,7 @@
 // Quantities: "two", "X", "a", "that many", "for each creature you control", "equal to ~'s power"
 // (CR 107.1, 107.3, 608.2h).
 import { thatRef, thatRefs } from './referents.js';
-import type { Quantity, Ref } from '../../ir.js';
+import type { ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word, not } from './kit.js';
 import { LATER } from './filterMore.js';
@@ -36,6 +36,13 @@ export const amount: P<Quantity> = alt<P<Quantity>[]>(
 
 /** How many objects a determiner names: "a", "an", "one", "two", "X". */
 export const count: P<Quantity> = alt<P<Quantity>[]>(map(word('a', 'an'), () => 1), amount);
+
+/** "Cards named ~ in all graveyards": the ones with the name printed on this card (CR 201.5); the card itself, on the stack, is not there. */
+const namedCards: P<ObjectFilter> = map(seq(word('card', 'cards'), lit('named ~ in'), alt(map(lit('your graveyard'), () => true), map(alt(lit('all graveyards'), lit('each graveyard')), () => false))), ([, , mine]) =>
+  sortFilter({ namedAsSelf: true, zone: 'graveyard', ...(mine ? { controller: 'you' as const } : {}) }));
+
+/** A plain count of cards or permanents, for what is counted as the spell is cast (castRecord.ts). */
+export const countedNow: P<Quantity> = map(seq(lit('the number of'), alt(namedCards, map(filterPhrase, (f) => (f.plural ? f.f : null)))), ([, f]) => ({ count: f }));
 
 /** The energy symbol (CR 107.14). */
 export const energySymbol: P<true> = tok((tk) => (tk.k === 'sym' && tk.s === 'E' ? true : null));
@@ -108,6 +115,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // Counters of a player (CR 122.1).
   map(seq(lit('the number of'), counterKind, lit('counters you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
   map(lit('the greatest mana value among your commanders'), () => ({ commandersValue: 'greatest' as const })),
+  map(alt(lit('the greatest mana value of a commander you own on the battlefield or in the command zone'), lit('the mana value of a commander you own on the battlefield or in the command zone')), () => ({ commandersValue: 'greatest' as const, here: true as const })),
   // "the total mana value of those cards": of what was milled, exiled or revealed just before (CR 608.2c).
   map(seq(opt(word('the')), word('total'), stat, word('of'), alt(lit('those (cards|creatures|permanents)'), lit('the (milled|exiled|revealed) cards'))), ([, , s]) => ({ totalOf: { t: 'it' as const, noun: 'permanent' as const }, sum: s })),
   map(seq(lit('the number of'), filterPhrase, lit("in that player's graveyard")), ([, f]) => (f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'graveyard') ? null : { count: sortFilter({ ...f.f, zone: 'graveyard' as const }), of: { t: 'player' as const, p: 'thatPlayer' as const } })),
@@ -126,6 +134,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit("the number of cards in that player's hand"), () => ({ cards: 'hand' as const, of: 'thatPlayer' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life that player lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'thatPlayer' as const })),
   map(seq(lit('the number of'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined || !f.plural ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),
+  map(seq(lit('the number of'), namedCards), ([, f]) => ({ count: f })),
   map(seq(lit('the number of'), filterPhrase), ([, f]) => ({ count: f.f })),
   map(seq(lit('the number of differently named'), filterPhrase), ([, f]) => (f.plural ? { count: f.f, distinct: true as const } : null)),
   map(seq(lit('the number of colors among'), filterPhrase, lit("and spells you've cast this turn")), ([, f]) => (f.plural ? { colorsAmong: f.f, cast: true as const } : null)),
@@ -168,6 +177,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(alt(lit("the number of colors in your commanders' color identity"), lit("the number of colors in your commander's color identity")), () => ({ commanderColors: 'you' as const })),
   map(lit("the number of times it's been cast from the command zone this game"), () => ({ commanderCasts: 'it' as const })),
   map(lit("the number of times you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
+  map(alt(lit("the number of permanents you've sacrificed this turn"), lit('the number of permanents you sacrificed this turn')), () => ({ happened: 'sacrificed' as const, who: 'you' as const })),
   map(lit('the number of tokens you created this turn'), () => ({ happened: 'tokenCreated' as const, who: 'you' as const })),
   map(lit('the number of poison counters that player has'), () => ({ poisonOf: 'thatPlayer' as const })),
   map(seq(lit('the number of opponents who have'), number, lit('or more poison counters')), ([, n]) => ({ playersPoisoned: n })),
@@ -252,6 +262,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each Aura you controlled that was attached to it" (settleCounterMoves.ts keeps it to what the ability saw leave).
   map(seq(lit('for each'), word('aura', 'equipment'), opt(lit('you controlled')), lit('that was attached to it')), ([, w, mine]) => ({ wore: w === 'aura' ? 'Aura' : 'Equipment', ...(mine !== undefined ? { by: 'you' as const } : {}) })),
   map(seq(lit('for each'), filterPhrase, lit('attached to ~')), ([, f]) => ({ count: { ...f.f, onSource: true as const } })),
+  map(seq(lit('for each'), namedCards), ([, f]) => ({ count: f })),
   map(seq(lit('for each'), filterPhrase), ([, f]) => ({ count: f.f })),
   // "for each equipped creature you control", "for each enchanted permanent" (CR 301.5, 303.4): any of them, not the one the source is on.
   map(seq(lit('for each'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),

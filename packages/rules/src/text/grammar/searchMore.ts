@@ -12,12 +12,12 @@
 import type { ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
-import { filterPhrase, sortFilter } from './filter.js';
+import { bareSearch, filterPhrase, sortFilter } from './filter.js';
 import { amount, count, thatMany, whereX } from './quantity.js';
 import { objectRef } from './target.js';
 
 type Search = Extract<StepIR, { op: 'search' }>;
-interface What { filter: ObjectFilter; n: Quantity; anyNumber?: true; oneOf?: ObjectFilter[]; fixed?: true }
+interface What { filter: ObjectFilter; n: Quantity; anyNumber?: true; upTo?: true; oneOf?: ObjectFilter[]; fixed?: true }
 
 /** What a card in a library can be known by: nobody controls it, and it is neither tapped nor fighting (CR 109.2, 110.5). */
 const PRINTED: ReadonlySet<string> = new Set(['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'anyOf', 'name', 'keyword', 'power', 'toughness', 'manaValue', 'manaValueX', 'manaValueVs']);
@@ -38,7 +38,7 @@ const what: P<What> = alt<P<What>[]>(
   map(seq(oneCard, word('or'), oneCard), ([a, , b]): What | null =>
     ([a, b].some((f) => Object.keys(f).length === 0 || f.anyOf !== undefined || f.manaValueX !== undefined) ? null : { filter: { anyOf: [a, b] }, n: 1 })),
   map(seq(lit('any number of'), card), ([, c]): What | null => (c.plural ? { filter: c.f, n: 0, anyNumber: true } : null)),
-  map(seq(opt(lit('up to')), alt(thatMany, amount, count), card), ([, n, c]): What | null => (c.plural === (n !== 1) ? { filter: c.f, n } : null)),
+  map(seq(opt(lit('up to')), alt(thatMany, amount, count), card), ([up, n, c]): What | null => (c.plural === (n !== 1) ? { filter: c.f, n, ...(up ? { upTo: true as const } : {}) } : null)),
 );
 const sameName: P<Ref> = map(seq(lit('with the same name as'), objectRef), ([, r]) =>
   (r.t === 'it' || (r.t === 'target' && r.req.what === 'object' && r.req.max === 1 && !r.alike) ? r : null));
@@ -78,7 +78,7 @@ export const searchMore: P<StepIR[]> = map(
     return [{
       op: 'search', who: 'you', filter, to: goes.to, n, ...(shown ? { reveal: true as const } : {}), ...(goes.tapped ? { tapped: true as const } : {}),
       ...(w.anyNumber ? { anyNumber: true as const } : {}), ...(first ? { split: [first] } : {}), ...(w.oneOf ? { oneOf: w.oneOf } : {}),
-      ...(same ? { sameName: same } : {}), ...(goes.counters ? { counters: goes.counters } : {}),
+      ...(same ? { sameName: same } : {}), ...(goes.counters ? { counters: goes.counters } : {}), ...bareSearch(filter, w.upTo),
     }];
   },
 );

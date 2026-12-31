@@ -51,6 +51,11 @@ export function becomeText(mods: readonly BecomeMod[], say?: (q: Quantity) => st
   const out: string[] = [];
   for (let i = 0; i < mods.length; i++) {
     const m = (mods[i] as BecomeMod).modify;
+    const { choice } = mods[i] as BecomeMod;
+    if (choice) {
+      out.push('becomes ' + (choice.from ? choice.from.map((t) => article(t)).join(' or ') : 'the ' + (choice.k === 'color' ? 'color' : choice.k === 'landType' ? 'basic land type' : 'creature type') + ' of your choice') + (m.k === 'addTypes' ? ' in addition to its other types' : ''));
+      continue;
+    }
     if (m.k === 'setTypes' || m.k === 'addTypes') {
       const next = mods[i + 1]?.modify;
       // The colour is said with the types when both replace, or both are "in addition".

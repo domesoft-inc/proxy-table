@@ -28,6 +28,7 @@ import type { ManaSource, Outcome, Refusal } from './contracts.js';
 import { reducedActivation } from './costs.js';
 import { plainRider, riderLife, runRider } from './manaRider.js';
 import { addsMana } from './text/grammar/addsMana.js';
+import { exert } from './exert.js';
 import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
 import type { AbilityOf, AmongMana, EachColorMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
@@ -69,6 +70,8 @@ export interface ManaAbilityInfo {
   mana?: readonly CostSymbol[];
   /** Cards milled to pay for it (CR 701.17b). */
   mill?: number;
+  /** "Exert ~" (CR 701.43a). */
+  exert?: true;
   /** Energy counters its controller pays (CR 107.14). */
   energy?: number;
   /** "Put a -0/-1 counter on ~" as part of the cost. */
@@ -180,6 +183,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     else if (part.k === 'removeCounters' && num(part.n) !== null) info.removeCounters.push({ kind: part.kind, n: num(part.n) as number });
     else if (part.k === 'removeCounters' && isX(part.n) && part.kind !== '*') (info.x ??= { counters: [], made: null }).counters.push(part.kind);
     else if (part.k === 'energy' && num(part.n) !== null) info.energy = (info.energy ?? 0) + (num(part.n) as number);
+    else if (part.k === 'exert') info.exert = true;
     else if (part.k === 'mill' && num(part.n) !== null) info.mill = (info.mill ?? 0) + (num(part.n) as number);
     else if (part.k === 'putCounters' && num(part.n) !== null) info.putCounters.push({ kind: part.kind, n: num(part.n) as number });
     else bad('its cost has a part the engine cannot pay by itself');
@@ -573,6 +577,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
     if (left > 0) obj.counters[c.kind] = left; else delete obj.counters[c.kind];
     emit(state, 'public', { k: 'counters', on: { obj: id }, kind: c.kind, delta: -c.n, by: seat });
   }
+  if (info.exert) exert(state, seat, id);
   if (info.mill !== undefined) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-millCount(state, lib, seat, info.mill)).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
   for (const c of info.putCounters) putCounters(state, lib, id, c.kind, c.n, seat);
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
@@ -776,7 +781,7 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       if (info.x || info.mana || info.energy) return;
       const produces = info.options.filter((o) => o.length > 0);
       if (produces.length === 0) return;
-      const dear = info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.putCounters.length > 0 || info.mill !== undefined;
+      const dear = info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.putCounters.length > 0 || info.mill !== undefined || info.exert === true;
       const { ir } = a;
       const again = (info.removeCounters.length > 0) !== (info.life > 0) && !(info.tap || info.untap || info.sacrificeSelf || info.oncePerTurn) && info.putCounters.length === 0 && info.mill === undefined
         && info.rider === undefined && !(ir.kind === 'activated' && ir.perTurn !== undefined);

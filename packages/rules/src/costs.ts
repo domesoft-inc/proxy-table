@@ -12,6 +12,7 @@ import { clone } from './clone.js';
 import { commanderColors, tax } from './commander.js';
 import { waterbendReduce, waterbenders } from './convoke.js';
 import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contracts.js';
+import { exert } from './exert.js';
 import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
 import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
@@ -552,7 +553,7 @@ export function canPutOn(state: GameState, lib: CardLibrary, source: ObjId | nul
   return source !== null && findObject(state, source)?.zone === 'battlefield' && !countersForbidden(state, lib, { obj: source }, kind);
 }
 
-interface PartsCheck { ok: true; objects: Resolved[]; life: number; energy: number; counters: { on: ObjId; kind: string; n: number }[]; put: { kind: string; n: number }[]; mill: number }
+interface PartsCheck { ok: true; objects: Resolved[]; life: number; energy: number; counters: { on: ObjId; kind: string; n: number }[]; put: { kind: string; n: number }[]; mill: number; exert: boolean }
 
 /** Checks every non-mana part of a cost; chosen[i] are the objects for parts[i]. */
 function checkParts(
@@ -565,6 +566,7 @@ function checkParts(
   let life = 0;
   let energy = 0;
   let mill = 0;
+  let exerts = false;
   for (let i = 0; i < cost.parts.length; i++) {
     const part = cost.parts[i] as CostPart;
     if (part.k === 'unread') return refuse('This cost was not understood and has to be paid by hand: ' + part.text);
@@ -603,6 +605,11 @@ function checkParts(
       put.push({ kind: part.kind, n });
       continue;
     }
+    if (part.k === 'exert') {
+      if (source === null || findObject(state, source)?.zone !== 'battlefield') return refuse('Only a permanent on the battlefield can be exerted.');   // CR 701.43c
+      exerts = true;
+      continue;
+    }
     if (part.k === 'mill') {
       mill += n;
       if (state.zones.library[seat]!.length < mill) return refuse('There are not enough cards in your library to mill.');
@@ -636,7 +643,7 @@ function checkParts(
     }
     objects.push({ part, objs });
   }
-  return { ok: true, objects, life, energy, counters, put, mill };
+  return { ok: true, objects, life, energy, counters, put, mill, exert: exerts };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -775,6 +782,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     if (left > 0) have.counters[c.kind] = left; else delete have.counters[c.kind];
     emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
   }
+  if (parts.exert) exert(state, seat, source as ObjId);
   for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat);
   const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-millCount(state, lib, seat, parts.mill)).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
   const named = parts.objects.flatMap((o) => (o.part.random ? [] : o.objs));
@@ -870,6 +878,8 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       removals.push({ from: [{ id: obj.id, kind: part.kind, has: obj.counters[part.kind] ?? 0 }], n, one: false });
     } else if (part.k === 'putCounters') {
       if (!canPutOn(state, lib, source, part.kind)) return false;
+    } else if (part.k === 'exert') {
+      if (source === null || findObject(state, source)?.zone !== 'battlefield') return false;
     } else if (part.k === 'mill') {
       mill += n;
       if (state.zones.library[seat]!.length < mill) return false;

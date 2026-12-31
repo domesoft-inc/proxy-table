@@ -15,10 +15,10 @@ import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
 import { ifCond } from './condition.js';
-import { filterPhrase, sortFilter } from './filter.js';
+import { bareSearch, filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { amount, count, forEach, thatMany, whereX } from './quantity.js';
-import { itRef } from './target.js';
+import { ANY_NUMBER, itRef } from './target.js';
 import { castTheirs } from './aside.js';
 import { sharedKeywords } from './sharedKeywords.js';
 
@@ -171,9 +171,9 @@ const searchWhere: P<Zone[] | undefined> = alt<P<Zone[] | undefined>[]>(
   }),
   map(lit('(your|their) library'), () => undefined),
 );
-const found: P<{ n: Quantity; anyNumber?: true }> = alt<P<{ n: Quantity; anyNumber?: true }>[]>(
+const found: P<{ n: Quantity; anyNumber?: true; upTo?: true }> = alt<P<{ n: Quantity; anyNumber?: true; upTo?: true }>[]>(
   map(lit('any number of'), () => ({ n: 0, anyNumber: true as const })),
-  map(seq(lit('up to'), amount), ([, n]) => ({ n })),
+  map(seq(lit('up to'), amount), ([, n]) => ({ n, upTo: true as const })),
   map(count, (n) => ({ n })),
 );
 const them = alt(seq(word('that', 'those'), word('card', 'cards')), word('it', 'them'));
@@ -268,7 +268,7 @@ const searches: P<Steps> = map(
       op: 'search', who, filter: sortFilter(filter), to: t.to, n: n.n, ...(t.reveal ? { reveal: true as const } : {}), ...(t.tapped ? { tapped: true as const } : {}),
       ...(zones ? { zones } : {}), ...(n.anyNumber ? { anyNumber: true as const } : {}), ...(t.split ? { split: t.split } : {}),
       ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}), ...(alike !== undefined ? { shareLandType: true as const } : {}),
-      ...(t.attached ? { attachTo: { t: 'self' as const } } : {}),
+      ...(t.attached ? { attachTo: { t: 'self' as const } } : {}), ...bareSearch(filter, n.upTo),
     }];
   },
 );
@@ -303,6 +303,7 @@ export function orHalves(toks: readonly Token[], e: number, to: number): number 
 
 const howMany: P<{ n: Quantity; upTo?: true }> = alt<P<{ n: Quantity; upTo?: true }>[]>(
   map(seq(lit('up to'), amount), ([, n]) => ({ n, upTo: true as const })),
+  map(lit('any number of'), () => ({ n: ANY_NUMBER, upTo: true as const })),
   map(count, (n) => ({ n })),
 );
 
@@ -344,6 +345,17 @@ const chosenVerb: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('tap', 'untap', 'destroy'), howMany, filterPhrase), ([verb, n, f]): Steps | null => {
     const c = chosen(f.f, n, ['battlefield']);
     return c === null ? null : [c, { op: verb as 'tap' | 'untap' | 'destroy', what: { t: 'it' } }];
+  }),
+  // "Return any number of Plains you control to their owner's hand": chosen as the effect resolves (CR 608.2d).
+  map(seq(word('return'), lit('any number of'), filterPhrase, alt(lit("to their owner's hand"), lit("to their owners' hands"))), ([, , f]): Steps | null => {
+    const c = chosen(f.f, { n: ANY_NUMBER, upTo: true }, ['battlefield']);
+    return c === null ? null : [c, { op: 'returnToHand', what: { t: 'it' } }];
+  }),
+  // "Reveal any number of green cards in your hand" (CR 701.20a).
+  map(seq(word('reveal'), howMany, filterPhrase), ([, n, f]): Steps | null => {
+    if (f.f.zone !== 'hand') return null;
+    const c = chosen(f.f, n, ['hand']);
+    return c === null ? null : [c, { op: 'revealCards', what: { t: 'it' } }];
   }),
   // "return a creature card from your graveyard to your hand": chosen as the effect resolves (CR 608.2d).
   map(seq(word('return'), howMany, filterPhrase, lit('to your hand')), ([, n, f]): Steps | null => {

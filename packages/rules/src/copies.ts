@@ -106,7 +106,7 @@ export function newTargetsOffer(state: GameState, lib: CardLibrary, copy: GameOb
 }
 
 /** The question "which targets does the copy have?" for its controller; the default keeps what is legal of the present ones. */
-export function newTargetsPrompt(state: GameState, lib: CardLibrary, copy: GameObject): Prompt | null {
+export function newTargetsPrompt(state: GameState, lib: CardLibrary, copy: GameObject, asks?: { seat: Seat; title: string }): Prompt | null {
   const offer = newTargetsOffer(state, lib, copy);
   if (!offer) return null;
   const keep = offer.now.map((list, i) => {
@@ -115,7 +115,7 @@ export function newTargetsPrompt(state: GameState, lib: CardLibrary, copy: GameO
     return [...ok, ...more].slice(0, (offer.reqs[i] as TargetReq).min);
   });
   return makePrompt(state, {
-    seat: copy.controller, for: copy.id, title: 'choosing new targets for a copy',
+    seat: asks?.seat ?? copy.controller, for: copy.id, title: asks?.title ?? 'choosing new targets for a copy',
     body: { k: 'targets', reqs: namedReqs(state, lib, copy, offer.reqs), legal: offer.legal },
     default: { k: 'targets', chosen: apartProblem(offer.reqs, keep) === null ? keep : firstTargets(offer.reqs, offer.legal) ?? keep },
   });
