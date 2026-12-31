@@ -952,11 +952,6 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(refText(s.what) + ' gains ' + words[0] + durText(s.dur) + ' if ' + aFilter(s.among) + ' has ' + words[0] + (words.length > 1 ? '. The same is true for ' + words.slice(1).join(', ') : ''));
     }
     case 'grant':
-      if (s.oneOf && s.abilities.length >= 5 && s.abilities.every((a) => a.kind === 'keyword' && a.kw === 'protection')) {
-        const first = s.abilities.length === 6 ? s.abilities[0] : undefined;
-        const or = first?.kind === 'keyword' ? (first.filter?.colorless ? 'colorless or from ' : filterText(first.filter ?? {}, true) + ' or from ') : '';
-        return one(refText(s.what) + ' gains protection from ' + or + 'the color of your choice' + durText(s.dur));
-      }
       return one(refText(s.what) + ' ' + (false ? 'gain' : 'gains') + ' ' + grantedText(s.abilities) + durText(s.dur));
     case 'control':
       if (s.toOwner) return one('each player gains control of all ' + (s.what.t === 'each' ? filterText(s.what.filter, true) : refText(s.what)) + ' they own');
