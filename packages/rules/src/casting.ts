@@ -188,7 +188,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
  */
 function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
   const own = cardOf(state, obj);
-  if (obj.kind !== 'card' || obj.face !== 'front' || !own || !mayBeCastBy(state, seat, obj) || !zonePermits(state, lib, seat, obj)) return [];
+  if (obj.kind !== 'card' || obj.face !== 'front' || !own || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
   const def = getDef(lib, own.def);
   const d = chars(state, lib, obj.id);
   const abilities = d.abilities.map((a) => a.ir);
@@ -201,7 +201,7 @@ function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
 
 /** The ways seat could cast this card bestowed now (CR 702.103): what forbids it, when and at what is asked of the Aura spell it would be (CR 702.103d). */
 function auraWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
-  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj) || !zonePermits(state, lib, seat, obj)) return [];
+  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
   const d = chars(state, lib, obj.id);
   const abilities = d.abilities.map((a) => a.ir);
   if (!abilities.some((a) => a.kind === 'keyword' && a.kw === 'bestow')) return [];

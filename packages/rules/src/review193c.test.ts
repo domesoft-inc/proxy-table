@@ -116,3 +116,26 @@ describe('protection a player has from a certain level on (CR 611.3a, 702.16)', 
   });
 });
 
+describe('a card exiled with a counter, by a player who does not own it (CR 601.2a)', () => {
+  const bones = being('Bones', 'Rogue', '1/3', "Whenever an opponent discards a card, exile it with a stash counter on it.\nDuring your turn, you may play cards you don't own with stash counters on them from exile, and mana of any type can be spent to cast those spells.");
+  const rot = spell('Rot', 'Target opponent discards a card.');
+  const taken = (card: CardSpec): PlayTable => {
+    const t = playTable({ hands: [[rot], [card]], battlefield: [[bones], []] });
+    t.cast(0, 'Test Rot', aimAt([1]));
+    expect(t.sc.find(card.card.name).zone).toBe('exile');
+    return t;
+  };
+  it('may be cast face down (G63)', () => {
+    const t = taken(being('Lurker', 'Beast', '5/4', 'Morph {1}{G}', '{4}{G}'));
+    const id = t.sc.id('Test Lurker');
+    t.cast(0, 'Test Lurker', way(/face down/));
+    expect(t.sc.state.objects[id]).toBeUndefined();
+    expect(t.sc.state.zones.battlefield.map((x) => t.sc.state.objects[x]!).filter((o) => o.status.faceDown).map((o) => [o.owner, o.controller])).toStrictEqual([[1, 0]]);
+  });
+  it('and bestowed (G63)', () => {
+    const t = taken(thing('Spirit', 'Enchantment Creature — Spirit', 'Bestow {3}\nEnchanted creature gets +1/+1.', '{1}'));
+    t.cast(0, 'Test Spirit', both(way(/bestow/i), aimAt(['Test Bones'])));
+    expect(t.sc.find('Test Spirit').attachedTo).toStrictEqual({ obj: t.sc.id('Test Bones') });
+  });
+});
+
