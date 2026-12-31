@@ -187,6 +187,14 @@ describe('G75: waterbending while a spell resolves', () => {
   });
 });
 
+describe('G76: a wheel into an empty library', () => {
+  it('wins at once, before what follows (CR 614.1a, 104.2b)', () => {
+    const sage = being('Sage', 'Wizard', '1/1', 'If you would draw a card while your library has no cards in it, you win the game instead.');
+    const won = (words: string): number[] | undefined => order(words + ' You lose 50 life.', { hands: [[ox('Card')], []], libraries: [[], lands()], battlefield: [[sage], []] }).sc.state.result?.winners;
+    expect([won('Draw a card.'), won('Each player discards all the cards in their hand, then draws that many cards.')]).toStrictEqual([[0], [0]]);
+  });
+});
+
 describe('G78: three gifts, one after the other', () => {
   it('each is given before the next player is chosen (CR 608.2c)', () => {
     const words = 'Choose a player. They put two +1/+1 counters on a creature they control. Choose a second player to draw a card. Then choose a third player to create two Treasure tokens.';
