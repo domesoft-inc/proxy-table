@@ -128,7 +128,6 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   ]),
   // "Shuffle any number of target cards from your graveyard into your library" (CR 701.24): one shuffle for all of them.
   map(seq(word('shuffle'), objectRef, lit('into your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'shuffleInto', what }] : null)),
-  map(seq(word('put'), objectRef, lit('on the bottom of your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'move', what, to: 'library', pos: 'bottom' }] : null)),
   // "Shuffle ~ and your graveyard into your library": one shuffle for all of them; ~ goes to its owner's library wherever it is (CR 400.3, 701.24).
   map(seq(lit('shuffle ~ and your graveyard into'), alt(lit('your library'), lit("their owner's library"), lit("their owners' libraries"), lit("its owner's library"))), (): Steps =>
     [{ op: 'shuffleInto', what: { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: { zone: 'graveyard', controller: 'you' } }] } }]),

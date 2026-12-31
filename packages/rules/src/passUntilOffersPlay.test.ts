@@ -40,3 +40,9 @@ describe.each<Kind>(['endOfTurn', 'myTurn'])('passing until %s', (kind) => {
     expect(t.names(t.sc.state.zones.library[1] ?? []).filter((n) => n.startsWith('Test'))).toHaveLength(2);
   });
 });
+
+it.each(['.', ' in any order.'])('"up to two target cards from your graveyard on the bottom of your library%s" is one instruction, the order said or not (CR 401.4)', (end) => {
+  const spec = read(written('Test Tuck', 'Sorcery', '{0}', 'Put up to two target cards from your graveyard on the bottom of your library' + end));
+  expect(JSON.stringify(spec.extra)).toContain('"op":"move"');
+  expect(JSON.stringify(spec.extra)).toContain('"pos":"bottom"');
+});
