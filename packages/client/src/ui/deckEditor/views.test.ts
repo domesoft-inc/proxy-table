@@ -2,12 +2,13 @@
 // worked by keyboard; the deck panel shows groups and counts and takes typed counts, buttons, keys
 // and drops; the analytics and the sample hand show the right numbers; the editor mounts and unmounts.
 import type { DeckList } from '@proxytable/shared';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { IndexCard } from '../../data/cardIndex.js';
 import { createMemoryStore } from '../../data/kvStore.js';
 import { createMyDecks } from '../../data/myDecks.js';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
 import { indexCard, useFakeDom } from '../../testing/tableKit.js';
+import { loadKeywordHelp } from '../keywordPanel.js';
 import { AnalyticsView } from './analyticsView.js';
 import { CardInfo } from './cardInfo.js';
 import { DbView } from './dbView.js';
@@ -22,6 +23,8 @@ import { AUTOSAVE_MS } from './state.js';
 import { cardNamed, flush, makeCtx, manualTimers, testIndex } from './testKit.js';
 
 useFakeDom();
+// The card panel explains keywords once their dictionary is there; not after a test's page is gone.
+beforeEach(async () => void (await loadKeywordHelp()));
 
 const key = (k: string, extra: Record<string, unknown> = {}) => ({ key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...extra });
 const rowsOf = (root: FakeElement, cls: string): FakeElement[] => root.elements().filter((el) => el.classList.contains(cls));
@@ -153,7 +156,7 @@ describe('the database table', () => {
     expect(names()).toEqual(['Harbor Gate']);
   });
 
-  it('in the filters box, Mana Value offers the mana types and the rest is typed', () => {
+  it('in the filters box, Color and Color Identity offer the mana types and the rest is typed, Mana Value too', () => {
     const { el, names, view, layer } = tableView();
     el.button('Filters').click();
     const pick = (label: string): FakeElement => layer.find(label, (x) => x.getAttribute('aria-label') === label);
@@ -162,6 +165,13 @@ describe('the database table', () => {
       pick(label).dispatch('change');
     };
     const typing = (): boolean => layer.elements().some((x) => x.getAttribute('aria-label') === 'Filter term');
+    expect(typing()).toBe(true);
+    (pick('Filter term') as unknown as HTMLInputElement).value = '<=0';
+    layer.button('Add').click();
+    expect(view.results.length).toBe(6);
+    layer.button('Clear all filters').click();
+    el.button('Filters').click();
+    choose('What to filter on', 'Color');
     expect(typing()).toBe(false);
     expect(pick('Mana type').childNodes.map((o) => (o as FakeElement).textContent)).toEqual(['White', 'Blue', 'Black', 'Red', 'Green', 'Colorless']);
     choose('Mana type', 'R');
@@ -169,10 +179,13 @@ describe('the database table', () => {
     expect(names()).toEqual(['Ember Volley', 'Stormcrown Titan']);
     layer.button('Clear all filters').click();
     el.button('Filters').click();
+    choose('What to filter on', 'Color Identity');
+    expect(typing()).toBe(false);
     choose('Mana type', 'C');
     layer.button('Add').click();
     expect(names()).toContain('Amber Idol');
     expect(names()).not.toContain('Ember Volley');
+    expect(layer.elements().some((x) => x.classList.contains('de-term-attr') && x.textContent === 'Color Identity')).toBe(true);
     layer.button('Clear all filters').click();
     el.button('Filters').click();
     choose('What to filter on', 'Name');

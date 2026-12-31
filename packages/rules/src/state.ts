@@ -642,12 +642,18 @@ export interface StopPrefs {
   /** Answer the commander zone-change prompts with "yes" for me (CR 903.9a, 903.9b). */
   autoCommanderToCommand: boolean;
   /**
-   * "Pass until": endOfTurn passes until that turn number ends; myTurn passes until my next turn
-   * after that number; change passes until an event with seq at or after sinceSeq is visible to
-   * me. All end when an opponent adds to the stack.
+   * "Pass until" (passing.ts has what each means and what interrupts it): endOfTurn until that turn
+   * number ends; myTurn until my next turn after that number; change until something happens that I
+   * could want to answer. sinceSeq only tells one press from the next.
    */
   passUntil: null | { k: 'endOfTurn'; turn: number } | { k: 'myTurn'; turn: number } | { k: 'change'; sinceSeq: number };
 }
+
+/**
+ * Why a "pass until" stopped, or waits: only what the whole table can see, never a card's name. by: whose
+ * spell, ability or attack. mine: a trigger of the player's own. question: something only this player can answer. moved: the step was chosen by hand.
+ */
+export type PassStop = { k: 'spell' | 'copy' | 'ability' | 'trigger' | 'attack'; by: Seat } | { k: 'mine' | 'question' | 'myTurn' | 'moved' };
 
 /** The defaults of section 5.4 of docs/RULES-ENGINE.md. */
 export function defaultStops(): StopPrefs {
@@ -704,6 +710,10 @@ export interface PlayerState {
   status: 'playing' | 'lost' | 'left';
   lossReason: LossReason | null;
   stops: StopPrefs;
+  /** While passUntil is set: the turn it was asked in, the stack objects the player has passed, and whether they have passed the attack on them. */
+  passing?: { turn: number; seen: ObjId[]; attack: boolean };
+  /** Why their passing last stopped, until they act or the game moves past them. Theirs alone to know. */
+  passStop?: PassStop;
   /** "Always yield to this ability": keys from yieldKey(). */
   yields: string[];
   /** How many times the Ring has tempted this player (CR 701.54c); absent for never. */

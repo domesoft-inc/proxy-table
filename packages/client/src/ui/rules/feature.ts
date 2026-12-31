@@ -10,6 +10,8 @@ import { cardSize } from '../cardSize.js';
 import { eachBelow, h } from '../dom.js';
 import { escapeLayerOpen } from '../escape.js';
 import { buildPreview, placePreview, previewSize } from '../hoverZoom.js';
+import { KEYWORD_PANEL_PREF, KeywordPanel } from '../keywordPanel.js';
+import { onPref } from '../../prefs.js';
 import { isConfirmOpen } from '../confirm.js';
 import { isMenuOpen, openMenu } from '../menus.js';
 import { isSettingsOpen } from '../settingsDialog.js';
@@ -172,9 +174,12 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
   // ---- F: the other face of the card under the pointer, on this screen only ----
   let hovered: HTMLElement | null = null;
   let flipped: { el: HTMLElement; of: HTMLElement } | null = null;
+  const flippedWords = new KeywordPanel('of-flip');
+  const offWords = onPref(KEYWORD_PANEL_PREF, () => flippedWords.hide());
   const unflip = (): void => {
     flipped?.el.remove();
     flipped = null;
+    flippedWords.hide();
   };
   const onOver = (e: Event): void => {
     const target = e.target as Element | null;
@@ -203,13 +208,16 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
     if (!other) return pressed;
     const viewport = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
     const size = previewSize(cardSize(viewport.height), viewport);
-    const el = buildPreview(ui, { ...shown.card, ref: flipRef(shown.card.ref, ui.index.byName.get(other), other), tapped: false, faceDown: false, counters: {}, token: false }, size);
+    const face = { ...shown.card, ref: flipRef(shown.card.ref, ui.index.byName.get(other), other), tapped: false, faceDown: false, counters: {}, token: false };
+    const el = buildPreview(ui, face, size);
     el.classList.add('r-flip-preview');
     el.classList.add('still');
     const rect = of.getBoundingClientRect();
     const at = placePreview({ left: rect.left, top: rect.top, width: rect.width, height: rect.height }, size, viewport, shown.zone === 'hand' ? 'above' : 'side');
     Object.assign(el.style, { left: at.left + 'px', top: at.top + 'px' });
     document.body.append(el);
+    // By no id of the table's: what the permanent was given is said of the face that is up.
+    flippedWords.show(ui, { ...face, iid: '' }, { ...at, ...size }, rect, viewport);
     flipped = { el, of };
     return true;
   };
@@ -411,6 +419,7 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
       drawSoon();
     },
     destroy(): void {
+      offWords();
       offChange();
       rules.onSound = null;
       rules.onEvents = null;

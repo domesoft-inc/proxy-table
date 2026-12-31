@@ -266,7 +266,8 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
     h(
       'div.ptl-home-main',
       null,
-      ...(options.warnings ?? []).map((warning) => h('p.ptl-alert.warn', null, `Warning: ${warning}`)),
+      // A folder without tokens.xml is common and costs little: said quietly. The rest are alerts.
+      ...(options.warnings ?? []).map((warning) => (warning.startsWith('tokens.xml was not found') ? h('p.ptl-hint', null, warning) : h('p.ptl-alert.warn', null, `Warning: ${warning}`))),
       h(
         'section.ptl-card.ptl-home-top',
         null,
