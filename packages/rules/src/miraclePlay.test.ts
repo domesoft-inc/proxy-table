@@ -40,6 +40,26 @@ describe('Miracle (CR 702.94)', () => {
     expect(others).not.toContain('Test Wonder');
     expect(others).not.toContain('miracle');
   });
+  it('is open to everyone only until its ability has left the stack: resolved, countered or gone (CR 702.94b)', () => {
+    const seen = (t: PlayTable) => JSON.stringify(viewFor(t.sc.state, t.sc.lib, 1)).includes('Test Wonder');
+    const t = table([wonder]);
+    const open: boolean[] = [];
+    // Shown at the draw, then not cast as the ability resolves.
+    t.cast(0, 'Test Study', (p, u) => { if (p.body.k !== 'yesNo') return undefined; open.push(seen(u)); return { k: 'yesNo', yes: p.title === 'drawing a card' }; });
+    expect(open).toStrictEqual([false, true]);
+    expect([t.sc.find('Test Wonder').zone, t.sc.find('Test Wonder').revealedTo, seen(t)]).toStrictEqual(['hand', [], false]);
+    // While the ability waits on the stack the card lies open; countered, it is hidden again.
+    const stop = readCard('Test Stop', 'Instant', '{U}', 'Counter target activated or triggered ability.');
+    const u = playTable({ hands: [[study, stop]], libraries: [[wonder, ...woods], woods] });
+    u.put(0, 'Test Study');
+    u.d.run((s) => s.pending !== null, 300);
+    u.d.act(0, { t: 'answer', prompt: u.sc.state.pending!.prompts[0]!.id, answer: { k: 'yesNo', yes: true } });
+    expect([u.sc.state.zones.stack.length, seen(u)]).toStrictEqual([1, true]);
+    u.put(0, 'Test Stop', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: u.sc.state.zones.stack[0]! }]] } : undefined));
+    expect(seen(u)).toBe(true);
+    u.settle();
+    expect([u.sc.find('Test Wonder').zone, u.sc.find('Test Wonder').revealedTo, u.life(0)]).toStrictEqual(['hand', [], 40]);
+  });
   it('is not asked for a card that was not the first of the turn', () => {
     const second = table([basic('Forest', 'First Wood'), wonder]);
     const seen: string[] = [];

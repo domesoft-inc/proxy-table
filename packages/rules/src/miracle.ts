@@ -3,11 +3,11 @@
 //
 // The question comes at that very draw: what the same effect still draws waits beneath it (zones.ts), so the choice is
 // made without having seen the later cards. What the others are told meanwhile speaks only of a card being drawn.
-// A revealed card stays face up to the table for as long as it is in the hand, also once the ability is gone: everyone
-// has seen it.
+// A revealed card stays face up to the table until it leaves the hand or that ability has left the stack (CR 702.94b).
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { emit, eventsSince } from './events.js';
+import type { AbilityIR } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { GameState, ObjId, Seat, Task } from './state.js';
 import { findObject, readTurnLog } from './state.js';
@@ -50,6 +50,21 @@ export function runMiracle(state: GameState, lib: CardLibrary, t: Task): void {
   }
   if (answer?.k !== 'yesNo' || !answer.yes) return;
   obj.revealedTo = 'all';
+  obj.miracleShown = true;
   emit(state, 'public', { k: 'reveal', to: 'all', objs: [id] });
   emit(state, 'public', { k: 'miracle', obj: id });
+}
+
+/** Turns the cards shown for their miracle back to their owners, once that ability is neither waiting nor on the stack (CR 702.94b). Asked before a player gets priority, when all that happened has triggered. */
+export function hideMiracles(state: GameState): void {
+  for (const hand of Object.values(state.zones.hand)) {
+    for (const id of hand) {
+      const obj = findObject(state, id);
+      if (!obj?.miracleShown) continue;
+      const its = (x: { source: ObjId | null; ability: AbilityIR | null } | null | undefined): boolean => x?.source === id && x.ability?.kind === 'triggered' && x.ability.when.ev === 'miracle';
+      if (state.pendingTriggers.some(its) || state.zones.stack.some((s) => its(findObject(state, s)?.stack))) continue;
+      delete obj.miracleShown;
+      obj.revealedTo = [];
+    }
+  }
 }

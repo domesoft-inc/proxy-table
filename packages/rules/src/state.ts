@@ -330,6 +330,8 @@ export interface GameObject {
   attachedTo: Target | null;
   /** Seats that may see the object where it would be hidden (CR 701.20 reveal, look). */
   revealedTo: Seat[] | 'all';
+  /** In a hand, shown to everyone for its miracle until that ability has left the stack (CR 702.94b, miracle.ts). Absent otherwise. */
+  miracleShown?: true;
   /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
   onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */

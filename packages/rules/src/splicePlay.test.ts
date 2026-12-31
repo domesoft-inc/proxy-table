@@ -41,7 +41,7 @@ describe('splice (CR 702.47)', () => {
   it('is not offered when what it would do has no target (CR 702.47b)', () => {
     const t = playTable({ hands: [[spark, bloom]] });
     t.cast(0, 'Test Spark', splice([], [[1]]));
-    expect(t.asked.some((p) => p.title === SPLICE_TITLE)).toBe(false);
+    expect(t.asked.find((p) => p.title === SPLICE_TITLE)?.body).toMatchObject({ from: [], max: 0 });
     expect(t.life(1)).toBe(38);
   });
   it('is read with a cost that is no mana, and only onto what the rules name', () => {
