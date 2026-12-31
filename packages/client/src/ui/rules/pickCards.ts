@@ -5,7 +5,7 @@ import type { ObjId, Prompt } from '@proxytable/rules';
 import type { CardView, Zone } from '@proxytable/shared';
 import { h, setChildren, setText } from '../dom.js';
 import type { Ui } from '../uiTypes.js';
-import { filterCards } from '../viewModel.js';
+import { filterCards, viewerOf } from '../viewModel.js';
 
 type ChooseBody = Extract<Prompt['body'], { k: 'chooseObjects' }>;
 
@@ -39,8 +39,7 @@ function libraryOf(ui: Ui, ids: readonly ObjId[], found: ReadonlyMap<ObjId, Foun
   if (owners.size !== 1) return [];
   if (ui.view.looking.some((c) => c.iid === ids[0])) return ui.view.looking;
   const [owner] = owners;
-  // adapter.ts turns only the viewer's own library round.
-  return ui.view.revealed.filter((r) => r.owner === owner && found.get(r.card.iid)?.zone === 'library').map((r) => r.card).reverse();
+  return ui.view.revealed.filter((r) => r.owner === owner && found.get(r.card.iid)?.zone === 'library').map((r) => r.card);
 }
 
 /** Whether the question itself shows the cards of the viewer's own library, so that the panel has nothing to add. */
@@ -50,7 +49,8 @@ export function showsOwnLibrary(ui: Ui): boolean {
 }
 
 const isSearch = (prompt: Prompt): boolean => /\bsearching\b|\bcards found\b/.test(prompt.title);
-const isLook = (prompt: Prompt): boolean => /^(scrying|surveilling|looking at|revealing)/.test(prompt.title);
+// Where nothing looked at can be taken the engine's title may say only what for, and its text the rest.
+const isLook = (prompt: Prompt): boolean => /^(scrying|surveilling|looking at|revealing)/.test(prompt.title) || (prompt.body.k === 'chooseObjects' && /^You are looking at these cards/.test(prompt.body.text));
 
 /** The question, when it is one to answer from pictures; null for one answered on the table or in the hand. */
 export function pictureQuestion(ui: Ui): { prompt: Prompt; body: ChooseBody; found: Map<ObjId, Found> } | null {
@@ -60,7 +60,8 @@ export function pictureQuestion(ui: Ui): { prompt: Prompt; body: ChooseBody; fou
   const found = offTable(ui);
   // Nothing that can be taken: the player still looks at the cards.
   if (body.from.length === 0) return ui.view.looking.length > 0 && (isSearch(prompt) || isLook(prompt)) ? { prompt, body, found } : null;
-  if (!body.from.every((id) => found.has(id))) return null;
+  // One that was moved by hand meanwhile is gone from the question, which stays one of pictures.
+  if (!body.from.some((id) => found.has(id)) || !body.from.every((id) => found.has(id) || !ui.rules?.object(id))) return null;
   const mine = new Set(ui.view.hand.map((c) => c.iid));
   return body.from.some((id) => !mine.has(id)) ? { prompt, body, found } : null;
 }
@@ -110,6 +111,8 @@ export function cardPictures(ui: Ui, picked: () => readonly ObjId[], toggle: (id
     state.fill();
   });
 
+  /** Kept from one redraw to the next: a tile taken off the page would lose a click already begun on it, and the focus. */
+  const tiles = new Map<ObjId, HTMLElement>();
   state.fill = (): void => {
     const now = pictureQuestion(ui);
     if (!now || now.prompt.id !== state.id) return;
@@ -117,12 +120,15 @@ export function cardPictures(ui: Ui, picked: () => readonly ObjId[], toggle: (id
     const search = isSearch(prompt);
     // Cards looked at lie in an order the player may know and may need; any other list goes by name.
     const inOrder = !search && body.from.every((id) => now.found.get(id)?.zone === 'library');
-    const library = inOrder || search ? libraryOf(ui, body.from.filter((id) => now.found.get(id)?.zone === 'library'), now.found) : [];
+    const inLibrary = body.from.filter((id) => now.found.get(id)?.zone === 'library');
+    // A search of the graveyard alone has nothing to do with a library card the player happens to know.
+    const searched = inLibrary.length > 0 || body.from.length === 0 || ui.view.looking.length === (viewerOf(ui.view)?.libraryCount ?? 0);
+    const library = (inOrder || search) && searched ? libraryOf(ui, inLibrary, now.found) : [];
     const others = library.filter((c) => !can.has(c.iid));
     const choosable = body.from.flatMap((id) => now.found.get(id)?.card ?? []);
     const byName = (cards: CardView[]): CardView[] => cards.sort((a, b) => (a.ref?.name ?? '').localeCompare(b.ref?.name ?? ''));
     const cards = inOrder
-      ? others.length > 0 ? library : choosable
+      ? library.length > 0 ? library : choosable
       : [...byName(choosable), ...(state.all ? byName(others) : [])];
     const shown = filterCards(cards, ui.index, state.filter.value);
     let key = 1;
@@ -133,12 +139,23 @@ export function cardPictures(ui: Ui, picked: () => readonly ObjId[], toggle: (id
         // A drag out of the question would be a fix by hand in the middle of it.
         el.draggable = false;
         const worth = body.atMost?.values[card.iid];
-        const note = worth === undefined ? null : h('span.r-pick-note', null, String(worth));
-        if (!can.has(card.iid) || body.max === 0) return h('div.r-pick-card', { class: body.max === 0 ? '' : 'off' }, el, note);
-        const tile = h('button.r-pick-card', { type: 'button', ariaLabel: card.ref?.name ?? 'Card', ariaPressed: String(picked().includes(card.iid)) }, el, note);
+        const taken = can.has(card.iid) && body.max !== 0;
+        let tile = tiles.get(card.iid);
+        if (!tile) {
+          const note = worth === undefined ? null : h('span.r-pick-note', null, String(worth));
+          tile = taken ? h('button.r-pick-card', { type: 'button', ariaLabel: card.ref?.name ?? 'Card' }, el, note) : h('div.r-pick-card', { class: body.max === 0 ? '' : 'off' }, el, note);
+          // A click on the picture is taken by the card itself; this is the number key, or Enter on the tile.
+          if (taken) tile.addEventListener('click', () => toggle(card.iid));
+          tiles.set(card.iid, tile);
+        } else if (el.parentNode !== tile) {
+          // The table made the card anew.
+          tile.firstElementChild?.remove();
+          tile.prepend(el);
+        }
+        if (!taken) return tile;
+        tile.ariaPressed = String(picked().includes(card.iid));
         if (key <= 9) tile.dataset.n = String(key++);
-        // A click on the picture is taken by the card itself; this is the number key, or Enter on the tile.
-        tile.addEventListener('click', () => toggle(card.iid));
+        else delete tile.dataset.n;
         return tile;
       }),
     );

@@ -85,6 +85,35 @@ describe('choosing cards that are not on the table', () => {
     expect(tiles(t.root).map((el) => el.tagName)).toEqual(['div', 'div', 'button', 'div', 'button']);
   });
 
+  it('keeps that order also when every card looked at can be taken, in whatever order the engine names them', () => {
+    const three = LIBRARY.slice(0, 3);
+    expect(ids(ask('choosing for an effect', { from: ['l1', 'l2', 'l3'] }, { revealed: three }).t.root)).toEqual(['l3', 'l2', 'l1']);
+  });
+
+  it('shows the cards looked at also when none can be taken, whatever the question is called', () => {
+    const { t } = ask('choosing a card to cast', { from: [], max: 0, text: 'You are looking at these cards. None of them can be cast.' }, { revealed: LIBRARY.slice(0, 3) });
+    expect(ids(t.root)).toEqual(['l3', 'l2', 'l1']);
+    expect(panelHidden(t.root)).toBe(true);
+  });
+
+  it('leaves the tiles on the page when the table is drawn again', () => {
+    const { t, view } = ask('searching their library', {});
+    const before = tiles(t.root);
+    // The same state again, as after a chat line or a card pointed at.
+    t.arrive({ t: 'rulesView', view: { ...view }, v: view.v });
+    expect(tiles(t.root).every((el, i) => el === before[i])).toBe(true);
+    expect(ids(t.root)).toEqual(['l4', 'l3', 'l2', 'l1']);
+  });
+
+  it('goes on without a card that was moved by hand meanwhile', () => {
+    expect(ids(ask('searching their library', { from: ['l1', 'l2', 'gone'] }).t.root)).toEqual(['l2', 'l1']);
+  });
+
+  it('offers no known card of the library while only the graveyard is searched', () => {
+    const { t } = ask('searching their graveyard', { from: ['g1'] }, { revealed: [lib('l1', 'Swamp')], graveyards: [[obj('g1', 'Plains', { zone: 'graveyard' })], []] });
+    expect(t.root.find('show all', has('r-pick-all')).hidden).toBe(true);
+  });
+
   it('says so when a search finds nothing', () => {
     const { t } = ask('searching their library', { from: [], max: 0 });
     expect(t.root.textContent).toContain('No card here can be chosen.');

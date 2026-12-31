@@ -3,7 +3,7 @@ import { noteSeen, updated } from '../data/seenVersion.js';
 import { setPref } from '../prefs.js';
 import { asFake, type FakeElement } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
-import { closePatchNotes, openPatchNotes } from './patchNotes.js';
+import { closePatchNotes, openPatchNotes, showNews } from './patchNotes.js';
 import { blocksOf, newsSince, piecesOf, readNotes } from './patchNotesText.js';
 
 useFakeDom();
@@ -107,6 +107,16 @@ describe('the window', () => {
     openPatchNotes(undefined, FILE, '0.4.0');
     expect(panels()).toHaveLength(1);
     expect(panels()[0]!.textContent).toContain('Version 0.2.0');
+  });
+
+  it('does not tell the same news again after a release that has none of its own', () => {
+    setPref('seen-notes', undefined);
+    const next = '## Next version\n\n- One.\n';
+    expect(showNews('0.3.0', next, '0.4.0')).toBe(true);
+    expect(showNews('0.4.0', next, '0.5.0')).toBe(false);
+    expect(showNews('0.5.0', '## Next version\n- Two.\n\n## 0.4.0\n- One.\n', '0.6.0')).toBe(true);
+    expect(panels()[0]!.textContent).not.toContain('One.');
+    setPref('seen-notes', undefined);
   });
 
   it('has something to show from the real file', () => {

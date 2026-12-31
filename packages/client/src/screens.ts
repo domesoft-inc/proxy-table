@@ -163,7 +163,7 @@ export async function showNewsAfterUpdate(): Promise<void> {
   const news = updated(playedBefore);
   if (!news) return;
   try {
-    (await import('./ui/patchNotes.js')).openPatchNotes(news.from);
+    (await import('./ui/patchNotes.js')).showNews(news.from);
     noteSeen();
   } catch (error) {
     console.error('The patch notes could not be loaded.', error);

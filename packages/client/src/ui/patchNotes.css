@@ -1,6 +1,7 @@
 /* "What's new": the patch notes. */
 .pn-backdrop { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 12px; background: rgb(0 0 0 / 0.55); }
 .pn-panel { display: flex; flex-direction: column; width: min(680px, 100%); max-height: min(84vh, 100%); border: 1px solid var(--pt-accent); border-radius: var(--pt-radius); background: var(--pt-surface); color: var(--pt-text); box-shadow: var(--pt-shadow); }
+.pn-panel:focus { outline: none; }
 .pn-head { padding: 14px 18px; border-bottom: 1px solid var(--pt-border); }
 .pn-head h2 { margin: 0; font-size: 1.25rem; }
 .pn-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 18px 14px; line-height: 1.5; overflow-wrap: anywhere; }

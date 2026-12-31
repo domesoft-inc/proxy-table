@@ -31,7 +31,8 @@ library is one window instead of two, and long games with music on use less memo
   has the same name, the new one gets a number.
 - **Exporting your mana settings** asks where to save them.
 - **Copies of your decks are up to you.** Under "Open…", **Also keep copies in a folder…** picks a folder
-  where every deck is also kept as a `.cod` file. Deck files you put there are added to My decks.
+  where every deck is also kept as a `.cod` file. Deck files you put there are added to My decks,
+  and the ones you exported there before are recognised, not added twice.
   - **Change folder…** picks another one, and **Stop keeping copies** ends it. Files already there stay.
   - A Cockatrice folder cannot be chosen: Proxy Table never changes those.
   - If a copy cannot be written, the app says which folder it was. Your deck is still saved in the app.
@@ -75,6 +76,8 @@ music was on.
 
 - Cards you look at from the top of your library were shown bottom card first in rules games. The top card
   is now first.
+- When another player reveals cards from the top of their library, the top card is first there too.
+- **Export all** no longer hangs when two decks have the same very long name.
 - The featured prize in the casino moves again. It was moving a thousand times too slowly, so it looked
   frozen.
 - A card with a border or aura that left the screen and came back could have it drawn twice over.

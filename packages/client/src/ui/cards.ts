@@ -387,7 +387,8 @@ export class CardElements {
       if (this.ui().rules) {
         // A rules game: double-click plays a card from hand or the command zone, as a drag would.
         const m = this.meta.get(el);
-        if (!m || !m.mine || (m.zone !== 'hand' && m.zone !== 'command')) return;
+        // Two clicks on a picture in a question are two picks.
+        if (!m || !m.mine || m.slot === 'pick' || (m.zone !== 'hand' && m.zone !== 'command')) return;
         e.stopPropagation();
         this.ui().send({ t: 'move', iid: m.card.iid, to: 'battlefield' });
         return;
@@ -440,7 +441,8 @@ export class CardElements {
    */
   private shiftDrag(el: HTMLElement, down: MouseEvent): void {
     const m = this.meta.get(el);
-    if (!down.shiftKey || down.button !== 0 || !m?.mine || this.ui().spectating) return;
+    // Not one that may not be dragged at all: a picture in a question (rules/pickCards.ts).
+    if (!down.shiftKey || down.button !== 0 || !m?.mine || m.slot === 'pick' || this.ui().spectating) return;
     down.preventDefault();
     let ghost: HTMLElement | null = null;
     let over: HTMLElement | null = null;

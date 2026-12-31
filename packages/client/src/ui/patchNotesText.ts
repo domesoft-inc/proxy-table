@@ -8,7 +8,7 @@ export interface VersionNotes {
 }
 
 /** The heading of what is not released yet. */
-const NEXT = /^next version$/i;
+const NEXT = /^\[?next version\b/i;
 
 /**
  * The notes of each version up to `current`, newest first. What stands under "Next version" is
@@ -17,13 +17,13 @@ const NEXT = /^next version$/i;
  */
 export function readNotes(text: string, current: string): VersionNotes[] {
   const found: { title: string; lines: string[] }[] = [];
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const title = /^## +(.+?) *$/.exec(line)?.[1];
     if (title !== undefined) found.push({ title, lines: [] });
     // What comes before the first version is about the file itself.
     else found.at(-1)?.lines.push(line);
   }
-  const versionOf = (title: string): string | null => /^(?:version )?v?(\d+(?:\.\d+)+)\b/i.exec(title)?.[1] ?? null;
+  const versionOf = (title: string): string | null => /^\[?(?:version )?v?(\d+(?:\.\d+)+)\b/i.exec(title)?.[1] ?? null;
   const released = found.some((f) => versionOf(f.title) === current);
   return found
     .flatMap(({ title, lines }) => {
@@ -36,6 +36,13 @@ export function readNotes(text: string, current: string): VersionNotes[] {
 /** What is new for a player who last used `from`; null: some version before these notes, so only the newest are news. */
 export function newsSince(notes: readonly VersionNotes[], from: string | null, current: string): VersionNotes[] {
   return notes.filter((n) => (from === null ? n.version === current : compareVersions(n.version, from) > 0));
+}
+
+/** Tells one version's notes from another's, whatever number they go by. */
+export function markOf({ lines }: VersionNotes): string {
+  let hash = 5381;
+  for (const c of lines.map((l) => l.trim()).filter((l) => l !== '').join('\n')) hash = (hash * 33 + c.codePointAt(0)!) % 4294967296;
+  return hash.toString(36);
 }
 
 export type Block = { k: 'heading' | 'text'; text: string } | { k: 'list'; items: Item[] };

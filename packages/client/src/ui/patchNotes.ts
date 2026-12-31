@@ -5,7 +5,8 @@ import { APP_VERSION } from '@proxytable/shared';
 import notesFile from '../../../../docs/PATCH-NOTES.md?raw';
 import { h } from './dom.js';
 import { escapeLayer } from './escape.js';
-import { blocksOf, newsSince, piecesOf, readNotes, type Block, type Item, type VersionNotes } from './patchNotesText.js';
+import { getPref, setPref } from '../prefs.js';
+import { blocksOf, markOf, newsSince, piecesOf, readNotes, type Block, type Item, type VersionNotes } from './patchNotesText.js';
 import './patchNotes.css';
 
 let open: (() => void) | null = null;
@@ -19,6 +20,20 @@ export function closePatchNotes(): void {
 const words = (text: string): (HTMLElement | string)[] => piecesOf(text).map((p) => (p.k === 'bold' ? h('b', null, p.text) : p.k === 'code' ? h('code', null, p.text) : p.text));
 const list = (items: readonly Item[]): HTMLElement => h('ul', null, ...items.map((i) => h('li', null, ...words(i.text), i.items.length > 0 ? list(i.items) : null)));
 const draw = (block: Block): HTMLElement => (block.k === 'list' ? list(block.items) : h(block.k === 'heading' ? 'h4' : 'p', null, ...words(block.text)));
+
+/** The newest notes shown after an update, by their words (markOf). */
+const SHOWN = 'seen-notes';
+
+/** After an update from `from`: opens on what is new, unless there is nothing the player has not been shown. */
+export function showNews(from: string | null, file: string = notesFile, current: string = APP_VERSION): boolean {
+  const newest = readNotes(file, current).find((n) => n.version === current);
+  const mark = newest ? markOf(newest) : '';
+  // A release nobody wrote notes for: under "Next version" is still what the last one said.
+  if (mark === '' || mark === getPref(SHOWN, '')) return false;
+  if (!openPatchNotes(from, file, current)) return false;
+  setPref(SHOWN, mark);
+  return true;
+}
 
 /** `since`: only what is new after that version (null: only this version's). Left out: all there is. False, and nothing opens, when that is nothing. */
 export function openPatchNotes(since?: string | null, file: string = notesFile, current: string = APP_VERSION): boolean {
@@ -37,7 +52,8 @@ export function openPatchNotes(since?: string | null, file: string = notesFile, 
   const title = since === undefined ? "What's new" : `Proxy Table was updated to ${current}`;
   const panel = h(
     'div.pn-panel',
-    { role: 'dialog', ariaModal: 'true', ariaLabel: title },
+    // It takes the focus when it is clicked beside its button, or the next Tab would go to what it covers.
+    { role: 'dialog', ariaModal: 'true', ariaLabel: title, tabIndex: -1 },
     h('div.pn-head', null, h('h2', null, title)),
     body,
     h('div.pn-foot', null, since === undefined ? null : h('span.muted', null, 'You can read this again with “What\'s new” on the home screen.'), done),
