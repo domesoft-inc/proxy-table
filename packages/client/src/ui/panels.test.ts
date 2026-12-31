@@ -63,7 +63,7 @@ describe('the reveal banner', () => {
     t.happen(DEMO_SEAT, { t: 'reveal', iids: t.hand().map((c) => c.iid) });
     const said = t.panel('reveal-banner').find('its text', (el) => el.tagName === 'span');
     expect(said.textContent).toContain('You are revealing');
-    expect(said.tabIndex).toBe(0);
+    expect(said.getAttribute('tabindex')).toBe('0');
   });
 
   it('can be dismissed for the viewer without ending the reveal', () => {

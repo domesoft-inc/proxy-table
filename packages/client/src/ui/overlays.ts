@@ -113,7 +113,7 @@ export class Overlays {
       this.renderReveal();
     };
     // A long list of names scrolls inside the notice: the keyboard can reach it.
-    this.revealText.tabIndex = 0;
+    this.revealText.setAttribute('tabindex', '0');
     this.revealEl.append(
       this.revealText,
       h('button.mini', { type: 'button', title: 'Stop showing these cards to everyone', onclick: () => send({ t: 'hideRevealed' }) }, 'Hide'),
