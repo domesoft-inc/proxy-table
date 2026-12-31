@@ -642,3 +642,18 @@ describe('in a room', () => {
     expect(root.button('Create room')).toBeDefined();
   });
 });
+
+describe('the warning that tokens.xml was not found', () => {
+  const tokens = 'tokens.xml was not found in the Cockatrice folder, so its cards will be missing.';
+  const cards = 'cards.xml was not found in the Cockatrice folder, so its cards will be missing.';
+
+  it('is a quiet line on the first join screen and gone after that; other warnings stay', () => {
+    root = new FakeElement('div');
+    const warned = enterLobby({ root: asElement(root), index: { ...index, warnings: [tokens, cards] }, overrides: new Overrides(null) });
+    expect(root.find('quiet line', (el) => el.className === 'ptl-hint' && el.textContent === tokens)).toBeDefined();
+    expect(text()).toContain('Warning: ' + cards);
+    warned.showHome();
+    expect(text()).not.toContain(tokens);
+    expect(text()).toContain('Warning: ' + cards);
+  });
+});
