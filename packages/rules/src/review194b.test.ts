@@ -136,3 +136,26 @@ describe('F34: "return one of them" of cards put into your graveyard from anywhe
     expect([offered[offered.length - 1], t.hand(0).length, t.sc.state.zones.graveyard[0]?.length]).toStrictEqual([2, 1, 2]);
   });
 });
+
+describe('F36: "attach target Equipment to a creature you control"', () => {
+  it('offers only creatures it may be attached to (CR 702.16d)', () => {
+    const blade = thing('Blade', 'Artifact — Equipment', 'Equipped creature gets +1/+1.\nEquip {1}');
+    const monk = being('Monk', 'Monk', '1/1', 'Protection from artifacts');
+    const words = 'Attach target Equipment to a creature you control.';
+    const at = (t: PlayTable): string[] => { const to = t.sc.find('Test Blade').attachedTo; return to && 'obj' in to ? t.names([to.obj]) : []; };
+    expect(at(order(words, { battlefield: [[monk, ox('Ox'), blade], []] }))).toStrictEqual(['Test Ox']);
+    const both2 = order(words, { battlefield: [[monk, ox('Ox'), ox('Elk'), blade], []] }, pick('Test Elk'));
+    expect(both2.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [both2.names(p.body.from)] : []))).toStrictEqual([['Test Ox', 'Test Elk']]);
+    expect(at(both2)).toStrictEqual(['Test Elk']);
+  });
+});
+
+describe('F87: "attach it to target creature" of an Aura that enchants something else', () => {
+  it('leaves the Aura where it is (CR 303.4j)', () => {
+    const plate = readCard('Test Plate', 'Enchantment — Aura', '{0}', 'Enchant artifact');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[plate, spell('Order', 'Attach target Aura you control to target creature.')], []], battlefield: [[thing('Orb', 'Artifact', ''), ox('Ox')], []] });
+    t.cast(0, 'Test Plate', aimAt(['Test Orb']));
+    t.cast(0, 'Test Order', aimAt(['Test Plate'], ['Test Ox']));
+    expect([t.sc.find('Test Plate').zone, t.sc.find('Test Plate').attachedTo]).toStrictEqual(['battlefield', { obj: t.sc.id('Test Orb') }]);
+  });
+});

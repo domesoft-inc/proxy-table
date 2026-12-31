@@ -90,8 +90,7 @@ function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, 
     if (!enchant) return verdict(true);
     // CR 702.16c: a permanent with protection from the Aura's quality can't be enchanted by it.
     if (protectedFrom(state, host, d, true)) return verdict(false);
-    if (enchant.filter) return verdict(matchesSimple(enchant.filter, host, d));
-    return verdict(!(arg.includes('player') || arg.includes('opponent')));
+    return verdict(mayEnchant(d, host));
   }
   if (to === null) return null;
   const equipment = hasSubtype(d, 'Equipment');
@@ -109,6 +108,14 @@ function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, 
   }
   // CR 704.5p: anything else attached becomes unattached.
   return { legal: false, rule: '704.5p', leaves: false };
+}
+
+/** Whether the enchant ability of an Aura allows this permanent (CR 303.4a, 702.5a); without one that was read everything is allowed. */
+export function mayEnchant(aura: Derived, host: Derived): boolean {
+  const enchant = aura.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'enchant' ? [a.ir] : []))[0];
+  if (!enchant) return true;
+  if (enchant.filter) return matchesSimple(enchant.filter, host, aura);
+  return !/player|opponent/i.test(enchant.arg ?? '');
 }
 
 /** The few filter fields an enchant ability uses ("Enchant creature", "Enchant land you control"). */
