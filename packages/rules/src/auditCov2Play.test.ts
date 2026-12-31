@@ -1,0 +1,98 @@
+// Wordings that were read whole and then did nothing, or the wrong thing: each is played here to the
+// end, so that a reading which only looks right does not count. Invented cards.
+import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
+import { mainOf, advance } from './testing/advance.js';
+import type { Chooser, PlayTable } from './testing/play.js';
+import { aimAt, countersOf, playTable, readCard, say } from './testing/play.js';
+import type { CardSpec } from './testing/scenario.js';
+import { basic } from './testing/scenario.js';
+
+const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
+const libraries = (): CardSpec[][] => [woods(), woods()];
+const bear = (name: string): CardSpec => readCard(name, 'Creature — Bear', '{G}', '', '2/2');
+const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+/** Plays on to this seat's next first main phase. */
+const nextMain = (t: PlayTable, seat: 0 | 1, choose?: Chooser): void => { advance(t, mainOf(seat, t.sc.state.turn.number), choose); };
+
+describe('"them", said of the player an event is about (CR 608.2c, 120.3a)', () => {
+  it('is dealt damage as they draw, or as their upkeep begins', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[
+      readCard('Test Needler', 'Creature — Devil', '{R}', 'Whenever an opponent draws a card, this creature deals 1 damage to them.', '2/2'),
+      readCard('Test Whirl', 'Enchantment', '{R}', "At the beginning of each player's upkeep, this enchantment deals 1 damage to them."),
+    ], []] });
+    nextMain(t, 1);
+    expect(lives(t)).toEqual([40, 38]);
+    nextMain(t, 0);
+    expect(lives(t)).toEqual([39, 38]);
+  });
+
+  it('is dealt damage for a spell cast or a permanent sacrificed: the player, not the spell or what was sacrificed', () => {
+    const t = playTable({ libraries: libraries(),
+      hands: [[], [readCard('Test Zip', 'Instant', '{U}', 'Draw a card.')]],
+      battlefield: [[readCard('Test Jockey', 'Creature — Goblin', '{R}', "Whenever a player casts a spell, if it's not their turn, this creature deals 4 damage to them.\nWhenever an opponent sacrifices an artifact, this creature deals 2 damage to them.", '2/2')],
+        [readCard('Test Orb', 'Artifact', '{1}', 'Sacrifice this artifact: Draw a card.')]] });
+    t.d.pass(0);
+    t.cast(1, 'Test Zip');
+    expect(lives(t)).toEqual([40, 36]);
+    if (t.sc.state.turn.priority === 0) t.d.pass(0);
+    t.activate(1, 'Test Orb', 0);
+    expect(lives(t)).toEqual([40, 34]);
+  });
+});
+
+describe('"it" in an ability whose event is about no object is the permanent itself (CR 608.2c)', () => {
+  it('counters on it, at the beginning of a step', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[
+      readCard('Test Choker', 'Artifact', '{1}', 'At the beginning of your end step, put a charge counter on this artifact.\nAt the beginning of your upkeep, this artifact deals damage to you equal to the number of charge counters on it.'),
+      readCard('Test Relic', 'Artifact', '{1}', '{T}: Add {C}.\nAt the beginning of your draw step, if this artifact is tapped, it deals 2 damage to you.'),
+    ], []] });
+    nextMain(t, 1);
+    nextMain(t, 0);
+    expect(lives(t)).toEqual([39, 40]);
+  });
+
+  it('the counter put on it, and "you may untap it"', () => {
+    const t = playTable({ libraries: libraries(),
+      hands: [[readCard('Test Giant', 'Creature — Giant', '{4}', '', '4/4'), readCard('Test Peek', 'Sorcery', '{U}', 'Scry 1.')], []],
+      battlefield: [[
+        readCard('Test Hoard', 'Enchantment', '{G}', 'When this enchantment enters and whenever you expend 4, put a stash counter on it.'),
+        readCard('Test Ranger', 'Creature — Elf', '{G}', '{T}: You gain 1 life.\nWhenever you scry, if this creature is tapped, you may untap it.', '2/2'),
+      ], []] });
+    t.cast(0, 'Test Giant');
+    expect(countersOf(t, 'Test Hoard', 'stash')).toBe(1);
+    t.activate(0, 'Test Ranger', 0);
+    t.cast(0, 'Test Peek', say(true));
+    // Untapped again: it can be used once more.
+    t.activate(0, 'Test Ranger', 0);
+    expect(t.life(0)).toBe(42);
+  });
+
+  it('"equipped creature if it\'s red" asks about the equipped creature', () => {
+    for (const cost of ['{R}', '{G}']) {
+      const host = readCard('Test Host', 'Creature — Goblin', cost, '', '2/2');
+      const t = playTable({ libraries: libraries(), battlefield: [[{ ...readCard('Test Band', 'Artifact — Equipment', '{1}', "At the beginning of your upkeep, put a +1/+1 counter on equipped creature if it's red.") }, host], []] });
+      t.sc.find('Test Band').attachedTo = { obj: t.sc.id('Test Host') };
+      nextMain(t, 1);
+      nextMain(t, 0);
+      expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Host')).power).toBe(cost === '{R}' ? 3 : 2);
+    }
+  });
+});
+
+describe('"~ deals damage equal to its power" is its own power, whatever was spoken of before (CR 608.2c)', () => {
+  it('after a spell was cast', () => {
+    const t = playTable({ libraries: libraries(), hands: [[], [readCard('Test Zip', 'Instant', '{U}', 'Draw a card.')]],
+      battlefield: [[readCard('Test Arson', 'Creature — Goblin', '{R}', 'Whenever an opponent casts a noncreature spell, this creature deals damage equal to its power to that player.', '3/3')], []] });
+    t.d.pass(0);
+    t.cast(1, 'Test Zip');
+    expect(lives(t)).toEqual([40, 37]);
+  });
+
+  it('after another creature was tapped', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[readCard('Test Stalker', 'Creature — Human', '{B}', '{T}: Tap target creature. This creature deals damage equal to its power to that creature.', '1/1')],
+      [readCard('Test Ox', 'Creature — Ox', '{G}', '', '5/6')]] });
+    t.activate(0, 'Test Stalker', 0, aimAt(['Test Ox']));
+    expect(t.sc.find('Test Ox').damage).toBe(1);
+  });
+});

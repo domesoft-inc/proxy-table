@@ -44,6 +44,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
+import { settleItself } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -850,7 +851,7 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (either === null) return unread(span.text, span, 'who "that player or that permanent\'s controller" is');
   const aimed00 = settleTargeter(either);
   const aimed0 = aimed00 === null ? null : settleOthers(aimed00, span.text);
-  const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(aimed0));
+  const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(settleItself(aimed0, span.text)));
   if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : 'who the other players are');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || xOfItself(aimed) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');

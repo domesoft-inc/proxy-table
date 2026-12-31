@@ -1,0 +1,123 @@
+// "It" and "them" in a trigger whose event is about no object (CR 608.2c). The engine takes "it" to be
+// what the event was about until an instruction acts on something. "At the beginning of your upkeep", "whenever
+// an opponent draws a card" and "whenever you scry" are about no object, so there "it" is what the sentence
+// itself spoke of: this permanent ("deals damage equal to the number of counters on it"), what it is
+// attached to ("put a counter on equipped creature if it's red"), or, as "them", the player of the event.
+import type { EffectIR, Quantity, Ref, StepIR, TriggerIR } from '../ir.js';
+import type { AbilityBody } from './templates/table.js';
+
+/** Trigger events whose facts name no object (triggers.ts factsOf: subject null, no "it" bound). */
+const NO_OBJECT: ReadonlySet<string> = new Set(['step', 'gainsLife', 'losesLife', 'getsCounters', 'draws', 'becomesMonarch', 'winsFlip', 'rolls', 'prevented', 'scries', 'spendsMana', 'clashes',
+  'shuffles', 'searches', 'facesDilemma', 'paysLife', 'losesGame', 'dayNight', 'proliferates', 'ringTempts', 'crime', 'completesDungeon', 'collectsEvidence', 'bends', 'state']);
+
+const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'then', 'otherwise', 'win', 'lose'] as const;
+const NESTED: ReadonlySet<string> = new Set([...INNER, 'modes', 'abilities', 'ability', 'effect', 'spec', 'whenSpent']);
+type Rec = Record<string, unknown>;
+
+const plainIt = (x: unknown): boolean => typeof x === 'object' && x !== null && (x as Rec).t === 'it' && (x as Rec).noun === undefined && (x as Rec).itself === undefined;
+
+/** The instruction with every plain "it" of its own words named as ref. */
+function named(s: StepIR, ref: Ref): StepIR {
+  const put = (x: unknown): unknown => {
+    if (typeof x !== 'object' || x === null) return x === 'controllerOfIt' && ref.t === 'self' ? 'you' : x;
+    if (Array.isArray(x)) return x.map(put);
+    if (plainIt(x)) return ref;
+    return Object.fromEntries(Object.entries(x as Rec).map(([k, v]) => [k, NESTED.has(k) ? v : put(v)]));
+  };
+  return put(s) as StepIR;
+}
+
+/** Whether the instruction acts on an object (or a group, or cards) that "it" means from then on. */
+function acts(s: StepIR): boolean {
+  const rec = s as unknown as Rec;
+  if (['what', 'on', 'to'].some((k) => typeof rec[k] === 'object' && rec[k] !== null && (rec[k] as Rec).t !== undefined && (rec[k] as Rec).t !== 'player' && !((rec[k] as Rec).t === 'bound' && (rec[k] as Rec).name === 'player'))) return true;
+  return !['damage', 'counters', 'gainLife', 'loseLife', 'draw', 'if', 'may', 'pay', 'addMana', 'scry', 'surveil'].includes(s.op);
+}
+
+/** What a condition's "it" is when the instruction it stands on names what this permanent is attached to. */
+function attachedOf(s: StepIR): Ref | null {
+  const first = s.op === 'if' ? s.then.steps[0] as unknown as Rec | undefined : undefined;
+  const on = (first?.['on'] ?? first?.['what']) as Ref | undefined;
+  return on?.t === 'equipped' || on?.t === 'enchanted' ? on : null;
+}
+
+/** Walks the instructions until one acts on something; returns whether one did. */
+function own(e: EffectIR, them: boolean): { e: EffectIR; acted: boolean } {
+  let acted = false;
+  const steps = e.steps.map((s): StepIR => {
+    if (acted) return s;
+    let out: StepIR = them && s.op === 'damage' && plainIt(s.to) ? { ...s, to: { t: 'bound', name: 'player' } } : s;
+    out = named(out, attachedOf(s) ?? { t: 'self' });
+    let inside = false;
+    const rec = { ...(out as unknown as Rec) };
+    for (const k of INNER) {
+      const inner = rec[k] as EffectIR | undefined;
+      if (!inner?.steps) continue;
+      // What was done when somebody chose to is there for "if you do"; the other branch starts afresh.
+      if ((k === 'ifYouDo' || k === 'whenYouDo') && inside) continue;
+      const r = own(inner, them);
+      rec[k] = r.e;
+      if (r.acted && k !== 'otherwise' && k !== 'ifYouDont') inside = true;
+    }
+    if (Array.isArray(rec['modes'])) rec['modes'] = (rec['modes'] as EffectIR[]).map((m) => own(m, them).e);
+    acted = inside || acts(s);
+    return rec as unknown as StepIR;
+  });
+  return { e: { ...e, steps }, acted };
+}
+
+const events = (w: TriggerIR): TriggerIR[] => [w, ...(w.or ?? [])];
+
+/** Events about a player and an object (or a spell) of theirs: "them" is the player (triggers.ts binds it), one object is never "them". */
+const OF_A_PLAYER: ReadonlySet<string> = new Set(['cast', 'sacrificed', 'discards', 'playsLand', 'activates', 'tapsForMana', 'copies']);
+
+/** "Whenever a player casts a spell, ... ~ deals 4 damage to them", before anything else is spoken of. */
+function toThem(e: EffectIR): EffectIR {
+  const [first, ...rest] = e.steps;
+  if (first?.op === 'if') return { ...e, steps: [{ ...first, then: toThem(first.then) }, ...rest] };
+  return first?.op === 'damage' && plainIt(first.to) ? { ...e, steps: [{ ...first, to: { t: 'bound', name: 'player' } }, ...rest] } : e;
+}
+
+/**
+ * "Whenever you cast a spell, ~ deals damage equal to its power to any target": the sentence is about this permanent, so "its"
+ * and "on it" are too, whatever the event or an instruction before was about. "That creature's power" is said otherwise, and
+ * damage dealt by something else says so (from).
+ */
+function byItself(e: EffectIR): EffectIR {
+  return { ...e, steps: e.steps.map((s): StepIR => {
+    const rec = { ...(s as unknown as Rec) };
+    if (s.op === 'damage' && s.from === undefined) {
+      const n = ofSelf(s.n);
+      if (n !== null) rec['n'] = n;
+    }
+    for (const k of INNER) if ((rec[k] as EffectIR | undefined)?.steps) rec[k] = byItself(rec[k] as EffectIR);
+    if (Array.isArray(rec['modes'])) rec['modes'] = (rec['modes'] as EffectIR[]).map(byItself);
+    return rec as unknown as StepIR;
+  }) };
+}
+
+/** The amount with its power, toughness or counters as this permanent's; null when it speaks of none. */
+function ofSelf(q: Quantity): Quantity | null {
+  if (typeof q !== 'object') return null;
+  if ('stat' in q) return plainIt(q.of) && q.stat !== 'manaValue' ? { ...q, of: { t: 'self' } } : null;
+  if ('countersOn' in q) return plainIt(q.countersOn) ? { ...q, countersOn: { t: 'self' } } : null;
+  if ('times' in q) { const of = ofSelf(q.of); return of === null ? null : { ...q, of }; }
+  return null;
+}
+
+/** words: the ability as it is written. */
+export function settleItself(body: AbilityBody, words: string): AbilityBody {
+  if (body.kind !== 'triggered' && body.kind !== 'activated') return body;
+  if (body.kind === 'activated' || !events(body.when).every((w) => NO_OBJECT.has(w.ev))) {
+    // (With nothing before it, "it" already is the source: of an activated ability, and of an event about ~ itself.)
+    const about = body.kind === 'activated' || events(body.when).every((w) => w.filter?.nameIsSelf === true);
+    const [first, ...rest] = body.effect.steps;
+    if (first === undefined) return body;
+    const later = about ? { ...body.effect, steps: [first, ...byItself({ steps: rest }).steps] } : byItself(body.effect);
+    const them = body.kind === 'triggered' && /\bdamage to them\b/i.test(words) && events(body.when).every((w) => OF_A_PLAYER.has(w.ev) && w.oneOrMore !== true);
+    return { ...body, effect: them ? toThem(later) : later };
+  }
+  // "... deals 1 damage to them": one player is meant, the one of the event (a group of things would have been named first).
+  const { e } = own(body.effect, /\bdamage to them\b/i.test(words));
+  return { ...body, effect: byItself(e) };
+}
