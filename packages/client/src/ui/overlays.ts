@@ -312,7 +312,10 @@ export class Overlays {
     const mine = ui.view.revealed.filter((r) => r.owner === ui.view.seat);
     if (mine.length === 0) this.revealDismissed = '';
     this.revealEl.hidden = mine.length === 0 || this.revealedKey() === this.revealDismissed;
-    setText(this.revealText, `You are revealing ${mine.length} card${mine.length === 1 ? '' : 's'}: ${mine.map((r) => r.card.ref?.name ?? '?').join(', ')}`);
+    const said = `You are revealing ${mine.length} card${mine.length === 1 ? '' : 's'}: ${mine.map((r) => r.card.ref?.name ?? '?').join(', ')}`;
+    setText(this.revealText, said);
+    // One line on screen; the pointer shows the rest.
+    this.revealText.title = said;
   }
 
   private revealedKey(): string {
