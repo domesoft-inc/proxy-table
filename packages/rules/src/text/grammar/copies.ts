@@ -98,6 +98,23 @@ export const copyClauses: P<Steps>[] = [
     [{ op: 'delayed', when: { ev: 'cast', whose: 'your', from: ['hand'], fromWhose: 'your' }, body: { steps: [{ op: 'cascade', of: { t: 'it' } }] }, dur: 'untilEOT' }]),
 ];
 
+/** "Each copy targets a different one of those creatures": the things named just before, one for each copy (CR 707.10d). */
+const aDifferentOne = seq(lit('each copy targets a different one of'), alt(word('them'), seq(word('those'), many(word('creature', 'creatures', 'permanent', 'permanents', 'player', 'players', 'golem', 'golems', 'spirit', 'spirits'), alt(seq(opt(punct(',')), word('and')), punct(',')), 1))));
+const couldTarget = seq(alt(lit('that the spell'), lit('that that spell'), lit('that it'), lit('that spell'), lit('that ability'), lit('the spell')), lit('could target'));
+const copiesIt: P<'thatPlayer' | undefined> = alt(map(word('copy'), () => undefined), map(lit('that player copies'), () => 'thatPlayer' as const));
+/**
+ * "Copy that spell for each other creature you control that the spell could target. Each copy targets a different one
+ * of those creatures" (CR 707.10d), and "copy that spell. The copy targets ~" (CR 707.10e).
+ */
+export const copyAimed: P<Steps> = alt<P<Steps>[]>(
+  map(seq(copiesIt, spellRef, lit('for each other'), filterPhrase, opt(seq(word('or'), word('player'))), opt(lit('they control')), couldTarget, punct('.'), aDifferentOne), ([by, what, , f, players, theirs]): Steps | null => {
+    if (f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || (f.f.controller !== undefined && (theirs !== undefined || f.f.controller !== 'you')) || (by === undefined && theirs !== undefined) || (by !== undefined && f.f.controller !== undefined)) return null;
+    return [{ op: 'copySpell', what, ...(by ? { by } : {}), aim: { each: theirs ? { ...f.f, controller: 'thatPlayer' } : f.f, ...(players ? { players: true as const } : {}) } }];
+  }),
+  map(seq(opt(lit('you may')), word('copy'), spellRef, punct('.'), lit('the copy targets'), alt<P<Ref>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(alt(lit('that token'), lit('the token')), () => ({ t: 'it' as const })))), ([may, , what, , , at]): Steps =>
+    [{ op: 'copySpell', what, ...(may ? { optional: true as const } : {}), aim: { at } }]),
+);
+
 /** "Copy that spell if it targets a permanent or player .... If you don't copy a spell this way, draw a card.": what happens instead of the copying. */
 export const copyOrElse: P<Steps> = map(
   seq(lazy(() => longest(...copyClauses)), punct('.'), lit("if you don't copy a spell this way"), opt(punct(',')), lazy(() => clause)),

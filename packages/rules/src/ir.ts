@@ -725,7 +725,13 @@ export type StepIR =
       /** "Has starting loyalty X" (casualty X, CR 702.153a): the X chosen as it was cast. */
       loyaltyX?: true;
       /** "Copy target instant or sorcery spell, then return it to its owner's hand": the spell itself, not the copy. */
-      thenReturn?: true }
+      thenReturn?: true;
+      /**
+       * What the copies target instead of what the spell does. each: "for each other creature you control that the
+       * spell could target. Each copy targets a different one" (CR 707.10d), in place of n; its controller, said of
+       * 'you' or 'thatPlayer', is who makes the copies; players: players too. at: "the copy targets ~" (CR 707.10e).
+       */
+      aim?: { each: ObjectFilter; players?: true } | { at: Ref } }
   /**
    * Cascade as it resolves (CR 702.85a): the controller exiles cards from the top of their library
    * until a nonland card with lesser mana value than the spell's, may cast it without paying its
