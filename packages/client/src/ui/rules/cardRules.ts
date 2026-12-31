@@ -79,6 +79,11 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
   if (obj?.exiledWith !== undefined) out.push({ cls: 'r-exiled-with', title: 'Exiled with ' + objName(names, obj.exiledWith), text: 'with ' + objName(names, obj.exiledWith) });
   // Said of a face-down one too, whose facts only its controller is sent.
   if (obj?.zone === 'phased' && zone === 'battlefield') out.push({ cls: 'r-phased', title: 'Phased out: it is treated as though it does not exist until it phases in', text: 'phased out' });
+  // CR 702.140e: what lies under it gives it abilities that the card on top does not show; the enlarged card has them in full.
+  if (obj?.under) {
+    const names = obj.under.map((u) => u?.name ?? 'a face-down card').join(', ');
+    out.push({ cls: 'r-merged', title: 'Merged: under it lies ' + names + '. It has the abilities of all of them.', text: '+ ' + names });
+  }
   if (!obj || !r) return out;
   if (zone === 'battlefield') {
     // A token's colors show over any picture: many tokens share a name, and some have no picture. As the game counts them now.
@@ -253,6 +258,8 @@ export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
     entries.push({ label: 'Change control…', action: () => void openFixPanel(rules, { kind: 'control', values: { obj: id, to: rules.seat ?? 0 } }) });
     entries.push({ label: 'Attach to…', action: () => void openFixPanel(rules, { kind: 'attach', values: { obj: id } }) });
     if (obj?.kind === 'token') entries.push({ label: 'Duplicate token', action: () => void fix({ op: 'duplicateToken', obj: id }) });
+    entries.push({ label: 'Merge with… (mutate)', action: () => void openFixPanel(rules, { kind: 'merge', values: { obj: id } }) });
+    if (obj?.under) entries.push({ label: 'Take the merged cards apart', action: () => void fix({ op: 'split', obj: id }) });
     entries.push({ label: 'Turn over (transform)', action: () => void fix({ op: 'transform', obj: id }) });
     if (obj?.rules?.attacking || (obj?.rules?.blocking.length ?? 0) > 0) entries.push({ label: 'Remove from combat', action: () => void fix({ op: 'removeFromCombat', obj: id }) });
     else if (obj && isCreature(obj)) entries.push({ label: 'Make it attack…', action: () => void openFixPanel(rules, { kind: 'addAttacker', values: { obj: id } }) });

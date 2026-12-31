@@ -8,6 +8,8 @@
 // and a visibility that only names seats who could see the object at one end of the move.
 import { TRIBUTE, runTribute } from './tribute.js';
 import { winsOnEmptyDraw } from './rules.js';
+import { comeApart } from './merged.js';
+import { partAlone } from './library.js';
 import { BESTOWED, unattach, isBestowed } from './bestow.js';
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
@@ -303,7 +305,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
   if (card) card.obj = created ? created.id : null;
 
   emit(state, moveVisibility(state, old, created), {
-    k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo, ...(held.length > 0 ? { held } : {}), ...(req.x === undefined ? {} : { x: req.x }), ...(req.by === undefined || from !== 'hand' ? {} : { by: req.by }), ...(req.asEnters === undefined ? {} : { asEnters: req.asEnters }),
+    k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo, ...(held.length > 0 ? { held } : {}), ...(req.x === undefined ? {} : { x: req.x }), ...(req.by === undefined || from !== 'hand' ? {} : { by: req.by }), ...(req.asEnters === undefined ? {} : { asEnters: req.asEnters }), ...(req.part ? { part: true as const } : {}),
   });
   // CR 708.9: what was face down is shown to everyone as it leaves the battlefield or the stack, wherever it goes.
   if (old.status.faceDown && old.kind === 'card' && old.card !== null && (from === 'stack' ? to !== 'battlefield' : from === 'battlefield') && !(created && canSee(state, created, null))) {
@@ -468,16 +470,24 @@ function moveOne(
   if (mad && result.k === 'moved' && result.obj !== null && result.to === 'exile') emit(state, 'public', { k: 'madness', obj: result.obj });
   // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
   // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
-  if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {
+  if ((obj.melded || obj.pile) && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {
+    // CR 731.3: so do the cards that lay under a merged one. Those that were face down are shown (CR 708.9).
+    const under = obj.pile ? comeApart(state, obj) : [];
+    for (const part of obj.pile ?? []) {
+      if (part.faceDown) emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' shows a card that was face down: ' + (printedName(state, lib, partAlone(obj, part)) ?? 'a card') + '.' });
+    }
     const to = req.asked ?? result.to;
     const cause = req.cause === 'commander' ? 'effect' : req.cause;
     const also: ObjId[] = [];
-    for (const id of obj.melded) {
+    for (const id of [...obj.melded ?? [], ...under]) {
       if (findObject(state, id)?.zone !== 'exile') continue;
-      const part = moveOne(state, lib, makeMoveRequest(id, to, cause, { pos: req.pos, faceDown: req.faceDown, tapped: req.tapped, controller: req.controller }), null, batch, null, queueAt, batchNo);
+      const part = moveOne(state, lib, makeMoveRequest(id, to, cause, { pos: req.pos, faceDown: req.faceDown, tapped: req.tapped, controller: req.controller, ...(obj.pile ? { part: true as const } : {}) }), null, batch, null, queueAt, batchNo);
       if (part.k === 'moved' && part.obj !== null) also.push(part.obj);
     }
     if (also.length > 0) result.also = also;
+    // CR 731.3c: what finds the card that was on top finds the others too.
+    const first = result.obj === null ? undefined : findObject(state, result.obj);
+    if (obj.pile && first && first.zone !== 'battlefield' && also.length > 0) first.together = [...also];
   }
   // What the object had exiled comes back when it leaves the battlefield, and its links are remembered (CR 610.3, 607.2; linked.ts).
   if (obj.linked !== undefined || req.linkTo !== undefined) afterMove(state, lib, obj, req, result, moveObjects);

@@ -48,7 +48,7 @@ export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(lit('splice onto'), alt(map(word('arcane'), () => ({ subtypes: ['Arcane'] })), map(lit('instant or sorcery'), () => ({ types: ['instant' as const, 'sorcery' as const] }))), dash, cost), ([, f, , c]) => ({ kw: 'splice' as const, cost: c, filter: f })),
   // "Emerge from artifact {5}{B}{B}" (CR 702.119b): what is sacrificed.
   map(seq(lit('emerge from'), filterPhrase, dash, cost), ([, f, , c]) => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { kw: 'emerge' as const, cost: c, filter: f.f })),
-  map(seq(word('morph', 'megamorph', 'disguise', 'bestow'), dash, cost), ([kw, , c]) => ({ kw: kw as 'morph' | 'megamorph' | 'disguise' | 'bestow', cost: c })),
+  map(seq(word('morph', 'megamorph', 'disguise', 'bestow', 'mutate'), dash, cost), ([kw, , c]) => ({ kw: kw as 'morph' | 'megamorph' | 'disguise' | 'bestow' | 'mutate', cost: c })),
   map(seq(word('evoke', 'overload'), dash, cost), ([kw, , c]) => ({ kw: kw as 'evoke' | 'overload', cost: c })),
 ];
 
@@ -155,8 +155,8 @@ export const castStatics: P<StaticRead>[] = [
   // "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a).
   map(seq(spells, lit('you cast from your hand'), alt(lit('gain evoke'), lit('have evoke')), dash, cost, opt(lit('as you cast them'))), ([f, , , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
     : { mods: [rule({ k: 'spellsEvoke', spells: f, cost: c })] })),
-  // "You may cast ~ from your graveyard using its blitz ability" (CR 702.152a, 118.9a).
-  map(lit('you may cast ~ from your graveyard using its blitz ability'), () => ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', using: 'blitz' })], zone: 'graveyard' as const })),
+  // "You may cast ~ from your graveyard using its blitz ability" (CR 702.152a, 118.9a), or its mutate ability (CR 702.140a).
+  map(seq(lit('you may cast ~ from your graveyard using its'), word('blitz', 'mutate'), lit('ability')), ([, using]) => ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', using: using as 'blitz' | 'mutate' })], zone: 'graveyard' as const })),
   // CR 401.5.
   // "You may look at (the top card of your library and at) face-down creatures you don't control any time" (CR 708.5).
   map(seq(lit('you may look at'), opt(lit('the top card of your library and at')), lit('face-down creatures'), alt(lit("you don't control"), lit('your opponents control')), lit('any time')), ([, top]) => ({ mods: [...(top !== undefined ? [rule({ k: 'lookAtTop', who: 'you' })] : []), rule({ k: 'lookAtFaceDown' })] })),

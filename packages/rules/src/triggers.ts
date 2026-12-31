@@ -251,6 +251,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller, q.here);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'defendingPlayer' && ctx.defender !== undefined ? playerOf(state, ctx.defender).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   // The mana the spell of the event was cast with; or, of "when ~ enters", the spell the source was (spent.ts).
+  if ('bound' in q && q.bound === 'timesMutated') return (ctx.source === null ? undefined : findObject(state, ctx.source)?.mutated) ?? ctx.lki?.mutated ?? 0;
   if ('bound' in q) return q.bound === CAST_MANA ? ctx.mana ?? null : null;
   if ('spent' in q && q.of === 'source' && q.spent === 'any' && !q.from) {
     const src = ctx.source === null ? undefined : findObject(state, ctx.source);
@@ -772,9 +773,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (b.lki.kind !== 'ability') {
         const moved: Record<string, Binding> = { itLki: { lki: clone(b.lki) }, ...(b.new === null ? {} : { it: { obj: b.new } }) };
         const whose = b.from === 'battlefield' ? b.lki.controller : b.seat;
-        const zoned = { ...base, subject: b.lki, from: b.from, zoneOwner: b.seat, looksBack: b.from === 'battlefield', ...(b.held ? { held: b.held } : {}) };
+        const from = b.part ? 'battlefield' as const : b.from;   // CR 731.3
+        const zoned = { ...base, subject: b.lki, from, zoneOwner: b.seat, looksBack: b.from === 'battlefield', ...(b.held ? { held: b.held } : {}) };
         if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle')) out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } }, ...(b.cause === 'cycle' ? { cycled: true as const } : {}), ...(b.x === undefined ? {} : { x: b.x }), ...(b.by === undefined ? {} : { by: b.by }) });
-        if (b.to === 'exile' && b.from !== 'exile') out.push({ ...zoned, ev: 'exiled', player: whose, bindings: moved });
+        if (b.to === 'exile' && from !== 'exile') out.push({ ...zoned, ev: 'exiled', player: whose, bindings: moved });
         if (b.from === 'graveyard' && b.to !== 'graveyard') out.push({ ...zoned, ev: 'leavesGraveyard', player: b.seat, bindings: moved });
         if (b.to === 'graveyard' && b.from !== 'graveyard') out.push({ ...zoned, ev: 'putIntoGraveyard', player: b.seat, bindings: moved });
       }

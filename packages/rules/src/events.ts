@@ -111,7 +111,9 @@ export type EventBody =
       /** A discard for the card's own cycling: the X announced for it. */
       x?: number;
       /** Sacrificed as this permanent entered (MoveRequest.asEnters). */
-      asEnters?: ObjId }
+      asEnters?: ObjId;
+      /** One of the cards that lay under a merged permanent that has just left (MoveRequest.part). */
+      part?: true }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
   | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
@@ -206,7 +208,7 @@ export type EventBody =
   /** A permanent turned to its other face (CR 701.27). */
   | { k: 'transform'; obj: ObjId }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
-  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp';
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates';
       /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */
       x?: number }
   /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */

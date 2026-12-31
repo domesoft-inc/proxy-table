@@ -64,6 +64,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   // "That creature" is the one the Aura was on as it left.
   [/(attach [^.\n]+? to it\. When [^,\n]+? leaves the battlefield, )that creature's controller sacrifices it\./g, '$1sacrifice enchanted creature by its controller.'],
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
+  [/^Each creature spell you cast costs (\{\d+\}) less to cast if it has mutate\./gm, 'Creature spells with mutate you cast cost $1 less to cast.'],
   // Affinity given to spells is the cost reduction it stands for (CR 702.41a).
   [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
   // Where the spell goes as it resolves is all the first sentence says; said last, the rest still happens.

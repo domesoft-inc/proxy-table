@@ -259,7 +259,7 @@ let exiledCards = false;
 export function quantityText(q: Quantity): string {
   if (isNum(q)) return String(q);
   if ('x' in q) return 'X';
-  if ('bound' in q) return chanceQuantity(q) ?? (q.bound === 'castMana' ? 'the amount of mana spent to cast that spell' : q.bound === 'timesPaid' ? 'the number of times it was kicked' : 'that many');
+  if ('bound' in q) return chanceQuantity(q) ?? (q.bound === 'castMana' ? 'the amount of mana spent to cast that spell' : q.bound === 'timesMutated' ? 'the number of times ~ has mutated' : q.bound === 'timesPaid' ? 'the number of times it was kicked' : 'that many');
   if ('count' in q && q.counters) return 'the number of counters among ' + filterText(q.count, true) + (q.of ? controlledText(q.of) : '');
   if ('count' in q && q.sameName) return 'the most ' + filterText(q.count, true) + ' with the same name';
   if ('count' in q) return 'the number of ' + (q.distinct ? 'differently named ' : '') + countedText(q.count, true) + (q.of ? controlledText(q.of, q.count) : '');
@@ -383,6 +383,7 @@ function amountText(q: Quantity): string {
   if ('x' in q) return 'X';
   const flips = chanceEach(q);
   if (flips) return flips.n;
+  if ('bound' in q && q.bound === 'timesMutated') { pendingX = q; return 'X'; }
   if ('bound' in q) return q.bound === 'castWords' ? '1' : 'that many';
   if ('count' in q || 'players' in q || 'playersWho' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'commanderColors' in q || 'opponentsWhoCouldNot' in q || 'distinctNames' in q || 'kindsAmong' in q || 'party' in q || 'spent' in q || 'colorsOf' in q || 'colorsAmong' in q || 'stillExiled' in q || 'turned' in q) return '1';
   if ('times' in q && perCastWord(q) && q.times > 0) return String(q.times);
@@ -890,7 +891,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const several = s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each ' + v[0] : null;
       const base = several ?? (s.who === 'you' ? 'you ' + v[0] : PLAYER_WORDS[s.who] + ' ' + v[1]);
       if (eq) return one(base + ' life ' + eq);
-      if (!isNum(s.n) && 'bound' in s.n && !perCastWord(s.n)) return one(base + ' that much life');
+      if (!isNum(s.n) && 'bound' in s.n && s.n.bound !== 'timesMutated' && !perCastWord(s.n)) return one(base + ' that much life');
       return one(base + ' ' + amountText(s.n) + ' life' + amountTail(s.n));
     }
     case 'counters':
@@ -1660,7 +1661,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'exerted': return (f?.nameIsSelf ? 'When you exert ' : 'Whenever you exert ') + subject;
     case 'enlists': return 'Whenever ' + subject + ' enlists a creature';
     case 'turnedFaceUp': return 'When ' + subject + ' is turned face up';
-    case 'explores': case 'connives': return 'Whenever ' + subject + ' ' + w.ev;
+    case 'explores': case 'connives': case 'mutates': return 'Whenever ' + subject + ' ' + w.ev;
     case 'exploits': return 'Whenever ' + subject + ' exploits a creature';
     case 'dayNight': return 'Whenever ' + (w.becomes === undefined ? 'day becomes night or night becomes day' : w.becomes === 'day' ? 'night becomes day' : 'day becomes night');
     case 'miracle': return 'When ' + subject + ' is revealed for its miracle';

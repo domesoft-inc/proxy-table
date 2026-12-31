@@ -20,8 +20,9 @@ import { lifeLostTo, countersForbidden, damageUnpreventable, damagedAsWither, da
 import { protectedFrom } from './rules.js';
 import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
 import { tokensAtOnce } from './zones.js';
+import { commanderKeys } from './merged.js';
 import { chosenFor } from './chosen.js';
-import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from './state.js';
+import { countersOn, findObject, hasType, isPlaying, turnLog } from './state.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
 export interface Hit { src: Derived; to: Target; n: number;
@@ -431,7 +432,9 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       const p = state.players[seat];
       if (!p) continue;
       const srcObj = findObject(state, src.id);
-      const card = combat && srcObj && isCommander(state, srcObj) ? srcObj.card : null;
+      // Every commander among the cards of a merged permanent (CR 903.3c).
+      const commanders = combat && srcObj ? commanderKeys(state, srcObj) : [];
+      const card = commanders[0] ?? null;
       emit(state, 'public', { k: 'damage', src: src.id, to: { player: seat }, n, combat, commander: card, ...together(src.id) });
       const noPoison = countersForbidden(state, lib, { player: seat }, 'poison', force);
       if (infect || damagedAsInfect(force, seat)) {
@@ -446,7 +449,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
         p.life -= lost;   // CR 120.3a
         if (lost > 0) emit(state, 'public', { k: 'life', seat, delta: -lost, cause: 'damage' });
       }
-      if (card !== null) p.commanderDamage[card] = (p.commanderDamage[card] ?? 0) + n;   // CR 903.10a
+      for (const c of commanders) p.commanderDamage[c] = (p.commanderDamage[c] ?? 0) + n;   // CR 903.10a
       const toxic = combat ? toxicOf(src) : 0;
       if (toxic > 0 && !noPoison) {
         // CR 702.164c, 120.3g.

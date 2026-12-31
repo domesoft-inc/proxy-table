@@ -610,6 +610,7 @@ function lendsKeywords(abilities: readonly AbilityIR[]): boolean {
 
 /** The abilities among an object's copiable values, without building anything. */
 function abilitiesOf(state: GameState, lib: CardLibrary, o: GameObject): readonly AbilityIR[] {
+  if (o.pile) return printedValues(state, lib, o)?.abilities ?? NONE;
   // Either door of a Room may hold the ability (CR 709.5): which are unlocked is asked of its values afterwards.
   const room = (o.copyOf ?? o.tokenDef?.values)?.room;
   if (room !== undefined) return doors(findDef(lib, room));

@@ -62,6 +62,7 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
     damage: obj.damage,
     attachedTo: obj.attachedTo ? { ...obj.attachedTo } : null,
     partial: false,
+    ...(obj.mutated === undefined ? {} : { mutated: obj.mutated }),
   };
   setCopiable(d, printedValues(state, lib, obj) ?? NO_VALUES);
   const front = frontValue(state, lib, obj);

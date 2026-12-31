@@ -734,6 +734,10 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   game changes it by itself: after a turn in which its player cast no spell it becomes night, after one
   with two spells or more it becomes day. Werewolves turn over with it. To set it by hand, use *Make it
   day or night* in the fix panel.
+- **Mutate:** cast the card and choose its mutate cost, then the creature it joins; as it resolves you are
+  asked whether it goes on top. The two are one creature from then on. A label on it names the cards
+  underneath, and the enlarged card shows their text too. To put it right, right-click the creature:
+  *Merge with…* or *Take the merged cards apart*.
 - **Dungeons and the initiative** show next to a player's name: the room they are in (hold the pointer over
   it to read what it did and where it leads), the dungeons they have completed, and who has the initiative.
   Where a dungeon parts, you are asked which way to go. To put any of it right, right-click the player.

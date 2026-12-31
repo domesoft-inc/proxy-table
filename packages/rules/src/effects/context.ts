@@ -217,7 +217,11 @@ export function paidSource(run: Run): ObjId | null {
 
 export function objectsOf(run: Run, ref: Ref): ObjId[] {
   // CR 702.26b: a phased-out permanent is treated as though it does not exist.
-  return anyObjectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone !== 'phased');
+  const found = anyObjectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone !== 'phased');
+  if (ref.t !== 'self' && ref.t !== 'it' && ref.t !== 'bound') return found;
+  // CR 731.3c: what finds one card of a merged permanent that left finds the others that left with it.
+  const beside = found.flatMap((id) => findObject(run.state, id)?.together ?? []).filter((id) => findObject(run.state, id) !== undefined && !found.includes(id));
+  return beside.length === 0 ? found : [...found, ...new Set(beside)];
 }
 
 /** The other permanents of the description with the name of one of these; what has no name (face down, CR 708.2) shares none. */
@@ -750,6 +754,8 @@ export function quantity(run: Run, q: Quantity): number | null {
   // Said of each permanent a static ability changes (layers.ts), never by an effect.
   if ('timesAttacked' in q) return null;
   const b = run.st.bindings[q.bound];
+  // How often its source has mutated, or had when it left (CR 608.2h).
+  if (!b && q.bound === 'timesMutated') return (run.self !== null ? findObject(run.state, run.self)?.mutated : undefined) ?? run.st.sourceLki?.mutated ?? 0;
   // "The number of times it was kicked" (CR 702.33c): of this spell, or of the one its source was.
   if (!b && q.bound === TIMES_PAID) return run.st.kind === 'spell' ? run.st.times ?? 0 : run.self !== null && findObject(run.state, run.self) ? findObject(run.state, run.self)?.paidTimes ?? 0 : null;
   return b && 'n' in b ? b.n : null;

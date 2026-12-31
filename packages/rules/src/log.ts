@@ -385,6 +385,8 @@ function fixText(state: GameState, lib: CardLibrary, op: FixOp, who: (s: Seat) =
     case 'control': return 'gives ' + who(op.to) + ' control of ' + obj(op.obj) + until(op.until);
     case 'attach': return op.to === null ? 'unattaches ' + obj(op.obj) : 'attaches ' + obj(op.obj) + ' to ' + target(op.to);
     case 'duplicateToken': return 'creates another ' + obj(op.obj);
+    case 'merge': return 'puts ' + obj(op.obj) + (op.over ? ' on top of ' : ' under ') + obj(op.onto) + ': they are one permanent';
+    case 'split': return 'takes the cards from under ' + obj(op.obj);
     case 'transform': return 'turns ' + obj(op.obj) + ' over';
     case 'removeFromCombat': return 'removes ' + obj(op.obj) + ' from combat';
     case 'addAttacker': return 'makes ' + obj(op.obj) + ' attack ' + target(op.target);

@@ -237,7 +237,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'banding', 'flanking', 'evolve', 'extort',
   'transmute',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'cumulative upkeep', 
-  'enlist', 'modular', 'mutate',
+  'enlist', 'modular',
   'outlast', 'poisonous', 'reconfigure', 'scavenge',
   'undaunted', 'bargain', 'boast', 'craft',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',

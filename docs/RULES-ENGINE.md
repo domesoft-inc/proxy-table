@@ -114,6 +114,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | Cases (`text/compile.ts`: `TO_SOLVE`, `SOLVED_LINE`) | "To solve — ..." is written out as its trigger at the end step, "Solved — ..." is held back with a condition like "Max speed" and what stands beside a station symbol. `'solved'` is a designation of the permanent; those the players see are `SEEN_MARKS` (`ObjectRulesView.marks`), and the fix `mark` gives or takes one | 720, 702.169 |
 | Forecast (`text/sameWords.ts`, `casting.ts`) | Written out as an activated ability of the hand that shows its card; the card then lies open until a step that is no upkeep begins (`GameObject.shownFor`, `hidden.hideShown`, which also ends the showing of a miracle) | 702.57 |
 | `prototype.ts`, `castPrototyped.ts` | Prototype: one more way to cast the card; the spell and the permanent it becomes have the mana cost, colors and size of the inset frame, given by `library.printedValues`, so a copy has them too. Not offered for a cast without paying the mana cost | 702.160, 719 |
+| `mutate.ts`, `merged.ts` | Mutate: a way to cast the card (`castWays.ts`), offered only with a non-Human creature of its owner to target; as it resolves its controller says whether it goes on top, and it merges (`stack.ts`). A merged permanent keeps its object: `GameObject`'s own card, token and face are the top part, `GameObject.pile` holds the others, and `PhysicalCard.obj` of each is that one permanent. `library.printedValues` adds the abilities of all parts, in the order they came, so copies have them. When it leaves, `zones.ts` moves each card after the top one (`MoveRequest.part`: it did not leave the battlefield a second time), and what finds one finds all (`GameObject.together`). The view lists the parts (`ObjectView.under`); the fixes `merge` and `split` put it right by hand. Not asked: the order of the cards in a graveyard or library (CR 731.3a) | 702.140, 731 |
 | `splice.ts` | Splice: cards of the caster's hand whose text (and cost) is added to a spell of the named quality; asked last before modes and targets, of the caster alone and whatever the hand holds, for every spell that some card of their deck could be spliced onto; what is spliced is shown to everyone | 702.47 |
 | `miracle.ts` | Miracle: the first card a player draws in a turn, when it has miracle, is shown to everyone if its owner says so at that very draw (the rest of the draw waits beneath the question, `zones.drawCards`); then its triggered ability offers the cast, and once that has left the stack the card is hidden again. The others are told only that a card is being drawn, and a player whose deck has a card with miracle is stopped at every first draw, so that the stop gives nothing away | 702.94 |
 | `umbra.ts` | Umbra armor (totem armor): an Aura is destroyed instead of what it enchants. Of several such Auras the oldest goes, without asking | 702.89 |
@@ -631,7 +632,7 @@ invents and explains in reminder text is read from the explanation (3.2).
 
 **Alternative costs with a condition or a sacrifice** (`castWays.ts`): disturb (the back face, from the graveyard), prowl, surge, freerunning (what dealt combat damage this turn is in the turn's log) and emerge (one way for each creature that could be sacrificed). Madness is a move changed in `zones.ts` and a trigger from exile; entwine is a cost kept with the modes; level symbols are read by `text/compile.ts` like station symbols. Entwine where all the modes are two or more above the number said, and madness on a land, stay by hand.
 
-**Left to the players for good:** banding, mutate, companion, attractions, stickers, subgames.
+**Left to the players for good:** banding, companion, attractions, stickers, subgames.
 
 ### 3.5 Tokens
 
@@ -1505,7 +1506,7 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 
 - Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
-- Mutate and merging (731), banding.
+- Banding.
 - Subgames (730), restarting (728), controlling another player (724), attractions, stickers.
 - The full dependency system (613.8) beyond what section 6 describes.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.

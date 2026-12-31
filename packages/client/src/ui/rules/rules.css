@@ -204,6 +204,7 @@
 .badge.r-colors { display: inline-flex; gap: 2px; padding: 1px 3px; }
 .badge.r-colors .pip { font-size: 10px; line-height: 1; }
 .fix-panel .check .pip { margin-right: 4px; }
+.badge.r-merged { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge.r-exiled-with { color: var(--muted); }
 .badge.r-check { color: var(--warn); }
 /* A permanent shown as the card it is a copy of for now. */
