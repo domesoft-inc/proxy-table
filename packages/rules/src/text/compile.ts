@@ -11,6 +11,7 @@ import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, AbilityOf, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import { SACRIFICED } from './grammar/quantity.js';
+import { laterX } from './grammar/turnObjects.js';
 import type { ManaType } from '../state.js';
 import { inKnownWords, selfSaid } from './sameWords.js';
 import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS, shiftTargets } from '../ir.js';
@@ -858,7 +859,10 @@ const enlistAbilities = (span: Span): AbilityIR[] => [
   { kind: 'triggered', when: clone(ENLIST.when), optional: false, effect: clone(ENLIST.effect), conf: 'understood', span },
 ];
 
-function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
+function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
+  // "If X is 5 or more" after a sentence that said what X is.
+  const known = JSON.stringify(asFound).includes('"a":{"x":true}') ? laterX(asFound, span.text) : null;
+  const asRead = known ?? asFound;
   const unsettled = otherThanAttached(asRead, span.text);
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const either = settleThatOrController(unsettled);

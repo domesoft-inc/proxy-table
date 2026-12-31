@@ -153,6 +153,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\bof your library face down\. You may look at )and ((?:play|cast) th(?:at card|ose cards) this turn)/g, '$1it for as long as it remains exiled. You may $2'],
   [/((?<!\bof your library )\bface down\b[^"]*?\. You may )look at and (?=(?:play|cast) th(?:at card|ose cards) (?:for as long as|this turn))/g, '$1'],
   [/(\b[Ll]ook at the top [^.]*\. Exile one of (?:them|those cards)(?: face down)? and put the (?:rest|other) [^.]*\. You may (?:play|cast) )the exiled card\b(?=[^.]*(?:this turn|for as long as))/g, '$1that card'],
+  [/\b(Whenever (?:~|this creature) attacks, you win the game if )there are (\w+ or more counters) on it or\b/g, '$1there are $2 on ~ or'],
+  [/\b(if you control no permanents other than (?:~|this \w+) and )have no cards in hand,/g, '$1you have no cards in hand,'],
   [/\bTempting offer — (?=Search your library for a land card)/g, ''],
   [/\bwith mana value X or less( from your graveyard to the battlefield), where X is (?:this creature|~)'s power\./g, "with mana value no more than its own power$1."],
   // The graveyard of the player just dealt damage.
