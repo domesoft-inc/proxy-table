@@ -8,7 +8,7 @@ import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { anotherOr, bareSearch, filterPhrase } from './filter.js';
 import { PLAYER_WORDS, player } from './player.js';
-import { amount, count, whereLetter } from './quantity.js';
+import { amount, count, thatMany, whereLetter } from './quantity.js';
 
 type Steps = StepIR[];
 
@@ -100,6 +100,8 @@ export const given: P<Given> = alt<P<Given>[]>(
   map(seq(count, filterPhrase, lit('of their choice that (share|shares) a'), word('card', 'creature'), lit('type with it')), ([n, f, , kind]): Given | null =>
     (f.f.sharesTypeWith ? null : { filter: { ...f.f, sharesTypeWith: { t: 'bound', name: 'sacrificed' }, ...(kind === 'card' ? { cardTypes: true as const } : {}) }, n })),
   map(seq(count, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given => ({ filter: f.f, n })),
+  // "Sacrifices that many permanents of their choice": as many as the event, or what was just done, says (compile.ts settleAmount).
+  map(seq(thatMany, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given | null => (f.plural ? { filter: f.f, n } : null)),
   map(anotherOr, (filter): Given => ({ filter, n: 1 })),
   map(seq(word('another'), filterPhrase), ([, f]): Given | null => (f.plural ? null : { filter: { ...f.f, other: true }, n: 1 })),
 );
