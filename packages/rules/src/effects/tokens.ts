@@ -196,6 +196,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   const each = step.spec.copyOf && (step.spec.copyOf.t === 'each' || step.every) ? objectsOf(run, step.spec.copyOf) : null;
   const defs = each ? each.map((id) => tokenDefOf(run, step.spec, id)) : [tokenDefOf(run, step.spec)];
   if (each && each.length === 0) { memo.them = []; return 'next'; }
+  // "A copy of the exiled card" with no card exiled, or none there any more: no token (CR 609.3, 607.2a).
+  if (step.spec.copyOf?.t === 'linked' && objectsOf(run, step.spec.copyOf).length === 0) { memo.them = []; return 'next'; }
   // Nothing was chosen as that target, or it was gone or illegal before this began: no token of it (CR 608.2b).
   const copied = step.spec.copyOf;
   if (copied?.t === 'target' && !defs[0] && !run.blind && announcedTargets(run, copied.i).every((x) => 'obj' in x && (findObject(state, x.obj) !== undefined || run.st.lostTargets?.includes(x.obj)))) { memo.them = []; return 'next'; }

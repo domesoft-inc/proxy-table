@@ -239,3 +239,15 @@ describe('"defending player" said by something that does not attack itself (CR 5
     expect([of(t, 'Test One').power, of(t, 'Test Two').power, byHand(t)]).toEqual([5, 3, 0]);
   });
 });
+
+describe('"a token that\'s a copy of the exiled card" (CR 607.2a, 609.3)', () => {
+  it('is no token when no card was exiled, and that card\'s copy when one was', () => {
+    const steed = readCard('Test Steed', 'Creature — Horse', '{U}', 'When this creature enters, you may exile an artifact card from your hand.\nWhenever this creature attacks, create a tapped and attacking token that\'s a copy of the exiled card. Sacrifice that token at end of combat.\n{1}: Create a token that\'s a copy of the exiled card.', '4/3');
+    for (const yes of [true, false]) {
+      const t = playTable({ libraries: libraries(), hands: [[steed, readCard('Test Jar', 'Artifact', '{1}', '')], []] });
+      t.cast(0, 'Test Steed', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: yes ? p.body.from.slice(0, 1) : [] } : say(yes)(p, t)));
+      t.activate(0, 'Test Steed', 2);
+      expect([t.sc.state.zones.exile.length, t.names(t.sc.state.zones.battlefield).filter((n) => n === 'Test Jar').length, byHand(t)], String(yes)).toEqual(yes ? [1, 1, 0] : [0, 0, 0]);
+    }
+  });
+});
