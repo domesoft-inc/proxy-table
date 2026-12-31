@@ -271,7 +271,7 @@ export const combatSentences: P<Steps> = alt<P<Steps>[]>(
 );
 
 /** "This damage can't be prevented" (CR 615.12), said of the damage of the sentence before. */
-export const noPrevention: P<unknown> = lit("this damage can't be prevented");
+export const noPrevention: P<unknown> = lit("(this|the) damage can't be prevented");
 
 /** Marks the damage instruction a "can't be prevented" sentence follows; null when it is not clear which damage is meant. */
 export function unpreventable(steps: readonly StepIR[]): StepIR[] | null {

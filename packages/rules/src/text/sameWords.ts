@@ -361,6 +361,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b([Cc]hoose) ((?:[a-z ]+, )*[a-z ]+,? or (?![a-z ]*(?:random|protection))[a-z ]+)\. ([^.\n"]+? gains?) that ability until end of turn\./g, '$3 your choice of $2 until end of turn.'],
   // The card that was the one thing returned (CR 608.2h).
   [/^((?:Return target [^.\n]*? card [^.\n]*?\.) [^.\n]*?)\bthe (power|toughness|mana value) of the card returned this way\b/gm, "$1that card's $2"],
+  [/\b([Tt]his creature) and each creature it's blocking\b/g, '$1 and each creature blocked by $1'],
   [/\b(target creature [^.,"\n]*?)that's attacking you\b/g, '$1attacking you'],
   [/\b(If [^.\n]*?, )you incubate\b/g, '$1incubate'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],

@@ -10,7 +10,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { colorWord, keywordName } from './vocab.js';
 import { counted, moreFewer, others, saidOfPlayer, versus, withoutZone } from './otherPlayers.js';
 import { cardName, namedCondition, ownAllCondition } from './named.js';
-import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
+import { anyCounterOnIt, kindCounterOnIt, lifeVersus } from './conditionMore.js';
 import { againstStart } from './startingLife.js';
 import { chanceCondition } from './chanceWords.js';
 import { voteCondition } from './voting.js';
@@ -147,6 +147,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   itsStats,
   // "If that creature had a counter on it": counters of any kind (conditionMore.ts).
   anyCounterOnIt,
+  kindCounterOnIt,
   // "if it had no time counters on it": as it last was on the battlefield (CR 603.10a).
   map(seq(word('it'), word('has', 'had'), word('no'), counterKind, word('counters'), lit('on it')),
     ([, , , kind]): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind }, cmp: '=', b: 0 })),
