@@ -324,7 +324,7 @@ export function quantityText(q: Quantity): string {
   if ('turned' in q && q.greatest) return 'the greatest mana value among ' + turnedText(q, true);
   if ('turned' in q) return 'the number of ' + turnedText(q, true);
   if ('happened' in q) {
-    if (q.who === 'opponents') return 'life your opponents have lost this turn';
+    if (q.who === 'opponents') return q.happened === 'damageTaken' ? 'the damage dealt to your opponents this turn' : 'life your opponents have lost this turn';
     const moreWords = happenedMoreAmount(q);
     if (moreWords !== null) return moreWords;
     if (q.happened === 'permanentDied') return 'the number of permanents put into a graveyard from the battlefield this turn';

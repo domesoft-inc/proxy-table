@@ -23,6 +23,7 @@ describe('reading', () => {
   it('is said back', () => {
     const says = (text: string) => readCard('Test Rule', 'Creature — Bear', '{1}', text, '1/1').extra.map((a) => explainAbility(a).replace(/\.$/, ''));
     expect(says('As Test Rule enters, you may sacrifice any number of lands. It enters with three times that many +1/+1 counters on it.')).toStrictEqual(['As ~ enters, you may sacrifice any number of lands. ~ enters with 3 times that many +1/+1 counters on it']);
+    expect(says('Test Rule enters with X +1/+1 counters on it, where X is the damage dealt to your opponents this turn.')[0]).toContain('the damage dealt to your opponents this turn');
     expect(says("Spells and abilities your opponents control can't cause you to sacrifice permanents.")).toStrictEqual(["Spells and abilities your opponents control can't cause you to sacrifice permanents"]);
   });
 });
