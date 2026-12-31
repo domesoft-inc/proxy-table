@@ -213,6 +213,13 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Two reductions with a condition each are two abilities (CR 601.2f).
   [/^(This spell|~) (costs (?:\{[^}\n]+\})+ less to cast if [^.,\n]+?)(?: and|\. It also costs) ((?:\{[^}\n]+\})+ less to cast if [^.,\n]+)\./gm, '$1 $2.\n$1 costs $3.'],
   [/^(Flashback (?:\{[^}\n]+\})+)\. (This spell costs \{X\} less to cast this way,)/gm, '$1\n$2'],
+  // Two adjectives rather than a clause.
+  [/\bnonland permanents that aren't legendary\b/g, 'nonland, nonlegendary permanents'],
+  // One a turn, and what was cast before counts too (CR 601.2i).
+  [/^Each player who has cast a (\w+) spell this turn can't cast additional \1 spells\./gm, "Each player can't cast more than one $1 spell each turn."],
+  [/^(?:Threshold — )?You can't cast (?:this spell|~|[A-Z][\w',-]*(?: [A-Z][\w',-]*| of| the)*) unless ([^.\n]+)\./gm, 'Cast this spell only if $1.'],
+  [/^(Return all) creatures (to their owners' hands) except for (\w+?)s, (\w+?)s, (\w+?)e?s, and (\w+?)s\./gm, '$1 non-$3, non-$4, non-$5, non-$6 creatures $2.'],
+  [/^(Target player draws cards equal to half the number of cards in their library) and loses half their life\. Round (up|down) each time\./gm, '$1, rounded $2. That player loses half their life, rounded $2.'],
   // "~'s owner shuffles it into their library" (CR 701.24).
   [/, (?:this creature|~)'s owner shuffles it into their library\./g, ", shuffle ~ into its owner's library."],
   [/\bProliferate twice\./g, 'Proliferate, then proliferate.'],

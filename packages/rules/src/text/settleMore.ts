@@ -347,8 +347,8 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
       }
       // The source of an ability that triggers again likewise (replace.ts extraTriggers).
       if (rep?.event === 'triggerFires' && rep.match) {
-        const { source, ...rest } = rep.match;
-        return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'anyOf') ? body : null;
+        const { source, cause, ...rest } = rep.match as { source?: unknown; cause?: unknown };
+        return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'anyOf') && only({ cause }, 'anyOf') ? body : null;
       }
       // What counters are put on, what would die, what would enter: judged with the whole matcher (replace.ts matchBody).
       if (rep?.event === 'counters' || rep?.event === 'zoneChange' || rep?.event === 'enter') {
