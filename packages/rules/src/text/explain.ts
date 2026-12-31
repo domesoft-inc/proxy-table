@@ -1286,19 +1286,19 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const short = s.shortProliferates ? '. If you put fewer than ' + amountText(s.take) + ' cards onto the battlefield this way, proliferate a number of times equal to the difference' : '';
       if (any && s.take !== 1 && !s.revealTaken) {
         return one(top + ', you may put ' + (JSON.stringify(s.take) === JSON.stringify(s.n) ? 'any number' : 'up to ' + amountText(s.take)) + ' of them' + where + ' and '
-          + (s.rest === 'bottom' ? 'the rest on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'the rest into your graveyard' : s.rest === 'hand' ? 'the rest into your hand' : 'the rest on top of your library'));
+          + (s.rest === 'bottom' ? 'the rest on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'the rest into your graveyard' : s.rest === 'hand' ? 'the rest into your hand' : 'the rest on top of your library' + (s.order ? ' in any order' : '')));
       }
       const kinds = s.filter?.anyOf !== undefined && Object.keys(s.filter).length === 1;
       if (s.filter && !any && !s.all && !s.must && (s.oneOf || kinds || (s.revealTaken && s.take !== 1 && typeof s.take === 'number'))) {
         const count = JSON.stringify(s.take) === JSON.stringify(s.n) ? 'any number of ' : 'up to ' + amountText(s.take) + ' ';
         const what = s.oneOf ? eachKindText(s.oneOf) : s.take === 1 ? article(cardWords(s.filter, false)) : count + cardWords(s.filter, true);
-        const last = s.rest === 'bottom' ? 'on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'into your graveyard' : s.rest === 'hand' ? 'into your hand' : 'on top of your library';
+        const last = s.rest === 'bottom' ? 'on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'into your graveyard' : s.rest === 'hand' ? 'into your hand' : 'on top of your library' + (s.order ? ' in any order' : '');
         return one(top + '. You may ' + (s.revealTaken ? 'reveal ' : 'put ') + what + ' from among them' + (s.revealTaken ? ' and put ' + (s.take === 1 ? 'it' : 'them') : '') + where + (s.attacking ? ' and attacking' : '') + '. Put the rest ' + last + short);
       }
       if (s.filter && !any && !s.revealTaken && (s.all || s.must || s.tapped || s.rest === 'hand' || s.take !== 1)) {
         const which = s.all ? 'all ' + cardsOfKind(s.filter) : s.take === 1 ? aFilter(s.filter).replace(/ ?cards?$/, '') + ' card' : (isNum(s.take) ? 'up to ' + s.take + ' ' : 'any number of ') + cardsOfKind(s.filter);
         return one(top + (s.all || s.must ? ', put ' : ', you may put ') + which + ' from among them' + where + (s.attacking ? ' and attacking' : '') + ' and '
-          + (s.rest === 'bottom' ? 'the rest on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'the rest into your graveyard' : s.rest === 'hand' ? 'the rest into your hand' : 'the rest on top of your library') + short);
+          + (s.rest === 'bottom' ? 'the rest on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'the rest into your graveyard' : s.rest === 'hand' ? 'the rest into your hand' : 'the rest on top of your library' + (s.order ? ' in any order' : '')) + short);
       }
       const pick = any && s.take === 1 && !s.revealTaken ? 'you may put one of them' + where
         : any ? (s.take === 1 ? 'you may reveal a card from among them and put it' : 'reveal any number of cards from among them and put them') + where
@@ -1306,7 +1306,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         : s.take !== 1 ? (s.revealTaken && typeof s.take === 'number' && typeof s.n === 'number' && s.take < s.n && s.n >= 20 ? 'you may reveal up to ' + amountText(s.take) + ' ' : 'reveal any number of ') + filterText(s.filter).replace(/ ?card$/, '') + ' cards from among them and put them' + where
         : s.reveal || s.revealTaken ? 'you may reveal ' + aFilter(s.filter).replace(/ card$/, '') + ' card from among them and put it' + where
         : 'you may put ' + article(cardWords(s.filter, false)) + ' from among them' + where;
-      const rest = s.rest === 'bottom' ? 'the rest on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'the rest into your graveyard' : 'the rest on top of your library';
+      const rest = s.rest === 'bottom' ? 'the rest on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'the rest into your graveyard' : s.rest === 'hand' ? 'the rest into your hand' : 'the rest on top of your library' + (s.order ? ' in any order' : '');
       if (s.to === 'battlefield' && s.filter && typeof s.take === 'number' && s.take > 1 && !s.reveal && !s.revealTaken) {
         return one(top + ', put up to ' + s.take + ' ' + filterText(s.filter).replace(/ ?card$/, '') + ' cards from among them' + where + ' and ' + rest + short);
       }
