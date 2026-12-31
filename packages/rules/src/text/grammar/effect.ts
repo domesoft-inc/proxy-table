@@ -73,6 +73,7 @@ import { exiledPlay, playUntilNext } from './exiledPlay.js';
 import { auraToToken, raceExile } from './raceExile.js';
 import { clashes, oddOrEven, processOf } from './clash.js';
 import { sharedKeywords } from './sharedKeywords.js';
+import { withNames } from './named.js';
 
 type Steps = StepIR[];
 const one = (s: StepIR): Steps => [s];
@@ -1507,7 +1508,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // A token the effect has just made and named can be spoken of by that name (CR 111.4, named.ts).
     const made = out.steps.flatMap((x) => (x.op === 'token' && x.spec.name !== undefined ? [x.spec.name] : []));
     const was = movedOne(out.steps[out.steps.length - 1]);
-    const c: ParseCtx = { ...outer, ...(made.length > 0 ? { names: [...(outer.names ?? []), ...made] } : {}), ...(was ? { was } : {}) };
+    const c: ParseCtx = { ...outer, ...(made.length > 0 ? { names: withNames(outer.names ?? [], made) } : {}), ...(was ? { was } : {}) };
     const t = toks.slice(0, e);
     const whole = (p: P<unknown>): boolean => p(t, s, c)?.i === e;
     if (whole(sorceryAndOnce)) { out.sorcery = true; out.oncePerTurn = true; return; }

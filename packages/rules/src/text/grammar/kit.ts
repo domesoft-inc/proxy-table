@@ -256,6 +256,21 @@ export function lazy<T>(f: () => P<T>): P<T> {
   return (t, i, c) => (p ??= f())(t, i, c);
 }
 
+/**
+ * The same parser, asked only once for each place in one list of tokens: for a phrase that many
+ * alternatives begin with ("target creature you control", then a different word in each). Only for a
+ * parser that depends on nothing but the tokens and the context, and whose value nobody changes.
+ */
+export function remembered<T>(p: P<T>): P<T> {
+  const known = new WeakMap<readonly Token[], { c: ParseCtx; at: Res<T>[] }>();
+  return starting((t, i, c) => {
+    let memo = known.get(t);
+    if (!memo || memo.c !== c) known.set(t, memo = { c, at: [] });
+    const r = memo.at[i];
+    return r !== undefined ? r : (memo.at[i] = p(t, i, c));
+  }, () => startsOf(p));
+}
+
 /** A named capture, for templates: the same parser, its value labelled. */
 export function slot<K extends string, T>(name: K, p: P<T>): P<Record<K, T>> {
   return map(p, (v) => ({ [name]: v }) as Record<K, T>);

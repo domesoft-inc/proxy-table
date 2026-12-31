@@ -9,7 +9,7 @@ import type { Color } from '@proxytable/shared';
 import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import type { P } from './kit.js';
-import { ahead, alt, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { linkedSuffix } from './linked.js';
@@ -363,7 +363,7 @@ const leadWord = opt(alt(map(word('another'), () => 'another'), map(word('other'
 const adjectives = many(adjective, opt(betweenNon));
 const suffixes = many(suffix);
 /** The whole phrase. The value also says whether its noun was plural. */
-export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
+export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered((t, i, c) => {
   const lead = leadWord(t, i, c) as { v: string | undefined; i: number };
   const adjs = adjectives(t, lead.i, c) as { v: Adj[]; i: number };
   const nouns = nounGroup(t, adjs.i, c);
@@ -425,7 +425,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
     }
   }
   return { v: { f: sortFilter(f), plural: n.plural }, i: sufs.i };
-};
+});
 
 /** Fields in one fixed order, so equal filters are equal JSON. */
 export function sortFilter(f: ObjectFilter): ObjectFilter {

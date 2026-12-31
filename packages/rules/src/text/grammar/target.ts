@@ -6,7 +6,7 @@ import { SAME_AIM } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, not, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtype } from './vocab.js';
 import { linkedRef } from './linked.js';
@@ -61,11 +61,13 @@ const playerNoun: P<'any' | 'opponent'> = alt(map(word('player', 'players'), () 
  * own each, one target of any of them; whose it is is said once, at the end. Only where the plain
  * phrase stops short of it.
  */
+const kindsAlike = seq(fixed, word('target'), filterPhrase, many(map(seq(punct(','), not(word('or')), filterPhrase), ([, , f]) => f), undefined), opt(punct(',')), word('or'), filterPhrase);
+const plainTarget = seq(fixed, word('target'), filterPhrase);
 const kindsOfTarget: P<TargetReq> = (t, i, c) => {
-  const r = seq(fixed, word('target'), filterPhrase, many(map(seq(punct(','), not(word('or')), filterPhrase), ([, , f]) => f), undefined), opt(punct(',')), word('or'), filterPhrase)(t, i, c);
+  const r = kindsAlike(t, i, c);
   if (!r) return null;
   const [n, , a, more, comma, , z] = r.v;
-  const plain = seq(fixed, word('target'), filterPhrase)(t, i, c);
+  const plain = plainTarget(t, i, c);
   if ((plain && plain.i >= r.i) || (comma === undefined) !== (more.length === 0) || n.max !== 1) return null;
   const before = [a, ...more];
   if ([...before, z].some((x) => x.plural || x.f.zone !== undefined) || before.some((x) => x.f.controller !== undefined)) return null;
@@ -89,8 +91,9 @@ const orSpell: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
 );
 
 /** "Target spell or creature with flying", "another target nonland permanent or spell": filter is about the spell, or about the permanent. */
+const targetOrSpell = seq(fixed, opt(word('another', 'other')), word('target'), orSpell);
 const spellOrPermanent: P<{ n: { min: number; max: number }; filter: ObjectFilter; or: ObjectFilter }> = (t, i, c) => {
-  const r = seq(fixed, opt(word('another', 'other')), word('target'), orSpell)(t, i, c);
+  const r = targetOrSpell(t, i, c);
   if (!r || r.v[0].max !== 1) return null;
   const [n, other, , { zone: _z, ...or }] = r.v;
   // "With mana value 3 or less" and "that's red" are said of both; what only a permanent can be ("with flying",
@@ -101,56 +104,56 @@ const spellOrPermanent: P<{ n: { min: number; max: number }; filter: ObjectFilte
   return { v: { n, filter: sortFilter({ ...both, zone: 'stack' }), or: sortFilter({ ...or, ...both }) }, i: r.i };
 };
 
+/** Every kind of target phrase; its words are put to it by targetReq. */
+const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
+  // "Target spell, nonland permanent, or card in a graveyard": three zones, one target (CR 115.2).
+  map(seq(lit('target spell'), punct(','), beforeComma, punct(','), lit('or card in a graveyard')), ([, , b]) =>
+    ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? req('object', 1, 1, { filter: { zone: 'stack' }, or: b.f, orToo: { zone: 'graveyard' } }) : null)),
+  map(lit('any target'), () => req('any', 1, 1)),
+  map(lit('one or two targets'), () => req('any', 1, 2)),
+  map(lit('one, two, or three targets'), () => req('any', 1, 3)),
+  map(lit('any other target'), () => req('any', 1, 1, { filter: { other: true } })),
+  map(seq(fixed, word('target'), playerNoun, word('or'), word('planeswalker', 'planeswalkers')),
+    ([n, , p]) => req('any', n.min, n.max, { filter: { types: ['planeswalker'] }, ...(p === 'opponent' ? { players: 'opponent' as const } : {}) })),
+  map(seq(fixed, word('target'), word('creature', 'creatures'), word('or'), word('player', 'players')),
+    ([n]) => req('any', n.min, n.max, { filter: { types: ['creature'] } })),
+  map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
+    ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
+  map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
+  // Two zones, one target of either kind (CR 115.2).
+  map(spellOrPermanent, ({ n, filter, or }) => req('object', n.min, n.max, { filter, or })),
+  // "noncreature artifact or noncreature enchantment": the same words refused of both kinds.
+  map(seq(fixed, word('target'), filterPhrase, word('or'), filterPhrase), ([n, , a, , b]) => {
+    const { types: ta, not: na, ...ra } = a.f;
+    const { types: tb, not: nb, ...rb } = b.f;
+    return ta && tb && na && JSON.stringify(na) === JSON.stringify(nb) && JSON.stringify(ra) === JSON.stringify(rb)
+      ? req('object', n.min, n.max, { filter: sortFilter({ ...a.f, types: [...ta, ...tb] }) }) : null;
+  }),
+  map(seq(fixed, word('target'), stackItem), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
+  map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
+  kindsOfTarget,
+  map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'creatureType' as const })),
+  map(seq(fixed, word('target'), filterPhrase, lit('that shares a card type with it')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const, shareWithPrevious: true as const })),
+  map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
+    ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) })),
+  map(seq(fixed, word('target'), word('another', 'other'), filterPhrase),
+    ([n, , , f]) => req('object', n.min, n.max, { filter: sortFilter({ ...f.f, other: true }) })),
+  // "a second target permanent", "a third target creature": one more, different from those before it (CR 115.3).
+  map(seq(word('a'), word('second', 'third'), word('target'), filterPhrase), ([, , , f]) => req('object', 1, 1, { filter: sortFilter({ ...f.f, other: true }) })),
+  // "each of up to three targets", "up to X targets": anything damage can be dealt to (CR 115.4).
+  map(seq(howMany, word('targets')), ([n]) => (n.max < 2 ? null : req('any', n.min, n.max, { ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) }))),
+  // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).
+  map(seq(fixed, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
+);
 /** The requirement of one "target ..." phrase, with its index left at 0 (compile.ts numbers them). */
-export const targetReq: P<TargetReq> = (t, i, c) => {
-  const start = i;
-  const body: P<TargetReq> = alt<P<TargetReq>[]>(
-    // "Target spell, nonland permanent, or card in a graveyard": three zones, one target (CR 115.2).
-    map(seq(lit('target spell'), punct(','), beforeComma, punct(','), lit('or card in a graveyard')), ([, , b]) =>
-      ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? req('object', 1, 1, { filter: { zone: 'stack' }, or: b.f, orToo: { zone: 'graveyard' } }) : null)),
-    map(lit('any target'), () => req('any', 1, 1)),
-    map(lit('one or two targets'), () => req('any', 1, 2)),
-    map(lit('one, two, or three targets'), () => req('any', 1, 3)),
-    map(lit('any other target'), () => req('any', 1, 1, { filter: { other: true } })),
-    map(seq(fixed, word('target'), playerNoun, word('or'), word('planeswalker', 'planeswalkers')),
-      ([n, , p]) => req('any', n.min, n.max, { filter: { types: ['planeswalker'] }, ...(p === 'opponent' ? { players: 'opponent' as const } : {}) })),
-    map(seq(fixed, word('target'), word('creature', 'creatures'), word('or'), word('player', 'players')),
-      ([n]) => req('any', n.min, n.max, { filter: { types: ['creature'] } })),
-    map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
-      ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
-    map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
-    // Two zones, one target of either kind (CR 115.2).
-    map(spellOrPermanent, ({ n, filter, or }) => req('object', n.min, n.max, { filter, or })),
-    // "noncreature artifact or noncreature enchantment": the same words refused of both kinds.
-    map(seq(fixed, word('target'), filterPhrase, word('or'), filterPhrase), ([n, , a, , b]) => {
-      const { types: ta, not: na, ...ra } = a.f;
-      const { types: tb, not: nb, ...rb } = b.f;
-      return ta && tb && na && JSON.stringify(na) === JSON.stringify(nb) && JSON.stringify(ra) === JSON.stringify(rb)
-        ? req('object', n.min, n.max, { filter: sortFilter({ ...a.f, types: [...ta, ...tb] }) }) : null;
-    }),
-    map(seq(fixed, word('target'), stackItem), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
-    map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
-    kindsOfTarget,
-    map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'creatureType' as const })),
-    map(seq(fixed, word('target'), filterPhrase, lit('that shares a card type with it')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const, shareWithPrevious: true as const })),
-    map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
-      ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) })),
-    map(seq(fixed, word('target'), word('another', 'other'), filterPhrase),
-      ([n, , , f]) => req('object', n.min, n.max, { filter: sortFilter({ ...f.f, other: true }) })),
-    // "a second target permanent", "a third target creature": one more, different from those before it (CR 115.3).
-    map(seq(word('a'), word('second', 'third'), word('target'), filterPhrase), ([, , , f]) => req('object', 1, 1, { filter: sortFilter({ ...f.f, other: true }) })),
-    // "each of up to three targets", "up to X targets": anything damage can be dealt to (CR 115.4).
-    map(seq(howMany, word('targets')), ([n]) => (n.max < 2 ? null : req('any', n.min, n.max, { ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) }))),
-    // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).
-    map(seq(fixed, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
-  );
+export const targetReq: P<TargetReq> = remembered((t, i, c) => {
   // "any number of target creature cards with total power 10 or less from your graveyard": a limit on them all together (together.ts).
-  const limited = withTogether(body, t, i, c);
-  if (limited && limited.v.what === 'object' && limited.v.max > 1 && !limited.v.upTo) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, start, limited.i) }, i: limited.i };
-  const r = body(t, i, c);
+  const limited = withTogether(targetKinds, t, i, c);
+  if (limited && limited.v.what === 'object' && limited.v.max > 1 && !limited.v.upTo) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
+  const r = targetKinds(t, i, c);
   if (!r) return null;
-  return { v: { ...r.v, text: phraseText(t, start, r.i) }, i: r.i };
-};
+  return { v: { ...r.v, text: phraseText(t, i, r.i) }, i: r.i };
+});
 
 function phraseText(t: readonly Token[], from: number, to: number): string {
   return t.slice(from, to).map((tk) => (tk.k === 'word' ? (tk.raw === 'X' || /[A-Z]/.test(tk.raw.slice(1)) || (/^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w)) ? tk.raw : tk.w) : tk.k === 'num' ? String(tk.n) : tk.k === 'self' ? '~' : tk.k === 'punct' ? tk.p : tk.k === 'pt' ? tk.p + '/' + tk.t : '')).join(' ').replace(/ ,/g, ',');
