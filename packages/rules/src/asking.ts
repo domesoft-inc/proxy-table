@@ -22,6 +22,9 @@ export function whileAsking<T>(state: GameState, lib: CardLibrary, answer: () =>
   }
 }
 
+/** Whether a question about this state is being answered, so that what once() works out is kept. */
+export const isAsking = (state: GameState, lib: CardLibrary): boolean => asking?.state === state && asking.lib === lib;
+
 /** make(), or what it gave for the same key earlier in this question. Outside a question it is always made anew. */
 export function once<T>(state: GameState, lib: CardLibrary, key: string, make: () => T): T {
   if (asking?.state !== state || asking.lib !== lib) return make();

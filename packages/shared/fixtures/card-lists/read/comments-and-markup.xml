@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cockatrice_carddatabase version="4">
+  <cards>
+    <!-- <card><name>Commented out</name></card> -->
+    <card><name>Before<!-- in between -->After</name><text>one &am<!-- cut -->p; two<!-- end --></text></card>
+    <!---->
+    <!-- - -- <b> & " -->
+    <card><!-- first --><name>Data <![CDATA[<b> & &amp; ]]>end</name><text><![CDATA[]]></text><related><![CDATA[Made ]]></related><set num="1"><![CDATA[ABC]]></set></card>
+    <card><name><![CDATA[ ]]></name></card>
+    <card><name>Marked <i>up</i> name</name><text>One <b>two</b> three <br/>four &am<i/>p; five</text><prop>words<type>Crea<x>nothing</x>ture</type>more</prop><set num="3">A<b/>BC</set><related>Some<name>inner</name>one</related></card>
+    <card><name><b>only inside</b></name></card>
+  </cards>
+</cockatrice_carddatabase>

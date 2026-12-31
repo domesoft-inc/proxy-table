@@ -51,4 +51,10 @@ describe('parseCardDatabaseChunked', () => {
     expect(parseCardDatabaseChunked('')).toEqual([]);
     expect(parseCardDatabaseChunked('<html></html>')).toEqual([]);
   });
+
+  it('is not misled by a commented-out card after the end of the list', () => {
+    const xml = '<cockatrice_carddatabase><cards><card><name>Whole</name><set num="1">ABC</set></card></cards><!-- <card></card> --></cockatrice_carddatabase>';
+    expect(parseCardDatabaseChunked(xml)).toEqual(parseCardDatabase(xml));
+    expect(parseCardDatabaseChunked(xml)[0]?.printings).toHaveLength(1);
+  });
 });

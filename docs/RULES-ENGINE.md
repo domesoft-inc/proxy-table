@@ -578,7 +578,7 @@ The pipeline, applied to every face of every card (custom sets, `cards.xml` and 
    - Split on lines first. Then split keyword lists ("Flying, haste", "Menace, Haste"), modal bullets under "Choose one —", and ability-word prefixes ("Name — When…": the label is dropped, 207.2c). Quoted granted abilities become nested parses.
    - On an instant or sorcery (`splitAbilities(lines, { spell: true })`) the lines under a "Choose one —" header are its modes with or without bullets, and a line that begins "Then" or speaks of "that creature" without saying which goes on from the line above. On a permanent every line stays an ability of its own, except that `compile.ts` joins such a line to the triggered or activated ability above it when the line reads as nothing alone.
 3. **`lexer.ts`**: tokens for mana symbols (reusing `parseManaCost`), numbers and number words, `~`, words and punctuation.
-4. **`grammar/*.ts`**: small typed parser combinators (`seq`, `alt`, `opt`, `many`, `word`, `slot`), with sub-grammars split by topic:
+4. **`grammar/*.ts`**: small typed parser combinators (`seq`, `alt`, `opt`, `many`, `word`, `slot`), with sub-grammars split by topic. A choice calls only the alternatives that can start with the next word, and a phrase wrapped in `remembered` is read once at each place, so make a grammar once at the top of its file and not inside a parser (`readerWork.test.ts` counts the work):
    - `cost.ts`: "{2}{R}, {T}, Sacrifice a creature:";
    - `filter.ts`: "nontoken creature an opponent controls", "another target Athlete you control";
    - `target.ts`, `quantity.ts`, `player.ts`, `duration.ts`, `condition.ts` ("as long as you control…", "if you control…");
@@ -750,7 +750,7 @@ Actions are `pass`, `playLand`, `cast`, `activate`, `manaAbility`, `cancel`, `an
 - `perf.node.test.ts`: four players with 60 permanents each, 1,000 actions.
 - The default run is small. `RULES_PROPERTY_RUNS=300 npm test` plays 300 games per property (several minutes).
 
-**Costs measured** (this machine): about 0.7 ms per action early in a game, 2.7 ms on 240 permanents; a view about 0.25 ms early, 1.3 ms on 240 permanents. Nothing is cached.
+**Costs measured** (this machine): about 0.7 ms per action early in a game, 2.7 ms on 240 permanents; a view about 0.25 ms early, 1.3 ms on 240 permanents. Nothing is cached from one state to the next.
 
 ### Stage 2: the text compiler
 
@@ -1462,7 +1462,7 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 
 **Cost of cloning state.**
 - One clone per action at entry (copy-on-apply). Card defs and compiled abilities stay in the immutable `CardLibrary`, outside state.
-- Characteristics are not cached (`characteristics.ts` says why).
+- Characteristics are not cached from one state to the next (`characteristics.ts` says why). A question that only looks at a state works the board out once: `rules.withOneBoard`, around each view and around the host's sending of one action's result to every seat.
 - Views are built once per seat per change.
 - The perf test keeps it honest.
 

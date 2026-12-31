@@ -5,6 +5,7 @@ import { registerSettingsSection } from '../ui/settingsDialog.js';
 import { registerTableFeature } from '../ui/tableFeatures.js';
 import './clicks.js';
 import './musicFeature.js';
+import { wakeMusic } from './context.js';
 import { audio } from './engine.js';
 import { coalesce, diffEvents } from './events.js';
 import { renderAudioSettings } from './settingsSection.js';
@@ -18,7 +19,8 @@ function unlockOnGesture(): void {
   if (typeof document === 'undefined') return;
   const unlock = (): void => {
     // Stays until audio is really running: resuming takes a moment.
-    if (!audio().unlock()) return;
+    const awake = [audio().unlock(), wakeMusic()];
+    if (awake.includes(false)) return;
     for (const type of GESTURES) document.removeEventListener(type, unlock, true);
   };
   for (const type of GESTURES) document.addEventListener(type, unlock, true);

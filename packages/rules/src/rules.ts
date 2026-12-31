@@ -5,14 +5,14 @@
 // Static rule changes are read from the permanents on the battlefield each time (CR 604), with
 // their computed abilities, so one that an Aura or an Equipment grants counts; rule changes made
 // by resolved effects are in GameState.ruleEffects.
-import { once, whileAsking } from './asking.js';
+import { isAsking, once, whileAsking } from './asking.js';
 import { allChars, chars } from './characteristics.js';
 import type { Comparison, CostIR, ObjectFilter, RuleModIR } from './ir.js';
 import { worksIn } from './ir.js';
 import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
-import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target } from './state.js';
+import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target, ZoneName } from './state.js';
 import { findObject, hasType, objectsIn, opponentsOf } from './state.js';
 import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
@@ -39,6 +39,22 @@ export interface RuleBoard {
  * once: ruleBoard gives the same one until answer returns (asking.ts). answer must not change the state.
  */
 export const withOneBoard = whileAsking;
+
+const SHARED: readonly ZoneName[] = ['battlefield', 'graveyard', 'exile', 'command', 'hand'];
+
+/**
+ * The characteristics of an object, for a question asked of many objects of one unchanging state
+ * (withOneBoard): each zone is worked out once, however many of its objects, and players, ask. The
+ * result is shared, so it must not be changed. Outside withOneBoard it is chars().
+ */
+export function charsOnBoard(state: GameState, lib: CardLibrary, id: ObjId): Derived {
+  const zone = findObject(state, id)?.zone;
+  // Of a library at most the top card is ever asked for, and of the stack each object once: nothing to share.
+  if (zone === undefined || !SHARED.includes(zone) || !isAsking(state, lib)) return chars(state, lib, id);
+  if (zone === 'battlefield') return ruleBoard(state, lib).byId.get(id) ?? chars(state, lib, id);
+  const known = once(state, lib, 'charsOnBoard ' + zone, () => new Map(allChars(state, lib, zone).map((d) => [d.id, d])));
+  return known.get(id) ?? chars(state, lib, id);
+}
 
 export function ruleBoard(state: GameState, lib: CardLibrary, given?: Derived[]): RuleBoard {
   if (given !== undefined) return readBoard(state, lib, given);

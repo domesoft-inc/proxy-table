@@ -2,7 +2,7 @@
 // worked by keyboard; the deck panel shows groups and counts and takes typed counts, buttons, keys
 // and drops; the analytics and the sample hand show the right numbers; the editor mounts and unmounts.
 import type { DeckList } from '@proxytable/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { IndexCard } from '../../data/cardIndex.js';
 import { createMemoryStore } from '../../data/kvStore.js';
 import { createMyDecks } from '../../data/myDecks.js';
@@ -574,22 +574,6 @@ describe('the evil score', () => {
 });
 
 describe('openDeckEditor', () => {
-  it('draws the deck again when its tab is come back to, and not for a press on the tab that is open', async () => {
-    const draw = vi.spyOn(DeckView.prototype, 'draw');
-    const host = document.createElement('div');
-    const close = openDeckEditor(host, { index: testIndex(), store: createMemoryStore(), onClose: () => {}, timers: manualTimers() });
-    await flush();
-    const root = asFake(host);
-    root.button('Visual Database Display').click();
-    draw.mockClear();
-    root.button('Visual Deck View').click();
-    expect(draw).toHaveBeenCalledTimes(1);
-    root.button('Visual Deck View').click();
-    expect(draw).toHaveBeenCalledTimes(1);
-    draw.mockRestore();
-    close();
-  });
-
   it('mounts into the host, shows the database for a new deck, and unmounts', async () => {
     const host = document.createElement('div');
     const store = createMemoryStore();

@@ -11,7 +11,7 @@ import { h, setChildren, setText } from './dom.js';
 import { groupsCards } from './grouping.js';
 import { LifePanel } from './lifePanel.js';
 import { numberField, openMenu, type MenuEntry } from './menus.js';
-import { rulesBadges, rulesClasses } from './rules/cardRules.js';
+import { rulesClasses, rulesLabels } from './rules/cardRules.js';
 import type { Slot, Ui } from './uiTypes.js';
 import {
   arrangeBattlefield, commanderDamage, initialOf, LANES, playerCounters, playerName, unitSpan, stackableCopies, viewerOf, type BattlefieldFacts, type BattlefieldUnit, type Lane,
@@ -29,6 +29,8 @@ export function factsOf(ui: Ui): BattlefieldFacts {
     }
   }
   const apart = (card: CardView): string => (hosts.has(card.iid) ? card.iid : '');
+  /** Each card is asked about more than once for one drawing. */
+  const signed = new Map<string, string>();
   if (!rules) return { host: (card) => card.attachedTo ?? null, signature: (card) => JSON.stringify([apart(card), card.attacking ?? null, card.attachedTo ? card.iid : null]) };
   return {
     lane: (card) => {
@@ -42,11 +44,15 @@ export function factsOf(ui: Ui): BattlefieldFacts {
     },
     // Two cards share a pile only when the game says the same about both.
     signature: (card) => {
+      const known = signed.get(card.iid);
+      if (known !== undefined) return known;
       // The badges name their targets; two permanents can share a name, so the ids are compared too.
       const r = rules.object(card.iid)?.rules;
       // What is picked and not yet confirmed counts as well.
       const targets = [r?.attacking ?? null, r?.blocking ?? [], r?.attachedTo ?? null, rules.draft?.attacks.get(card.iid) ?? null, rules.draft?.blocks.get(card.iid) ?? []];
-      return JSON.stringify([apart(card), targets, rulesClasses(rules, card), rulesBadges(rules, card, 'battlefield').map((b) => `${b.className}:${b.textContent ?? ''}`)]);
+      const signature = JSON.stringify([apart(card), targets, rulesClasses(rules, card), rulesLabels(rules, card, 'battlefield').map((b) => `${b.cls}:${b.text}`)]);
+      signed.set(card.iid, signature);
+      return signature;
     },
   };
 }

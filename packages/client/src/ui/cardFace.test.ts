@@ -41,6 +41,15 @@ describe('ImageCache', () => {
     expect(calls()).toBe(1);
   });
 
+  it('keeps the sizes apart, whatever a card is called', async () => {
+    const cache = new ImageCache(async (ref, size) => `blob:${ref.name}/${size}`);
+    const plain = { name: 'Lantern Moth', set: 'TST', num: '1' };
+    const odd = { ...plain, name: 'table:Lantern Moth' };
+    await cache.load(plain, 'table');
+    expect(cache.peek(odd)).toBeUndefined();
+    expect(await cache.load(odd)).toBe('blob:table:Lantern Moth/full');
+  });
+
   it('keeps a failed picture as the text face until the delay has passed, then asks again', async () => {
     const { cache, calls, advance } = setup([null, 'blob:late']);
     expect(await cache.load(REF)).toBeNull();

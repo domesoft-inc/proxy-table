@@ -28,11 +28,19 @@ export const PAINT_MS = 1000 / 30;
 /** How many dressed cards move at once; those past it are drawn and stand still until one leaves. */
 export const MOVING_AT_ONCE = 16;
 
+/**
+ * A card dressed and not on the screen after this many looks, one a frame, never will be: it came and
+ * went between two frames, as cards do all the while the window is minimized and no frame is drawn.
+ */
+export const LOOKED_FOR = 600;
+
 interface Worn {
   look: Look;
   still: boolean;
   /** Has been on the screen; once it leaves, it is forgotten. */
   shown: boolean;
+  /** How many times it was looked for on the screen and was not there yet. */
+  missed: number;
   /** The card size the effects were made for; '' before they are made. */
   size: string;
   t: number;
@@ -225,7 +233,7 @@ function paintWorn(dt: number): void {
   for (const [el, entry] of worn) {
     if (!el.isConnected) {
       // A tile is dressed before it is put on the screen; one that has left it is dropped.
-      if (entry.shown) worn.delete(el);
+      if (entry.shown || ++entry.missed > LOOKED_FOR) worn.delete(el);
       else busy = unmade = true;
       continue;
     }
@@ -325,11 +333,14 @@ export function dress(el: HTMLElement, look: Look | undefined, { still = false }
   if (before) before.since = performance.now();
   if (before && before.still === flat && before.look.border === look!.border && before.look.aura === look!.aura) return wake();
   if (before) unmake(before);
-  worn.set(el, { look: look!, still: flat, shown: before?.shown ?? false, size: '', t: 0, painted: false, since: performance.now(), running: [] });
+  worn.set(el, { look: look!, still: flat, shown: before?.shown ?? false, missed: 0, size: '', t: 0, painted: false, since: performance.now(), running: [] });
   sweepLater();
   due = true;
   wake();
 }
+
+/** Whether a card's border or aura is on it, which it stays when the card is taken off the page and put back. */
+export const isDressed = (el: HTMLElement): boolean => Array.from(el.children).some((c) => c.classList.contains('worn-canvas'));
 
 /**
  * Plays a card's entrance round it, once it has a size. It is drawn over the window rather than

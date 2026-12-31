@@ -3,7 +3,8 @@
 //
 // Parsing `cards.xml` (60 MB) takes several seconds, so each source file is parsed once (in a Web
 // Worker) and the cards are saved in IndexedDB, keyed by the file's modified time and size; a file is
-// parsed again only when one of those changes.
+// parsed again only when one of those changes. In the desktop app the shell does this work instead
+// (`LoadIndexDeps.readPacked`).
 import {
   buildNameIndex,
   parseCod,
@@ -20,6 +21,8 @@ import {
   type DirHandleLike,
   type FileHandleLike,
 } from '../fs/cockatriceFolder.js';
+import { unpackCards } from './cardPack.js';
+import { cardWords, type CardWords } from './cardWords.js';
 import { normalizeCollectorNumber } from './collectorNumber.js';
 import { createImageStore, type ImageStore } from './imageResolver.js';
 import { defaultStore, type KeyValueStore } from './kvStore.js';
@@ -29,7 +32,8 @@ import { createDefaultParser, type FileParser } from './workerParser.js';
 
 /**
  * Bump when `parseCardDatabase` or the `Card` shape changes in a way that makes saved parses wrong;
- * every saved file is then parsed again once.
+ * every saved file is then parsed again once. The desktop app's shell reads the same files: change
+ * packages/desktop/src-tauri/src/cards/parse.rs alike and raise its `PARSER_VERSION`.
  */
 export const CACHE_VERSION = 2;
 
@@ -108,6 +112,12 @@ export interface LoadIndexDeps {
   store?: KeyValueStore;
   /** Default: a Web Worker. A parser passed in is not closed by `loadIndex`. */
   parser?: FileParser;
+  /**
+   * Has one file of the folder read and parsed elsewhere, by its path (`cards.xml`,
+   * `customsets/Thicket.xml`), and hands over the packed cards (cardPack.ts). The desktop app's shell
+   * does this (desktop/cardLists.ts). Where it fails, the file is read here as if there were none.
+   */
+  readPacked?: (path: string) => Promise<ArrayBuffer>;
   /** Real-card art source. Default: Scryfall through Cache Storage. Pass null for plain Scryfall URLs. */
   remote?: RemoteImageCache | null;
   createObjectUrl?: (blob: Blob) => string;
@@ -156,6 +166,33 @@ async function findSources(dataRoot: DirHandleLike, warnings: string[]): Promise
 }
 
 /**
+ * Makes the index's cards out of parsed ones, for as long as one load lasts, with what they have in
+ * common held once (cardWords.ts).
+ */
+export function cardSharer({ one, colors }: CardWords = cardWords()): (card: Card, isCustom: boolean) => IndexCard {
+  return (card, isCustom) => {
+    const made: IndexCard = {
+      ...card,
+      typeLine: one(card.typeLine),
+      mainType: one(card.mainType),
+      manaCost: one(card.manaCost),
+      layout: one(card.layout),
+      side: one(card.side) as Card['side'],
+      colors: colors(card.colors),
+      colorIdentity: colors(card.colorIdentity),
+      printings: card.printings.map((p) => {
+        const printing = { ...p, set: one(p.set), num: one(p.num) };
+        if (p.rarity !== undefined) printing.rarity = one(p.rarity);
+        return printing;
+      }),
+      isCustom,
+    };
+    if (card.pt !== undefined) made.pt = one(card.pt);
+    return made;
+  };
+}
+
+/**
  * Reads the Cockatrice folder into a `CardIndex`. `root` is the folder the player picked (the data
  * folder itself, or the `Cockatrice` folder above it). `onProgress` gets short status lines, for
  * example `Parsing cards.xml 40%` or `Using saved customsets/Thicket.xml (120 cards)`.
@@ -181,6 +218,36 @@ export async function loadIndex(
     cacheWarned = true;
     warnings.push(`Could not ${action} the saved card cache (${describeError(error)}); every start will be slower.`);
   };
+
+  // Asked for all at once: they are read beside one another, and the packed cards of all are small.
+  // Paths are those of the picked folder, so not when the data folder is one further down.
+  const { readPacked } = deps;
+  const packed = new Map(
+    readPacked && dataRoot === root
+      ? sources.map((source) => [source.path, Promise.resolve().then(() => readPacked(source.path)).catch(() => null)] as const)
+      : [],
+  );
+  const words = cardWords();
+
+  /** The cards as the shell read them; null when it did not, or handed over something else. */
+  async function loadPacked(source: Source): Promise<IndexCard[] | null> {
+    const waiting = packed.get(source.path);
+    if (!waiting) return null;
+    onProgress(`Reading ${source.path}...`);
+    const bytes = await waiting;
+    packed.delete(source.path);
+    if (!bytes) return null;
+    let cards: IndexCard[];
+    try {
+      cards = unpackCards(bytes, source.custom, words);
+    } catch {
+      return null;
+    }
+    // What an earlier version, or a start without the shell, saved of this file is of no more use.
+    void Promise.resolve().then(() => store.del(savedParseKey(source.path))).catch(() => undefined);
+    if (cards.length === 0) warnings.push(`${source.path} contains no cards.`);
+    return cards;
+  }
 
   async function loadSource(source: Source): Promise<Card[]> {
     let file: File;
@@ -232,11 +299,17 @@ export async function loadIndex(
 
   const custom: IndexCard[] = [];
   const real: IndexCard[] = [];
+  const share = cardSharer(words);
   try {
     for (const source of sources) {
-      const cards = await loadSource(source);
       const target = source.custom ? custom : real;
-      for (const card of cards) target.push({ ...card, isCustom: source.custom });
+      const read = await loadPacked(source);
+      if (read) {
+        for (const card of read) target.push(card);
+        continue;
+      }
+      const cards = await loadSource(source);
+      for (const card of cards) target.push(share(card, source.custom));
     }
   } finally {
     if (ownParser) parser.close();

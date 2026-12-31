@@ -13,7 +13,7 @@ import { emblemText, emblemsOf } from './emblems.js';
 import { monarchOf } from './monarch.js';
 import { namedWords, ownWords } from './ownWords.js';
 import { loseStoppedBy } from './playerRules.js';
-import { chars, controllerOf } from './characteristics.js';
+import { charsOnBoard } from './rules.js';
 import { chosenOf, hasChoice } from './chosen.js';
 import { isCopying } from './copyValues.js';
 import { clone } from './clone.js';
@@ -216,7 +216,7 @@ const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
 
   const rulesOf = (obj: GameObject): ObjectRulesView | null => {
     if (obj.kind === 'ability' || obj.kind === 'emblem') return null;
-    const d = chars(state, lib, obj.id);
+    const d = charsOnBoard(state, lib, obj.id);
     const pair = (p: number | null, t: number | null): [number, number] | null => (p !== null && t !== null ? [p, t] : null);
     return {
       name: d.name,
@@ -282,7 +282,8 @@ const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
       kind: obj.kind,
       zone: obj.zone,
       owner: obj.owner,
-      controller: controllerOf(state, lib, obj),
+      // Only the battlefield has control-changing effects (CR 108.4, 613.1b).
+      controller: obj.zone === 'battlefield' ? charsOnBoard(state, lib, obj.id).controller : obj.controller,
       // A token without a definition of its own has no key: '' says so.
       def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
       // Only commanders: a stable key on any other card would link it across hidden zones (CR 400.7).

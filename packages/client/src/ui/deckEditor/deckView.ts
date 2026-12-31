@@ -8,7 +8,7 @@
 //   cockatrice/src/interface/widgets/cards/card_group_display_widgets/*.cpp (overlapped and flat groups)
 // The summary strip, highlighting, folding and card buttons are this app's own.
 import { lookOf, type Card, type CardRef } from '@proxytable/shared';
-import { dress } from '../../cosmetics/worn.js';
+import { dress, isDressed } from '../../cosmetics/worn.js';
 import { onProfile, profile } from '../../progress/profile.js';
 import { h, setChildren } from '../dom.js';
 import type { DbCard } from './cardDb.js';
@@ -53,6 +53,7 @@ export class DeckView {
   /** The card pictures now on screen, to mark the selected one without drawing them again. */
   private tiles: Tile[] = [];
   private readonly offs: (() => void)[] = [];
+  private visible = false;
 
   constructor(private readonly ctx: EditorCtx) {
     const { state } = ctx;
@@ -311,6 +312,23 @@ export class DeckView {
     this.drawBar();
   }
 
+  /** Whether this tab is the one on the screen. */
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    this.dressTiles();
+  }
+
+  /**
+   * Only what is on the screen is dressed. A card dressed and not shown for long is forgotten (worn.ts),
+   * also when the tab was left before a frame was drawn, so what counts is what the card has on it.
+   */
+  private dressTiles(): void {
+    if (!this.visible) return;
+    for (const tile of this.tiles) {
+      if (!isDressed(tile.element)) dress(tile.element, lookOf(profile(), tile.name), { still: true });
+    }
+  }
+
   draw(): void {
     const { state } = this.ctx;
     this.tiles = [];
@@ -331,6 +349,7 @@ export class DeckView {
       return;
     }
     setChildren(this.body, sections.map((section) => this.zone(section)));
+    this.dressTiles();
     this.markMatches();
     this.drawBar();
   }
@@ -360,7 +379,6 @@ export class DeckView {
     const { state } = this.ctx;
     const tile = cardBox(this.ctx, ref, card, 'de-stack-card');
     tile.dataset.key = key;
-    dress(tile, lookOf(profile(), ref.name), { still: true });
     tile.tabIndex = -1;
     if (state.currentRow === key) tile.classList.add('current');
     tile.addEventListener('click', (event: Event) => {

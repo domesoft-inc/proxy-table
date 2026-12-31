@@ -23,7 +23,7 @@ import type { KeywordRead } from './keyword.js';
 import { betweenNon } from './filter.js';
 import { keywordItems, keywordList } from './keyword.js';
 import { itRef, objectRef } from './target.js';
-import { CARD_TYPES, KNOWN_SUBTYPES, besidesTypes, colorWord, singular, subtypeWord } from './vocab.js';
+import { CARD_TYPES, KNOWN_SUBTYPES, besidesTypes, colorWord, singular, subtype, subtypeWord } from './vocab.js';
 
 type Steps = StepIR[];
 type Affected = Extract<StaticIR, { layer: unknown }>['affected'];
@@ -303,7 +303,7 @@ const itsA: P<Steps> = map(seq(word("it's"), spec), ([, s]) => {
 });
 
 /** "They're Zombies in addition to their other types.": of several objects just moved. */
-const theyreAlso: P<Steps> = map(seq(lit("they're"), (t, i, c) => { const r = subtypeWord(c.ownSubtypes)(t, i, c); return r && r.v.plural ? r : null; }, lit('in addition to their other types')), ([, s]): Steps =>
+const theyreAlso: P<Steps> = map(seq(lit("they're"), (t, i, c) => { const r = subtype(t, i, c); return r && r.v.plural ? r : null; }, lit('in addition to their other types')), ([, s]): Steps =>
   [become({ t: 'it' }, [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [s.subtype] } }], undefined)]);
 
 /** "and it's goaded" (CR 701.15), after what was said of the same permanent. */

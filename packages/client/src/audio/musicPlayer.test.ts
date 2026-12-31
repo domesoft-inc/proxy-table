@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Loop, TrackId } from './music.js';
-import { createMusic } from './musicPlayer.js';
+import { AHEAD_S, createMusic } from './musicPlayer.js';
 import { setVolume } from './volumes.js';
 
 interface Source {
@@ -21,6 +21,8 @@ function setup(options: { fail?: boolean; broken?: ReadonlySet<TrackId>; rolls?:
   const rolls = [...(options.rolls ?? [])];
   const sources: Source[] = [];
   const gains: { gain: { value: number } }[] = [];
+  /** Every fade: where to, and when it is there on the context's clock. */
+  const fades: { to: number; at: number }[] = [];
   const asked: TrackId[] = [];
   const waiting: (() => void)[] = [];
   /** As the worker is stopped: everything still being made comes back as nothing. */
@@ -32,7 +34,7 @@ function setup(options: { fail?: boolean; broken?: ReadonlySet<TrackId>; rolls?:
     createBuffer: (_channels: number, length: number) => ({ length, getChannelData: () => new Float32Array(length) }),
     createGain() {
       // A ramp is taken to be over at once.
-      const gain = { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime: (to: number) => void (gain.value = to) };
+      const gain = { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime: (to: number, at: number) => void (fades.push({ to, at }), (gain.value = to)) };
       const node = { gain, connect() {}, disconnect() {} };
       gains.push(node);
       return node;
@@ -93,7 +95,7 @@ function setup(options: { fail?: boolean; broken?: ReadonlySet<TrackId>; rolls?:
   const volume = () => gains[0]!.gain.value;
   /** The loudness of each layer running, by the length it was made with. */
   const layers = () => Object.fromEntries(sources.filter((s) => !s.stopped).map((s) => [s.buffer!.length, s.to!.gain.value]));
-  return { music, context, sources, asked, made, madeFirst, madeSome, playing, volume, layers, drops: () => drops };
+  return { music, context, sources, fades, asked, made, madeFirst, madeSome, playing, volume, layers, drops: () => drops };
 }
 
 // Muted music is not made at all, so no test may inherit another's mute.
@@ -217,8 +219,32 @@ describe('the music of a game', () => {
     context.currentTime = 13;
     music.mix({ ...calm, level: 1 });
     await made();
-    // A loop here is ten seconds and a sample long.
-    expect(sources.find((s) => s.buffer!.length === TENSE)!.offset).toBeCloseTo(3, 3);
+    // A loop here is ten seconds and a sample long, and the first began a little after 0.
+    const late = sources.find((s) => s.buffer!.length === TENSE)!;
+    expect(late.offset).toBeCloseTo(3, 3);
+    // Not in the piece of sound already being worked out: it would be that much behind the others.
+    expect(late.when).toBeCloseTo(13 + AHEAD_S);
+  });
+
+  it('needs nothing of the page to go on: no timer, no second start, and fades that end by the sound clock', async () => {
+    const { music, context, sources, fades, made, layers } = setup();
+    music.play('game');
+    await made();
+    music.mix({ ...calm, level: 2 });
+    await made();
+    // Half an hour in another window, the table heard of only now and then.
+    for (let minute = 1; minute <= 30; minute++) {
+      context.currentTime = minute * 60;
+      fades.length = 0;
+      music.mix({ ...calm, level: minute % 2 === 0 ? 2 : 1 });
+      music.mix({ ...calm, level: minute % 2 === 0 ? 2 : 1 });
+      await made();
+      expect(fades).toHaveLength(1);
+      expect(fades[0]!.at).toBeGreaterThan(context.currentTime);
+      expect(layers()).toEqual({ [CALM]: 1, [TENSE]: 0.7, [BATTLE]: minute % 2 === 0 ? 0.8 : 0 });
+    }
+    expect(sources).toHaveLength(3);
+    expect(sources.every((s) => s.loop && !s.stopped)).toBe(true);
   });
 
   it('lets go of a layer not heard for two minutes, and makes it again when it is wanted', async () => {

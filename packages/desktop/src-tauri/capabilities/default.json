@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the client window may ask the shell for: check for an update, install it, restart; read and write the app's own card folder, the files of the player's decks and the player's profile file under its local data folder; show the system's folder window, which also opens the folder the player picks there (for the cards, for the decks' files, or to export to); show the system's save window, to write an exported deck or a copy of the profile where the player chooses; and download files of the shared card folder from Google Drive's download address, and from nowhere else. For hosting a game it may start the game server packed into the app, ask the Tailscale program on this computer for its state and for a funnel to that server's port, stop those, and open Tailscale's own pages in the browser. It may show a deck's file in the system's file window; for the card workshop also a file of the workshop's upload folder, or of a copy the player asked for. It has no access to the Documents folder of its own.",
+  "description": "What the client window may ask the shell for: check for an update, install it, restart; read and write the app's own card folder, the files of the player's decks and the player's profile file under its local data folder; show the system's folder window, which also opens the folder the player picks there (for the cards, for the decks' files, or to export to); show the system's save window, to write an exported deck or a copy of the profile where the player chooses; and download files of the shared card folder from Google Drive's download address, and from nowhere else. For hosting a game it may start the game server packed into the app, ask the Tailscale program on this computer for its state and for a funnel to that server's port, stop those, and open Tailscale's own pages in the browser. It may show a deck's file in the system's file window; for the card workshop also a file of the workshop's upload folder, or of a copy the player asked for. It may ask for small copies of the card pictures in the card folder (src/pictures.rs), and of no other file. It has no access to the Documents folder of its own.",
   "windows": [
     "main"
   ],
@@ -9,6 +9,7 @@
     "core:default",
     "updater:default",
     "process:allow-restart",
+    "pictures:allow-prepare",
     "fs:allow-applocaldata-read-recursive",
     "fs:allow-applocaldata-write-recursive",
     "dialog:allow-open",

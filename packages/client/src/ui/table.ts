@@ -5,7 +5,8 @@ import type { CardView, ClientMsg, MirrorPanel, PlayerSummary, PlayerView, Publi
 import type { CardIndex } from '../data/cardIndex.js';
 import { imageUrl } from '../data/imageResolver.js';
 import { ImageCache, type ImageProvider } from './cardFace.js';
-import { watchCardSize } from './cardSize.js';
+import { CARD_SIZE_PREF, watchCardSize, watchScreenScale } from './cardSize.js';
+import { onPref } from '../prefs.js';
 import { cancelAttach, CardElements } from './cards.js';
 import { analyzeCasts, type CastInfo } from './castable.js';
 import { ChatPanel } from './chat.js';
@@ -113,12 +114,18 @@ class Table {
     this.showMirror(this.ctx.mirror ?? []);
     this.showGhosts(this.ctx.ghosts ?? []);
   };
+  /** The card size, the window or the screen's scale changed: draws again only when the pictures no longer fit. */
+  private readonly repicture = (): void => {
+    if (this.cards.pictureOutdated()) this.ui.rerender();
+  };
   private readonly turnBar: { element: HTMLElement; render(): void };
   private readonly titleEl = h('span.room-title');
   private readonly rail: Rail;
   private readonly main: HTMLElement;
   private readonly unsubscribe: () => void;
   private readonly stopCardSize: () => void;
+  private readonly stopPictures: () => void;
+  private readonly stopScale: () => void;
   private readonly stopGrouping: () => void;
   readonly ui: Ui;
   private readonly features: TableFeature[];
@@ -132,7 +139,7 @@ class Table {
     this.view = view;
     this.ctx = ctx;
     const index = ctx.index;
-    this.images = new ImageCache(ctx.images ?? ((ref) => imageUrl(index, ref)));
+    this.images = new ImageCache(ctx.images ?? ((ref, size) => imageUrl(index, ref, size)));
     const self = this;
     this.ui = {
       get view() {
@@ -190,6 +197,8 @@ class Table {
     this.turnBar = ctx.rules ? new RulesBar(get) : new TurnBar(get);
     this.unsubscribe = ctx.overrides.onChange(() => this.ui.rerender());
     this.stopCardSize = watchCardSize();
+    this.stopPictures = onPref(CARD_SIZE_PREF, this.repicture);
+    this.stopScale = watchScreenScale(this.repicture);
     this.stopGrouping = onGroupsCards(() => this.ui.rerender());
 
     const datalist = h('datalist', { id: 'counter-kinds' }, ...COUNTER_KINDS.map((k) => h('option', { value: k })));
@@ -215,6 +224,7 @@ class Table {
     const ptRoot = h('div.pt-root', null, main, side, this.overlays.element, datalist, this.ghostLayer.element, this.mirrorLayer.element);
     this.pageElement = ptRoot;
     window.addEventListener?.('resize', this.reghost);
+    window.addEventListener?.('resize', this.repicture);
     this.rail.attach(ptRoot);
     root.replaceChildren(ptRoot);
     this.features = createFeatures(
@@ -277,7 +287,8 @@ class Table {
     this.hand.render();
     this.renderOpponents();
     this.overlays.render();
-    this.sources.render();
+    // The mana panel is not on a rules game's side panel: the engine keeps the mana there.
+    if (!ctx.rules) this.sources.render();
     this.chat.render();
     // Someone watching has no lines of their own; the seat shown is then another player's.
     this.talk.update(view.log, view.players.map((p) => p.name), ctx.spectating ? undefined : view.players[view.seat]?.name);
@@ -300,10 +311,13 @@ class Table {
 
   destroy(): void {
     window.removeEventListener?.('resize', this.reghost);
+    window.removeEventListener?.('resize', this.repicture);
     this.fallTimers.forEach(clearTimeout);
     this.fallTimers = [];
     this.unsubscribe();
     this.stopCardSize();
+    this.stopPictures();
+    this.stopScale();
     this.stopGrouping();
     this.rail.destroy();
     this.talk.destroy();

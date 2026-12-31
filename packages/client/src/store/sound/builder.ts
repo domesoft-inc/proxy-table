@@ -100,6 +100,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   const build: BuildSound = (request) => {
     if (worker === null) return onPage(request);
     return new Promise((done) => {
+      clearTimeout(idle);
       const id = nextId++;
       waiting.set(id, { request, done });
       try {
@@ -113,6 +114,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   };
   const drop = (): void => {
     if (!worker) return;
+    clearTimeout(idle);
     worker.terminate();
     worker = undefined;
     const left = [...waiting.values()];

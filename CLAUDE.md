@@ -58,7 +58,9 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
 - Every pull request into `main` is reviewed by CodeRabbit; `docs/REVIEWS.md` says how. Reviews do not
   start by themselves: ask with the comment `@coderabbitai review`. It takes at most 500 files a pull
   request (it says the number when it refuses one), so split a larger change into several. Fix what it finds, unless a finding is not a real
-  issue or its fix costs more than it is worth; then reply on the thread with the reason. After
+  issue or its fix costs more than it is worth; then reply on the thread with the reason and resolve
+  the thread yourself (CodeRabbit leaves a thread it disagrees with open, and GitHub refuses to merge
+  into `main` while any conversation is unresolved). After
   opening a pull request, keep watching it (about every ten minutes) and handling its review
   comments. A pull request is not merged until CodeRabbit has reviewed it, every thread is resolved and the `test` check passes: when one of those is missing,
   warn the user that it cannot be merged yet, and do not merge it. Commits that only fix what the
@@ -105,6 +107,8 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
   rules) change only on purpose: read the difference, then update, and say so in the commit.
 - `startup.node.test.ts` keeps the deck editor, store and other screens out of what loads at the start:
   open them through `screens.ts`.
+- `parseCardDatabase` has a twin in the desktop shell (`packages/desktop/src-tauri/src/cards/parse.rs`).
+  Change both, or `data/cardPack.node.test.ts` fails; `docs/DESKTOP.md` says how.
 - New table features register through `ui/features.ts`, `ui/tableFeatures.ts` and
   `ui/settingsDialog.ts`.
 - After changing the store's items run `node scripts/build-items.mjs`; after changing the patterns in

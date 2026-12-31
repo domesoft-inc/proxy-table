@@ -43,8 +43,11 @@ function entryOf(name: string): Entry | null {
 const INDEX = new WeakMap<readonly string[], Map<string, Entry[]>>();
 function indexOf(names: readonly string[]): Map<string, Entry[]> {
   let idx = INDEX.get(names);
-  if (idx) return idx;
-  idx = new Map();
+  if (!idx) INDEX.set(names, idx = indexNames(names));
+  return idx;
+}
+function indexNames(names: readonly string[]): Map<string, Entry[]> {
+  const idx = new Map<string, Entry[]>();
   const seen = new Set<string>();
   for (const n of names) {
     const e = entryOf(n);
@@ -57,8 +60,21 @@ function indexOf(names: readonly string[]): Map<string, Entry[]> {
     if (list) list.push(e); else idx.set(first, [e]);
   }
   for (const list of idx.values()) list.sort((a, b) => b.words.length - a.words.length);
-  INDEX.set(names, idx);
   return idx;
+}
+
+/** The pool's names and a few more. Their index is the pool's with those added: the pool may be every card there is. */
+export function withNames(names: readonly string[], more: readonly string[]): readonly string[] {
+  const all = [...names, ...more];
+  const pool = indexOf(names);
+  const idx = new Map(pool);
+  for (const [first, added] of indexNames(more)) {
+    const list = pool.get(first) ?? [];
+    const fresh = added.filter((e) => !list.some((x) => x.words.join(' ') === e.words.join(' ')));
+    idx.set(first, [...list, ...fresh].sort((a, b) => b.words.length - a.words.length));
+  }
+  INDEX.set(all, idx);
+  return all;
 }
 
 /** Reads one pool name at i: every word of it in order, one punctuation mark allowed between two words. */

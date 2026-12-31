@@ -21,8 +21,8 @@ export interface Manifest {
   extra?: RemoteFile[];
 }
 
-/** What this computer holds, by path inside the app's card folder: the checksum each file had when it was fetched. */
-export type LocalFiles = Readonly<Record<string, { md5: string }>>;
+/** What this computer holds, by path inside the app's card folder: the checksum each file had when it was fetched, and whether its removal was held back (`needsYes`). */
+export type LocalFiles = Readonly<Record<string, { md5: string; kept?: boolean }>>;
 
 export interface Download {
   /** Where it goes inside the app's card folder: "customsets/<set>.xml" or "pics/CUSTOM/<set>/<picture>", as Cockatrice lays them out. */
@@ -45,12 +45,20 @@ export interface SyncPlan {
   skipped: string[];
 }
 
-/** Whether a name from the list is safe as one file or folder name on Windows, macOS and Linux. */
+/** Whether a name from the list is safe as one file or folder name on Windows, macOS and Linux. The shell has the same rule (`safe_name` in sync.rs). */
 export function safeName(name: string): boolean {
   if (name.length === 0 || name.length > 200 || name !== name.trim()) return false;
-  if (/[\\/:*?"<>|\x00-\x1f]/.test(name)) return false;
+  if (/[\\/:*?"<>|\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ufeff]/.test(name)) return false;
   if (/^\.+$/.test(name) || name.endsWith('.')) return false;
-  return !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name);
+  return !/^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[1-9¹²³])\s*(\.|$)/i.test(name);
+}
+
+/** Whether a path is one the sync may write or remove. The shell has the same rule (`in_layout` in sync.rs). */
+export function inLayout(path: string): boolean {
+  const [top, second, set, picture, ...more] = path.split('/');
+  if (second === undefined) return top === 'cards.xml' || top === 'tokens.xml';
+  if (top === 'customsets') return set === undefined && second.endsWith('.xml') && safeName(second.slice(0, -4));
+  return top === 'pics' && second === 'CUSTOM' && set !== undefined && picture !== undefined && more.length === 0 && safeName(set) && safeName(picture);
 }
 
 /** Reads the script's answer; null when it is not a list this version understands. */
@@ -115,6 +123,32 @@ export function planSync(manifest: Manifest, local: LocalFiles): SyncPlan {
   for (const path of Object.keys(local)) if (!wanted.has(path.toLowerCase())) plan.remove.push(path);
   plan.remove.sort();
   return plan;
+}
+
+/** From this many files on, losing more than half of what the sync brought is not taken for ordinary upkeep. */
+const MANY = 10;
+
+/**
+ * Whether a list would take away so much that it is more likely broken than meant: every file the sync
+ * brought, or, from `MANY` on, more than half of them. The shell has the same rule (`removes_too_much`
+ * in sync.rs).
+ */
+export function removesTooMuch(remove: number, held: number): boolean {
+  return remove > 0 && (remove >= held || (remove >= MANY && remove * 2 > held));
+}
+
+/**
+ * Whether these may only be removed once the player has said yes to these very files: too many at once,
+ * or any that stayed when that was the case before. The numbers alone would forget a refusal as soon as
+ * other files come or go. The shell has the same rule (`needs_yes` in sync.rs).
+ */
+export function needsYes(remove: readonly string[], local: LocalFiles): boolean {
+  return removesTooMuch(remove.length, Object.keys(local).length) || remove.some((path) => local[path]?.kept);
+}
+
+/** The question for the player before that many files are removed. */
+export function removalQuestion(remove: number, held: number): string {
+  return `The group's card folder no longer lists ${remove === held ? (held === 1 ? 'the one card file' : `any of the ${held} card files`) : `${remove} of the ${held} card files`} it gave this computer.`;
 }
 
 /** Where a file of the shared folder is downloaded from (works for pictures and set files alike). */

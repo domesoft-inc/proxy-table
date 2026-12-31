@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cockatrice_carddatabase version="4">
+  <cards>
+    <card><name>Bare</name></card>
+    <card><text>no name</text></card>
+    <card><name>   </name><text>blank name</text></card>
+    <card><name/><text>empty name</text></card>
+    <card><name>Twice</name><name>Named</name></card>
+    <card/>
+    <card>only text</card>
+    <card a="1"/>
+    <card><name>No prop fields</name><prop/></card>
+    <card><name>Text for a prop</name><prop>words</prop></card>
+    <card><name>Two props</name><prop><type>Creature</type><cmc>2</cmc></prop><prop><type>Land</type></prop></card>
+    <card><name>Two of each</name><text>one</text><text>two</text><token>1</token><token>1</token><prop><type>Creature</type><type>Land</type><pt>1/1</pt><pt>2/2</pt><cmc>3</cmc><cmc>3</cmc><side>back</side><side>back</side><layout>split</layout><layout>split</layout></prop></card>
+    <card><name>Empty fields</name><text></text><prop><layout></layout><side></side><type></type><maintype></maintype><manacost></manacost><cmc></cmc><colors></colors><coloridentity></coloridentity><pt></pt><loyalty></loyalty></prop><token></token><set></set><related></related><reverse-related></reverse-related></card>
+    <card><name>Fields out of place</name><prop><name>Inner</name><text>inner</text><set num="1">AAA</set></prop><type>Creature</type><cmc>4</cmc><sets><set num="2">BBB</set></sets></card>
+    <card><Name>Case matters</Name><name>Lower</name><prop><Type>Creature</Type></prop><Set num="1">AAA</Set></card>
+  </cards>
+</cockatrice_carddatabase>
