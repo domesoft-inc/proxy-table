@@ -1290,7 +1290,7 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
     // Cleave: the spell's text is another when cast for that cost (CR 702.148a).
     // CR 702.96a: with its overload cost paid the text says "each" for "target", so it has no targets (CR 702.96b).
     const overloaded = st.way?.tag === OVERLOAD_TAG;
-    return settleCastInMain(obj, settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.way === (st.way?.tag === 'cleave' ? 'cleave' : undefined) ? ((overloaded && a.ir.overload) || a.ir.effect).steps : []))));
+    return settleCastInMain(obj, settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.way === (st.way?.tag === 'cleave' || st.way?.tag === 'awaken' ? st.way.tag : undefined) ? ((overloaded && a.ir.overload) || a.ir.effect).steps : []))));
   }
   const ability = st.ability;
   return ability && (ability.kind === 'activated' || ability.kind === 'triggered') ? ability.effect.steps : [];

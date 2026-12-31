@@ -538,6 +538,7 @@ function createText(s: Extract<StepIR, { op: 'token' }>): string {
   const made = tokenText(s.spec, s.n, s.tapped, s.attacking);
   if (s.enters) {
     const { kind, n } = s.enters;
+    if (s.spec.copyOf && n === 1) return 'create ' + made + (s.spec.except ? ', and' : ', except') + ' it enters with an additional ' + kind + ' counter on it';
     return 'create ' + made + ' that enters with ' + (n === 1 ? 'a ' + kind + ' counter' : (isNum(n) ? n : 'X') + ' ' + kind + ' counters') + ' on it' + (isNum(n) || 'x' in n ? '' : ', where X is ' + quantityText(n));
   }
   if (s.eachOpponent) {
@@ -2098,7 +2099,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'crew') return 'Crew ' + (a.n ?? 0);
   if (a.kw === 'toxic' && a.n !== undefined) return 'Toxic ' + a.n;
   if (a.kw === 'enchant' && a.arg !== undefined && !a.filter) return 'Enchant ' + a.arg;
-  if (a.kw === 'suspend' || a.kw === 'impending') return name + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
+  if (a.kw === 'suspend' || a.kw === 'impending' || a.kw === 'awaken') return name + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
   if (a.kw === 'warp') return 'Warp ' + (a.cost ? costText(a.cost) : '');
   if (a.kw === 'firebending') return 'Firebending ' + (a.n ?? 'X');
   if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway' || a.kw === 'devour' || a.kw === 'dredge' || a.kw === 'backup' || a.kw === 'annihilator' || a.kw === 'afflict' || a.kw === 'bushido') && a.n !== undefined) return name + ' ' + a.n;
@@ -2148,7 +2149,7 @@ function abilityText(a: AbilityIR): string {
   }
   switch (a.kind) {
     case 'keyword': return keywordText(a);
-    case 'spell': return effectText(a.effect);
+    case 'spell': return (a.way ? 'When cast for its ' + a.way + ' cost: ' : '') + effectText(a.effect);
     case 'activated': {
       const cost = a.loyalty !== undefined ? (a.loyaltyX ? a.loyaltyX + 'X' : a.loyalty > 0 ? '+' + a.loyalty : String(a.loyalty)) : costText(a.cost);
       let out = (a.exhaust ? 'Exhaust — ' : '') + cost + ': ' + (a.zone === 'hand' ? effectText(a.effect).replace('Return ~ to the battlefield', 'Put ~ from your hand onto the battlefield') : effectText(a.effect)) + (a.xMin ? " X can't be 0." : '');

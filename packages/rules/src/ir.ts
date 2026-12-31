@@ -43,7 +43,7 @@ export const STAGE4_KEYWORDS = [
   'hexproof', 'shroud', 'ward', 'protection', 'flash', 'equip', 'enchant', 'partner', 'partnerWith',
   'prowess', 'undying', 'persist', 'crew', 'cascade',
   // Added with the executors: toxic takes n; cycling and flashback take a cost.
-  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'toxic', 'cycling', 'flashback', 'cleave', 'buyback', 'devoid', 'exalted',
+  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'toxic', 'cycling', 'flashback', 'cleave', 'awaken', 'buyback', 'devoid', 'exalted',
   // CR 702.73: every creature type, wherever the object is (creatureTypes.ts).
   'changeling',
 ] as const;
@@ -163,8 +163,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       gives?: AbilityIR[]; }
   /** The body of an instant or sorcery (CR 113.3a). */
   /** overload: what it does when its overload cost was paid, the text read with "each" for "target" (CR 702.96a, 612). */
-  /** way: what the spell does when cast for that alternative cost, with its text changed (cleave, CR 702.148). */
-  | { kind: 'spell'; effect: EffectIR; overload?: EffectIR; way?: 'cleave' }
+  /** way: what the spell does when cast for that alternative cost, with its text changed (cleave, CR 702.148) or more added to it (awaken, CR 702.113). */
+  | { kind: 'spell'; effect: EffectIR; overload?: EffectIR; way?: 'cleave' | 'awaken' }
   /**
    * "Cost: Effect" (CR 113.3b, 602). mana: a mana ability (CR 605.1a), resolved without the
    * stack. loyalty: the loyalty cost of a planeswalker ability (CR 606), which is also sorcery

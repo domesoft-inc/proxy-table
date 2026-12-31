@@ -136,3 +136,10 @@ describe('G46: "target spell or creature with flying"', () => {
     expect(target('target spell or nonland permanent an opponent controls')).toBe('none');
   });
 });
+
+describe('G49: a copy that "enters with an additional +1/+1 counter on it"', () => {
+  it('is said as it is read', () => {
+    comesBack("Create a token that's a copy of target creature you control, except it enters with an additional +1/+1 counter on it.");
+    comesBack("Create a token that's a copy of target creature you control, except it isn't legendary, and it enters with an additional +1/+1 counter on it.");
+  });
+});

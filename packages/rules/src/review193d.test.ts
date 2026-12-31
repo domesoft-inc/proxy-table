@@ -1,8 +1,8 @@
 // Cards a review of the card reader found carried out wrongly: each case is an invented card whose words
 // were read as something else, played to the end.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, countersOf, pick, playTable, readCard, say, type PlayTable } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, countersOf, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const ox = (name: string, cost = '{1}', p = 2, t = 2): CardSpec => creature('Test ' + name, cost, p, t);
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard('Test ' + name, 'Instant', cost, text);
@@ -120,5 +120,52 @@ describe('G61: "to the battlefield with a +1/+1 counter on it if it\'s a creatur
       return [t.sc.find(name).zone, countersOf(t, name)];
     };
     expect([back('Test Ox'), back('Test Orb')]).toStrictEqual([['battlefield', 1], ['battlefield', 0]]);
+  });
+});
+
+describe('G49: "create a token that\'s a copy of ..., except it enters with an additional +1/+1 counter on it"', () => {
+  it('has it as it is created, and nothing else created with it does (CR 122.6, 707.9)', () => {
+    const make = spell('Mirror', "Create a token that's a copy of target creature you control, except it enters with an additional +1/+1 counter on it.");
+    const more = thing('Muster', 'Enchantment', 'If one or more tokens would be created under your control, those tokens plus an additional 1/1 white Soldier creature token are created instead.');
+    const frail = readCard('Test Wisp', 'Creature — Spirit', '{1}', 'This creature enters with a +1/+1 counter on it.', '0/0');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[make], []], battlefield: [[more, placed(frail, { counters: { '+1/+1': 1 } })], []] });
+    t.cast(0, 'Test Mirror', aimAt(['Test Wisp']));
+    const made = t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]).filter((o) => o?.kind === 'token').map((o) => o?.counters['+1/+1'] ?? 0);
+    expect(made.sort()).toStrictEqual([0, 2]);
+  });
+});
+
+describe('G50: awaken', () => {
+  const tide = (): CardSpec => readCard('Test Tide', 'Sorcery', '{U}', "Draw a card.\nAwaken 3—{4}{U} (If you cast this spell for {4}{U}, also put three +1/+1 counters on target land you control and it becomes a 0/0 Elemental creature with haste. It's still a land.)");
+  const free = (): CardSpec => spell('Gift', 'Cast a spell from your hand without paying its mana cost.');
+  const way = (word: string): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => x.includes(word))] } : undefined);
+  it('is another cost, not one more: a spell cast for nothing is not awakened (CR 118.9a, 702.113a)', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[free(), tide()], []], battlefield: [[basic('Island')], []], pools: ['UUUUUUUU', ''] });
+    t.cast(0, 'Test Gift', both(say(true), pick('Test Tide')));
+    expect([where(t, 'Tide'), t.sc.find('Island').counters, t.sc.state.players[0]?.pool.length]).toStrictEqual([['graveyard'], {}, 8]);
+  });
+  it('has a target only when it is paid (CR 702.113b)', () => {
+    const table = (): PlayTable => playTable({ libraries: [lands(), lands()], hands: [[tide()], []], battlefield: [[basic('Island')], []], pools: ['UUUUU', ''] });
+    const plain = table();
+    plain.cast(0, 'Test Tide', way('mana cost'));
+    expect([plain.asked.some((x) => x.body.k === 'targets'), plain.sc.state.players[0]?.pool.length]).toStrictEqual([false, 4]);
+    const woken = table();
+    woken.cast(0, 'Test Tide', both(way('awaken'), aimAt(['Island'])));
+    expect([woken.sc.state.zones.hand[0]?.length, countersOf(woken, 'Island'), woken.sc.state.players[0]?.pool.length]).toStrictEqual([1, 3, 0]);
+  });
+});
+
+describe('G51: "the sacrificed artifact" of a spell that was paid for with a sacrifice too', () => {
+  const words = "Sacrifice an artifact. You gain life equal to the sacrificed artifact's mana value.";
+  const gained = (text: string): number => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Pyre', text)], []], battlefield: [[ox('Ox', '{4}'), thing('Orb', 'Artifact', '')], []] });
+    t.cast(0, 'Test Pyre', pick('Test Ox', 'Test Orb'));
+    return t.life(0) - 40;
+  };
+  it('is never the one it was paid with (CR 608.2h)', () => {
+    expect(gained(words)).toBe(1);
+    // Two sacrifices, and nothing in the reading that says which is meant: the players'.
+    expect(() => gained('As an additional cost to cast this spell, sacrifice a creature.\n' + words)).toThrow('read as "none"');
+    expect(gained("As an additional cost to cast this spell, sacrifice a creature.\nYou gain life equal to the sacrificed creature's mana value.")).toBe(4);
   });
 });

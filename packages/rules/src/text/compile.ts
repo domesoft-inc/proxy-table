@@ -9,6 +9,7 @@ import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoi
 import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
+import { SACRIFICED } from './grammar/quantity.js';
 import type { ManaType } from '../state.js';
 import { inKnownWords } from './sameWords.js';
 import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS } from '../ir.js';
@@ -140,7 +141,7 @@ export interface CompileOptions {
   names?: readonly string[];
   /** The name the override file knows the card by, when card is one part of it (halves.ts). */
   as?: string;
-  /** Reading one of the two texts of a cleave card. */
+  /** Reading one of the two texts of a card with cleave or awaken. */
   asWay?: true;
 }
 
@@ -1004,6 +1005,16 @@ function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n:
  * "When ~ dies, destroy target permanent. If it was a creature, ...": the words speak of the target, which was
  * not kept as it was (ParseCtx.was), and the condition would ask about what the event was about.
  */
+const sacrificeIn = (cost: CostIR | undefined): boolean => cost?.parts.some((p) => p.k === 'sacrifice') === true;
+
+/** "The sacrificed creature" is the one paid with (CR 608.2h), so with another sacrifice among its own instructions nothing says which of the two is meant. paid: one was sacrificed to cast the spell. */
+function whichSacrificed(a: AbilityIR, paid: boolean): boolean {
+  if ((a.kind !== 'spell' || !paid) && (a.kind !== 'activated' || !sacrificeIn(a.cost))) return false;
+  let own = false;
+  const said = JSON.stringify(a.effect, (_k, v) => { if (v?.op === 'sacrifice' || (v?.op === 'playerSacrifices' && v.who === 'you')) own = true; return v; });
+  return own && said.includes('"name":"' + SACRIFICED + '"');
+}
+
 const strayLki = (steps: readonly StepIR[]): boolean => {
   const aims = (s: StepIR): boolean => s.op !== 'counter' && ['what', 'to', 'on'].some((k) => {
     const r = (s as unknown as Record<string, Ref | undefined>)[k];
@@ -1848,29 +1859,38 @@ function withOverload(face: CompiledFace & { notes: string[] }, card: Card, file
   return { ...face, abilities: face.abilities.map((a) => (a.kind === 'spell' ? { ...a, overload: effects[own.indexOf(a)] as EffectIR } : a)) };
 }
 
+/** The text of a card without its line of that keyword. */
+const withoutLine = (text: string, kw: string): string => text.split('\n').filter((l) => !new RegExp('^' + kw + '\\b', 'i').test(l)).join('\n');
+
+/** What a spell cast for its awaken cost does as well (CR 702.113a). */
+const awakens = (n: string): string => 'Put ' + (Number(n) === 1 ? 'a +1/+1 counter' : n + ' +1/+1 counters') + ' on target land you control and it becomes a 0/0 Elemental creature with haste in addition to its other types.';
+
 /**
- * Cleave (CR 702.148): the card is read twice, as printed and with its text changed (the words in
- * square brackets left out). The second reading's
- * instructions are kept beside the first, marked for that cost. Unless both read whole, the
- * keyword is left to the players, so the cost is never offered for half a reading.
+ * Cleave (CR 702.148) and awaken (CR 702.113) are alternative costs that change what the spell does:
+ * the card is read twice, as printed and with its text changed (the words in square brackets left out;
+ * the land that wakes said last). The second reading's instructions are kept beside the first, marked
+ * for that cost. Unless both read whole, the keyword is left to the players, so the cost is never
+ * offered for half a reading.
  */
-function cleaved(card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): (CompiledFace & { notes: string[] }) | null {
-  if (!/^cleave\b/im.test(card.text)) return null;
-  const rest = card.text.split('\n').filter((l) => !/^cleave\b/i.test(l)).join('\n');
-  const printed = card.text.replace(/[[\]]/g, '');
-  const other = rest.replace(/\s*\[[^\]]*\]/g, '');
+function castTwoWays(card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): (CompiledFace & { notes: string[] }) | null {
+  const awaken = /^awaken (\d+) *[\u2014-]/im.exec(card.text)?.[1];
+  const way = /^cleave\b/im.test(card.text) ? 'cleave' : awaken !== undefined ? 'awaken' : null;
+  if (way === null) return null;
+  const rest = withoutLine(card.text, way);
+  const printed = way === 'cleave' ? card.text.replace(/[[\]]/g, '') : card.text;
+  const other = way === 'cleave' ? rest.replace(/\s*\[[^\]]*\]/g, '') : rest + '\n' + awakens(awaken as string);
   const base = compileFace({ ...card, text: printed }, file, { ...opts, asWay: true });
   const second = compileFace({ ...card, text: other }, file, { ...opts, asWay: true });
-  const added = second.abilities.flatMap((a): AbilityIR[] => (a.kind === 'spell' ? [{ ...a, way: 'cleave' }] : []));
+  const added = second.abilities.flatMap((a): AbilityIR[] => (a.kind === 'spell' ? [{ ...a, way }] : []));
   const whole = added.length > 0 && second.summary === 'understood' && second.abilities.every((a) => a.kind !== 'unread');
   const abilities = whole ? [...base.abilities, ...added]
-    : base.abilities.map((a) => (a.kind === 'keyword' && a.kw === 'cleave' ? unread(a.span.text, a.span, 'the changed text did not read') : a));
+    : base.abilities.map((a) => (a.kind === 'keyword' && a.kw === way ? unread(a.span.text, a.span, 'the changed text did not read') : a));
   return { abilities, summary: whole ? base.summary : minConfidence(base.summary, 'none'), notes: base.notes };
 }
 
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
   const card = applyCharOverrides(printed, file);
-  const twice = opts.asWay ? null : cleaved(card, file, opts);
+  const twice = opts.asWay ? null : castTwoWays(card, file, opts);
   if (twice) return twice;
   const face = inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts);
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
@@ -2041,7 +2061,9 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
   const linked = settleBackup(settleEnchantPlayer(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false)))), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
+  const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or].some(sacrificeIn)));
   const guarded = linked.map((a) => (readWholeOrByHand(a) ? a : unread(a.span.text, a.span, 'reader guard: instructions beside words that were not read')))
+    .map((a) => (whichSacrificed(a, paid) ? unread(a.span.text, a.span, 'which sacrifice "the sacrificed" speaks of') : a))
     // (The noun of "that creature" is a note of the reader's: no finished ability carries it, settleThat.ts.)
     .map((a) => (JSON.stringify(a).includes('"noun":') ? withoutNouns(a) as AbilityIR : a));
   // The lines of an instant or sorcery are one effect (CR 608.2c), and each was read by itself with its

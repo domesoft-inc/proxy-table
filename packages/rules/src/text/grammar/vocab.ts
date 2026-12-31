@@ -87,7 +87,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
   'rebound', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
   'blitz', 'foretell', 'foretold', 'dethrone', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
-  'overload', 'cleave', 'buyback', 'firebending', 'soulbond',
+  'overload', 'cleave', 'awaken', 'buyback', 'firebending', 'soulbond',
 ]);
 
 /**

@@ -80,8 +80,6 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bif it wasn't put onto the battlefield with this ability, (you may put a permanent card with )equal or lesser mana value( from your hand)/g, 'if this did not put it there, $1mana value no more than the entering permanent$2'],
   // Reconfigure (CR 702.151): attach and unattach as a sorcery, and no creature while attached.
   [/^Reconfigure ((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/gm, "$1: Attach ~ to another target creature you control. Activate only as a sorcery.\n$1: Unattach ~. Activate only as a sorcery.\nAs long as ~ is attached to a creature, ~ isn't a creature."],
-  // A copy that enters with one more counter: the counter is put on it as it is made.
-  [/(\bcreate a token that's a copy of [^.\n]*?), except it enters with an additional \+1\/\+1 counter on it/gi, '$1. Put a +1/+1 counter on it'],
   // A die says how far down (CR 706.2).
   [/(into its owner's library) just beneath the top X cards of that library, where X is the result/gi, '$1 beneath the rolled number of cards'],
   // Bargain (CR 702.166) is an optional additional cost. Not a kicker: nothing that asks for a kicked spell sees it.
@@ -201,34 +199,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
 
-/**
- * Awaken N (CR 702.113a) is read as an optional additional cost of what the awaken cost has over the mana cost, and
- * the counters as what a spell that paid it does too. Not a kicker: nothing that asks for a kicked spell sees it.
- */
-function awakened(text: string, manaCost: string): string {
-  return text.replace(/^Awaken (\d+) *[—-] *((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/m, (line, n: string, cost: string) => {
-    const printed = manaCost.toUpperCase().match(/[WUBRGC]|\d+/g) ?? [];
-    const left = [...cost.matchAll(/\{([^}]+)\}/g)].map((m) => (m[1] as string).toUpperCase());
-    let generic = 0;
-    for (const symbol of printed) {
-      const at = left.indexOf(symbol);
-      if (/^\d+$/.test(symbol)) generic += Number(symbol);
-      else if (at >= 0) left.splice(at, 1);
-      else return line;
-    }
-    const extra = left.map((s) => {
-      if (!/^\d+$/.test(s)) return '{' + s + '}';
-      const rest = Math.max(0, Number(s) - generic);
-      return rest > 0 ? '{' + rest + '}' : '';
-    }).join('');
-    const count = ['', 'a', 'two', 'three', 'four', 'five', 'six'][Number(n)];
-    if (!count || extra === '') return line;
-    return 'As an additional cost to cast this spell, you may pay ' + extra + '.\nIf this spell\'s additional cost was paid, put ' + count + ' +1/+1 counter' + (Number(n) > 1 ? 's' : '') + ' on target land you control and it becomes a 0/0 Elemental creature with haste in addition to its other types.';
-  });
-}
-
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
-  const text = writtenOut(paidModeKeywords(awakened(card.text, card.manaCost)), card);
+  const text = writtenOut(paidModeKeywords(card.text), card);
   return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), text);
 }
