@@ -54,7 +54,7 @@ const tokenName: P<string> = map(seq(word('named'), many(alt(nameWord, map(seq(w
 const withAbilities: P<AbilityIR[]> = (t, i, c) => {
   // "with crew 2", "with flying and crew 2", 'with toxic 1 and "..."': a keyword that takes a number or a cost, last or before a quoted ability (CR 702.122, 702.6, 702.21, 702.164).
   const costed = seq(word('with'), many(seq(map(keywordName, (k) => (PLAIN_KEYWORDS.has(k) ? k : null)), alt(seq(punct(','), word('and')), punct(','), word('and')))), keywordRead, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
-  if (costed && ['crew', 'saddle', 'equip', 'ward', 'toxic'].includes(costed.v[2].kw)) {
+  if (costed && ['crew', 'saddle', 'equip', 'ward', 'toxic', 'firebending'].includes(costed.v[2].kw)) {
     const { kw, ...extra } = costed.v[2];
     const nested = costed.v[3] ? c.compileQuoted(costed.v[3][1]) : [];
     return costed.v[3] && nested.length === 0 ? null : { v: [...costed.v[1].map(([k]) => keywordAbility(k)), keywordAbility(kw, extra), ...nested], i: costed.i };

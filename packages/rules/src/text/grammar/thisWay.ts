@@ -56,8 +56,19 @@ const inThatHand: P<ObjectFilter> = map(seq(noun, opt(seq(word('and'), noun)), a
   return more === undefined ? a.f : { anyOf: [a.f, more[1].f as ObjectFilter] };
 });
 
+/** "creature card put into a graveyard this way", "cards put into their graveyard this way": cards, so milled where the text has a mill before it (settleThisWay), and there. */
+const milledThere: P<{ f?: ObjectFilter; plural: boolean }> = (t, i, c) => {
+  const r = noun(t, i, c);
+  const last = r && t[r.i - 1];
+  const put = r && last?.k === 'word' && (last.w === 'card' || last.w === 'cards') ? putThere(t, r.i, c) : null;
+  return r && put ? { v: r.v, i: put.i } : null;
+};
+const putThere = seq(lit('put into (a|their|your) graveyard'), THIS_WAY);
+const milled = (f: ObjectFilter | undefined): Quantity => withFilter({ result: 'milled' as const, inYard: true as const }, f);
+
 /** "for each creature sacrificed this way", "for each counter removed this way": hooked into quantity.ts forEach. */
 export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(lit('for each'), milledThere), ([, n]) => (n.plural ? null : milled(n.f))),
   map(seq(lit('for each'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? null : withFilter({ result: of }, n.f))),
   map(seq(lit('for each'), inThatHand), ([, filter]) => ({ result: 'revealed' as const, filter })),
   map(seq(lit('for each card type among'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), types: true as const } : null)),
@@ -89,6 +100,7 @@ export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
     ([, s, , n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), ...s } : null)),
   // "The greatest number of cards a player discarded this way": of all players the one who discarded most (CR 608.2h).
   map(seq(lit('the greatest number of cards a player discarded'), THIS_WAY), () => ({ result: 'discarded' as const, mostOfOne: true as const })),
+  map(seq(lit('the number of'), milledThere), ([, n]) => (n.plural ? milled(n.f) : null)),
   map(seq(lit('the number of'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
   map(seq(lit('the number of'), opt(counterKind), lit('counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(amountOf, word('life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
@@ -379,7 +391,10 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
     const draft = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => !NESTED.includes(k))))) as Record<string, unknown>;
     spoken(draft, found);
     if (found.length === 0) return s;
-    for (const { node, kind, stat } of found) {
+    for (const item of found) {
+      // "Cards put into a graveyard this way" with nothing milled: what was sacrificed, destroyed or discarded.
+      if (item.kind === 'milled' && item.node.inYard && !seen.has('milled')) { delete item.node.inYard; item.node.result = item.kind = 'died'; }
+      const { node, kind, stat } = item;
       if (linked && node.t === 'result' && kind === 'exiled' && node.only === undefined) { delete node.of; node.t = 'linked'; node.key = 'exiled'; continue; }
       const had = seen.get(kind);
       const before = had && had.since <= 1 ? had.steps.slice(-1) : had ? [...had.steps] : [];

@@ -247,7 +247,7 @@ const thatIs: P<Suffix> = alt<P<Suffix>[]>(
 );
 
 /** "Permanent you own" (CR 108.3): said of what is on the battlefield; a card you own elsewhere is another phrase. */
-const ownedByYou = map(seq(lit('you own'), not(word('in', 'from', 'and', 'but'))), (): Suffix => ({ owner: 'you' }));
+const ownedByYou = map(seq(lit('you own'), not(alt(word('in', 'and', 'but'), seq(word('from'), not(lit('the battlefield')))))), (): Suffix => ({ owner: 'you' }));
 const youOwn: P<Suffix> = (t, i, c) => {
   const before = t[i - 1];
   if (!before || before.k !== 'word' || /^(cards?|spells?|own|control)$/.test(before.w)) return null;

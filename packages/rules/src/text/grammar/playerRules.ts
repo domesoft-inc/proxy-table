@@ -408,9 +408,17 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   // "You and permanents you control gain hexproof until end of turn" (CR 702.11b, 702.11d): what is controlled as it resolves (CR 611.2c).
   map(seq(lit('you and'), filterPhrase, lit('gain hexproof'), duration), ([, f, , dur]): StepIR[] | null => (!f.plural || f.f.controller !== 'you' || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || dur === 'permanent' ? null
     : [ruleStep('you', { k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }, dur), { op: 'grant', what: { t: 'each', filter: f.f }, abilities: [keywordAbility('hexproof')], dur }])),
+  // "... gain hexproof from blue and hexproof from black until end of turn" (CR 702.11c-d): from those colours alone.
+  map(seq(lit('you and'), filterPhrase, word('gain'), many(map(seq(lit('hexproof from'), colorWord), ([, color]) => color), word('and'), 1), duration), ([, f, , colors, dur]): StepIR[] | null => (!f.plural || f.f.controller !== 'you' || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || dur === 'permanent' ? null
+    : [ruleStep('you', { k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents', colors }, dur), { op: 'grant', what: { t: 'each', filter: f.f }, abilities: colors.map((color) => keywordAbility('hexproof', { filter: { colors: [color] } })), dur }])),
   // "Until end of turn, damage that would reduce your life total to less than 1 reduces it to 1 instead".
   tapsThisTurn,
   map(seq(lit('until end of turn'), punct(','), lifeFloor), ([, , rule]) => [ruleStep('you', rule, 'untilEOT')]),
+  // "Creature spells you cast this turn can't be countered", "spells you control can't be countered this turn" (CR 101.2).
+  map(seq(filterPhrase, opt(lit('you cast')), opt(thisTurn), CANT, lit('be countered'), opt(thisTurn)), ([f, cast, before, , , after]) => {
+    if (!f.plural || f.f.zone !== 'stack' || (before === undefined) === (after === undefined) || (cast !== undefined && f.f.controller !== undefined)) return null;
+    return [ruleStep('you', { k: 'objectCant', affected: { filter: cast === undefined ? f.f : { ...f.f, controller: 'you' } }, what: 'beCountered' }, 'untilEOT')];
+  }),
   // "Damage can't be prevented this turn" (CR 615.12).
   map(seq(lit("damage can't be prevented"), thisTurn), () => [ruleStep('eachPlayer', { k: 'damageUnpreventable', who: 'eachPlayer' }, 'untilEOT')]),
   // "Until end of turn, creatures your opponents control can't enter from ..."
@@ -437,5 +445,5 @@ export const landPermission: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(lit('you may cast'), flashSpells, lit('as though (they|it) had flash'), thisTurn), ([, spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
   map(seq(thisTurn, punct(','), lit('you may cast'), flashSpells, lit('as though (they|it) had flash')), ([, , , spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
   map(lit('you may play an additional land this turn'), () => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n: 1 }, 'untilEOT')]),
-  map(seq(lit('you may play'), number, lit('additional lands this turn')), ([, n]) => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n }, 'untilEOT')]),
+  map(seq(lit('you may play'), opt(lit('up to')), number, lit('additional lands this turn')), ([, , n]) => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n }, 'untilEOT')]),
 );

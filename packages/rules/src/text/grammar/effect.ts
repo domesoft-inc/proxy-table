@@ -1087,7 +1087,8 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "exile target creature until ~ leaves the battlefield", "put a card exiled with ~ onto the battlefield" (linked.ts).
   ...linkClauses({ objectRef, filterPhrase, how, howMany: chosenHowMany, chosen: chosenAmong }),
   // "Exile the top two cards of your library", and nothing more said of them here (what is "exiled with ~" is links.ts's).
-  map(seq(word('exile'), topCards), ([, n]) => one({ op: 'exile', what: { t: 'top', n, who: 'you' } })),
+  // Face down: nobody may look at it, not even you (CR 406.3).
+  map(seq(word('exile'), topCards, opt(lit('face down'))), ([, n, down]) => one({ op: 'exile', what: { t: 'top', n, who: 'you' }, ...(down !== undefined ? { faceDown: true as const } : {}) })),
 );
 
 /** Words between clauses: ", then", "and", ",". Filler words cost nothing (docs section 3.1). */

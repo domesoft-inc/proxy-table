@@ -254,7 +254,7 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who, cond: { c: 'happened' as const, what, who: 'thatPlayer' as const, n } })),
   // Corrupted (an ability word, CR 207.2c): "an opponent has three or more poison counters" (CR 122.1f).
   map(seq(others, word('has', 'have'), atLeast, lit('poison counters')), ([who, , n]) => ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { poison: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
-  map(seq(lit('a graveyard has'), alt(map(seq(atLeast, word('cards')), ([n]) => n), map(seq(number, word('cards'), lit('or more')), ([n]) => ['>=', n] as [Comparison, number]))), ([, n]) =>
+  map(seq(lit('a graveyard has'), alt(map(seq(atLeast, word('cards')), ([n]) => n), map(seq(number, word('cards'), lit('or more')), ([n]) => ['>=', n] as [Comparison, number])), opt(lit('in it'))), ([, n]) =>
     ({ c: 'forPlayer' as const, who: 'aPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
 );
 
@@ -339,6 +339,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit("it's a combat phase"), () => ({ c: 'combatPhase' as const })),
   map(lit("it's the first combat phase of the turn"), () => ({ c: 'combatPhase' as const, first: true as const })),
   map(lit("it's the first combat phase of your turn"), () => ({ c: 'combatPhase' as const, first: true as const, whose: 'your' as const })),
+  map(lit("it's your combat phase"), () => ({ c: 'combatPhase' as const, whose: 'your' as const })),
   map(lit("it's your main phase"), () => ({ c: 'mainPhase' as const, whose: 'your' as const })),
   map(lit('it is your turn'), () => ({ c: 'yourTurn' as const })),
   map(lit("it's not your turn"), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),

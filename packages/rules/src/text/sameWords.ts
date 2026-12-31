@@ -61,6 +61,14 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // "Hexproof from blue and from black" is two abilities, as with protection (CR 702.11f).
+  [/\b(hexproof from (?:white|blue|black|red|green)) and from (?=(?:white|blue|black|red|green)\b)/gi, '$1 and hexproof from '],
+  // "The creature" just put onto the battlefield, spoken of once more.
+  [/(\bput a[^.]*? card from your hand onto the battlefield\. That creature gains haste\. Sacrifice )the creature\b/gi, '$1it'],
+  [/\bWhen you cast your next (.+? spell) this turn, copy that spell\b/g, 'When you next cast an $1 this turn, copy that spell'],
+  [/\b(If X is \w+ or more, )also create\b/g, '$1create'],
+  [/\btwo times X\b/g, 'twice X'],
+  [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.
   [/(attach [^.\n]+? to it\. When [^,\n]+? leaves the battlefield, )that creature's controller sacrifices it\./g, '$1sacrifice enchanted creature by its controller.'],
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],

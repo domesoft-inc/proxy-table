@@ -210,7 +210,7 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
 }
 
 /** A number an earlier instruction caused; null when the game cannot tell. */
-export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; types?: true; mostOfOne?: true }): number | null {
+export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; inYard?: true; types?: true; mostOfOne?: true }): number | null {
   const log = run.memo.res;
   switch (q.result) {
     case 'lifeGained': return log?.lifeGained ?? 0;
@@ -228,7 +228,8 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).
     case 'damaged': return new Set((log?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && d.creature ? [d.to.obj] : []))).size;
     default: {
-      const items = resultItems(run, q.result, q.filter, q.paid);
+      const found = resultItems(run, q.result, q.filter, q.paid);
+      const items = q.inYard ? found?.filter((x) => x.now !== null && findObject(run.state, x.now)?.zone === 'graveyard') ?? null : found;
       const { by: stat } = q;
       if (items !== null && q.types) return new Set(items.flatMap((x) => x.lki.types)).size;
       if (items !== null && q.mostOfOne) return Math.max(0, ...run.state.players.map((_p, s) => items.filter((x) => x.lki.controller === s).length));

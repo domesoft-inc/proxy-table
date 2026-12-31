@@ -1660,6 +1660,8 @@ export type Quantity =
   | { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true;
       /** "The total mana value of cards milled this way", "the greatest ..." (greatest): of those objects, as they were (CR 608.2h). */
       by?: 'power' | 'toughness' | 'manaValue'; greatest?: true;
+      /** With 'milled': "creature cards put into a graveyard this way", so none that went elsewhere instead (CR 614.6, 701.17c). */
+      inYard?: true;
       /** "For each card type among cards discarded this way": how many different ones (CR 205.2a). */
       types?: true;
       /** "The greatest number of cards a player discarded this way": of the one player with the most. */
@@ -2315,6 +2317,8 @@ export type RuleModIR =
       overLands?: true; by?: 'opponents' | 'anyone'; owned?: true;
       /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
       during?: 'ownMain';
+      /** For beTargeted: "hexproof from blue" (CR 702.11c): only by what has a source of one of these colours. */
+      colors?: Color[];
       /** For activate: "... unless they're mana abilities" (CR 605.1). */
       exceptMana?: true;
       /** For activate: only loyalty abilities ("players can't activate planeswalkers' loyalty abilities", CR 606.1). */
