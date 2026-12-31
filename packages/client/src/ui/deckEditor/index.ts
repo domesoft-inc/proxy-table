@@ -172,6 +172,7 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     );
     setChildren(tabBody, [tabBodies[tab]]);
     tabBody.setAttribute('aria-label', tab);
+    deckView.setVisible(tab === 'Visual Deck View');
     analytics.setVisible(tab === 'Deck Analytics');
     sample.setVisible(tab === 'Sample Hand');
     tokens.setVisible(tab === 'Tokens');

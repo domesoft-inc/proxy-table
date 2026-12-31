@@ -26,6 +26,7 @@ interface Tile {
   element: HTMLElement;
   name: string;
   card: Card | undefined;
+  dressed: boolean;
 }
 
 const hasColor = (card: Card, letter: ColorFilter): boolean => (letter === 'C' ? card.colors.length === 0 : card.colors.includes(letter));
@@ -53,6 +54,7 @@ export class DeckView {
   /** The card pictures now on screen, to mark the selected one without drawing them again. */
   private tiles: Tile[] = [];
   private readonly offs: (() => void)[] = [];
+  private visible = false;
 
   constructor(private readonly ctx: EditorCtx) {
     const { state } = ctx;
@@ -311,6 +313,22 @@ export class DeckView {
     this.drawBar();
   }
 
+  /** Whether this tab is the one on the screen. */
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    this.dressTiles();
+  }
+
+  /** Only what is on the screen is dressed: a card dressed and not shown for long is forgotten (worn.ts). */
+  private dressTiles(): void {
+    if (!this.visible) return;
+    for (const tile of this.tiles) {
+      if (tile.dressed) continue;
+      tile.dressed = true;
+      dress(tile.element, lookOf(profile(), tile.name), { still: true });
+    }
+  }
+
   draw(): void {
     const { state } = this.ctx;
     this.tiles = [];
@@ -331,6 +349,7 @@ export class DeckView {
       return;
     }
     setChildren(this.body, sections.map((section) => this.zone(section)));
+    this.dressTiles();
     this.markMatches();
     this.drawBar();
   }
@@ -360,7 +379,6 @@ export class DeckView {
     const { state } = this.ctx;
     const tile = cardBox(this.ctx, ref, card, 'de-stack-card');
     tile.dataset.key = key;
-    dress(tile, lookOf(profile(), ref.name), { still: true });
     tile.tabIndex = -1;
     if (state.currentRow === key) tile.classList.add('current');
     tile.addEventListener('click', (event: Event) => {
@@ -382,7 +400,7 @@ export class DeckView {
       if (state.currentRow === null) state.show(ref);
     });
     draggable(tile, () => ({ kind: 'row', key }));
-    this.tiles.push({ element: tile, name: ref.name, card });
+    this.tiles.push({ element: tile, name: ref.name, card, dressed: false });
     return tile;
   }
 
