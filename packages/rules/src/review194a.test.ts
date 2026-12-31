@@ -441,3 +441,14 @@ describe('how a spell was cast, and its copies (CR 707.10, 707.12)', () => {
     expect(t.life(0)).toBe(45);
   });
 });
+
+describe('a permanent that is phased out, moved to the battlefield by hand', () => {
+  it('is put there as the players say, the same permanent with its counters', () => {
+    const t = playTable({ battlefield: [[placed(ox('Ghost'), { counters: { '+1/+1': 2 } })], []], hands: [[spell('Fade', 'Target creature phases out.')], []] });
+    const id = t.sc.id('Test Ghost');
+    t.cast(0, 'Test Fade', aimAt(['Test Ghost']));
+    t.d.act(0, { t: 'fix', op: { op: 'move', obj: id, to: 'battlefield', pos: 'top', controller: 1, tapped: true } });
+    const now = t.sc.state.objects[id];
+    expect([now?.zone, now?.controller, now?.status.tapped, now?.counters]).toStrictEqual(['battlefield', 1, true, { '+1/+1': 2 }]);
+  });
+});
