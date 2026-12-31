@@ -63,6 +63,8 @@ import { kindsAmong, partySize } from './kinds.js';
 /** Who and what an ability is evaluated for: its controller and its source (for "you", "another", "~"). */
 /** lki: the source as it last was, for a source that is gone (CR 603.10a, 608.2h). */
 interface Ctx {
+  /** The X of the spell the event or the ability on the stack is about, when the caller knows (CR 107.3k, 107.3m). */
+  x?: number;
   controller: Seat; source: ObjId | null; lki?: Derived | null;
   /** Lets a filter ask about other objects (filterMore.ts): what is attached, how "~" compares. */
   lib?: CardLibrary;
@@ -165,6 +167,9 @@ function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): Filt
 /** The binding of how much mana the spell of a cast trigger was cast with. */
 export const CAST_MANA = 'castMana';
 
+/** Whether an intervening "if" asks for X itself ("if X is 5 or more"). */
+const condOfX = (c: ConditionIR | undefined): boolean => c?.c === 'compare' && typeof c.a === 'object' && 'x' in c.a;
+
 function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   const reads = bindingsRead(ir.effect);
@@ -182,7 +187,7 @@ function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: numbe
   if (fact.ev === 'cast' && reads.has(CAST_MANA)) out[CAST_MANA] = { n: fact.mana ?? 0 };
   // CR 107.3k, 107.3m: X in "when you cast this spell" and "when ~ enters" is the X announced for that spell;
   // so it is in "whenever you cast a spell with {X} in its mana cost" (CR 107.3e).
-  if (fact.x !== undefined && (ir.when.filter?.nameIsSelf || ofXSpell(fact, ir.when)) && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x };
+  if (fact.x !== undefined && (ir.when.filter?.nameIsSelf || ofXSpell(fact, ir.when)) && (reads.has(ANNOUNCED_X) || condOfX(ir.ifCond))) out[ANNOUNCED_X] = { n: fact.x };
   // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
   if (reads.has('timesPaid')) out.timesPaid = { n: fact.paid ?? 0 };
   return out;
@@ -230,6 +235,7 @@ function whoseOk(whose: TriggerIR['whose'], player: Seat, ctx: Ctx): boolean {
 /** A number, or null when it cannot be worked out at trigger time. */
 export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): number | null {
   if (typeof q === 'number') return q;
+  if ('x' in q) return ctx.x ?? null;
   if ('count' in q && q.sameName) return mostOfAName(characteristics.allChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
@@ -354,6 +360,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return n === null ? null : isPrime(n);
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
+    case 'beenAttacked': return (state.turn.combat?.declared ?? []).some((a) => a.seat === ctx.controller);
     case 'sparedYou': return sparedYou(state, ctx.controller);
     case 'sameNamed': {
       const it = ctx.it;
@@ -1444,7 +1451,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (ir.ifCond) {
             const def = fact.bindings.defender;
             const about = fact.player ?? playerOfEvent(fact.bindings, fact.subject ?? undefined);
-            const seen: Ctx = { ...ctx, it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) };
+            const seen: Ctx = { ...ctx, ...(fact.x === undefined ? {} : { x: fact.x }), it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
               if (limited && ir.spentByEvent) limited.usedAbilities.push(index);

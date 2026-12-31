@@ -1365,6 +1365,14 @@ export function effectText(e: EffectIR, ofMany = false): string {
 // Costs, triggers, conditions, statics
 // ---------------------------------------------------------------------------------------------
 
+/** "exile any number of blue cards from your hand": what is given up one by one to pay less. */
+function anyNumberGiven(p: CostPart): string {
+  if (p.k === 'removeCounters') return 'remove any number of ' + p.kind + ' counters from among ' + filterText(p.among ?? {}, true);
+  if (!('what' in p) || p.what.t !== 'choose') return costPartText(p);
+  const hand = p.what.filter.zone === 'hand';
+  return (p.k === 'tapOther' ? 'tap' : p.k) + ' any number of ' + filterText(p.what.filter, true) + (hand ? ' from your hand' : '');
+}
+
 function costPartText(p: CostPart): string {
   switch (p.k) {
     case 'sacrifice':
@@ -1376,6 +1384,7 @@ function costPartText(p: CostPart): string {
       return 'exile ' + (p.what.t === 'self' ? '~' + (p.from ? ' from your ' + p.from : '') : choose(p.what.filter, p.n));
     case 'toGraveyard': return 'put ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n)) + " into its owner's graveyard";
     case 'returnToHand': return 'return ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n)) + " to its owner's hand";
+    case 'reveal': return p.what.t === 'self' ? 'reveal ~' : p.orYours ? 'behold ' + aFilter(p.what.filter) : 'reveal ' + choose({ ...p.what.filter, zone: 'hand', controller: 'you' }, p.n);
     case 'untapOther': return 'untap ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'tapOther':
       // Crew (CR 702.122a).
@@ -1666,6 +1675,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.cond.c === 'is' && /^(?:it's|~ is) /.test(conditionText(c.cond))) return conditionText(c.cond).replace(/^(it's|~ is) /, '$1 not ');
       return 'not ' + conditionText(c.cond);
     case 'yourTurn': return "it's your turn";
+    case 'beenAttacked': return "you've been attacked this step";
     case 'sparedYou': return 'none of those creatures attacked you';
     case 'sameNamed': return 'it has the same name as ' + c.among.map((f) => (f.zone === undefined || f.zone === 'battlefield' ? 'another ' + filterText(f) : article(filterText(f)) + (f.zone === 'graveyard' && !/graveyard/.test(filterText(f)) ? ' card in your graveyard' : '')).replace(/^((?:a|an) \w+) in (your|a) graveyard$/, '$1 card in $2 graveyard')).join(' or ');
     case 'combatPhase': return c.first ? "it's the first combat phase of " + (c.whose === 'your' ? 'your' : 'the') + ' turn' : c.whose === 'your' ? "it's your combat phase" : "it's a combat phase";
@@ -1951,7 +1961,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'flashIfTargets': return 'You may cast ~ as though it had flash if it targets a commander';
     case 'companion': return r.text;
     case 'copyEquippedTokens': return 'as long as ~ is attached to a creature, the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of equipped creature';
-    case 'sacrificeForLess': return 'As an additional cost to cast ~, you may sacrifice any number of nonland permanents, each taking {' + (r.n ?? 1) + '} off';
+    case 'sacrificeForLess': return 'As an additional cost to cast ~, you may ' + (r.part ? anyNumberGiven(r.part) : 'sacrifice any number of nonland permanents') + ', each taking {' + (r.n ?? 1) + '} off';
     case 'manaLifeCost': return 'mana abilities of ~ cost an additional ' + r.n + ' life to activate';
     case 'cantBeAttacked': return "can't be attacked";
     case 'cantBeCountered': return "~ can't be countered";
@@ -2029,6 +2039,7 @@ function objectCantText(r: Extract<RuleModIR, { k: 'objectCant' }>): string {
 /** A cost change (CR 601.2f); turn: one made by an effect for the turn. */
 function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolean): string {
   const spells = filterText({ ...r.spells, zone: 'stack' }, r.nth === undefined && !r.next);
+  if (r.forLife !== undefined) return 'As an additional cost to cast ' + spells + ', you may pay ' + r.forLife + ' life. Those spells cost ' + r.delta.map(symbolText).join('') + ' less to cast if you paid life this way. This effect reduces only the amount of colored mana you pay';
   const cast = (r.who === 'you' ? ' you cast' : r.who === 'eachOpponent' ? ' your opponents cast' : r.who === 'eachPlayer' ? '' : ' ' + PLAYER_WORDS[r.who] + ' casts') + (r.targetsChosenPlayer ? ' that target the chosen player' : '') + (r.targetsSelf ? ' that target ~' : '') + (r.from ? ' from ' + (r.from.length > 1 ? 'anywhere other than your hand' : r.from[0] === 'exile' ? 'exile' : 'your ' + r.from[0]) : '') + (r.targets && !r.self ? ' that target ' + aFilter(r.targets) : '');
   if (r.self && r.targets) return '~ costs ' + r.delta.map(symbolText).join('') + (r.reduce ? ' less' : ' more') + ' to cast if it targets ' + aFilter(r.targets) + (r.targetsA ? ' that target ' + article(filterText(r.targetsA)) : '');
   const subject = r.self ? '~ costs' : r.next ? 'The next ' + spells + ' you cast this turn costs' : r.nth !== undefined ? 'The ' + (['first', 'second', 'third'][r.nth - 1] ?? r.nth + 'th') + ' ' + spells + ' you cast each turn costs' : cap(spells) + cast + (turn && cast !== '' ? ' this turn' : '') + ' cost';

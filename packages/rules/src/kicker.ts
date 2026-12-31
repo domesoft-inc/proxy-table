@@ -86,14 +86,18 @@ const ofParts = (cost: CostIR): CostIR => ({ parts: cost.parts });
 
 /** The costs of squad, replicate and multikicker, which may be paid any number of times: each instance is paid separately (CR 702.157a-b, 702.56a-b, 702.33c). */
 function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; kw: string; name: string }[] {
-  const less = chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'sacrificeForLess'));
-  const given: { cost: CostIR; kw: string; name: string }[] = less ? [{ kw: FOR_LESS, name: 'Sacrifice', cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { not: { types: ['land'] } } }, n: 1 }] } }] : [];
+  const given = chars(state, lib, id).abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods : [])).flatMap((m): { cost: CostIR; kw: string; name: string }[] => {
+    if (!('rule' in m) || m.rule.k !== 'sacrificeForLess') return [];
+    const part: CostPart = m.rule.part ?? { k: 'sacrifice', what: { t: 'choose', filter: { not: { types: ['land'] } } }, n: 1 };
+    return [{ kw: FOR_LESS, name: GIVEN[part.k] ?? 'For less', cost: { parts: [clone(part)] } }];
+  }).slice(0, 1);
   return given.concat(chars(state, lib, id).abilities.flatMap(({ ir }) => (ir.kind === 'keyword' && (ir.kw === 'squad' || ir.kw === 'replicate' || ir.kw === 'multikicker') && ir.cost && readable(ir.cost)
     ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : [])));
 }
 
 /** "You may sacrifice any number of ...; this spell costs {1} less for each", among the costs paid any number of times. */
 const FOR_LESS = 'sacrificeForLess';
+const GIVEN: Partial<Record<CostPart['k'], string>> = { sacrifice: 'Sacrifice', exile: 'Exile', tapOther: 'Tap', removeCounters: 'Remove counters' };
 
 /** How many permanents the caster gives up to pay less, apart from what else is paid any number of times. */
 export const givenForLess = (st: StackData | null | undefined): number => (st?.timesEach ? st.timesEach.filter((x) => x.kw === FOR_LESS).reduce((n, x) => n + x.n, 0) : st?.times ?? 0);
@@ -156,6 +160,8 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
   if (way) {
     ask(state, makePrompt(state, {
       seat: obj.controller, for: obj.id, title: 'choosing how often to pay a cost',
+      // The most there could be says how many cards of the hand fit (CR 400.2).
+      ...(way.cost.parts.some((p) => p.k === 'exile' && p.what.t === 'choose' && p.what.filter.zone === 'hand') ? { private: true } : {}),
       body: { k: 'chooseNumber', min: 0, max: most(), text: way.name + ': how many times do you pay an additional ' + costText(way.cost) + ' for ' + chars(state, lib, id).name + '?' },
       default: { k: 'chooseNumber', n: 0 },
     }), { ...t, stage: 1, memo: { ...t.memo, ...(paid.length > 0 ? { paid } : {}) } });

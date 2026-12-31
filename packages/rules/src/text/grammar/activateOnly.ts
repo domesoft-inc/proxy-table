@@ -16,6 +16,9 @@ export interface ActivationRead { sorcery?: true; oncePerTurn?: true; perTurn?: 
 
 /** The steps of the combat phase (CR 506.1). */
 const COMBAT: readonly Step[] = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
+/** From the start of combat until blocks are declared: once they are, the declare blockers step has begun (CR 509.1). */
+const BEFORE_BLOCKS: Step[] = ['beginCombat', 'declareAttackers'];
+const BEFORE_DAMAGE: Step[] = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers'];
 const yourTurn = (): ConditionIR => ({ c: 'yourTurn' });
 
 /** The steps a restriction can name, in the words explain.ts writes and this file reads back. */
@@ -31,6 +34,7 @@ const stepName: P<Step> = alt<P<Step>[]>(...STEP_WORDS.map(([step, words]) => ma
 export function duringText(during: readonly Step[]): string {
   const same = (steps: readonly Step[]): boolean => steps.length === during.length && steps.every((s) => during.includes(s));
   if (same(COMBAT)) return 'combat';
+  if (same(BEFORE_BLOCKS)) return 'combat before blockers are declared';
   if (same(COMBAT.slice(2))) return 'combat after blockers are declared';
   return during.map((s) => STEP_WORDS.find(([step]) => step === s)?.[1] ?? s).join(' or ');
 }
@@ -38,6 +42,12 @@ export function duringText(during: readonly Step[]): string {
 const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   // "after blockers are declared": the declare blockers step and what is left of combat (CR 509, 510, 511).
   map(lit('during combat after blockers are declared'), () => ({ during: COMBAT.slice(2) })),
+  map(lit('during combat before blockers are declared'), () => ({ during: BEFORE_BLOCKS })),
+  map(lit("during combat on an opponent's turn"), () => ({ during: [...COMBAT], cond: { c: 'not' as const, cond: yourTurn() } })),
+  // CR 510.4: with first strike there are two combat damage steps, and this is before either.
+  map(lit('before the combat damage step'), () => ({ during: BEFORE_DAMAGE })),
+  map(lit("during an opponent's upkeep"), () => ({ during: ['upkeep' as const], cond: { c: 'not' as const, cond: yourTurn() } })),
+  map(lit("if you've been attacked this step"), () => ({ cond: { c: 'beenAttacked' as const } })),
   map(lit('during combat on your turn'), () => ({ during: [...COMBAT], cond: yourTurn() })),
   map(alt(lit('during combat'), lit('during the combat phase')), () => ({ during: [...COMBAT] })),
   map(seq(word('during'), many(stepName, word('or'), 1)), ([, steps]) => (new Set(steps).size === steps.length ? { during: steps } : null)),
@@ -64,6 +74,8 @@ function merge(parts: readonly ActivationRead[]): ActivationRead | null {
     if (p.perTurn !== undefined) { if (out.perTurn !== undefined || out.oncePerTurn) return null; out.perTurn = p.perTurn; }
     if (p.cond) out.cond = out.cond ? { c: 'all', conds: [...(out.cond.c === 'all' ? out.cond.conds : [out.cond]), p.cond] } : p.cond;
   }
+  // "This step" is the declare attackers step or the words mean something else.
+  if (JSON.stringify(out.cond ?? null).includes('beenAttacked') && !(out.during?.length === 1 && out.during[0] === 'declareAttackers')) return null;
   // "As a sorcery" already says when (CR 307.1): with steps named too, the words disagree.
   return out.sorcery && out.during ? null : out;
 }

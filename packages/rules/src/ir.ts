@@ -260,7 +260,9 @@ export interface CostIR {
 export type CostPart =
   /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */
   /** counterOn: "Blight 1" (CR 701.68a), counters put on n creatures the payer controls; counter says which and how many on each. */
-  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' | 'untapOther'; what: Selection; n: Quantity;
+  /** reveal: "reveal an Elf card from your hand" (CR 701.20); with orYours "behold an Elf" (CR 701.4a), which a permanent the payer controls also pays. */
+  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' | 'untapOther' | 'reveal'; what: Selection; n: Quantity;
+      orYours?: true;
       counter?: { kind: string; n: number };
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
@@ -1595,6 +1597,8 @@ export type ConditionIR =
   | { c: 'yourTurn' }
   /** Of a trigger on an attack: "none of those creatures attacked you" (CR 508.1b). */
   | { c: 'sparedYou' }
+  /** "You've been attacked this step" (CR 508.6): a creature was declared as an attacker of this player this combat. Said only of the declare attackers step. */
+  | { c: 'beenAttacked' }
   /** "An opponent has three or more poison counters" (corrupted, an ability word, CR 207.2c). */
   | { c: 'opponentPoisoned'; poison: number }
   /** "A player has one or fewer cards in hand": any player still in the game. */
@@ -1990,6 +1994,8 @@ export type RuleModIR =
       life?: number;
       /** "This effect reduces only the amount of colored mana you pay": a colored symbol taken off never takes generic mana off in its place (CR 118.7c). */
       coloredOnly?: true;
+      /** "As an additional cost to cast green permanent spells, you may pay 2 life. Those spells cost {G} less if you paid life this way": only when its caster said so, with that life on top (CR 118.8, 601.2b; lifeForLess.ts). */
+      forLife?: number;
       /** On the spell itself: it changes only what that spell costs, from the stack (CR 113.6d). */
       self?: true;
       /** "Spells you cast that target the chosen player": only spells with the player chosen for the source among their targets (CR 601.2c, 614.12). */
@@ -2150,7 +2156,9 @@ export type RuleModIR =
   /** "Mana abilities of this land cost an additional 1 life to activate" (CR 601.2f, 118.8). */
   | { k: 'manaLifeCost'; n: number }
   /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). n: another amount of generic mana. */
-  | { k: 'sacrificeForLess'; n?: number }
+  | { k: 'sacrificeForLess'; n?: number;
+      /** What else is given for it, one at a time: "exile any number of blue cards from your hand", "tap any number of untapped creatures you control". */
+      part?: CostPart }
   /** The first tokens its controller would create each turn may be copies of the equipped creature instead (CR 614.1a). */
   | { k: 'copyEquippedTokens' }
   /** A planeswalker that can't be attacked (CR 508.1a, 101.2). */

@@ -302,8 +302,8 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'additional-cost-choices',
     spell: true,
-    what: 'Additional and alternative costs with a choice in them ("sacrifice a creature or pay 3 life", "you may pay {0} rather than pay this spell\'s mana cost", CR 118.9, 601.2b). A fixed additional cost and "can\'t be countered" are read.',
-    example: 'As an additional cost to cast ~, reveal a Dragon card from your hand or pay {1}.',
+    what: 'Additional and alternative costs with a choice in them that is not between two costs ("sacrifice a creature, discard a card, or pay 4 life"), or an amount only the game knows ("sacrifice half the lands you control", CR 601.2b). A fixed cost, one of two, one revealed or beheld, and what is given up one by one to pay less are read.',
+    example: 'As an additional cost to cast ~, sacrifice half the lands you control, rounded up.',
     survey: 14,
     compiledAs: 'unread: none of it is read, so a cost is never mistaken for an effect',
   },

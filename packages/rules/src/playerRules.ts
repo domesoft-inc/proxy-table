@@ -24,7 +24,7 @@ import { mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { findObject, happened, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
+import { findObject, happened, playerOf, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { condition, matchesFilter, quantity } from './triggers.js';
 import * as zones from './zones.js';
 
@@ -510,7 +510,9 @@ export interface CostChanges { add: CostSymbol[]; reduce: CostSymbol[]; notes: s
   /** Additional costs that are not mana ("cost an additional 3 life to cast"). */
   parts?: CostPart[];
   /** Reductions that take off colored mana only ("this effect reduces only the amount of colored mana you pay"). */
-  colored?: CostSymbol[] }
+  colored?: CostSymbol[];
+  /** What its caster may still take for life, before saying so (lifeForLess.ts). */
+  offers?: { source: ObjId; name: string; life: number; less: string }[] }
 
 const symbolWords = (s: CostSymbol): string =>
   s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : s.kind === 'colorless' ? '{C}' : s.kind === 'snow' ? '{S}' : s.kind === 'x' ? '{X}' : 'mana';
@@ -533,6 +535,15 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
       times = Math.max(0, Math.floor(n));
     }
     if (times === 0) return;
+    if (rule.forLife !== undefined) {
+      if (source === null) return;
+      const said = findObject(state, d.id)?.stack?.lifeFor;
+      if (said !== undefined && !said.includes(source)) return;
+      // Before its caster has said, it could be cast for less if the life is there (CR 119.4).
+      if (said === undefined && (playerOf(state, caster).life < rule.forLife || lifeLocked(state, lib, caster, 'lose', 'payment'))) return;
+      if (said === undefined) (found.offers ??= []).push({ source, name, life: rule.forLife, less: rule.delta.map(symbolWords).join('') });
+      else (found.parts ??= []).push({ k: 'life', n: rule.forLife });
+    }
     if (rule.life !== undefined) {
       (found.parts ??= []).push({ k: 'life', n: rule.life * times });
       found.notes.push(rule.life * times + ' life more' + (name === '' ? '' : ' (' + name + ')'));

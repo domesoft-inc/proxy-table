@@ -281,6 +281,11 @@ const aimed = (f: { f: ObjectFilter; plural: boolean }): boolean => !f.plural &&
 const costByTarget: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange, lit('if it targets'), word('a', 'an'), filterPhrase), ([, , ch, , , f]) =>
   (aimed(f) && ch.per === undefined && ch.reduce ? { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, ...ch, targets: withoutZone(f.f) })] } : null));
 
+/** "As an additional cost to cast green permanent spells, you may pay 2 life. Those spells cost {G} less to cast if you paid life this way. This effect reduces only the amount of green mana you pay" (CR 118.8, 601.2f). */
+export const lifeForLess: P<PlayerRuleRead> = map(seq(lit('as an additional cost to cast'), spells, punct(','), lit('you may pay'), number, word('life'), punct('.'), lit('those spells cost'), manaRun, lit('less to cast if you paid life this way'), punct('.'),
+  lit('this effect reduces only the amount of'), colorWord, lit('mana you pay')), ([, f, , , n, , , , mana, , , , c]) =>
+  (n > 0 && mana.length > 0 && mana.every((s) => s.kind === 'color' && s.c === c) ? { mods: [rule({ k: 'costChange', spells: f, who: 'you', delta: mana, reduce: true, coloredOnly: true, forLife: n })] } : null));
+
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
 export const costChangeStatic: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
   opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))), opt(alt(map(seq(alt(word('if'), lit('as long as')), lazy(() => condition)), ([, k]) => k), map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' }))))), ([s, , ch, colored, when]) => {

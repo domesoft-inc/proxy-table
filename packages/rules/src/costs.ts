@@ -370,20 +370,22 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
 // Non-mana parts
 // ---------------------------------------------------------------------------------------------
 
-type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'untapOther' | 'toGraveyard' | 'counterOn' }>;
+type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'untapOther' | 'toGraveyard' | 'counterOn' | 'reveal' }>;
 
 const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: CardLibrary; seat: Seat }): number | null =>
   typeof q === 'object' && 'commanderColors' in q ? (who ? commanderColors(who.state, who.lib, who.seat) : null) :
   typeof q === 'number' ? (Number.isInteger(q) && q >= 0 ? q : null) : typeof q === 'object' && 'x' in q ? x : null;
 
-const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', untapOther: 'untap', toGraveyard: 'put into its owner\'s graveyard', counterOn: 'put counters on' };
+const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', untapOther: 'untap', toGraveyard: 'put into its owner\'s graveyard', counterOn: 'put counters on', reveal: 'reveal' };
 
 /** The zone the objects of a part come from. */
 function zoneOfPart(part: ObjectPart): ZoneName {
   if (part.what.t === 'choose' && part.what.filter.zone) return part.what.filter.zone;
   if (part.from) return part.from;
-  return part.k === 'discard' ? 'hand' : 'battlefield';
+  return part.k === 'discard' || part.k === 'reveal' ? 'hand' : 'battlefield';
 }
+/** Whether a thing in that zone can pay the part: to behold, a permanent will do as well as a card in hand (CR 701.4a). */
+const inZoneOf = (part: ObjectPart, zone: ZoneName): boolean => zone === zoneOfPart(part) || (part.orYours === true && zone === 'battlefield');
 
 /** "A modified creature" (CR 700.9): whether an Equipment, or an Aura of who controls it, is attached to this permanent. */
 const attachedIn = (state: GameState, lib: CardLibrary) => (f: ObjectFilter, d: Derived): boolean =>
@@ -392,7 +394,7 @@ const attachedIn = (state: GameState, lib: CardLibrary) => (f: ObjectFilter, d: 
 /** Whether seat may use this object for the part: where it is, whose it is, what it is, whether it is tapped. */
 function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart, source: ObjId | null, id: ObjId, filter: ObjectFilter | null): boolean {
   const obj = findObject(state, id);
-  if (!obj || obj.zone !== zoneOfPart(part)) return false;
+  if (!obj || !inZoneOf(part, obj.zone)) return false;
   // What the source itself exiled may be anybody's card (CR 607.2a).
   if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat : obj.owner !== seat && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
   if (part.k === 'tapOther' && obj.status.tapped) return false;
@@ -416,7 +418,7 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   if (part.what.t === 'self') return source !== null && usable(state, lib, seat, part, source, source, null) ? [source] : [];
   const zone = zoneOfPart(part);
   // A spell is not in hand any more when its costs are paid (CR 601.2a): it cannot be discarded to itself.
-  const ids = zoneList(state, zone, seat).filter((id) => zone !== 'hand' || id !== source);
+  const ids = zoneList(state, zone, seat).filter((id) => zone !== 'hand' || id !== source).concat(part.orYours ? zoneList(state, 'battlefield', seat) : []);
   return ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
 }
 
@@ -732,6 +734,13 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       for (const id of objs) { getObject(state, id).status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); paid.tapped.push(id); }
       continue;
     }
+    if (part.k === 'reveal') {
+      // A card in hand is shown to all; a permanent beheld is seen anyway (CR 701.4a, 701.20a).
+      const shown = objs.filter((id) => getObject(state, id).zone === 'hand');
+      for (const id of shown) getObject(state, id).revealedTo = 'all';
+      if (shown.length > 0) emit(state, 'public', { k: 'reveal', to: 'all', objs: shown });
+      continue;
+    }
     if (part.k === 'counterOn') { for (const id of objs) if (part.counter) putCounters(state, lib, id, part.counter.kind, part.counter.n, seat); continue; }
     if (part.k === 'returnToHand') {
       const was = state.turn.combat?.attackers.find((a) => objs.includes(a.id))?.target;
@@ -956,7 +965,7 @@ function countsColors(state: GameState, lib: CardLibrary, ctx: PayContext): bool
 
 const SAY: Record<ObjectPart['k'], string> = {
   sacrifice: 'Choose what to sacrifice', discard: 'Choose what to discard', exile: 'Choose what to exile',
-  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard', counterOn: 'Choose what to put the counters on', untapOther: 'Choose what to untap',
+  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard', counterOn: 'Choose what to put the counters on', reveal: 'Choose what to reveal', untapOther: 'Choose what to untap',
 };
 /** What is being paid for, by name: a spell, or the source of an ability. */
 function payingFor(state: GameState, lib: CardLibrary, ctx: PayContext): string {
@@ -967,7 +976,7 @@ function payingFor(state: GameState, lib: CardLibrary, ctx: PayContext): string 
 /** Prompt titles: what the player is doing, as the table reads it after their name (prompts.ts). */
 const DOING: Record<ObjectPart['k'], string> = {
   sacrifice: 'choosing what to sacrifice', discard: 'choosing what to discard', exile: 'choosing what to exile',
-  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on', untapOther: 'choosing what to untap',
+  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on', reveal: 'choosing what to reveal', untapOther: 'choosing what to untap',
 };
 
 /** Whether anything among these is in a hand, which the others may not know (CR 400.2). */
