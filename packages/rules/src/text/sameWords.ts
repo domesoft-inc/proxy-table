@@ -82,6 +82,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bthe exiled cards used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'cards used to craft ~'],
   [/\bthe exiled card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'the card used to craft ~'],
   [/\ban exiled (creature )?card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'a $1card used to craft ~'],
+  // Either cost (CR 702.6a): the same as having the ability with each of them.
+  [/^Equip ((?:\{[^}\s]+\})+) or ((?:\{[^}\s]+\})+)(?: \([^)\n]*\))?$/gm, 'Equip $1\nEquip $2'],
   // Affinity given to spells is the cost reduction it stands for (CR 702.41a).
   [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
   [/^Create a (.+) creature token for each creature put into your graveyard from the battlefield this turn\./gm, 'Create X $1 creature tokens, where X is the number of creatures put into your graveyard from the battlefield this turn.'],

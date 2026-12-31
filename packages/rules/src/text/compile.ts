@@ -8,7 +8,7 @@ import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
-import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
+import type { ObjectFilter, AbilityIR, AbilityOf, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import { SACRIFICED } from './grammar/quantity.js';
 import type { ManaType } from '../state.js';
 import { inKnownWords } from './sameWords.js';
@@ -188,7 +188,32 @@ const notYetACreature = (span: AbilityIR['span']): AbilityIR => ({
 
 /** A keyword the engine knows, read whole ("Ward {2}"), or null. */
 function readKnownKeyword(text: string, ctx: ParseCtx): KeywordRead | null {
-  return whole(keywordRead)(lex(strip(text)), 0, ctx)?.v ?? null;
+  return whole(keywordRead)(lex(strip(text)), 0, ctx)?.v ?? equipSaidMore(text, ctx);
+}
+
+/** "Equip {3}. This ability costs {1} less to activate for each other Equipment you control.", "Equip {0}. Activate only once each turn." (CR 702.6a, 602.5b). */
+function equipSaidMore(text: string, ctx: ParseCtx): KeywordRead | null {
+  const m = /^(Equip\b[^.]*)\. (?:This ability costs (\{\d+\}|\{x\}) less to activate(?: (if|for each)|, (where x is)) ([^."]+)|(Activate only once each turn))\.?$/i.exec(text.trim());
+  const equip = m ? whole(keywordRead)(lex(strip(m[1] as string)), 0, ctx)?.v : undefined;
+  if (!m || equip?.kw !== 'equip') return null;
+  if (m[6] !== undefined) return { ...equip, limit: 'oncePerTurn' };
+  const [mana, how, what] = [m[2] as string, (m[3] ?? m[4] as string).toLowerCase(), m[5] as string];
+  const less = lessByTarget(mana, how, what, ctx) ?? (/\btargets?\b/i.test(what) ? null : abilityLess(mana, m[3] ?? ', ' + (m[4] as string), what, ctx));
+  return less ? { ...equip, less } : null;
+}
+
+/** The same said of the creature the ability targets (CR 601.2f, 602.2b). */
+function lessByTarget(mana: string, how: string, what: string, ctx: ParseCtx): AbilityOf<'activated'>['less'] | null {
+  const n = Number(/\d+/.exec(mana)?.[0] ?? NaN);
+  if (how === 'where x is') return /^\{x\}$/i.test(mana) && /^the power of the creature it targets$/i.test(what) ? { n: 1, of: 'power' } : null;
+  if (!Number.isInteger(n)) return null;
+  if (how === 'for each') {
+    const counter = /^(\S+) counter on the creature it targets$/i.exec(what)?.[1];
+    return /^color of the creature it targets$/i.test(what) ? { n, of: 'colors' } : counter ? { n, of: { counter: counter.toLowerCase() } } : null;
+  }
+  const said = /^it targets (an? .+)$/i.exec(what)?.[1];
+  const f = said === undefined ? undefined : whole(seq(word('a', 'an'), filterPhrase))(lex(said), 0, ctx)?.v[1];
+  return f && !f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? { n, targets: f.f } : null;
 }
 
 const KEYWORD_NAMES = KEYWORD_IDS.map((id) => KEYWORDS[id].name.toLowerCase());

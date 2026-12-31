@@ -745,6 +745,17 @@ function insteadText(s: Extract<StepIR, { op: 'if' }>): string | null {
   return chainText(x) + '. If ' + conditionText(cond) + ', ' + chainText(then) + ' instead';
 }
 
+/** " This ability costs {1} less to activate for each ...", as a sentence of its own. */
+function activateLessText({ n, per, cond, targets, of }: NonNullable<Extract<AbilityIR, { kind: 'activated' }>['less']>): string {
+  const head = ' This ability costs ';
+  if (of === 'power') return head + '{X} less to activate, where X is the power of the creature it targets.';
+  if (of !== undefined) return head + '{' + n + '} less to activate for each ' + (of === 'colors' ? 'color of' : of.counter + ' counter on') + ' the creature it targets.';
+  if (targets) return head + '{' + n + '} less to activate if it targets ' + article(filterText(targets)) + '.';
+  // "{X} less, where X is the greatest power ...": an amount "for each" has no words for.
+  const whereX = n === 1 && !cond && per !== undefined && typeof per === 'object' && ('count' in per ? per.distinct === true : !amountTail(per));
+  return whereX ? head + '{X} less to activate, where X is ' + quantityText(per) + '.' : head + '{' + n + '} less to activate' + (per === undefined ? '' : amountTail(per) || ' for each of ' + quantityText(per)) + (cond ? ' if ' + conditionText(cond) : '') + '.';
+}
+
 /** What a move moves: with a choice among them, "up to three creatures sacrificed this way". */
 function movedText(s: Extract<StepIR, { op: 'move' }>): string {
   if (s.pick && s.what.t === 'linked' && s.what.key === 'crafted') return refText(s.what);
@@ -2433,6 +2444,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'devour' && (a.x !== undefined || a.filter)) return a.x !== undefined ? 'Devour X, where X is the number of creatures devoured this way' : 'Devour ' + filterText(a.filter as ObjectFilter) + ' ' + a.n;
   if (a.kw === 'firebending') return 'Firebending ' + (a.n ?? 'X');
   if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway' || a.kw === 'devour' || a.kw === 'tribute' || a.kw === 'dredge' || a.kw === 'backup' || a.kw === 'annihilator' || a.kw === 'afflict' || a.kw === 'bushido') && a.n !== undefined) return name + ' ' + a.n;
+  if (a.kw === 'equip' && (a.less || a.limit)) { const { less, limit, ...plain } = a; return keywordText(plain) + '.' + (less ? activateLessText(less).replace(/\.$/, '') : '') + (limit ? ' Activate only once each turn' : ''); }
   if (a.kw === 'equip' && a.cost && a.filter) return name + ' ' + filterText(a.filter) + (a.cost.parts.length === 0 ? ' ' : '—') + costText(a.cost);
   if (a.cost) {
     const onlyMana = a.cost.parts.length === 0 && !a.cost.tap && !a.cost.untap;
@@ -2484,10 +2496,7 @@ function abilityText(a: AbilityIR): string {
       const cost = a.loyalty !== undefined ? (a.loyaltyX ? a.loyaltyX + 'X' : a.loyalty > 0 ? '+' + a.loyalty : String(a.loyalty)) : costText(a.cost);
       let out = (a.exhaust ? 'Exhaust — ' : '') + cost + ': ' + (a.zone === 'hand' ? effectText(a.effect).replace('Return ~ to the battlefield', 'Put ~ from your hand onto the battlefield') : effectText(a.effect)) + (a.xMin ? " X can't be 0." : '');
       if (a.less) {
-        const { n, per, cond } = a.less;
-        // "{X} less, where X is the greatest power ...": an amount "for each" has no words for.
-        const whereX = n === 1 && !cond && per !== undefined && typeof per === 'object' && ('count' in per ? per.distinct === true : !amountTail(per));
-        out += whereX ? ' This ability costs {X} less to activate, where X is ' + quantityText(per) + '.' : ' This ability costs {' + n + '} less to activate' + (per === undefined ? '' : amountTail(per) || ' for each of ' + quantityText(per)) + (cond ? ' if ' + conditionText(cond) : '') + '.';
+        out += activateLessText(a.less);
       }
       if (a.loyalty === undefined && a.timing === 'sorcery') out += ' Activate only as a sorcery.';
       if (a.loyalty === undefined && a.limit === 'oncePerTurn') out += ' Activate only once each turn.';

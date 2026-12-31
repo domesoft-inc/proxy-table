@@ -172,6 +172,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
   | { kind: 'keyword'; kw: KeywordId; n?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR;
       /** "The flashback cost is equal to its mana cost" (CR 702.34a), of a keyword given to a card in a graveyard; cost is then what is paid on top of it. A card without a mana cost cannot be cast so (CR 118.6). */
       ownManaCost?: true; filter?: ObjectFilter; arg?: string;
+      /** Equip only: what is said of the ability after its cost, as on any activated ability. */
+      less?: AbilityOf<'activated'>['less']; limit?: 'oncePerTurn';
       /** Protection only: "This effect doesn't remove this Aura" (CR 702.16c): the Aura that gives it stays on; once given, which one. */
       spares?: true | string;
       /** Backup only: the abilities printed below it, which it gives (CR 702.165a). */
@@ -189,7 +191,11 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       /** A loyalty cost of X counters, "-X:" or "+X:" (CR 606.4, 107.3); loyalty is then 0 and X is announced. */
       loyaltyX?: '+' | '-';
       /** "This ability costs {N} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f): n generic less, per each, while cond holds. */
-      less?: { n: number; per?: Quantity; cond?: ConditionIR };
+      less?: { n: number; per?: Quantity; cond?: ConditionIR;
+        /** "... if it targets a colorless creature": only with such a target. */
+        targets?: ObjectFilter;
+        /** "... for each color of the creature it targets", "where X is the power of the creature it targets"; any other word is a kind of counter on it. */
+        of?: 'power' | 'colors' | { counter: string } };
       timing: 'instant' | 'sorcery'; limit?: 'oncePerTurn'; zone?: ZoneName;
       /** "X can't be 0". */
       xMin?: number;
@@ -2902,7 +2908,7 @@ export function dataSpan(text: string): Span {
 }
 
 /** A keyword ability given as data, fully understood. */
-export function keywordAbility(kw: KeywordId, extra: { n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string; ownManaCost?: true } = {}): AbilityOf<'keyword'> {
+export function keywordAbility(kw: KeywordId, extra: { n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string; ownManaCost?: true; less?: AbilityOf<'activated'>['less']; limit?: 'oncePerTurn' } = {}): AbilityOf<'keyword'> {
   return { kind: 'keyword', kw, conf: 'understood', span: dataSpan(kw), ...extra };
 }
 

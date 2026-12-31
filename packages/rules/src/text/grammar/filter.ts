@@ -356,7 +356,8 @@ const commanderWord: P<Adj> = (t, i, c) => {
   const r = commanderKind(t, i, c);
   return r && typeWord(t, r.i, c) ? r : null;
 };
-const article = word('an');
+const anyOfThem = word('an', 'each', 'all', 'target', 'another');
+const manyNoun: P<true> = (t, i, c) => { const n = typeWord(t, i, c) ?? subtype(t, i, c); return n?.v.plural ? { v: true, i: n.i } : null; };
 const attachedKind = map(word('enchanted', 'equipped'), (w): Adj => ({ more: { attached: w as 'enchanted' | 'equipped' } }));
 /** "Attacking or blocking" is either; any other adjective is one word. */
 const adjective: P<Adj> = alt<P<Adj>[]>(
@@ -373,7 +374,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   map(many(colorWord, alt(eitherJoin, lit('and / or')), 2), (colorsAny): Adj => ({ colorsAny })),
   adjectiveWord,
   // "Whenever an enchanted creature dies": any of them. Without the article it is the one the source is on (Ref enchanted).
-  (t, i, c) => (i > 0 && article(t, i - 1, c) ? attachedKind(t, i, c) : null),
+  // So with "each equipped creature", "target equipped creature" and the plural, "equipped creatures you control", "equipped Warriors".
+  (t, i, c) => ((i > 0 && anyOfThem(t, i - 1, c)) || manyNoun(t, i + 1, c) ? attachedKind(t, i, c) : null),
   // "a 1/1 creature": that power and that toughness.
   tok((tk): Adj | null => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? { more: { power: ['=', Number(tk.p)], toughness: ['=', Number(tk.t)] } } : null)),
 );
