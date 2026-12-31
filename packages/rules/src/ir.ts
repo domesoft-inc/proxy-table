@@ -979,7 +979,7 @@ export type StepIR =
    */
   | { op: 'shuffleInto'; /** "Target player shuffles up to three target cards from their graveyard into their library": the player, whose library is shuffled whatever is chosen (CR 701.24d). */ by?: Ref; what: Ref }
   /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
-  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true;
+  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** With 'bottom': "in a random order". */ random?: true; /** Several permanents on top or on the bottom of their owners' libraries: each owner says in which order theirs lie (CR 401.4). */ ordered?: true; tapped?: true; transformed?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */

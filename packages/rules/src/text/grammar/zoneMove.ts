@@ -3,7 +3,7 @@
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
 import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount, count, forEach } from './quantity.js';
 import { counterKind } from './counterWords.js';
@@ -107,6 +107,9 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('put'), objectRef, lit("into its owner's library beneath the rolled number of cards")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'rolled' }]),
   map(lit('x is the mana value of that card'), (): Steps => [{ op: 'xOfExiled' }]),
   map(lit("exile the top card of each player's library with a collection counter on it"), (): Steps => [{ op: 'collectTops', counter: 'collection' }]),
+  // "Put all creatures on the bottom of their owners' libraries" (CR 401.4).
+  map(seq(word('put'), ahead(word('all')), objectRef, lit('on'), alt(map(word('top'), () => 'top' as const), map(lit('the bottom'), () => 'bottom' as const)), lit("of their owners' libraries")), ([, , what, , pos]): Steps | null =>
+    (what.t !== 'each' || (what.filter.zone ?? 'battlefield') !== 'battlefield' ? null : [{ op: 'move', what, to: 'library', pos, ordered: true }])),
   map(seq(lit('otherwise'), punct(','), lit('you may put a face-up exiled card they own into their graveyard')), (): Steps => [{ op: 'exiledToGrave' }]),
   map(seq(word('shuffle'), objectRef, lit("into its owner's library")), ([, what]): Steps => [{ op: 'shuffleInto', what }]),
   // "Put your commander into your hand from the command zone" (CR 903.3): with two of them, one is chosen.
