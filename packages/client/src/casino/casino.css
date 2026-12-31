@@ -73,12 +73,14 @@ body.pt-motion-off .cs-card, body.pt-motion-minimal .cs-card { animation: none; 
 .cs-hall { background-image: url('./art/hall.svg'); }
 /* Room underneath for the purse in the corner. */
 .pg-page.cs-hall { padding-bottom: 92px; }
+.cs-hall.cs-hall-few > .cs-games { grid-template-columns: repeat(2, minmax(0, 340px)); align-content: center; }
+.cs-hall-few .cs-game { height: clamp(220px, 52vh, 520px); }
 .cs-slots-room { background-image: url('./art/slots-room.svg'); }
 .cs-blackjack-room { background-image: url('./art/blackjack-room.svg'); }
 .cs-neon { font-size: clamp(26px, 5vw, 52px); font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #fff6d8; text-shadow: 0 0 6px #ffd23f, 0 0 18px #ff8a00, 0 0 40px #ff3d6e; }
 /* The hall: the games stand on its floor, in rows. */
 /* Always two rows of six, whatever the window: each game keeps its place. */
-.cs-hall > .cs-games { flex: 1 0 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 270px)); justify-content: center; align-content: end; gap: clamp(8px, 2vh, 22px) clamp(6px, 1.5vw, 40px); }
+.cs-hall > .cs-games { flex: 1 0 auto; display: grid; grid-template-columns: repeat(7, minmax(0, 250px)); justify-content: center; align-content: end; gap: clamp(8px, 2vh, 22px) clamp(6px, 1.5vw, 40px); }
 .cs-game { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: #fff4d6; font: inherit; cursor: pointer; }
 .cs-art { min-height: 0; max-width: 100%; object-fit: contain; object-position: bottom; transform-origin: bottom; transition: transform 0.2s ease-out, filter 0.2s ease-out; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.7)) brightness(0.9); }
 .cs-game { width: 100%; height: clamp(150px, 25vh, 320px); }

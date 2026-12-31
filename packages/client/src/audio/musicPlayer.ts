@@ -100,6 +100,7 @@ export interface Music {
   /** `song`: that one for a game, instead of one picked at random. */
   play(scene: Scene | null, song?: SongId): void;
   mix(mood: Mood): void;
+  duck(on: boolean): void;
   /** In the casino its own music plays over the menu's and the waiting room's, never over a game's. */
   casino(inside: boolean): void;
 }
@@ -119,10 +120,12 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
   let mood = CALM;
   const made = new Map<TrackId, Promise<AudioBuffer | null>>();
   const level = (): number => gainFor('music') * LEVEL;
+  let ducked = false;
+  const heardAt = (): number => (ducked ? 0 : level());
   /** Muted or at nothing: the scene asked for is remembered, and nothing is made or played for it. */
   let silent = level() <= 0;
   onPref(VOLUMES_KEY, () => {
-    if (volume) volume.gain.value = level();
+    if (volume) volume.gain.value = heardAt();
     if (level() <= 0 === silent) return;
     silent = !silent;
     if (silent) hush();
@@ -308,7 +311,7 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
   const start = (ctx: AudioContext, scene: Scene, track: Layer | Single, buffer: AudioBuffer): void => {
     if (!volume) {
       volume = ctx.createGain();
-      volume.gain.value = level();
+      volume.gain.value = heardAt();
       volume.connect(ctx.destination);
     }
     const fade = ctx.createGain();
@@ -388,6 +391,10 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
       inCasino = inside;
       change();
     },
+    duck(on) {
+      ducked = on;
+      if (volume) volume.gain.value = heardAt();
+    },
     mix(next) {
       mood = next;
       quietly((ctx) => {
@@ -406,3 +413,5 @@ const music = createMusic({ context: audioContext, build: (track) => buildInWork
 export const playMusic = (scene: Scene | null, song?: SongId): void => music.play(scene, song);
 export const casinoMusic = (inside: boolean): void => music.casino(inside);
 export const mixMusic = (mood: Mood): void => music.mix(mood);
+/** Silences the background music, for a screen that plays its own, and brings it back. */
+export const duckMusic = (on: boolean): void => music.duck(on);

@@ -4,6 +4,7 @@ export * from './challenges.js';
 export * from './levels.js';
 export { BETS, CASINO_GAMES, SYMBOLS, payout, type CasinoGame, type CasinoStats, type GameStats, type Spin } from './casino.js';
 export { handPays, handValue, isNatural, shuffled, type Hand, type Outcome } from './blackjack.js';
+export { ANVIL, JACKPOTS, OGRE_CELLS, OGRE_REELS, OGRE_ROWS, OGRE_SYMBOLS, OGRE_TRIGGER, ogreRound, WHEEL, WILD, type Jackpot, type OgreRound, type OgreSpin, type Stomp, type Wedge } from './ogre.js';
 export { PEGS, PLINKO, PLINKO_FRAME_S, PLINKO_PAYS, PLINKO_SLOTS, type BallAt, type Drop } from './plinko.js';
 export { MARKETS, WAGERS_OPEN, WAGER_KINDS, WAGER_STATS, chance, describeWager, lifeRanges, rangesFor, seenFor, timesFor, won as wagerWon, type GameFacts, type Market, type OddsAsk, type Range, type Wager, type WagerKind, type WagerStat } from './wagers.js';
 export { MARBLE_LENGTHS, MOST_MARBLES, marbleLength, marbleBet, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';

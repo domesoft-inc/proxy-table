@@ -60,12 +60,12 @@ function file(race: Race): void {
   }
 }
 
-export function makeRace(marbles: number, seconds: number, random: () => number, only?: readonly Section[]): Race {
+export function makeRace(marbles: number, seconds: number, random: () => number, only?: readonly Section[], course?: Course): Race {
   const count = Math.min(MOST_SHOWN, marbles);
   const r = count <= 60 ? 10 : count <= 200 ? 8 : count <= 600 ? 6.5 : count <= 1500 ? 5.5 : 4.5;
   const width = count <= 60 ? 600 : count <= 200 ? 760 : count <= 600 ? 900 : count <= 1500 ? 1200 : 1600;
   const race: Race = {
-    ...makeCourse(width, PACE * seconds, random, only),
+    ...(course ?? makeCourse(width, PACE * seconds, random, only)),
     r, count, seconds, random,
     x: new Float64Array(count), y: new Float64Array(count), vx: new Float64Array(count), vy: new Float64Array(count),
     near: [], hits: [],

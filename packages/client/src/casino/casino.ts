@@ -9,8 +9,10 @@ import { openBlackjack } from './blackjack.js';
 import { openHiLo } from './hilo.js';
 import { openMarbles } from './marbles.js';
 import { openMinesweeper } from './minesweeper.js';
+import { openOgre } from './ogre.js';
 import { openPlinko } from './plinko.js';
 import { openScratch } from './scratch.js';
+import { openSkyRace } from './skyRace/skyRace.js';
 import { openSlots } from './slots.js';
 import { openTicTacToe } from './tictactoe.js';
 import { openWheel } from './wheel.js';
@@ -25,10 +27,12 @@ import battleshipArt from './art/battleship.svg';
 import minesArt from './art/mines.svg';
 import plinkoArt from './art/plinko.svg';
 import scratchArt from './art/scratch.svg';
+import skyArt from './skyRace/art/hoot.svg';
+import ogreArt from './art/ogre/menu.svg';
 import wheelArt from './art/wheel.svg';
 
 const GAMES = [
-  { name: 'Slot machine', kind: 'slots', art: slotsArt, about: 'Three reels. Line them up.', open: openSlots },
+  { name: 'Slot machines', kind: 'slots', art: slotsArt, about: 'Pick your machine.', open: openSlotHall },
   { name: 'Blackjack', kind: 'blackjack', art: blackjackArt, about: 'Beat the dealer to 21.', open: openBlackjack },
   { name: 'Plinko', kind: 'plinko', art: plinkoArt, about: 'Drop a ball, watch it bounce.', open: openPlinko },
   { name: 'Scratch cards', kind: 'scratch', art: scratchArt, about: 'Won by playing Magic.', open: openScratch },
@@ -36,15 +40,39 @@ const GAMES = [
   { name: 'Wheel of Fortune', kind: 'wheel', art: wheelArt, about: 'At least 50 a spin.', open: openWheel },
   { name: 'Minesweeper', kind: 'mines', art: minesArt, about: 'Clear the field.', open: openMinesweeper },
   { name: 'Marble Race', kind: 'marbles', art: marblesArt, about: 'Back a marble.', open: openMarbles },
+  { name: 'Sky Race', kind: 'skyrace', art: skyArt, about: 'The leader picks the music.', open: openSkyRace },
   { name: 'Tic-Tac-Toe', kind: 'ttt', art: tttArt, about: 'Friend or computer.', open: openTicTacToe },
   { name: 'Battleship', kind: 'battleship', art: battleshipArt, about: 'Friend or computer.', open: openBattleship },
   { name: 'Air Hockey', kind: 'airhockey', art: airHockeyArt, about: 'Friend or computer.', open: openAirHockey },
   { name: 'Billiards', kind: 'billiards', art: billiardsArt, about: '8-ball for 2 to 4.', open: openBilliards },
 ] as const;
 
+/** The slot machines, behind their one door in the hall. */
+const SLOTS: readonly Choice[] = [
+  { name: 'Pizza Roll Slots', kind: 'rolls', art: slotsArt, about: 'Three reels. Line them up.', open: openSlots },
+  { name: 'Ogre Stomp', kind: 'ogre', art: ogreArt, about: 'Five reels, a wheel and an ogre.', open: openOgre },
+];
+
+interface Choice {
+  name: string;
+  kind: string;
+  art: string;
+  about: string;
+  open(root: HTMLElement, onClose: () => void): void;
+}
+
+function openSlotHall(root: HTMLElement, onClose: () => void): void {
+  hall(root, 'Slot machines', SLOTS, onClose);
+}
+
 export function openCasino(root: HTMLElement, onClose: () => void): void {
+  hall(root, 'Casino', GAMES, onClose);
+}
+
+/** A floor of games to pick from; leaving one comes back here. */
+function hall(root: HTMLElement, title: string, games: readonly Choice[], onClose: () => void): void {
   const menu = (): void => {
-    const page = make('div', 'pg-page cs-scene cs-hall');
+    const page = make('div', `pg-page cs-scene cs-hall${games.length < 6 ? ' cs-hall-few' : ''}`);
     // What you have to play with, in the bottom corner.
     const purse = make('div', 'cs-hall-purse');
     const say = (): void => {
@@ -61,12 +89,12 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
         page.remove();
         onClose();
       }),
-      make('h1', 'cs-neon', 'Casino'),
+      make('h1', 'cs-neon', title),
       make('span'),
     );
     // The games stand on the floor of the hall: each is its own picture, and the button for it.
     const floor = make('div', 'cs-games');
-    for (const game of GAMES) {
+    for (const game of games) {
       const card = button(`cs-game cs-game-${game.kind}`, '', () => {
         off();
         page.remove();

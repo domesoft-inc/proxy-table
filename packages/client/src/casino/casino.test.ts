@@ -42,6 +42,31 @@ describe('the casino', () => {
   });
 });
 
+describe('the slot machines', () => {
+  it('lists both, opens Ogre Stomp, pays a spin and comes back', async () => {
+    resetLocal();
+    changeLocal((p) => void (p.rolls = 100));
+    const root = document.createElement('div');
+    openCasino(root, () => {});
+    const el = asFake(root);
+    const press = (name: string) => el.find(name, (x) => x.classList.contains(name)).click();
+    press('cs-game-slots');
+    expect(el.textContent).toContain('Pizza Roll Slots');
+    press('cs-game-ogre');
+    expect(el.textContent).toContain('Six golden anvils spin the wheel.');
+    // Ten on every cell of the last reels: nothing rare.
+    vi.spyOn(Math, 'random').mockReturnValue(0.999999);
+    press('og-spin');
+    await settle();
+    expect(profile().casinoStats?.slots?.plays).toBe(1);
+    el.find('back', (x) => x.textContent === '← Back').click();
+    expect(el.textContent).toContain('Ogre Stomp');
+    el.find('back', (x) => x.textContent === '← Back').click();
+    expect(el.textContent).toContain('Battleship');
+    vi.restoreAllMocks();
+  });
+});
+
 describe('billiards', () => {
   it('sets up a practice table and comes back to the floor', () => {
     const root = document.createElement('div');

@@ -5,6 +5,7 @@ import { DUEL_PAYS, type Level } from '../battleship.js';
 import { deal, handOf, handPays, hit, stand, type Hand, type Outcome } from './blackjack.js';
 import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Spin } from './casino.js';
 import { dropBall, type Drop } from './plinko.js';
+import { ogreRound, type OgreRound } from './ogre.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
 import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, wagerPays, wagerXp, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
@@ -343,6 +344,7 @@ export type ProfileAction =
   /** The computer was beaten at Battleship or air hockey. */
   | { k: 'duelBot'; level: Level }
   | { k: 'plinko'; bet: number }
+  | { k: 'ogre'; bet: number }
   | { k: 'scratch'; card: string }
   | { k: 'mines'; size: string; won: boolean }
   | { k: 'ttt'; beat: NoughtsFoe }
@@ -376,6 +378,8 @@ export interface ActionResult {
   /** How the slot machine came out. */
   spin?: Spin;
   drop?: Drop;
+  /** A round of Ogre Stomp. */
+  ogre?: OgreRound;
   /** What a scratch card showed and gave. */
   scratched?: { cells: string[]; prize: Prize; win: number; item?: string };
   /** The place the Wheel of Fortune stopped at (an index of WHEEL_PRIZES). */
@@ -484,6 +488,16 @@ function stake(p: Profile, bet: number): ActionResult | null {
   if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
   p.rolls -= bet;
   return null;
+}
+
+function ogre(p: Profile, bet: number, random: () => number): ActionResult {
+  const refused = stake(p, bet);
+  if (refused) return refused;
+  const round = ogreRound(bet, random);
+  p.rolls += round.win;
+  // A slot machine like the other: they share their running totals.
+  tally(p, 'slots', 1, bet, round.win);
+  return { ok: true, ogre: round };
 }
 
 function plinko(p: Profile, bet: number, random: () => number): ActionResult {
@@ -697,6 +711,8 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return tableEnd(p, action);
     case 'plinko':
       return plinko(p, action.bet, random);
+    case 'ogre':
+      return ogre(p, action.bet, random);
     case 'marbleStart':
       return marbleStart(p, action);
     case 'marbleEnd':

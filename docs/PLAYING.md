@@ -546,12 +546,18 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - **Marble Race:** type how many marbles race (from 2 to as many as you like), the number of the
   marble you think will win, how much to bet (any amount you have, or **All in**)
   and how long the course is (about 15, 30 or 60 seconds). Only one marble wins, so the more there are
-  the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new, mixed from 80 kinds of
-  obstacle: windmills, cannons, buzzsaws, trapdoors, flippers, slime, moon gravity and many more. Leaving during a race loses
+  the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new, mixed from more than 1,000
+  obstacles: windmills, cannons, buzzsaws, trapdoors, flippers, slime, moon gravity and many more.
+  Now and then the course forks left and right, and one side may hide a gate that throws a marble far
+  ahead. Leaving during a race loses
   your bet.
   With **With friends**, up to four of you race on your game server: anyone can change the marbles or
   the length, each backs a marble and bet of their own, and it starts when all press **Ready**.
   The race fills the window; **Show the controls** puts it back in its place.
+- **Sky Race:** eight characters race down through black shapes in a pink sky. Pick one, pick a bet of
+  10, 25, 50 or 100 and press **Race**; a win pays about 7.5 times your bet. You hear the song of
+  whoever is in front, and it changes when the lead does. It plays at your music volume. Its totals are
+  counted with the Marble Race's.
 - **Tic-Tac-Toe:** play the computer (easy, or one that never loses), take turns on one screen, or
   open a table and play a friend on your game server. A win pays 10 Pizza Rolls
   against the easy computer and 50 against the other one or a friend. The other one never loses, so
@@ -580,7 +586,11 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   strength and click. After a foul the other side puts the cue ball where they like. Sink your own
   group, then the black.
 
-### Slot machine
+### Slot machines
+
+**Slot machines** in the casino opens a second floor with two machines.
+
+#### Pizza Roll Slots
 
 - Pick a bet of 10, 25, 50 or 100 and press **Spin**. There are no free spins.
 - Three alike pay the most, three pizza rolls most of all (250 times your bet). Any two alike give your
@@ -589,6 +599,20 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - Three in a row plays a jingle and the machine spits out pizza rolls. Its sounds follow the card
   sounds volume in **Settings**.
 - The spin is decided and saved as soon as you press it; closing the app does not undo it.
+
+#### Ogre Stomp
+
+- Five reels, three rows. Pick a bet of 10, 25, 50 or 100 and press **Stomp!** A symbol pays when it
+  is on three or more reels in a row from the left, once for every way it lines up. The screen shows
+  the pay table.
+- Six golden anvils at once spin the wheel. It gives a jackpot (Mini, Minor, Major or Grand: 5, 20, 80
+  or 500 times your bet) or six free spins:
+  - **Fort:** anvils build huts, towers and castles. Afterwards the ogre stomps each one and you get
+    what was hidden under it.
+  - **Rockfall:** boulders fall on the reels and count as any symbol.
+  - **Forge:** every anvil pays at once.
+- **Skip ahead** hurries through a bonus. The whole round is decided and saved as soon as you press
+  **Stomp!**, so you lose nothing by skipping or leaving.
 
 ### Blackjack
 

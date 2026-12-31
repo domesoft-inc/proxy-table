@@ -44,6 +44,13 @@ describe('marble race physics', () => {
     }
     expect(worst).toBeGreaterThan(race.r);
   });
+  it('splits the course now and then, and still finishes', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const race = makeRace(8, 60, seeded(seed * 613));
+      expect(race.sections.some((s) => s.kind === 'fork'), `seed ${seed}`).toBe(true);
+      expect(run(race).winner, `seed ${seed}`).not.toBeNull();
+    }
+  }, 60_000);
   it('widens the course for a crowd and races no more than it can', () => {
     expect(makeRace(2, 15, seeded(1)).width).toBe(600);
     const crowd = makeRace(1_000_000, 15, seeded(1));
@@ -54,8 +61,10 @@ describe('marble race physics', () => {
 
 describe('every contraption', () => {
   it('lets marbles through when a course is made of it alone', () => {
-    expect(SECTIONS).toHaveLength(80);
+    expect(SECTIONS).toHaveLength(1080);
+    // Every hand-built one, and a spread of the forged thousand: all of those take minutes.
     for (const [at, kind] of SECTIONS.entries()) {
+      if (at >= 80 && at % 13) continue;
       for (const seed of [1, 2]) {
         const race = run(makeRace(8, 15, seeded(seed * 4099 + at * 31), [kind]));
         expect(race.winner, `${kind}, seed ${seed}`).not.toBeNull();

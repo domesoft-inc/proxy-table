@@ -2,9 +2,8 @@
 // the board behind them, sparks and fireworks, a camera that eases after the leader, and the broadcast
 // graphics of marbleHud.ts over the top. Drawn at the screen's own resolution, whatever the canvas's
 // size there. Reads the race, never changes it (but takes the hits it has shown).
-import type { Section } from './marbleCourse.js';
+import { EXTRA, FORK, type Section } from './marbleCourse.js';
 import { beating, discR, aim, barAt, discAt, gone, type Race } from './marbleSim.js';
-import { MORE } from './marbleMore.js';
 import { blank, cap, glow, iron, marble, shell, skin, stud, type Sprite } from './marbleArt.js';
 import { drawBanner, drawHud } from './marbleHud.js';
 
@@ -23,14 +22,14 @@ const HUES = 16;
 const hueOf = (i: number): number => Math.round((i * 137.5) % 360);
 const colourOf = (i: number): string => `hsl(${hueOf(i % HUES)},88%,52%)`;
 const accentOf = (i: number): string => `hsl(${(hueOf(i % HUES) + 45) % 360},100%,72%)`;
-/** What the contraptions of marbleMore.ts are called, or lit. */
-const from = <T>(pick: (c: (typeof MORE)[keyof typeof MORE]) => T): Record<keyof typeof MORE, T> =>
-  Object.fromEntries(Object.entries(MORE).map(([kind, c]) => [kind, pick(c)])) as Record<keyof typeof MORE, T>;
-const TITLES: Record<Section, string> = { ...from((c) => c.title), pegs: 'PEG FOREST', ramps: 'THE SLIDES', windmills: 'WINDMILLS', bumpers: 'BUMPER ALLEY', hammers: 'HAMMER TIME', belts: 'CONVEYORS', springs: 'SPRINGBOARDS', portals: 'PORTALS', fans: 'WIND TUNNEL', vortex: 'WHIRLPOOL', sliders: 'SHIFTING FLOORS',
+/** What the contraptions of the other files are called, or lit. */
+const from = <T>(pick: (c: (typeof EXTRA)[string]) => T): Record<string, T> =>
+  Object.fromEntries(Object.entries(EXTRA).map(([kind, c]) => [kind, pick(c)]));
+const TITLES: Record<Section, string> = { ...from((c) => c.title), [FORK]: 'THE FORK: LEFT OR RIGHT?', pegs: 'PEG FOREST', ramps: 'THE SLIDES', windmills: 'WINDMILLS', bumpers: 'BUMPER ALLEY', hammers: 'HAMMER TIME', belts: 'CONVEYORS', springs: 'SPRINGBOARDS', portals: 'PORTALS', fans: 'WIND TUNNEL', vortex: 'WHIRLPOOL', sliders: 'SHIFTING FLOORS',
   gears: 'GEAR WORKS', funnel: 'THE FUNNEL', flippers: 'FLIPPERS', seesaws: 'SEESAWS', bumpercars: 'BUMPER CARS', orbits: 'ORBITERS', roulette: 'ROULETTE', pistons: 'PISTONS', boosters: 'BOOST PADS', repulsors: 'REPULSORS',
   goo: 'SLIME PIT', moon: 'MOON GRAVITY', cannons: 'CANNONS', trampolines: 'TRAMPOLINES', giantwheel: 'THE BIG WHEEL', trapdoors: 'TRAPDOORS', diamonds: 'DIAMOND FIELD', sawblades: 'BUZZSAWS', pachinko: 'PACHINKO' };
 /** Each section's light, as a hue. */
-const LIGHT: Record<Section, number> = { ...from((c) => c.hue), pegs: 42, ramps: 205, windmills: 14, bumpers: 320, hammers: 0, belts: 130, springs: 80, portals: 270, fans: 185, vortex: 235, sliders: 25,
+const LIGHT: Record<Section, number> = { ...from((c) => c.hue), [FORK]: 52, pegs: 42, ramps: 205, windmills: 14, bumpers: 320, hammers: 0, belts: 130, springs: 80, portals: 270, fans: 185, vortex: 235, sliders: 25,
   gears: 35, funnel: 210, flippers: 340, seesaws: 160, bumpercars: 55, orbits: 290, roulette: 355, pistons: 15, boosters: 95, repulsors: 5,
   goo: 110, moon: 250, cannons: 20, trampolines: 195, giantwheel: 300, trapdoors: 30, diamonds: 175, sawblades: 0, pachinko: 45 };
 
@@ -292,10 +291,10 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
     g.textBaseline = 'middle';
     for (const s of race.sections) {
       if (!near(s.y, 60)) continue;
-      const hue = LIGHT[s.kind];
+      const hue = LIGHT[s.kind]!;
       const x = race.width / 2;
       g.font = `900 italic 28px ${FONT}`;
-      const half = g.measureText(TITLES[s.kind]).width / 2 + 28;
+      const half = Math.min(race.width - 60, g.measureText(TITLES[s.kind]!).width) / 2 + 28;
       light(x, s.y, half, hue, 0.35);
       for (const way of [-1, 1]) {
         const fadeOut = g.createLinearGradient(x + way * half, 0, way < 0 ? 0 : race.width, 0);
@@ -306,12 +305,12 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       g.lineJoin = 'round';
       g.strokeStyle = `hsla(${hue},100%,55%,0.35)`;
       g.lineWidth = 9;
-      g.strokeText(TITLES[s.kind], x, s.y);
+      g.strokeText(TITLES[s.kind]!, x, s.y, race.width - 60);
       g.strokeStyle = `hsl(${hue},90%,45%)`;
       g.lineWidth = 3.5;
-      g.strokeText(TITLES[s.kind], x, s.y);
+      g.strokeText(TITLES[s.kind]!, x, s.y, race.width - 60);
       g.fillStyle = `hsl(${hue},100%,93%)`;
-      g.fillText(TITLES[s.kind], x, s.y);
+      g.fillText(TITLES[s.kind]!, x, s.y, race.width - 60);
     }
   }
 
@@ -893,9 +892,9 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
 
       const middle = view.top + height / 2;
       const here = race.sections.find((s) => middle < s.y + s.height) ?? race.sections.at(-1);
-      const hue = here ? LIGHT[here.kind] : 225;
+      const hue = here ? LIGHT[here.kind]! : 225;
       const sectionAt = (y: number): number => {
-        for (const s of race.sections) if (y < s.y + s.height) return LIGHT[s.kind];
+        for (const s of race.sections) if (y < s.y + s.height) return LIGHT[s.kind]!;
         return 45;
       };
 
@@ -941,8 +940,8 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
           const b = backed(i);
           return b ? marble(b.colour, '#ffffff', 1) : marble(colourOf(i), accentOf(i), i % HUES);
         },
-        section: here ? { title: TITLES[here.kind], hue } : null,
-        hueOf: (kind) => LIGHT[kind],
+        section: here ? { title: TITLES[here.kind]!, hue } : null,
+        hueOf: (kind) => LIGHT[kind]!,
       });
       finder(race, backers[0], w, h, across, scale);
       if (words !== banner) {

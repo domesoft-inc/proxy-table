@@ -1,0 +1,7 @@
+/* The Sky Race: an upright picture under a pink sky. */
+.sr-canvas { display: block; width: auto; max-width: 100%; height: min(72vh, 900px); aspect-ratio: 3 / 5; border: 4px solid #14101c; border-radius: 18px; background: #ffc4de; }
+.sr-canvas.live { position: fixed; inset: 0; margin: auto; z-index: 50; height: 100vh; border: 0; border-radius: 0; box-shadow: 0 0 0 100vmax #2a1030; }
+.sr-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.sr-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 800; cursor: pointer; }
+.sr-pick img { width: 56px; height: 56px; }
+.sr-pick[aria-pressed='true'] { border-color: #ffd23f; box-shadow: 0 0 12px 3px #ffd23f; }

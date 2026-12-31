@@ -2,7 +2,8 @@
 // Only shapes here; marbleSim.ts moves marbles through them.
 
 /** On for the first `on` seconds of every `period`. */
-import { MORE } from './marbleMore.js';
+import { FORGED, FORK_HEIGHT, layFork } from './marbleForge.js';
+import { MORE, type Tools } from './marbleMore.js';
 
 export interface Beat { period: number; on: number; phase: number }
 
@@ -74,9 +75,12 @@ const OWN = [
   'goo', 'moon', 'cannons', 'trampolines', 'giantwheel', 'trapdoors', 'diamonds', 'sawblades', 'pachinko',
 ] as const;
 type Own = (typeof OWN)[number];
-type More = keyof typeof MORE;
-export const SECTIONS: readonly (Own | More)[] = [...OWN, ...(Object.keys(MORE) as More[])];
-export type Section = (typeof SECTIONS)[number];
+/** A section's name in the list: one of the hand-built, one of the forged thousand, or a fork. */
+export type Section = string;
+/** Those of marbleMore.ts and marbleForge.ts. */
+export const EXTRA: Readonly<Record<string, { title: string; hue: number; height: number; lay(t: Tools): void }>> = { ...MORE, ...FORGED };
+export const FORK = 'fork';
+export const SECTIONS: readonly Section[] = [...OWN, ...Object.keys(EXTRA)];
 
 export interface Course {
   width: number;
@@ -116,10 +120,9 @@ function lay(course: Course, kind: Section, left: number, wide: number, y: numbe
   /** A barrel's angle when the barrel is at rest, so no two swing together. */
   const any = (): number => between(0, 6);
 
-  if (kind in MORE) {
-    MORE[kind as More].lay({ course, left, wide, y, mid, side, between, sign, any, disc, bar, shelf, wheel });
-    return;
-  }
+  const tools: Tools = { course, left, wide, y, mid, side, between, sign, any, disc, bar, shelf, wheel };
+  if (kind === FORK) return layFork(tools, course.finish, random);
+  if (Object.hasOwn(EXTRA, kind)) return EXTRA[kind]!.lay(tools);
   switch (kind as Own) {
     case 'pegs':
       for (let row = 0; row < 4; row++) {
@@ -311,8 +314,9 @@ export function makeCourse(width: number, finish: number, random: () => number, 
         [bag[i], bag[j]] = [bag[j]!, bag[i]!];
       }
     }
-    const kind = bag.pop()!;
-    const height = kind in MORE ? MORE[kind as More].height : HEIGHTS[kind as Own];
+    // Every fourth section or so the course splits. Not in a course made for a test.
+    const kind = only === SECTIONS && course.sections.length % 4 === 2 && y + FORK_HEIGHT < finish - 140 ? FORK : bag.pop()!;
+    const height = kind === FORK ? FORK_HEIGHT : (EXTRA[kind]?.height ?? HEIGHTS[kind as Own]);
     for (let u = 0; u < units; u++) lay(course, kind, u * unit, unit, y, random);
     course.sections.push({ kind, y, height });
     y += height;

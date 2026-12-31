@@ -203,7 +203,7 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
       page.remove();
       onClose();
     }),
-    make('h1', 'cs-neon', 'Slot machine'),
+    make('h1', 'cs-neon', 'Pizza Roll Slots'),
     make('span'),
   );
 
