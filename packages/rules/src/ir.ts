@@ -2072,6 +2072,8 @@ export type RuleModIR =
       unlessMonarch?: true;
       /** cantAttack only: it may attack, but not the controller of the source ("can't attack you"). */
       defender?: 'you'
+      /** cantAttack only: it may attack, but no player it attacked before in this turn (CR 508.1c). */
+        | 'attackedThisTurn'
       /** ignoresDefender only: it may attack, but only players who attacked you during their last turn. */
         | 'attackedYou';
       /** With defender: "or planeswalkers you control" (CR 508.1c). */
@@ -2227,8 +2229,12 @@ export type RuleModIR =
   /** "You draw a card during each opponent's draw step" (CR 504.1): a draw of its own, not a trigger. */
   | { k: 'drawInOthers' }
   /** "No more than one creature can attack ~ each combat" (CR 508.1c). */
-  | { k: 'attackLimit'; affected: Ref; n: number }
-  | { k: 'maxHandSize'; who: PlayerRef; n: number | null }                              // CR 402.2; null is no maximum
+  | { k: 'attackLimit'; affected: Ref; /** "... can attack you each combat": the controller of the source, not their planeswalkers. */ you?: true; n: number }
+  /** "Players can't untap more than one land during their untap steps" (CR 502.3): the player whose step it is chooses (untapStep.ts). */
+  | { k: 'untapLimit'; filter: ObjectFilter; n: number }
+  /** "You may activate abilities of creatures you control as though those creatures had haste" (CR 302.6). */
+  | { k: 'activatesHasty'; affected: { filter: ObjectFilter } }
+  | { k: 'maxHandSize'; who: PlayerRef; n: number | null; /** "Is reduced by seven": so many more or fewer, and n says nothing. */ by?: number }                              // CR 402.2; null is no maximum
   /** "Skip your draw step", "players skip their untap steps" (CR 500.11, 614.10): each such step or phase of those players does not happen. */
   | { k: 'skip'; who: PlayerRef; what: Exclude<SkipWhat, 'turn'> }
   /**

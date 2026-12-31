@@ -296,7 +296,8 @@ function askDeclarationCost(state: GameState, lib: CardLibrary, seat: Seat, cost
  * requirements (weight) are placed first, so that the most requirements are obeyed.
  */
 export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly AttackOption[], must: readonly ObjId[], weight: (id: ObjId) => number = () => 1): AnswerOf<'attackers'>['attacks'] {
-  const limit = (t: Target): number => ('obj' in t ? Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'attackLimit' && m.src.id === t.obj ? [m.rule.n] : []))) : Infinity);
+  const limit = (t: Target): number => ('obj' in t ? Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'attackLimit' && !m.rule.you && m.src.id === t.obj ? [m.rule.n] : [])))
+    : Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'attackLimit' && m.rule.you && m.src.controller === t.player ? [m.rule.n] : []))));
   const placed = new Map<ObjId, Target>();
   // A target that costs nothing to attack comes first; one that costs is only asked for when nothing is free (CR 508.1d).
   const open = (id: ObjId): Target[] => {
@@ -346,6 +347,11 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   for (const m of rb.mods) {
     if (m.rule.k !== 'attackLimit') continue;
     const limit = m.rule.n;
+    if (m.rule.you) {
+      const seat = m.src.controller;
+      if (answer.attacks.filter((a) => 'player' in a.target && a.target.player === seat).length > limit) return 'No more than ' + limit + ' can attack that player each combat (' + m.src.name + ').';
+      continue;
+    }
     if (answer.attacks.filter((a) => 'obj' in a.target && a.target.obj === m.src.id).length > limit) return 'No more than ' + limit + ' can attack ' + m.src.name + ' each combat.';
   }
   // CR 508.1d: as many requirements as the limits allow (CR 508.1c): a creature is excused only when

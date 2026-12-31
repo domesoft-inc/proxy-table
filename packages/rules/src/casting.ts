@@ -32,7 +32,7 @@ import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { manaSources, manaSourcesDetailed, paidManaSources, slowMana, xManaSources } from './mana.js';
+import { manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -484,7 +484,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (noModeLeft(state, id, index, ability)) return 'Every mode of that ability has already been chosen' + (JSON.stringify(ability).includes('"unchosenEver":true') ? '.' : ' this turn.');
   if (ability.cost.tap || ability.cost.untap) {
     // CR 302.6, 602.5a.
-    if (d.types.includes('creature') && isSummoningSick(state, obj) && !d.keywords.includes('haste')) {
+    if (sickForTap(state, obj, d, lib)) {
       return d.name + ' has summoning sickness: it came under your control this turn.';
     }
     if (ability.cost.tap && obj.status.tapped) return d.name + ' is already tapped.';

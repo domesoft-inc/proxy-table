@@ -208,6 +208,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^You, planeswalkers you control, and other creatures you control have hexproof\./gim, 'You have hexproof.\nPlaneswalkers you control and other creatures you control have hexproof.'],
   [/(?<!(?:Enchanted|Equipped) [^.\n]*)\bhas hexproof unless it's attacking\./g, 'has hexproof as long as ~ isn\'t attacking.'],
   [/^Choose target artifact or enchantment\. Its owner shuffles it into their library\./gm, 'The owner of target artifact or enchantment shuffles it into their library.'],
+  // "Creatures and nonbasic lands your opponents control enter tapped": each of them.
+  [/^([A-Z][a-z]+) and nonbasic lands your opponents control enter tapped\./gm, '$1 your opponents control enter tapped.\nNonbasic lands your opponents control enter tapped.'],
   [/\bProliferate twice\./g, 'Proliferate, then proliferate.'],
   [/^You may cast ([A-Za-z]+) spells and ([A-Za-z]+) spells as though they had flash\./gm, 'You may cast $1 spells as though they had flash.\nYou may cast $2 spells as though they had flash.'],
   [/\bCommanders you control (have|get)\b/g, 'Commander permanents you control $1'],
@@ -267,11 +269,23 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^Offspring ((?:\{[^}\n]+\})+)(?: \([^\n]*\))?$/gm, "As an additional cost to cast this spell, you may pay $1.\nWhen this creature enters, if ~'s additional cost was paid, create a token that's a copy of it, except it's 1/1."],
   // What is asked of X as it enters is asked by an ability of its own (CR 603.4, 107.3m).
   [/^((?:This creature|~) enters with X \+1\/\+1 counters on it\.) If X is (\d+) or more, draw a card when it enters\./gm, '$1\nWhen this creature enters, if X is $2 or more, draw a card.'],
+  // "Protection from Vampires, from Werewolves, and from Zombies", "hexproof from artifacts, creatures, and enchantments": one ability for each (CR 702.16g, 702.11f).
+  [/\b([Pp]rotection|[Hh]exproof) from ([a-z]+|[A-Z][a-z]+), (?:from )?([a-z]+|[A-Z][a-z]+), and (?:from )?([a-z]+|[A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3, $1 from $4'],
+  [/\b([Pp]rotection|[Hh]exproof) from ([A-Z][a-z]+) and from ([A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
+
+/**
+ * "As long as a creature card with flying is in a graveyard, ~ has flying. The same is true for fear, first strike,
+ * and haste": the sentence said again of each keyword (CR 611.3a), on lines of their own.
+ */
+function sameForEach(text: string): string {
+  return text.replace(/^([^\n."]*\bflying\b[^\n."]*\.) The same is true for ((?:[a-z ]+, )+and [a-z ]+)\.$/gm, (_line, first: string, list: string) =>
+    [first, ...list.split(/, (?:and )?/).map((kw) => first.replace(/\bflying\b/g, kw.trim()))].join('\n'));
+}
 
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), text);
+  return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), sameForEach(text));
 }

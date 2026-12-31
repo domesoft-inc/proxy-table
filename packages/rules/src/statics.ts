@@ -481,6 +481,13 @@ function abilityEffects(
       const colour = chosenFor(state, obj.id).color;
       modify = { k: 'addAbilities', abilities: modify.abilities.map((a) => (a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor ? { ...a, filter: { colors: colour ? [colour] : [] } } : a)) };
     }
+    // "Creatures you control are the chosen type": the type chosen for this object, put in here for whatever it is said of (CR 614.12).
+    if ((modify.k === 'addTypes' || modify.k === 'setTypes') && modify.chosen && 'filter' in affected) {
+      const types = chosenFor(state, obj.id).types ?? [];
+      if (types.length === 0) continue;
+      const { chosen: _chosen, ...rest } = modify;
+      modify = rest.k === 'addTypes' ? { ...rest, subtypes: [...rest.subtypes, ...types] } : { ...rest, subtypes: types };
+    }
     if (modify.k === 'control') modify = { k: 'control', to: you };
     if (modify.k === 'addAbilities') modify = chosenQuality(modify, obj);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.

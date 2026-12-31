@@ -392,14 +392,15 @@ export function printedName(state: GameState, lib: CardLibrary, obj: GameObject)
  * searched for such a thing when some card could make it. A library is frozen when it is made, so
  * this is a constant of it, worked out once and never from the state of a game.
  */
-const facts = new WeakMap<CardLibrary, { cantActivate: boolean; tapBonus: boolean; daybound: boolean }>();
-export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; tapBonus: boolean; daybound: boolean } {
+const facts = new WeakMap<CardLibrary, { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; daybound: boolean }>();
+export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; daybound: boolean } {
   let found = facts.get(lib);
   if (found === undefined) {
-    found = { cantActivate: false, tapBonus: false, daybound: false };
+    found = { cantActivate: false, activatesHasty: false, tapBonus: false, daybound: false };
     for (const def of Object.values(lib.defs)) {
       const words = JSON.stringify(def);
       if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
+      if (words.includes('"k":"activatesHasty"')) found.activatesHasty = true;
       if (words.includes('"kw":"daybound"') || words.includes('"kw":"nightbound"')) found.daybound = true;
       if (def.faces.some((f) => f.abilities.some((x) => x.kind === 'static' && x.mods.some((m) => 'rule' in m && m.rule.k === 'tapBonus')))) found.tapBonus = true;
     }

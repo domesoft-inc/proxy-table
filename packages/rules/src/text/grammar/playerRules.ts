@@ -57,6 +57,11 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(lit('search libraries'), () => ({ what: 'search' as const })),
   map(seq(word('get'), counterKind, word('counters')), ([, kind]) => ({ what: 'getCounters' as const, counterKind: kind })),
   map(seq(lit('cast more than'), number, word('spell', 'spells'), lit('each turn')), ([, n]) => ({ what: 'cast' as const, limitPerTurn: n })),
+  // "More than one noncreature spell": those the turn's log can count (playerRules.ts).
+  map(seq(lit('cast more than'), number, filterPhrase, lit('each turn')), ([, n, f]) => {
+    const s = f.f.zone === 'stack' && f.f.controller === undefined ? withoutZone(f.f) : null;
+    return s !== null && nthCountable(s) ? { what: 'cast' as const, limitPerTurn: n, filter: s } : null;
+  }),
   map(lit('cast additional spells'), () => ({ what: 'cast' as const })),
   map(lit('cast spells from anywhere other than their hands'), () => ({ what: 'cast' as const, from: ['graveyard' as const, 'exile' as const, 'command' as const, 'library' as const] })),
   map(seq(word('cast'), spells), ([, f]) => withFilter('cast', f)),

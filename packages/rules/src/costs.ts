@@ -744,7 +744,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     if (!sourceObj || sourceObj.zone !== 'battlefield' || controllerOf(state, lib, sourceObj) !== seat) return refuse('There is nothing of yours to tap for this cost.');
     if (cost.tap && sourceObj.status.tapped) return refuse(chars(state, lib, sourceObj.id).name + ' is already tapped.');
     if (cost.untap && !sourceObj.status.tapped) return refuse(chars(state, lib, sourceObj.id).name + ' is not tapped.');
-    if (sickForTap(state, sourceObj, chars(state, lib, sourceObj.id))) return refuse('It came under your control this turn, so it cannot use {T} yet.');
+    if (sickForTap(state, sourceObj, chars(state, lib, sourceObj.id), lib)) return refuse('It came under your control this turn, so it cannot use {T} yet.');
   }
   let plan = choices.plan;
   if (plan === null) {
@@ -858,7 +858,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     if (!obj || obj.zone !== 'battlefield' || controllerOf(state, lib, obj) !== seat) return false;
     if (cost.tap && obj.status.tapped) return false;
     if (cost.untap && !obj.status.tapped) return false;
-    if (sickForTap(state, obj, chars(state, lib, obj.id))) return false;
+    if (sickForTap(state, obj, chars(state, lib, obj.id), lib)) return false;
   }
   let life = 0;
   let energy = 0;

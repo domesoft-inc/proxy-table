@@ -664,6 +664,9 @@ export const asEntering = (state: GameState, lib: CardLibrary, obj: GameObject, 
 /** Whether a permanent's ability says how others enter: only then is it worth working out what this one will be. */
 const saysHowOthersEnter = (ir: AbilityIR): boolean => ir.kind === 'replacement' && ir.rep.event === 'enter' && ir.rep.match.what !== undefined && ir.rep.match.what !== 'self';
 
+/** "Nonbasic lands are Mountains" (CR 305.7). */
+const makesLands = (ir: AbilityIR): boolean => ir.kind === 'static' && ir.mods.some((m) => 'modify' in m && m.modify.k === 'setTypes' && m.modify.landTypes === true);
+
 /**
  * The state without these among the permanents on the battlefield, only to look at: one that enters as a copy
  * has been put there already (enterCopy.ts), and does not count itself; and what enters at the same moment is
@@ -731,14 +734,15 @@ export function enteringChanges(
   // CR 702.44a: which counters, by what it is on the battlefield.
   const burst = sunburstCounters(own, from, false) && sunburstCounters(own, from, (entering ? asEntering(state, lib, entering, controller) : d).types.includes('creature'));
   if (burst) out.counters[burst.kind] = (out.counters[burst.kind] ?? 0) + burst.n;
-  // Its own "enters tapped", "enters with N counters".
-  for (const a of own) {
+  // Other permanents': "creatures your opponents control enter tapped".
+  const board = allChars(state, lib, 'battlefield');
+  // Its own "enters tapped", "enters with N counters"; none for a land that will be a Mountain there and nothing else (CR 305.7, 614.12).
+  const bare = entering !== undefined && d.types.includes('land') && board.some((src) => src.abilities.some((a) => makesLands(a.ir))) && !asEntering(state, lib, entering, controller).abilities.some((a) => own.includes(a.ir) || a.origin.k === 'printed');
+  for (const a of bare ? [] : own) {
     if (a.kind !== 'replacement' || a.rep.event !== 'enter') continue;
     if (a.rep.match.what !== undefined && a.rep.match.what !== 'self') continue;
     applyOne(a.rep, null, controller);
   }
-  // Other permanents': "creatures your opponents control enter tapped".
-  const board = allChars(state, lib, 'battlefield');
   const as = entering && board.some((src) => src.abilities.some((a) => saysHowOthersEnter(a.ir))) ? asEntering(state, lib, entering, controller) : { ...(d as Derived), controller, zone: 'battlefield' as const };
   for (const src of board) {
     for (const entry of src.abilities) {

@@ -396,6 +396,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "As long as you control exactly one creature".
   map(seq(lit('you control exactly'), number, filterPhrase), ([, n, f]) => (f.plural === (n !== 1) && f.f.controller === undefined ? { c: 'controls' as const, filter: f.f, n: ['=', n] as [Comparison, number] } : null)),
   // "There are three or more cards exiled with ~" (CR 607.2a).
+  // "A card exiled with it has flying".
+  map(seq(alt(lit('a card exiled with ~ has'), lit('a card exiled with it has')), keywordName), ([, kw]) => ({ c: 'compare' as const, a: { count: { keyword: kw, linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('there are'), atLeast, lit('cards exiled with ~')), ([, n]) => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: n[0], b: n[1] })),
   // "~ has a counter on it": of whatever kind.
   map(lit('~ has a counter on it'), () => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: '>=' as const, b: 1 })),

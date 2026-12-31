@@ -45,6 +45,7 @@ import { wasKicked } from './kicker.js';
 import { activationLimitProblem } from './restrictions.js';
 import { assignUnits, requirementsOf } from './payment.js';
 import { condition } from './triggers.js';
+import { hasRuleOfOwn, ruleBoard } from './rules.js';
 import { moveObject, moveObjects } from './zones.js';
 
 export function refuse(reason: string): Refusal {
@@ -440,8 +441,10 @@ export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
 // ---------------------------------------------------------------------------------------------
 
 /** Whether the creature may use {T} or {Q} (CR 302.6). */
-export function sickForTap(state: GameState, obj: GameObject, d: Derived): boolean {
-  return d.types.includes('creature') && !hasKeyword(d, 'haste') && isSummoningSick(state, obj);
+export function sickForTap(state: GameState, obj: GameObject, d: Derived, lib: CardLibrary): boolean {
+  return d.types.includes('creature') && !hasKeyword(d, 'haste') && isSummoningSick(state, obj)
+    // "You may activate abilities of creatures you control as though those creatures had haste."
+    && !(libraryFacts(lib).activatesHasty && hasRuleOfOwn(state, ruleBoard(state, lib), 'activatesHasty', d));
 }
 
 /**
@@ -458,7 +461,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   if (info.unsupported) return refuse('This mana ability asks more than a payment can (' + info.unsupported + '): activate it when you have priority, before you pay.');
   if (info.tap && obj.status.tapped) return refuse(d.name + ' is already tapped.');
   if (info.untap && !obj.status.tapped) return refuse(d.name + ' is not tapped.');
-  if ((info.tap || info.untap) && sickForTap(state, obj, d)) return refuse(d.name + ' came under your control this turn, so it cannot use {T} yet.');
+  if ((info.tap || info.untap) && sickForTap(state, obj, d, lib)) return refuse(d.name + ' came under your control this turn, so it cannot use {T} yet.');
   if (info.oncePerTurn && obj.usedAbilities.includes(index)) return refuse('That ability was already used this turn.');
   // CR 602.5b: "Activate only during combat", "only twice each turn", "only if ..." hold for mana abilities too (CR 605.1a).
   const ir = d.abilities[index]?.ir;

@@ -15,3 +15,5 @@ export const SOURCE_TITLE = 'choosing a source of damage';
 export const SPLICE_TITLE = 'choosing how to cast a spell';
 /** "You may choose not to untap ~ during your untap step" (untapStep.ts); the computer player takes the answer the engine proposes. */
 export const STAY_TAPPED_TITLE = 'choosing what stays tapped';
+/** "Players can't untap more than one land during their untap steps" (untapStep.ts); the computer player takes the answer the engine proposes. */
+export const UNTAP_FEW_TITLE = 'choosing what untaps';

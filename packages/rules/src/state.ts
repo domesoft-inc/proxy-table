@@ -829,6 +829,8 @@ export interface TurnLog {
   attacked: ObjId[];
   /** Those that attacked more than once this turn: how many times (in another combat phase); absent until one does. */
   attackedAgain?: Record<ObjId, number>;
+  /** The players each creature attacked this turn; absent until one attacks a player. */
+  attackedWhom?: Record<ObjId, Seat[]>;
   /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
   commanderAttacked?: Seat[];
   /** The creatures that crewed each Vehicle this turn, by the Vehicle's id (CR 702.122c). */
@@ -1046,7 +1048,9 @@ export type Modification =
       /** With subtypes: only the creature types are replaced ("becomes a Frog"); the subtypes of its other card types stay (CR 205.1a). */
       creatureTypes?: true;
       /** With subtypes: only the land types are replaced ("becomes an Island"), and with them the abilities of its rules text (CR 305.7). */
-      landTypes?: true }
+      landTypes?: true;
+      /** "Creatures you control are the chosen type": what was chosen for the source (statics.ts). */
+      chosen?: true; /** As of addTypes. */ elsewhere?: 'creature' | 'nonlandPermanent' }
   /** "Are every creature type" (CR 205.3m). elsewhere: also its controller's creature spells and owned creature cards off the battlefield. */
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
@@ -1057,7 +1061,8 @@ export type Modification =
    * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.
    */
   | { k: 'asLastExiled'; what: 'size' | 'creatureTypes'; keep?: string[] }
-  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts). */ chosen?: true }                       // 4 (CR 205.1b)
+  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts), or, said of a group, for the source (statics.ts). */ chosen?: true;
+      /** "The same is true for creature spells you control and creature cards you own that aren't on the battlefield" (characteristics.ts). */ elsewhere?: 'creature' | 'nonlandPermanent' }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
   | { k: 'setColors'; colors: Color[] }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5

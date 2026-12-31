@@ -12,7 +12,7 @@ import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target, ZoneName } from './state.js';
-import { findObject, hasType, objectsIn, opponentsOf } from './state.js';
+import { findObject, hasType, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
 
@@ -114,7 +114,7 @@ const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) 
 const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 
 /** Whether a static ability under the same control as d says this of it ("... you control"). */
-export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'untapsWithOthers' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
+export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
   return rb.mods.some((m) => m.rule.k === k && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 
@@ -123,6 +123,7 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
   const out = { players: new Set<Seat>(), planeswalkers: new Set<Seat>() };
   for (const m of rb.mods) {
     const r = m.rule;
+    if (r.k === 'cantAttack' && r.defender === 'attackedThisTurn' && affects(state, r, m.src, d, rb.all)) for (const seat of readTurnLog(state)?.attackedWhom?.[d.id] ?? []) out.players.add(seat);
     if (r.k !== 'cantAttack' || r.defender !== 'you' || !affects(state, r, m.src, d, rb.all)) continue;
     out.players.add(m.src.controller);
     if (r.planeswalkers) out.planeswalkers.add(m.src.controller);
@@ -167,7 +168,8 @@ export function maxHandSize(state: GameState, lib: CardLibrary, seat: Seat): num
   for (const m of ruleBoard(state, lib).mods) {
     if (m.rule.k !== 'maxHandSize' || !playerMatches(m.rule.who, m.src.controller, seat)) continue;
     if (m.rule.n === null) return null;
-    size = m.rule.n;
+    if (m.rule.by !== undefined) size = size === null ? null : Math.max(0, size + m.rule.by);
+    else size = m.rule.n;
   }
   return size;
 }
@@ -211,7 +213,11 @@ export function protectedFrom(state: GameState, d: Derived, from: Derived, attac
 export function untargetable(state: GameState, d: Derived, by: Seat, from: Derived | null): string | null {
   if (d.zone !== 'battlefield') return null;
   if (d.keywords.includes('shroud')) return 'shroud';
-  if (d.keywords.includes('hexproof') && d.controller !== by) return 'hexproof';
+  // CR 702.11d: "hexproof from [quality]" is hexproof against that much only.
+  if (d.keywords.includes('hexproof') && d.controller !== by) {
+    const partial = d.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'hexproof' ? [a.ir.filter] : []));
+    if (partial.length === 0 || partial.some((f) => f === undefined || (from !== null && matchBody(state, f, from, d.controller, d.id)))) return 'hexproof';
+  }
   if (from && protectedFrom(state, d, from)) return 'protection';
   return null;
 }

@@ -1712,6 +1712,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   if (variant) return [{ kind: 'deckRule', rule: 'partner', arg: (variant[1] as string).toLowerCase(), conf: 'understood', span }];
   // CR 702.124m: a rule of deck construction, like "Choose a Background".
   if (/^doctor's companion\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'doctorsCompanion', conf: 'understood', span }];
+  // How many of it a deck may hold (CR 903.5b, 100.2a): commander.ts reads the rule.
+  const copies = /^a deck can have (any number of|up to (?:two|three|four|five|six|seven|eight|nine|ten)) cards named ~\.?$/i.exec(piece.text);
+  if (copies) return [{ kind: 'deckRule', rule: 'anyNumber', ...(/^any/i.test(copies[1] as string) ? {} : { arg: (copies[1] as string).toLowerCase() }), conf: 'understood', span }];
   // A permanent that may lead a deck though it is no legendary creature (CR 903.3a): commander.ts reads the rule.
   if (/^~ can be your commander\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'canBeCommander', conf: 'understood', span }];
   // One keyword with its parameter, read whole first: "Partner with Name, Title" has a comma.
