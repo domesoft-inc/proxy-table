@@ -1,10 +1,10 @@
 // A choice among cards that are not on the table (a library search, a graveyard): one question with
 // the cards as pictures, in an order that says nothing about where they lie.
 import type { Prompt } from '@proxytable/rules';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { demoIndex } from '../../demo/demoCards.js';
 import { ImageCache } from '../cardFace.js';
-import { asFake, type FakeElement } from '../../testing/fakeDom.js';
+import { asFake, FakeElement } from '../../testing/fakeDom.js';
 import { fakeRules, obj, prompt, rulesUi, seatView } from '../../testing/rulesKit.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 import { renderPrompt } from './promptPanel.js';
@@ -47,6 +47,34 @@ describe('choosing among cards in a library', () => {
     expect(tiles(p.root)[2]!.className).toContain('on');
     p.controller.primary(null);
     expect(p.sent.at(-1)).toMatchObject({ action: { answer: { k: 'chooseObjects', objs: ['l4'] } } });
+  });
+
+  it('gives the number keys to what the filter leaves', () => {
+    const p = panel(search);
+    const box = p.root.find('filter', (el) => el.tagName === 'input');
+    box.value = 'plains';
+    box.dispatch('input');
+    expect(tiles(p.root).filter((el) => !el.hidden).map((el) => el.dataset.n)).toEqual(['1']);
+    expect(tiles(p.root).filter((el) => el.hidden).every((el) => el.dataset.n === undefined)).toBe(true);
+  });
+
+  it('keeps the cursor in the filter when the panel is drawn again', () => {
+    const p = panel(search);
+    const box = (): FakeElement => p.root.find('filter', (el) => el.tagName === 'input');
+    (document as unknown as { activeElement: unknown }).activeElement = box();
+    const focused: FakeElement[] = [];
+    vi.spyOn(FakeElement.prototype, 'focus').mockImplementation(function (this: FakeElement) {
+      focused.push(this);
+    });
+    tiles(p.root)[0]!.click();
+    return Promise.resolve().then(() => expect(focused).toEqual([box()]));
+  });
+
+  it('shows cards being put back in their order, numbered', () => {
+    const from = ['l1', 'l5'];
+    const p = fakeRules(seatView({ revealed: [library[0]!, library[4]!], myPrompt: prompt({ k: 'chooseObjects', from, min: 2, max: 2, text: 'Put them back' }, { k: 'chooseObjects', objs: from }) }));
+    const root = asFake(renderPrompt(rulesUi(p.controller, { index: demoIndex(), images: new ImageCache(async () => null), rerender: () => {} }), () => {})!);
+    expect(names(tiles(root))).toEqual(['Plains #1', 'Dawn Recruit #2']);
   });
 
   it('the filter hides what does not match and is kept when the panel is drawn again', () => {

@@ -35,8 +35,10 @@ export interface Choices {
   pick?: (id: string) => void;
   /** Said after a card's name, such as what it counts for. */
   note?: (id: string) => string;
-  /** Gives a control the next number key. */
-  numbered: (el: HTMLElement) => HTMLElement;
+  /** More than one may be picked: each pick says where it comes in the answer. */
+  several?: boolean;
+  /** Every one is chosen and only their order is asked for: shown in the order given. */
+  ordering?: boolean;
 }
 
 export function cardChoices(c: Choices): HTMLElement[] {
@@ -59,20 +61,26 @@ export function cardChoices(c: Choices): HTMLElement[] {
     const name = objName(names, id);
     const data = card(id);
     const art = cardArt({ name, ...rules.printOf(id, name) }, data, ui.images);
-    const label = h('span.r-card-name', null, name + (c.note?.(id) ?? ''));
     const on = c.picked.includes(id);
+    const label = h('span.r-card-name', null, name + (c.note?.(id) ?? '') + (c.several && on ? ' #' + (c.picked.indexOf(id) + 1) : ''));
     const el =
       choosable && c.pick
-        ? c.numbered(h('button.r-card', { type: 'button', class: on ? 'on' : '', ariaPressed: String(on), title: name, onclick: () => c.pick!(id) }, art, label))
+        ? h('button.r-card', { type: 'button', class: on ? 'on' : '', ariaPressed: String(on), title: name, onclick: () => c.pick!(id) }, art, label)
         : h('span.r-card', { class: c.pick ? 'off' : '', title: c.pick ? name + ': cannot be chosen' : name }, art, label);
     tiles.push({ el, words: (name + ' ' + (data?.typeLine ?? '')).toLowerCase() });
     return el;
   };
-  const grid = h('div.r-cards', null, ...sorted(c.ids).map((id) => tile(id, true)), ...sorted(others).map((id) => tile(id, false)));
+  const grid = h('div.r-cards', null, ...(c.ordering && others.length === 0 ? c.ids : sorted(c.ids)).map((id) => tile(id, true)), ...sorted(others).map((id) => tile(id, false)));
 
   const apply = (): void => {
     const wanted = kept.filter.trim().toLowerCase();
-    for (const t of tiles) t.el.hidden = !t.words.includes(wanted);
+    // The number keys go to the first nine that can be pressed.
+    let key = 1;
+    for (const t of tiles) {
+      t.el.hidden = !t.words.includes(wanted);
+      delete t.el.dataset.n;
+      if (!t.el.hidden && t.el.tagName.toLowerCase() === 'button' && key <= 9) t.el.dataset.n = String(key++);
+    }
   };
   const box = h('input.search.r-cards-filter', { type: 'search', placeholder: 'Filter by name or type', ariaLabel: 'Filter the cards', value: kept.filter });
   box.addEventListener('input', () => {
@@ -80,6 +88,16 @@ export function cardChoices(c: Choices): HTMLElement[] {
     apply();
   });
   apply();
+  // The panel is drawn again on every change to the game, with the old box still on the page: the
+  // cursor goes where it was, so that typing carries on.
+  const old = document.activeElement as HTMLInputElement | null;
+  if (old?.className?.includes?.('r-cards-filter')) {
+    const { selectionStart, selectionEnd } = old;
+    queueMicrotask(() => {
+      box.focus();
+      box.setSelectionRange?.(selectionStart, selectionEnd);
+    });
+  }
   grid.addEventListener('scroll', () => (kept.scroll = grid.scrollTop));
   // It can be scrolled only once it is on the page.
   queueMicrotask(() => (grid.scrollTop = kept.scroll));

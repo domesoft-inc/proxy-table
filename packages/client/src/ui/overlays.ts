@@ -1,6 +1,7 @@
 // Floating panels over the table: pile viewer (graveyard, exile, command of any player), the
 // look/search panel for the viewer's library, the "you are revealing" banner and the token picker.
 // They float without a backdrop so cards can still be dragged from them onto the table.
+import { offTable } from './rules/cardChoices.js';
 import { LIMITS, type CardView, type ClientMsg, type PublicZone, type Zone } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../data/cardIndex.js';
 import { h, setChildren, setText } from './dom.js';
@@ -244,7 +245,7 @@ export class Overlays {
     this.lookEl.classList.toggle('rules-look', rulesGame);
     // A question about these cards shows them itself (rules/cardChoices.ts): one window, not two.
     const asked = ui.rules?.view?.myPrompt?.body;
-    const inQuestion = asked?.k === 'chooseObjects' && asked.from.some((id) => ids.includes(id));
+    const inQuestion = asked?.k === 'chooseObjects' && asked.from.some((id) => ids.includes(id)) && offTable(ui.rules!.names, asked.from, ui.rules!.seat);
     if (rulesGame && (inQuestion || ids.every((id) => this.lookDismissed.has(id)))) {
       this.lookEl.hidden = true;
       return;
