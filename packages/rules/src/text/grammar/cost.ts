@@ -94,6 +94,12 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   })),
   // What bargain takes (CR 702.166a): a token is not a card type, so the three are said together.
   map(seq(lit('sacrifice an artifact'), punct(','), lit('enchantment'), punct(','), lit('or token')), () => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: { anyOf: [{ types: ['artifact' as const] }, { types: ['enchantment' as const] }, { token: true as const }] } }, n: 1 } })),
+  // "Sacrifice half the lands you control, rounded up".
+  map(seq(lit('sacrifice half the'), filterPhrase, punct(','), word('rounded'), word('up', 'down')), ([, f, , , way]) => {
+    const { controller, zone, ...of } = f.f;
+    return !f.plural || controller !== 'you' || (zone !== undefined && zone !== 'battlefield') || Object.keys(of).some((k) => k !== 'types') ? null
+      : { part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: of }, n: { half: { count: f.f }, ...(way === 'up' ? { up: true as const } : {}) } } };
+  }),
   map(seq(word('sacrifice'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('sacrifice'), anotherOr), ([, filter]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter }, n: 1 } })),
   map(seq(word('sacrifice'), word('another'), filterPhrase),
@@ -173,7 +179,7 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('behold'), word('a', 'an'), filterPhrase), ([, , f]) =>
     (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: f.f }, n: 1, orYours: true as const } })),
   // "Blight 1" (CR 701.68a).
-  map(seq(word('blight'), count), ([, n]) => (typeof n !== 'number' || n < 1 ? null : { part: { k: 'counterOn' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const], controller: 'you' as const } }, n: 1, counter: { kind: '-1/-1', n } } })),
+  map(seq(word('blight'), count), ([, n]) => ((typeof n === 'number' ? n < 1 : !('x' in n)) ? null : { part: { k: 'counterOn' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const], controller: 'you' as const } }, n: 1, counter: { kind: '-1/-1', n: typeof n === 'number' ? n : { x: true as const } } } })),
   map(lit('exert ~'), () => ({ part: { k: 'exert' as const, n: 1 as const } })),
   map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),
   map(seq(lit('exile ~ from your'), word('graveyard', 'hand')), ([, z]) => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1, from: z as 'graveyard' | 'hand' } })),

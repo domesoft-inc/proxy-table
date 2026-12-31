@@ -2479,8 +2479,8 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
   const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false))), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
-  const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or].some(sacrificeIn)));
-  const spellCosts = linked.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'additionalCost' ? [m.rule.cost, m.rule.or].filter((x): x is CostIR => x !== undefined) : []));
+  const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or, m.rule.orToo].some(sacrificeIn)));
+  const spellCosts = linked.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'additionalCost' ? [m.rule.cost, m.rule.or, m.rule.orToo].filter((x): x is CostIR => x !== undefined) : []));
   const guarded = linked.map((a) => (readWholeOrByHand(a) ? a : unread(a.span.text, a.span, 'reader guard: instructions beside words that were not read')))
     .map((a) => (paidUnsaid(a, spellCosts) ? unread(a.span.text, a.span, 'which card or permanent given up is meant') : a))
     .map((a) => (whichSacrificed(a, paid) ? unread(a.span.text, a.span, 'which sacrifice "the sacrificed" speaks of') : a))

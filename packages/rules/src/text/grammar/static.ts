@@ -3,7 +3,7 @@
 // changes ("~ can't block", "~ can't be blocked", CR 613.11) and the enters replacements ("~ enters
 // tapped", "~ enters with two +1/+1 counters on it", CR 614.1c-d).
 import { enchantedRef } from './referents.js';
-import type { AbilityIR, ConditionIR, KeywordId, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
+import type { AbilityIR, ConditionIR, CostIR, KeywordId, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { CardType, Modification } from '../../state.js';
 import type { Token } from '../lexer.js';
@@ -20,7 +20,7 @@ import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
 import { anyMana } from './spending.js';
 import { asLongAs, asLongAsIt, condition, unless, whileFirst } from './condition.js';
-import { cost } from './cost.js';
+import { cost, costPart } from './cost.js';
 import { granted, kwAbility } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { count, equalTo, forEach, whereX } from './quantity.js';
@@ -504,6 +504,9 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
 
 export const staticAbility: P<StaticRead> = noGoaded(longest(...wideStatics.map((_p, i) => lazy(() => wideStatics[i] as P<StaticRead>)), lazy(() => tapMadeStatic), everyLandIs, lazy(() => keywordsAmong), youProtected, definedBase, combatWhile, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => castFromMore), lazy(() => castFromAmong), lazy(() => castSelfFrom), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>), lazy(() => dayStatic as P<StaticRead>)));
 
+/** One of three costs to choose among: a single thing to do. */
+const eachWay: P<CostIR> = map(costPart, (p) => ('part' in p && p.part && !('also' in p) && p.part.k !== 'unread' ? { parts: [p.part] } : null));
+
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
  * countered" (CR 101.2) and an additional cost (CR 601.2b, 601.2f). The cost is read whole or not at all.
@@ -529,6 +532,9 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('as ~ is turned face up'), punct(','), word('put'), number, lit('+1/+1'), word('counters'), lit('on it')), ([, , , n]) => ({ mods: [rule({ k: 'asTurnedUp', kind: '+1/+1', n })] })),
   map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), opt(lit('by spells or abilities'))), () => ({ mods: [rule({ k: 'cantBeCountered' })] })),
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if you pay'), manaRun, word('more'), lit('to cast it')), ([, , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, forFlash: true })] })),
+  // "Sacrifice a creature, discard a card, or pay 4 life", "exile three cards from your graveyard or sacrifice a Food or pay {B}": one of three.
+  map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), eachWay, alt(punct(','), word('or')), eachWay, opt(punct(',')), word('or'), alt(eachWay, map(seq(word('pay'), manaRun), ([, mana]) => ({ parts: [], mana })))), ([, , , a, , b, , , c]) =>
+    ({ mods: [rule({ k: 'additionalCost', cost: a, or: b, orToo: c })] })),
   map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), cost, lit('or pay'), manaRun), ([, , , c, , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: c, or: { parts: [], mana } })] })),
   map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), cost, word('or'), cost), ([, , , c, , other]) => ({ mods: [rule({ k: 'additionalCost', cost: c, or: other })] })),
   map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), word('pay'), manaRun, word('or'), cost), ([, , , , mana, , other]) => ({ mods: [rule({ k: 'additionalCost', cost: other, or: { parts: [], mana } })] })),

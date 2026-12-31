@@ -304,7 +304,7 @@ export type CostPart =
       orYours?: true;
       /** On exile only, "behold an Elf and exile it" as a spell is cast (CR 701.4a, 607.2a): the permanent the spell becomes has exiled it. */
       linked?: true;
-      counter?: { kind: string; n: number };
+      counter?: { kind: string; n: number | /** "Blight X". */ { x: true } };
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
       /** On exile only, "the top creature card of your graveyard": the topmost one that fits; nothing is chosen (CR 404.2). */
@@ -2721,6 +2721,8 @@ export type RuleModIR =
   /** On the spell itself: "As an additional cost to cast this spell, ..." (CR 601.2b, 601.2f). optional: "you may ..." (CR 118.8), asked as the spell is cast. */
   /** or: "discard a card or pay 3 life": the caster pays one of the two (CR 601.2b, 601.2h). */
   | { k: 'additionalCost'; cost: CostIR; optional?: true; or?: CostIR;
+      /** With or: a third cost to choose among ("sacrifice a creature, discard a card, or pay 4 life"). */
+      orToo?: CostIR;
       /** "As though it had flash if you pay ... more": owed only when a sorcery could not be cast now (CR 601.3c). */
       forFlash?: true }
   /** "As though it had flash if it targets a commander": cast early, it may target only those (CR 601.3c). */

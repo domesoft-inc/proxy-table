@@ -439,7 +439,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
           if (!('rule' in m) || m.rule.k !== 'additionalCost') continue;
           if (m.rule.forFlash && timelyAnyway(state, lib, obj.controller, d)) continue;
           if (m.rule.optional && !(sd.extras ?? []).includes(optional++)) continue;
-          const extra = m.rule.or && sd.either === 1 ? m.rule.or : m.rule.cost;
+          const extra = (sd.either === 1 ? m.rule.or : sd.either === 2 ? m.rule.orToo : undefined) ?? m.rule.cost;
           base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)], ...(extra.waterbend ? { waterbend: [...(base.waterbend ?? []), ...clone(extra.waterbend)] } : {}) };
         }
       }
@@ -540,6 +540,8 @@ const halfOf = (q: Extract<Quantity, { half: Quantity }>, n: number | null): num
 const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: CardLibrary; seat: Seat }): number | null =>
   typeof q === 'object' && 'commanderColors' in q ? (who ? commanderColors(who.state, who.lib, who.seat) : null) :
   typeof q === 'object' && 'half' in q ? halfOf(q, quantity(q.half, x, who)) :
+  // "Half the lands you control", as the cost is paid.
+  typeof q === 'object' && 'count' in q ? (who ? allChars(who.state, who.lib, 'battlefield').filter((d) => d.controller === who.seat && matchesFilter(q.count, d, { controller: who.seat, source: null })).length : null) :
   typeof q === 'object' && 'lifeOf' in q ? (who && q.lifeOf === 'you' ? Math.max(0, playerOf(who.state, who.seat).life) : null) :
   typeof q === 'number' ? (Number.isInteger(q) && q >= 0 ? q : null) : typeof q === 'object' && 'x' in q ? x : null;
 
@@ -972,7 +974,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       if (shown.length > 0) emit(state, 'public', { k: 'reveal', to: 'all', objs: shown });
       continue;
     }
-    if (part.k === 'counterOn') { for (const id of objs) if (part.counter) putCounters(state, lib, id, part.counter.kind, part.counter.n, seat, 0, undefined, true); continue; }
+    if (part.k === 'counterOn') { for (const id of objs) if (part.counter) putCounters(state, lib, id, part.counter.kind, typeof part.counter.n === 'number' ? part.counter.n : x ?? 0, seat, 0, undefined, true); continue; }
     if (part.k === 'returnToHand') {
       const was = state.turn.combat?.attackers.find((a) => objs.includes(a.id))?.target;
       if (was) paid.attacked = clone(was);
@@ -1073,7 +1075,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'choose' ? n : 1)) return false;
   }
   if (!enoughTogether(removals)) return false;
-  const several = choosingParts(cost, x ?? 0).filter((c) => c.part.totalPower === undefined && evidenceOf(c.part) === undefined);
+  const several = choosingParts(cost, x ?? 0, { state, lib, seat }).filter((c) => c.part.totalPower === undefined && evidenceOf(c.part) === undefined);
   if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
   if (life > 0 && life > playerOf(state, seat).life) return false;
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
@@ -1249,11 +1251,11 @@ function onlyChoice(state: GameState, lib: CardLibrary, seat: Seat, part: Object
 const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 && !cost.tap && !cost.untap && cost.parts.length === 0;
 
 /** Parts that need the payer to pick objects, with the number to pick. */
-function choosingParts(cost: CostIR, x: number | null): { i: number; part: ObjectPart; n: number }[] {
+function choosingParts(cost: CostIR, x: number | null, who: { state: GameState; lib: CardLibrary; seat: Seat }): { i: number; part: ObjectPart; n: number }[] {
   const found: { i: number; part: ObjectPart; n: number }[] = [];
   cost.parts.forEach((part, i) => {
     if (!namesObjects(part) || part.what.t !== 'choose' || part.all || part.random) return;
-    found.push({ i, part, n: quantity(part.n, x) ?? 0 });
+    found.push({ i, part, n: quantity(part.n, x, who) ?? 0 });
   });
   return found;
 }
@@ -1281,7 +1283,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
 
   if (t.stage === 0) {
     if (isEmptyCost(t.cost)) { finish(state, ctx, emptyPaid()); return; }
-    const choose = choosingParts(t.cost, ctx.x);
+    const choose = choosingParts(t.cost, ctx.x, { state, lib, seat: ctx.seat });
     const crewOf = (c: (typeof choose)[number]): number | undefined => (c.part.k === 'tapOther' ? c.part.totalPower : undefined);
     const doable = choose.every((c) => {
       const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);

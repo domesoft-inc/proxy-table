@@ -1329,7 +1329,7 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const mana = d ? [...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
   // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
   return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && (st.ability.loyaltyX !== undefined || costs.asksValueX(st.ability.cost)))
-    || wholeCost(state, lib, obj, []).parts.some((p) => 'n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n);
+    || wholeCost(state, lib, obj, []).parts.some((p) => ('n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n) || (p.k === 'counterOn' && typeof p.counter?.n === 'object'));
 }
 
 // ---------------------------------------------------------------------------------------------

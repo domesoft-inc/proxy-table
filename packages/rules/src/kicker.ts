@@ -281,16 +281,16 @@ export function runGift(state: GameState, lib: CardLibrary, t: Task): void {
   }), { ...t, stage: 1 });
 }
 
-/** The two costs of an "A or B" additional cost, the first such on the spell. */
-function eitherCosts(state: GameState, lib: CardLibrary, id: ObjId): [CostIR, CostIR] | null {
+/** The costs of an "A or B" (or "A, B, or C") additional cost, the first such on the spell. */
+function eitherCosts(state: GameState, lib: CardLibrary, id: ObjId): CostIR[] | null {
   for (const a of chars(state, lib, id).abilities) {
     if (a.ir.kind !== 'static') continue;
-    for (const m of a.ir.mods) if ('rule' in m && m.rule.k === 'additionalCost' && m.rule.or) return [m.rule.cost, m.rule.or];
+    for (const m of a.ir.mods) if ('rule' in m && m.rule.k === 'additionalCost' && m.rule.or) return [m.rule.cost, m.rule.or, ...(m.rule.orToo ? [m.rule.orToo] : [])];
   }
   return null;
 }
 
-/** The task that asks which of the two is paid (CR 601.2b). */
+/** The task that asks which of them is paid (CR 601.2b). */
 export function eitherTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
   return eitherCosts(state, lib, spell) ? { k: 'custom', module: 'casting', name: 'either', stage: 0, memo: { obj: spell } } : null;
 }
@@ -305,7 +305,8 @@ export function runEither(state: GameState, lib: CardLibrary, t: Task): void {
   }
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
-    st.either = answer?.k === 'modes' && answer.modes[0] === 1 ? 1 : 0;
+    const said = answer?.k === 'modes' ? answer.modes[0] ?? 0 : 0;
+    st.either = said < (eitherCosts(state, lib, id)?.length ?? 0) ? said : 0;
     return;
   }
   const both = eitherCosts(state, lib, id);
@@ -313,7 +314,7 @@ export function runEither(state: GameState, lib: CardLibrary, t: Task): void {
   ask(state, makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'choosing which additional cost to pay',
     body: { k: 'modes', min: 1, max: 1, texts: both.map((c) => 'Additional cost: ' + costText(c)) },
-    default: { k: 'modes', modes: [canPay(state, lib, obj.controller, both[0], id) ? 0 : 1] },
+    default: { k: 'modes', modes: [Math.max(0, both.findIndex((c, i) => i === both.length - 1 || canPay(state, lib, obj.controller, c, id)))] },
   }), { ...t, stage: 1 });
 }
 

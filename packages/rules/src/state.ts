@@ -537,7 +537,7 @@ export interface StackData {
   casualtyX?: number;
   /** The same for each instance of such a keyword in the order it has them, where it has several (CR 702.56b, 702.157b). */
   timesEach?: { kw: string; n: number }[];
-  /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
+  /** Which of the ways of an "A or B" additional cost was chosen (CR 601.2b). */
   either?: number;
   /** What the cards spliced onto it add, in that order (CR 702.47; splice.ts). */
   spliced?: { name: string; cost: CostIR; steps: StepIR[] }[];
