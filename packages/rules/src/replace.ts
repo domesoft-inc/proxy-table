@@ -158,6 +158,7 @@ function outcomeWords(rep: ReplacementIR): string {
     case 'change': {
       const times = a.times ?? 1;
       const by = typeof a.by === 'number' ? a.by : 0;
+      if (rep.event === 'explore') return 'it explores, then it explores again';
       if (rep.event === 'triggerFires') return 'it triggers an additional time';
       if (times === 0.5) return 'half that much instead';
       return (times === 2 ? 'twice that' : times !== 1 ? times + ' times that' : 'that') + (rep.event === 'damage' || rep.event === 'life' ? ' much' : ' many') + (by > 0 ? ' plus ' + by : by < 0 ? ' minus ' + -by : '') + ' instead';
@@ -165,20 +166,24 @@ function outcomeWords(rep: ReplacementIR): string {
     case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
-    case 'instead': return a.effect.steps.length === 0 ? 'skips it instead' : 'instead, ' + effectText(a.effect);
+    case 'instead':
+      if (rep.event === 'explore') return 'scry 1, then it explores';
+      if (rep.event === 'scry' && a.effect.steps[0]?.op === 'draw') return 'draw that many cards instead';
+      return a.effect.steps.length === 0 ? 'skips it instead' : 'instead, ' + effectText(a.effect);
     default: return 'a replacement effect';
   }
 }
 
 export const describeEffect = (c: Applicable): string => c.name + ': ' + (c.rep.apply.k === 'drawInstead' ? seatWord(c.controller) + ' draws instead' : outcomeWords(c.rep));
 
-/** Two effects that send an object to the same place in the same way, of two copies of one permanent say: whichever comes first, the result is one, and nobody is asked. */
+/** Two effects that send an object to the same place in the same way, or do the same in place of a scry or an exploring, of two copies of one permanent say: whichever comes first, the result is one, and nobody is asked. */
 function sameOutcome(a: Applicable, b: Applicable): boolean {
   if (a === b) return true;
   if (a.madness !== b.madness) return false;
   if (a.controller !== b.controller || a.rep.limit !== undefined || b.rep.limit !== undefined) return false;
   const x = a.rep.apply;
-  return x.k === 'moveInstead' && !x.linked && !x.token && !x.then && JSON.stringify(x) === JSON.stringify(b.rep.apply);
+  const plain = (x.k === 'moveInstead' && !x.linked && !x.token && !x.then) || (x.k === 'instead' && (a.rep.event === 'scry' || a.rep.event === 'explore'));
+  return plain && JSON.stringify(x) === JSON.stringify(b.rep.apply);
 }
 
 /** Effects that all only add to an amount, or all only multiply it by a whole number: in any order the amount is the same, and nobody is asked. */
@@ -373,31 +378,20 @@ export function revealsAtRandom(state: GameState, lib: CardLibrary, seat: Seat):
   return effectsOn(state, lib, 'draw').some((c) => c.rep.apply.k === 'revealKindInstead' && c.rep.apply.random === true && seatFits(state, lib, c, seat));
 }
 
-/** The effects that replace this player's scry with something else (CR 701.22, 614.1a). */
-export function scryEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
-  return effectsOn(state, lib, 'scry').filter((c) => c.rep.apply.k === 'instead' && seatFits(state, lib, c, seat));
+/** The effects on this player's scry (CR 701.22, 614.1a): more cards looked at, or something else in its place. */
+export const scryEffects = (state: GameState, lib: CardLibrary, seat: Seat): Applicable[] => effectsOn(state, lib, 'scry').filter((c) => (c.rep.apply.k === 'instead' || c.rep.apply.k === 'change') && seatFits(state, lib, c, seat));
+
+/** How many more cards this player looks at as they surveil (CR 614.1a): every such effect adds its own, so their order does not matter. */
+export function surveilsMore(state: GameState, lib: CardLibrary, seat: Seat): number {
+  return effectsOn(state, lib, 'surveil').reduce((n, c) => n + (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' && seatFits(state, lib, c, seat) ? c.rep.apply.by : 0), 0);
 }
 
-/** How many more cards this player looks at as they scry or surveil (CR 614.1a): every such effect adds its own, so their order does not matter. */
-export function lookedMore(state: GameState, lib: CardLibrary, seat: Seat, event: 'scry' | 'surveil'): number {
-  return effectsOn(state, lib, event).reduce((n, c) => n + (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' && seatFits(state, lib, c, seat) ? c.rep.apply.by : 0), 0);
-}
-
-/**
- * What an exploring permanent does instead (CR 614.1a, 701.44): how often it explores, each effect doubling what the
- * others made of it (as with proliferating), and how often its controller scries 1 before each time. With both, its
- * controller would choose the order (CR 616.1); the engine takes the one with the most scrying, which can do no harm.
- */
-export function explorations(state: GameState, lib: CardLibrary, it: Derived): { times: number; scries: number } {
-  const out = { times: 1, scries: 0 };
-  for (const c of effectsOn(state, lib, 'explore')) {
+/** The effects on this permanent's exploring that have not applied to it yet (CR 614.1a, 614.5, 701.44). */
+export const exploreEffects = (state: GameState, lib: CardLibrary, it: Derived, used: readonly string[]): Applicable[] =>
+  effectsOn(state, lib, 'explore').filter((c) => {
     const what = c.rep.match.what;
-    if (what === undefined || what === 'self' || !matchBody(state, what, it, c.controller, c.source)) continue;
-    if (c.rep.apply.k === 'change') out.times = Math.min(out.times * (c.rep.apply.times ?? 1), 64);
-    else out.scries += 1;
-  }
-  return out;
-}
+    return !used.includes(c.key) && what !== undefined && what !== 'self' && matchBody(state, what, it, c.controller, c.source);
+  });
 
 /** How many times this player proliferates for each time they would (CR 701.34, 614.1a): each such effect doubles what the others made of it. */
 export function proliferations(state: GameState, lib: CardLibrary, seat: Seat): number {

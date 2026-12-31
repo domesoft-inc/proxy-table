@@ -716,7 +716,7 @@ export type StepIR =
    */
   | { op: 'discover'; n: Quantity }
   /** "It explores" (CR 701.44a): the permanent's controller reveals the top card of their library (effects/explore.ts). */
-  | { op: 'explore'; what: Ref; /** What replaces it is settled (CR 614.5). Never in a text. */ settled?: true }
+  | { op: 'explore'; what: Ref; /** The effects that have already applied to it (CR 614.5). Never in a text. */ settled?: string[] }
   /** The keyword action before it is done, for "whenever a creature you control connives" (CR 701.50): nothing happens to the permanent. */
   | { op: 'acted'; what: Ref; act: Exclude<KeywordAct, 'enlists'> }
   /** A rule change made by a resolving effect for a while (CR 611.2): "can't block this turn". */

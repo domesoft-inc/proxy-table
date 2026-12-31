@@ -1,8 +1,8 @@
 // Drawing, discarding, milling, looking at and searching a library (CR 121, 701.9, 701.13, 701.16,
 // 701.22-701.25).
 import { controllersOfEach } from './context.js';
-import { amountPlan, lookedMore, markUsed, millEffects, orderPrompt } from '../replace.js';
-import { insteadOfScry } from './replace.js';
+import { amountPlan, markUsed, millEffects, orderPrompt, surveilsMore } from '../replace.js';
+import { scryBecomes } from './replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { laterDuration } from '../later.js';
@@ -302,25 +302,29 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
   const said = whole(quantity(run, step.n));
   if (said === null) return MANUAL('Look at the cards (the engine could not work out how many).');
   const seats = players(run, step.who, step.whoRef);
-  // One player at a time (CR 101.4): scr is how many have finished.
-  let done = typeof memo.scr === 'number' ? memo.scr : 0;
+  // One player at a time (CR 101.4): how many have finished, and what the one now asked said about the effects on their scry.
+  const at = (memo.scr ?? { done: 0, picks: [] }) as { done: number; picks: number[] };
+  let { done } = at;
+  let picks = [...at.picks];
+  if (answers?.[0]?.k === 'replacement') { picks.push(answers[0].choice); answers = null; }
   for (;;) {
     const seat = seats[done];
     if (seat === undefined) return 'next';
-    // "Scry that many cards plus one instead": a scry of nothing is none to replace (CR 701.22c).
-    const n = said > 0 ? said + lookedMore(state, run.lib, seat, step.op === 'surveil' ? 'surveil' : 'scry') : said;
-    // "If you would scry, instead ..." (CR 614.1a): the scry does not happen for that player.
-    if (step.op === 'scry' && n > 0 && !(answers && answers[0]?.k === 'chooseObjects')) {
-      const other = insteadOfScry(run, seat, answers, n);
-      if (other === 'asked') { memo.scr = done; return 'asked'; }
-      if (other) { answers = null; done += 1; memo.scr = done; continue; }
+    memo.scr = { done, picks };
+    let n = said;
+    // A scry of nothing is none to replace (CR 701.22c).
+    if (said > 0 && step.op === 'surveil') n += surveilsMore(state, run.lib, seat);
+    else if (said > 0) {
+      const becomes = scryBecomes(run, seat, said, picks);
+      if (becomes === 'asked') return 'asked';
+      if (becomes === null) { answers = null; done += 1; picks = []; continue; }
+      n = becomes;
     }
     const top = topOf(state, seat, n);
     if (top.length > 0) {
       if (!answers) {
         // CR 701.22a, 701.25a: look at them, then choose which leave the top.
         showTo(state, top, [seat]);
-        memo.scr = done;
         const where = step.op === 'scry' ? 'on the bottom of your library' : 'into your graveyard';
         return askFor(run, makePrompt(state, {
           seat, title: step.op === 'scry' ? 'scrying' : 'surveilling', private: true,
@@ -336,7 +340,7 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
     // CR 701.22c: a scry or surveil of nothing is no event.
     if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}), n: top.length });
     done += 1;
-    memo.scr = done;
+    picks = [];
   }
 }
 
