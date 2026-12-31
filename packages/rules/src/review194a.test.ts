@@ -427,3 +427,17 @@ describe('"a creature attacking you dies" (CR 603.10a, 608.2h)', () => {
     expect([t.sc.find('Test Raider').zone, t.sc.find('Test Other').zone, t.life(1)]).toStrictEqual(['graveyard', 'graveyard', 41]);
   });
 });
+
+describe('how a spell was cast, and its copies (CR 707.10, 707.12)', () => {
+  it('a copy that was cast was cast from where the card was', () => {
+    const ox2 = being('Echo Ox', 'Ox', '3/3', 'Whenever Test Echo Ox attacks, exile up to one target instant or sorcery card from your graveyard and copy it. You may cast the copy without paying its mana cost.');
+    const t = playTable({ battlefield: [[ox2], []], graveyards: [[readCard('Test Balm', 'Sorcery', '{1}', 'You gain 1 life. If this spell was cast from exile, you gain 4 life instead.')], []] });
+    fight(t, [['Test Echo Ox', 1]], [], both(aimAt(['Test Balm']), say(true)));
+    expect(t.life(0)).toBe(44);
+  });
+  it('a copy that was not cast was not cast in the main phase', () => {
+    const t = playTable({ battlefield: [[thing('Prism', 'Enchantment', 'Whenever you cast a sorcery spell, copy it.')], []], hands: [[readCard('Test Balm', 'Sorcery', '{0}', 'You gain 1 life. If you cast this spell during your main phase, you gain 4 life instead.')], []] });
+    t.cast(0, 'Test Balm');
+    expect(t.life(0)).toBe(45);
+  });
+});
