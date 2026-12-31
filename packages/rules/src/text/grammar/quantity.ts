@@ -193,6 +193,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the number of creatures you controlled that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'you' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life you gained this turn')), () => ({ happened: 'lifeGained' as const, who: 'you' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), alt(lit('life you lost this turn'), lit("life you've lost this turn"))), () => ({ happened: 'lifeLost' as const, who: 'you' as const })),
+  map(seq(lit('the number of cards looked at while'), word('scrying', 'surveilling'), lit('this way')), () => ({ bound: LOOKED_AT })),
   map(lit("the number of spells you've cast this turn"), () => ({ happened: 'spell' as const, who: 'you' as const })),
   map(alt(lit("the number of instant and sorcery spells you've cast this turn"), lit('the number of instant and sorcery spells you cast this turn')), () => ({ happened: 'instantSorcerySpell' as const, who: 'you' as const })),
   map(lit('the number of spells you cast this turn'), () => ({ happened: 'spell' as const, who: 'you' as const })),
@@ -218,6 +219,8 @@ export const equalTo: P<Quantity> = map(seq(lit('equal to'), quantityPhrase), ([
 export const whereLetter: P<{ letter: string; q: Quantity }> = map(seq(opt(tok((tk) => (tk.k === 'punct' && tk.p === ',' ? true : null))), word('where', 'were'), word('x', 'y'), word('is', 'was'), opt(lit('equal to')), quantityPhrase), ([, , letter, , , q]) => ({ letter, q }));
 export const whereX: P<Quantity> = map(whereLetter, (w) => (w.letter === 'x' ? w.q : null));
 
+/** The binding of "whenever you scry" that holds how many cards were looked at (CR 701.22a; compile.ts keeps it to such a trigger). */
+export const LOOKED_AT = 'lookedAt';
 /** The binding of a cast trigger that holds the words of power of the spell. */
 export const CAST_WORDS = 'castWords';
 
@@ -263,6 +266,9 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('for each word of power used to cast it'), () => ({ bound: CAST_WORDS })),
   // "for each land you control and each land card in your graveyard": both counts together (CR 107.1).
   map(seq(lit('for each'), filterPhrase, lit('and each'), filterPhrase), ([, a, , b]) => ({ minus: [{ count: a.f }, { times: -1, of: { count: b.f } }] as [Quantity, Quantity] })),
+  map(seq(lit("for each spell you've cast this turn"), not(lit('other than'))), () => ({ happened: 'spell' as const, who: 'you' as const })),
+  map(lit('for each creature card put into your graveyard from anywhere this turn'), () => ({ happened: 'creatureCardBuried' as const, who: 'you' as const })),
+  map(seq(lit('for each card looked at while'), word('scrying', 'surveilling'), lit('this way')), () => ({ bound: LOOKED_AT })),
   map(alt(lit("for each card you've discarded this turn"), lit('for each card you discarded this turn')), () => ({ happened: 'cardDiscarded' as const, who: 'you' as const })),
   // "for each tapped creature its controller controls": of the player whose the thing spoken of is.
   map(seq(lit('for each'), filterPhrase, lit('its controller controls')), ([, f]) => (f.f.controller !== undefined || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null : { count: f.f, of: { t: 'it' as const } })),

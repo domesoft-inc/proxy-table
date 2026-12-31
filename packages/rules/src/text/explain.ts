@@ -157,6 +157,9 @@ const ownWords = (f: ObjectFilter): boolean => Object.keys(f).join() === 'anyOf'
 
 export function filterText(f: ObjectFilter, many = false): string {
   if (f.nameIsSelf) return '~';
+  // "With mana value 4 or 5".
+  const values = (f.anyOf ?? []).map((g) => (Object.keys(g).join() === 'manaValue' && g.manaValue?.[0] === '=' ? g.manaValue[1] : null));
+  if (values.length > 1 && values.every((v) => v !== null)) { const { anyOf: _anyOf, ...rest } = f; return filterText(rest, many) + ' with mana value ' + list(values.map(String), 'or'); }
   if (ownWords(f)) return list((f.anyOf ?? []).map((g) => aFilter(g)), 'or');
   if (Object.keys(f).join() === 'designation' && f.designation === 'ringBearer') return many ? 'Ring-bearers' : 'Ring-bearer';
   // "Auras, Equipment, and modified creatures you control": kinds side by side, one of them described further.
@@ -260,7 +263,7 @@ let exiledCards = false;
 export function quantityText(q: Quantity): string {
   if (isNum(q)) return String(q);
   if ('x' in q) return 'X';
-  if ('bound' in q) return chanceQuantity(q) ?? (q.bound === 'castMana' ? 'the amount of mana spent to cast that spell' : q.bound === 'timesPaid' ? 'the number of times it was kicked' : 'that many');
+  if ('bound' in q) return chanceQuantity(q) ?? (q.bound === 'lookedAt' ? 'the number of cards looked at while scrying this way' : q.bound === 'castMana' ? 'the amount of mana spent to cast that spell' : q.bound === 'timesPaid' ? 'the number of times it was kicked' : 'that many');
   if ('count' in q && q.counters) return 'the number of counters among ' + filterText(q.count, true) + (q.of ? controlledText(q.of) : '');
   if ('count' in q && q.sameName) return 'the most ' + filterText(q.count, true) + ' with the same name';
   if ('count' in q) return 'the number of ' + (q.distinct ? 'differently named ' : '') + countedText(q.count, true) + (q.of ? controlledText(q.of, q.count) : '');
@@ -608,6 +611,7 @@ function spendText(r: SpendRestrictionIR): string {
 
 function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   if (s.toChosen) return 'a player of your choice adds {C}';
+  if (s.who) { const { who: _who, ...yours } = s; return 'that player adds' + addManaText(yours).slice(3); }
   let body: string;
   // How many: said outright, all of the one type chosen (CR 106.7).
   const oneOf = (): string => (s.n === 1 ? 'one mana of any ' : (isNum(s.n) ? countText(s.n) : manaAmount(s.n)) + ' mana of any one ');
@@ -1919,6 +1923,7 @@ export function conditionText(c: ConditionIR): string {
     case 'all':
       // The count beside it only says that there is one to be the greatest.
       if (c.conds.length === 2 && JSON.stringify(c.conds[1]).includes('"total":"manaValue","of":{"types":["artifact"]},"greatest":true')) return 'you control the artifact with the greatest mana value or tied for the greatest mana value';
+      if (c.conds.length === 2 && JSON.stringify(c.conds[0]).includes('{"minus":[{"happened":"spell","who":"you"},{"happened":"noncreatureSpell"')) return "you've cast both a creature spell and a noncreature spell this turn";
       return c.conds.map(conditionText).join(' and ');
     case 'any': {
       // grammar/itsStats.ts: the second half is only there for a table with no other creature.

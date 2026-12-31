@@ -32,6 +32,7 @@ export function notDoneText(c: Extract<ConditionIR, { c: 'happened' }>): string 
   if (c.n || (c.who !== 'thatPlayer' && c.who !== 'you')) return null;
   const did = c.what === 'spell' && c.who === 'thatPlayer' ? 'cast a spell' : c.what === 'noncreatureSpell' && c.who === 'thatPlayer' ? 'cast a noncreature spell' : c.what === 'instantSorcerySpell' ? 'cast an instant or sorcery spell'
     : c.what === 'lifeLost' ? 'lose life' : c.what === 'lifeGained' ? 'gain life' : c.what === 'attack' ? 'attack' : null;
+  if (c.who === 'you' && (c.what === 'spellFromHand' || c.what === 'spellFromExile' || c.what === 'spellFromElsewhere')) return "you haven't cast a spell " + CAST_FROM[c.what] + ' this turn';
   return did === null ? null : (c.who === 'you' ? 'you' : 'that player') + " didn't " + did + ' this turn';
 }
 
@@ -42,6 +43,7 @@ export function lastTurnText(c: Extract<ConditionIR, { c: 'lastTurn' }>): string
     + (c.what === 'lifeLost' ? ' lost ' + (n ?? '') + 'life' : c.what === 'spell' ? ' cast ' + (n === null ? 'a spell' : n + 'spells') : ' drew ' + (n === null ? 'a card' : n + 'cards')) + ' last turn';
 }
 
+const CAST_FROM = { spellFromHand: 'from your hand', spellFromExile: 'from exile', spellFromElsewhere: 'from anywhere other than your hand' } as const;
 /** The 'happened' conditions this package added, or null for the ones explain.ts words itself. */
 export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): string | null {
   const who = c.who === 'opponent' ? 'an opponent' : c.who === 'anyone' ? 'a player' : 'you';
@@ -52,7 +54,8 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
       return who + ' sacrificed ' + more(c.n, (/^[aeiou]/.test(noun) ? 'an ' : 'a ') + noun, noun + 's') + ' this turn';
     }
     case 'creatureAttacked': return more(c.n, 'a creature', 'creatures') + ' attacked this turn';
-    case 'creatureCardBuried': return more(c.n, 'a creature card was', 'creature cards were') + ' put into graveyards from anywhere this turn';
+    case 'creatureCardBuried': return more(c.n, 'a creature card was', 'creature cards were') + ' put into ' + (c.who === 'you' ? 'your graveyard' : c.n ? 'graveyards' : 'a graveyard') + ' from anywhere this turn';
+    case 'spellFromHand': case 'spellFromExile': case 'spellFromElsewhere': return (c.who === 'you' ? "you've" : who + ' has') + ' cast ' + more(c.n, 'a spell', 'spells') + ' ' + CAST_FROM[c.what] + ' this turn';
     case 'descended': return 'a permanent card was put into your graveyard this turn';
     case 'leftBattlefield': return 'a permanent you controlled left the battlefield this turn';
     case 'crime': return (c.who === 'you' ? "you've" : who + ' has') + ' committed ' + more(c.n, 'a crime', 'crimes') + ' this turn';
@@ -69,6 +72,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
 /** The amounts this package added, or null. */
 export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>): string | null {
   return q.happened === 'instantSorcerySpell' ? "the number of instant and sorcery spells you've cast this turn" : q.happened === 'playersAttacked' ? 'the number of opponents you attacked this turn'
+    : q.happened === 'creatureCardBuried' ? 'the number of creature cards put into ' + (q.who === 'you' ? 'your graveyard' : 'graveyards') + ' from anywhere this turn'
     : q.happened === 'buriedUnplayed' ? 'the number of cards put into your graveyard from your hand or library this turn'
     : q.happened === 'cardLeftGraveyard' ? 'the number of cards that left your graveyard this turn'
     : q.happened === 'counterOnCreature' ? 'the number of times you put counters on a creature this turn'

@@ -900,6 +900,8 @@ export interface TurnLog {
   asEntered?: Derived[];
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
+  /** The zones each seat cast spells from this turn, one entry for each spell (CR 601.2a). */
+  castFrom?: ZoneName[][];
   /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
   asDealt?: { by: Derived; to: Seat; combat: boolean; /** It was a commander (CR 702.173a). */ commander?: true }[];
   /** Permanents counters were put on this turn (CR 122.6). */
@@ -991,6 +993,10 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'descended' || what === 'leftBattlefield') return seats.reduce((n, s) => n + (log[what]?.[s] ?? 0), 0);
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
   if (what === 'creatureCardBuried') return (log.intoGraveyard ?? []).filter((x) => x.creatureCard && seats.includes(x.seat)).length;
+  if (what === 'spellFromHand' || what === 'spellFromExile' || what === 'spellFromElsewhere') {
+    const fits = (z: ZoneName): boolean => (what === 'spellFromHand' ? z === 'hand' : what === 'spellFromExile' ? z === 'exile' : z !== 'hand');
+    return seats.reduce((n, s) => n + (log.castFrom?.[s] ?? []).filter(fits).length, 0);
+  }
   if (what === 'creatureAttacked') return log.attacked.length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);

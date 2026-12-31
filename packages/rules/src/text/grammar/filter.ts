@@ -223,6 +223,8 @@ const cmp: P<Comparison> = alt(
 type Suffix = Partial<ObjectFilter>;
 const statSuffix = (name: 'power' | 'toughness' | 'manaValue', words: string): P<Suffix> =>
   alt(
+    // "With mana value 4 or 5": the one or the other.
+    map(seq(lit('with ' + words), number, word('or'), number), ([, a, , b]): Suffix => ({ anyOf: [{ [name]: ['=', a] as [Comparison, number] }, { [name]: ['=', b] as [Comparison, number] }] })),
     map(seq(lit('with ' + words), number, cmp), ([, n, c]): Suffix => ({ [name]: [c, n] as [Comparison, number] })),
     map(seq(lit('with ' + words), number), ([, n]): Suffix => ({ [name]: ['=', n] as [Comparison, number] })),
   );

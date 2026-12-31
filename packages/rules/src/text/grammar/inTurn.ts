@@ -76,7 +76,7 @@ export const ofTheirOwn = (toks: readonly Token[], from: number, c: ParseCtx): T
 const ONE_OF_THEM: readonly EachDoes['who'][] = ['targetPlayer', 'targetOpponent', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt'];
 const GROUP_OF_THEM: readonly EachDoes['who'][] = ['eachPlayer', 'eachOpponent'];
 const amountNext = alt(lit('equal to'), lit('for each'));
-const LOSES_OR_SO = word('loses', 'gains', 'draws', 'mills');
+const LOSES_OR_SO = word('loses', 'gains', 'draws', 'mills', 'adds');
 
 /**
  * "Each opponent loses 1 life for each creature they control", "~ deals damage to defending player equal

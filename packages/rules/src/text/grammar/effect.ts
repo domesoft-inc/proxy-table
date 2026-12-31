@@ -294,7 +294,7 @@ const create: P<Steps> = alt(
   // "Its controller investigates": that player creates the Clue (CR 701.16a).
   map(seq(who, word('investigates')), ([p]) => (p === 'you' ? null : one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1, under: p }))),
   // "Investigate twice", "investigate once for each opponent who ..." (CR 701.16a).
-  map(seq(word('investigate'), alt(map(word('twice'), () => 2 as Quantity), map(seq(count, word('times')), ([n]) => n), map(seq(word('once'), forEach), ([, n]) => n))), ([, n]) => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n })),
+  map(seq(word('investigate'), alt(map(word('twice'), () => 2 as Quantity), map(seq(count, word('times')), ([n]) => n), map(seq(word('once'), forEach), ([, n]) => n), map(lit('that many times'), () => ({ bound: 'amount' }) as Quantity), forEach)), ([, n]) => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n })),
   map(lit('proliferate twice'), (): Steps => [{ op: 'proliferate' }, { op: 'proliferate' }]),
   map(seq(word('proliferate'), amount, word('times')), ([, n]) => one({ op: 'proliferate', n })),
   map(word('proliferate'), () => one({ op: 'proliferate' })),
@@ -722,6 +722,23 @@ const takeTo: P<'hand' | 'battlefield'> = alt(map(lit('into your hand'), () => '
 const theRest = seq(breakWord, opt(word('put')), alt(lit('the rest'), lit('the other'), lit('the others')), opt(lit('of the cards')));
 const takeCount: P<Quantity> = alt(map(word('one', 'a', 'an'), () => 1 as Quantity), amount);
 
+/** "That player adds {G}{G}" (CR 106.4): into that player's own pool. */
+const theyAdd: P<Steps> = (t, i, c) => {
+  const who = alt(lit('that player'), lit('the active player'))(t, i, c);
+  const verb = who ? t[who.i] : undefined;
+  if (!who || verb?.k !== 'word' || verb.w !== 'adds') return null;
+  const r = addMana(t.map((tk, k) => (k === who.i ? { ...verb, w: 'add', raw: 'add' } : tk)), who.i, c);
+  const s = r?.v;
+  return r && s?.op === 'addMana' && Array.isArray(s.choices) && s.choices.length === 1 && !s.combination && !s.restriction ? { v: [{ ...s, who: 'thatPlayer' }], i: r.i } : null;
+};
+/** "You and target opponent each create a Treasure token", "you and that player each gain that much life": yours first, then theirs (CR 608.2c). */
+const EACH_OF_BOTH: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'mill', 'token'];
+const bothOfYou: P<Steps> = map(seq(lit('you and'), alt(map(lit('that player'), () => 'thatPlayer' as const), map(lit('target opponent'), () => 'targetOpponent' as const), map(lit('defending player'), () => 'defendingPlayer' as const)), word('each'), lazy(() => clause)), ([, other, , steps]): Steps | null => {
+  const [s] = steps;
+  if (steps.length !== 1 || !s || !EACH_OF_BOTH.includes(s.op) || /"t":|"thatPlayer"|"controller"/.test(JSON.stringify(s))) return null;
+  if (s.op === 'token') return s.under !== undefined || s.attacking || s.attachTo || s.spec.copyOf ? null : [s, { ...s, under: other }];
+  return 'who' in s && s.who === 'you' ? [s, { ...s, who: other } as StepIR] : null;
+});
 /** "You and target opponent each draw two cards" (CR 608.2c). */
 const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each draw'), count, word('cards', 'card')), ([, n]): Steps => [
   { op: 'draw', who: 'you', n },
@@ -1002,7 +1019,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
     const only = who === 'opponent' && steps.length === 1 ? steps[0] : undefined;
     return only?.op === 'move' && only.what.t === 'target' && only.what.req.min === 0 && !only.pick ? perController([{ ...only, pick: { n: 99, upTo: true } }], 'opponent') : null;
   }),
-  manaStep, severalTokens, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry, exilesTop,
+  manaStep, theyAdd, bothOfYou, severalTokens, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry, exilesTop,
 
   halfOfTheirs, lifeBecomes, life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
@@ -1250,7 +1267,7 @@ const tallied = (l: Extract<StepIR, { op: 'may' }>): StepIR => {
 };
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));
 /** A reflexive "when you do" after an instruction that was no choice (CR 603.12): done without asking. */
-const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || (l.op === 'token' && l.under === undefined && !l.eachOpponent) || (l.op === 'exile' && (l.what.t === 'self' || l.what.t === 'it')) || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') || (l.op === 'move' && l.to === 'library' && l.what.t === 'it') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
+const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || ((l.op === 'mill' || l.op === 'scry' || l.op === 'surveil') && l.who === 'you') || (l.op === 'token' && l.under === undefined && !l.eachOpponent) || (l.op === 'exile' && (l.what.t === 'self' || l.what.t === 'it')) || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') || (l.op === 'move' && l.to === 'library' && l.what.t === 'it') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
 /** "Target opponent gains control of ~. When they do, ..." (CR 603.12): said of what the other player did. */
 const whenTheyDo = seq(alt(lit('when they do'), lit('when that player does')), opt(punct(',')));
 const reflexiveOfTheirs = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'control' && l.who !== undefined ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);

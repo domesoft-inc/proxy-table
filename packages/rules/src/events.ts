@@ -131,7 +131,7 @@ export type EventBody =
   /** A player proliferated (CR 701.34), with or without choosing anything. */
   | { k: 'proliferated'; seat: Seat }
   /** A player scried or surveilled (CR 701.22, 701.25). */
-  | { k: 'scried'; seat: Seat; surveil?: true }
+  | { k: 'scried'; seat: Seat; surveil?: true; /** How many cards were looked at. */ n?: number }
   /** A player waterbent, earthbent, firebent or airbent (CR 701.65-701.67, 702.189). */
   /** Cards were exiled to collect evidence (CR 701.59a). */
   | { k: 'evidence'; seat: Seat }

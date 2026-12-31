@@ -197,7 +197,7 @@ const tail: P<Tail> = alt<P<Tail>[]>(
   // "and put it into your graveyard": there for everyone to see (CR 404.2).
   map(seq(comma, and, word('put', 'puts'), them, lit('into (your|their) graveyard')), (): Tail => ({ to: 'graveyard' })),
   // "then shuffle and put that card on top": back onto the library after the shuffle (CR 701.23, 701.24).
-  map(seq(opt(reveals), comma, lit('then shuffle and put'), them, lit('on top'), opt(lit('of your library'))),
+  map(seq(opt(reveals), comma, lit('then shuffle and put'), them, lit('on top'), opt(lit('of your library')), opt(lit('in any order'))),
     ([rv]): Tail => ({ to: 'library', ...(rv ? { reveal: true as const } : {}) })),
 );
 

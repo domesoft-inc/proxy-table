@@ -198,6 +198,7 @@ const once = (what: Happening, who: 'you' | 'opponent' | 'anyone'): Extract<Cond
 const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(youHave, word('cast'), word('a', 'an'), spellKind, lit('this turn')), ([, , , what]) => once(what, 'you')),
   map(seq(youHave, word('cast'), atLeast, spellKind, lit('this turn')), ([, , n, what]) => ({ ...once(what, 'you'), n })),
+  map(seq(alt(lit("you haven't cast"), lit('you have not cast'), lit("you didn't cast")), lit('a spell from your hand this turn')), () => ({ c: 'not' as const, cond: once('spellFromHand', 'you') })),
   map(seq(alt(lit("you haven't cast"), lit('you have not cast')), word('a', 'an'), spellKind, lit('this turn')), ([, , what]) => ({ c: 'not' as const, cond: once(what, 'you') })),
   map(seq(lit('an opponent cast'), word('a', 'an'), spellKind, lit('this turn')), ([, , what]) => once(what, 'opponent')),
   map(seq(lit('an opponent'), opt(word('has')), lit('lost life this turn')), () => once('lifeLost', 'opponent')),
@@ -354,6 +355,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "if that player has one or fewer cards in hand": the player the ability is about.
   map(seq(lit('that player has'), atLeast, alt(lit('cards in hand'), lit('cards in their hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] })),
   map(lit('you have no cards in hand'), () => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: '<=' as const, b: 0 })),
+  map(seq(lit('you have fewer than'), number, alt(lit('cards in hand'), lit('cards in your hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: '<' as const, b: n })),
   map(seq(lit('you have'), atLeast, alt(lit('cards in hand'), lit('cards in your hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: n[0], b: n[1] })),
   // The conditions hideaway lands are printed with.
   map(seq(lit('creatures you control have total power'), number, lit('or greater')), ([, n]) =>

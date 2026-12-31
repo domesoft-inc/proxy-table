@@ -105,6 +105,8 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     case 'cast': {
       const d = find(b.obj);
       if (d) (turnLog(state).asCast ??= []).push(plain(d));
+      const from = findObject(state, b.obj)?.stack?.castFrom;
+      if (from && inRange(b.controller)) ((turnLog(state).castFrom ??= Array.from({ length: state.seats }, () => []))[b.controller] ??= []).push(from);
       const paid = castFor(state, b.obj);
       if (paid > 0 && inRange(b.controller)) {
         const list = (turnLog(state).manaOnSpells ??= zeros());

@@ -643,6 +643,8 @@ const aboutTheirs = (s: StepIR): boolean => 'what' in s && typeof s.what === 'ob
  * where no event has one.
  */
 function settleTargeter(body: AbilityBody): AbilityBody | null {
+  // "For each card looked at while scrying this way": only of a trigger that says who scried.
+  if (JSON.stringify(body).includes('"bound":"lookedAt"') && !(body.kind === 'triggered' && body.when.ev === 'scries' && !body.when.or)) return null;
   if (JSON.stringify(body).includes('"c":"sparedYou"') && !(body.kind === 'triggered' && body.when.ev === 'attacks' && body.when.oneOrMore && !body.when.or)) return null;
   if (!('effect' in body) || !JSON.stringify(body.effect).includes('"op":"counter"')) return body;
   const known = body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].every((w) => w.ev === 'becomesTarget');

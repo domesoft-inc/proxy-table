@@ -976,7 +976,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'bent':
       return [{ ...base, ev: 'bends', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'scried':
-      return [{ ...base, ev: 'scries', looked: b.surveil ? 'surveil' : 'scry', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
+      return [{ ...base, ev: 'scries', looked: b.surveil ? 'surveil' : 'scry', subject: null, player: b.seat, bindings: { player: { player: b.seat }, lookedAt: { n: b.n ?? 0 } } }];
     case 'note': {
       const f = b.level ? objFact('becomesLevel', b.level.obj) : null;
       return f && b.level ? [{ ...f, level: b.level.n }] : [];
