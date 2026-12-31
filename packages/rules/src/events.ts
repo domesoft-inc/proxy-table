@@ -138,6 +138,8 @@ export type EventBody =
       /** The player who put them on or took them off, when a player did (CR 122.1, 122.6); absent for state-based actions, damage and fixes. */
       by?: Seat }
   | { k: 'mana'; seat: Seat; source: ObjId | null; added: string[];
+      /** The player whose ability it was, when that is not seat: "a player of your choice adds {C}". */
+      by?: Seat;
       /** The mana came from activating a mana ability of source (CR 605.1a, 605.3b), which is an activation though it never uses the stack. */
       activated?: true;
       /** With {T} in the cost of that ability: the permanent was tapped for mana (CR 106.12). */

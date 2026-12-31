@@ -847,7 +847,9 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // CR 605.1a, 605.3b: activating a mana ability is activating an ability, though nothing goes on the stack.
       if (b.source === null) return [];
       const subject = find(b.source);
-      const by = { ...base, subject, player: b.seat, bindings: { player: { player: b.seat }, ...(subject ? { it: { obj: b.source } } : {}) } };
+      // The player who activated it, which need not be who gets the mana (CR 602.2, 106.12).
+      const who = b.by ?? b.seat;
+      const by = { ...base, subject, player: who, bindings: { player: { player: who }, ...(subject ? { it: { obj: b.source } } : {}) } };
       return [...(b.activated ? [{ ...by, ev: 'activates' as const }] : []), ...(b.tapped && b.added.length > 0 ? [{ ...by, ev: 'tapsForMana' as const }] : [])];   // CR 106.12a: it has to produce some.
     }
     case 'prevented':

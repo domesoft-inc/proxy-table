@@ -57,7 +57,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     // CR 106.4.
     if (step.firebend) noteBend(state, run.you, 'fire');
     addMana(state, to, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: step.keep === 'untilEndOfCombat' ? 'combat' as const : true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));
-    emit(state, 'public', { k: 'mana', seat: to, source: run.self, added: made,
+    emit(state, 'public', { k: 'mana', seat: to, source: run.self, added: made, ...(to === run.you ? {} : { by: run.you }),
       // A mana ability carried out step by step (mana.ts slowMana), with {T} in its cost (CR 106.12).
       ...(run.st.ability?.kind === 'activated' && run.st.ability.mana && run.st.ability.cost.tap ? { tapped: true as const } : {}) });
     return 'next';
