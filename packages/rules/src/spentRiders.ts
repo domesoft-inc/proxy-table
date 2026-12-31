@@ -33,10 +33,12 @@ function applyNow(state: GameState, lib: CardLibrary, steps: readonly StepIR[], 
       const n = typeof s.n === 'object' && 'commanderCasts' in s.n ? castsOfThis(state, spell.id) : quantityAsEntering(state, lib, s.n, seat, spell.id);
       if (n !== null) addEnterCounters(state, spell.id, s.kind, n);
       else emit(state, 'public', { k: 'note', text: chars(state, lib, spell.id).name + ' enters with more counters, but the engine cannot tell how many: put them on by hand.' });
+    } else if (s.op === 'uncounterable') {
+      if (spell.stack) spell.stack.uncounterable = true;
     } else if (s.op === 'grant') {
       state.effects.push({
         id: newId(state, 'e', (id) => state.effects.some((e) => e.id === id)), layer: '6', timestamp: stamp(state), source: null, controller: seat,
-        affected: { locked: [spell.id] }, modify: { k: 'addAbilities', abilities: clone(s.abilities) }, cda: false, duration: 'untilEOT', createdTurn: state.turn.number, origin: 'resolved',
+        affected: { locked: [spell.id] }, modify: { k: 'addAbilities', abilities: clone(s.abilities) }, cda: false, duration: s.dur === 'permanent' ? 'permanent' : 'untilEOT', createdTurn: state.turn.number, origin: 'resolved',
       });
     }
   }

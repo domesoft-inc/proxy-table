@@ -27,6 +27,7 @@ import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
 import { plainRider, riderLife, runRider } from './manaRider.js';
 import { addsMana } from './text/grammar/addsMana.js';
+import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
 import type { AbilityOf, AmongMana, EachColorMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
@@ -38,6 +39,7 @@ import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
 import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, manaTurnsColorless, rulesInForce } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
+import { wasKicked } from './kicker.js';
 import { activationLimitProblem } from './restrictions.js';
 import { assignUnits, requirementsOf } from './payment.js';
 import { condition } from './triggers.js';
@@ -66,6 +68,8 @@ export interface ManaAbilityInfo {
   mana?: readonly CostSymbol[];
   /** Cards milled to pay for it (CR 701.17b). */
   mill?: number;
+  /** Energy counters its controller pays (CR 107.14). */
+  energy?: number;
   /** "Put a -0/-1 counter on ~" as part of the cost. */
   putCounters: { kind: string; n: number }[];
   /** Each entry is one possible result of one activation, in the order a choice indexes. */
@@ -174,6 +178,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     else if (part.k === 'life' && num(part.n) !== null) info.life += num(part.n) as number;
     else if (part.k === 'removeCounters' && num(part.n) !== null) info.removeCounters.push({ kind: part.kind, n: num(part.n) as number });
     else if (part.k === 'removeCounters' && isX(part.n) && part.kind !== '*') (info.x ??= { counters: [], made: null }).counters.push(part.kind);
+    else if (part.k === 'energy' && num(part.n) !== null) info.energy = (info.energy ?? 0) + (num(part.n) as number);
     else if (part.k === 'mill' && num(part.n) !== null) info.mill = (info.mill ?? 0) + (num(part.n) as number);
     else if (part.k === 'putCounters' && num(part.n) !== null) info.putCounters.push({ kind: part.kind, n: num(part.n) as number });
     else bad('its cost has a part the engine cannot pay by itself');
@@ -375,6 +380,7 @@ function spendUnderstood(f: ObjectFilter): boolean {
  * such choice the field stays, and maySpend then lets the mana pay for nothing it describes.
  */
 export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrictionIR {
+  if (r.k === 'oneOf') return { ...r, of: r.of.map((x) => restrictionWith(x, c)) };
   if (r.k === 'manual' || r.k === 'xCosts' || r.filter === undefined) return r;
   const fill = (f: ObjectFilter): ObjectFilter => {
     const out: ObjectFilter = { ...f };
@@ -388,7 +394,7 @@ export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrict
 }
 
 /** What a payment is for: the object on the stack and the thing it counts as for a restriction. */
-export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null }
+export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null; /** The spell is kicked (CR 702.33d). */ kicked?: boolean }
 
 /** The target for forObj: a spell is itself, an ability is its source as it was (CR 113.7a). null: not known. */
 export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | null): PayTarget | null {
@@ -399,7 +405,7 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
     const ir = obj.stack.ability;
     return { kind: 'ability', d: obj.stack.sourceLki, xCost: ir?.kind === 'activated' && (ir.cost.mana ?? []).some((s) => s.kind === 'x') };
   }
-  return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj), from: obj.stack?.castFrom ?? null };
+  return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj), from: obj.stack?.castFrom ?? null, kicked: wasKicked(obj) };
 }
 
 /**
@@ -410,12 +416,14 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
 export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
   const r = unit.restriction;
   if (r === null || r.k === 'manual') return true;
-  if (target === null) return r.k === 'spellsOrAbilities' && r.anyCost === true;
+  if (r.k === 'oneOf') return r.of.some((x) => maySpend({ ...unit, restriction: x }, target));
+  if (target === null) return r.k === 'notSpells' || (r.k === 'spellsOrAbilities' && r.anyCost === true);
   // A description with a part that cannot be told here fits nothing: what the engine cannot check must
   // not let the mana pay for more than its text allows (CR 106.6). The players can add mana with a fix.
   const fits = (filter: ObjectFilter | undefined): boolean => filter === undefined || (target.d !== null && spendUnderstood(filter) && matchesFilter(filter, target.d));
   if (r.k === 'xCosts') return target.kind === 'ability' ? target.xCost === true : target.d !== null && target.d.manaCost.some((s) => s.kind === 'x');
-  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (r.from === undefined || target.from === r.from) && (!r.notOwned || (target.d !== null && target.d.owner !== target.d.controller));
+  if (r.k === 'notSpells') return target.kind !== 'spell' || (r.from !== undefined && target.from !== r.from) || (target.d !== null && r.filter !== undefined && spendUnderstood(r.filter) && !matchesFilter(r.filter, target.d));
+  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (!r.kicked || target.kicked === true) && (r.from === undefined || target.from === r.from) && (!r.notOwned || (target.d !== null && target.d.owner !== target.d.controller));
   if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter);
   // "to cast artifact spells or activate abilities": the abilities may be anything's.
   if (r.anyAbility && target.kind === 'ability') return true;
@@ -460,6 +468,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   if (banned !== null) return refuse(banned);
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
   if (info.mana && poolFor(state, seat, info.mana, d) === null) return refuse(d.name + ' costs mana to use: add that mana to your pool first.');
+  if (info.energy !== undefined && info.energy > energyOf(state, seat)) return refuse(NO_ENERGY);
   if (info.mill !== undefined && zoneList(state, 'library', seat).length < info.mill) return refuse('There are not that many cards to mill.');
   if (info.sacrificeSelf && cantBeSacrificed(state, lib, id)) return refuse(d.name + " can't be sacrificed.");
   for (const c of info.removeCounters) if ((obj.counters[c.kind] ?? 0) < c.n) return refuse(d.name + ' does not have enough ' + c.kind + ' counters.');
@@ -557,6 +566,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
     playerOf(state, seat).life -= info.life;
     emit(state, 'public', { k: 'life', seat, delta: -info.life, cause: 'payment' });
   }
+  payEnergy(state, seat, info.energy ?? 0);
   for (const c of [...info.removeCounters, ...(x > 0 ? (info.x?.counters ?? []).map((kind) => ({ kind, n: x })) : [])]) {
     const left = (obj.counters[c.kind] ?? 0) - c.n;
     if (left > 0) obj.counters[c.kind] = left; else delete obj.counters[c.kind];
@@ -761,7 +771,8 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       if (!checked.ok) return;
       const { info } = checked;
       // An ability that asks for X or for mana is not something a payment can tap by itself (xManaSources, paidManaSources).
-      if (info.x || info.mana) return;
+      // Energy is one store for all of them, and whether to spend it is the player's to say: never planned either.
+      if (info.x || info.mana || info.energy) return;
       const produces = info.options.filter((o) => o.length > 0);
       if (produces.length === 0) return;
       const dear = info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.putCounters.length > 0 || info.mill !== undefined;
@@ -796,16 +807,16 @@ export function xManaSources(state: GameState, lib: CardLibrary, seat: Seat): { 
   return found;
 }
 
-/** The mana abilities that cost mana which the seat's pool can pay now (CR 605.3a). */
+/** The mana abilities that cost mana which the seat's pool can pay now (CR 605.3a), or energy they have (CR 107.14). */
 export function paidManaSources(state: GameState, lib: CardLibrary, seat: Seat): { source: ObjId; ability: number; produces: ManaType[][] }[] {
-  if (playerOf(state, seat).pool.length === 0) return [];
+  if (playerOf(state, seat).pool.length === 0 && energyOf(state, seat) === 0) return [];
   const found: { source: ObjId; ability: number; produces: ManaType[][] }[] = [];
   for (const d of allChars(state, lib, 'battlefield')) {
     if (d.controller !== seat) continue;
     d.abilities.forEach((a, index) => {
-      if (a.ir.kind !== 'activated' || !a.ir.mana || !a.ir.cost.mana?.length) return;
+      if (a.ir.kind !== 'activated' || !a.ir.mana || (!a.ir.cost.mana?.length && !a.ir.cost.parts.some((p) => p.k === 'energy'))) return;
       const checked = checkActivation(state, lib, seat, d.id, index);
-      if (checked.ok && checked.info.mana && !checked.info.x && checked.info.options.some((o) => o.length > 0)) found.push({ source: d.id, ability: index, produces: checked.info.options });
+      if (checked.ok && (checked.info.mana || checked.info.energy) && !checked.info.x && checked.info.options.some((o) => o.length > 0)) found.push({ source: d.id, ability: index, produces: checked.info.options });
     });
   }
   return found;

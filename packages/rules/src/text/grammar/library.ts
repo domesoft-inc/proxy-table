@@ -202,7 +202,7 @@ const tail: P<Tail> = alt<P<Tail>[]>(
 );
 
 /** One player the engine can find without a target of its own (thirdPerson.ts SEARCHERS). */
-const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
+const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer', 'targetPlayer', 'targetOpponent'];
 
 /** "cards named ~": other cards with the name of the card itself (ObjectFilter name '~'; CR 201.2). */
 const namedSelf = opt(alt(map(lit('named ~'), () => 'same' as const), map(lit('not named ~'), () => 'other' as const)));

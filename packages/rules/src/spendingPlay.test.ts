@@ -2,7 +2,7 @@
 // through engine.apply: the mana is in the pool, and the payment the engine proposes uses it only
 // where the restriction allows.
 import { describe, expect, it } from 'vitest';
-import { playTable, readings, written, type PlayTable, readCard } from './testing/play.js';
+import { playTable, written, type PlayTable, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 
 const tapFor = (t: PlayTable, name: string): void => { t.d.act(0, { t: 'manaAbility', obj: t.sc.id(name), ability: 0, choice: null }); };
@@ -60,8 +60,8 @@ describe('mana that may be spent only on some things (CR 106.6)', () => {
     expect(canActivate(t, 'Test Beast', 0)).toBe(false);
   });
 
-  it('two different descriptions in one sentence are left to the players', () => {
+  it('two different descriptions in one sentence are two purposes, and either will do', () => {
     const card = written('Test Shrine', 'Land', '', '{T}: Add {C}. Spend this mana only to cast Beast spells or activate abilities of artifacts.');
-    expect(readings(card)).toStrictEqual(['none']);
+    expect(card.extra[0]).toMatchObject({ conf: 'understood', effect: { steps: [{ restriction: { k: 'oneOf', of: [{ k: 'spells', filter: { subtypes: ['Beast'] } }, { k: 'abilities', filter: { types: ['artifact'] } }] } }] } });
   });
 });

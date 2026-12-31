@@ -235,14 +235,20 @@ function placed(a: AbilityIR): boolean {
 const givesChosenProtection = (m: unknown): boolean => isRec(m) && m.k === 'addAbilities' && Array.isArray(m.abilities) && m.abilities.every((x) => isRec(x) && x.kind === 'keyword' && x.kw === 'protection' || !speaks(x));
 
 /** Whether an effect asks for a creature type as it resolves (StepIR chooseValue). */
-const asksType = (a: AbilityIR): boolean => JSON.stringify(a).includes('"of":"creatureType"') && a.kind !== 'replacement';
+const asksType = (a: AbilityIR): boolean => /"of":"(creatureType|cardName)"/.test(JSON.stringify(a)) && a.kind !== 'replacement';
+
+/** What a spell has chosen by its first instruction, as it resolves: a creature type or a card name (CR 608.2d). */
+function chosenAtFirst(a: AbilityIR): Kind[] {
+  const first = a.kind === 'spell' ? a.effect.steps[0] : undefined;
+  return first?.op === 'chooseValue' && (first.of === 'creatureType' || first.of === 'cardName') ? [first.of] : [];
+}
 
 /** The kinds of choice the abilities of a face make as its permanent enters. */
 function made(abilities: readonly AbilityIR[]): Set<Kind> {
   const out = new Set<Kind>();
   for (const a of abilities) {
     // A spell that chooses a creature type as its first instruction, as it resolves (CR 608.2d).
-    if (a.kind === 'spell' && a.effect.steps[0]?.op === 'chooseValue' && a.effect.steps[0].of === 'creatureType') out.add('creatureType');
+    for (const k of chosenAtFirst(a)) out.add(k);
     if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'chooseAsEnters' && a.onlyIfWord === undefined) {
       out.add(a.rep.apply.of);
       // "The chosen player" is also a chosen opponent.
@@ -269,7 +275,7 @@ export function settleChoices(abilities: readonly AbilityIR[]): AbilityIR[] {
     const needs = [...speaksOf(a, new Set())];
     if (needs.length === 0) return a;
     // "Choose a creature type. ...": a spell makes the choice itself as it resolves, before it speaks of it.
-    const itself = a.kind === 'spell' && a.effect.steps[0]?.op === 'chooseValue' && a.effect.steps[0].of === 'creatureType' ? new Set<Kind>(['creatureType']) : new Set<Kind>();
+    const itself = new Set<Kind>(chosenAtFirst(a));
     if (!needs.every((k) => have.has(k) || itself.has(k))) return { ...a, conf: 'partial', why: 'this speaks of a choice the engine does not see the card make as it enters' };
     if (!placed(a)) return { ...a, conf: 'partial', why: 'this speaks of the choice made as the card entered in a place where the engine does not follow it yet' };
     return a;
