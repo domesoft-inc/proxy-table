@@ -1547,8 +1547,11 @@ function targetEnv(state: GameState, lib: CardLibrary, obj: GameObject): FilterE
         const to = sourceDerivedOf(state, lib, obj)?.attachedTo ?? null;
         return to && 'obj' in to && findObject(state, to.obj) ? chars(state, lib, to.obj) : null;
       }
-      const it = ref.t === 'it' ? obj.stack?.bindings.it : undefined;
-      return it && 'obj' in it && findObject(state, it.obj) ? chars(state, lib, it.obj) : null;
+      if (ref.t !== 'it' || !obj.stack) return null;
+      // What died is compared as it last was on the battlefield (CR 608.2h); "other than it" is about the card it is now.
+      const it = itOf(state, lib, obj.stack.bindings) ?? null;
+      const now = obj.stack.bindings.it;
+      return it && now && 'obj' in now && findObject(state, now.obj) ? { ...it, id: now.obj } : it;
     },
   };
 }

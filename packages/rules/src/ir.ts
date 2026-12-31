@@ -1551,6 +1551,8 @@ export interface ObjectFilter {
   dealtDamageTo?: Ref;
   /** "that shares a creature type with it" (CR 205.3m, 702.73a). */
   sharesTypeWith?: Ref;
+  /** "with the same name as that spell" (CR 201.2a): what has no name shares none (708.2). */
+  sharesNameWith?: Ref;
   /** With sharesTypeWith: "shares a card type with it" (CR 205.2a), not a creature type. */
   cardTypes?: true;
   /** "each other creature", "creatures other than target creature": not the object the reference names. */

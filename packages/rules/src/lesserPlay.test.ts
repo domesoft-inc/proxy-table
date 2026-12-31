@@ -35,6 +35,14 @@ describe('lesser than the creature that died', () => {
     expect(asked).toStrictEqual(offered);
   });
 
+  it('is judged by what the creature last was on the battlefield, not by the card it is now', () => {
+    const spec = read(written('Test Tree', 'Creature — Treefolk', '{1}', 'Whenever another creature you control dies, return another target creature card with equal or lesser toughness from your graveyard to your hand.', { pt: '1/1' }));
+    const t = playTable({ battlefield: [[spec, beast('Fallen', '2/3'), written('Test Banner', 'Enchantment', '{1}', 'Creatures you control get +1/+1.')], []], hands: [[end], []],
+      graveyards: [[beast('High', '1/4'), beast('Higher', '1/5')], []] });
+    t.cast(0, 'End', aimAt(['Fallen']));
+    expect(names(t, t.hand(0))).toStrictEqual(['High']);
+  });
+
   it('its own power, also after its name', () => {
     const spec = read(written('Shade, Test Steed', 'Legendary Creature — Horse', '{1}', 'Whenever Shade attacks, you may put a creature card with lesser power from your hand onto the battlefield tapped and attacking.', { pt: '3/3' }));
     expect(JSON.stringify(spec.extra)).toContain('"powerVs"');
