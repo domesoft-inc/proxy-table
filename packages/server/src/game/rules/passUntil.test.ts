@@ -116,10 +116,12 @@ describe('"pass until" against three computer players', () => {
     const t = table(1);
     t.toMyMain(8);
     t.press({ k: 'myTurn', turn: t.view().turn.number });
-    while (t.me().passStop?.k !== 'spell') {
+    // Bounded: the manual clock never lets a test time out by itself.
+    for (let i = 0; i < 4000 && t.me().passStop?.k !== 'spell'; i++) {
       if (t.mine()) t.go();
       else t.clock.advance(100);
     }
+    expect(t.me().passStop?.k).toBe('spell');
     const { v, turn, stack } = t.view();
     const stops = t.me().stops!;
     // Something that is no pass moves the version on: her own life total put right by hand, and back.

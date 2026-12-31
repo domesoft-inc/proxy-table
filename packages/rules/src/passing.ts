@@ -37,13 +37,15 @@ export interface Glimpse {
   step: Step;
   held: Seat | null;
   stack: ObjId[];
+  /** Which combat phase of the turn the attackers are of (TurnState.combats); 0 outside combat. */
+  combats: number;
   attackers: { id: ObjId; defender: Seat }[];
 }
 
 export function glimpse(state: GameState): Glimpse {
   const t = state.turn;
   return {
-    v: state.v, turn: t.number, step: t.step, held: t.held ?? null, stack: [...state.zones.stack],
+    v: state.v, turn: t.number, step: t.step, held: t.held ?? null, stack: [...state.zones.stack], combats: t.combats ?? 0,
     attackers: (t.combat?.attackers ?? []).map(({ id, defender }) => ({ id, defender })),
   };
 }
@@ -67,7 +69,8 @@ export function begin(state: GameState, seat: Seat, before: PlayerState['stops']
   if (!from) return;
   player.passing.seen = state.zones.stack.filter((id) => from.stack.includes(id));
   const onMe = (t.combat?.attackers ?? []).filter((a) => a.defender === seat);
-  player.passing.attack = onMe.length > 0 && from.turn === t.number && onMe.every((a) => from.attackers.some((b) => b.id === a.id && b.defender === seat));
+  // The same creature attacking the same player in another combat phase of the turn is a new attack (CR 500.8).
+  player.passing.attack = onMe.length > 0 && from.turn === t.number && from.combats === (t.combats ?? 0) && onMe.every((a) => from.attackers.some((b) => b.id === a.id && b.defender === seat));
   // Like the pass it stands for (priority.pass), it moves on from a step chosen by hand.
   const same = from.held === seat && from.turn === t.number && from.step === t.step;
   if (same && t.held === seat && t.priority === seat && state.zones.stack.length === 0) delete t.held;

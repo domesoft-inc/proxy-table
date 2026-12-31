@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { apply, defaultAnswer, waitingOn } from './engine.js';
 import type { GameState, Seat, StopPrefs } from './state.js';
 import { defaultStops } from './state.js';
-import { glimpse, type Glimpse } from './passing.js';
+import { begin as beginPassing, glimpse, type Glimpse } from './passing.js';
 import { playTable, written, type PlayTable } from './testing/play.js';
 import type { CardSpec, ScenarioOptions } from './testing/scenario.js';
 import { basic, placed as place } from './testing/scenario.js';
@@ -417,6 +417,22 @@ describe('a press that arrives late', () => {
     const r = late(t, 0, stops, from);
     if (!r.ok) throw new Error(r.reason);
     expect(r.state.turn.priority).not.toBe(0);
+  });
+
+  it('takes an attack as seen only in the combat phase it was seen in', () => {
+    const attacked = (combatsNow: number): boolean => {
+      const state = JSON.parse(JSON.stringify(game(2).sc.state)) as GameState;
+      state.turn.combat = { attackers: [{ id: 'o1', defender: 0 }] } as unknown as NonNullable<typeof state.turn.combat>;
+      state.turn.combats = 1;
+      const from = glimpse(state);
+      state.turn.combats = combatsNow;
+      state.players[0]!.stops = { ...defaultStops(), passUntil: { k: 'change', sinceSeq: 0 } };
+      beginPassing(state, 0, null, from);
+      return state.players[0]!.passing!.attack;
+    };
+    expect(attacked(1)).toBe(true);
+    // The same creature at the same player in a second combat phase: not seen yet.
+    expect(attacked(2)).toBe(false);
   });
 
   it('is refused when it would change other stops, or comes from a table nobody remembers', () => {
