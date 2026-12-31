@@ -2081,6 +2081,11 @@ function objectCantText(r: Extract<RuleModIR, { k: 'objectCant' }>): string {
     case 'beCountered': return "can't be countered";
     case 'beTargeted': {
       const theirs = r.by?.who !== 'anyone';
+      if (r.by?.sources) {
+        const spells = filterText({ ...r.by.sources, zone: 'stack' }, true);
+        return "can't be the target of " + (r.by.only ? '' : spells + ' or ') + 'abilities from ' + spells.replace(/spells$/, 'sources') + (theirs ? ' your opponents control' : '');
+      }
+      if (r.by?.only) return "can't be the target of abilities" + (theirs ? ' your opponents control' : '');
       if (r.by?.spells === undefined) return "can't be the target of spells or abilities" + (theirs ? ' your opponents control' : '');
       const { colors, ...rest } = r.by.spells;
       if (colors && colors.length > 1 && Object.keys(rest).length === 0) return "can't be the target of " + colors.map((c) => COLOR_NAMES[c]).join(' or ') + ' spells' + (theirs ? ' your opponents control' : '');
