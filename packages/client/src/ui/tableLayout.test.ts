@@ -213,7 +213,8 @@ describe('battlefield lanes and piles on the table', () => {
     expect(all(own(t), 'bf-pile').length).toBe(0);
     const fan = one(own(t), 'bf-fan');
     expect(cardsIn(fan).map((el) => el.dataset.iid)).toEqual(plains.map((c) => c.iid));
-    expect(t.sent).toEqual([]);
+    // The room is told, so that everyone else sees it spread too; nothing about the cards changes.
+    expect(t.sent).toEqual([{ t: 'piles', fanned: plains.map((c) => c.iid), stacked: [] }]);
     // The second member is a card like any other.
     cardsIn(fan)[1]!.click();
     expect(t.last()).toEqual({ t: 'tap', iid: plains[1]!.iid, tapped: true });

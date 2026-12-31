@@ -108,6 +108,9 @@ export class Room {
   /** The time each seat has taken: banked up to `since`, running for the seats in `on`. */
   private clock = { ms: [] as number[], on: [] as number[], since: 0, version: 0 };
   private readonly clockSent = new WeakMap<Peer, number>();
+  private readonly pilesOf = new Map<number, { fanned: string[]; stacked: string[] }>();
+  private pilesVersion = 0;
+  private readonly pilesSent = new WeakMap<Peer, number>();
   /** When the room was created, for the room list. */
   readonly createdAt: number;
   /** The name its host gave it; null: it is called after whoever is host now. */
@@ -791,6 +794,21 @@ export class Room {
     this.broadcast();
   }
 
+  /** How a player arranged the piles of their battlefield. Ids only: what a card is stays in the views. */
+  piles(seat: number, fanned: unknown, stacked: unknown): void {
+    const ids = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 500 && v.every((id) => typeof id === 'string' && id.length <= 64);
+    if (!ids(fanned) || !ids(stacked)) return;
+    this.pilesOf.set(seat, { fanned: [...fanned], stacked: [...stacked] });
+    this.pilesVersion += 1;
+    this.broadcast();
+  }
+
+  private sendPiles(peer: Peer): void {
+    if (this.pilesVersion === 0 || this.pilesSent.get(peer) === this.pilesVersion) return;
+    this.pilesSent.set(peer, this.pilesVersion);
+    peer.send({ t: 'piles', seats: [...this.pilesOf].map(([seat, p]) => ({ seat, ...p })) });
+  }
+
   /** Each seat's time as it stands, what is still running included. */
   private clockTimes(): number[] {
     const run = this.now() - this.clock.since;
@@ -835,6 +853,7 @@ export class Room {
   sendState(seat: number | null, peer: Peer, info = this.info()): void {
     this.sendIfChanged(peer, info.msg, info.json);
     this.sendClocks(peer);
+    this.sendPiles(peer);
     this.sendIfChanged(peer, { t: 'state', view: seat === null ? this.game.spectatorView() : this.game.viewFor(seat) });
     for (const msg of this.game.standing(seat)) this.sendIfChanged(peer, msg);
   }

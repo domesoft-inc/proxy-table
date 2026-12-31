@@ -115,3 +115,21 @@ describe('pinging a card in a rules game', () => {
     expect(JSON.stringify(ann.got.slice(-4))).toContain(`Bob pings ${card.def!.name}`);
   });
 });
+
+describe('splitting a pile', () => {
+  const mine = { seat: 0, fanned: ['a', 'b'], stacked: ['c'] };
+  it('shows to the other players, to watchers and to whoever comes later', () => {
+    const t = started();
+    expect(all(t.watcher, 'piles')).toHaveLength(0);
+    say(t.room, t.ann, { t: 'piles', fanned: ['a', 'b'], stacked: ['c'] });
+    for (const p of [t.bob, t.watcher, spectate(t.room)]) expect(last(p, 'piles').seats).toEqual([mine]);
+  });
+
+  it('takes only a list of card ids', () => {
+    const t = started();
+    say(t.room, t.ann, { t: 'piles', fanned: 'a', stacked: [] });
+    say(t.room, t.ann, { t: 'piles', fanned: [{}], stacked: [] });
+    say(t.room, t.ann, { t: 'piles', fanned: ['x'.repeat(65)], stacked: [] });
+    expect(all(t.bob, 'piles')).toHaveLength(0);
+  });
+});

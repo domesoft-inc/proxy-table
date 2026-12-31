@@ -138,6 +138,8 @@ export type ClientMsg =
   | { t: 'ding'; seat: number }
   /** Point a card on the battlefield out to the table: it flashes on every screen and the log says which. */
   | { t: 'pingCard'; iid: string }
+  /** How the sender arranged the piles of their own battlefield, for everyone else to see alike. */
+  | { t: 'piles'; fanned: string[]; stacked: string[] }
   /** The free table's monarch: who wears the crown, or null for nobody. A rules game has its own. */
   | { t: 'monarch'; seat: number | null }
   /** Announce an attack on another player (active player only). Changes no game state. */
@@ -468,6 +470,11 @@ export type ServerMsg =
    * seats in `running` are still counting. Sent when that changes and to whoever has just come.
    */
   | { t: 'clocks'; ms: number[]; running: number[] }
+  /**
+   * The cards each player split out of their piles (`fanned`) or stacked by hand, by iid. Sent when
+   * one changes and to whoever has just come.
+   */
+  | { t: 'piles'; seats: { seat: number; fanned: string[]; stacked: string[] }[] }
   /** A seat's card back. `removed`: the seat was freed before the start, so later seats move down one. */
   | { t: 'seatBack'; seat: number; id: string | null; removed?: true }
   /**

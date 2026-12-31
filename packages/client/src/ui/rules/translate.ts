@@ -28,7 +28,7 @@ export const PHASE_STEP: Readonly<Record<Phase, Step>> = {
   End: 'end',
 };
 
-const ROOM_MESSAGES = new Set(['chat', 'die', 'ding', 'pingCard', 'undo', 'playmat', 'leave', 'start', 'deck', 'settings', 'join']);
+const ROOM_MESSAGES = new Set(['chat', 'die', 'ding', 'pingCard', 'piles', 'undo', 'playmat', 'leave', 'start', 'deck', 'settings', 'join']);
 
 export interface TranslateContext {
   /** The viewer's card database entry for a token name, to build its values. */

@@ -680,7 +680,7 @@ nobody hosting.
 - Battlefields are sorted into rows: creatures in front, other permanents, lands at the back. Identical
   cards share one **pile** with a number (**×3**); click the number to spread them out, Shift-click the
   pile to tap or untap all of them, or right-click for **Tap all**. Hold the pointer over the number for a
-  reminder. To break one pile up, right-click it and choose **Split into single cards**. Copies with
+  reminder. To break one pile up, right-click it and choose **Split into single cards**. How you split or stack your own cards is what the other players and watchers see too. Copies with
   the same counters that are tapped alike can be stacked by hand: right-click one and choose **Stack all
   identical copies**. Tokens of one name share a pile whatever their art. To never have piles, untick **Stack identical cards into one pile** under **Settings**, **Gameplay**.
 - **Several cards at once:** hold **Ctrl** and click each card (a click on a pile takes all of it). Then

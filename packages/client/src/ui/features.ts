@@ -8,6 +8,7 @@ import './bell.js';
 import './ping.js';
 import './playerClock.js';
 import './monarch.js';
+import './sharedPiles.js';
 import './bigPlays.js';
 import './layout/feature.js';
 import '../audio/register.js';

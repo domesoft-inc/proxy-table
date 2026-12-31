@@ -63,6 +63,8 @@ export function startDemo(root: HTMLElement, options: { lobby?: boolean; rules?:
     }
   };
   const act = (seat: number, msg: ClientMsg): void => {
+    // The demo has no room, so there is nobody else to show the piles to.
+    if (msg.t === 'piles') return;
     game.applyMessage(seat, msg);
     // Later, like a reply from a server.
     setTimeout(render, 0);

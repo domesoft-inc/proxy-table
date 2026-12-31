@@ -53,6 +53,11 @@ describe('translating the manual controls', () => {
     expect(out.kind === 'none' && out.why).not.toBe('');
   });
 
+  it('sends a split pile to the room as it is', () => {
+    const msg: ClientMsg = { t: 'piles', fanned: ['a1'], stacked: [] };
+    expect(translateManual(msg, view, ctx)).toEqual({ kind: 'room', msg });
+  });
+
   it('sends a card ping to the room as it is', () => {
     const msg: ClientMsg = { t: 'pingCard', iid: 'a1' };
     expect(translateManual(msg, view, ctx)).toEqual({ kind: 'room', msg });

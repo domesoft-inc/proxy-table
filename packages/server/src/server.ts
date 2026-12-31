@@ -129,6 +129,7 @@ const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
   mirror: true,
   ding: true,
   pingCard: true,
+  piles: true,
   monarch: true,
   pov: true,
   rooms: true,
