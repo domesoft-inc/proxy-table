@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { listDirectory, type DirHandleLike, type FileHandleLike } from '../fs/cockatriceFolder.js';
-import { downloadUrl, planSync, type Manifest } from './cardSync.js';
+import { downloadUrl, planSync, removesTooMuch, type Manifest } from './cardSync.js';
 import { dirHandle, memoryDisk } from './disk.js';
 import { migrateFrom } from './migrate.js';
 import { applyPlan, readState, STATE_FILE, writeState } from './syncRun.js';
@@ -69,6 +69,58 @@ describe('applyPlan', () => {
     expect(disk.files.has("pics/CUSTOM/Alpha/Brine's Edge.jpg")).toBe(false);
     expect(disk.files.has('decks/Mine.cod')).toBe(true);
     expect(disk.files.has('pics/CUSTOM/Alpha/My own scan.png')).toBe(true);
+  });
+
+  it('removes nothing by an empty list until the player agrees, and never a file of their own', async () => {
+    const disk = memoryDisk({ 'pics/CUSTOM/Alpha/My own scan.png': bytes('not from the folder') });
+    const state = await readState(disk);
+    await applyPlan(planSync(manifest(), state), state, { disk, fetch: drive().fetch });
+    const plan = planSync({ version: 1, sets: {} }, state);
+    expect(plan.remove).toHaveLength(3);
+    const had = [...disk.files.keys()];
+    // Agreeing to lose some, or as many others, is not agreeing to this.
+    for (const agreed of [undefined, [], plan.remove.slice(1), [...plan.remove.slice(1), 'customsets/Beta.xml']]) {
+      expect((await applyPlan(plan, state, { disk, ...(agreed && { agreed }) })).removed).toBe(0);
+      expect([...disk.files.keys()]).toEqual(had);
+      expect(Object.keys(await readState(disk))).toHaveLength(3);
+    }
+    expect((await applyPlan(plan, state, { disk, agreed: plan.remove })).removed).toBe(3);
+    expect([...disk.files.keys()].sort()).toEqual(['pics/CUSTOM/Alpha/My own scan.png', STATE_FILE]);
+  });
+
+  it('never removes later, without a yes, what was held back once', async () => {
+    const gone = Array.from({ length: 12 }, (_, n) => `pics/CUSTOM/Alpha/Old ${n + 10}.png`);
+    const disk = memoryDisk(Object.fromEntries(gone.map((path) => [path, bytes('old')])));
+    await writeState(disk, Object.fromEntries(gone.map((path) => [path, { md5: sum(bytes('old')) }])));
+    const old = (paths: string[], text = 'old') => paths.map((path) => ({ name: path.split('/').pop()!, id: ID(text === 'old' ? 8 : 9), md5: sum(bytes(text)), size: text.length }));
+    const fresh = Array.from({ length: 40 }, (_, n) => ({ ...manifest().sets.Alpha!.cards[0]!, name: `New ${n}.png` }));
+    const d = drive({ [ID(1)]: REMOTE['Alpha.xml'], [ID(2)]: REMOTE['Ash Wolf.png'], [ID(8)]: bytes('old'), [ID(9)]: bytes('new') });
+    const run = async (cards: Manifest['sets'][string]['cards'], agreed: string[] = []) => {
+      const state = await readState(disk);
+      const list: Manifest = { version: 1, sets: { Alpha: { ...manifest().sets.Alpha!, cards } } };
+      return (await applyPlan(planSync(list, state), state, { disk, fetch: d.fetch, agreed })).removed;
+    };
+    const there = () => gone.filter((path) => disk.files.has(path)).length;
+    // Held back; and so many files came that twelve are no longer too many.
+    await run(fresh);
+    expect(removesTooMuch(12, Object.keys(await readState(disk)).length)).toBe(false);
+    // By the same list, one that takes fewer, and one after they were all listed again, one of them with other content.
+    for (const cards of [fresh, [...fresh, ...old(gone.slice(2))], [...fresh, ...old(gone.slice(1)), ...old(gone.slice(0, 1), 'new')], [...fresh, ...old(gone.slice(1))]]) {
+      expect([await run(cards), there()]).toEqual([0, 12]);
+    }
+    expect([await run(fresh, gone.slice(2)), there()]).toEqual([0, 12]);
+    expect([await run(fresh, gone), there()]).toEqual([12, 0]);
+    // Files never held back are ordinary upkeep still.
+    expect(await run(fresh.slice(1))).toBe(1);
+  });
+
+  it('removes nothing a record names outside the places of the layout', async () => {
+    const outside = ['../profile.json', 'decks/Mine.cod', 'customsets/../decks/Mine.cod', 'pics/CUSTOM/../x.png', 'pics/CUSTOM/Alpha/deep/x.png', 'customsets/a.txt', 'Cards.xml', STATE_FILE];
+    const inside = ['cards.xml', 'customsets/Alpha.xml', 'pics/CUSTOM/Alpha/Ash Wolf.png'];
+    const all = [...outside, ...inside];
+    const disk = memoryDisk(Object.fromEntries(all.map((path) => [path, bytes('x')])));
+    await writeState(disk, Object.fromEntries(all.map((path) => [path, { md5: sum(bytes('x')) }])));
+    expect(Object.keys(await readState(disk)).sort()).toEqual(inside);
   });
 
   it('keeps nothing whose content is not what the folder lists, tries twice, and says which failed', async () => {

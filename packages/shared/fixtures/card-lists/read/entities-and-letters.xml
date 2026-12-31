@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cockatrice_carddatabase version="4">
+  <cards>
+    <card><name>Say &quot;Hi&quot; &amp; Bye, it&apos;s &lt;me&gt;</name><text>&amp;amp; &amp;quot; &amp;#65; AT&T &unknown; & &; &amp &AMP; a & b; c &amp; d</text></card>
+    <card><name>Numeric &#8217; &#x2019; &#65; &#X41;</name><text>&#10;&#13;&#9;&#32;kept&#1114112;&#99999999</text><related attach="a&amp;b &#8217;">A &amp; B</related></card>
+    <card><name>&nbsp;Page &copy; &euro;</name><set num="&quot;1&quot;" rarity="&lt;r&gt;">A&amp;B</set></card>
+    <card><name>&lt;b&gt;not a tag&lt;/b&gt;</name><prop><colors>&amp;</colors><manacost>&lt;1&gt;</manacost></prop></card>
+    <card><name>æther — “quotes” é 🂡 名</name><text>• one
+• two</text><prop><type>Légendaire — 龍</type><colors>WéÜ名B</colors></prop><set num="★12" rarity="spécial">Sët</set></card>
+    <card><name>Greater > than</name><text>x > y ]]> z</text></card>
+  </cards>
+</cockatrice_carddatabase>

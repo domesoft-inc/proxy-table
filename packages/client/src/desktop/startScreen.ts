@@ -2,22 +2,24 @@
 // own card folder up to date with the group's shared folder, then loads the cards from it. The
 // first time, when everything would have to be downloaded, the player may point at a Cockatrice
 // folder they already have and only what differs is fetched.
-import { loadIndex, type CardIndex } from '../data/cardIndex.js';
+import type { CardIndex } from '../data/cardIndex.js';
 import type { Rescan } from '../data/rescan.js';
 import { dirFromFileList } from '../fs/fileListFolder.js';
 import { h, setText } from '../ui/dom.js';
 import { loadFromFolder, type FolderOptions } from '../ui/folderScreen.js';
 import { brand } from '../ui/lobbyKit.js';
 import { setBotLinesSource } from '../ui/botLines.js';
-import { downloadUrl, parseManifest, planSummary, planSync, type Manifest } from './cardSync.js';
+import { loadAppCards } from './cardLists.js';
+import { downloadUrl, needsYes, parseManifest, planSummary, planSync, removalQuestion, type Manifest } from './cardSync.js';
 import { MANIFEST_URL } from './config.js';
-import { appDisk, dirHandle, type Disk } from './disk.js';
+import { appDisk, type Disk } from './disk.js';
 import { hostCard } from './hostCard.js';
 import { parseHosts } from './hosts.js';
 import { chooseLibrary, chosenLibrary, libraryLocation, rememberLibrary } from './library.js';
 import { migrateFrom } from './migrate.js';
 import { ASK_ABOVE_BYTES, desktopRescan } from './rescan.js';
-import { applyPlan, fetchBytes, fetchRange, readState, type SyncState } from './syncRun.js';
+import { bringDown, shellSync } from './shellSync.js';
+import { fetchBytes, fetchRange, keepFiles, readState, type SyncState } from './syncRun.js';
 
 const HOSTS_KEY = 'proxytable:hosts';
 
@@ -64,12 +66,13 @@ export function savedHosts(): string[] {
 function appRescan(): Rescan {
   return desktopRescan({
     disk: appDisk,
+    shell: { ...shellSync, check: () => shellSync.check().then(async (found) => (found && (await rememberHosts(found.manifest)), found)) },
     manifest: async () => {
       const manifest = await fetchManifest();
       await rememberHosts(manifest);
       return manifest;
     },
-    load: (disk, say) => loadIndex(dirHandle(disk), say),
+    load: loadAppCards,
   });
 }
 
@@ -92,7 +95,9 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
     const place = h('p.ptl-hint', { hidden: true }, 'Cards are kept in ', where, ' ', move, ' ', home);
     const input = h('input', { type: 'file', hidden: true, multiple: true });
     input.setAttribute('webkitdirectory', '');
-    const buttons = [download, migrate, skip, retry, other];
+    const keep = h('button.ptl-btn.primary.big', { type: 'button', hidden: true }, 'Keep them');
+    const remove = h('button.ptl-btn', { type: 'button', hidden: true }, 'Remove them');
+    const buttons = [keep, remove, download, migrate, skip, retry, other];
     // The folder can be changed while the screen is waiting for the player, never in the middle of a download.
     const show = (...shown: HTMLButtonElement[]): void => {
       buttons.forEach((b) => (b.hidden = !shown.includes(b)));
@@ -127,7 +132,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
           line,
           barBox,
           detail,
-          h('div.ptl-actions.stack', null, download, migrate, skip, retry, other),
+          h('div.ptl-actions.stack', null, keep, remove, download, migrate, skip, retry, other),
           place,
           status,
           input,
@@ -138,13 +143,16 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
     let disk: Disk;
     let state: SyncState = {};
     let manifest: Manifest | null = null;
+    /** The files the player is asked about, and those they agreed to lose, by the list as last checked. */
+    let shown: string[] = [];
+    let agreed: string[] = [];
 
     const load = async (): Promise<void> => {
       show();
       barBox.hidden = true;
       say('Loading your cards…');
       try {
-        const index = await loadIndex(dirHandle(disk), (text) => (status.textContent = `${status.textContent ?? ''}${text}\n`.split('\n').slice(-6).join('\n')));
+        const index = await loadAppCards(disk, (text) => (status.textContent = `${status.textContent ?? ''}${text}\n`.split('\n').slice(-6).join('\n')));
         options.onRescan?.(appRescan());
         resolve(index);
       } catch (error) {
@@ -159,7 +167,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
       const plan = planSync(manifest, state);
       say('Downloading cards…', `0 of ${plan.download.length}`);
       progress(0, 1);
-      const result = await applyPlan(plan, state, { disk }, (p) => {
+      const result = await bringDown(plan, state, { manifest, disk, shell: shellSync, agreed }, (p) => {
         progress(p.bytesDone, p.bytesTotal);
         setText(detail, `${p.done} of ${p.total} · ${megabytes(p.bytesDone)} of ${megabytes(p.bytesTotal)}`);
       });
@@ -178,16 +186,17 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
         (path) => setText(where, path),
         () => setText(where, 'a folder that could not be named'),
       );
+      const found = await shellSync.check();
       try {
         disk = await appDisk();
-        state = await readState(disk);
+        state = found?.state ?? (await readState(disk));
       } catch (error) {
         say("The app's card folder could not be opened.", describe(error));
         return offerRetry('check', other);
       }
       const hasCards = Object.keys(state).length > 0;
       try {
-        manifest = await fetchManifest();
+        manifest = found?.manifest ?? (await fetchManifest());
       } catch (error) {
         if (hasCards) {
           status.textContent = `Could not check for new cards (${describe(error)}). Using the cards already here.\n`;
@@ -197,7 +206,19 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
         return offerRetry('check', other);
       }
       await rememberHosts(manifest);
+      agreed = [];
+      shown = planSync(manifest, state).remove;
+      if (!needsYes(shown, state)) return proceed(true);
+      say(removalQuestion(shown.length, Object.keys(state).length), 'That may be a mistake in the shared folder. If you keep them, you are asked again next time.');
+      show(keep, remove);
+    };
+
+    /** After the check, and the player's answer about removing files where one was needed. */
+    const proceed = async (removing: boolean): Promise<void> => {
+      if (!manifest) return;
+      const hasCards = Object.keys(state).length > 0;
       const plan = planSync(manifest, state);
+      if (!removing) plan.remove = [];
       if (plan.download.length === 0 && plan.remove.length === 0) return load();
       if (hasCards && plan.bytes <= ASK_ABOVE_BYTES) return run();
       say(planSummary(plan), hasCards ? 'You can play with the cards you have and download these later.' : 'This is a one-time download. If Cockatrice on this computer already has these cards, they can be copied from its folder instead, and only what differs is downloaded.');
@@ -215,6 +236,21 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
     home.addEventListener('click', () => {
       rememberLibrary(null);
       void check();
+    });
+    keep.addEventListener('click', () => {
+      show();
+      // Before anything is fetched: it must hold whoever does the fetching, and however that ends.
+      keepFiles(disk, state, shown).then(
+        () => proceed(false),
+        (error: unknown) => {
+          status.textContent = `Nothing was downloaded, because your answer could not be saved (${describe(error)}).\n`;
+          return load();
+        },
+      );
+    });
+    remove.addEventListener('click', () => {
+      agreed = shown;
+      void proceed(true);
     });
     download.addEventListener('click', () => void run());
     skip.addEventListener('click', () => void load());

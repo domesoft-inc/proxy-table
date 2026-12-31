@@ -107,6 +107,8 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
   rules) change only on purpose: read the difference, then update, and say so in the commit.
 - `startup.node.test.ts` keeps the deck editor, store and other screens out of what loads at the start:
   open them through `screens.ts`.
+- `parseCardDatabase` has a twin in the desktop shell (`packages/desktop/src-tauri/src/cards/parse.rs`).
+  Change both, or `data/cardPack.node.test.ts` fails; `docs/DESKTOP.md` says how.
 - New table features register through `ui/features.ts`, `ui/tableFeatures.ts` and
   `ui/settingsDialog.ts`.
 - After changing the store's items run `node scripts/build-items.mjs`.
