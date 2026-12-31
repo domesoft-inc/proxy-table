@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, pick, playTable, readCard } from './testing/play.js';
+import { aimAt, both, pick, playedWhole, readCard } from './testing/play.js';
 
 const COST = 'As an additional cost to cast this spell, behold an Elf and exile it. (Exile an Elf you control or an Elf card from your hand.)';
 const BACK = "When this creature leaves the battlefield, return the exiled card to its owner's hand.";
@@ -18,7 +18,7 @@ it('reads both lines, and one without the other says nothing of a card', () => {
 
 describe('play', () => {
   it.each([['Test Scout', 'the hand'], ['Test Ranger', 'the battlefield']])('%s, exiled from %s, comes back to the hand', (name) => {
-    const t = playTable({ hands: [[champion, elf('Scout'), ox, kill], []], battlefield: [[elf('Ranger'), readCard('Test Cow', 'Creature — Ox', '{1}', '', '2/2')], []] });
+    const t = playedWhole({ hands: [[champion, elf('Scout'), ox, kill], []], battlefield: [[elf('Ranger'), readCard('Test Cow', 'Creature — Ox', '{1}', '', '2/2')], []] });
     let from: string[] = [];
     t.cast(0, 'Test Champion', (p, at) => { if (p.body.k === 'chooseObjects') from = at.names(p.body.from).sort(); return pick(name)(p, at); });
     expect(from).toEqual(['Test Ranger', 'Test Scout']);
@@ -28,14 +28,14 @@ describe('play', () => {
   });
   it('two of them each give back their own', () => {
     const twin = readCard('Test Twin', 'Creature — Elf Warrior', '{1}', COST + '\n' + BACK, '4/4');
-    const t = playTable({ hands: [[champion, twin, kill], []], battlefield: [[elf('Scout'), elf('Ranger')], []] });
+    const t = playedWhole({ hands: [[champion, twin, kill], []], battlefield: [[elf('Scout'), elf('Ranger')], []] });
     t.cast(0, 'Test Champion', pick('Test Scout'));
     t.cast(0, 'Test Twin', pick('Test Ranger'));
     t.cast(0, 'Test Kill', aimAt(['Test Twin']));
     expect([t.sc.find('Test Scout').zone, t.sc.find('Test Ranger').zone]).toEqual(['exile', 'hand']);
   });
   it('cannot be cast without an Elf besides itself', () => {
-    const t = playTable({ hands: [[champion, ox], []] });
+    const t = playedWhole({ hands: [[champion, ox], []] });
     expect(() => t.cast(0, 'Test Champion')).toThrow();
   });
 });

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { both, pick, playTable, readCard, readings } from './testing/play.js';
+import { both, pick, playedWhole, readCard, readings } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 
 const spell = (text: string, cost = '{3}{B}') => readCard('Test Spell', 'Sorcery', cost, text);
@@ -23,8 +23,8 @@ it('reads them, and only of the cost the card itself offers', () => {
 });
 
 describe('play', () => {
-  const run = (text: string, choose: Chooser, theirs = [card('Rock'), card('Stone')], more: Parameters<typeof playTable>[0] = {}): PlayTable => {
-    const t = playTable({ players: 3, hands: [[spell(text)], theirs, []], libraries: [filler, filler, filler], ...more });
+  const run = (text: string, choose: Chooser, theirs = [card('Rock'), card('Stone')], more: Parameters<typeof playedWhole>[0] = {}): PlayTable => {
+    const t = playedWhole({ players: 3, hands: [[spell(text)], theirs, []], libraries: [filler, filler, filler], ...more });
     t.cast(0, 'Test Spell', choose);
     return t;
   };
@@ -62,7 +62,7 @@ describe('play', () => {
   it('"An opponent gains 1 life" is one of your choice', () => {
     const well = readCard('Test Well', 'Artifact', '{1}', '{1}: Draw a card. An opponent gains 1 life.');
     expect(readings(well)).toEqual(['understood']);
-    const t = playTable({ players: 3, hands: [[], [], []], battlefield: [[well], [], []], libraries: [filler, [], []] });
+    const t = playedWhole({ players: 3, hands: [[], [], []], battlefield: [[well], [], []], libraries: [filler, [], []] });
     t.activate(0, 'Test Well', 0, way('', 2));
     expect([t.life(1), t.life(2)]).toEqual([40, 41]);
   });

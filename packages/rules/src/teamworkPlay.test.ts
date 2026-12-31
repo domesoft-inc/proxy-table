@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { chars } from './characteristics.js';
-import { aimAt, both, countersOf, playTable, readCard, readings } from './testing/play.js';
+import { aimAt, both, countersOf, playedWhole, readCard, readings } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 
@@ -15,7 +15,7 @@ const foe = readCard('Test Foe', 'Creature — Bear', '{1}', '', '5/5');
 /** Says yes or no to the cost and taps these. */
 const team = (yes: boolean, ...names: string[]): Chooser => (p, t) =>
   p.body.k === 'yesNo' ? { k: 'yesNo', yes } : p.body.k === 'chooseObjects' && p.body.totalPower !== undefined ? { k: 'chooseObjects', objs: names.map((n) => t.sc.id(n)) } : undefined;
-const table = (card: CardSpec, field: CardSpec[] = [ox, elk]): PlayTable => playTable({ hands: [[card], []], battlefield: [field, [foe]], libraries: [Array.from({ length: 5 }, () => readCard('Test Filler', 'Sorcery', '{1}', '')), []] });
+const table = (card: CardSpec, field: CardSpec[] = [ox, elk]): PlayTable => playedWhole({ hands: [[card], []], battlefield: [field, [foe]], libraries: [Array.from({ length: 5 }, () => readCard('Test Filler', 'Sorcery', '{1}', '')), []] });
 const tapped = (t: PlayTable): string[] => ['Test Ox', 'Test Elk'].filter((n) => t.sc.find(n).status.tapped);
 
 describe('reading', () => {
@@ -65,7 +65,7 @@ describe('play', () => {
   it('another target only with it (CR 702.194c)', () => {
     const exile = spell(TEAM(2) + 'Exile target creature with mana value 3 or less. If this spell was cast using teamwork, instead exile target creature and you gain 3 life.');
     const giant = readCard('Test Giant', 'Creature — Giant', '{6}', '', '6/6');
-    const run = (yes: boolean) => { const t = playTable({ hands: [[exile], []], battlefield: [[ox], [foe, giant]] }); t.cast(0, 'Test Spell', both(aimAt([yes ? 'Test Giant' : 'Test Foe']), team(yes, 'Test Ox'))); return [t.sc.find('Test Giant').zone, t.sc.find('Test Foe').zone, t.life(0)]; };
+    const run = (yes: boolean) => { const t = playedWhole({ hands: [[exile], []], battlefield: [[ox], [foe, giant]] }); t.cast(0, 'Test Spell', both(aimAt([yes ? 'Test Giant' : 'Test Foe']), team(yes, 'Test Ox'))); return [t.sc.find('Test Giant').zone, t.sc.find('Test Foe').zone, t.life(0)]; };
     expect([run(true), run(false)]).toEqual([['exile', 'battlefield', 43], ['battlefield', 'exile', 40]]);
   });
   it('as though it had flash only if cast using it: then it is not asked but owed (CR 601.3c)', () => {

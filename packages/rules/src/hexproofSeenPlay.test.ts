@@ -2,7 +2,7 @@
 // it names, of players too when it says so, and for whom; "Ward abilities of those creatures don't trigger" (CR 702.21a).
 import { describe, expect, it } from 'vitest';
 import { explainAbility } from './text/explain.js';
-import { playTable, readCard, readings } from './testing/play.js';
+import { playedWhole, readCard, readings } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 
 const relic = (text: string) => { const c = readCard('Test Relic', 'Artifact', '{1}', text); expect(readings(c), text).toEqual(readings(c).map(() => 'understood')); return c; };
@@ -27,7 +27,7 @@ function aims(t: PlayTable, seat: number, name: string): string[] {
 }
 
 describe('who may target what', () => {
-  const table = (text: string | null, caster = 0) => playTable({ players: 3, turn: { active: caster }, hands: [0, 1, 2].map((s) => (s === caster ? [ping, jab] : [])), battlefield: [[...(text ? [relic(text)] : []), plain], [shy, far, vase, orb], []] });
+  const table = (text: string | null, caster = 0) => playedWhole({ players: 3, turn: { active: caster }, hands: [0, 1, 2].map((s) => (s === caster ? [ping, jab] : [])), battlefield: [[...(text ? [relic(text)] : []), plain], [shy, far, vase, orb], []] });
   it.each([
     [null, 0, ['Test Orb', 'Test Plain'], ['seat 0', 'seat 2']],
     ["Creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof.", 0, ['Test Orb', 'Test Plain', 'Test Relic', 'Test Shy'], ['seat 0', 'seat 2']],
@@ -49,7 +49,7 @@ it('ward of those creatures does not trigger, that of others does', () => {
   const text = "Creatures your opponents control can be the targets of spells and abilities as though they didn't have hexproof. Ward abilities of those creatures don't trigger.";
   expect(relic(text).extra!.map(explainAbility)).toEqual(["Creatures your opponents control with hexproof can be the targets of spells and abilities as though they didn't have hexproof.", "Ward abilities of creatures your opponents control don't trigger."]);
   const run = (seat: number): string => {
-    const t = playTable({ players: 2, turn: { active: seat }, hands: [[ping], [ping]].map((h, s) => (s === seat ? h : [])), battlefield: seat === 0 ? [[relic(text)], [guard]] : [[relic(text), guard], []] });
+    const t = playedWhole({ players: 2, turn: { active: seat }, hands: [[ping], [ping]].map((h, s) => (s === seat ? h : [])), battlefield: seat === 0 ? [[relic(text)], [guard]] : [[relic(text), guard], []] });
     const id = t.sc.id('Test Guard');
     t.cast(seat, 'Test Ping', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
     return t.sc.find('Test Guard').zone;

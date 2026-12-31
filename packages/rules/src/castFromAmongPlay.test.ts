@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import { compileText } from './text/compile.js';
-import { pick, playTable, readCard, readings } from './testing/play.js';
+import { pick, playedWhole, readCard, readings } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 
 const relic = (text: string, name = 'Test Relic') => readCard(name, 'Artifact', '{1}', text);
@@ -30,9 +30,9 @@ it('reads whole or not at all', () => {
 });
 
 describe('play', () => {
-  const table = (text: string, libs: NonNullable<Parameters<typeof playTable>[0]>['libraries'], more: Partial<Parameters<typeof playTable>[0]> = {}): PlayTable => {
+  const table = (text: string, libs: NonNullable<Parameters<typeof playedWhole>[0]>['libraries'], more: Partial<Parameters<typeof playedWhole>[0]> = {}): PlayTable => {
     expect(readings(relic(text)).every((r) => r === 'understood'), text).toBe(true);
-    return playTable({ players: 2, hands: [[], []], battlefield: [[relic(text)], []], libraries: libs, ...more });
+    return playedWhole({ players: 2, hands: [[], []], battlefield: [[relic(text)], []], libraries: libs, ...more });
   };
   it("cards exiled with it, whoever owns them, lands too; nobody else may, nor may you those another thing exiled", () => {
     const t = table(TOP + 'You may play lands and cast spells from among cards exiled with ~.', [[rock], [field]]);
@@ -45,7 +45,7 @@ describe('play', () => {
     const own = table(TOP + 'You may play lands and cast spells from among cards you own exiled with ~.', [[rock], [field]]);
     own.activate(0, 'Test Relic', 0);
     expect(offered(own)).toEqual(['Test Rock']);
-    const other = playTable({ players: 2, hands: [[], []], battlefield: [[relic(TOP.trim()), relic('{5}: Exile target card from a graveyard.\nYou may play lands and cast spells from among cards exiled with ~.', 'Test Chest')], []], libraries: [[rock], [field]] });
+    const other = playedWhole({ players: 2, hands: [[], []], battlefield: [[relic(TOP.trim()), relic('{5}: Exile target card from a graveyard.\nYou may play lands and cast spells from among cards exiled with ~.', 'Test Chest')], []], libraries: [[rock], [field]] });
     other.activate(0, 'Test Relic', 0);
     expect(offered(other)).toEqual([]);
   });
@@ -72,7 +72,7 @@ describe('play', () => {
     t.cast(0, 'Test Rock');
     t.activate(0, 'Test Relic', 0);
     expect(offered(t)).toEqual([]);
-    const two = playTable({ players: 2, hands: [[], []], battlefield: [[relic(TOP + 'Once each turn, you may cast a spell with mana value less than or equal to the number of Elves and Faeries you control from among cards exiled with ~ this turn without paying its mana cost.'), elf], []], libraries: [[rock], [red]] });
+    const two = playedWhole({ players: 2, hands: [[], []], battlefield: [[relic(TOP + 'Once each turn, you may cast a spell with mana value less than or equal to the number of Elves and Faeries you control from among cards exiled with ~ this turn without paying its mana cost.'), elf], []], libraries: [[rock], [red]] });
     two.activate(0, 'Test Relic', 0);
     expect(offered(two)).toEqual(['Test Imp', 'Test Rock']);
     two.cast(0, 'Test Imp');
@@ -82,7 +82,7 @@ describe('play', () => {
     const dog = relic("{0}: Exile the top card of each player's library and put a fetch counter on each of them.", 'Test Dog');
     const text = 'You may play lands and cast noncreature spells from among cards you exiled that have fetch counters on them, and you may spend mana as though it were mana of any color to cast those spells.';
     const wisp = readCard('Test Wisp', 'Enchantment', '{R}', '');
-    const t = playTable({ players: 3, hands: [[], [], []], battlefield: [[relic(text), dog, field], [], []], libraries: [[elf], [wisp], [field]] });
+    const t = playedWhole({ players: 3, hands: [[], [], []], battlefield: [[relic(text), dog, field], [], []], libraries: [[elf], [wisp], [field]] });
     t.activate(0, 'Test Dog', 0);
     expect(offered(t)).toEqual(['Test Field', 'Test Wisp']);
     t.cast(0, 'Test Wisp');
