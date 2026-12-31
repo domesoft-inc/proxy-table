@@ -10,7 +10,7 @@ import { loadFromFolder, type FolderOptions } from '../ui/folderScreen.js';
 import { brand } from '../ui/lobbyKit.js';
 import { setBotLinesSource } from '../ui/botLines.js';
 import { loadAppCards } from './cardLists.js';
-import { downloadUrl, parseManifest, planSummary, planSync, removalQuestion, removesTooMuch, type Manifest } from './cardSync.js';
+import { downloadUrl, needsYes, parseManifest, planSummary, planSync, removalQuestion, type Manifest } from './cardSync.js';
 import { MANIFEST_URL } from './config.js';
 import { appDisk, type Disk } from './disk.js';
 import { hostCard } from './hostCard.js';
@@ -19,7 +19,7 @@ import { chooseLibrary, chosenLibrary, libraryLocation, rememberLibrary } from '
 import { migrateFrom } from './migrate.js';
 import { ASK_ABOVE_BYTES, desktopRescan } from './rescan.js';
 import { bringDown, shellSync } from './shellSync.js';
-import { fetchBytes, fetchRange, readState, type SyncState } from './syncRun.js';
+import { fetchBytes, fetchRange, keepFiles, readState, type SyncState } from './syncRun.js';
 
 const HOSTS_KEY = 'proxytable:hosts';
 
@@ -143,8 +143,9 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
     let disk: Disk;
     let state: SyncState = {};
     let manifest: Manifest | null = null;
-    /** How many files the player agreed to lose, by the list as last checked. */
-    let mayRemove = 0;
+    /** The files the player is asked about, and those they agreed to lose, by the list as last checked. */
+    let shown: string[] = [];
+    let agreed: string[] = [];
 
     const load = async (): Promise<void> => {
       show();
@@ -166,7 +167,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
       const plan = planSync(manifest, state);
       say('Downloading cards…', `0 of ${plan.download.length}`);
       progress(0, 1);
-      const result = await bringDown(plan, state, { manifest, disk, shell: shellSync, mayRemove }, (p) => {
+      const result = await bringDown(plan, state, { manifest, disk, shell: shellSync, agreed }, (p) => {
         progress(p.bytesDone, p.bytesTotal);
         setText(detail, `${p.done} of ${p.total} · ${megabytes(p.bytesDone)} of ${megabytes(p.bytesTotal)}`);
       });
@@ -205,10 +206,10 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
         return offerRetry('check', other);
       }
       await rememberHosts(manifest);
-      mayRemove = 0;
-      const [gone, held] = [planSync(manifest, state).remove.length, Object.keys(state).length];
-      if (!removesTooMuch(gone, held)) return proceed(true);
-      say(removalQuestion(gone, held), 'That may be a mistake in the shared folder. If you keep them, you are asked again next time.');
+      agreed = [];
+      shown = planSync(manifest, state).remove;
+      if (!needsYes(shown, state)) return proceed(true);
+      say(removalQuestion(shown.length, Object.keys(state).length), 'That may be a mistake in the shared folder. If you keep them, you are asked again next time.');
       show(keep, remove);
     };
 
@@ -236,9 +237,19 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
       rememberLibrary(null);
       void check();
     });
-    keep.addEventListener('click', () => void proceed(false));
+    keep.addEventListener('click', () => {
+      show();
+      // Before anything is fetched: it must hold whoever does the fetching, and however that ends.
+      keepFiles(disk, state, shown).then(
+        () => proceed(false),
+        (error: unknown) => {
+          status.textContent = `Nothing was downloaded, because your answer could not be saved (${describe(error)}).\n`;
+          return load();
+        },
+      );
+    });
     remove.addEventListener('click', () => {
-      mayRemove = manifest ? planSync(manifest, state).remove.length : 0;
+      agreed = shown;
       void proceed(true);
     });
     download.addEventListener('click', () => void run());

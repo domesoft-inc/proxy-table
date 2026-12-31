@@ -193,6 +193,9 @@ pub struct Entry {
   /// Milliseconds since 1970.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   modified: Option<u64>,
+  /// Its removal was held back once: see `needs_yes`.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  kept: bool,
 }
 
 type Index = BTreeMap<String, Entry>;
@@ -209,7 +212,7 @@ fn stat(info: &fs::Metadata) -> Stat {
 }
 
 fn entry(md5: &str, at: Stat) -> Entry {
-  Entry { md5: md5.to_string(), size: Some(at.size), modified: Some(at.modified) }
+  Entry { md5: md5.to_string(), size: Some(at.size), modified: Some(at.modified), kept: false }
 }
 
 const PART_START: &str = ".ptsync-";
@@ -374,7 +377,8 @@ impl Folder {
       .filter_map(|(path, value)| {
         let sum = value.get("md5")?.as_str().filter(|sum| is_md5(sum))?.to_ascii_lowercase();
         let number = |name: &str| value.get(name).and_then(serde_json::Value::as_u64);
-        Some((path, Entry { md5: sum, size: number("size"), modified: number("modified") }))
+        let kept = value.get("kept").and_then(serde_json::Value::as_bool) == Some(true);
+        Some((path, Entry { md5: sum, size: number("size"), modified: number("modified"), kept }))
       })
       .collect()
   }
@@ -401,10 +405,16 @@ fn on_a_drive(path: &Path) -> bool {
 const MANY: usize = 10;
 
 /// Whether a list would take away so much that it is more likely broken than meant: every file the sync
-/// brought, or, from `MANY` on, more than half of them. The same rule as `removesTooMuch` in cardSync.ts,
-/// where the player is asked.
+/// brought, or, from `MANY` on, more than half of them. The same rule as `removesTooMuch` in cardSync.ts.
 fn removes_too_much(remove: usize, held: usize) -> bool {
   remove > 0 && (remove >= held || (remove >= MANY && remove > held / 2))
+}
+
+/// Whether these may only be removed once the player has said yes to these very files: too many at once,
+/// or any that stayed when that was the case before. The same rule as `needsYes` in cardSync.ts, where
+/// the player is asked.
+fn needs_yes(remove: &[String], index: &Index) -> bool {
+  removes_too_much(remove.len(), index.len()) || remove.iter().any(|path| index.get(path).is_some_and(|was| was.kept))
 }
 
 struct Compared {
@@ -459,7 +469,8 @@ fn compare(folder: &Folder, manifest: &Manifest, old: &Index, cancel: &Cancel) -
       }
     };
     let right = now.as_ref().is_some_and(|now| now.md5 == want.md5);
-    if let Some(now) = now {
+    if let Some(mut now) = now {
+      now.kept = known.is_some_and(|was| was.kept);
       out.index.insert(want.path.clone(), now);
     }
     if !right {
@@ -749,8 +760,11 @@ impl Run {
     loop {
       let Some(want) = lock(&self.queue).pop_front() else { return };
       match self.land(&want).await {
-        Ok(entry) => {
-          lock(&self.index).insert(want.path.clone(), entry);
+        Ok(mut entry) => {
+          let mut index = lock(&self.index);
+          // One the player kept stays so whatever it holds.
+          entry.kept = index.get(&want.path).is_some_and(|was| was.kept);
+          index.insert(want.path.clone(), entry);
         }
         Err(Some(why)) => lock(&self.failed).push(format!("{}: {why}", want.path)),
         Err(None) => return,
@@ -783,16 +797,21 @@ async fn check(path: PathBuf, manifest: Arc<Manifest>, cancel: Cancel) -> Result
   .await
 }
 
-/// `may_remove` is how many files the player agreed to lose: a list that removes too much, and more than
-/// that, removes none.
-async fn run(path: PathBuf, manifest: Arc<Manifest>, may_remove: usize, net: Arc<Net>, cancel: Cancel, tell: Box<dyn Fn(Progress) + Send + Sync>) -> Result<Outcome, String> {
+/// `agreed` are the files the player agreed to lose: a list that needs their yes and removes any other
+/// removes none, and what it would have removed is noted as kept.
+async fn run(path: PathBuf, manifest: Arc<Manifest>, agreed: Vec<String>, net: Arc<Net>, cancel: Cancel, tell: Box<dyn Fn(Progress) + Send + Sync>) -> Result<Outcome, String> {
   let stop = cancel.clone();
   let (folder, plan, removed) = blocking(move || {
     fs::create_dir_all(&path).map_err(|e| e.to_string())?;
     let folder = Folder::open(&path)?.ok_or("the card folder could not be made")?;
     let mut plan = compare(&folder, &manifest, &folder.read_index(), &stop)?;
-    if removes_too_much(plan.remove.len(), plan.index.len()) && plan.remove.len() > may_remove {
-      plan.remove.clear();
+    let agreed: HashSet<String> = agreed.into_iter().collect();
+    if needs_yes(&plan.remove, &plan.index) && !plan.remove.iter().all(|path| agreed.contains(path)) {
+      for path in std::mem::take(&mut plan.remove) {
+        if let Some(was) = plan.index.get_mut(&path) {
+          was.kept = true;
+        }
+      }
     }
     let mut removed = 0;
     for path in &plan.remove {
@@ -912,9 +931,9 @@ pub async fn sync_check(window: WebviewWindow, sync: State<'_, CardSync>, url: S
   Ok(Checked { manifest, state })
 }
 
-/// Brings the card folder up to date with the list as last read. `may_remove`: see `run`.
+/// Brings the card folder up to date with the list as last read. `agreed`: see `run`.
 #[tauri::command]
-pub async fn sync_run(window: WebviewWindow, sync: State<'_, CardSync>, url: String, folder: Option<String>, may_remove: usize, on_progress: Channel<Progress>) -> Result<Outcome, String> {
+pub async fn sync_run(window: WebviewWindow, sync: State<'_, CardSync>, url: String, folder: Option<String>, agreed: Vec<String>, on_progress: Channel<Progress>) -> Result<Outcome, String> {
   let path = card_folder(&window, folder)?;
   let cancel = sync.begin(&window);
   let mut list = sync.list.lock().await;
@@ -930,7 +949,7 @@ pub async fn sync_run(window: WebviewWindow, sync: State<'_, CardSync>, url: Str
   let tell = Box::new(move |progress| {
     let _ = on_progress.send(progress);
   });
-  run(path, manifest, may_remove, net, cancel, tell).await
+  run(path, manifest, agreed, net, cancel, tell).await
 }
 
 #[cfg(test)]

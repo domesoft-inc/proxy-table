@@ -166,11 +166,11 @@ fn drive() -> Server {
 }
 
 fn sync(temp: &Temp, list: &Arc<Manifest>, server: &Server) -> Result<Outcome, String> {
-  tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), 0, server.net(), Cancel::new(), Box::new(|_| {})))
+  tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), Vec::new(), server.net(), Cancel::new(), Box::new(|_| {})))
 }
 
-fn sync_agreed(temp: &Temp, list: &Arc<Manifest>, may_remove: usize, server: &Server) -> Outcome {
-  tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), may_remove, server.net(), Cancel::new(), Box::new(|_| {}))).unwrap()
+fn sync_agreed(temp: &Temp, list: &Arc<Manifest>, agreed: &[&str], server: &Server) -> Outcome {
+  tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), agreed.iter().map(|path| path.to_string()).collect(), server.net(), Cancel::new(), Box::new(|_| {}))).unwrap()
 }
 
 fn look(temp: &Temp, list: &Arc<Manifest>) -> Compared {
@@ -289,7 +289,7 @@ fn a_first_run_fetches_everything_and_the_next_asks_for_nothing() {
   let (temp, server) = (Temp::new(), drive());
   let told = Arc::new(Mutex::new(Vec::new()));
   let seen = told.clone();
-  let result = tauri::async_runtime::block_on(run(temp.0.join("library"), both(), 0, server.net(), Cancel::new(), Box::new(move |p| lock(&seen).push(p)))).unwrap();
+  let result = tauri::async_runtime::block_on(run(temp.0.join("library"), both(), Vec::new(), server.net(), Cancel::new(), Box::new(move |p| lock(&seen).push(p)))).unwrap();
   assert_eq!((result.downloaded, result.removed, result.failed.len(), result.state.len()), (3, 0, 0, 3));
   assert_eq!(temp.files(), ["library/customsets/Alpha.xml", "library/pics/CUSTOM/Alpha/Ash Wolf.png", "library/pics/CUSTOM/Alpha/Brine's Edge.jpg", "library/sync-state.json"]);
   let told = lock(&told);
@@ -331,15 +331,15 @@ fn an_empty_list_removes_nothing_until_the_player_agrees() {
   let (temp, server) = (Temp::new(), drive());
   temp.put("pics/CUSTOM/Alpha/My scan.png", b"mine");
   sync(&temp, &both(), &server).unwrap();
-  let had = (temp.files(), temp.index());
+  let had = temp.files();
   let empty = Arc::new(parse_manifest(br#"{"version":1,"sets":{}}"#).unwrap());
-  // Agreeing to lose fewer is not agreeing to this.
-  for may_remove in [0, 2] {
-    let result = sync_agreed(&temp, &empty, may_remove, &server);
+  // Agreeing to lose some, or as many others, is not agreeing to this.
+  for agreed in [&[][..], &[WOLF_AT, COAST_AT], &[WOLF_AT, COAST_AT, "customsets/Beta.xml"]] {
+    let result = sync_agreed(&temp, &empty, agreed, &server);
     assert_eq!((result.downloaded, result.removed), (0, 0));
-    assert_eq!((temp.files(), temp.index()), had);
+    assert_eq!((temp.files(), temp.index().len()), (had.clone(), 3));
   }
-  assert_eq!(sync_agreed(&temp, &empty, 3, &server).removed, 3);
+  assert_eq!(sync_agreed(&temp, &empty, &[WOLF_AT, COAST_AT, ALPHA_AT], &server).removed, 3);
   assert_eq!(temp.files(), ["pics/CUSTOM/Alpha/My scan.png"]);
 }
 
@@ -352,6 +352,68 @@ fn files_are_still_fetched_when_too_many_would_be_removed() {
   temp.put(STATE_FILE, &serde_json::to_vec(&record).unwrap());
   let result = sync(&temp, &both(), &server).unwrap();
   assert_eq!((result.downloaded, result.removed, temp.files().len(), result.state.len()), (3, 0, 15, 15));
+}
+
+/// A folder holding the listed files and these many more, which the list no longer has.
+fn with_old(count: usize) -> (Temp, Vec<String>) {
+  let temp = Temp::new();
+  let gone: Vec<_> = (10..10 + count).map(|n| format!("pics/CUSTOM/Alpha/Old {n}.png")).collect();
+  gone.iter().for_each(|path| temp.put(path, b"old"));
+  temp.put(STATE_FILE, &serde_json::to_vec(&gone.iter().map(|path| (path, serde_json::json!({ "md5": sum(b"old") }))).collect::<BTreeMap<_, _>>()).unwrap());
+  (temp, gone)
+}
+
+/// A list of the set file, these many pictures, and the old files named.
+fn list_with(pictures: usize, old: &[String]) -> Arc<Manifest> {
+  let mut cards: Vec<_> = (0..pictures).map(|n| listed(&format!("New {n}.png"), "id-wolf-000", WOLF)).collect();
+  cards.extend(old.iter().map(|path| listed(split(path).1, "id-old-0000", b"old")));
+  list_of(cards)
+}
+
+#[test]
+fn what_was_held_back_is_not_removed_later_without_a_yes() {
+  let (temp, gone) = with_old(12);
+  let server = server(Box::new(|id, _| if id == "id-old-0000" { reply(200, b"old") } else { content(id) }));
+  let there = || gone.iter().filter(|path| temp.get(path).is_some()).count();
+  // Held back; and so many files came that twelve are no longer too many.
+  sync(&temp, &list_with(40, &[]), &server).unwrap();
+  assert!(!removes_too_much(12, temp.index().len()));
+  assert_eq!((sync(&temp, &list_with(40, &[]), &server).unwrap().removed, there()), (0, 12));
+  // The same after a look, by a list that takes fewer, and by one that had them all again in between.
+  tauri::async_runtime::block_on(check(temp.0.clone(), list_with(40, &[]), Cancel::new())).unwrap();
+  assert_eq!((sync(&temp, &list_with(40, &gone[2..]), &server).unwrap().removed, there()), (0, 12));
+  sync(&temp, &list_with(40, &gone), &server).unwrap();
+  assert_eq!((sync(&temp, &list_with(40, &gone[1..]), &server).unwrap().removed, there()), (0, 12));
+  // A yes to two of them is no yes to all, and a yes to all of them is one.
+  let agreed: Vec<_> = gone.iter().map(String::as_str).collect();
+  assert_eq!((sync_agreed(&temp, &list_with(40, &[]), &agreed[..2], &server).removed, there()), (0, 12));
+  assert_eq!((sync_agreed(&temp, &list_with(40, &[]), &agreed, &server).removed, there()), (12, 0));
+  // Files never held back are ordinary upkeep still.
+  assert_eq!(sync(&temp, &list_with(39, &[]), &server).unwrap().removed, 1);
+}
+
+#[test]
+fn a_file_the_player_kept_stays_so_when_it_is_fetched_anew() {
+  let (temp, gone) = with_old(12);
+  let server = drive();
+  sync(&temp, &list_with(40, &[]), &server).unwrap();
+  let mut cards: Vec<_> = (0..40).map(|n| listed(&format!("New {n}.png"), "id-wolf-000", WOLF)).collect();
+  cards.push(listed(split(&gone[0]).1, "id-coast-00", COAST));
+  sync(&temp, &list_of(cards), &server).unwrap();
+  assert_eq!(temp.get(&gone[0]).unwrap(), COAST);
+  assert_eq!(sync(&temp, &list_with(40, &gone[1..]), &server).unwrap().removed, 0);
+  assert!(temp.get(&gone[0]).is_some());
+}
+
+#[test]
+fn the_pages_note_that_a_file_was_kept_is_heeded() {
+  let (temp, server) = (Temp::new(), drive());
+  sync(&temp, &both(), &server).unwrap();
+  let record: BTreeMap<_, _> = temp.index().iter().map(|(path, entry)| (path.clone(), serde_json::json!({ "md5": entry.md5, "kept": path == WOLF_AT }))).collect();
+  temp.put(STATE_FILE, &serde_json::to_vec(&record).unwrap());
+  let next = list_of(vec![listed("Brine's Edge.jpg", "id-coast-00", COAST)]);
+  assert_eq!(sync(&temp, &next, &server).unwrap().removed, 0);
+  assert_eq!(sync_agreed(&temp, &next, &[WOLF_AT], &server).removed, 1);
 }
 
 #[test]
@@ -531,7 +593,7 @@ fn stopping_leaves_no_half_file_and_keeps_what_had_landed() {
     std::thread::sleep(Duration::from_millis(50));
     watched.set();
   });
-  let result = tauri::async_runtime::block_on(run(temp.0.clone(), both(), 0, net, cancel, tell));
+  let result = tauri::async_runtime::block_on(run(temp.0.clone(), both(), Vec::new(), net, cancel, tell));
   look_on.join().unwrap();
   assert_eq!(result.unwrap_err(), CANCELLED);
   assert!(started.elapsed() < Duration::from_secs(10));
@@ -603,7 +665,7 @@ fn first_sync_of_a_realistic_size() {
   let tell = Box::new(move |_| {
     count.fetch_add(1, Ordering::Relaxed);
   });
-  let result = tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), 0, server.net(), Cancel::new(), tell)).unwrap();
+  let result = tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), Vec::new(), server.net(), Cancel::new(), tell)).unwrap();
   let took = started.elapsed();
   assert_eq!((result.downloaded, result.failed.len()), (3031, 0));
   println!("peak memory after: {}", peak_memory());

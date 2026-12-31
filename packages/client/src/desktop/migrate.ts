@@ -6,7 +6,7 @@ import { findDirectory, listDirectory, resolveCockatriceRoot, type DirHandleLike
 import { planSync, safeName, type Manifest } from './cardSync.js';
 import type { Disk } from './disk.js';
 import { md5 } from './md5.js';
-import { writeState, type SyncState } from './syncRun.js';
+import { landed, writeState, type SyncState } from './syncRun.js';
 
 export interface MigrateResult {
   /** Pictures and set files the shared folder lists that were found here. */
@@ -52,7 +52,7 @@ export async function migrateFrom(
     if (!paths) continue;
     for (const path of paths) {
       await disk.write(path, bytes);
-      state[path] = { md5: md5(bytes) };
+      landed(state, path, md5(bytes));
       result.matched++;
     }
     wanted.delete(md5(bytes));

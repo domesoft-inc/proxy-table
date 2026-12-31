@@ -8,7 +8,7 @@ import type { SyncProgress, SyncState } from './syncRun.js';
 const world = vi.hoisted(() => ({
   disk: null as unknown as ReturnType<typeof memoryDisk>,
   /** The shell's answer to each command. */
-  shell: {} as Record<string, (args: { mayRemove: number; onProgress: { onmessage(p: unknown): void } }) => unknown>,
+  shell: {} as Record<string, (args: { agreed: string[]; onProgress: { onmessage(p: unknown): void } }) => unknown>,
   asked: [] as { command: string; url: string; folder: string | null }[],
   /** Files the page itself fetched, by address. */
   fetched: [] as string[],
@@ -18,7 +18,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   Channel: class {
     onmessage = () => {};
   },
-  invoke: async (command: string, args: { url: string; folder: string | null; mayRemove: number; onProgress: { onmessage(p: unknown): void } }) => {
+  invoke: async (command: string, args: { url: string; folder: string | null; agreed: string[]; onProgress: { onmessage(p: unknown): void } }) => {
     world.asked.push({ command, url: args.url, folder: args.folder });
     const answer = world.shell[command];
     if (!answer) throw new Error(`Command ${command} not found`);
@@ -127,7 +127,7 @@ describe('the start screen in the app', () => {
 
 describe('a list that would remove everything', () => {
   const empty = (): Manifest => ({ version: 1, sets: {}, extra: [] });
-  const agreed: number[] = [];
+  const agreed: string[][] = [];
   beforeEach(() => {
     agreed.length = 0;
     world.disk = makeDisk({ [XML]: world.files['id-alpha-00']!, [WOLF]: world.files['id-wolf-000']!, [STATE_FILE]: bytes(JSON.stringify(right())) });
@@ -135,7 +135,7 @@ describe('a list that would remove everything', () => {
   });
   const withShell = (): void => {
     world.shell.sync_check = () => ({ manifest: empty(), state: right() });
-    world.shell.sync_run = ({ mayRemove }) => (agreed.push(mayRemove), { downloaded: 0, removed: mayRemove, failed: [], state: {} });
+    world.shell.sync_run = ({ agreed: paths }) => (agreed.push(paths), { downloaded: 0, removed: paths.length, failed: [], state: {} });
   };
   const asked = async (): Promise<void> => {
     await vi.waitFor(() => expect(root.button('Keep them').hidden).toBe(false));
@@ -152,13 +152,13 @@ describe('a list that would remove everything', () => {
     expect(world.disk.files.has(WOLF)).toBe(true);
   });
 
-  it('is carried out by the shell once the player agrees, up to the number they saw', async () => {
+  it('is carried out by the shell once the player agrees, for the files they were asked about', async () => {
     withShell();
     const loaded = prepareLibrary(asElement(root));
     await asked();
     root.button('Remove them').click();
     await loaded;
-    expect(agreed).toEqual([2]);
+    expect(agreed).toEqual([[XML, WOLF]]);
   });
 
   it('is carried out by the page once the player agrees, when the shell cannot', async () => {
@@ -176,8 +176,103 @@ describe('a list that would remove everything', () => {
     const rescan = desktopRescan({ disk: async () => world.disk, shell: shellSync, manifest: async () => empty(), load: async () => index });
     const result = await rescan(index, { say: () => {}, ask: async (question) => (questions.push(question), answer) });
     expect(questions).toEqual(["The group's card folder no longer lists any of the 2 card files it gave this computer. Remove them from this computer too?"]);
-    expect(agreed).toEqual(answer ? [2] : []);
+    expect(agreed).toEqual(answer ? [[XML, WOLF]] : []);
     expect(result!.lines).toEqual(answer ? ['1 picture removed: Ash Wolf'] : ["Kept 2 card files that the group's card folder no longer lists."]);
+  });
+});
+
+describe('files the player kept', () => {
+  const old = Array.from({ length: 10 }, (_, n) => `pics/CUSTOM/Alpha/Old ${n}.png`);
+  const same = Array.from({ length: 9 }, (_, n) => `New ${n}.png`);
+  const at = (name: string) => `pics/CUSTOM/Alpha/${name}`;
+  /** The shared folder without the old files, and with this many more than there were. */
+  let more = 0;
+  const list = (listed: string[] = []): Manifest => ({
+    version: 1,
+    sets: { Alpha: { xml: null, cards: [...same, ...listed, ...Array.from({ length: more }, (_, n) => `More ${n}.png`)].map((name) => file(name, 'id-wolf-000')) } },
+    extra: [],
+  });
+  let listed: string[];
+  const record = async (): Promise<SyncState> => JSON.parse(new TextDecoder().decode((await world.disk.read(STATE_FILE)).bytes)) as SyncState;
+  const here = () => old.filter((path) => world.disk.files.has(path)).length;
+  const index = { byName: new Map(), listDecks: async () => [] } as unknown as CardIndex;
+  beforeEach(() => {
+    more = 60;
+    listed = [];
+    const paths = [...old, ...same.map(at)];
+    const sum = md5(world.files['id-wolf-000']!);
+    world.disk = makeDisk({ ...Object.fromEntries(paths.map((path) => [path, world.files['id-wolf-000']!])), [STATE_FILE]: bytes(JSON.stringify(Object.fromEntries(paths.map((path) => [path, { md5: sum }])))) });
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => list(listed) }));
+  });
+  /** A shell that fetches most of the new files, notes them, and then fails. */
+  const failing = (): void => {
+    world.shell.sync_check = async () => ({ manifest: list(listed), state: await record() });
+    world.shell.sync_run = async () => {
+      const state = await record();
+      for (let n = 0; n < Math.min(50, more); n++) {
+        await world.disk.write(at(`More ${n}.png`), world.files['id-wolf-000']!);
+        state[at(`More ${n}.png`)] = { md5: md5(world.files['id-wolf-000']!) };
+      }
+      await world.disk.write(STATE_FILE, bytes(JSON.stringify(state)));
+      throw 'the disk went away';
+    };
+  };
+  const start = async (answer: 'Keep them' | 'Remove them'): Promise<void> => {
+    root = new FakeElement('div');
+    const loaded = prepareLibrary(asElement(root));
+    await vi.waitFor(() => expect(root.button(answer).hidden).toBe(false));
+    expect(here()).toBe(10);
+    root.button(answer).click();
+    await loaded;
+  };
+  const rescan = async (answer: boolean): Promise<string[]> => {
+    const questions: string[] = [];
+    await desktopRescan({ disk: async () => world.disk, shell: shellSync, manifest: async () => list(listed), load: async () => index })(index, {
+      say: () => {},
+      ask: async (question) => (questions.push(question), answer),
+    });
+    return questions;
+  };
+
+  it.each([true, false])('stay at the start and at every later one until a yes, also when the shell fails half way (shell: %s)', async (shell) => {
+    if (shell) failing();
+    await start('Keep them');
+    expect([here(), Object.keys(await record()).length]).toEqual([10, 79]);
+    // Ten of 79 would be ordinary upkeep; so would fewer.
+    await start('Keep them');
+    listed = ['Old 0.png', 'Old 1.png'];
+    await start('Keep them');
+    expect(here()).toBe(10);
+    listed = [];
+    await start('Remove them');
+    expect(here()).toBe(0);
+  });
+
+  it.each([true, false])('stay on a re-scan and every later one until a yes, also when the shell fails half way (shell: %s)', async (shell) => {
+    if (shell) failing();
+    for (let n = 0; n < 2; n++) {
+      expect(await rescan(false)).toHaveLength(1);
+      expect(here()).toBe(10);
+    }
+    expect(await rescan(true)).toHaveLength(1);
+    expect(here()).toBe(0);
+  });
+
+  it.each(['start', 're-scan'])('are remembered from the %s although there was nothing to fetch', async (where) => {
+    more = 0;
+    await (where === 'start' ? start('Keep them') : rescan(false));
+    // One of them is listed again: nine are below the number that is asked about.
+    listed = ['Old 0.png'];
+    expect(await rescan(false)).toHaveLength(1);
+    expect(here()).toBe(10);
+  });
+
+  it.each(['start', 're-scan'])('stay when the answer at the %s cannot be saved, and nothing is fetched then', async (where) => {
+    world.disk.write = async () => {
+      throw new Error('the disk is full');
+    };
+    await (where === 'start' ? start('Keep them') : rescan(false));
+    expect([here(), world.fetched]).toEqual([10, []]);
   });
 });
 
@@ -209,7 +304,7 @@ describe('outside the app', () => {
   it('the shell is never asked', async () => {
     vi.unstubAllGlobals();
     expect(await shellSync.check()).toBeNull();
-    expect(await shellSync.run(() => {}, 0)).toBeNull();
+    expect(await shellSync.run(() => {}, [])).toBeNull();
     expect(world.asked).toEqual([]);
   });
 });

@@ -146,7 +146,9 @@ player's own are left alone unless the shared folder has one of the same name.
 
 A list that would remove every synced file, or ten or more that are over half of them, is more likely
 broken than meant. The player is then asked, and until they agree nothing is removed; new files are
-still fetched (`removesTooMuch` in `cardSync.ts`, `removes_too_much` in `sync.rs`).
+still fetched. Files that stayed this way are marked `kept` in the record, and from then on are removed
+only after a yes, however few they are by then. A yes holds for the files asked about and no others
+(`needsYes` in `cardSync.ts`, `needs_yes` in `sync.rs`).
 
 ## Trying a change
 

@@ -4,10 +4,10 @@
 import type { CardIndex } from '../data/cardIndex.js';
 import { changeLines, diffCards, diffMaps, snapshotFolder, UP_TO_DATE, type Diff, type Rescan, type RescanUi } from '../data/rescan.js';
 import type { DirHandleLike } from '../fs/cockatriceFolder.js';
-import { planSummary, planSync, removalQuestion, removesTooMuch, type Manifest, type SyncPlan } from './cardSync.js';
+import { needsYes, planSummary, planSync, removalQuestion, type Manifest, type SyncPlan } from './cardSync.js';
 import { dirHandle, type Disk } from './disk.js';
 import { become, bringDown, type ShellSync } from './shellSync.js';
-import { readState, type SyncState } from './syncRun.js';
+import { keepFiles, readState, type SyncState } from './syncRun.js';
 
 /** Below this, an update is simply fetched; above it the player is asked first. */
 export const ASK_ABOVE_BYTES = 150 * 1024 * 1024;
@@ -48,12 +48,18 @@ async function bringUpToDate(deps: DesktopRescanDeps, disk: Disk, state: SyncSta
   }
   if (plan.download.length === 0 && plan.remove.length === 0) return [];
   const kept: string[] = [];
-  let mayRemove = 0;
+  let agreed: string[] = [];
   const [gone, held] = [plan.remove.length, Object.keys(state).length];
-  if (removesTooMuch(gone, held)) {
-    if (await ui.ask(`${removalQuestion(gone, held)} Remove ${gone === 1 ? 'it' : 'them'} from this computer too?`, 'Remove')) mayRemove = gone;
+  if (needsYes(plan.remove, state)) {
+    if (await ui.ask(`${removalQuestion(gone, held)} Remove ${gone === 1 ? 'it' : 'them'} from this computer too?`, 'Remove')) agreed = plan.remove;
     else {
       kept.push(`Kept ${gone} card file${gone === 1 ? '' : 's'} that the group's card folder no longer lists.`);
+      try {
+        // Before anything is fetched: it must hold whoever does the fetching, and however that ends.
+        await keepFiles(disk, state, plan.remove);
+      } catch (error) {
+        return [...kept, `Nothing was downloaded, because that could not be noted (${describe(error)}).`];
+      }
       plan.remove = [];
       if (plan.download.length === 0) return kept;
     }
@@ -62,7 +68,7 @@ async function bringUpToDate(deps: DesktopRescanDeps, disk: Disk, state: SyncSta
     return [...kept, 'Not downloaded for now. Press Re-scan cards again when you are ready.'];
   }
   ui.say('Downloading cards…', 0);
-  const result = await bringDown(plan, state, { ...deps, manifest, disk, mayRemove }, (p) =>
+  const result = await bringDown(plan, state, { ...deps, manifest, disk, agreed }, (p) =>
     ui.say(`Downloading cards… ${p.done} of ${p.total}`, p.bytesTotal === 0 ? 1 : p.bytesDone / p.bytesTotal),
   );
   if (result.failed.length === 0) return kept;

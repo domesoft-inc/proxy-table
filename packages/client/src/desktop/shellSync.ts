@@ -12,8 +12,8 @@ import { applyPlan, readState, type SyncProgress, type SyncResult, type SyncStat
 export interface ShellSync {
   /** The shared folder's list and what this computer has of it; null when the page must find out itself. */
   check(): Promise<{ manifest: Manifest; state: SyncState } | null>;
-  /** Fetches and removes by the list as last checked; null when the page must do it itself. `mayRemove` as in `applyPlan`. */
-  run(onProgress: (progress: SyncProgress) => void, mayRemove: number): Promise<(SyncResult & { state: SyncState }) | null>;
+  /** Fetches and removes by the list as last checked; null when the page must do it itself. `agreed` as in `applyPlan`. */
+  run(onProgress: (progress: SyncProgress) => void, agreed: readonly string[]): Promise<(SyncResult & { state: SyncState }) | null>;
 }
 
 const where = (): { url: string; folder: string | null } => ({ url: MANIFEST_URL, folder: chosenLibrary() });
@@ -31,7 +31,7 @@ export const shellSync: ShellSync = {
       return null;
     }
   },
-  async run(onProgress, mayRemove) {
+  async run(onProgress, agreed) {
     if (!isDesktopApp()) return null;
     // A last word on the progress may arrive after the result: it must not be drawn over it.
     let running = true;
@@ -41,7 +41,7 @@ export const shellSync: ShellSync = {
       told.onmessage = (progress) => {
         if (running) onProgress(progress);
       };
-      return await invoke<SyncResult & { state: SyncState }>('sync_run', { ...where(), mayRemove, onProgress: told });
+      return await invoke<SyncResult & { state: SyncState }>('sync_run', { ...where(), agreed, onProgress: told });
     } catch (error) {
       console.warn('The shell could not bring the cards up to date; the page does it.', error);
       return null;
@@ -57,16 +57,16 @@ export function become(state: SyncState, now: SyncState): void {
   Object.assign(state, now);
 }
 
-/** Does what the plan says, by the shell where it can. `mayRemove` as in `applyPlan`. `state` is up to date afterwards. */
+/** Does what the plan says, by the shell where it can. `agreed` as in `applyPlan`. `state` is up to date afterwards. */
 export async function bringDown(
   plan: SyncPlan,
   state: SyncState,
-  deps: { manifest: Manifest; disk: Disk; shell?: ShellSync; fetch?: (url: string) => Promise<Uint8Array>; mayRemove?: number },
+  deps: { manifest: Manifest; disk: Disk; shell?: ShellSync; fetch?: (url: string) => Promise<Uint8Array>; agreed?: readonly string[] },
   onProgress: (progress: SyncProgress) => void,
 ): Promise<SyncResult> {
-  const { manifest, disk, shell, fetch, mayRemove = 0 } = deps;
+  const { manifest, disk, shell, fetch, agreed = [] } = deps;
   if (shell) {
-    const result = await shell.run(onProgress, mayRemove);
+    const result = await shell.run(onProgress, agreed);
     if (result) {
       become(state, result.state);
       return result;
@@ -75,5 +75,5 @@ export async function bringDown(
     become(state, await readState(disk));
     plan = planSync(manifest, state);
   }
-  return applyPlan(plan, state, { disk, mayRemove, ...(fetch ? { fetch } : {}) }, onProgress);
+  return applyPlan(plan, state, { disk, agreed, ...(fetch ? { fetch } : {}) }, onProgress);
 }

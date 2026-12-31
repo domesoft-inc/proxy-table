@@ -21,8 +21,8 @@ export interface Manifest {
   extra?: RemoteFile[];
 }
 
-/** What this computer holds, by path inside the app's card folder: the checksum each file had when it was fetched. */
-export type LocalFiles = Readonly<Record<string, { md5: string }>>;
+/** What this computer holds, by path inside the app's card folder: the checksum each file had when it was fetched, and whether its removal was held back (`needsYes`). */
+export type LocalFiles = Readonly<Record<string, { md5: string; kept?: boolean }>>;
 
 export interface Download {
   /** Where it goes inside the app's card folder: "customsets/<set>.xml" or "pics/CUSTOM/<set>/<picture>", as Cockatrice lays them out. */
@@ -130,11 +130,20 @@ const MANY = 10;
 
 /**
  * Whether a list would take away so much that it is more likely broken than meant: every file the sync
- * brought, or, from `MANY` on, more than half of them. Those stay until the player says yes. The shell
- * has the same rule (`removes_too_much` in sync.rs).
+ * brought, or, from `MANY` on, more than half of them. The shell has the same rule (`removes_too_much`
+ * in sync.rs).
  */
 export function removesTooMuch(remove: number, held: number): boolean {
   return remove > 0 && (remove >= held || (remove >= MANY && remove * 2 > held));
+}
+
+/**
+ * Whether these may only be removed once the player has said yes to these very files: too many at once,
+ * or any that stayed when that was the case before. The numbers alone would forget a refusal as soon as
+ * other files come or go. The shell has the same rule (`needs_yes` in sync.rs).
+ */
+export function needsYes(remove: readonly string[], local: LocalFiles): boolean {
+  return removesTooMuch(remove.length, Object.keys(local).length) || remove.some((path) => local[path]?.kept);
 }
 
 /** The question for the player before that many files are removed. */
