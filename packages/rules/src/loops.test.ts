@@ -568,7 +568,7 @@ describe('more repeats than anyone could play', () => {
 
   it('are only as many as cards can be moved, where each round draws one', () => {
     const t = thrice(table({ battlefield: put(coin) }), 'Loud Page');
-    expect(t.offer()!.max).toBe(500);
+    expect(t.offer()!.max).toBe(2_000_000_000);
   });
 
   it('make tokens and mana in one step, like those that were made by hand', () => {

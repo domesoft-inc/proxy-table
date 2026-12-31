@@ -5,7 +5,7 @@
 // some) they want to respond: the fewest anyone said are played, and then that player can. The repeating plays the recorded actions again through the ordinary rules, and
 // ends at the first thing that is not as it was: it never answers a question nobody has seen.
 //
-// Past MAX_PLAYED repeats nobody could play each round: a loop that only moves numbers (life, counters,
+// Past COUNT_PAST repeats nobody wants to wait for each round: a loop that only moves numbers (life, counters,
 // damage) then has most of its rounds counted instead of played (leap), with rounds played before and
 // after to see that they still come out the same.
 //
@@ -50,8 +50,10 @@ const MAX_TRIED = 400;
 const MAX_TRIALS = 3;
 /** Life everyone is given in a trial that would kill somebody, to see the whole round all the same. */
 const SPARE_LIFE = 1_000_000;
-/** The most rounds that are played one by one: all a loop may have that moves cards. */
-export const MAX_PLAYED = 500;
+/** The most rounds that are played one by one: all a loop may have that moves cards. In parts (WORK_AT_ONCE), between which a fix, an undo or somebody leaving ends it. */
+export const MAX_PLAYED = 2_000_000_000;
+/** Of more repeats than this the engine counts what it can instead of playing it. */
+const COUNT_PAST = 500;
 /** The most repeats of a loop that only moves numbers: the last whole number that is exact here and in JSON (2^53 - 1). */
 export const MAX_LOOP_TIMES = Number.MAX_SAFE_INTEGER;
 /** Rounds played after a leap to see that nothing changed on the way, and the fewest rounds worth a leap. */
@@ -960,7 +962,7 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
   let played = going.played ?? 0;
   for (let work = 0; done < going.times && why === '' && work < WORK_AT_ONCE; work += going.round.length * (50 + state.zones.battlefield.length)) {
     // Asked for more than are played one by one: count them as soon as that can be done, and look again now and then.
-    if ((going.times > MAX_PLAYED || makes(going.delta)) && played % MIN_LEAP === 0) {
+    if ((going.times > COUNT_PAST || makes(going.delta)) && played % MIN_LEAP === 0) {
       const far = leap(state, lib, perform, going, going.times - done);
       if (far) {
         state = far.state;
