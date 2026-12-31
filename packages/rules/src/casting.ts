@@ -1678,7 +1678,7 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   const lists = modalsOf(steps).map((modal) => suggestedModes(state, lib, caster, steps, modal, without));
   const reqs = targetReqs(steps, lists);
   if (!reqs.every((req) => targetsFor(state, lib, caster, req, without))) return false;
-  if (!reqs.some((req) => req.apart || req.share)) return true;
+  if (!reqs.some((req) => req.apart || req.share || (req.equal && req.min > 1))) return true;
   // CR 601.2c, 115.3: with "another target", there must be different ones to choose; with "that share a creature type", ones that do.
   const candidates = (req: TargetReq): Target[] => {
     const all = targetCandidates(state, lib, caster, req);
@@ -1686,8 +1686,8 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   };
   // "For each opponent, ... another target ...": as many as there are opponents with a legal one (division.ts).
   // What the targets share is told by announcedReqs too.
-  const announced = reqs.some((req) => req.onePer || req.share) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes: lists[0] ?? [], ...(lists.length > 1 ? { moreModes: lists.slice(1) } : {}) } }) : reqs;
-  const needed = reqs.map((req, i) => (req.onePer || req.share ? announced[i] ?? req : req));
+  const announced = reqs.some((req) => req.onePer || req.share || req.equal) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes: lists[0] ?? [], ...(lists.length > 1 ? { moreModes: lists.slice(1) } : {}) } }) : reqs;
+  const needed = reqs.map((req, i) => (req.onePer || req.share || req.equal ? announced[i] ?? req : req));
   return firstTargets(needed, needed.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
 }
 

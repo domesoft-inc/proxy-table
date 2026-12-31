@@ -28,7 +28,8 @@ function togetherProblem(req: TargetReq, chosen: readonly Target[]): string | nu
   const total = req.atMost?.values ? totalProblem(req.atMost, req.atMost.values, ids) : null;
   if (total !== null) return total;
   const values = req.equal?.values;
-  return req.equal && values && new Set(ids.map((id) => values[id])).size > 1 ? 'Choose ones with equal ' + STAT_WORDS[req.equal.stat] + ' for ' + req.text + '.' : null;
+  if (!req.equal || !values || new Set(ids.map((id) => values[id])).size < 2) return null;
+  return req.equal.stat === 'owner' ? 'Choose cards of one graveyard for ' + req.text + '.' : 'Choose ones with equal ' + STAT_WORDS[req.equal.stat] + ' for ' + req.text + '.';
 }
 
 /** What is wrong with these choices between the requirements; null when nothing is. */
@@ -41,7 +42,8 @@ export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (reado
       // "... a card type with it": with nothing chosen before, nothing shares with it.
       if (req.shareWithPrevious && (chosen[i]?.length ?? 0) > 0 && (chosen[i - 1]?.length ?? 0) === 0) return 'Choose the target before ' + req.text + ' first.';
       const among = [...(req.shareWithPrevious ? chosen[i - 1] ?? [] : []), ...(chosen[i] ?? [])];
-      const lists = among.flatMap((t) => ('obj' in t ? [req.kinds?.[t.obj] ?? []] : []));
+      const lists = among.flatMap((t) => ('obj' in t ? [req.kinds?.[t.obj] ?? []] : req.share === 'owner' ? [['P' + t.player]] : []));
+      if (req.share === 'owner' && lists.some((l) => l[0] !== lists[0]?.[0])) return 'Choose cards from the graveyard of the player chosen before for ' + req.text + '.';
       if (lists.length > 1 && !(lists[0] as string[]).some((k) => lists.every((l) => l.includes(k)))) return 'The targets for ' + req.text + ' have to share a ' + (req.share === 'creatureType' ? 'creature type.' : 'card type.');
     }
     const together = togetherProblem(req, chosen[i] ?? []);
@@ -72,7 +74,7 @@ export function firstTargets(reqs: readonly TargetReq[], legal: readonly (readon
   const first = legal.map((list, i) => list.filter((t, k) => !list.slice(0, k).some((u) => sameGroup(reqs[i] as TargetReq, t, u))));
   if (reqs.some((req, i) => (first[i] ?? []).length < req.min)) return null;
   const plain = reqs.map((req, i) => (first[i] ?? []).slice(0, req.min));
-  if (!reqs.some((r) => r.apart || r.share)) return plain;
+  if (!reqs.some((r) => r.apart || r.share || (r.equal && r.min > 1))) return plain;
   const found = search(reqs, legal);
   if (found !== 'gaveUp') return found;
   // How many later "another target"s could take t: the fewer, the earlier it is tried.
@@ -115,7 +117,7 @@ function search(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[
         if (picked.some((u) => sameGroup(req, t, u))) continue;
         // Targets that share no type already can't be made to by taking more: left at once, or many targets would use up the tries.
         const now = [...picked, t];
-        if (req.share && apartProblem(reqs.slice(0, i + 1), [...out.slice(0, i), now]) !== null) continue;
+        if ((req.share || req.equal) && apartProblem(reqs.slice(0, i + 1), [...out.slice(0, i), now]) !== null) continue;
         if (take(k + 1, now)) return true;
       }
       return false;

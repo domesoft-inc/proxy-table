@@ -165,7 +165,7 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
 export const targetReq: P<TargetReq> = remembered((t, i, c) => {
   // "any number of target creature cards with total power 10 or less from your graveyard": a limit on them all together (together.ts).
   const limited = withTogether(targetKinds, t, i, c);
-  if (limited && limited.v.what === 'object' && limited.v.max > 1 && !limited.v.upTo) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
+  if (limited && limited.v.what === 'object' && limited.v.max > 1 && (!limited.v.upTo || limited.limit.equal?.stat === 'owner')) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
   const r = targetKinds(t, i, c);
   if (!r) return null;
   return { v: { ...r.v, text: phraseText(t, i, r.i) }, i: r.i };

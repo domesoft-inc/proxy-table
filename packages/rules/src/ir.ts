@@ -975,7 +975,7 @@ export type StepIR =
    * its owner's library, which is then shuffled; also when it never arrives (a token, CR 111.7, 701.24c).
    * That owner is "its owner" for the instructions after it.
    */
-  | { op: 'shuffleInto'; what: Ref }
+  | { op: 'shuffleInto'; /** "Target player shuffles up to three target cards from their graveyard into their library": the player, whose library is shuffled whatever is chosen (CR 701.24d). */ by?: Ref; what: Ref }
   /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
   | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
@@ -2814,8 +2814,8 @@ export interface TargetReq {
   max: number;
   /** "Up to X target creatures": the most is this amount as the targets are chosen (CR 601.2c, 603.3d; division.ts announcedReqs), and max only bounds it. */
   upTo?: Quantity;
-  /** "that share a creature type" among these targets; with shareWithPrevious, "that shares a card type with it", the one before (CR 601.2c). */
-  share?: 'creatureType' | 'cardType';
+  /** "that share a creature type" among these targets; with shareWithPrevious, "that shares a card type with it", the one before (CR 601.2c). 'owner': cards of the player targeted before ("target cards from their graveyard"). */
+  share?: 'creatureType' | 'cardType' | 'owner';
   shareWithPrevious?: true;
   /** With share, filled in as the targets are asked for: the types each permanent has. */
   kinds?: Record<string, string[]>;
@@ -2840,8 +2840,8 @@ export interface TargetReq {
   apartPlayers?: true;
   /** "with total power 10 or less": what the targets have between them (CR 601.2c); values is filled in as they are asked for (division.ts). */
   atMost?: { stat: TotalStat; n: number; values?: Record<string, number> };
-  /** "with equal toughness": the same for every one of them; values as for atMost. */
-  equal?: { stat: TotalStat; values?: Record<string, number> };
+  /** "with equal toughness": the same for every one of them; values as for atMost. 'owner': "from a single graveyard" (CR 404.2), the value being the owner's seat. */
+  equal?: { stat: TotalStat | 'owner'; values?: Record<string, number> };
   /** "Target card from your graveyard chosen at random": the seeded generator chooses among the legal ones as a triggered ability is put on the stack (CR 603.3d). */
   byChance?: true;
   /** With onePer or apartPlayers, filled in as the targets are asked for: what each such player controls (division.ts). */
