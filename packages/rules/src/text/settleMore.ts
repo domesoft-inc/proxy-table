@@ -29,6 +29,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
+    if (k === 'trait' && isRec(x)) out.add(x.faceDown || x.colorsAll ? 'traitSeen' : 'trait');
     if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'powerIs' || k === 'parity' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
@@ -220,7 +221,7 @@ const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBe
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (_k, x: unknown) => (isRec(x) && x.op === 'eachOne' ? undefined : x)));
 const OWN_POWER = '{"stat":"power","of":{"t":"self"}}';
-const WORDS = /"a":\{"stat":"power"|"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|powerIs|parity|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+const WORDS = /"a":\{"stat":"power"|"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|powerIs|parity|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters|trait)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
@@ -239,7 +240,20 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
   return died && JSON.stringify(effect).includes('"other":true') ? { ...settled, effect: notTheDead(effect) } as unknown as T : settled;
 }
 
-function settleFields<T extends { kind: string }>(body: T, text: string): T | null {
+/** "with toughness greater than its power", of whatever is described: its own other number (ir.ts Trait own, CR 208). "Than his power" is the card's. */
+function ownNumbers<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(ownNumbers) as T;
+  if (!isRec(v)) return v;
+  const vs = v.powerVs as NonNullable<ObjectFilter['powerVs']> | undefined;
+  if (isRec(vs) && vs.of.t === 'it' && vs.ofStat !== undefined && v.trait === undefined) {
+    const { powerVs: _vs, ...rest } = v;
+    return ownNumbers({ ...rest, trait: { own: { stat: vs.stat ?? 'power', cmp: vs.cmp, than: vs.ofStat } } }) as unknown as T;
+  }
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ownNumbers(x)])) as T;
+}
+
+function settleFields<T extends { kind: string }>(read: T, text: string): T | null {
+  const body = JSON.stringify(read).includes('"ofStat"') && !/\bthan (?:his|her) (?:power|toughness)\b/i.test(text) ? ownNumbers(read) : read;
   if (!counterMovesFit(body)) return null;
   if (!WORDS.test(JSON.stringify(body))) return body;
   // "for each Aura attached to it": the source, where the sentence is about nothing else.
@@ -280,10 +294,10 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
           // What the spell targets is on the battlefield, judged like the subject of an event (playerRules.ts spellCostChanges).
           const { targets, ...rest } = mod.rule;
           if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached')) return null;
-          if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached'] : []))) return null;
-        } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf') || !only({ modify: mod.modify }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf')) return null;
+          if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached', 'trait'] : []))) return null;
+        } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen') || !only({ modify: mod.modify }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf')) return null;
       }
-      return only({ cond: b.cond }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'enteredThisTurn') ? body : null;
+      return only({ cond: b.cond }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'enteredThisTurn', 'traitSeen') ? body : null;
     }
     case 'triggered': {
       const first = b.when as TriggerIR;

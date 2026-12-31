@@ -5,6 +5,7 @@ import { NO_BASIC_LAND } from './grammar/filterMore.js';
 import type { ObjectFilter, Ref } from '../ir.js';
 import { quantityText } from './explain.js';
 import { KEYWORDS } from '../keywords.js';
+import { COLOR_NAMES } from './grammar/vocab.js';
 
 /** "artifact ", "legendary ": what the source of an ability is asked to be. */
 const sourceWords = (f: NonNullable<ObjectFilter['fromSource']>): string => [...(f.supertypes ?? []), ...(f.colorless ? ['colorless'] : []), ...(f.types ?? [])].map((w) => w + ' ').join('');
@@ -27,6 +28,8 @@ export function moreAdjectives(f: ObjectFilter): string[] {
   if (f.designation === 'suspected') out.push('suspected');
   const either = eitherWord(f);
   if (either !== null) out.push(either);
+  if (f.trait?.faceDown) out.push('face-down');
+  if (f.trait?.kicked) out.push('kicked');
   if (f.designation) out.push(f.designation);
   if (f.commander !== undefined && f.types) out.push(f.commander ? 'commander' : 'noncommander');
   if (f.linkedTo === 'chosen') out.push('chosen');
@@ -47,6 +50,11 @@ function countersText(c: NonNullable<ObjectFilter['counters']>): string {
 export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) => string): string[] {
   const out: string[] = [];
   if (f.owner === 'you') out.push('you own');
+  const { trait } = f;
+  if (trait?.colorsAll) out.push((many ? 'that are ' : "that's ") + 'both ' + trait.colorsAll.map((c) => COLOR_NAMES[c]).join(' and '));
+  if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
+  if (trait?.symbol) out.push('with one or more ' + COLOR_NAMES[trait.symbol] + ' mana symbols in its mana cost');
+  if (trait?.own) out.push('with ' + trait.own.stat + ' ' + (THAN[trait.own.cmp] ?? '') + ' its ' + (trait.own.than === 'basePower' ? 'base power' : trait.own.than));
   if (f.not?.attached) out.push((many ? "that aren't " : "that isn't ") + f.not.attached);
   if (f.attachedKind) out.push('with ' + (/^[AEIOU]/.test(f.attachedKind) ? 'an ' : 'a ') + f.attachedKind + ' attached to ' + (many ? 'them' : 'it'));
   else if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
@@ -99,7 +107,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.anyOf && f.anyOf.every((g) => nounOf(g) !== '')) {
     out.push((many ? 'that are ' : "that's ") + f.anyOf.map((g) => (many ? nounOf(g) + 's' : (/^[aeiou]/i.test(nounOf(g)) ? 'an ' : 'a ') + nounOf(g))).join(' or '));
   } else if (f.anyOf) {
-    const each = f.anyOf.map((g) => [...(g.keyword ? ['with ' + KEYWORDS[g.keyword].name.toLowerCase()] : []), ...moreSuffixes(g, many, refText)].join(' '));
+    const each = f.anyOf.map((g) => [...(g.keyword ? ['with ' + KEYWORDS[g.keyword].name.toLowerCase()] : []), ...(['power', 'toughness'] as const).flatMap((s) => { const n = g[s]; return n ? ['with ' + s + ' ' + n[1] + (n[0] === '<=' ? ' or less' : n[0] === '>=' ? ' or greater' : '')] : []; }), ...moreSuffixes(g, many, refText)].join(' '));
     out.push(each.map((s, i) => (i === 0 ? s : s.replace(/^with /, ''))).join(' or '));
   }
   return out;

@@ -113,7 +113,7 @@ function subtypeWordOf(ownSubtypes: readonly string[]): P<{ subtype: string; plu
     if (w === 'equipment' || w === 'aura' || w === 'vehicle') return { subtype: titleCase(w), plural };
     if (RULES_WORDS.has(tk.w) || RULES_WORDS.has(w)) return null;
     // A mark and a state, no subtypes (CR 701.54b, 708.2): read as one, nothing would ever have it.
-    if (w === 'ring-bearer' || w === 'face-down') return null;
+    if (w === 'ring-bearer' || w === 'face-down' || w === 'outlaw') return null;
     // "Non-Human" says what a thing is not (filter.ts): never a subtype of that name.
     if (/^non-/.test(w)) return null;
     if (CARD_TYPES.includes(w as CardType) || (SUPERTYPES as readonly string[]).includes(w)) return null;

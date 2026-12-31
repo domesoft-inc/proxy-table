@@ -13,7 +13,7 @@ import { ahead, alt, lit, many, map, not, number, opt, punct, remembered, seq, t
 import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { linkedSuffix } from './linked.js';
-import { LATER, moreAdjective, moreSuffix, thatIsMore } from './filterMore.js';
+import { LATER, moreAdjective, moreSuffix, thatIsMore, traitSuffix } from './filterMore.js';
 
 type Adj =
   | { tapped: boolean } | { attacking: true } | { blocking: true } | { token: boolean } | { supertype: Supertype }
@@ -34,6 +34,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
   if (w === 'blocking') return { blocking: true };
   if (w === 'unblocked') return { more: { attacking: true, blocked: false } };   // CR 509.1h: only an attacking creature is unblocked
   if (w === 'nontoken') return { token: false };
+  if (w === 'non-outlaw') return { more: { not: { subtypes: [...OUTLAWS] } } };
   if ((SUPERTYPES as readonly string[]).includes(w)) return { supertype: w as Supertype };
   const color = COLOR_WORDS[w];
   if (color) return { color };
@@ -71,6 +72,9 @@ const kindWord: P<{ kind: 'permanent' | 'spell' | 'card' | 'token'; plural: bool
   return w === 'permanent' || w === 'spell' || w === 'card' || w === 'token' ? { kind: w, plural } : null;
 });
 
+/** CR 700.12: an outlaw is any of these. */
+export const OUTLAWS: readonly string[] = ['Assassin', 'Mercenary', 'Pirate', 'Rogue', 'Warlock'];
+const outlawNoun = word('outlaw', 'outlaws');
 const commanderNoun = word('commander', 'commanders');
 const subtypes = many(subtype);
 /** A noun: subtypes, at most one card type, then permanent/spell/card/token words; or "commander" alone. */
@@ -78,9 +82,10 @@ const noun: P<Noun> = (t, i, c) => {
   // "Target commander": on the battlefield, where nothing else is said (CR 903.3, 109.2).
   const chief = commanderNoun(t, i, c);
   if (chief) return typeWord(t, chief.i, c) || kindWord(t, chief.i, c) ? null : { v: { types: [], subtypes: [], commander: true, zone: 'battlefield', plural: chief.v === 'commanders' }, i: chief.i };
-  const subs = subtypes(t, i, c) as { v: { subtype: string; plural: boolean }[]; i: number };
+  const outlaw = outlawNoun(t, i, c);
+  const subs = outlaw ? { v: [], i: outlaw.i } : subtypes(t, i, c) as { v: { subtype: string; plural: boolean }[]; i: number };
   let at = subs.i;
-  const out: Noun = { types: [], subtypes: subs.v.map((s) => s.subtype), plural: subs.v.some((s) => s.plural) };
+  const out: Noun = { types: [], subtypes: subs.v.map((s) => s.subtype), plural: outlaw?.v === 'outlaws' || subs.v.some((s) => s.plural) };
   const ty = typeWord(t, at, c);
   if (ty) { out.types.push(ty.v.type); out.plural ||= ty.v.plural; at = ty.i; }
   // A second card type is "artifact creature": both at once (allTypes).
@@ -106,6 +111,7 @@ const noun: P<Noun> = (t, i, c) => {
     at = k.i;
   }
   if (at === i) return null;
+  if (outlaw) { out.subtypes = [...OUTLAWS]; return { v: out, i: at }; }
   // Two subtypes in a row ("Human Soldier") mean both; the filter's list means either.
   if (out.subtypes.length > 2) return null;
   if (out.subtypes.length === 2) { out.allSubtypes = out.subtypes; out.subtypes = []; }
@@ -249,6 +255,8 @@ const youOwn: P<Suffix> = (t, i, c) => {
 };
 
 const suffix: P<Suffix> = alt<P<Suffix>[]>(
+  // First: "with flash or haste" before "with flash".
+  traitSuffix,
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
   map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), subtype), ([, s]) => s.subtype), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
@@ -389,7 +397,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     else if ('nonSuper' in a) next = addNot(f, { supertypes: [a.nonSuper] });
     else if ('nonColor' in a) next = addNot(f, { colors: [a.nonColor] });
     else if ('nonSub' in a) next = addNot(f, { subtypes: [a.nonSub] });
-    else if ('more' in a) next = a.more.anyOf && f.anyOf ? null : { ...f, ...a.more };
+    else if ('more' in a) next = (a.more.anyOf && f.anyOf) || (a.more.trait && f.trait) || (a.more.not && f.not) ? null : { ...f, ...a.more };
     if (next === null) return null;
     f = next;
   }

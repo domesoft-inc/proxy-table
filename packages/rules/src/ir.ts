@@ -1325,6 +1325,21 @@ export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
  * creature"); not excludes whatever its filter matches. controller is relative to the
  * controller of the ability. zone defaults to the battlefield.
  */
+export interface Trait {
+  /** Face down (CR 708.2). */
+  faceDown?: true;
+  /** "A kicked spell" (CR 702.33d): said of a spell on the stack. */
+  kicked?: true;
+  /** "That's both red and white": every one of these colours (CR 105.2). */
+  colorsAll?: Color[];
+  /** "You don't own" (CR 108.3): another player's, whoever controls it. */
+  notYours?: true;
+  /** "With toughness greater than its power": two of the object's own numbers (CR 208). */
+  own?: { stat: 'power' | 'toughness'; cmp: Comparison; than: 'power' | 'toughness' | 'basePower' };
+  /** "With one or more blue mana symbols in its mana cost" (CR 107.4). */
+  symbol?: Color;
+}
+
 export interface ObjectFilter {
   types?: CardType[];
   subtypes?: string[];
@@ -1467,6 +1482,8 @@ export interface ObjectFilter {
   attackingYou?: true;
   /** "Attacking one of your opponents": a player who is not you, no planeswalker (CR 506.2). */
   attackingFoe?: true;
+  /** What few descriptions ask of an object, all of it to hold (traits.ts). */
+  trait?: Trait;
   /** "Attacking that player": the player the trigger event says was attacked (settleMore.ts keeps it to such events). */
   attackingThat?: true;
 }

@@ -81,7 +81,7 @@ function nounOf(f: ObjectFilter, many: boolean): string {
   else if (types.length > 0) head = kind ? list(types, 'or') : list(types.map(pl), many ? 'and' : 'or');
   else if (subs.length > 0) head = kind ? list(subs, 'or') : list(subs.map(pl), many ? 'and' : 'or');
   else head = kind ? '' : f.zone === 'battlefield' || (f.zone === undefined && f.controller !== undefined) ? pl('permanent') : pl('card');
-  if (types.length > 0 && subs.length > 1) head = list(subs.map(pl), 'or') + ' ' + head;
+  if (types.length > 0 && subs.length > 1) head = list(subs, 'or') + ' ' + head;
   if (kind) head = (head === '' ? '' : head + ' ') + pl(kind);
   else if (f.zone === 'battlefield' && (types.length > 0 || subs.length > 0)) head += ' ' + pl('permanent');
   return head.trim();

@@ -8,10 +8,10 @@
 import type { Comparison, KeywordId, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { chanceAmount } from './chanceWords.js';
-import { keywordName } from './vocab.js';
+import { colorWord, keywordName } from './vocab.js';
 
 type Part = Partial<ObjectFilter>;
 
@@ -23,6 +23,8 @@ export function moreAdjective(tk: Token): Part | null {
   // CR 700.6, 700.9.
   if (tk.w === 'historic') return { anyOf: [{ types: ['artifact'] }, { supertypes: ['legendary'] }, { subtypes: ['Saga'] }] };
   if (tk.w === 'modified') return { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] };
+  if (tk.w === 'face-down') return { trait: { faceDown: true } };   // CR 708.2
+  if (tk.w === 'kicked') return { trait: { kicked: true } };   // CR 702.33d
   if (tk.w === 'suspected') return { designation: 'suspected' };   // CR 701.60b
   if (tk.w === 'goaded') return { goaded: true };
   if (tk.w === 'monocolored') return { colorCount: ['=', 1] };
@@ -57,7 +59,7 @@ const counterItem: P<Counters> = alt<P<Counters>[]>(
 /** Whose stat a comparison is with. "it" and "its own" are what the sentence is about: the reader settles which (settleMore.ts). */
 const owner: P<Ref> = alt<P<Ref>[]>(
   map(lit("~ 's"), (): Ref => ({ t: 'self' })),
-  map(alt(lit('its own'), word('its')), (): Ref => ({ t: 'it' })),
+  map(alt(lit('its own'), word('its'), word('their')), (): Ref => ({ t: 'it' })),
   map(lit("that creature's"), (): Ref => ({ t: 'it' })),
   // (compile.ts keeps it to what follows "amass ... . When you do, ...".)
   map(lit("the amassed army's"), (): Ref => ({ t: 'it' })),
@@ -97,6 +99,21 @@ const upToAttached: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
   const read = at < 0 ? null : LATER.filter?.(t.slice(0, at), i, c) ?? null;
   return read !== null && read.i === at ? read : null;
 };
+
+const twoColors = seq(alt(word("that's"), lit('that is'), lit('that are')), word('both'), colorWord, word('and'), colorWord);
+const orLess: P<Comparison> = alt(map(lit('or (less|lower|fewer)'), (): Comparison => '<='), map(lit('or (greater|more|higher)'), (): Comparison => '>='));
+const keywordList = many(keywordName, alt(seq(punct(','), word('and'), punct('/'), word('or')), seq(punct(','), word('or')), seq(word('and'), punct('/'), word('or')), word('or'), punct(',')), 2);
+/** The rarer descriptions (ir.ts Trait), and lists of keywords and of numbers of which one is enough. */
+export const traitSuffix: P<Part> = alt<P<Part>[]>(
+  map(twoColors, ([, , a, , b]): Part => ({ trait: { colorsAll: [a, b] } })),
+  map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
+  map(seq(lit('with one or more'), colorWord, lit('mana symbols in (its|their) mana (cost|costs)')), ([, c]): Part => ({ trait: { symbol: c } })),
+  map(lit('with power greater than (its|their) base power'), (): Part => ({ trait: { own: { stat: 'power', cmp: '>', than: 'basePower' } } })),
+  map(seq(word('with'), stat, lit('equal to (its|their)'), stat), ([, a, , b]): Part | null => (a === b ? null : { trait: { own: { stat: a, cmp: '=', than: b } } })),
+  map(seq(lit('with power or toughness'), number, orLess), ([, n, cmp]): Part => ({ anyOf: [{ power: [cmp, n] }, { toughness: [cmp, n] }] })),
+  map(seq(alt(word('with'), lit('that (has|have)')), keywordList), ([, ks]): Part => ({ anyOf: ks.map((k) => ({ keyword: k as KeywordId })) })),
+  map(seq(lit('that (has|have)'), keywordName), ([, k]): Part => ({ keyword: k as KeywordId })),
+);
 
 /** Not both basic and a land: no land, or not basic. */
 export const NO_BASIC_LAND: readonly ObjectFilter[] = [{ not: { types: ['land'] } }, { not: { supertypes: ['basic'] } }];
