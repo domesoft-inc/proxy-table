@@ -140,7 +140,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   if (f.manaValue && !compare(d.manaValue, f.manaValue[0], f.manaValue[1])) return false;
   if (f.not && matchesFilter(state, f.not, d, ctx, lib)) return false;
   // Counters, damage, attachments, combat and comparisons with another object (filterMore.ts).
-  if (hasMore(f) && !matchesMore(state, f, d, ctx.source, moreEnv(state, lib, ctx), (g) => matchesFilter(state, g, d, ctx, lib), ctx.controller)) return false;
+  if (hasMore(f) && !matchesMore(state, f, d, ctx.source, moreEnv(state, lib, ctx), (g, o = d) => matchesFilter(state, g, o, ctx, lib), ctx.controller)) return false;
   return true;
 }
 

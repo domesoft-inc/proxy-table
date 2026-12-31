@@ -15,7 +15,8 @@ import { condition, effectIf } from './condition.js';
 import { behold } from './behold.js';
 import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
 import { actionClauses } from './keywordDeeds.js';
-import { cost, manaSymbol } from './cost.js';
+import type { CostSymbol } from '@proxytable/shared';
+import { cost, manaRun, manaSymbol } from './cost.js';
 import { counterMoves } from './counterMoves.js';
 import { excessSentence, spillsOver } from './excess.js';
 import { durationFirst } from './durationFirst.js';
@@ -1157,6 +1158,11 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
   map(seq(word('unless'), payer, word('discards', 'discard'), word('a'), word('card')), ([, p]) => (PAYERS.includes(p) ? { who: p, cost: { parts: [{ k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1 }] }, they: true as const } : null)),
 );
+/** "Unless its controller pays {1} for each creature you control", "... pays {2} plus an additional {1} for each Faerie you control": of a spell to be countered (CR 118.12). */
+const unlessPaysEach: P<{ cost: CostIR; more: { mana: CostSymbol[]; each: Quantity } }> = alt(
+  map(seq(word('unless'), who, word('pays'), manaRun, lit('plus an additional'), manaRun, forEach), ([, p, , mana, , more, each]) => (p === 'controllerOfIt' ? { cost: { mana, parts: [] }, more: { mana: more, each } } : null)),
+  map(seq(word('unless'), who, word('pays'), manaRun, forEach), ([, p, , more, each]) => (p === 'controllerOfIt' ? { cost: { mana: [], parts: [] }, more: { mana: more, each } } : null)),
+);
 /** "Pay X life, where X is ...": only with X defined there (settled as the {X} of a mana cost is, CR 107.3c). */
 const xLifeCost: P<CostIR> = map(lit('x life'), (): CostIR => ({ parts: [{ k: 'life', n: { x: true } }] }));
 const mayPay: P<{ who: PlayerRef; cost: CostIR }> = alt(map(seq(opt(who), lit('may pay'), alt(cost, energyCost, lifeCost, xLifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null)),
@@ -1889,6 +1895,14 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
     // "... unless its controller pays {2}" (CR 118.12).
     for (let u = s + 1; u < e; u++) {
+      const each = unlessPaysEach(t, u, c);
+      if (each && each.i === e) {
+        const before = chain(text, toks, s, u, c);
+        const only = before.length === 1 ? before[0] : undefined;
+        if (only?.op !== 'counter' || only.unless) break;
+        out.steps.push({ ...only, unless: each.v.cost, unlessMore: each.v.more });
+        return;
+      }
       const r = unlessPays(t, u, c);
       if (!r || r.i !== e) continue;
       // "At the beginning of your next end step, sacrifice it unless you pay ...": paid, or not, at that time (CR 603.7).

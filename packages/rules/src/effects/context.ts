@@ -94,6 +94,8 @@ export interface Memo {
   did?: boolean | null;
   /** Whether the payment the last "counter ... unless" offered was made; null or absent when none was offered. */
   paid?: boolean | null;
+  /** Of "counter ... unless its controller pays {1} for each ...": how many there were as it was asked. */
+  price?: number;
   /** The shield the last "prevent the next N damage" made (PreventionShield.id), for "when damage is prevented this way". */
   shield?: string | null;
   /** The seq of the event the first half of a damage instruction began at, for its second half (StepIR damage.withNext). */

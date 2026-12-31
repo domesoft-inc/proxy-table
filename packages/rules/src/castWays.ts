@@ -425,6 +425,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         out.push({ way, text: text + andPay(p) });
       }
     }
+    // Those that a permanent offers for spells of a kind, wherever they are cast from (CR 118.9).
+    for (const m of ruleBoard(state, lib).mods) if (m.rule.k === 'altCostOf' && m.src.controller === seat && fits(state, m.rule.spells, d, seat, m.src.id)) out.push(altWay('alternative', m.rule.cost, { ...p, plain: undefined, via: p.via ?? m.src.id }));
     // The card's own alternative costs, with their conditions (CR 118.9, 702.137a), and evoke that a permanent gives to spells cast from hand.
     for (const a of [...abilities, ...(zone === 'hand' ? evokeGiven(state, lib, seat, d) : [])]) {
       if (a.kind === 'keyword' && a.kw === 'spectacle' && a.cost) {

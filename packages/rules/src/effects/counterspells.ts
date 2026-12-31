@@ -127,6 +127,23 @@ function costText(cost: CostIR): string {
   return [mana, ...parts].filter((x) => x !== '').join(', ') || 'nothing';
 }
 
+/** What the controller of the spell has to pay: with so much more for each of something, counted once, as it is asked (CR 608.2h). */
+function unlessCost(run: Run, step: Extract<StepIR, { op: 'counter' }>, first: boolean): CostIR | null {
+  if (!step.unless || !step.unlessMore) return step.unless ?? null;
+  if (first) {
+    const n = whole(quantity(run, step.unlessMore.each));
+    if (n === null) return null;
+    run.memo.price = n;
+  }
+  const times = Number(run.memo.price);
+  const mana: CostSymbol[] = [...(step.unless.mana ?? [])];
+  for (const symbol of step.unlessMore.mana) {
+    // {1} for each of five things is {5}, one symbol.
+    if (symbol.kind === 'generic') { if (symbol.n * times > 0 || step.unlessMore.mana.length === 1) mana.push({ kind: 'generic', n: symbol.n * times }); } else for (let i = 0; i < times; i++) mana.push(clone(symbol));
+  }
+  return { ...step.unless, mana };
+}
+
 export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => findObject(state, id)?.zone === 'stack' && id !== run.obj.id);
@@ -146,28 +163,30 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     if (!match) return 'next';
   }
   if (step.unless) {
+    const price = unlessCost(run, step, answers === null);
+    if (price === null) return MANUAL(describe({ steps: [step] }));
     // CR 118.12: its controller may pay to stop it.
     const payer = target.controller;
-    if (!answers && isPlaying(state, payer) && canPayNow(run, payer, step.unless, target.id)) {
+    if (!answers && isPlaying(state, payer) && canPayNow(run, payer, price, target.id)) {
       return askFor(run, makePrompt(state, {
         seat: payer, for: target.id, title: 'deciding whether to pay',
-        body: { k: 'yesNo', text: payQuestion(costText(step.unless)) + ' Otherwise your spell or ability is countered.' }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: payQuestion(costText(price)) + ' Otherwise your spell or ability is countered.' }, default: { k: 'yesNo', yes: false },
       }));
     }
-    const short = !answers && isPlaying(state, payer) ? cannotPay(run, payer, step.unless, target.id, target.id, ' Your spell or ability is countered.') : null;
+    const short = !answers && isPlaying(state, payer) ? cannotPay(run, payer, price, target.id, target.id, ' Your spell or ability is countered.') : null;
     if (short) return askFor(run, short);
     const a = answers?.[0];
     // With more to pay it with than it takes, which is the payer's choice (CR 118.3): the creature to sacrifice, the card to discard.
-    const which = a && a.k === 'yesNo' && a.yes ? toPick(run, payer, step.unless, target.id) : null;
+    const which = a && a.k === 'yesNo' && a.yes ? toPick(run, payer, price, target.id) : null;
     if (which) {
       return askFor(run, makePrompt(state, {
         seat: payer, for: target.id, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(run.state, which.from),
-        body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(step.unless) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
+        body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(price) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
       }));
     }
-    const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, lib, payer, step.unless, target.id, run.obj.id) : null;
+    const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, lib, payer, price, target.id, run.obj.id) : null;
     if (spread) return askFor(run, spread);
-    if (a && (a.k === 'divide' ? payNow(run, payer, step.unless, target.id, undefined, a.amounts) : a.k === 'chooseObjects' ? a.objs.length > 0 && payNow(run, payer, step.unless, target.id, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, payer, step.unless, target.id))) {
+    if (a && (a.k === 'divide' ? payNow(run, payer, price, target.id, undefined, a.amounts) : a.k === 'chooseObjects' ? a.objs.length > 0 && payNow(run, payer, price, target.id, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, payer, price, target.id))) {
       memo.paid = true;
       return 'next';
     }

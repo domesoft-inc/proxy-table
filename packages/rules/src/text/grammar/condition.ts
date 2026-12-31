@@ -198,6 +198,7 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit("you haven't cast"), lit('you have not cast')), word('a', 'an'), spellKind, lit('this turn')), ([, , what]) => ({ c: 'not' as const, cond: once(what, 'you') })),
   map(seq(lit('an opponent cast'), word('a', 'an'), spellKind, lit('this turn')), ([, , what]) => once(what, 'opponent')),
   map(seq(lit('an opponent'), opt(word('has')), lit('lost life this turn')), () => once('lifeLost', 'opponent')),
+  map(seq(lit('an opponent'), opt(word('has')), lit('gained life this turn')), () => once('lifeGained', 'opponent')),
   map(seq(youHave, lit('lost life this turn')), () => once('lifeLost', 'you')),
   map(seq(youHave, lit('gained life this turn')), () => once('lifeGained', 'you')),
   map(seq(youHave, lit('played a land this turn')), () => once('landPlayed', 'you')),

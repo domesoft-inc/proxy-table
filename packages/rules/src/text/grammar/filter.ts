@@ -9,7 +9,7 @@ import type { Color } from '@proxytable/shared';
 import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import type { P } from './kit.js';
-import { ahead, alt, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { linkedSuffix } from './linked.js';
@@ -293,7 +293,9 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('paired by ~'), (): Suffix => ({ pairedWithSource: true })),
   map(lit('that crewed ~ this turn'), (): Suffix => ({ crewedSource: true })),
   map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
+  map(seq(lit('that targets you or'), lazy(() => aimedAt)), ([, targets]): Suffix => ({ anyOf: [{ targetsYou: true }, { targets }] })),
   map(lit('that targets you'), (): Suffix => ({ targetsYou: true })),
+  map(seq(lit('that targets'), lazy(() => aimedAt)), ([, targets]): Suffix => ({ targets })),
   map(lit('that no mana was spent to cast'), (): Suffix => ({ noManaSpent: true })),
   map(lit("that wasn't cast from its owner's hand"), (): Suffix => ({ notFromHand: true })),
   map(lit("that aren't enchanted"), (): Suffix => ({ not: { attached: 'enchanted' } })),
@@ -442,6 +444,12 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     }
   }
   return { v: { f: sortFilter(f), plural: n.plural }, i: sufs.i };
+});
+
+/** What a spell is aimed at: "a creature", "a permanent you control" (CR 115.1). Of the battlefield only. */
+const aimedAt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, { f, plural }]) => {
+  const { zone, ...rest } = f;
+  return plural || (zone !== undefined && zone !== 'battlefield') || rest.commander ? null : sortFilter(rest);
 });
 
 /** Fields in one fixed order, so equal filters are equal JSON. */

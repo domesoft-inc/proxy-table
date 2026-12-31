@@ -384,6 +384,8 @@ export type StepIR =
   /** to: "if that spell is countered this way, put it on top of its owner's library instead" (CR 701.6a). */
   /** ifTopMatches: only if the card then revealed from the top of your library has its mana value. */
   | { op: 'counter'; what: Ref; unless?: CostIR;
+      /** With unless: "plus an additional {1} for each Faerie you control": this much mana more for each, counted as it resolves (CR 118.12, 608.2h). */
+      unlessMore?: { mana: CostSymbol[]; each: Quantity };
       /** "If that spell is countered this way, exile it instead of putting it into its owner's graveyard" (CR 614.1a). The card is "it" afterwards. */
       exiles?: true; to?: 'library'; ifTopMatches?: true }
   /**
@@ -1369,6 +1371,8 @@ export interface ObjectFilter {
   noManaSpent?: true;
   /** "A spell that targets you" (CR 115.1). */
   targetsYou?: true;
+  /** "A spell that targets a creature": one of its targets is a permanent that fits (CR 115.1). */
+  targets?: ObjectFilter;
   /** "Each Aura attached to ~": attached to the source (CR 303.4, 301.5). */
   onSource?: true;
   /** An exact card name. In a search of a text read without a card, '~' is the name of the source itself ("cards named ~": the other cards of that name). */
@@ -2133,6 +2137,8 @@ export type RuleModIR =
         colors?: Color[];
         /** "Red spells or abilities from red sources": the spell, or what the ability is of (CR 113.7a). only: "abilities from artifact sources", "abilities", and no spell. */
         sources?: ObjectFilter; only?: 'abilities' } }
+  /** "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast" (CR 118.9): from wherever they are cast. */
+  | { k: 'altCostOf'; who: 'you'; spells: ObjectFilter; cost: CostIR }
   /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
   | { k: 'damageAsInfect'; who: PlayerRef }
   /** "All damage is dealt as though its source had wither" (CR 702.80a, 120.3d): damage to creatures gives -1/-1 counters. */
