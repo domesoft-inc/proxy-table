@@ -277,6 +277,29 @@ describe('F84: "it connives" after another creature was named', () => {
   });
 });
 
+describe('F85: a cost reduced by what a graveyard holds', () => {
+  it('counts the colors of the creature cards there (CR 601.2f)', () => {
+    const t = playTable({ graveyards: [[creature('Test Red', '{R}', 1, 1), creature('Test Green', '{G}', 1, 1)], []] });
+    expect(counted(t.sc.state, t.sc.lib, { colorsAmong: { types: ['creature'], zone: 'graveyard', controller: 'you' } }, 0, null, 0)).toBe(2);
+  });
+});
+
+describe('F86: a cost reduced by the greatest power of two groups', () => {
+  it('looks at both (CR 601.2f)', () => {
+    const t = playTable({ battlefield: [[ox('Ox', 2)], []], graveyards: [[ox('Elk', 8)], []] });
+    expect(counted(t.sc.state, t.sc.lib, { total: 'power', of: { types: ['creature'], controller: 'you' }, greatest: true, also: { types: ['creature'], zone: 'graveyard', controller: 'you' } }, 0, null, 0)).toBe(8);
+  });
+});
+
+describe('F90: "one or more creatures you control attack and aren\'t blocked, those creatures get +1/+1"', () => {
+  it('is all of them (CR 509.3g, 603.2c)', () => {
+    const horn = thing('Horn', 'Enchantment', "Whenever one or more creatures you control attack and aren't blocked, those creatures get +1/+1 until end of turn.");
+    const t = playTable({ libraries: [lands(), lands()], battlefield: [[horn, ox('Ox'), ox('Elk')], []] });
+    fight(t, [['Test Ox', 1], ['Test Elk', 1]]);
+    expect(t.life(1)).toBe(34);
+  });
+});
+
 describe('F98: "create that many tokens, then you gain that much life"', () => {
   it('is the counters the creature had, also once tokens were spoken of (CR 603.10a, 608.2h)', () => {
     const ox3 = placed(ox('Ox'), { counters: { '+1/+1': 3 } });
