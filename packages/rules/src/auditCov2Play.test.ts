@@ -177,3 +177,42 @@ describe('the counters on what was sacrificed to pay for its own ability are cou
     expect(t.sc.state.players[1]!.life).toBe(before - 3);
   });
 });
+
+describe('"it" before anything was acted on is the source of an activated ability (CR 113.7a, 608.2h)', () => {
+  const at1: Chooser = (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 1 }]] } : undefined);
+  const life = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+
+  it('"Remove a +1/+1 counter from this creature: It deals 1 damage", and with its last counter, when it dies of it', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[readCard('Test Launcher', 'Artifact Creature — Construct', '{2}', 'Remove a +1/+1 counter from this creature: It deals 1 damage to any target.', '0/0')], []] });
+    t.sc.state.objects[t.sc.id('Test Launcher')]!.counters['+1/+1'] = 1;
+    t.activate(0, 'Test Launcher', 0, at1);
+    expect([life(t)[1], t.sc.find('Test Launcher').zone]).toStrictEqual([39, 'graveyard']);
+  });
+
+  it('"Discard this card: It deals 4 damage to target creature"', () => {
+    const t = playTable({ libraries: libraries(), hands: [[readCard('Test Flare', 'Creature — Spirit', '{R}', '{R}, Discard this card: It deals 4 damage to target creature.', '1/1')], []], battlefield: [[], [bear('Test Prey')]] });
+    t.activate(0, 'Test Flare', 0, aimAt(['Test Prey']));
+    expect(t.sc.find('Test Prey').zone).toBe('graveyard');
+  });
+
+  it('"Remove all +1/+1 counters: It deals damage equal to the number removed", "Sacrifice ~: You gain life equal to its power", "X counters, where X is its power"', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[
+      readCard('Test Heads', 'Creature — Hydra', '{R}', '{T}, Remove all +1/+1 counters from this creature: It deals damage to any target equal to the number of +1/+1 counters removed this way.', '1/1'),
+      readCard('Test Cake', 'Creature — Food', '{2}', '{0}, Sacrifice this creature: You gain life equal to its power.', '3/3'),
+      readCard('Test Grower', 'Creature — Hydra', '{G}', '{0}: Put X +1/+1 counters on this creature, where X is its power.', '2/2')], []] });
+    t.sc.state.objects[t.sc.id('Test Heads')]!.counters['+1/+1'] = 2;
+    t.activate(0, 'Test Heads', 0, at1);
+    t.activate(0, 'Test Cake', 0);
+    t.activate(0, 'Test Grower', 0);
+    expect([life(t), chars(t.sc.state, t.sc.lib, t.sc.id('Test Grower')).power]).toStrictEqual([[43, 38], 4]);
+  });
+
+  it('"You may have this creature get +1/-1. If you don\'t, it gets -1/+1"', () => {
+    for (const [yes, size] of [[true, [4, 2]], [false, [2, 4]]] as const) {
+      const t = playTable({ libraries: libraries(), battlefield: [[readCard('Test Shifter', 'Creature — Shapeshifter', '{1}', "{0}: You may have this creature get +1/-1 until end of turn. If you don't, it gets -1/+1 until end of turn.", '3/3')], []] });
+      t.activate(0, 'Test Shifter', 0, say(yes));
+      const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Shifter'));
+      expect([d.power, d.toughness]).toStrictEqual(size);
+    }
+  });
+});

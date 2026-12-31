@@ -22,7 +22,8 @@ function named(s: StepIR, ref: Ref): StepIR {
     if (typeof x !== 'object' || x === null) return x === 'controllerOfIt' && ref.t === 'self' ? 'you' : x;
     if (Array.isArray(x)) return x.map(put);
     if (plainIt(x)) return ref;
-    return Object.fromEntries(Object.entries(x as Rec).map(([k, v]) => [k, NESTED.has(k) ? v : put(v)]));
+    // ("With the same name as that creature" says which: where none was spoken of, it is no reading.)
+    return Object.fromEntries(Object.entries(x as Rec).map(([k, v]) => [k, NESTED.has(k) || k === 'sharesNameWith' ? v : put(v)]));
   };
   return put(s) as StepIR;
 }
@@ -105,16 +106,45 @@ function ofSelf(q: Quantity): Quantity | null {
   return null;
 }
 
+/**
+ * The first instruction of an activated ability, before anything is spoken of: "Remove a counter from ~: It deals 1 damage to any target",
+ * "Sacrifice ~: You gain life equal to its power". The source is meant, for which the engine binds no "it"; it may be gone, given up to pay (CR 113.7a, 608.2h).
+ */
+function ofSource(e: EffectIR): EffectIR {
+  const [first, ...rest] = e.steps;
+  if (first?.op === 'damage' && plainIt(first.from)) {
+    const { from: _it, ...plain } = first;
+    return { ...e, steps: [plain, ...rest] };
+  }
+  const alone = first?.op === 'gainLife' || first?.op === 'loseLife' || first?.op === 'draw' || (first?.op === 'counters' && first.on.t === 'self');
+  const n = alone ? ofSelf(first.n) : null;
+  return n === null ? e : { ...e, steps: [{ ...first, n } as StepIR, ...rest] };
+}
+
+/** "You may have ~ get +1/-1 until end of turn. If you don't, it gets -1/+1 until end of turn": what the choice was about, on which nothing has acted when it was declined. */
+function declined(e: EffectIR): EffectIR {
+  return { ...e, steps: e.steps.map((s): StepIR => {
+    if (s.op !== 'may' || !s.ifYouDont) return s;
+    const about = (s.body.steps[0] as unknown as Rec | undefined)?.['what'] as Ref | undefined;
+    const [first, ...rest] = s.ifYouDont.steps;
+    if ((about?.t !== 'self' && about?.t !== 'target') || first === undefined || !plainIt((first as unknown as Rec)['what'])) return s;
+    return { ...s, ifYouDont: { ...s.ifYouDont, steps: [{ ...first, what: about } as StepIR, ...rest] } };
+  }) };
+}
+
 /** words: the ability as it is written. */
 export function settleItself(body: AbilityBody, words: string): AbilityBody {
+  if (body.kind === 'spell') return { ...body, effect: declined(body.effect) };
   if (body.kind !== 'triggered' && body.kind !== 'activated') return body;
-  if (body.kind === 'activated' || !events(body.when).every((w) => NO_OBJECT.has(w.ev))) {
-    // (With nothing before it, "it" already is the source of an event about ~ itself. An activated ability's may be gone, sacrificed to pay for it: CR 608.2h.)
-    const about = body.kind === 'triggered' && events(body.when).every((w) => w.filter?.nameIsSelf === true);
+  body = { ...body, effect: declined(body.effect) };
+  if (body.kind === 'activated') return { ...body, effect: byItself(ofSource(body.effect)) };
+  if (!events(body.when).every((w) => NO_OBJECT.has(w.ev))) {
+    // (With nothing before it, "it" already is the source of an event about ~ itself.)
+    const about = events(body.when).every((w) => w.filter?.nameIsSelf === true);
     const [first, ...rest] = body.effect.steps;
     if (first === undefined) return body;
     const later = about ? { ...body.effect, steps: [first, ...byItself({ steps: rest }).steps] } : byItself(body.effect);
-    const them = body.kind === 'triggered' && /\bdamage to them\b/i.test(words) && events(body.when).every((w) => OF_A_PLAYER.has(w.ev) && w.oneOrMore !== true);
+    const them = /\bdamage to them\b/i.test(words) && events(body.when).every((w) => OF_A_PLAYER.has(w.ev) && w.oneOrMore !== true);
     return { ...body, effect: them ? toThem(later) : later };
   }
   // "... deals 1 damage to them": one player is meant, the one of the event (a group of things would have been named first).
