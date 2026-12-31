@@ -98,7 +98,7 @@ function adjectives(f: ObjectFilter): string[] {
   if (f.blocking) out.push('blocking');
   if (f.token === false) out.push('nontoken');
   for (const s of f.supertypes ?? []) out.push(s);
-  for (const c of f.colors ?? []) out.push(COLOR_NAMES[c]);
+  if (f.colors && f.colors.length > 0) out.push(f.colors.map((c) => COLOR_NAMES[c]).join(' or '));
   if (f.colorless) out.push('colorless');
   out.push(...moreAdjectives(f));
   // "Nonartifact, nonblack": exclusions of two kinds are kept as anyOf inside not (filter.ts addNot).
@@ -1550,6 +1550,7 @@ export function conditionText(c: ConditionIR): string {
       if (!theirs && !c.n && Object.keys(f).join() === 'commander') return 'you control a commander';
       if (!theirs && !c.n && f.commander && f.owner === 'you') return 'you control your commander';
       if (c.n && c.powers) return head + c.n[1] + ' or more ' + filterText(f, true) + ' with different powers';
+      if (c.n?.[0] === '=' && !theirs) return head + 'exactly ' + amountText(c.n[1]) + ' ' + filterText(f, c.n[1] !== 1);
       // How many: all of theirs together, where "an opponent controls eight" would be one opponent's.
       if (c.n && theirs) return 'your opponents control ' + c.n[1] + (c.n[0] === '<=' ? ' or fewer ' : ' or more ') + filterText(f, true);
       if (c.n && f.controller === 'thatPlayer') { const { controller: _t, ...rest } = f; return 'that player controls ' + c.n[1] + (c.n[0] === '<=' ? ' or fewer ' : ' or more ') + filterText(rest, true); }

@@ -6,6 +6,8 @@ import { enchantedRef } from './referents.js';
 import type { AbilityIR, ConditionIR, KeywordId, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { CardType } from '../../state.js';
+import type { Token } from '../lexer.js';
+import { lex } from '../lexer.js';
 import type { P } from './kit.js';
 import { castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.js';
 import { yardPlays } from './yardPlay.js';
@@ -225,6 +227,27 @@ const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
   },
 );
 
+/** Whether a condition speaks of the source and of nothing else "it" could be (CR 611.3a). */
+const aboutSource = (k: ConditionIR): boolean => {
+  if (k.c === 'not') return aboutSource(k.cond);
+  if (k.c === 'all' || k.c === 'any') return k.conds.every((x) => aboutSource(x) || x.c === 'yourTurn') && k.conds.some(aboutSource);
+  if (k.c === 'is' || k.c === 'attacked') return k.what.t === 'self';
+  if (k.c === 'turnFact') return JSON.stringify(k.fact).includes('"by":{"t":"self"}');
+  if (k.c !== 'compare' || typeof k.a !== 'object') return false;
+  return ('countersOn' in k.a && k.a.countersOn.t === 'self') || ('stat' in k.a && k.a.of.t === 'self') || ('count' in k.a && k.a.count.linkedTo === 'exiled');
+};
+const [SELF_TOKEN, IS_TOKEN] = lex('~ is') as [Token, Token];
+/** "As long as ~ has three or more +1/+1 counters on it, it has flying", "..., it can attack as though it didn't have defender": "it" is the source. */
+const whileAsIt: P<StaticRead> = (t, i, c) => {
+  const cond = whileFirst(t, i, c);
+  if (!cond || !aboutSource(cond.v)) return null;
+  const it = word('it', "it's")(t, cond.i, c);
+  if (!it) return null;
+  const said = [...t.slice(0, cond.i), SELF_TOKEN, ...(it.v === 'it' ? [] : [IS_TOKEN]), ...t.slice(it.i)];
+  const r = alt<P<StaticRead>[]>(affectedChanges, ruleChange, combatStatic(affected))(said, cond.i, c);
+  return r && !r.v.cond && !r.v.zone ? { v: { ...r.v, cond: cond.v }, i: r.i - (it.v === 'it' ? 0 : 1) } : null;
+};
+
 const spellsYouCast: P<{ spells: ObjectFilter; who: 'you' | 'eachOpponent' }> = map(
   seq(filterPhrase, alt(map(lit('you cast'), () => 'you' as const), map(lit('your opponents cast'), () => 'eachOpponent' as const), map(lit('opponents cast'), () => 'eachOpponent' as const))),
   ([f, w]) => {
@@ -389,7 +412,7 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(everyLandIs, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(everyLandIs, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

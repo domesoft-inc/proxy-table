@@ -18,7 +18,7 @@ import { LATER, moreAdjective, moreSuffix, thatIsMore } from './filterMore.js';
 type Adj =
   | { tapped: boolean } | { attacking: true } | { blocking: true } | { token: boolean } | { supertype: Supertype }
   | { color: Color } | { colorless: true } | { nonType: CardType } | { nonSuper: Supertype } | { nonColor: Color }
-  | { nonSub: string }
+  | { nonSub: string } | { eitherColor: [Color, Color] }
   | { more: Partial<ObjectFilter> };
 
 const adjectiveWord: P<Adj> = tok((tk) => {
@@ -339,6 +339,8 @@ const attachedKind = map(word('enchanted', 'equipped'), (w): Adj => ({ more: { a
 /** "Attacking or blocking" is either; any other adjective is one word. */
 const adjective: P<Adj> = alt<P<Adj>[]>(
   commanderWord,
+  // "A red or white permanent", "a black and/or green creature": of either colour (CR 105.2).
+  map(seq(colorWord, alt(lit('and / or'), word('or')), colorWord), ([a, , b]) => (a === b ? null : { eitherColor: [a, b] as [Color, Color] })),
   map(lit('attacking or blocking'), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }] } })),
   // "a noncreature or Dragon spell", "a Hero or noncreature spell": either half.
   map(seq(nonTypeWord, word('or'), oneSubtype, ahead(cardNoun)), ([type, , sub]) => ({ more: { anyOf: [{ not: { types: [type] } }, { subtypes: [sub] }] } })),
@@ -370,6 +372,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
   if (!nouns) return null;
   const sufs = suffixes(t, nouns.i, c) as { v: Suffix[]; i: number };
   let f: ObjectFilter = {};
+  let either = false;
   if (lead.v !== undefined) f.other = true;
   for (const a of adjs.v) {
     let next: ObjectFilter | null = f;
@@ -379,6 +382,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     else if ('token' in a) next = { ...f, token: a.token };
     else if ('supertype' in a) next = { ...f, supertypes: [...(f.supertypes ?? []), a.supertype] };
     else if ('color' in a) next = { ...f, colors: [...(f.colors ?? []), a.color] };
+    else if ('eitherColor' in a) { next = f.colors ? null : { ...f, colors: [...a.eitherColor] }; either = true; }
     else if ('colorless' in a) next = { ...f, colorless: true };
     else if ('nonType' in a) next = addNot(f, { types: [a.nonType] });
     else if ('nonSuper' in a) next = addNot(f, { supertypes: [a.nonSuper] });
@@ -389,7 +393,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     f = next;
   }
   // Two supertypes or colours side by side mean both, but the lists mean either.
-  if ((f.supertypes?.length ?? 0) > 1 || (f.colors?.length ?? 0) > 1) return null;
+  if ((f.supertypes?.length ?? 0) > 1 || (f.colors?.length ?? 0) > (either ? 2 : 1)) return null;
   const n = nouns.v;
   if (n.types.length > 0) f.types = n.types;
   if (n.subtypes.length > 0) f.subtypes = n.subtypes;

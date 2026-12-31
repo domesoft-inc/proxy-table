@@ -194,6 +194,10 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
     return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
+  if ('half' in q) {
+    const v = quantityPrinted(state, q.half, all, you, source, that, lib);
+    return v === null ? null : q.up ? Math.ceil(v / 2) : Math.floor(v / 2);
+  }
   if ('mostOfOpponent' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('total' in q && q.also) {
@@ -247,7 +251,6 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return n === null ? null : n * q.times;
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
-  if ('startingLife' in q) return state.settings.startingLife;
   // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
   if ('turned' in q && q.turned !== 'cast') {
     const log = readTurnLog(state);

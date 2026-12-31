@@ -103,6 +103,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^(As an additional cost to cast (?:~|this spell), you may (?:sacrifice|exile|tap|remove) any number of (?!nonland permanents)[^.]+?)\. (?:~|This spell) costs (\{\d+\}) less to cast for each (?:permanent|creature|card|counter) (?:sacrificed|exiled|tapped|removed) this way\.$/gim, '$1, each taking $2 off.'],
   [/^(As an additional cost to cast (?:~|this spell), you may sacrifice any number of nonland permanents)\. (?:~|This spell) costs (\{\d+\}) less to cast for each permanent sacrificed this way\.$/gim, '$1, each taking $2 off.'],
   // What a paired pair both have, said of the two as a group.
+  [/^As long as [^,\n]+? is paired with another creature, both creatures have ([^"\n]*)$/gm, 'Creatures paired by ~ have $1'],
+  [/^As long as [^,\n]+? is paired with another creature, each of those creatures gets ([^"\n]*)$/gm, 'Creatures paired by ~ get $1'],
+  // One creature or none: "that creature" is each there is.
+  [/^As long as you control exactly one creature, that creature (gets|has) /gm, 'As long as you control exactly one creature, each creature you control $1 '],
   [/^As long as [^,\n]+? is paired with another creature, each of those creatures has ("[^\n]*")$/gm, 'Creatures paired by ~ have $1'],
   // A Spacecraft's lines that work from so many charge counters up (CR 702.184b, 721.2).
   [/^1\+ \| (Whenever an opponent discards a card), they lose 3 life\.$/gm, 'As long as ~ has one or more charge counters on it, ~ has "$1, that player loses 3 life."'],
