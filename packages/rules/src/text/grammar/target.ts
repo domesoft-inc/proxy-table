@@ -214,6 +214,21 @@ function phraseText(t: readonly Token[], from: number, to: number): string {
 export const target: P<Ref> = map(targetReq, (r) => ({ t: 'target' as const, i: 0, req: r }));
 
 /** "it", "that creature", "them": what the trigger or the previous instruction was about. */
+/**
+ * "Choose any number of target creatures. Each of those creatures gains persist": every one of them. Not where the
+ * sentence goes on about each by itself ("deals damage equal to its power", "to the other"), which "it" for all of them cannot say.
+ */
+const NEXT_UNTAP = lit("(its|their) (controller's|controllers') next untap (step|steps)");
+const BY_ITSELF = new Set(['its', 'their', 'it', 'other', 'another', 'with', 'that']);
+const saidOfAll: P<true> = (t, i, c) => {
+  for (let k = i; k < t.length; k++) {
+    const tk = t[k];
+    if (tk?.k === 'punct' && tk.p === '.') break;
+    if ((tk?.k === 'pt' && /x/i.test(tk.p + tk.t)) || (tk?.k === 'word' && BY_ITSELF.has(tk.w) && !NEXT_UNTAP(t, k, c))) return null;
+  }
+  return { v: true, i };
+};
+const eachOfThose = seq(lit('each of'), alt(word('them'), seq(word('those'), word('creatures', 'permanents', 'tokens'))), saidOfAll);
 export const itRef: P<Ref> = alt<P<Ref>[]>(
   // "that creature": the noun is noted, and settleThat.ts decides which earlier thing it means.
   thatRef('creature', 'permanent', 'card', 'token', 'spell', 'land', 'artifact', 'enchantment'),
@@ -224,6 +239,7 @@ export const itRef: P<Ref> = alt<P<Ref>[]>(
   map(alt(
     word('it', 'itself', 'them'),
     seq(word('that', 'those'), word('creatures', 'permanents', 'cards', 'tokens', 'player')),
+    eachOfThose,
     // The ones just created (compile.ts keeps "it" to what there is).
     lit('the tokens'),
   ), () => ({ t: 'it' as const })),

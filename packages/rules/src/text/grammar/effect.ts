@@ -655,6 +655,8 @@ const nextUntap = alt(
   lit("(does|do) not untap during (its|their) (controller's|controllers') next untap (step|steps)"),
   lit("(doesn't|don't) untap during your next untap step"),
   lit("(don't|doesn't) untap during their next untap step"),
+  // After "tap all creatures target player controls": the same step.
+  lit("(don't|doesn't) untap during that player's next untap step"),
 );
 
 /** "can attack this turn as though it didn't have defender", or with "this turn" last (CR 702.3b). */
