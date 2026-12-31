@@ -2538,7 +2538,10 @@ export type ReplacementOutcome =
    * 707.5): of what, whether it may be declined, the exceptions (CR 707.9), counters it enters with
    * besides (each only if the copy is of that type), and dur for one that ends (enterCopy.ts).
    */
-  | { k: 'entersAsCopy'; of: ObjectFilter; may?: true; /** "enter tapped as a copy of": only when it is one. */ tapped?: true; except?: Modification[]; keepName?: true; counters?: { kind: string; n: Quantity; ifType?: CardType }[]; dur?: 'untilEOT' }
+  | { k: 'entersAsCopy'; of: ObjectFilter; may?: true; /** "enter tapped as a copy of": only when it is one. */ tapped?: true; except?: Modification[]; keepName?: true; counters?: { kind: string; n: Quantity; ifType?: CardType; /** "if you control that creature": the one copied. */ ifYours?: true }[]; dur?: 'untilEOT';
+      /** "It has ~'s other abilities": those printed on it, but for this one. */ keepAbilities?: true;
+      /** "Its power and toughness are equal to ~'s". */ keepSize?: true;
+      /** "When you do, exile that card" (CR 603.12). */ thenExile?: true }
   | { k: 'chooseAsEnters'; /** cardType: one of options (CR 205.2a). */ of: 'color' | 'creatureType' | 'cardType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[];
       /** "a color other than green": the colour that may not be chosen. */
       except?: Color }

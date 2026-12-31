@@ -9,7 +9,8 @@
 // put on the stack. Only once it is answered zones.ts applies everything about how it enters, to
 // what the permanent has become. A permanent a fix places is not asked.
 import { ask, makePrompt, takeAnswers } from './agenda.js';
-import { allChars, chars } from './characteristics.js';
+import { allChars, chars, controllerOf } from './characteristics.js';
+import { dataSpan } from './ir.js';
 import { clone } from './clone.js';
 import { withExceptions } from './copies.js';
 import { copiableValuesOf } from './copyValues.js';
@@ -73,8 +74,12 @@ function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjI
   const of = findObject(state, model);
   const seen = of ? copiableValuesOf(state, lib, of) : null;
   const own = printedName(state, lib, obj);
+  const mine = c.keepAbilities || c.keepSize ? chars(state, lib, obj.id) : null;
   let values = seen === null ? null : withExceptions(seen, c.except ?? []);
   if (values !== null && c.keepName && own !== null) values = { ...values, name: own, ...(values.room === undefined ? {} : { ownName: own }) };   // CR 707.9b
+  // "It has ~'s other abilities", "its power and toughness are equal to ~'s": part of what it copies as (CR 707.9b).
+  if (values !== null && c.keepAbilities && mine) values = { ...values, abilities: [...values.abilities, ...mine.abilities.flatMap(({ ir }) => (ir.kind === 'replacement' && ir.rep.apply.k === 'entersAsCopy' ? [] : [clone(ir)]))] };
+  if (values !== null && c.keepSize && mine && mine.power !== null && mine.toughness !== null) values = withExceptions(values, [{ k: 'setPT', power: mine.power, toughness: mine.toughness }]);
   if (values === null || !seen) {
     emit(state, 'public', { k: 'note', text: (own ?? 'It') + ' enters as a copy, but the engine cannot tell of what: set what it is by hand.' });
     return [];
@@ -86,8 +91,17 @@ function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjI
     });
   } else obj.copyOf = clone(values);
   emit(state, 'public', { k: 'choice', seat: obj.controller, text: (own ?? 'the permanent') + ' as a copy of ' + seen.name });
-  const more = (c.counters ?? []).filter((x) => x.ifType === undefined || values.types.includes(x.ifType))
+  const more = (c.counters ?? []).filter((x) => (x.ifType === undefined || values.types.includes(x.ifType)) && (!x.ifYours || (of !== undefined && controllerOf(state, lib, of) === obj.controller)))
     .map((x): ReplacementIR => ({ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind: x.kind, n: x.n } }));
+  if (c.thenExile) {
+    // CR 603.12: an ability of its own, which speaks of the card that was copied.
+    const text = 'When you do, exile that card.';
+    state.pendingTriggers.push({
+      id: newId(state, 't', (id) => state.pendingTriggers.some((x) => x.id === id)), controller: obj.controller, source: obj.id, sourceLki: null, abilityIndex: null, delayed: null, builtin: null, event: state.eventSeq,
+      bindings: { it: { obj: model } }, confidence: 'understood', text,
+      ability: { kind: 'triggered', conf: 'understood', span: dataSpan(text), when: { ev: 'step' }, optional: false, effect: { steps: [{ op: 'move', what: { t: 'it' }, to: 'exile' }] } },
+    });
+  }
   return c.tapped ? [...more, { event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } }] : more;
 }
 
