@@ -475,6 +475,31 @@ describe('questions asked of a passing player as something happens to them', () 
       expect([at(saved).asks, at(saved).seat, why(saved, 0), until(saved, 0) === null], kind).toEqual(['replacement', 0, { k: 'question' }, kind === 'change']);
     }
   });
+  it('in which order two effects change what is about to be milled, or the poison counters of damage, waits for the answer too (CR 616.1)', () => {
+    const mill = written('Test Wash', 'Sorcery', '{U}', 'Target player mills a card.');
+    const flood = written('Test Flood', 'Enchantment', '{U}', 'If an opponent would mill one or more cards, they mill twice that many cards instead.');
+    const tide = written('Test Tide', 'Enchantment', '{U}', 'If an opponent would mill one or more cards, they mill that many cards plus four instead.');
+    const sting = written('Test Sting', 'Sorcery', '{G}', 'Target creature you control deals damage equal to its power to target player.');
+    const stinger = written('Test Stinger', 'Creature — Insect', '{G}', 'Infect', { pt: '3/3' });
+    const twice = written('Test Doubler', 'Enchantment', '{G}', 'If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead.');
+    const half = written('Test Halver', 'Enchantment', '{B}', 'If an opponent would put one or more counters on a permanent or player, they put half that many of each of those kinds of counters on that permanent or player instead, rounded down.');
+    for (const kind of ['endOfTurn', 'myTurn', 'change'] as const) {
+      const milled = asked(kind, 'Test Wash', null, { hands: [[], [mill]], battlefield: [[], [flood, tide]] });
+      expect([at(milled).asks, at(milled).seat, why(milled, 0), until(milled, 0) === null], kind).toEqual(['replacement', 0, { k: 'question' }, kind === 'change']);
+      milled.d.answerDefault(0);
+      expect([6, 10], kind).toContain(milled.sc.state.zones.graveyard[0]!.length);
+
+      const t = mainOf(2, 1, { hands: [[], [sting]], battlefield: [[half], [twice, stinger]] });
+      press(t, 0, kind);
+      t.put(1, 'Test Sting', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id('Test Stinger') }], [{ player: 0 }]] } : undefined));
+      others(t, 0);
+      if (until(t, 0) === null) press(t, 0, kind); else t.d.pass(0);
+      others(t, 0);
+      expect([at(t).asks, at(t).seat, why(t, 0), until(t, 0) === null], kind).toEqual(['replacement', 0, { k: 'question' }, kind === 'change']);
+      t.d.answerDefault(0);
+      expect([2, 3], kind).toContain(t.sc.state.players[0]!.poison);
+    }
+  });
 });
 
 it('nobody else is told that a player is passing, or why that stopped', () => {
