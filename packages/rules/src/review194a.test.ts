@@ -511,3 +511,67 @@ describe('mana that says how the spell enters (CR 106.6, 107.3)', () => {
     expect(run('Human')).not.toContain('haste');
   });
 });
+
+describe('counters a permanent spell is given to enter with (CR 122.6, 614.12)', () => {
+  const twice = thing('Season', 'Enchantment', 'If one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.');
+  it('extra loyalty comes on top of the printed loyalty (CR 306.5b)', () => {
+    const t = playTable({ battlefield: [[thing('Font', 'Enchantment', 'Whenever you cast a planeswalker spell, that permanent enters with an additional loyalty counter on it.')], []], hands: [[written('Test Sage', 'Legendary Planeswalker — Sage', '{0}', '+1: You gain 1 life.', { loyalty: '3' })], []] });
+    t.cast(0, 'Test Sage');
+    expect(countersOf(t, 'Test Sage', 'loyalty')).toBe(4);
+  });
+  it('are doubled like any others, once', () => {
+    const font = thing('Font', 'Enchantment', 'Whenever you cast a creature spell, that creature enters with two additional +1/+1 counters on it.');
+    const run = (more: CardSpec[]) => { const t = playTable({ battlefield: [[font, ...more], []], hands: [[being('Cub', 'Bear', '1/1', '', '{0}')], []] }); t.cast(0, 'Test Cub'); return countersOf(t, 'Test Cub'); };
+    expect([run([]), run([twice])]).toStrictEqual([2, 4]);
+  });
+});
+
+describe('a bestowed spell enters as an Aura (CR 702.103b, 614.12)', () => {
+  it('and what is said of creatures that enter is not said of it', () => {
+    const veil = readCard('Test Veil', 'Enchantment Creature — Spirit', '{1}', 'Bestow {2}\nEnchanted creature gets +1/+1.', '1/1');
+    const slow = thing('Mud', 'Enchantment', 'Creatures enter the battlefield tapped.');
+    const t = playTable({ battlefield: [[slow, ox('Host')], []], hands: [[veil, readCard('Test Veil Two', 'Enchantment Creature — Spirit', '{1}', 'Bestow {2}', '1/1')], []] });
+    t.cast(0, 'Test Veil', both(way(/bestow/i), aimAt(['Test Host'])));
+    expect([see(t, 'Test Veil').types, t.sc.find('Test Veil').status.tapped]).toStrictEqual([['enchantment'], false]);
+    t.cast(0, 'Test Veil Two', way(/^(?!.*bestow)/i));
+    expect(t.sc.find('Test Veil Two').status.tapped).toBe(true);
+  });
+  it('nor of the token a copy of it becomes', () => {
+    const t = playTable({ battlefield: [[thing('Mud', 'Enchantment', 'Creatures enter the battlefield tapped.'), thing('Prism', 'Enchantment', 'Whenever you cast an Aura spell, copy it.'), ox('Host')], []], hands: [[readCard('Test Veil', 'Enchantment Creature — Spirit', '{1}', 'Bestow {2}', '1/1')], []] });
+    t.cast(0, 'Test Veil', both(way(/bestow/i), aimAt(['Test Host'])));
+    const all = t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]).filter((o) => o !== undefined && chars(t.sc.state, t.sc.lib, o.id).name === 'Test Veil');
+    expect(all.map((o) => [chars(t.sc.state, t.sc.lib, o!.id).types, o!.status.tapped])).toStrictEqual([[['enchantment'], false], [['enchantment'], false]]);
+  });
+});
+
+describe('how a permanent enters, by what it is there (CR 614.12)', () => {
+  it('a rule about itself that it does not have there does not stop its counters', () => {
+    const shy = being('Shy', 'Elk', '1/1', "Test Shy can't have counters put on it.\nTest Shy enters with two +1/+1 counters on it.", '{0}');
+    const run = (more: CardSpec[]) => { const t = playTable({ battlefield: [more, []], hands: [[shy], []] }); t.cast(0, 'Test Shy'); return countersOf(t, 'Test Shy'); };
+    expect([run([]), run([thing('Rule', 'Enchantment', 'Creatures lose all abilities.')])]).toStrictEqual([0, 2]);
+  });
+  it('sunburst gives charge counters to what is no creature there (CR 702.44a)', () => {
+    const idol = readCard('Test Idol', 'Enchantment Creature — God', '{W}', "Sunburst\nAs long as your devotion to white is less than five, Test Idol isn't a creature.", '5/5');
+    const t = playTable({ hands: [[idol], []] });
+    t.cast(0, 'Test Idol');
+    expect(t.sc.find('Test Idol').counters).toStrictEqual({ charge: 1 });
+  });
+  it('"enters untapped" also after the choice that makes another effect tap it', () => {
+    const t = playTable({ battlefield: [[thing('Road', 'Enchantment', 'Lands you control enter untapped.')], [thing('Snare', 'Enchantment', 'Elves your opponents control enter tapped.')]], hands: [[readCard('Test Grove', 'Land Creature — Shapeshifter', '', 'As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.', '1/1')], []] });
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Grove'), face: 'front' });
+    const p = t.sc.state.pending?.prompts[0];
+    t.d.act(0, { t: 'answer', prompt: p?.id ?? '', answer: { k: 'chooseType', type: 'Elf' } });
+    expect([see(t, 'Test Grove').subtypes, t.sc.find('Test Grove').status.tapped]).toStrictEqual([['Shapeshifter', 'Elf'], false]);
+  });
+  it('and for what enters as a copy', () => {
+    const run = (what: CardSpec) => {
+      const t = playTable({ battlefield: [[ox('Model'), thing('Road', 'Enchantment', 'Creatures you control enter untapped.')], []], graveyards: [[what], []], hands: [[spell('Raise', 'Return target creature card from your graveyard to the battlefield tapped.')], []] });
+      const card = t.sc.id(what.card.name);
+      const old = [...t.sc.state.zones.battlefield];
+      const model = t.sc.id('Test Model');
+      t.cast(0, 'Test Raise', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: card }]] } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [model] } : undefined));
+      return t.sc.state.objects[t.sc.state.zones.battlefield.find((id) => !old.includes(id)) as ObjId]?.status.tapped;
+    };
+    expect([run(ox('Plain')), run(being('Mirror', 'Illusion', '0/0', 'You may have Test Mirror enter as a copy of any creature on the battlefield.'))]).toStrictEqual([false, false]);
+  });
+});

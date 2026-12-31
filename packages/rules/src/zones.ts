@@ -6,7 +6,7 @@
 // every move, so nobody can link a card entering a hidden zone with what it was (rng.newObjId).
 // Each move emits one 'zone' event carrying the old object's last known information (CR 603.10)
 // and a visibility that only names seats who could see the object at one end of the move.
-import { BESTOWED, unattach } from './bestow.js';
+import { BESTOWED, unattach, isBestowed } from './bestow.js';
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
@@ -368,12 +368,12 @@ function moveOne(
   // A card that enters face down is a creature and nothing else (CR 708.2a).
   const before = enters && !req.faceDown && !copier ? chars(state, lib, obj.id) : null;
   const kind = before ? startingCounter(before.types) : null;
-  if (kind && req.counters[kind] === undefined) {
+  if (kind) {
     loyalty = enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, obj.stack?.x ?? null);
     // CR 702.150a compleated: two fewer for each Phyrexian mana symbol its caster paid life for.
     const byLife = obj.zone === 'stack' ? obj.stack?.paid.phyrexian ?? 0 : 0;
     if (kind === 'loyalty' && typeof loyalty === 'number' && byLife > 0 && before?.keywords.includes('compleated')) loyalty = Math.max(0, loyalty - 2 * byLife);
-    if (typeof loyalty === 'number' && loyalty > 0) req = { ...req, counters: { ...req.counters, [kind]: loyalty } };
+    if (typeof loyalty === 'number' && loyalty > 0) req = { ...req, counters: { ...req.counters, [kind]: (req.counters[kind] ?? 0) + loyalty } };   // Besides any an effect adds.
   }
   const battleTypes = before?.types.includes('battle') ? [...before.subtypes] : null;
   const spell = obj.zone === 'stack' ? obj.stack : null;
@@ -454,9 +454,10 @@ function enterAsItIs(state: GameState, lib: CardLibrary, obj: GameObject, stack:
   const d = chars(state, lib, obj.id);
   const own: AbilityIR[] = d.abilities.map((a) => a.ir);
   for (const rep of more) own.push({ kind: 'replacement', rep, id: '', conf: 'understood', span: { line: 0, start: 0, end: 0, text: '' } } as unknown as AbilityIR);
-  const changes = enteringChanges(state, lib, d, own, d.controller, { ...obj, stack }, undefined, beside);
+  const changes = enteringChanges(state, lib, d, own, d.controller, { ...obj, stack }, undefined, beside, obj.counters);
   if (changes.tapped) obj.status.tapped = true;
-  for (const [kind, n] of Object.entries(changes.counters)) obj.counters[kind] = (obj.counters[kind] ?? 0) + n;
+  if (changes.untapped) obj.status.tapped = false;
+  obj.counters = changes.counters;
   const kind = startingCounter(d.types);
   if (kind) {
     // CR 306.5b: its printed loyalty, besides any counters another effect adds.
@@ -535,7 +536,9 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
   const v = def.values;
   const own = opts.counters ? [...v.abilities, entersWithCounters(opts.counters)] : v.abilities;
   const entering = enteringChanges(state, lib, { id: '', types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors, name: v.name, abilities: [], kind: 'token', owner: controller }, own, controller, opts.spell ?? null,
-    makeObject({ id: 'entering', kind: 'token', owner: controller, controller, zone: 'battlefield', timestamp: state.nextTimestamp, tokenDef: def }), opts.beside);
+    { ...makeObject({ id: 'entering', kind: 'token', owner: controller, controller, zone: 'battlefield', timestamp: state.nextTimestamp, tokenDef: def }),
+      // The copy of a spell cast bestowed enters as an Aura too (CR 702.103b).
+      ...(opts.spell && isBestowed(opts.spell) ? { designations: [BESTOWED], attachedTo: opts.spell.stack?.targets[0]?.[0] ?? null } : {}) }, opts.beside);
   // The copy of a spell has the choices made for the spell, and so has the token it becomes (CR 707.10, 107.3m, 702.33d).
   const cast = opts.spell?.stack ?? null;
   for (let i = 0; i < opts.n; i++) {

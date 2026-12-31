@@ -284,7 +284,9 @@ export function countersForbidden(state: GameState, lib: CardLibrary, on: Target
  */
 export function enteringCountersForbidden(state: GameState, lib: CardLibrary, as: () => Derived, own: readonly AbilityIR[]): (kind: string) => boolean {
   const of = (rule: RuleModIR): rule is Rule<'objectCant'> => rule.k === 'objectCant' && rule.what === 'getCounters';
-  const itself = own.flatMap((a) => (a.kind === 'static' && !a.cond ? a.mods.flatMap((m) => ('rule' in m && of(m.rule) && 't' in m.rule.affected && m.rule.affected.t === 'self' ? [m.rule] : [])) : []));
+  const said = own.flatMap((a) => (a.kind === 'static' && !a.cond ? a.mods.flatMap((m) => ('rule' in m && of(m.rule) && 't' in m.rule.affected && m.rule.affected.t === 'self' ? [m.rule] : [])) : []));
+  // Only what it still says once it is there: it may have lost its abilities (CR 614.12).
+  const itself = said.length === 0 ? [] : said.filter((r) => as().abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && JSON.stringify(m.rule) === JSON.stringify(r))));
   const force = rulesInForce(state, lib).filter((f) => of(f.rule));
   const there = force.length === 0 ? [] : force.filter((f) => of(f.rule) && affects(state, f, f.rule, as()));
   return (kind) => [...itself, ...there.map((f) => f.rule as Rule<'objectCant'>)].some((r) => r.counterKind === undefined || r.counterKind === kind);

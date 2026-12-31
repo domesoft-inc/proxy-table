@@ -66,6 +66,7 @@ function settle(state: GameState, lib: CardLibrary, d: Derived, more: Chosen, be
   const late = enteringAfterChoice(state, lib, d, beside);
   const obj = findObject(state, d.id);
   if (obj && late.tapped) obj.status.tapped = true;
+  if (obj && late.untapped) obj.status.tapped = false;
   for (const c of late.counters) putCounters(state, lib, d.id, c.kind, c.n);
 }
 
