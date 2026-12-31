@@ -633,7 +633,7 @@ function spendText(r: SpendRestrictionIR): string {
 
 function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   if (s.toChosen) return 'a player of your choice adds {C}';
-  if (s.who) { const { who: _who, ...yours } = s; return 'that player adds' + addManaText(yours).slice(3); }
+  if (s.who) { const { who: _who, whoRef: _ref, ...yours } = s; return (s.who === 'targetPlayer' ? 'target player adds' : 'that player adds') + addManaText(yours).slice(3); }
   let body: string;
   // How many: said outright, all of the one type chosen (CR 106.7).
   const oneOf = (): string => (s.n === 1 ? 'one mana of any ' : (isNum(s.n) ? countText(s.n) : manaAmount(s.n)) + ' mana of any one ');
@@ -1265,6 +1265,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return next?.op === 'phaseOut' && next.what.t === 'it' ? { text: chosen + '. Those permanents phase out', used: 2 } : one(chosen);
       }
       if (s.among) {
+        if (s.n === 1 && !s.upTo && Object.keys(s.filter).length === 0 && next?.op === 'mayCast') return one('choose one of them');
         if (s.n !== 1 && s.who === 'you' && !s.orYard && next && 'what' in next && next.what?.t === 'it') {
           const picks = 'choose ' + (s.upTo ? 'up to ' : '') + timesText(s.n) + ' ' + filterText({ ...s.filter, zone: 'hand' }, true) + ' from it. ';
           if (next.op === 'discard') return { text: picks + cap(PLAYER_WORDS[next.who]) + ' discards those cards', used: 2 };

@@ -1068,7 +1068,7 @@ export type StepIR =
       /** "n mana in any combination of colors": each of the n is chosen on its own among the choices (CR 106.1). */
       combination?: true;
       /** "That player adds {G}{G}": into the pool of the player the ability is about. */
-      who?: 'thatPlayer';
+      who?: 'thatPlayer' | 'targetPlayer'; whoRef?: Ref;
       /** "A player of your choice adds {C}": who gets it is asked, except while a cost is being paid. */
       toChosen?: true;
       /** "You don't lose this mana as steps and phases end" for the rest of the turn (CR 500.5). */

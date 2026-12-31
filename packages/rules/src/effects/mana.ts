@@ -48,7 +48,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   // No colour to choose from (CR 106.5) or an amount of nothing: no mana, and that is what the text says.
   if (options.length === 0 || n === 0) return 'next';
   let to = run.you;
-  if (step.who) { const whom = players(run, step.who)[0]; if (whom === undefined) return 'next'; to = whom; }
+  if (step.who) { const whom = players(run, step.who, step.whoRef)[0]; if (whom === undefined) return 'next'; to = whom; }
   // While paying, only the payer's own pool is any use, so there is nothing to ask.
   if (step.toChosen && state.casting === null) {
     const seats = state.players.filter((p) => p.status === 'playing').map((p) => p.seat);
@@ -105,7 +105,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   if (options.length > 1) {
     if (!answers) {
       return askFor(run, makePrompt(state, {
-        seat: run.you, for: run.obj.id, title: 'choosing which mana to add',
+        seat: step.who === 'targetPlayer' ? to : run.you, for: run.obj.id, title: 'choosing which mana to add',   // CR 106.4: whoever adds it says which
         body: { k: 'modes', min: 1, max: 1, texts: options.map((o) => { const one = o.map((m) => '{' + m + '}').join(''); return 'Add ' + (n <= 10 ? one.repeat(n) : one + ' ' + n + ' times'); }) },
         default: { k: 'modes', modes: [0] },
       }));
