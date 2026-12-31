@@ -417,7 +417,9 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       // "Enter as a copy of any creature card in your graveyard that was put there ...": the full matcher looks (enterCopy.ts).
       const copied = b.rep as { apply?: Rec } | undefined;
       if (copied?.apply?.k === 'entersAsCopy') {
-        const { of, ...rest } = copied.apply;
+        const { of, except, ...others } = copied.apply;
+        // "Except it has '...'": an ability in quotes was read, and settled, as one of its own.
+        const rest = { ...others, except: (Array.isArray(except) ? except as Rec[] : []).map((e) => (e.k === 'addAbilities' && Array.isArray(e.abilities) ? { ...e, abilities: e.abilities.filter((a: Rec) => a.conf !== 'understood') } : e)) };
         return moreFields(rest).size === 0 && !offBattlefield({ of }) && only({ of }, 'counters', 'damaged', 'attached', 'colorCount', 'anyOf', 'enteredThisTurn', 'diedThisTurn') ? body : null;
       }
       // "Enters with a +1/+1 counter on it for each other creature you control with a +1/+1 counter on it" (replace.ts anyAmount).
