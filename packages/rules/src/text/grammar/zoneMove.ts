@@ -112,7 +112,6 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   ]),
   // "Shuffle any number of target cards from your graveyard into your library" (CR 701.24): one shuffle for all of them.
   map(seq(word('shuffle'), objectRef, lit('into your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'shuffleInto', what }] : null)),
-  map(seq(word('put'), objectRef, lit('on the bottom of your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'move', what, to: 'library', pos: 'bottom' }] : null)),
   map(lit('shuffle your graveyard into your library'), (): Steps => [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard', controller: 'you' } } }]),
   map(seq(word('return'), objectRef, ownersHand), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   // "return a land you control to its owner's hand": your own, chosen as it resolves, not a target (CR 608.2d, 115.1).
@@ -183,7 +182,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Put your commander into your hand from the command zone" (CR 903.6): which one is chosen when there are two.
   map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'move', what: { t: 'it' }, to: 'hand' }]),
   map(seq(word('put'), objectRef, lit('into your hand')), ([, what]): Steps => [{ op: 'returnToHand', what }]),
-  map(seq(word('put'), objectRef, lit("on top of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'top' }]),
-  map(seq(word('put'), objectRef, lit('on top of your library')), ([, what]): Steps | null => (what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you' ? [{ op: 'move', what, to: 'library', pos: 'top' }] : null)),
-  map(seq(word('put'), objectRef, lit("on the bottom of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'bottom' }]),
+  // CR 401.4: of several, whoever owns them says how they lie, whether "in any order" is written or not (effects/tuck.ts).
+  map(seq(word('put'), objectRef, alt(map(lit('on top of'), () => 'top' as const), map(lit('on the bottom of'), () => 'bottom' as const)), alt(map(lit('your library'), () => 'your' as const), map(alt(lit("its owner's library"), lit("their owner's library"), lit("their owners' libraries")), () => 'owner' as const)), opt(alt(map(lit('in a random order'), () => 'random' as const), map(lit('in any order'), () => 'any' as const)))), ([, what, pos, whose, how]): Steps | null =>
+    (whose === 'your' && !yourYard(what) ? null : [{ op: 'move', what, to: 'library', pos, ...(how === 'random' ? { random: true as const } : {}) }])),
 );

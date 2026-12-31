@@ -61,6 +61,8 @@ export type QStep = StepIR
   | { op: '_endTurn'; combat: boolean }
   /** Myriad (effects/myriad.ts): one token attacking what was chosen, then the delayed trigger that exiles the tokens made. */
   | { op: '_encoreToken'; seat: Seat }
+  /** Several cards are about to go on top or on the bottom of a library together: whose they are says in which order they will lie, and tells nobody (CR 401.4, effects/tuck.ts). */
+  | { op: '_order'; ids: ObjId[]; pos: 'top' | 'bottom' }
   | { op: '_myriadToken'; attacks: Target } | { op: '_myriadExile' }
   /** One opponent's tokens of an eachOpponent token instruction, attacking them or their planeswalker. */
   | { op: '_tokenAt'; step: Extract<StepIR, { op: 'token' }>; attacks: Target }
@@ -118,6 +120,8 @@ export interface Memo {
   hits?: ObjId[];
   /** The process "repeat this process" speaks of, and how often it was repeated (effects/clash.ts). */
   process?: { body: EffectIR; times: number };
+  /** The order chosen for the cards the next instruction puts into a library, the one nearest the top first (effects/tuck.ts). */
+  tuck?: ObjId[];
   /** What got the most votes (effects/vote.ts). */
   voted?: ObjId[];
   /** How many cards a reveal goes on until (effects/looks.ts). */

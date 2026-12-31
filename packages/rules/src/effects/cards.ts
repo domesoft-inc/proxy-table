@@ -26,6 +26,7 @@ import type { Out, Run, StepOf } from './context.js';
 import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
 import { eachKindText } from '../text/explain.js';
+import { tuck } from './tuck.js';
 import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
@@ -47,7 +48,7 @@ export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null)
     for (const [seat, ids] of held) {
       const k = asked.findIndex(([s]) => s === seat);
       const first = k < 0 ? [] : [...new Set(chosenOf(answers, k))].filter((id) => ids.includes(id));
-      moveAll(run, [...first, ...ids.filter((id) => !first.includes(id))], 'library', 'effect', { pos: 'bottom' });
+      tuck(run, [...first, ...ids.filter((id) => !first.includes(id))], 'bottom');
     }
   } else if (step.away === 'shuffle') {
     moveAll(run, held.flatMap(([, ids]) => ids), 'library', 'effect');
@@ -492,10 +493,9 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
     const keys = rest.map((id) => getObject(state, id).card).filter((k): k is NonNullable<typeof k> => k !== null);
     if (scr.lib) shuffles();
     const now = keys.map((k) => state.cards[k]?.obj).filter((id): id is ObjId => typeof id === 'string' && findObject(state, id) !== undefined);
-    const top: ObjId[] = [];
-    for (const id of [...now].reverse()) top.unshift(...moveAll(run, [id], 'library', 'effect', { pos: 'top' }));
+    const top = tuck(run, now, 'top');
     // The searcher knows what they put there; with "reveal it", so does everyone (CR 701.20a).
-    showTo(state, top, step.reveal ? 'all' : [seat]);
+    showTo(state, step.reveal ? [...top].sort() : top, step.reveal ? 'all' : [seat]);
     memo.them = top;
     return 'next';
   }
@@ -640,7 +640,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into your graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of your library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
       seat, title: 'looking at the top of their library', private: !step.reveal,
-      body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + '.' + others },
+      body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + (step.to === 'library' && max > 1 ? ', the first one you choose on top' : '') + '.' + others },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
@@ -662,10 +662,10 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
 /** Asks in which order the cards not taken go on the bottom, where the card leaves it to the player (CR 401.4). */
 function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top: readonly ObjId[], chosen: ObjId[]): Out {
   const rest = top.filter((id) => !chosen.includes(id));
-  if (!step.order || rest.length < 2) return finishDig(run, step, seat, top, chosen);
+  if (step.random || step.rest !== 'bottom' || rest.length < 2) return finishDig(run, step, seat, top, chosen);
   run.memo.scr = { taken: chosen };
   return askFor(run, makePrompt(run.state, {
-    seat, title: 'putting cards on the bottom of their library', private: !step.reveal,
+    seat, title: 'putting cards on the bottom of their library', private: true,
     body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: UNDER_IN_ORDER },
     default: { k: 'chooseObjects', objs: [] },
   }));
@@ -686,12 +686,12 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
   }
   const rest = top.filter((id) => !chosen.includes(id));
   // Put into a hand is what "if you put a card into your hand this way" asks about (CR 608.2c).
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : step.to === 'library' ? tuck(run, chosen, 'top') : moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && (step.to === 'hand' || step.to === 'library')) showTo(state, moved, 'all');
   if (step.rest === 'bottom') {
-    const under = moveAll(run, rest, 'library', 'effect', { pos: 'bottom' });
+    const under = tuck(run, rest, 'bottom');
     // "in a random order": nobody knows which of them is where, the player who looked included.
     if (step.random) randomizeBottom(state, seat, under);
   } else if (step.rest === 'graveyard' || step.rest === 'hand') moveAll(run, rest, step.rest, 'effect');

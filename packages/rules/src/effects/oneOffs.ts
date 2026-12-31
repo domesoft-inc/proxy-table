@@ -1,5 +1,6 @@
 // Instructions that are one sentence long each but ask several players in turn, so each is a step of
 // its own: what was answered so far is kept in the step's memo between questions.
+import { tuck } from './tuck.js';
 import { leftAs } from './context.js';
 import { lifeLocked } from '../playerRules.js';
 import { stamp } from '../state.js';
@@ -58,7 +59,7 @@ export function vault(run: Run, _step: StepOf<'vault'>, answers: Answer[] | null
       answers = null;
       if (again && chosen.length === top.length) {
         pay(state, run.you, 1);
-        moveAll(run, chosen, 'library', 'effect', { pos: 'bottom' });
+        tuck(run, chosen, 'bottom');
         continue;
       }
       kept.last = top;

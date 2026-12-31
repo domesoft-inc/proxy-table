@@ -45,9 +45,9 @@ describe('"the rest on the bottom of their library in any order" is a choice of 
   };
   const library = (t: PlayTable): string[] => t.names([...(t.sc.state.zones.library[1] ?? [])].reverse()).map((n) => n.slice(5));
   const orders = (t: PlayTable): unknown[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' && p.body.max > 0 ? [[p.seat, p.body.from.length, p.private === true]] : []));
-  it('asked with two or more, of cards that everyone has seen', () => {
+  it('asked with two or more, in private: the order is not told, though everyone has seen the cards', () => {
     const t = poke(['One', 'Two', 'Three', 'Ox', 'Deep'], creature('Test Old', '{1}', 1, 1), ['Three', 'One']);
-    expect(orders(t)).toStrictEqual([[1, 3, false]]);
+    expect(orders(t)).toStrictEqual([[1, 3, true]]);
     expect(library(t)).toStrictEqual(['Deep', 'Old', 'Three', 'One', 'Two']);
     expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(['Test Rod', 'Test Ox']);
   });

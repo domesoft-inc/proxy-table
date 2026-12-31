@@ -10,6 +10,7 @@
 // to you until the spell or ability has finished resolving, and the game waits for you to have
 // seen them. Cards revealed on their way elsewhere are shown, the game waits for their
 // controller to go on, and then they move (CR 400.7: as new objects nobody has seen).
+import { tuck } from './tuck.js';
 import { emit } from '../events.js';
 import { nextInt } from '../rng.js';
 import { makePrompt } from '../agenda.js';
@@ -96,9 +97,7 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
     const top = cardsOf(first);
     let order = [...new Set(chosenOf(answers, 0))].filter((id) => top.includes(id));
     order = [...order, ...top.filter((id) => !order.includes(id))];
-    const back: ObjId[] = [];
-    for (const id of [...order].reverse()) back.unshift(...moveAll(run, [id], 'library', 'effect', { pos: 'top' }));
-    memo.them = back;
+    memo.them = tuck(run, order, 'top');
     return 'next';
   }
   if (answers) {
@@ -121,7 +120,7 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
   if (step.reorder) {
     if (all.length < 2) return 'next';
     return askFor(run, makePrompt(state, {
-      seat: looker(first), title: 'putting cards back on top of a library', private: !step.reveal,
+      seat: looker(first), title: 'putting cards back on top of a library', private: true,
       body: { k: 'chooseObjects', from: all, min: all.length, max: all.length, text: 'Choose all of these in the order they go back on the library: the first you choose will be the top card.' },
       default: { k: 'chooseObjects', objs: all },
     }));
@@ -200,7 +199,7 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     if (said === null) {
       memo.scr = { under: revealed };
       return askFor(run, makePrompt(state, {
-        seat, title: 'putting cards on the bottom of their library',
+        seat, title: 'putting cards on the bottom of their library', private: true,
         body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: UNDER_IN_ORDER },
         default: { k: 'chooseObjects', objs: [] },
       }));
@@ -223,7 +222,7 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   else if (step.rest === 'exile') moveNoted(run, 'exiled', rest, 'exile', 'effect');
   else if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
   else {
-    const under = moveAll(run, rest, 'library', 'effect', { pos: 'bottom' });
+    const under = tuck(run, rest, 'bottom');
     if (step.rest === 'bottomRandom') randomizeBottom(state, seat, under);
   }
   memo.them = moved;

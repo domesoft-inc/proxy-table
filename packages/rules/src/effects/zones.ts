@@ -24,6 +24,7 @@ import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
 import { withArmor } from '../umbra.js';
 import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
+import { ordersOf, tuck } from './tuck.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
 
@@ -279,10 +280,19 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     if (said === 'asked') return said;
     if (said.size > 0) { hosts = said; ids = ids.filter((id) => said.get(id) !== null); }
   }
+  // Several on top or on the bottom together: their owner says in which order (CR 401.4), unless that was settled as they were chosen.
+  const end = step.to === 'library' && !step.random && (step.pos === undefined || step.pos === 'top' || step.pos === 'bottom') ? step.pos ?? 'top' : null;
+  if (end !== null && memo.tuck === undefined && ordersOf(run, ids).length > 0) {
+    const { pick: _p, from: _f, ...rest } = step;
+    memo.them = ids;
+    return [{ op: '_order', ids, pos: end }, { ...rest, what: { t: 'it' } }];
+  }
+  const tucked = memo.tuck;
+  delete memo.tuck;
   const onto = new Map([...hosts ?? []].flatMap(([id, to]): [string, Target][] => (to === null ? [] : [[getObject(state, id).card ?? id, to]])));
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
   const there = onBattlefield(state, ids);
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : moveAll(run, ids, step.to, 'effect', over);
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : end !== null && tucked && ids.length > 1 ? tuck(run, [...tucked.filter((id) => ids.includes(id)), ...ids.filter((id) => !tucked.includes(id))], end) : moveAll(run, ids, step.to, 'effect', over);
   for (const id of onto.size === 0 ? [] : moved) {
     const to = onto.get(getObject(state, id).card ?? id);
     if (to && 'obj' in to) attach(state, run.lib, id, to.obj);
