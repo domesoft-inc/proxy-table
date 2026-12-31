@@ -26,6 +26,7 @@ import { becomeChange } from './become.js';
 import { skipStatic } from './turns.js';
 import { monarchStatic } from './designations.js';
 import { generalReplacement } from './replacement.js';
+import { replacementWhen } from './replacementWhen.js';
 import { revealOrTapped } from './revealLand.js';
 import { enterCopy } from './enterCopy.js';
 
@@ -421,7 +422,7 @@ const onItself = alt(lit('counter on it'), lit('counter on ~'));
 const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'total' in q && q.also !== undefined && [q.of, q.also].every((of) => enterAmount({ total: q.total, of }))) || (typeof q !== 'number' && 'total' in q && q.also === undefined && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
 
 /** "~ enters tapped", "~ enters with N <kind> counters on it" (CR 614.1c). */
-export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
+const plainReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(lit('~ enters tapped with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) => [
     { event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } },
     { event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n } },
@@ -434,9 +435,6 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   // "If ~ would die, exile it instead" (CR 614.1a, 614.6).
   map(seq(lit('if ~ would die'), opt(punct(',')), lit('exile it instead')), () =>
     [{ event: 'zoneChange' as const, match: { what: 'self' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'exile' as const } }]),
-  // "Prevent all (combat) damage that would be dealt to ~" (CR 615.1a).
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt to'), alt(map(lit('~'), () => 'self' as const), map(filterPhrase, (f) => (f.plural ? f.f : null)))), ([, combat, , what]) =>
-    [{ event: 'damage' as const, match: combat ? { what, combat: true } : { what }, apply: { k: 'prevent' as const, n: 'all' as const } }]),
   map(seq(filterPhrase, lit('enter untapped')), ([f]) => (f.plural ? [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersUntapped' as const } }] : null)),
   map(seq(filterPhrase, lit('enter tapped')), ([f]) => (f.plural ? [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersTapped' as const } }] : null)),
   map(seq(lit('~ enters with a'), counterKind, onItself, forEach), ([, kind, , n]) =>
@@ -466,6 +464,9 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   lazy(() => enterCopy),   // "You may have ~ enter as a copy of any creature on the battlefield" (grammar/enterCopy.ts)
   lazy(() => revealOrTapped),   // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless ..." (grammar/revealLand.ts)
 );
+
+/** The same, with a condition said first or last (grammar/replacementWhen.ts). */
+export const entersReplacement: P<ReplacementIR[]> = longest<P<ReplacementIR[]>[]>(plainReplacement, replacementWhen(plainReplacement));
 
 /** "~ enters tapped unless ...": the condition has no place in ReplacementIR (see gaps.ts). */
 export const entersTappedUnless: P<true> = map(seq(lit('~ enters tapped'), opt(punct(',')), word('unless')), () => true);

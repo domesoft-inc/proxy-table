@@ -332,7 +332,8 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
       const rep = b.rep as { event?: string; match?: { source?: unknown } } | undefined;
       if (rep?.event === 'damage' && rep.match) {
         const { source, ...rest } = rep.match;
-        return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'counters') ? body : null;
+        const { unless, ...other } = rep as { unless?: unknown };
+        return moreFields({ rep: { ...other, match: rest } }).size === 0 && only({ source }, 'counters', 'anyOf') && only({ unless }, ...ASKED) ? body : null;
       }
       // The source of an ability that triggers again likewise (replace.ts extraTriggers).
       if (rep?.event === 'triggerFires' && rep.match) {
@@ -345,12 +346,16 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
         const { of, ...rest } = copied.apply;
         return moreFields(rest).size === 0 && !offBattlefield({ of }) && only({ of }, 'counters', 'damaged', 'attached', 'colorCount', 'anyOf', 'enteredThisTurn', 'diedThisTurn') ? body : null;
       }
-      return moreFields(body).size === 0 ? body : null;
+      // What holds an effect off is asked as a trigger's condition is (replace.ts excused).
+      const { unless, ...whole } = b.rep as { unless?: unknown };
+      return moreFields({ rep: whole }).size === 0 && only({ unless }, ...ASKED) ? body : null;
     }
     // Keywords with a description (protection), other replacement effects: their matchers do not know these fields.
     default: return moreFields(body).size === 0 ? body : null;
   }
 }
+
+const ASKED = ['counters', 'damaged', 'colorCount', 'anyOf', 'attached', 'enteredThisTurn'] as const;
 
 /** For tests: whether a filter uses any of the fields this file settles. */
 export const usesMore = (f: ObjectFilter): boolean => moreFields({ f }).size > 0;

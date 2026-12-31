@@ -3,7 +3,7 @@
 // (spans aside) for everything the compiler produces. "~" stands for the card.
 import { enterChoiceText } from './enterChoice.js';
 import type { ReplaceWords } from './explainReplace.js';
-import { replaceStep, replacementMore } from './explainReplace.js';
+import { replaceStep, damageTo, replacementMore, sourceText } from './explainReplace.js';
 import type { Color, CostSymbol, ManaChoice } from '@proxytable/shared';
 import { triggerWords } from './explainTrigger.js';
 import { dealtByText, happenedMoreAmount, happenedMoreText, limitSentence, statCompareText, turnFactText } from './explainTurn.js';
@@ -2046,10 +2046,17 @@ function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolea
   return subject + ' X' + dir + ' to cast, where X is ' + quantityText(per);
 }
 
-const REPLACE_WORDS: ReplaceWords = { a: (f) => aFilter(f), many: (f) => filterText(f, true), ref: (r) => refText(r), dur: (d) => durText(d), token: (spec, n) => tokenText(spec, n) };
+const REPLACE_WORDS: ReplaceWords = { a: (f) => aFilter(f), many: (f) => filterText(f, true), ref: (r) => refText(r), dur: (d) => durText(d), token: (spec, n) => tokenText(spec, n), quantity: (q) => quantityText(q) };
 
-function replacementText(r: ReplacementIR): string {
-  if (r.apply.k === 'redirect') return 'All damage that would be dealt to you is dealt to enchanted creature instead';
+function replacementText(rep: ReplacementIR): string {
+  // "If an opponent was dealt damage this turn, ~ enters with ..." (grammar/replacementWhen.ts); "enters tapped unless ..." has words of its own.
+  const { unless, ...r } = rep;
+  if (unless === undefined || (rep.event === 'enter' && rep.apply.k === 'entersTapped' && (unless.c !== 'not' || rep.unlessReveal !== undefined))) return plainReplacementText(rep);
+  return plainReplacementText(r) + (rep.event === 'enter' ? ' if ' : ' as long as ') + conditionText(unless.c === 'not' ? unless.cond : { c: 'not', cond: unless });
+}
+
+function plainReplacementText(r: ReplacementIR): string {
+  if (r.apply.k === 'redirect') return 'All damage that would be dealt to you ' + (r.match.orYou ? 'and other permanents you control ' : '') + 'is dealt to ' + (r.apply.to === 'self' ? '~' : 'enchanted creature') + ' instead';
   if (r.apply.k === 'moveInstead' && r.apply.life && typeof r.match.what === 'object') return 'If a ' + filterText(r.match.what, false) + ' would die, instead exile it and you gain ' + r.apply.life + ' life';
   // "Instead" in general (explainReplace.ts).
   const more = replacementMore(r, REPLACE_WORDS);
@@ -2066,7 +2073,9 @@ function replacementText(r: ReplacementIR): string {
   if (r.event === 'damage' && r.apply.k === 'prevent' && r.apply.countersOnIt && (r.match.toAttached || r.match.what === 'self')) return 'If ' + (r.match.toAttached ? 'the permanent it is attached to' : '~') + ' would be dealt damage, prevent that damage and put that many ' + r.apply.countersOnIt + ' counters on it';
   if (r.event === 'damage' && r.apply.k === 'prevent') {
     const m = r.match;
-    const to = m.what === 'self' ? ' to ~' : m.what !== undefined ? ' to ' + filterText(m.what, true) : m.player !== undefined ? ' to ' + (m.player === 'you' ? 'you' : PLAYER_WORDS[m.player]) : m.recipient === 'player' ? ' to players' : m.recipient === 'permanent' ? ' to permanents' : '';
+    if (r.apply.but !== undefined) return 'If ' + (m.source === undefined ? 'a source' : sourceText(m.source, REPLACE_WORDS)) + ' would deal ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + damageTo(r, REPLACE_WORDS) + ', prevent all but ' + r.apply.but + ' of that damage';
+    if (r.apply.takes || r.apply.gain) return 'If ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage would be dealt' + damageTo(r, REPLACE_WORDS) + ', prevent that damage' + (r.apply.takes ? (r.apply.takes.n === 'one' ? ' and remove a ' + r.apply.takes.kind + ' counter from it' : ' and remove that many ' + r.apply.takes.kind + ' counters from it') : '. You gain life equal to the damage prevented this way');
+    const to = m.orYou && m.what !== undefined && m.what !== 'self' ? ' to you and ' + filterText(m.what, true) : m.what === 'self' ? ' to ~' : m.what !== undefined ? ' to ' + filterText(m.what, true) : m.player !== undefined ? ' to ' + (m.player === 'you' ? 'you' : PLAYER_WORDS[m.player]) : m.recipient === 'player' ? ' to players' : m.recipient === 'permanent' ? ' to permanents' : '';
     const by = m.source === 'self' ? ' by ~' : m.source !== undefined ? ' by ' + filterText(m.source, true) : '';
     if (r.apply.n !== 'all' && m.source !== undefined && m.source !== 'self' && Object.keys(m.source).join() === 'controller') return 'If a source ' + (m.source.controller === 'you' ? 'you control' : 'an opponent controls') + ' would deal ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + to + ', prevent ' + amountText(r.apply.n) + ' of that damage';
     return 'Prevent ' + (r.apply.n === 'all' ? 'all ' : 'the next ' + amountText(r.apply.n) + ' ') + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage that would be dealt' + to + by;
@@ -2093,7 +2102,8 @@ function replacementText(r: ReplacementIR): string {
       if (r.unlessPayLife !== undefined) return 'As ~ enters, you may pay ' + r.unlessPayLife + " life. If you don't, it enters tapped";
       return subject + ' tapped' + (r.unless ? ' unless ' + conditionText(r.unless) : '');
     }
-    case 'entersWithCounters': if (r.escaped) return '~ escapes with ' + quantityText(r.apply.n) + ' ' + r.apply.kind + ' counters on it';
+    case 'entersWithCounters': if (r.optional) return 'You may have ~ enter with ' + (r.apply.n === 1 ? 'a' : amountText(r.apply.n)) + ' ' + r.apply.kind + (r.apply.n === 1 ? ' counter' : ' counters') + ' on it';
+      if (r.escaped) return '~ escapes with ' + quantityText(r.apply.n) + ' ' + r.apply.kind + ' counters on it';
       if (!isNum(r.apply.n) && !('x' in r.apply.n)) return subject + ' with a number of ' + r.apply.kind + ' counters on it equal to ' + quantityText(r.apply.n);
       return subject + ' with ' + (r.apply.n === 1 ? 'a' : amountText(r.apply.n)) + ' ' + r.apply.kind + ' ' + (r.apply.n === 1 ? 'counter' : 'counters') + ' on it';
     case 'manual': return r.apply.text;

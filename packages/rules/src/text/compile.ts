@@ -59,6 +59,7 @@ import { settleChance } from './settleChance.js';
 import { settleTurns } from './settleTurns.js';
 import type { KeywordRead } from './grammar/keyword.js';
 import { keywordRead } from './grammar/keyword.js';
+import { mayEnterWith } from './grammar/replacementWhen.js';
 import { affected, entersReplacement, entersTappedUnless, spellRule, staticAbility } from './grammar/static.js';
 import { namesPlayer, trigger } from './grammar/triggerEvents.js';
 import { thisWayTrigger } from './grammar/casts.js';
@@ -1340,6 +1341,14 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     return null;
   }
   // Replacement: enters tapped / with counters (CR 614.1c).
+  // Unleash, as its reminder says it (CR 702.98a): "you may have ~ enter with a +1/+1 counter on it", and what it can't do while it has one.
+  const may = mayEnterWith(toks, 0, c);
+  if (may) {
+    if (may.i >= toks.length) return { bodies: [{ kind: 'replacement', rep: may.v }] };
+    const then = seq(punct('.'), word('it'))(toks, may.i, c);
+    const rest = then ? whole(staticAbility)([...lex('~'), ...toks.slice(then.i)], 0, c) : null;
+    return rest ? { bodies: [{ kind: 'replacement', rep: may.v }, { kind: 'static', mods: rest.v.mods, ...(rest.v.cond ? { cond: rest.v.cond } : {}) }] } : null;
+  }
   const rep = whole(entersReplacement)(toks, 0, c);
   if (rep) return { bodies: rep.v.map((r) => ({ kind: 'replacement' as const, rep: r })) };
   if (entersTappedUnless(toks, 0, c)) {

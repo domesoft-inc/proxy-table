@@ -16,16 +16,17 @@ import { emit } from './events.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { matchesFilter } from './mana.js';
-import type { GameState, Json, ObjId, Seat, Task } from './state.js';
+import type { GameObject, GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject } from './state.js';
+import { putCounters } from './replaceTasks.js';
 
 export const ENTER_REVEAL = 'enterReveal';
 
 /** What may be done as it enters so that it does not enter tapped: a card revealed, or life paid ("you may pay 2 life. If you don't, it enters tapped"). */
-export type EnterAsk = ObjectFilter | { payLife: number };
+export type EnterAsk = ObjectFilter | { payLife: number } | { /** "You may have ~ enter with a +1/+1 counter on it" (CR 702.98a): nothing to do with entering tapped. */ counter: string; n: number };
 /** The first payment asked for; each is asked on its own, and it stays tapped unless every one of them is made. */
 const lifeAsked = (asks: readonly EnterAsk[]): number | null => { for (const a of asks) if ('payLife' in a) return a.payLife; return null; };
-const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a));
+const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a) && !('counter' in a));
 
 /** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */
 function queue(state: GameState, t: Task): void {
@@ -43,8 +44,10 @@ function fitting(state: GameState, lib: CardLibrary, seat: Seat, filters: readon
  * from entering tapped (replace.ts found no other reason that excuses it). A permanent that
  * something else already has enter tapped stays so, and nothing is asked.
  */
-export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, filters: readonly EnterAsk[]): void {
+export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, asks: readonly EnterAsk[]): void {
   const obj = findObject(state, id);
+  for (const a of asks) if ('counter' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), counter: a.counter, n: a.n } });
+  const filters = asks.filter((a) => !('counter' in a));
   if (!obj || obj.zone !== 'battlefield' || filters.length === 0 || obj.status.tapped) return;
   obj.status.tapped = true;
   const seat = controllerOf(state, lib, obj);
@@ -52,6 +55,23 @@ export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjI
   // CR 119.4: only a player with that much life can pay it.
   if (life !== null ? !canPayLife(state, lib, seat, life) : (state.zones.hand[seat] ?? []).length === 0) return;
   queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat, filters: clone(filters) as unknown as Json } });
+}
+
+/** "You may have ~ enter with a +1/+1 counter on it": stage 0 asks, stage 1 puts it (a counter it enters with is put on it, CR 122.6). */
+function offerCounter(state: GameState, lib: CardLibrary, t: Task, obj: GameObject | null, seat: Seat, kind: string, n: number): void {
+  if (t.stage >= 1) {
+    const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
+    if (obj && answer?.k === 'yesNo' && answer.yes) putCounters(state, lib, obj.id, kind, n, seat);
+    return;
+  }
+  if (!obj) return;
+  const name = chars(state, lib, obj.id).name;
+  const what = n === 1 ? 'a ' + kind + ' counter' : n + ' ' + kind + ' counters';
+  ask(state, makePrompt(state, {
+    seat, for: obj.id, title: 'deciding whether ' + name + ' enters with ' + what,
+    body: { k: 'yesNo', text: 'Does ' + name + ' enter with ' + what + ' on it?' },
+    default: { k: 'yesNo', yes: true },
+  }), { ...t, stage: 1 });
 }
 
 /** The 'enterReveal' task: stage 0 asks, stage 1 shows the card to everyone and has the permanent be untapped. */
@@ -63,6 +83,7 @@ export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): voi
   const life = lifeAsked(asks);
   const obj = findObject(state, id);
   const there = obj !== undefined && obj.zone === 'battlefield';
+  if (typeof t.memo.counter === 'string') return offerCounter(state, lib, t, there ? obj : null, seat, t.memo.counter, typeof t.memo.n === 'number' ? t.memo.n : 1);
   if (t.stage >= 1) {
     const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
     if (life !== null) {

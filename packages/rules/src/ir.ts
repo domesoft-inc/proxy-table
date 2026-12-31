@@ -2270,6 +2270,8 @@ export interface EventFilter {
   recipient?: 'player' | 'permanent';
   /** Damage: "to an opponent or a permanent an opponent controls" (CR 120.1). */
   theirSide?: true;
+  /** Damage, with what: or to this permanent's controller ("to you or a permanent you control"). */
+  orYou?: true;
   /** Damage: only damage to the permanent the source is attached to ("equipped creature", CR 301.5). */
   toAttached?: true;
   /** Counters: only counters of this kind ("+1/+1"). */
@@ -2304,10 +2306,16 @@ export type ReplacementOutcome =
       /** "... instead exile it and you gain 2 life". */
       life?: number }
   /** countersOnIt: "put a +1/+1 counter on that creature for each 1 damage prevented this way". */
-  | { k: 'prevent'; n: Quantity | 'all'; countersOnIt?: string }   // CR 615
+  | { k: 'prevent'; n: Quantity | 'all'; countersOnIt?: string;   // CR 615
+      /** With n 'all': "prevent all but 1 of that damage". */
+      but?: number;
+      /** "... and remove a +1/+1 counter from it" (one however many sources deal it damage at once), "that many": from the permanent itself (CR 615.5). */
+      takes?: { kind: string; n: 'one' | 'thatMany' };
+      /** "You gain life equal to the damage prevented this way." */
+      gain?: true }
   | { k: 'change'; by: Quantity; times?: number }      // "that much plus 1", "twice that many"
-  /** "All damage that would be dealt to you is dealt to enchanted creature instead" (CR 614.9). */
-  | { k: 'redirect' }
+  /** "All damage that would be dealt to you is dealt to enchanted creature instead" (CR 614.9); to: "... is dealt to ~ instead". */
+  | { k: 'redirect'; to?: 'self' }
   | { k: 'skip' }                                      // CR 614.10
   /**
    * "As ~ enters, choose a color" (a creature type, a card name, a player, an opponent, one of the
@@ -2355,6 +2363,7 @@ export interface ReplacementIR { event: ReplacedEvent; match: EventFilter; apply
   unlessReveal?: ObjectFilter;
   /** With entersTapped on the permanent itself: "As ~ enters, you may pay 2 life. If you don't, it enters tapped" (CR 614.1c, 119.4; enterReveal.ts). */
   unlessPayLife?: number;
+  // optional, with entersWithCounters on the permanent itself: "you may have ~ enter with a +1/+1 counter on it" (CR 702.98a), asked by enterReveal.ts.
   /** "Once each turn, if ...": it applies to one event a turn. */
   limit?: 'oncePerTurn' }
 

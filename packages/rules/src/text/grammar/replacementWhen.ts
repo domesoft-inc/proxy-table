@@ -1,0 +1,36 @@
+// A replacement effect that applies only while something is so (CR 614.1, 611.3a): the condition said
+// first ("If an opponent was dealt damage this turn, ~ enters with two +1/+1 counters on it", "during
+// your turn, prevent all damage that would be dealt to ~") or last ("~ enters with a +1/+1 counter on
+// it if you attacked this turn", "... if you cast it from your hand"). And "you may have ~ enter with a
+// +1/+1 counter on it" (CR 702.98a). ReplacementIR.unless holds the condition turned round.
+import type { ConditionIR, ReplacementIR } from '../../ir.js';
+import type { P } from './kit.js';
+import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { condition, whileFirst } from './condition.js';
+import { counterKind } from './counterWords.js';
+import { count } from './quantity.js';
+
+const first: P<ConditionIR> = alt(whileFirst, map(seq(word('if'), condition, punct(',')), ([, c]) => c));
+const last: P<ConditionIR> = map(seq(opt(punct(',')), alt(word('if'), lit('as long as')), condition), ([, , c]) => c);
+
+/**
+ * With the condition put on it. What a permanent does as it enters is asked before it is there, so
+ * nothing about itself can be asked then, but for how the spell it is was cast (replace.ts).
+ */
+const when = (reps: readonly ReplacementIR[], cond: ConditionIR): ReplacementIR[] | null => {
+  const cast = cond.c === 'youCast' && !cond.ofIt;
+  const words = JSON.stringify(cond);
+  if (reps.length === 0 || (!cast && (words.includes('youCast') || words.includes('"c":"manual"')))) return null;
+  const fits = reps.every((r) => r.unless === undefined && r.unlessReveal === undefined && r.unlessPayLife === undefined && !r.escaped && !r.optional && r.apply.k !== 'chooseAsEnters' && r.apply.k !== 'entersUnder'
+    && (r.event !== 'enter' ? !cast : r.match.what === 'self' ? !words.includes('"t":"self"') : !cast));
+  return fits ? reps.map((r) => ({ ...r, unless: cond.c === 'not' ? cond.cond : { c: 'not', cond } })) : null;
+};
+
+/** Built from the plain replacement abilities (static.ts entersReplacement), which it wraps. */
+export const replacementWhen = (plain: P<ReplacementIR[]>): P<ReplacementIR[]> => alt<P<ReplacementIR[]>[]>(
+  map(seq(first, plain), ([cond, reps]) => when(reps, cond)),
+  map(seq(plain, last), ([reps, cond]) => when(reps, cond)),
+);
+
+export const mayEnterWith: P<ReplacementIR> = map(seq(lit('you may have ~ enter with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on it')), ([, n, , kind]) =>
+  (typeof n !== 'number' ? null : { event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n }, optional: true }));
