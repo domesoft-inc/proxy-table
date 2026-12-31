@@ -126,11 +126,14 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   // "exiled with ~", "the chosen creature": the source's own links (CR 607.2a, 607.2d; linked.ts).
   if (f.linkedTo && !isLinked(state, source, f.linkedTo, d.id)) return false;
   // "that attacked this turn": the log has the ids of the creatures declared as attackers (CR 508.1).
-  if (f.attackingFoe && !(you !== undefined && (state.turn.combat?.attackers ?? []).some((a) => a.id === d.id && a.target !== null && 'player' in a.target && a.target.player !== you))) return false;
-  if (f.attackingYou && !(you !== undefined && (state.turn.combat?.attackers ?? []).some((a) => a.id === d.id && a.target !== null && 'player' in a.target && a.target.player === you))) return false;
-  if (f.attackingThat) {
-    const seat = env?.that?.();
-    if (seat === undefined || !(state.turn.combat?.attackers ?? []).some((a) => a.id === d.id && a.target !== null && 'player' in a.target && a.target.player === seat)) return false;
+  if (f.attackingFoe || f.attackingYou || f.attackingThat) {
+    // The player it attacks, or attacked as it left the battlefield (CR 608.2h).
+    const target = (state.turn.combat?.attackers ?? []).find((a) => a.id === d.id)?.target;
+    const attacked = target && 'player' in target ? target.player : d.leftAttacked;
+    if (attacked === undefined) return false;
+    if (f.attackingFoe && (you === undefined || attacked === you)) return false;
+    if (f.attackingYou && attacked !== you) return false;
+    if (f.attackingThat && attacked !== env?.that?.()) return false;
   }
   if (f.attackedThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.attacked.includes(d.id) ?? false))) return false;
   // "with mana value X": only where X is known (an effect that resolves).

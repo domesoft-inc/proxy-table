@@ -194,6 +194,8 @@ export interface Derived {
   baseToughness: number | null;
   /** Last known information of a creature that was attacking as it left (CR 608.2h). */
   leftAttacking?: true;
+  /** And the player it was attacking, when it was a player. */
+  leftAttacked?: Seat;
   /** Printed loyalty off the battlefield, loyalty counters on it (CR 209.1, 306.5c). */
   loyalty: number | null;
   abilities: DerivedAbility[];

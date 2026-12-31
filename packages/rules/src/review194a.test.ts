@@ -380,3 +380,50 @@ describe('"for as long as it has a vow counter on it" (CR 611.2b)', () => {
     expect(held()).toBe(0);
   });
 });
+
+describe('choices made as permanents enter together (CR 614.12, 614.13a)', () => {
+  it('a copy that chooses a type gets nothing from a permanent that entered with it, whichever chose first', () => {
+    const shifter = being('Shifter', 'Shapeshifter', '1/1', 'As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.');
+    const lord = being('Lord', 'Giant', '3/3', 'As this creature enters, choose a creature type.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it.');
+    const mirror = being('Mirror', 'Illusion', '0/0', 'You may have Test Mirror enter as a copy of any creature on the battlefield.');
+    const rite = spell('Rite', 'Return all creature cards from your graveyard to the battlefield.');
+    const elves: Chooser = (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'Elf' } : undefined);
+    for (const yard of [[lord, mirror], [mirror, lord]]) {
+      const t = playTable({ battlefield: [[shifter], []], graveyards: [yard, []], hands: [[rite], []] });
+      const old = t.sc.id('Test Shifter');
+      t.cast(0, 'Test Rite', both(elves, (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [old] } : undefined)));
+      const copy = t.sc.state.zones.battlefield.find((id) => id !== old && chars(t.sc.state, t.sc.lib, id).name === 'Test Shifter') as ObjId;
+      expect(chars(t.sc.state, t.sc.lib, copy).subtypes).toContain('Elf');
+      expect(t.sc.state.objects[copy]?.counters).toStrictEqual({});
+    }
+  });
+});
+
+describe('life paid as a permanent enters (CR 614.12, 614.1c)', () => {
+  const toll = (n: number) => "As this creature enters, you may pay " + n + " life. If you don't, it enters tapped.";
+  it('each payment that is asked for is asked, and it is untapped only when all were made', () => {
+    const run = (yes: boolean[]) => {
+      const t = playTable({ hands: [[being('Gate', 'Wall', '0/4', toll(2) + '\n' + toll(3), '{0}')], []] });
+      let i = 0;
+      t.cast(0, 'Test Gate', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: yes[i++] ?? false } : undefined));
+      return [t.life(0), t.sc.find('Test Gate').status.tapped];
+    };
+    expect(run([true, true])).toStrictEqual([35, false]);
+    expect(run([true, false])).toStrictEqual([38, true]);
+    expect(run([false, false])).toStrictEqual([40, true]);
+  });
+  it('is paid before it is there: its own ability does not see it, that of another permanent does', () => {
+    const grow = 'Whenever you lose life, put a +1/+1 counter on this creature.';
+    const t = playTable({ battlefield: [[being('Watcher', 'Imp', '1/1', grow)], []], hands: [[being('Payer', 'Imp', '1/1', toll(2) + '\n' + grow, '{0}')], []] });
+    t.cast(0, 'Test Payer', say(true));
+    expect([t.life(0), countersOf(t, 'Test Watcher'), countersOf(t, 'Test Payer')]).toStrictEqual([38, 1, 0]);
+  });
+});
+
+describe('"a creature attacking you dies" (CR 603.10a, 608.2h)', () => {
+  it('is asked of what it attacked as it left', () => {
+    const t = playTable({ players: 3, battlefield: [[ox('Raider'), ox('Other')], [thing('Moat', 'Enchantment', 'Whenever a creature attacking you dies, you gain 1 life.'), ox('Guard', 3, 3)], [ox('Watch', 3, 3)]] });
+    fight(t, [['Test Raider', 1], ['Test Other', 2]], [['Test Guard', 'Test Raider'], ['Test Watch', 'Test Other']]);
+    expect([t.sc.find('Test Raider').zone, t.sc.find('Test Other').zone, t.life(1)]).toStrictEqual(['graveyard', 'graveyard', 41]);
+  });
+});

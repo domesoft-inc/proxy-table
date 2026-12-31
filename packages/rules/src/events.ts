@@ -116,7 +116,9 @@ export type EventBody =
   | { k: 'chapterResolved'; saga: ObjId }
   /** Damage dealt (CR 120.3). commander: the card key when it is combat damage from a commander to a player (CR 903.10a). */
   | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null }
-  | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix' }
+  | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix';
+      /** Paid as this permanent entered: it was not there yet (CR 614.12). */
+      asEnters?: ObjId }
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
   | { k: 'draw'; seat: Seat; n: number }
   | { k: 'tap' | 'untap'; obj: ObjId }

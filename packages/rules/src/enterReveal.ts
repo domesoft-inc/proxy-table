@@ -23,6 +23,7 @@ export const ENTER_REVEAL = 'enterReveal';
 
 /** What may be done as it enters so that it does not enter tapped: a card revealed, or life paid ("you may pay 2 life. If you don't, it enters tapped"). */
 export type EnterAsk = ObjectFilter | { payLife: number };
+/** The first payment asked for; each is asked on its own, and it stays tapped unless every one of them is made. */
 const lifeAsked = (asks: readonly EnterAsk[]): number | null => { for (const a of asks) if ('payLife' in a) return a.payLife; return null; };
 const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a));
 
@@ -65,7 +66,14 @@ export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): voi
   if (t.stage >= 1) {
     const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
     if (life !== null) {
-      if (there && obj && answer?.k === 'yesNo' && answer.yes && canPayLife(state, lib, seat, life)) { payLife(state, seat, life); obj.status.tapped = false; }
+      if (!there || !obj || answer?.k !== 'yesNo' || !answer.yes || !canPayLife(state, lib, seat, life)) return;
+      payLife(state, seat, life);
+      // It was not there yet as the life was paid: its own abilities do not see it (triggers.ts).
+      const paid = state.events[state.events.length - 1]?.e;
+      if (paid?.k === 'life') paid.asEnters = id;
+      const rest = asks.filter((_a, i) => i !== asks.findIndex((a) => 'payLife' in a));
+      if (rest.length === 0) obj.status.tapped = false;
+      else queue(state, { ...t, stage: 0, memo: { ...t.memo, filters: clone(rest) as unknown as Json } });
       return;
     }
     if (!there || !obj || !answer || answer.k !== 'chooseObjects') return;
@@ -78,6 +86,8 @@ export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): voi
     return;
   }
   if (!there || !obj) return;
+  // CR 119.4: a further payment too can only be made with that much life.
+  if (life !== null ? !canPayLife(state, lib, seat, life) : (state.zones.hand[seat] ?? []).length === 0) return;
   const name = chars(state, lib, id).name;
   if (life !== null) {
     ask(state, makePrompt(state, {

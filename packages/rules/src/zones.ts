@@ -303,7 +303,9 @@ function rememberSpell(state: GameState, lib: CardLibrary, old: GameObject): voi
 /** The object's last known information (CR 603.10, 608.2h), taken before it moves. */
 function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   const lki = clone(chars(state, lib, id));
-  if (state.turn.combat?.attackers.some((a) => a.id === id)) lki.leftAttacking = true;
+  const attack = state.turn.combat?.attackers.find((a) => a.id === id);
+  if (attack) lki.leftAttacking = true;
+  if (attack?.target && 'player' in attack.target) lki.leftAttacked = attack.target.player;
   // The engine keeps no copiable values of an object that is gone; that they were another's is kept (CR 707.2).
   const obj = findObject(state, id);
   if (obj && isCopying(state, obj)) lki.copied = true;
@@ -406,7 +408,7 @@ function moveOne(
   // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless ..." (enterReveal.ts), likewise.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') revealAfterEntering(state, lib, result.obj, entering.reveal);
   // CR 614.12: "As ~ enters, choose ..." (enterChoice.ts), likewise.
-  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') { chooseAfterEntering(state, lib, result.obj); preparedAfterEntering(state, lib, result.obj); }
+  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') { chooseAfterEntering(state, lib, result.obj, enteredTogether(state, batchNo)); preparedAfterEntering(state, lib, result.obj); }
   // Counters it entered with whose number two or more effects change: its controller is asked about their order now.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield') for (const l of entering.later) putCounters(state, lib, result.obj, l.kind, l.n, undefined, l.n);
   // Said in the log: players expect a death here, and there was none (CR 614.6).
@@ -466,7 +468,7 @@ function enterAsItIs(state: GameState, lib: CardLibrary, obj: GameObject, stack:
   riotAfterEntering(state, lib, obj.id);
   entersUnderAfterEntering(state, lib, obj.id);
   revealAfterEntering(state, lib, obj.id, changes.reveal);
-  chooseAfterEntering(state, lib, obj.id);
+  chooseAfterEntering(state, lib, obj.id, beside);
   preparedAfterEntering(state, lib, obj.id);
   for (const l of changes.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.n);
 }
@@ -563,7 +565,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       riotAfterEntering(state, lib, obj.id);
       revealAfterEntering(state, lib, obj.id, entering.reveal);
       entersUnderAfterEntering(state, lib, obj.id);
-      chooseAfterEntering(state, lib, obj.id);
+      chooseAfterEntering(state, lib, obj.id, opts.beside ?? []);
       preparedAfterEntering(state, lib, obj.id);
     }
     // CR 508.4: put onto the battlefield attacking; it was never declared, so no 'attack' event.
