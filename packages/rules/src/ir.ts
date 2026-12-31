@@ -1411,7 +1411,9 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
   /** Cards of a library or hand shown to everyone (CR 701.20). */
   | 'revealed'
   /** Put into a library by a move that keeps count (StepIR move tally): "then draw that many cards". */
-  | 'tucked';
+  | 'tucked'
+  /** Put onto the battlefield by a move (StepIR move): "if you put a Cave onto the battlefield this way". */
+  | 'entered';
 /** Amounts an instruction of the resolving effect really caused (CR 119, 120.10, 122). */
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged'
   /** Counters put on creatures (CR 122.6); the players who drew a card (CR 121.1). */

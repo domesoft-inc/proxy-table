@@ -118,6 +118,7 @@ const theOne = alt(
 const orMore: P<[Comparison, number]> = alt(
   map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
   map(lit('one or more'), () => ['>=', 1] as [Comparison, number]),
+  map(seq(lit('at least'), number), ([, n]) => ['>=', n] as [Comparison, number]),
 );
 const dealtTo: P<'anOpponent' | 'aPlayer' | 'you'> = alt<P<'anOpponent' | 'aPlayer' | 'you'>[]>(
   map(seq(lit('an opponent'), word('is', 'was')), () => 'anOpponent' as const),
@@ -172,6 +173,14 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
     const put: ConditionIR = withFilter({ c: 'result' as const, of: 'returned' as const }, n.f);
     return did ? put : { c: 'not' as const, cond: put };
   }),
+  // "If you put a Cave onto the battlefield this way", "if you didn't put a card onto the battlefield this way".
+  map(seq(word('you'), alt(map(word('put'), () => true), map(lit("(didn't|don't) put"), () => false)), word('a', 'an'), noun, lit('onto the battlefield'), THIS_WAY), ([, did, , n]) => {
+    if (n.plural) return null;
+    const put: ConditionIR = withFilter({ c: 'result' as const, of: 'entered' as const }, n.f);
+    return did ? put : { c: 'not' as const, cond: put };
+  }),
+  // "If another Desert was returned this way": any but the source of the ability.
+  map(seq(word('another'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : { c: 'result' as const, of, filter: sortFilter({ ...(n.f ?? {}), other: true }) })),
   map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null
     // What others sacrificed by the same instruction is none of yours (CR 701.21a: a player sacrifices what they control).
     : withFilter({ c: 'result' as const, of }, of === 'sacrificed' ? sortFilter({ ...(n.f ?? {}), controller: 'you' }) : n.f))),
@@ -281,11 +290,11 @@ function leaves(s: StepIR): Kind[] {
     case 'discardOrSacrifice': return ['discarded', 'sacrificed', 'died'];
     case 'counter': return ['countered'];
     case 'exile': return ['exiled'];
-    case 'impulse': return s.now && !s.faceDown ? ['exiled'] : [];
+    case 'impulse': return !s.faceDown ? ['exiled'] : [];
     case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
     case 'mill': return ['milled'];
     case 'returnToHand': return ['returned'];
-    case 'move': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.tally ? ['tucked'] : [];
+    case 'move': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.tally ? ['tucked'] : s.to === 'battlefield' ? ['entered'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
     case 'castNow': return ['cast'];

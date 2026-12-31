@@ -31,7 +31,7 @@ import { copySpellText, exceptText } from './explainCopies.js';
 
 const NUMBER_NAMES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-const article = (w: string): string => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
+const article = (w: string): string => (w.startsWith('another ') ? '' : /^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
 
 const PLURALS: Readonly<Record<string, string>> = {
   Elf: 'Elves', Dwarf: 'Dwarves', Wolf: 'Wolves', Werewolf: 'Werewolves', Ally: 'Allies', Mouse: 'Mice', Ox: 'Oxen', Sphinx: 'Sphinxes', Fox: 'Foxes',
@@ -253,7 +253,7 @@ const isNum = (q: Quantity): q is number => typeof q === 'number';
 
 const RESULT_WORDS: Readonly<Record<string, string>> = {
   destroyed: 'destroyed', sacrificed: 'sacrificed', discarded: 'discarded', countered: 'countered', exiled: 'exiled', milled: 'milled',
-  returned: "returned to its owner's hand", tapped: 'tapped', untapped: 'untapped', died: 'that died', cast: 'cast', beheld: 'beheld', revealed: 'revealed', tucked: 'put into your library',
+  returned: "returned to its owner's hand", tapped: 'tapped', untapped: 'untapped', died: 'that died', cast: 'cast', beheld: 'beheld', revealed: 'revealed', tucked: 'put into your library', entered: 'put onto the battlefield',
 };
 /** "creature sacrificed", "cards discarded": what "this way" is said of. */
 function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean, card = false): string {
@@ -1421,6 +1421,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(top + ', ' + pick.replace('card card', 'card') + ' and ' + rest);
     }
     case 'impulse':
+      exiledCards = true;
       // "Until end of turn, you may cast noncreature spells from among those cards without paying their mana costs."
       if (s.only || s.once || (s.free && s.castOnly)) {
         const whose = !s.of ? 'your' : s.of.t === 'target' ? s.of.req.text + "'s" : s.of.t === 'player' ? PLAYER_WORDS[s.of.p] + "'s" : "that player's";
@@ -1899,6 +1900,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.was) return 'it was ' + (Object.keys(c.filter ?? {}).join() === 'attacking' ? 'attacking' : aFilter(c.filter ?? {}));
       if (c.of === 'died') return (more !== null ? more + resultNoun('x', c.filter, true).replace(/ x$/, '') + ' died' : article(resultNoun('x', c.filter, false).replace(/ x$/, '')) + ' died') + tail;
       if (c.of === 'returned') return (more !== null ? more + resultNoun(c.of, c.filter, true).replace(' returned ', ' were returned ') : article(resultNoun(c.of, c.filter, false)).replace(' returned ', ' was returned ')) + tail;
+      if (c.of === 'entered') return 'you put ' + (more !== null ? more + resultNoun(c.of, c.filter, true) : article(resultNoun(c.of, c.filter, false))).replace(' put onto', ' onto') + tail;
       return more !== null ? more + resultNoun(c.of, c.filter, true).replace(/ (\S+)$/, ' were $1') + tail : article(resultNoun(c.of, c.filter, false)).replace(/ (\S+)$/, ' was $1') + tail;
     }
     case 'dealtThisWay': return (c.who === 'object' ? (c.filter ? aFilter(c.filter).replace(/ card$/, ' permanent') : 'a permanent') + ' was' : c.who === 'you' ? 'you were' : c.who === 'anOpponent' ? 'an opponent was' : 'a player was') + ' dealt ' + (c.n[1] === 1 ? '' : c.n[1] + ' or more ') + 'damage this way';
