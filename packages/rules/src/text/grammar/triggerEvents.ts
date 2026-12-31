@@ -480,7 +480,7 @@ export const watchedThisTurn: P<{ when: TriggerIR; on: Ref; dur?: 'endOfCombat' 
 
 /** "that creature", "any of those creatures", "a creature that fought this way": what the instructions before spoke of. */
 const watchedOnes: P<{ on: Ref; fought?: true }> = alt<P<{ on: Ref; fought?: true }>[]>(
-  map(lit('(any|one) of those creatures'), () => ({ on: { t: 'it' as const } })),
+  map(lit('(any|either|one) of those creatures'), () => ({ on: { t: 'it' as const } })),
   map(lit('a creature that fought this way'), () => ({ on: { t: 'it' as const }, fought: true as const })),
   map(thatRef('creature'), (on) => ({ on })),
 );

@@ -1141,7 +1141,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'delayed':
       
       // In the card's own words (CR 603.7): the engine waits for it, for the turn or until state-based actions are next checked.
-      if (s.watch === 'object' && s.on && s.when.ev === 'dealsDamage') return one((s.dur === 'untilYourNextTurn' ? 'until your next turn, whenever any of those creatures deals combat damage to a player, ' : 'whenever that creature deals combat damage to a player this ' + (s.dur === 'endOfCombat' ? 'combat, ' : 'turn, ')) + chainText(s.body.steps));
+      if (s.watch === 'object' && s.on && s.when.ev === 'dealsDamage' && s.when.whose === 'each') return one((s.dur === 'untilYourNextTurn' ? 'until your next turn, whenever any of those creatures deals combat damage to a player, ' : 'whenever that creature deals combat damage to a player this ' + (s.dur === 'endOfCombat' ? 'combat, ' : 'turn, ')) + chainText(s.body.steps));
       if (s.watch === 'object' && s.on && ((s.when.ev !== 'dies' && s.when.ev !== 'tapped') || s.dur !== 'untilEOT')) {
         return one((s.dur === 'untilYourNextTurn' ? 'until your next turn, ' : '') + triggerText({ ...s.when, filter: { types: ['creature'] } }).replace(/^When(?:ever)? an? creature /, 'whenever any of those creatures ') + (s.dur === 'untilEOT' ? ' this turn' : '') + ', ' + chainText(s.body.steps));
       }
@@ -1150,6 +1150,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.watch === 'damaged' && s.dur === 'untilEOT') return one('if a ' + (s.when.filter?.types ? 'creature' : 'permanent') + (s.when.filter?.controller === 'you' ? ' you control' : '') + ' dealt damage this way dies this turn, ' + chainText(s.body.steps));
       if (s.watch === 'damaged') return one('if ' + (s.when.filter ? article(filterText(s.when.filter)) + (s.when.ev === 'dies' ? ' dies' : ' was destroyed') : s.when.ev === 'dies' ? 'it dies' : 'it is destroyed') + ' this way, ' + chainText(s.body.steps));
       if (s.once) return one(triggerText(s.when).replace(/^When(?:ever)? you cast /, 'when you next cast ') + ' this turn, ' + chainText(s.body.steps));
+      if (s.dur === 'untilYourNextTurn') return one('until your next turn, ' + triggerText(s.when).replace(/^W/, 'w') + ', ' + chainText(s.body.steps));
       if (s.dur === 'untilEOT') return one(triggerText(s.when).replace(/^W/, 'w') + ' this turn, ' + chainText(s.body.steps));
       {
         // Of several instructions, or one with a part of its own ("unless you pay", "when you do"), the moment goes first: said last it would seem to belong to the last of them only.
