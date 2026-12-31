@@ -9,6 +9,7 @@
 // trigger here is what compile.ts reads; it falls back to trigger.ts, so whatever that file read is
 // read the same. A list is read only when every event in it reads whole; otherwise the first event
 // alone is the trigger and the rest stays in the text for the players, as before.
+import { countsMoved } from '../../ir.js';
 import type { Comparison, ObjectFilter, Ref, TriggerIR } from '../../ir.js';
 import type { Step, ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
@@ -289,6 +290,8 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
     if (tk.w === 'that' && says(k + 1, 'token') && rest.slice(0, k).some((_, j) => says(j, 'create'))) return false;
     // How many were declared together is known (triggers.ts declaredTogether).
     if (tk.w === 'that' && says(k + 1, 'many') && r.v.ev === 'attacks' && !r.v.or) return false;
+    // So is how many moved at one time ("whenever you discard one or more cards, ... that many ..."; triggers.ts movedTogether).
+    if (tk.w === 'that' && says(k + 1, 'many', 'much') && countsMoved(r.v) && !r.v.or) return false;
     // "Return ~ ... with a +1/+1 counter on it": what enters.
     if (tk.w === 'it' && says(k - 1, 'on') && says(k - 2, 'counter', 'counters') && rest.slice(Math.max(0, k - 6), k - 2).some((x) => x.k === 'word' && x.w === 'with')) return false;
     // "One or more opponents lose life, you may cast target ... card ...; if that spell ..., exile it": players are no "it"; it is the target.
@@ -382,6 +385,13 @@ function nextEvent(t: readonly Token[], start: number, firstEnd: number, at: num
   return null;
 }
 
+/** "Search your library for a basic land card, reveal it, put it into your hand, then shuffle": "it" is the card found (CR 701.23), whatever the ability triggered on. */
+function withoutSearch(t: readonly Token[]): readonly Token[] {
+  const from = t.findIndex((tk) => tk.k === 'word' && tk.w === 'search');
+  const to = t.findIndex((tk, i) => i > from && tk.k === 'word' && tk.w === 'shuffle');
+  return from < 0 || to < 0 ? t : [...t.slice(0, from), ...t.slice(to)];
+}
+
 /**
  * "When/Whenever <event>" with more events and "<event> or <event>" (TriggerIR.or), or what
  * trigger.ts reads. A list is not read, and the first event stands alone as before, when:
@@ -417,8 +427,10 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
   if (events.length === 1) return alone;
   if (duringTurn(t, at, c)) return alone;
   // (Of the one permanent the source is attached to, whichever way it left, "it" is that permanent.)
-  const same = shared && events.every((e) => e.subject === 'attached' && (e.ev === 'dies' || e.ev === 'exiled'));
-  if (!same && t.slice(at).some((tk) => tk.k === 'word' && REFERS.has(tk.w))) return alone;
+  // (And of ~ itself: whatever happened to it, "it" is ~.)
+  const same = (shared && events.every((e) => e.subject === 'attached' && (e.ev === 'dies' || e.ev === 'exiled')))
+    || events.every((e) => ['enters', 'dies'].includes(e.ev) && !e.or && e.filter?.nameIsSelf === true && Object.keys(e.filter).length === 1);
+  if (!same && withoutSearch(t.slice(at)).some((tk) => tk.k === 'word' && REFERS.has(tk.w))) return alone;
   const [a, b] = events;
   // "you attack or block with three or more creatures": the number is said of both.
   if (events.length === 2 && shared && a && b && a.ev === 'attacks' && a.oneOrMore && !a.attackers && !a.whose && b.ev === 'blocks' && b.attackers) events[0] = { ...a, whose: 'your', attackers: b.attackers };

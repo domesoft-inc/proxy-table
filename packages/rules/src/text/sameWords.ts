@@ -51,7 +51,7 @@ function writtenOut(text: string, card: Card): string {
 }
 
 /** A trigger whose event names one player and nobody else, up to its comma: "they" after it is that player (opens a group). */
-const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(?:opponents?|players?|creatures?)\\b)[^,.\\n]*|[Ww]henever [^,.\\n]* deals? (?:combat )?damage to (?:a player|an opponent)|At the beginning of each (?:opponent|player)'s [^,.\\n]*)";
+const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(?:opponents?|players?|creatures?)\\b)[^,.\\n]*|[Ww]henever [^,.\\n]* deals? (?:combat )?damage to (?:a player|an opponent)|At the beginning of (?:combat on )?each (?:opponent|player)'s [^,.\\n]*)";
 
 /**
  * Ways a card says a thing that the reader knows in other words. Each pair means exactly the same
@@ -233,6 +233,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b([Dd]ouble) (~|this creature|that creature|equipped creature|enchanted creature|(?:another )?target (?:attacking )?creature)'s (power and toughness|power|toughness)(?= until)/g, '$1 the $3 of $2'],
   // "Whenever an opponent draws a card, they lose 2 life": the one player the event names is "that player", also as whose permanents are counted.
   [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they (lose|gain|draw|discard|create|mill|sacrifice)(?= (?:a|an|one|two|three|four|five|six|X|that many|that much|\\d+|half)\\b)', 'gm'), '$1that player $2s'],
+  [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they may (?=(?:pay|discard|sacrifice|draw)\\b)', 'gm'), '$1that player may '],
   [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they get(?= [^.\\n]*(?:counters?\\b|\\{E\\}))', 'gm'), '$1that player gets'],
   [new RegExp(ONE_PLAYER + ', (?:you )?(?:~|this creature|this enchantment|this artifact|it|create|draw|put|that player|you gain)(?:(?!target|opponent|each player|creatures? )[^.\\n])* (?:for each|the number of) [^.,\\n]*?)they control(?!led)\\b', 'gm'), '$1that player controls'],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],

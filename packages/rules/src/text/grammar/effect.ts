@@ -50,7 +50,7 @@ import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } 
 import { preventChosen, preventNext, preventThen, redirectNext, shieldTrigger, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, groupOffer, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
-import { conditionThisWay, forEachThisWay, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
+import { cardsOfTargets, conditionThisWay, forEachThisWay, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
 import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.js';
@@ -982,7 +982,7 @@ const ownAmounts = (steps: Steps): boolean => steps.some((s) => ('who' in s && (
 /** One clause; the longest reading wins. */
 export const clause: P<Steps> = (t, i, c) => { const r = anyClause(t, i, c); return r && ownAmounts(r.v) ? null : r; };
 const anyClause: P<Steps> = longest<P<Steps>[]>(
-  actionWord, preventAll, movesThisWay, lifeOfTargets, sacrificeOfTargets,
+  actionWord, preventAll, movesThisWay, lifeOfTargets, cardsOfTargets, sacrificeOfTargets,
   // The clause is read once, and never a second "for each player, " inside it, which would mean nothing.
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
   map(seq(forEachOf, not(forEachOf), lazy(() => clause), opt(lit('until ~ leaves the battlefield'))), ([who, , steps, until]) => {
@@ -1184,7 +1184,9 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; per?: Quantity; they?: true;
   // "unless you return a land you control to its owner's hand": a cost that is not mana (CR 118.12).
   map(seq(word('unless'), word('you'), ahead(word('return', 'sacrifice', 'discard', 'tap', 'exile', 'remove')), deed), ([, , , c]) => ({ who: 'you' as const, cost: c })),
   // "That player discards two cards unless they discard a land card": the other cost is not mana (CR 118.12a).
-  map(seq(word('unless'), payer, ahead(word('discard')), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
+  map(seq(word('unless'), payer, ahead(word('discard', 'discards', 'sacrifice', 'sacrifices')), deed), ([, p, , c]) =>
+    // ("another creature" is other than the one the sentence is about, which a cost cannot say.)
+    (PAYERS.includes(p) && !JSON.stringify(c).includes('"other":true') ? { who: p, cost: c, they: true as const } : null)),
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
   map(seq(word('unless'), payer, word('discards', 'discard'), word('a'), word('card')), ([, p]) => (PAYERS.includes(p) ? { who: p, cost: { parts: [{ k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1 }] }, they: true as const } : null)),
 );
@@ -1255,9 +1257,15 @@ function at(t: readonly Token[], i: number, p: P<unknown>, c: ParseCtx): number 
   return p(t, i, c)?.i ?? null;
 }
 
+const COUNTER_THEN_IT = seq(word('counter', 'counters'), lit("on ~ and it"), word('deals', 'gains', 'gets', "can't"));
 /** A chain of clauses within one sentence, toks[from, to). */
 function chain(text: string, toks: readonly Token[], from: number, to: number, c: ParseCtx): StepIR[] {
   const t = toks.slice(0, to);
+  // "Put a +1/+1 counter on ~ and it deals 1 damage ...": "it" is the permanent the instruction before was about (CR 608.2c).
+  for (let k = from + 3; k < to; k++) {
+    const it = t[k] as Token;
+    if (it.k === 'word' && it.w === 'it' && at(t, k - 4, COUNTER_THEN_IT, c) !== null) t[k] = { k: 'self', from: it.from, to: it.to };
+  }
   const steps: StepIR[] = [];
   let i = from;
   /** Where the clause before began, when it was "~ deals damage ..." with the source named. */
@@ -1960,6 +1968,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         const before = chain(text, toks, s, u, c);
         // "Its controller loses 3 life unless they sacrifice another nonland permanent": other than that creature, which a cost cannot say.
         if (!calledOff(before) || (!either.v.you && JSON.stringify(either.v.two).includes('"other":true'))) break;
+        // "Draw a card unless target opponent sacrifices a creature of their choice or pays 3 life."
+        if (either.v.named) {
+          if (!PAYERS.includes(either.v.named)) break;
+          out.steps.push(eitherPay(either.v.named, either.v.two, { otherwise: { steps: before } }));
+          return;
+        }
         const whose = before.length === 1 && before[0] && 'who' in before[0] ? before[0].who as PlayerRef : undefined;
         // "They" are the players the sentence began with; of a group each decides for themselves (CR 101.4).
         const group = whose === 'eachOpponent' || whose === 'eachPlayer';
@@ -1986,6 +2000,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         return;
       }
       const before = chain(text, toks, s, u, c);
+      // "Each opponent sacrifices a permanent unless they pay {2}": each decides for themselves, before anything happens (CR 101.4).
+      const all = before.length === 1 && before[0] && 'who' in before[0] ? before[0] : undefined;
+      if (r.v.they && r.v.who === 'thatPlayer' && all && (all.who === 'eachOpponent' || all.who === 'eachPlayer') && calledOff(before) && !/"eachP|"eachO/.test(JSON.stringify({ ...all, who: '' }))) {
+        out.steps.push({ op: 'pay', who: all.who, each: true, cost: r.v.cost, otherwise: { steps: [{ ...all, who: 'thatPlayer' } as StepIR] } });
+        return;
+      }
       // "unless they pay": only the player the ability was already about. With a target in the
       // sentence "they" may be that target's controller instead: not read.
       if (r.v.they && /"t":"target"|"each(Player|Opponent)"/.test(JSON.stringify(before))) break;

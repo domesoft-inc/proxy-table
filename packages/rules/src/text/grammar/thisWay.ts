@@ -192,6 +192,10 @@ export const lifeOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')),
   return [{ op: verb === 'gain' ? 'gainLife' : 'loseLife', who, whoRef: { t: 'target', i: 0, req: { what: 'player', players: t.other ? 'opponent' : 'any', min: t.min, max: t.max, text: t.text } }, n }];
 });
 
+/** "Any number of target opponents each draw a card", "two target players each mill three cards": the same of cards (CR 115.1). */
+export const cardsOfTargets: P<Steps> = map(seq(targetPlayers, word('each'), word('draw', 'mill', 'discard'), alt(map(lit('a card'), () => 1), map(seq(number, word('cards')), ([n]) => n))), ([t, , verb, n]): Steps =>
+  [{ op: verb as 'draw' | 'mill' | 'discard', who: t.other ? 'targetOpponent' : 'targetPlayer', whoRef: { t: 'target', i: 0, req: { what: 'player', players: t.other ? 'opponent' : 'any', min: t.min, max: t.max, text: t.text } }, n }]);
+
 // --- settling ----------------------------------------------------------------------------------
 
 type Kind = ResultOf | ResultAmount | 'dealt';

@@ -37,7 +37,7 @@ import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
 import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TriggerIR } from './ir.js';
-import { dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
+import { countsMoved, dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
@@ -1437,6 +1437,14 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     return n;
   };
 
+  /** "Whenever you discard one or more cards, ... that many ...": how many of them moved at that one time (CR 603.2c); the same moment as the ability's one trigger is counted by. */
+  const movedTogether = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx): number => {
+    const moment = (x: GameEvent): string => (x.e.k === 'zone' ? 'z' + x.e.batch : x.e.k);
+    let n = 0;
+    for (const x of events) if (moment(x) === moment(e)) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, f, ctx, lib)) n += 1;
+    return n;
+  };
+
   /** How much the ones a "one or more ... deal damage to a player" trigger speaks of dealt this player in this event (CR 603.2c). */
   const dealtTogether = (when: TriggerIR, fact: Fact, ctx: Ctx): number => {
     let n = 0;
@@ -1670,6 +1678,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
                 // "That much", "the damage dealt" by one or more: what they dealt that player together.
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
+                ...(countsMoved(when) ? { amount: { n: movedTogether(when, fact, e, ctx) } } : {}),
                 ...(when.more?.aboutTarget ? aimedAtBy(when, fact, ctx) : {}),
                 // The player the intervening "if" spoke of, not the one whose step it is.
                 ...thatPlayer,

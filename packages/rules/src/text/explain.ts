@@ -798,6 +798,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
   // Dice, coins, random picks, chosen values and divided amounts (explainChance.ts).
   const chance = chanceStep(s, { filter: filterText, ref: refText, amount: (q) => (!isNum(q) && 'bound' in q ? amountText(q) : timesText(q)), each: amountTail, dur: durText, who });
   if (chance !== null) return one(chance);
+  // "Any number of target players each mill two cards" (grammar/thisWay.ts cardsOfTargets).
+  if ((s.op === 'draw' || s.op === 'mill' || s.op === 'discard') && s.whoRef?.t === 'target' && s.whoRef.req.max > 1) return one(s.whoRef.req.text + ' each ' + s.op + ' ' + cardsText(s.n));
   const action = keywordActionWords(s, amountText) ?? endureWords(s, amountText);
   if (action !== null) return one(action);
   switch (s.op) {
@@ -1224,6 +1226,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const yes = reflex?.op === 'may' && reflex.must && reflex.body.steps.length === 0 && reflex.whenYouDo ? '. When you do, ' + chainText(reflex.whenYouDo.steps) : second.then ? '. If you do, ' + chainText(second.then.steps) : '';
         return one('you may ' + deedText(s.cost) + ' or ' + deedText(second.cost) + yes + (second.otherwise ? ". If you don't, " + chainText(second.otherwise.steps) : ''));
       }
+      const told = second?.otherwise?.steps[0];
+      if (second?.otherwise && !second.then && !(told && 'who' in told && told.who === s.who)) return one(PLAYER_WORDS[s.who] + ' may ' + deedText(s.cost) + ' or ' + deedText(second.cost) + ". If they don't, " + chainText(second.otherwise.steps));
       if (second?.otherwise && !second.then) return one(chainText(second.otherwise.steps) + ' unless they ' + deedText(s.cost) + ' or ' + deedText(second.cost));
       const acts = (s.cost.mana ?? []).length === 0 && !s.cost.tap && !s.cost.untap && s.cost.parts.length > 0;
       const head = (s.who === 'you' ? 'you may ' : PLAYER_WORDS[s.who] + ' may ') + (acts && s.xIn === undefined && !/^(one or more|any amount of) /.test(payText(s)) ? s.cost.parts.map(costPartText).join(' and ') : 'pay ' + payText(s))

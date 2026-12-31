@@ -64,12 +64,13 @@ export function afterEither(l: StepIR, part: { then?: EffectIR; otherwise?: Effe
 export const mayEither: P<Pay> = map(seq(lit('you may'), eitherDeed), ([, two]) => eitherPay('you', two));
 
 /** "unless they sacrifice a nonland permanent of their choice or discard a card"; who they are, the caller says. */
-export const unlessEither: P<{ you: boolean; two: readonly [CostIR, CostIR] }> = map(
-  seq(word('unless'), alt(map(word('you'), () => true), map(alt(word('they'), lit('that player'), lit('its controller')), () => false)), eitherDeed),
-  ([, you, two]) => ({ you, two }));
+export const unlessEither: P<{ you: boolean; named?: PlayerRef; two: readonly [CostIR, CostIR] }> = map(
+  seq(word('unless'), alt<P<{ you: boolean; named?: PlayerRef }>[]>(
+    map(word('you'), () => ({ you: true })), map(alt(word('they'), lit('that player'), lit('its controller')), () => ({ you: false })), map(lit('target opponent'), () => ({ you: false, named: 'targetOpponent' as const }))), eitherDeed),
+  ([, who, two]) => ({ ...who, two }));
 
 /** Instructions done once, there and then, that an "unless" after them may call off; a restriction or a change that lasts is asked about as it applies instead (CR 611.3a). */
-const ONCE: ReadonlySet<StepIR['op']> = new Set(['sacrifice', 'playerSacrifices', 'destroy', 'exile', 'move', 'damage', 'loseLife', 'tap', 'counters', 'discard'] as StepIR['op'][]);
+const ONCE: ReadonlySet<StepIR['op']> = new Set(['sacrifice', 'playerSacrifices', 'destroy', 'exile', 'move', 'damage', 'loseLife', 'tap', 'counters', 'discard', 'draw', 'gainLife', 'mill', 'token', 'returnToHand'] as StepIR['op'][]);
 export const calledOff = (steps: readonly StepIR[]): boolean => steps.length > 0 && steps.every((s) => ONCE.has(s.op));
 
 const white = (subtypes: string[], n: Quantity): TokenSpec => ({ colors: ['W'], supertypes: [], types: ['creature'], subtypes, power: n, toughness: n, abilities: [] });
