@@ -33,6 +33,12 @@ function mount() {
   };
 }
 
+/** The pictures on the page once those asked for have come. */
+async function shown(t: ReturnType<typeof mount>): Promise<Set<string>> {
+  await vi.advanceTimersByTimeAsync(0);
+  return new Set(t.root.elements().map((el) => el.src).filter((src) => src !== ''));
+}
+
 describe('a long game', () => {
   it('leaves no more on the page after a hundred turns than after three', () => {
     const t = mount();
@@ -51,7 +57,7 @@ describe('a long game', () => {
     t.close();
   });
 
-  it('changes to the full picture at once when cards are made too large for the other, or the screen finer', () => {
+  it('changes to the full picture at once when cards are made too large for the other, or the screen finer', async () => {
     const resized = new Set<() => void>();
     Object.assign(window, { addEventListener: (type: string, fn: () => void) => type === 'resize' && resized.add(fn), removeEventListener: (_type: string, fn: () => void) => resized.delete(fn) });
     vi.stubGlobal('devicePixelRatio', 2);
@@ -65,10 +71,10 @@ describe('a long game', () => {
       setCardSize(160);
       expect(new Set(t.asked)).toEqual(new Set(['full']));
       setCardSize(100);
-      t.asked.length = 0;
+      expect(await shown(t)).toEqual(new Set(['blob:table']));
       vi.stubGlobal('devicePixelRatio', 4);
       for (const fn of resized) fn();
-      expect(t.root.elements().filter((el) => el.tagName === 'img').map((el) => (el as unknown as { src: string }).src)).not.toContain('blob:table');
+      expect(await shown(t)).toEqual(new Set(['blob:full']));
     } finally {
       t.close();
       setCardSize(null);
@@ -80,15 +86,12 @@ describe('a long game', () => {
     const screen = fakeScreen(1);
     setCardSize(132);
     const t = mount();
-    const shown = (): Set<string> => new Set(t.root.elements().map((el) => el.src).filter((src) => src !== ''));
     try {
       t.next();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(shown()).toEqual(new Set(['blob:table']));
+      expect(await shown(t)).toEqual(new Set(['blob:table']));
       for (const [scale, picture] of [[4, 'full'], [1, 'table'], [1.5, 'table'], [4, 'full']] as const) {
         screen.moveTo(scale);
-        await vi.advanceTimersByTimeAsync(0);
-        expect(shown()).toEqual(new Set([`blob:${picture}`]));
+        expect(await shown(t)).toEqual(new Set([`blob:${picture}`]));
         expect(screen.listeners).toBe(1);
       }
     } finally {
