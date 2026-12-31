@@ -1238,11 +1238,15 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const b = readAbility(two[1] + ' ' + two[3] + two[4], modes, f, c);
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }
-  // "When ~ enters and whenever you cast a noncreature spell, ...", "... and at the beginning of ...": two abilities with one effect (CR 603.2).
-  const joined = /^(when(?:ever)? ~ (?:enters|dies|attacks)) and ((?:whenever|when|at the beginning of) [^,.]+?)(,.*)$/is.exec(text);
+  // "When ~ enters and whenever you cast a noncreature spell, ...", "At the beginning of your upkeep and
+  // whenever ...": two abilities with one effect (CR 603.2). Not where the effect counts what "this
+  // ability" did: that is one count for both events.
+  const joined = /\bthis ability\b|only once each turn/i.test(text) ? null : /^((?:when(?:ever)?|at the beginning of) [^,.]+?) and ((?:whenever|when|at the beginning of) [^,.]+?)(,.*)$/is.exec(text);
   if (joined) {
     const a = readAbility((joined[1] as string) + joined[3], modes, f, c);
-    const b = readAbility(cap(joined[2] as string) + joined[3], modes, f, c);
+    // "When ~ enters and when you sacrifice it": the card itself.
+    const second = /^when(?:ever)? ~ /i.test(joined[1] as string) ? (joined[2] as string).replace(/\bit\b/g, '~') : (joined[2] as string);
+    const b = !/^when(?:ever)? ~ /i.test(joined[1] as string) && /\b(?:it|they|them)\b/.test(second) ? null : readAbility(cap(second) + joined[3], modes, f, c);
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }
   // "Whenever ~ attacks for the first time each turn, ...": the event, and the ability triggers only
