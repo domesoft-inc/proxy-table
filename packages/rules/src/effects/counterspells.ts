@@ -324,7 +324,7 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   const least = step.least ?? 0;
   // What follows may count what was paid ("deals that much damage"): of a payment declined it is nothing.
   const energy = cost.parts.some((p) => p.k === 'energy');
-  const refusal = (): Out => { if (energy) run.st.x = 0; return step.otherwise?.steps ?? 'next'; };
+  const refusal = (): Out => { if (energy || (step.xIn !== undefined && !step.then)) run.st.x = 0; return step.otherwise?.steps ?? 'next'; };
   const able = (x: number): boolean => seat !== undefined && canPayNow(run, seat, withX(cost, x, step.xIn), run.self);
   if (seat === undefined || !able(least)) return refusal();
   let max = least;

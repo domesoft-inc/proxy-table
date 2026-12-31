@@ -1164,7 +1164,8 @@ const energyChosen = (l: StepIR): boolean => l.op === 'pay' && l.cost.parts.some
  */
 function paidEnergy(steps: StepIR[], text: string): StepIR[] {
   const said = (v: unknown, w: string): boolean => JSON.stringify(v).includes(w);
-  const at1 = steps.findIndex(energyChosen);
+  // Mana so paid with no "If you do" is counted the same way.
+  const at1 = steps.findIndex((s) => energyChosen(s) || (s.op === 'pay' && s.xIn !== undefined && !s.then && said(steps, '{"bound":"amount"}')));
   if (at1 >= 0 && !said(steps.slice(0, at1), '"x":true')) {
     const put = (s: StepIR, that: boolean): StepIR => JSON.parse((that ? JSON.stringify(s).split('{"bound":"amount"}').join('{"x":true}') : JSON.stringify(s)).split(PAID_ENERGY).join('{"x":true}')) as StepIR;
     const alone = !(steps[at1] as Extract<StepIR, { op: 'pay' }>).then;

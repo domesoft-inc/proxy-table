@@ -125,3 +125,12 @@ it('"where X is its power" is this creature\'s own, as each ability resolves', (
   t.activate(0, 'Test Coil', 0);
   expect([energy(t), chars(t.sc.state, t.sc.lib, t.sc.id('Test Coil')).power]).toStrictEqual([0, 4]);
 });
+
+it('any amount of {R} with no "If you do": "that much" is the mana paid, nothing when declined', () => {
+  const card = cell('{0}: You may pay any amount of {R}. Test Cell deals that much damage to target creature.');
+  const t = playTable({ pools: ['RRR'], battlefield: [[placed(card, {})], [placed(creature('Test Ox', '{1}', 5, 5), {})]] });
+  t.activate(0, 'Test Cell', 0, both(pay, yes(2)));
+  expect(t.sc.find('Test Ox').damage).toBe(2);
+  t.activate(0, 'Test Cell', 0, both(pay, no));
+  expect(t.sc.find('Test Ox').damage).toBe(2);
+});
