@@ -30,7 +30,8 @@ export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boo
       if (m.power !== null && m.toughness !== null) return (many ? 'have' : 'has') + ' base power and toughness ' + num(m.power) + '/' + num(m.toughness);
       return (many ? 'have' : 'has') + (m.power !== null ? ' base power ' + num(m.power) : ' base toughness ' + num(m.toughness));
     case 'setColors': return be + ' ' + (m.colors.length === 0 ? 'colorless' : and(m.colors.map((c) => COLOR_NAMES[c])));
-    case 'setTypes': return be + ' ' + article(typeWords(m));
+    case 'setTypes': if (m.creatureTypes && m.subtypes?.length === 0) return (many ? 'lose' : 'loses') + ' all creature types';
+      return be + ' ' + article(typeWords(m));
     case 'addTypes': if (m.chosen) return be + ' the chosen type in addition to ' + (many ? 'their' : 'its') + ' other types';
       return be + ' ' + article(typeWords(m)) + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
     case 'addColors': return be + ' ' + and(m.colors.map((c) => COLOR_NAMES[c])) + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
