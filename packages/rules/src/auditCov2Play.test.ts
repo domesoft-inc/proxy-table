@@ -126,3 +126,15 @@ describe('"that much", with the number the sentence means (CR 608.2c, 608.2h)', 
     expect(readings(written('Test Fancy', 'Sorcery', '{U}', 'Target player draws cards equal to the number of cards in their hand, then discards that many cards.'))).not.toContain('understood');
   });
 });
+
+describe('"you may remove a counter. If you do" with no counter there to remove (CR 118.3, 122.1, 608.2d)', () => {
+  it('is not offered, and nothing follows; with enough of them it is', () => {
+    for (const held of [0, 1, 2]) {
+      const t = playTable({ libraries: libraries(), hands: [[readCard('Test Zip', 'Instant', '{U}', 'Draw a card.')], []],
+        battlefield: [[{ ...readCard('Test Droplet', 'Artifact', '{2}', 'Whenever you cast a spell, you may remove two charge counters from this artifact. If you do, you gain 3 life.'), counters: { charge: held } } as CardSpec], []] });
+      t.sc.find('Test Droplet').counters = held === 0 ? {} : { charge: held };
+      t.cast(0, 'Test Zip', say(true));
+      expect([held, t.life(0), t.asked.some((p) => p.body.k === 'yesNo')]).toEqual([held, held === 2 ? 43 : 40, held === 2]);
+    }
+  });
+});

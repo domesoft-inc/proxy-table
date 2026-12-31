@@ -9,6 +9,7 @@ import { findObject, hasType, zoneList } from '../state.js';
 import { choiceAmong, forSacrifice, openAmount, openStat } from './choices.js';
 import type { Run } from './context.js';
 import { filterEnv, objectsOf, players, quantity, whole } from './context.js';
+import { countersOf } from '../filterMore.js';
 /** Instructions that act on objects they name, and on nothing else: none there, nothing done. */
 const ACTS: ReadonlySet<string> = new Set(['exile', 'move', 'returnToHand', 'sacrifice', 'destroy', 'tap', 'untap', 'counters']);
 /** Of those, the ones for permanents only. */
@@ -64,6 +65,13 @@ function attachable(run: Run, ref: Ref, nothing: boolean): ObjId[] | null {
   return known ? objectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone === 'battlefield') : null;
 }
 
+/** Whether the counters an instruction takes off are there: all of a number it names, else at least one (CR 118.3, 122.1, 608.2d). */
+function hasCounters(run: Run, id: ObjId, s: Extract<StepIR, { op: 'counters' }>): boolean {
+  const has = findObject(run.state, id)?.counters ?? {};
+  const there = Math.max(...(s.kinds ?? [s.kind]).map((kind) => countersOf(has, kind)));
+  return there >= (s.all !== true && typeof s.n === 'number' ? s.n : 1);
+}
+
 function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
   const { state, lib } = run;
   if (s.op === 'discard') {
@@ -110,7 +118,7 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
     const zone = findObject(state, id)?.zone;
     if (PERMANENTS.has(s.op)) return zone === 'battlefield';
     // Counters also go on cards in exile (CR 122.1), never on those that have left for a hidden zone or a graveyard.
-    if (s.op === 'counters') return (zone === 'battlefield' || zone === 'exile' || zone === 'stack' || zone === 'command') && (s.remove === true || !countersForbidden(state, lib, { obj: id }, s.kind));
+    if (s.op === 'counters') return (zone === 'battlefield' || zone === 'exile' || zone === 'stack' || zone === 'command') && (s.remove === true ? hasCounters(run, id, s) : !countersForbidden(state, lib, { obj: id }, s.kind));
     return zone !== undefined && (typeof from !== 'string' || zone === from);
   };
   return nothing && on.t === 'it' ? true : !objectsOf(run, on).some(acts);
