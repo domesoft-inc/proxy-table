@@ -236,3 +236,25 @@ describe('the most attack requirements that can be obeyed (CR 508.1d)', () => {
   });
 });
 
+describe('what waterbends makes no mana for the same cost (CR 701.67a)', () => {
+  const surge = readCard('Test Surge', 'Sorcery', '{U}', 'As an additional cost to cast this spell, waterbend {1}.\nYou gain 3 life.');
+  const adept = being('Adept', 'Druid', '1/1', '{T}: Add {U}.');
+  const tapping = (...names: string[]): Chooser => (p, t) => (p.title === 'choosing what to tap to waterbend' ? { k: 'chooseObjects', objs: names.map((n) => t.sc.id(n)) } : undefined);
+  const table = (mine: CardSpec[], pool = ''): PlayTable => playTable({ hands: [[surge], []], battlefield: [mine, []], pools: [pool, ''] });
+  it('one creature is not enough for both, two are (G67)', () => {
+    expect(offers(table([adept]), 0, 'Test Surge', 'cast')).toBe(false);
+    expect(offers(table([adept], 'U'), 0, 'Test Surge', 'cast')).toBe(true);
+    const t = table([adept, ox('Ox')]);
+    expect(offers(t, 0, 'Test Surge', 'cast')).toBe(true);
+    t.cast(0, 'Test Surge', tapping('Test Ox'));
+    expect([t.life(0), t.sc.find('Test Adept').status.tapped]).toStrictEqual([43, true]);
+  });
+  it('and one whose mana cannot pay it may still waterbend (G67)', () => {
+    const picky = being('Picky', 'Druid', '1/1', '{T}: Add {G}. Spend this mana only to cast creature spells.');
+    const t = table([picky], 'U');
+    expect(offers(t, 0, 'Test Surge', 'cast')).toBe(true);
+    t.cast(0, 'Test Surge', tapping('Test Picky'));
+    expect(t.life(0)).toBe(43);
+  });
+});
+
