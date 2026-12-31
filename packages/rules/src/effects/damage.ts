@@ -171,12 +171,14 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     }
   }
   const struck = memo.random ?? null;
+  // "Each creature deals 1 damage to its controller", with nothing spoken of before: each one's own controller (CR 608.2h).
+  const theirOwn = group !== null && memo.them.length === 0 && step.to.t === 'player' && step.to.p === 'controllerOfIt';
   const hits: Hit[] = step.random ? sources.flatMap((from) => {
     const id = struck?.[from.id];
     return id === undefined ? [] : [{ src: from, to: { obj: id }, n: amountOf(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
     ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: amountOf(from), ...fixed })),
-    ...playersMeant(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: amountOf(from), ...fixed })),
+    ...(theirOwn ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: amountOf(from), ...fixed })),
   ]);
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
   // for a creature, the loyalty of a planeswalker, the defense of a battle.
