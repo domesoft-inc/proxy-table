@@ -2,6 +2,7 @@
 // card whose words were read or carried out wrongly, played to the end.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
+import { counted } from './playerRules.js';
 import { aimAt, both, countersOf, fight, pick, playTable, read, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec, type Placement } from './testing/scenario.js';
 
@@ -241,5 +242,28 @@ describe('F87: "attach it to target creature" of an Aura that enchants something
     t.cast(0, 'Test Plate', aimAt(['Test Orb']));
     t.cast(0, 'Test Order', aimAt(['Test Plate'], ['Test Ox']));
     expect([t.sc.find('Test Plate').zone, t.sc.find('Test Plate').attachedTo]).toStrictEqual(['battlefield', { obj: t.sc.id('Test Orb') }]);
+  });
+});
+
+describe('F83: "that creature explores" after cards were milled', () => {
+  it('is the creature, not a card milled (CR 701.44a)', () => {
+    const scout = being('Scout', 'Elf', '1/1', 'When ~ enters, mill two cards. That creature explores.');
+    const t = playTable({ libraries: [[basic('Plains'), basic('Plains'), ox('Ox'), ...lands()], []], hands: [[scout], []] });
+    t.cast(0, 'Test Scout');
+    expect(countersOf(t, 'Test Scout')).toBe(1);
+  });
+  it('and the target named before it', () => {
+    const t = playTable({ libraries: [[basic('Plains'), ox('Elk'), ...lands()], []], hands: [[being('Guide', 'Elf', '1/1', 'When ~ enters, target creature gains vigilance until end of turn. Mill a card. It explores.')], []], battlefield: [[ox('Bear')], []] });
+    t.cast(0, 'Test Guide', aimAt(['Test Bear']));
+    expect([countersOf(t, 'Test Bear'), countersOf(t, 'Test Guide')]).toStrictEqual([1, 0]);
+  });
+});
+
+describe('F84: "it connives" after another creature was named', () => {
+  it('is that creature, not the one that entered (CR 608.2c, 701.50a)', () => {
+    const boss = being('Boss', 'Human', '1/1', 'Whenever another creature you control enters, target creature you control gains vigilance until end of turn. It connives.');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[ox('Ox'), ox('Elk')], []], battlefield: [[boss, ox('Bear')], []] });
+    t.cast(0, 'Test Ox', both(aimAt(['Test Bear']), pick('Test Elk')));
+    expect([countersOf(t, 'Test Bear'), countersOf(t, 'Test Ox')]).toStrictEqual([1, 0]);
   });
 });
