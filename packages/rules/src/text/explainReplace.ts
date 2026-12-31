@@ -102,6 +102,10 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   if (r.event === 'draw' && a.k === 'untapInstead') return 'If you would draw a card, you may untap ' + thing(a.filter, w) + ' instead';
   if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card' + (m.notStepDraw ? ' except the first one you draw in each of your draw steps' : '') + ', draw ' + num(a.times ?? 1) + ' cards instead';
   if (r.event === 'proliferate' && a.k === 'change') return 'If you would proliferate, proliferate twice instead';
+  if (r.event === 'scry' && a.k === 'change') return 'If you would scry a number of cards, scry that many cards plus ' + num(a.by as number) + ' instead';
+  if (r.event === 'surveil' && a.k === 'change') return 'You may look at an additional ' + num(a.by as number) + ' cards each time you surveil';
+  if (r.event === 'explore') return 'If a creature you control would explore, instead ' + (a.k === 'change' ? 'it explores, then it explores again' : 'you scry 1, then that creature explores');
+  if (r.event === 'scry' && a.k === 'instead' && a.effect.steps[0]?.op === 'draw') return 'If you would scry a number of cards, draw that many cards instead';
   if (r.event === 'scry' && a.k === 'instead') {
     const s = a.effect.steps[0];
     if (!s || s.op !== 'loseLife' || typeof s.n !== 'number') return null;

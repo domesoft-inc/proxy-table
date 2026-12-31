@@ -1,7 +1,7 @@
 // Drawing, discarding, milling, looking at and searching a library (CR 121, 701.9, 701.13, 701.16,
 // 701.22-701.25).
 import { controllersOfEach } from './context.js';
-import { millCount } from '../replace.js';
+import { lookedMore, millCount } from '../replace.js';
 import { insteadOfScry } from './replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
@@ -283,17 +283,19 @@ export function discardOrSacrifice(run: Run, step: StepOf<'discardOrSacrifice'>,
 
 export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  const n = whole(quantity(run, step.n));
-  if (n === null) return MANUAL('Look at the cards (the engine could not work out how many).');
+  const said = whole(quantity(run, step.n));
+  if (said === null) return MANUAL('Look at the cards (the engine could not work out how many).');
   const seats = players(run, step.who, step.whoRef);
   // One player at a time (CR 101.4): scr is how many have finished.
   let done = typeof memo.scr === 'number' ? memo.scr : 0;
   for (;;) {
     const seat = seats[done];
     if (seat === undefined) return 'next';
+    // "Scry that many cards plus one instead": a scry of nothing is none to replace (CR 701.22c).
+    const n = said > 0 ? said + lookedMore(state, run.lib, seat, step.op === 'surveil' ? 'surveil' : 'scry') : said;
     // "If you would scry, instead ..." (CR 614.1a): the scry does not happen for that player.
     if (step.op === 'scry' && n > 0 && !(answers && answers[0]?.k === 'chooseObjects')) {
-      const other = insteadOfScry(run, seat, answers);
+      const other = insteadOfScry(run, seat, answers, n);
       if (other === 'asked') { memo.scr = done; return 'asked'; }
       if (other) { answers = null; done += 1; memo.scr = done; continue; }
     }

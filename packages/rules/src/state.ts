@@ -921,6 +921,9 @@ export interface TurnLog {
   tokensCreated?: number[];
   /** Crimes each seat committed (CR 700.13). */
   crimes?: number[];
+  /** How often each seat scried, and surveilled (CR 701.22, 701.25). */
+  scried?: number[];
+  surveilled?: number[];
   /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
   permanentsDied?: number[];
   /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
@@ -1060,6 +1063,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
   if (what === 'buriedUnplayed') return seats.reduce((n, s) => n + (log.buriedUnplayed?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
+  if (what === 'surveilled' || what === 'scriedOrSurveilled') return seats.reduce((n, s) => n + (log.surveilled?.[s] ?? 0) + (what === 'surveilled' ? 0 : log.scried?.[s] ?? 0), 0);
   if (what === 'crime') return seats.reduce((n, s) => n + (log.crimes?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);

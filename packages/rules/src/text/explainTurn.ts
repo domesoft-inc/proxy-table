@@ -59,6 +59,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
     case 'spellFromHand': case 'spellFromExile': case 'spellFromElsewhere': return (c.who === 'you' ? "you've" : who + ' has') + ' cast ' + more(c.n, 'a spell', 'spells') + ' ' + CAST_FROM[c.what] + ' this turn';
     case 'descended': return 'a permanent card was put into your graveyard this turn';
     case 'leftBattlefield': return 'a permanent you controlled left the battlefield this turn';
+    case 'surveilled': case 'scriedOrSurveilled': return (c.who === 'you' ? "you've " : who + ' has ') + (c.what === 'surveilled' ? '' : 'scried or ') + 'surveilled ' + more(c.n, '', 'times ').trim() + (c.n ? ' ' : '') + 'this turn';
     case 'crime': return (c.who === 'you' ? "you've" : who + ' has') + ' committed ' + more(c.n, 'a crime', 'crimes') + ' this turn';
     case 'tokenCreated': return who + ' created ' + more(c.n, 'a token', 'tokens') + ' this turn';
     case 'damageToOpponents': return who + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage to opponents this turn';
@@ -81,6 +82,7 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
     : q.happened === 'buriedUnplayed' ? 'the number of cards put into your graveyard from your hand or library this turn'
     : q.happened === 'cardLeftGraveyard' ? 'the number of cards that left your graveyard this turn'
     : q.happened === 'counterOnCreature' ? 'the number of times you put counters on a creature this turn'
+    : q.happened === 'surveilled' || q.happened === 'scriedOrSurveilled' ? 'the number of times you ' + (q.happened === 'surveilled' ? '' : 'scried or ') + 'surveilled this turn'
     : q.happened === 'crime' ? 'the number of crimes you committed this turn'
     : q.happened === 'tokenCreated' ? 'the number of tokens you created this turn'
     : q.happened === 'cardDiscarded' ? "the number of cards you've discarded this turn"

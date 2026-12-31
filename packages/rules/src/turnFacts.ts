@@ -75,6 +75,13 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       times[b.obj] = (times[b.obj] ?? 0) + 1;
       return;
     }
+    case 'scried': {
+      if (!inRange(b.seat)) return;
+      const log = turnLog(state);
+      const row = b.surveil ? (log.surveilled ??= zeros()) : (log.scried ??= zeros());
+      row[b.seat] = (row[b.seat] ?? 0) + 1;
+      return;
+    }
     case 'target': {
       if (!inRange(b.controller)) return;
       if (crimeAgainst(state, b.targets, find, b.controller)) {

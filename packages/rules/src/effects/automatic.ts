@@ -55,7 +55,9 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
     case 'mill': return fixed;
     case 'triggerFires': return fixed;
     case 'proliferate': return a.k === 'change' && a.times === 2;
-    case 'scry': return a.k === 'instead' && a.effect.steps.length === 1 && a.effect.steps.every((s) => (s.op === 'loseLife' || s.op === 'gainLife') && typeof s.n === 'number' && s.who === 'thatPlayer');
+    case 'surveil': return fixed;
+    case 'explore': return (a.k === 'change' && a.times === 2) || a.k === 'instead';
+    case 'scry': return fixed || a.k === 'instead' && a.effect.steps.length === 1 && a.effect.steps[0]?.op === 'draw' || a.k === 'instead' && a.effect.steps.length === 1 && a.effect.steps.every((s) => (s.op === 'loseLife' || s.op === 'gainLife') && typeof s.n === 'number' && s.who === 'thatPlayer');
     default: return false;
   }
 }

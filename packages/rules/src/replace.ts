@@ -365,6 +365,27 @@ export function scryEffects(state: GameState, lib: CardLibrary, seat: Seat): App
   return effectsOn(state, lib, 'scry').filter((c) => c.rep.apply.k === 'instead' && seatFits(state, lib, c, seat));
 }
 
+/** How many more cards this player looks at as they scry or surveil (CR 614.1a): every such effect adds its own, so their order does not matter. */
+export function lookedMore(state: GameState, lib: CardLibrary, seat: Seat, event: 'scry' | 'surveil'): number {
+  return effectsOn(state, lib, event).reduce((n, c) => n + (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' && seatFits(state, lib, c, seat) ? c.rep.apply.by : 0), 0);
+}
+
+/**
+ * What an exploring permanent does instead (CR 614.1a, 701.44): how often it explores, each effect doubling what the
+ * others made of it (as with proliferating), and how often its controller scries 1 before each time. With both, its
+ * controller would choose the order (CR 616.1); the engine takes the one with the most scrying, which can do no harm.
+ */
+export function explorations(state: GameState, lib: CardLibrary, it: Derived): { times: number; scries: number } {
+  const out = { times: 1, scries: 0 };
+  for (const c of effectsOn(state, lib, 'explore')) {
+    const what = c.rep.match.what;
+    if (what === undefined || what === 'self' || !matchBody(state, what, it, c.controller, c.source)) continue;
+    if (c.rep.apply.k === 'change') out.times = Math.min(out.times * (c.rep.apply.times ?? 1), 64);
+    else out.scries += 1;
+  }
+  return out;
+}
+
 /** How many times this player proliferates for each time they would (CR 701.34, 614.1a): each such effect doubles what the others made of it. */
 export function proliferations(state: GameState, lib: CardLibrary, seat: Seat): number {
   return effectsOn(state, lib, 'proliferate').filter((c) => seatFits(state, lib, c, seat)).reduce((n, c) => n * (c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1), 1);

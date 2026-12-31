@@ -704,7 +704,7 @@ export type StepIR =
    */
   | { op: 'discover'; n: Quantity }
   /** "It explores" (CR 701.44a): the permanent's controller reveals the top card of their library (effects/explore.ts). */
-  | { op: 'explore'; what: Ref }
+  | { op: 'explore'; what: Ref; /** What replaces it is settled (CR 614.5). Never in a text. */ settled?: true }
   /** The keyword action before it is done, for "whenever a creature you control connives" (CR 701.50): nothing happens to the permanent. */
   | { op: 'acted'; what: Ref; act: Exclude<KeywordAct, 'enlists'> }
   /** A rule change made by a resolving effect for a while (CR 611.2): "can't block this turn". */
@@ -1806,6 +1806,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'spellFromHand' | 'spellFromExile' | 'spellFromElsewhere'
   /** crime: crimes the player committed (CR 700.13). */
   | 'crime'
+  /** How often the player scried or surveilled, or surveilled alone (CR 701.22, 701.25). */
+  | 'scriedOrSurveilled' | 'surveilled'
   /** toughnessDied: the total toughness of the creatures that died (CR 700.4, 608.2h). */
   | 'toughnessDied'
   /** toYourYard: the creatures put into that player's graveyard from the battlefield, by owner (CR 400.3, 700.4). */
@@ -2737,7 +2739,9 @@ export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' 
   /** "would scry" (CR 701.22), and "a triggered ability ... triggers" (CR 603.2d: not a replacement by the rules, kept here because it is read and applied the same way). */
   | 'scry' | 'triggerFires'
   /** "If you would proliferate, proliferate twice instead" (CR 701.34, 614.1a): change with times. */
-  | 'proliferate';
+  | 'proliferate'
+  /** "Look at an additional two cards each time you surveil" (CR 701.25a), "if a creature you control would explore, instead it explores, then it explores again" (CR 701.44a): change with by or times, or instead. */
+  | 'surveil' | 'explore';
 
 /** Which events of that kind it applies to. Every field given must hold. */
 /** What made an ability trigger, for "causes a triggered ability to trigger" (CR 603.2d). cast: casting or copying; combatDamage: dealing it to a player; youGainLife: this effect's controller gaining life, whatever the filter says. */

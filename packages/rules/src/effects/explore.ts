@@ -4,6 +4,7 @@
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import type { Answer } from '../prompts.js';
+import { explorations } from '../replace.js';
 import { putCounters } from '../replaceTasks.js';
 import { findObject, hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -18,6 +19,13 @@ export function explore(run: Run, step: StepOf<'explore'>, answers: Answer[] | n
   const seat = it.controller;
   const id = objectsOf(run, step.what)[0];
   const here = id !== undefined && findObject(state, id)?.zone === 'battlefield' ? id : null;
+  if (!answers && !step.settled) {
+    const { times, scries } = explorations(state, lib, it);
+    if (times > 1 || scries > 0) {
+      const first = Array.from({ length: scries }, () => ({ op: 'scry' as const, who: seat === run.you ? 'you' as const : 'controllerOfIt' as const, n: 1 }));
+      return Array.from({ length: times }, () => [...first, { op: 'explore' as const, what: step.what, settled: true as const }]).flat();
+    }
+  }
   if (!answers) {
     const card = topOf(state, seat, 1)[0];
     const land = card !== undefined && hasType(chars(state, lib, card), 'land');

@@ -48,6 +48,7 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('a', 'an'), things, word('has'), word('a', 'an'), counterKind, lit('counter on it')), ([, f, , , kind]) => (f.plural || f.f.counters !== undefined ? null : compare({ count: sortFilter({ ...f.f, counters: { kind } }) }, '>=', 1))),
   map(seq(lit('you have more cards in hand than'), alt(map(alt(lit('each opponent'), lit('each other player')), () => 'eachOpponent' as const), map(lit('an opponent'), () => 'anOpponent' as const))), ([, who]): ConditionIR =>
     ({ c: 'forPlayer', who, cond: { c: 'compare', a: { cards: 'hand', of: 'you' }, cmp: '>', b: { cards: 'hand', of: 'thatPlayer' } } })),
+  map(seq(youHave, opt(lit('scried or')), word('surveilled'), thisTurn), ([, both]): ConditionIR => ({ c: 'happened', what: both === undefined ? 'surveilled' : 'scriedOrSurveilled', who: 'you' })),
   map(seq(youHave, lit('committed a crime'), thisTurn), (): ConditionIR => ({ c: 'happened', what: 'crime', who: 'you' })),
   map(seq(alt(lit("you've discarded a card"), lit('you have discarded a card')), thisTurn), (): ConditionIR => ({ c: 'happened', what: 'cardDiscarded', who: 'you' })),
   // "you had another creature enter the battlefield under your control this turn" (CR 603.6a): as it was as it entered.
