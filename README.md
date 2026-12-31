@@ -12,11 +12,12 @@ There are two kinds of table:
 
 ## Playing
 
-The simplest way is the Windows app: download the setup exe from
+The group plays in the Windows app: download the setup exe from
 [Releases](https://github.com/domesoft-inc/proxy-table/releases) and run it (Windows warns that it is
 unsigned: "More info", then "Run anyway"). It downloads the group's cards, finds whoever is hosting,
-can host a game itself, and updates itself. The game also runs in Chrome or Edge from a server
-somebody hosts.
+can host a game itself, and updates itself. The same client still opens as a page in Chrome or Edge
+from a server somebody hosts, which is how it is developed; nobody plays that way, and it is not
+tried before a release.
 
 [docs/PLAYING.md](docs/PLAYING.md) is the guide for players and hosts.
 
@@ -53,7 +54,7 @@ npm workspaces, all TypeScript apart from the small Rust shell of the desktop ap
 | `packages/shared` | Pure logic both sides use: Cockatrice XML, decks, mana, "can I cast this", the messages between client and server |
 | `packages/server` | The game server (Node, WebSocket). It holds every room and decides what each player may see |
 | `packages/rules` | The rules engine: pure functions over plain JSON, with a reader that turns card text into abilities |
-| `packages/client` | The page (Vite, plain DOM, no framework): lobby, table, deck editor, store, card workshop |
+| `packages/client` | The client the app shows (Vite, plain DOM, no framework): lobby, table, deck editor, store, card workshop |
 | `packages/desktop` | The Windows app: the same client in a Tauri window |
 
 - **Client and server.** Each client reads its player's card folder on their own computer and sends the

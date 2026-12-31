@@ -125,7 +125,8 @@ Most of the app is the client, and most client work needs no desktop build:
 - `npm test` and `npm run typecheck` from the root, as for everything else. The desktop logic
   (sync planning, the downloader, migration, host finding, checksums) is unit-tested with fakes.
 - `npm run server` and `npm run client`, then the Vite address in a browser. The browser version
-  never runs the code under `desktop/`.
+  never runs the code under `desktop/`. Players use the app only, so the browser is a way to work
+  on the client, not something to ship for.
 
 To try the app itself there are two ways:
 
