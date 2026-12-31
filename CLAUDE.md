@@ -10,7 +10,8 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
 
 - `npm ci` to install (not `npm install`: it rewrites the lockfile).
 - `npm test` and `npm run typecheck` from the root; both must pass before a commit.
-  `npm test -w <package>` does not work. One file: `npx vitest run <path>`.
+  `npm test -w <package>` does not work. One file: `npx vitest run <path>`; one
+  package: `npx vitest run packages/<name>/`.
 - `COCKATRICE_DIR=<folder> npm test` also runs the tests that read a real Cockatrice folder.
 - The `tests` GitHub workflow runs typecheck and the suite on every push. `RULES_PROPERTY_RUNS=30
   npm test` plays many more random games, as that workflow does once a night.
@@ -70,6 +71,10 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
   `packages/desktop/src-tauri/capabilities/default.json`: add the narrowest permission that works.
 - Tests never name the group's own sets, decks, cards or counts; use the invented files in
   `packages/shared/fixtures/`. Server timing tests use the manual clock, never real waits.
+- Test files of `packages/rules` and `packages/shared` share one loaded copy of the modules in each
+  worker (`vitest.config.ts`): what a test changes outside itself it puts back, and a helper file never
+  calls `beforeEach` or `afterEach` as it loads (it would run for the first test file only). A file
+  that uses `vi.mock`, `vi.spyOn` or the like is given modules of its own by itself.
 - Docs for players (`docs/PLAYING.md`) are written for non-programmers.
 - Keep documentation few and true: a change that makes a doc wrong fixes that doc. No plans, hand-over
   notes or to-do lists in the repo.
