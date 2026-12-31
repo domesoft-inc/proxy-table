@@ -11,7 +11,7 @@ import { printedValues } from './library.js';
 import { matchBody } from './layers.js';
 import type { Derived, GameState, ObjId } from './state.js';
 import { findObject, objectsIn } from './state.js';
-import { staticEffects } from './statics.js';
+import { staticEffects, staticInfo } from './statics.js';
 
 type Gift = { spells: ObjectFilter; ability: AbilityIR };
 const giftsOf = (abilities: readonly AbilityIR[]): Gift[] => abilities.flatMap((a) =>
@@ -34,6 +34,9 @@ export function givenToSpell(state: GameState, lib: CardLibrary, d: Derived, cha
   }
   for (const e of staticEffects(state, lib)) {
     if (e.modify.k !== 'addAbilities' || !('filter' in e.affected) || e.affected.filter.zone !== 'stack') continue;
+    // Only while the permanent still has the ability that says it (CR 611.3a).
+    const from = staticInfo(e)?.index ?? null;
+    if (e.source !== null && from !== null && findObject(state, e.source)?.zone === 'battlefield' && !charsOf(e.source).abilities.some((a) => a.origin.k === 'printed' && a.origin.index === from)) continue;
     if (matchBody(state, e.affected.filter, d, e.controller, e.source)) given.push(...e.modify.abilities.filter((a) => a.kind === 'keyword'));
   }
   for (const ir of given) {

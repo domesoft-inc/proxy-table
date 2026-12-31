@@ -575,3 +575,15 @@ describe('how a permanent enters, by what it is there (CR 614.12)', () => {
     expect([run(ox('Plain')), run(being('Mirror', 'Illusion', '0/0', 'You may have Test Mirror enter as a copy of any creature on the battlefield.'))]).toStrictEqual([false, false]);
   });
 });
+
+describe('a permanent that gives spells a keyword (CR 611.3a, 613)', () => {
+  it('gives it no more once it has lost its abilities', () => {
+    const bolt = (n: number) => readCard('Test Bolt ' + n, 'Instant', '{0}', 'Test Bolt ' + n + ' deals 3 damage to any target.');
+    const t = playTable({ battlefield: [[being('Priest', 'Cleric', '1/1', 'Instant and sorcery spells you control have lifelink.')], []], hands: [[bolt(1), bolt(2), spell('Blank', 'Target creature loses all abilities until end of turn.')], []] });
+    t.cast(0, 'Test Bolt 1', aimAt([1]));
+    expect(t.life(0)).toBe(43);
+    t.cast(0, 'Test Blank', aimAt(['Test Priest']));
+    t.cast(0, 'Test Bolt 2', aimAt([1]));
+    expect([t.life(0), t.life(1)]).toStrictEqual([43, 34]);
+  });
+});
