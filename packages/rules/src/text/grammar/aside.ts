@@ -69,6 +69,9 @@ export const exilesTop: P<Steps> = alt<P<Steps>[]>(
     map(lit("target player's library"), () => 'targetPlayer' as const), map(lit("target opponent's library"), () => 'targetOpponent' as const),
     map(lit("each player's library"), () => 'eachPlayer' as const), map(lit("each opponent's library"), () => 'eachOpponent' as const),
   ), opt(whereX)), ([, n0, , who, x]) => { const n = fill(n0, x); return n === null ? null : [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }]; }),
+  // "Target opponent exiles the top half of their library, rounded up" (CR 107.1a).
+  map(seq(other, lit('exiles the top half of their library'), opt(punct(',')), word('rounded'), word('up', 'down')), ([who, , , , way]): Steps =>
+    [{ op: 'impulse', who: 'you', n: { half: { cards: 'library', of: who }, ...(way === 'up' ? { up: true as const } : {}) }, of: libraryOf(who), dur: 'untilEOT', now: true }]),
   map(seq(player, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null || !EXILES_TOP.includes(who) ? null : [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }]; }),
 );
 

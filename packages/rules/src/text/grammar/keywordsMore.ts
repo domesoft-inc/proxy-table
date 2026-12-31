@@ -11,7 +11,7 @@ import { GIFTS, keywordAbility } from '../../ir.js';
 import type { CostIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
-import { cost } from './cost.js';
+import { cost, manaRun } from './cost.js';
 import { costText } from '../explain.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { KeywordRead } from './keyword.js';
@@ -22,6 +22,10 @@ const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 const atLeastOne: P<number> = map(number, (n) => (Number.isInteger(n) && n >= 1 ? n : null));
 
 /** Keywords a static ability or an effect can grant with their number: "gains rampage 2 until end of turn". */
+/** "Its" in the number is the permanent that has the ability, whatever the ability's own event names. */
+const ofSelf = (x: Quantity): Quantity => JSON.parse(JSON.stringify(x).replace(/"t":"it"/g, '"t":"self"')) as Quantity;
+/** "Ward {X}, where X is the number of experience counters you have" (CR 702.21a). */
+export const wardX: P<KeywordRead> = map(seq(word('ward'), manaRun, whereX), ([, mana, x]) => (mana.length === 1 && mana[0]?.kind === 'x' ? { kw: 'ward' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] }, x: ofSelf(x) } : null));
 export const moreGrantable: P<KeywordRead>[] = [
   map(seq(word('rampage'), atLeastOne), ([, n]) => ({ kw: 'rampage' as const, n })),
   map(seq(word('renown'), atLeastOne), ([, n]) => ({ kw: 'renown' as const, n })),
@@ -35,6 +39,10 @@ export const moreGrantable: P<KeywordRead>[] = [
   map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
   map(seq(word('firebending'), atLeastOne), ([, n]) => ({ kw: 'firebending' as const, n })),
   map(seq(word('firebending'), word('x'), whereX), ([, , x]) => ({ kw: 'firebending' as const, x })),
+  // "Annihilator X, where X is the number of +1/+1 counters on it", "ward {X}, where X is ...": worked out as the ability resolves (CR 608.2h).
+  map(seq(word('annihilator', 'afflict', 'bushido', 'mobilize'), word('x'), whereX), ([kw, , x]) => ({ kw: kw as 'annihilator' | 'afflict' | 'bushido' | 'mobilize', x: ofSelf(x) })),
+  map(seq(word('fabricate'), atLeastOne), ([, n]) => ({ kw: 'fabricate' as const, n })),
+  map(alt(lit('umbra armor'), lit('totem armor')), () => ({ kw: 'umbraArmor' as const })),   // CR 702.89b: the older name
 ];
 
 /** Keyword lines of a card. Vanishing with no number has no counters of its own (CR 702.63b). */
@@ -42,7 +50,6 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   ...moreGrantable,
   map(seq(word('vanishing'), opt(atLeastOne)), ([, n]) => (n === undefined ? { kw: 'vanishing' as const } : { kw: 'vanishing' as const, n })),
   // With no number it is the four cards it was first printed with (CR 702.75a).
-  map(seq(word('fabricate'), atLeastOne), ([, n]) => ({ kw: 'fabricate' as const, n })),
   map(seq(word('hideaway'), opt(atLeastOne)), ([, n]) => ({ kw: 'hideaway' as const, n: n ?? 4 })),
   // A cost of mana only, or one with other parts after a dash; "{1} and/or {2}" (CR 702.33b) does not read and stays by hand.
   map(seq(word('kicker'), dash, cost), ([, , c]) => ({ kw: 'kicker' as const, cost: c })),
@@ -71,7 +78,6 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(lit('split second'), () => ({ kw: 'splitSecond' as const })),
   map(word('sunburst'), () => ({ kw: 'sunburst' as const })),
   map(word('compleated'), () => ({ kw: 'compleated' as const })),
-  map(alt(lit('umbra armor'), lit('totem armor')), () => ({ kw: 'umbraArmor' as const })),   // CR 702.89b: the older name
   map(seq(lit('for mirrodin'), opt(punct('!'))), () => ({ kw: 'forMirrodin' as const })),
   map(seq(lit('start your engines'), opt(punct('!'))), () => ({ kw: 'startEngines' as const })),
   map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),

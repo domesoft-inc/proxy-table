@@ -259,12 +259,12 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
       const each = all.filter((p) => matchesPrinted(q.of, p, you, source, that, all)).map((p) => manaValueOf(p.v.manaCost));
       return q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
     }
-    if (!lib || (zone !== 'graveyard' && zone !== 'hand') || (q.of.controller !== 'you' && q.of.controller !== undefined)) return null;
+    if (!lib || (zone !== 'graveyard' && zone !== 'hand' && zone !== 'exile') || (q.of.controller !== 'you' && q.of.controller !== undefined)) return null;
     const { zone: _z, controller: _c, ...rest } = q.of;
     const each: number[] = [];
     for (const o of objectsIn(state, zone)) {
       if (q.of.controller === 'you' && o.owner !== you) continue;
-      const v = printedValues(state, lib, o);
+      const v = zone === 'exile' && o.status.faceDown ? null : printedValues(state, lib, o);
       if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner, commander: isCommander(state, o) }, you, source, that)) continue;
       each.push(q.total === 'manaValue' ? manaValueOf(v.manaCost) : (q.total === 'power' ? v.power?.n : v.toughness?.n) ?? 0);
     }

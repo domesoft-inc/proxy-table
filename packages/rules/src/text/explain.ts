@@ -291,6 +291,7 @@ export function quantityText(q: Quantity): string {
   }
   if ('mostOfOpponent' in q) return 'the greatest number of ' + filterText(q.mostOfOpponent, true) + ' an opponent controls';
   if ('total' in q && q.total === 'counters') return 'the number of counters among ' + filterText(q.of, true);
+  if ('total' in q && q.of.zone === 'exile') return 'the greatest mana value among cards in exile';
   if ('total' in q) return (q.greatest ? 'the greatest ' : 'the total ') + (q.total === 'manaValue' ? 'mana value' : q.total) + (q.greatest ? ' among ' : ' of ') + filterText(q.of, true) + (q.also ? ' and ' + filterText(q.also, true) : '');
   if ('poison' in q) return q.poison === 'you' ? 'the number of poison counters you have' : 'the number of poison counters that player has';
   if ('unspentMana' in q) return 'the number of unspent mana you have';
@@ -692,7 +693,7 @@ function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
 // ---------------------------------------------------------------------------------------------
 
 function grantedText(abilities: readonly AbilityIR[]): string {
-  const kws = abilities.filter((a) => a.kind === 'keyword').map((a) => keywordText(a as Extract<AbilityIR, { kind: 'keyword' }>).toLowerCase().replace(/\{[a-z0-9/]+\}/g, (m) => m.toUpperCase()));
+  const kws = abilities.filter((a) => a.kind === 'keyword').map((a) => keywordText(a as Extract<AbilityIR, { kind: 'keyword' }>).toLowerCase().replace(/( x|\{x\}), where x is /, (_all, x: string) => x.toUpperCase() + ', where X is ').replace(/\{[a-z0-9/]+\}/g, (m) => m.toUpperCase()));
   const quoted = abilities.filter((a) => a.kind !== 'keyword').map((a) => '"' + explainAbility(a) + '"');
   if (quoted.length > 1) return [...kws, ...quoted].join(' and ');
   return kws.length > 0 && quoted.length > 0 ? list(kws, 'and') + ' and ' + quoted[0] : quoted.length > 0 ? (quoted[0] as string) : list(kws, 'and');
@@ -2708,8 +2709,9 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'suspend' || a.kw === 'impending' || a.kw === 'awaken') return name + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
   if (a.kw === 'warp') return 'Warp ' + (a.cost ? costText(a.cost) : '');
   if (a.kw === 'devour' && (a.x !== undefined || a.filter)) return a.x !== undefined ? 'Devour X, where X is the number of creatures devoured this way' : 'Devour ' + filterText(a.filter as ObjectFilter) + ' ' + a.n;
+  if (a.x !== undefined && ['firebending', 'annihilator', 'afflict', 'bushido', 'mobilize', 'ward'].includes(a.kw)) return name + (a.kw === 'ward' ? ' {X}' : ' X') + ', where X is ' + quantityText(a.x);
   if (a.kw === 'firebending') return 'Firebending ' + (a.n ?? 'X');
-  if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway' || a.kw === 'devour' || a.kw === 'tribute' || a.kw === 'dredge' || a.kw === 'backup' || a.kw === 'annihilator' || a.kw === 'afflict' || a.kw === 'bushido') && a.n !== undefined) return name + ' ' + a.n;
+  if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway' || a.kw === 'devour' || a.kw === 'tribute' || a.kw === 'dredge' || a.kw === 'backup' || a.kw === 'annihilator' || a.kw === 'afflict' || a.kw === 'bushido' || a.kw === 'fabricate') && a.n !== undefined) return name + ' ' + a.n;
   if (a.kw === 'equip' && (a.less || a.limit)) { const { less, limit, ...plain } = a; return keywordText(plain) + '.' + (less ? activateLessText(less).replace(/\.$/, '') : '') + (limit ? ' Activate only once each turn' : ''); }
   if (a.kw === 'equip' && a.cost && a.filter) return name + ' ' + filterText(a.filter) + (a.cost.parts.length === 0 ? ' ' : '—') + costText(a.cost);
   if (a.cost) {

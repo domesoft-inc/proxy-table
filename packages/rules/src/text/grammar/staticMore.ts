@@ -60,6 +60,7 @@ export function staticAmount(q: Quantity): boolean {
   if ('mostOfOpponent' in q) return printed(q.mostOfOpponent);
   if ('distinctNames' in q) return printed(q.distinctNames);
   if ('cardTypesIn' in q || 'poisonOnOpponents' in q) return true;
+  if ('total' in q && q.of.zone === 'exile') return q.of.faceDown === false && q.of.controller === undefined;
   if ('total' in q) return (q.of.zone === 'graveyard' || q.of.zone === 'hand') && q.of.controller === 'you' && printed(Object.fromEntries(Object.entries(q.of).filter(([k]) => k !== 'power' && k !== 'toughness' && k !== 'manaValue')) as ObjectFilter) && !q.of.counters && !q.of.damaged && !q.of.attached;
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';

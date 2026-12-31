@@ -125,6 +125,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b(have|has) outlast ((?:\{[^}\n]+\})+)(?=\.|[ \t]*\(|$)\.?/gm, '$1 "$2, {T}: Put a +1/+1 counter on this creature. Activate only as a sorcery."'],
   [/\b(have|has) extort(?=\.|[ \t]*\(|$)\.?/gm, '$1 "' + EXTORT + '"'],
   [/\b(have|has) modular 1(?=\.|[ \t]*\(|$)\.?/gm, '$1 "This creature enters with a +1/+1 counter on it." and "When this creature dies, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on this creature."'],
+  [/\b(have|has) bloodthirst (\d+)(?=\.|[ \t]*\(|$)\.?/gm, '$1 "If an opponent was dealt damage this turn, this creature enters with $2 +1/+1 counters on it."'],
   // "The exiled cards used to craft it" (CR 702.167c; grammar/linked.ts craftedSuffix).
   [/\bthe exiled cards used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'cards used to craft ~'],
   [/\bthe exiled card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'the card used to craft ~'],

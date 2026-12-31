@@ -181,6 +181,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the total amount of noncombat damage dealt to your opponents this turn'), () => ({ happened: 'noncombatTaken' as const, who: 'opponents' as const })),
   map(lit('the highest life total among your opponents'), () => ({ opponentsLife: 'highest' as const })),
   // Cards known to be there by everyone, whatever they are (CR 402.3, 406.3).
+  // Face down cards there have no mana value (CR 406.3a, 708.2).
+  map(lit('the greatest mana value among cards in exile'), () => ({ total: 'manaValue' as const, of: { zone: 'exile' as const, faceDown: false }, greatest: true as const })),
   map(lit('the number of cards your opponents own in exile'), () => ({ count: { zone: 'exile' as const, not: { owner: 'you' as const } } })),
   // CR 702.33c-e; settleMore.ts keeps it to the card with multikicker itself.
   map(seq(lit('the number of'), filterPhrase, word('it', '~'), word('devoured')), ([, f]) => (f.plural && devourable(f.f) ? { devoured: f.f } : null)),
