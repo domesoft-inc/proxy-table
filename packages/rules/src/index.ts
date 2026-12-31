@@ -33,9 +33,10 @@ export type { Chosen } from './chosen.js';
  * legalActions(state, lib, seat): what a seat can do now.
  * defaultAnswer(state, lib, seat): the action that moves the game on for a seat it waits for.
  * waitingOn(state): who the game is waiting for.
- * All five are implemented in engine.ts by Stage 1 item B.
+ * takesLate(state, seat, action): whether apply takes it with the v of an older table.
+ * All are implemented in engine.ts.
  */
-export { apply, defaultAnswer, legalActions, newGame, setupEvents, waitingOn } from './engine.js';
+export { apply, defaultAnswer, legalActions, newGame, setupEvents, takesLate, waitingOn } from './engine.js';
 
 /** viewFor(state, lib, seat): everything a seat may see. Implemented in view.ts by Stage 1 item A. */
 export { canSee, knownSource, viewFor } from './view.js';

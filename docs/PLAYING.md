@@ -641,10 +641,22 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   **Attack with 2**, **No blocks**, **Done** and so on. **Space** (or **Enter**) presses it.
   When a card offers to play another card for free, the big button does nothing: click **Yes** or **No**
   (or press **1** or **2**), so that you cannot turn it down by accident.
-- Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until your
-  turn** keeps passing until your next turn begins; **Pass until something happens** keeps passing until
-  something changes (press the button again to stop). The first two still stop if an opponent casts
-  something. **Cancel** appears while you
+- Under it are three buttons that pass for you, past all your stops:
+  - **Pass to end of turn** means "I am done for this turn". On your own turn it goes to the next
+    player without asking you to attack (unless one of your creatures has to). On someone else's turn it
+    passes the rest of that turn.
+  - **Pass until your turn** does the same until your next turn begins.
+  - **Pass until something happens** passes until an opponent casts or activates something, one of your
+    own abilities triggers, you are attacked, the game asks you something (such as whether you attack), or
+    your turn begins. Then it is over. Steps, draws and lands do not count.
+
+  The first two wait when an opponent casts or activates something, when you or a planeswalker of yours
+  is attacked, and when the game asks you something only you can answer (blocks, a target, a discard). Pass or
+  answer, and they go on by themselves. The dock says what stopped them, such as "Stopped: Bob cast a
+  spell". While one is on, a single button takes the place of the three: press it (or **N**) to stop
+  passing. What you turned off under **Stops…** (opponents' spells, being attacked) does not hold up the
+  first two either.
+- **Cancel** appears while you
   are casting something and takes it back. **Undo** is lit while you can take back your last action.
 - **Fix…**, **Stops…** and **More** (dice, coin, Concede) are in the last row. The **?** shows the keys.
 - Cards you can play glow green. Click one to play it: a land, a spell, an ability. A card with several
@@ -697,8 +709,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 | --- | --- |
 | **Space** or **Enter** | Presses the big button |
 | **Esc** | Backs out: closes what is open, lets go of a blocker, cancels the spell you are casting |
-| **E** | Pass to end of turn |
-| **N** | Pass until something happens; again to stop passing |
+| **E** | Pass to end of turn, without attacking |
+| **N** | Pass until something happens; while the game passes for you, stop passing |
 | **B** | While choosing attackers: attack with everything |
 | **1** to **9** | Picks the answer with that number |
 | **Z** or **U** | Undo, while Undo is offered |

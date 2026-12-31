@@ -19,6 +19,7 @@ import {
   newGame,
   seedFrom,
   setupEvents,
+  takesLate,
   validateOverrides,
   viewFor, whyNot,
   waitingOn,
@@ -279,10 +280,10 @@ export class RulesRoom implements RulesHost {
       send(this.g, seat, { t: 'rulesRefused', reason, v: game.state.v, ...extra });
     if (typeof m.v !== 'number' || !Number.isInteger(m.v)) return refuse('An action must carry the v of the view it was chosen from.');
     if (!v.isObject(m.action) || typeof m.action.t !== 'string') return refuse('That is not an action.');
-    if (m.v !== game.state.v) {
+    const action = m.action as unknown as Action;
+    if (m.v !== game.state.v && !takesLate(game.state, seat, action)) {
       return refuse('The table changed before that arrived. This is how it is now.', { stale: true, view: viewFor(game.state, game.lib, seat) });
     }
-    const action = m.action as unknown as Action;
     const r = apply(game.state, game.lib, seat, action, m.v);
     if (!r.ok) return refuse(r.reason, r.fix ? { fix: { t: 'fix', op: r.fix } satisfies Action } : {});
     // Leaving is for good; anything that showed a hidden card or was random is final (CR 701.24).

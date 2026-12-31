@@ -103,7 +103,7 @@ import type { CardLibrary, DefKey } from './library.js';
 import type { Answer, AttackOption, BlockOption, PaymentPlan, Prompt, PromptKind } from './prompts.js';
 import type { RngState } from './rng.js';
 import type {
-  GameObject, CardKey, CombatState, Derived, GameResult, GameState, LossReason, ManaType, ManaUnit, MoveRequest, ObjId,
+  GameObject, CardKey, CombatState, Derived, GameResult, GameState, LossReason, ManaType, ManaUnit, MoveRequest, ObjId, PassStop,
   ObjectKind, PaidRecord, PlayerState, RulesSettings, Seat, StackKind, Step, StopPrefs, Target, TaskKind,
   TaskOf, TokenDef, ZoneName, Binding,
 } from './state.js';
@@ -345,6 +345,8 @@ export interface PlayerView {
   emblems?: { id: ObjId; text: string[] }[];
   /** The viewer's own stops; null for other seats. */
   stops: StopPrefs | null;
+  /** Why the viewer's "pass until" stopped or waits; absent for other seats, and when it did not. */
+  passStop?: PassStop;
 }
 
 export interface ObjectView {
