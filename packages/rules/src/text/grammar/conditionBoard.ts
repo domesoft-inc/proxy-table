@@ -6,6 +6,7 @@ import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref, T
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { spentCondition } from './spent.js';
 import { keywordName } from './vocab.js';
 
 const IT: Ref = { t: 'it' };
@@ -72,6 +73,9 @@ const toCastIt = alt(lit('to cast it'), lit('to cast that spell'));
 /** The mana a spell was cast with (CR 601.2h): of the spell a "whenever you cast" ability triggered on. */
 const CAST: Quantity = { bound: 'castMana' };
 const spentOnIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  // "If mana from a Treasure was spent to cast it", "if {C} was spent to cast it": of the spell of the event (of 'spell').
+  map(lazy(() => spentCondition), (cond) => (JSON.stringify(cond).includes('"of":"this"') ? null : JSON.parse(JSON.stringify(cond).replaceAll('"of":"source"', '"of":"spell"')) as ConditionIR)),
+  map(lit('the amount of mana spent to cast it was less than its mana value'), () => versus(CAST, '<', { stat: 'manaValue', of: { t: 'it' } })),
   map(seq(nOrMore, lit('mana was spent'), toCastIt), ([n]) => versus(CAST, '>=', n)),
   map(seq(lit('no mana was spent'), toCastIt), () => versus(CAST, '=', 0)),
   map(seq(lit('the amount of mana'), alt(lit('spent to cast it'), lit('spent to cast that spell'), lit('you spent')), lit('is greater than'), alt(lit("~ 's"), lit('its')), alt(map(lit('power or toughness'), () => true), map(word('power'), () => false))), ([, , , , both]) => {
@@ -83,7 +87,7 @@ const spentOnIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
 /** "When ~ enters, if four or more mana was spent to cast it": of the spell the source itself was, which its permanent remembers (spent.ts). */
 export function manaOfSource(when: TriggerIR, cond: ConditionIR): ConditionIR {
   if (when.ev !== 'enters' || when.filter?.nameIsSelf !== true || when.or) return cond;
-  return JSON.parse(JSON.stringify(cond).replaceAll('{"bound":"castMana"}', '{"spent":"any","of":"source"}')) as ConditionIR;
+  return JSON.parse(JSON.stringify(cond).replaceAll('{"bound":"castMana"}', '{"spent":"any","of":"source"}').replaceAll('"of":"spell"', '"of":"source"')) as ConditionIR;
 }
 
 /** How the permanent the event is about came to be there (CR 601.2, 400.7): castRecord.ts looks it up. settleCast.ts keeps these to "when ... enters, if ...". */

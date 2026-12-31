@@ -1822,7 +1822,7 @@ export type ConditionIR =
   /** "Exile target X, or ...": whether that optional target was chosen as the spell was cast (CR 601.2c). */
   | { c: 'targeted'; i: number }
   /** "If you spent mana from a Treasure to activate this ability": mana that such a permanent produced paid for it (CR 106.4, 601.2h). of as in Quantity spent. */
-  | { c: 'spentFrom'; filter: ObjectFilter; of: 'this' | 'source' }
+  | { c: 'spentFrom'; filter: ObjectFilter; of: 'this' | 'source' | 'spell' }
   /**
    * "If this spell was kicked", "if it was kicked" (CR 702.33d): said of the spell itself, or of the
    * permanent it became. not: "if it wasn't kicked". In a spell's own instructions the answer is

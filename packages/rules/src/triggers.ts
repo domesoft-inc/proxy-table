@@ -40,8 +40,9 @@ import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, EffectI
 import { countsMoved, dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
-import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
+import type { Binding, Derived, GameState, ManaUnit, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
+import { countFrom, spentFrom } from './spent.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
@@ -80,6 +81,13 @@ interface Ctx {
   player?: Seat;
   /** How much mana the spell of a cast event was cast with. */
   mana?: number;
+}
+
+/** The mana the spell of the event, or the spell the source was, was cast with (CR 601.2h); null when nobody can say any more. */
+function paidFor(state: GameState, of: 'source' | 'spell', ctx: Ctx): readonly ManaUnit[] | null {
+  if (of === 'spell') return (ctx.it ? findObject(state, ctx.it.id)?.stack?.paid.mana : undefined) ?? null;
+  const src = ctx.source === null ? undefined : findObject(state, ctx.source);
+  return src ? src.castMana ?? [] : null;
 }
 
 /**
@@ -251,10 +259,8 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'defendingPlayer' && ctx.defender !== undefined ? playerOf(state, ctx.defender).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   // The mana the spell of the event was cast with; or, of "when ~ enters", the spell the source was (spent.ts).
   if ('bound' in q) return q.bound === CAST_MANA ? ctx.mana ?? null : null;
-  if ('spent' in q && q.of === 'source' && q.spent === 'any' && !q.from) {
-    const src = ctx.source === null ? undefined : findObject(state, ctx.source);
-    return src ? (src.castMana ?? []).length : null;
-  }
+  if ('spent' in q && q.of !== 'this' && q.from) { const units = paidFor(state, q.of, ctx); return units && countFrom(state, lib, units, q.from, ctx.controller); }
+  if ('spent' in q && q.of !== 'this' && q.spent !== 'colors') return paidFor(state, q.of, ctx)?.filter((u) => q.spent === 'any' || u.type === q.spent).length ?? null;
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
     return v === null ? null : (q.up ? Math.ceil(v / 2) : Math.floor(v / 2));
@@ -453,7 +459,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     }
     // Only the resolving effect knows what its last instruction did (effects/flow.ts).
     case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
-    case 'result': case 'dealtThisWay': case 'spentFrom': return null;
+    case 'result': case 'dealtThisWay': return null;
+    case 'spentFrom': { const units = c.of === 'this' ? null : paidFor(state, c.of, ctx); return units && spentFrom(state, lib, units, c.filter, ctx.controller); }
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     // CR 702.174: likewise the promised gift; one that was declined is not promised.
