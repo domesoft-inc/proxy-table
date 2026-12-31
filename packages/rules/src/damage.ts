@@ -520,7 +520,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       if (infect || damagedAsInfect(force, seat)) {
         // CR 702.90b, 120.3b: poison counters instead of life loss.
         if (!noPoison) {
-          const given = playerCounterAmount(state, lib, 'poison', n, src.controller);
+          const given = playerCounterAmount(state, lib, 'poison', n, src.controller, seat);
           p.poison += given;
           emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'poison', delta: given }).source = src.id;
         }
@@ -533,7 +533,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       const toxic = combat ? toxicOf(src) : 0;
       if (toxic > 0 && !noPoison) {
         // CR 702.164c, 120.3g.
-        const given = playerCounterAmount(state, lib, 'poison', toxic, src.controller);
+        const given = playerCounterAmount(state, lib, 'poison', toxic, src.controller, seat);
         p.poison += given;
         emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'poison', delta: given }).source = src.id;
       }

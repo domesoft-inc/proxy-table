@@ -268,15 +268,20 @@ export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, 
   });
 }
 
-/** How many counters a player gets when one would be given this many ("... on a permanent or player"). */
-export function playerCounterAmount(state: GameState, lib: CardLibrary, kind: string, n: number, by: Seat): number {
-  const cands = effectsOn(state, lib, 'counters').filter((c) => c.rep.apply.k === 'change' && c.rep.match.by !== undefined && c.rep.match.what === undefined
-    && (c.rep.match.counter === undefined || c.rep.match.counter === kind) && (c.rep.match.by === 'you') === (by === c.controller));
-  // The order the affected player would take (CR 616.1): for poison and rad, halving first; else doubling first.
-  const times = (c: Applicable): number => (c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1);
-  const sign = kind === 'poison' || kind === 'rad' ? 1 : -1;
-  const order = [...cands].sort((a, b) => sign * (times(a) - times(b)));
-  return order.reduce((total, c) => (c.rep.apply.k === 'change' ? Math.max(0, Math.floor(total * (c.rep.apply.times ?? 1)) + (typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0)) : total), n);
+/** How many counters a player gets when one would be given this many ("... on a permanent or player", "if you would get one or more counters"). */
+export function playerCounterAmount(state: GameState, lib: CardLibrary, kind: string, n: number, by: Seat, on: Seat): number {
+  if (n <= 0) return n;
+  const cands = effectsOn(state, lib, 'counters').filter((c) => c.rep.apply.k === 'change' && c.rep.match.what === undefined
+    && (c.rep.match.by !== undefined || c.rep.match.player === 'you') && (c.rep.match.player !== 'you' || on === c.controller)
+    && (c.rep.match.counter === undefined || c.rep.match.counter === kind) && (c.rep.match.by === undefined || (c.rep.match.by === 'you') === (by === c.controller)));
+  // The order the affected player would take (CR 616.1): the one that leaves the fewest poison or rad counters, else the most.
+  const one = (total: number, c: Applicable): number => (c.rep.apply.k === 'change' ? Math.max(0, Math.floor(total * (c.rep.apply.times ?? 1)) + (typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0)) : total);
+  const best = kind === 'poison' || kind === 'rad' ? Math.min : Math.max;
+  // Those that say the same are alike, so few orders are left to try; beyond that many, as they come.
+  const alike = (c: Applicable): string => JSON.stringify(c.rep.apply);
+  const go = (total: number, left: readonly Applicable[]): number => (left.length === 0 ? total : left.length > 6 ? left.reduce(one, total)
+    : best(...left.filter((c, i) => left.findIndex((x) => alike(x) === alike(c)) === i).map((c) => go(one(total, c), left.filter((x) => x !== c)))));
+  return go(n, cands);
 }
 
 /** The effects on life this player would gain (CR 119.9, 614.1a). */

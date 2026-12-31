@@ -49,7 +49,7 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
     // An amount to add is worked out as the damage would be dealt; what the reader takes is what triggers.ts can tell (grammar/damageInstead.ts).
     case 'damage': return ((a.k === 'prevent' || a.k === 'change') && (a.then === undefined || fullyAutomatic(a.then.steps))) || a.k === 'redirect';
     case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities)) || (a.k === 'otherTokens' && a.tokens.every((t) => nested(t.abilities)));
-    case 'counters': return fixed && (rep.match.what !== undefined || rep.match.by !== undefined);
+    case 'counters': return fixed && (rep.match.player === 'you' || rep.match.what !== undefined || rep.match.by !== undefined);
     case 'life': return (fixed && rep.match.life === 'gain') || a.k === 'loseInstead';
     case 'draw': return a.k === 'drawInstead' || (a.k === 'instead' && fullyAutomatic(a.effect.steps)) || (fixed && a.by === 0);
     case 'mill': return fixed;

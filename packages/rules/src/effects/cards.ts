@@ -16,7 +16,7 @@ import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
-import { cantBeMadeToSacrifice, cantWin, drawCards, searchForbidden } from '../playerRules.js';
+import { cantBeMadeToSacrifice, cantWin, drawCards, searchedCards, searchForbidden } from '../playerRules.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, zoneList } from '../state.js';
 import { eliminatePlayers } from '../multiplayer.js';
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
@@ -381,7 +381,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
     dropShuffle(run, seat);
   };
   // CR 701.23, 101.2: a player who can't search libraries finds nothing there; the shuffle still happens.
-  const forbidden = where.includes('library') && searchForbidden(state, lib, seat);
+  const forbidden = where.includes('library') && searchForbidden(state, lib, seat, run.you);
   if (forbidden && scr.lib === undefined) {
     emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + " can't search libraries: a rule in force stops it." });
     if (other.length === 0) {
@@ -416,8 +416,9 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   if (step.notSelfName && barred === undefined) return MANUAL('Search for the cards with another name than this one (the engine no longer knows that name).');
   // "With the same name as that card" (CR 201.2, 608.2h): a thing with no name shares none.
   const called = step.sameName === undefined ? undefined : (typeof scr.name === 'string' ? scr.name : (scr.name = derivedOf(run, step.sameName)?.name.toLowerCase() ?? ''));
+  const seen = scr.lib ? new Set(searchedCards(state, lib, seat, seat)) : null;
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
-    .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && (called === undefined || (called !== '' && d.name.toLowerCase() === called)) && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
+    .filter((d) => d.owner === seat && (zone !== 'library' || seen === null || seen.has(d.id)) && d.name.toLowerCase() !== barred && (called === undefined || (called !== '' && d.name.toLowerCase() === called)) && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   /**
    * "that each have different names" (CR 201.2a): one card of each name. It counts how many can be
    * found; an answer with two cards of one name never gets here, answers.ts refuses it and the
@@ -436,7 +437,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   };
   if (scr.found === undefined) {
     if (!answers) {
-      const library = scr.lib ? [...zoneList(state, 'library', seat)] : [];
+      const library = scr.lib ? searchedCards(state, lib, seat, seat) : [];
       if (scr.lib) noteSearch(state, seat);
       if (scr.lib && library.length === 0 && other.length === 0) {
         // Nothing was found: "it" after this is no card, not what was spoken of before the search.
@@ -548,18 +549,19 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
   const n = s.anyNumber ? Number.MAX_SAFE_INTEGER : whole(quantity(run, s.n));
   if (n === null) return MANUAL('Each of those players searches their library (the engine could not work out for how many cards).');
   const seats = step.seats.filter((seat) => isPlaying(state, seat));
+  const seen = new Map(seats.map((seat) => [seat, new Set(searchedCards(state, lib, seat, seat))]));
   const fits = (seat: Seat): ObjId[] => allChars(state, lib, 'library')
-    .filter((d) => d.owner === seat && matchBody(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
+    .filter((d) => d.owner === seat && seen.get(seat)?.has(d.id) === true && matchBody(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
   if (!answers) {
     if (!memo.retold) memo.doers = [...seats];
     // CR 701.23, 101.2: who can't search finds nothing; the shuffle still happens.
-    const asked = seats.filter((seat) => !searchForbidden(state, lib, seat) && zoneList(state, 'library', seat).length > 0);
-    for (const seat of seats) if (searchForbidden(state, lib, seat)) emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + " can't search libraries: a rule in force stops it." });
+    const asked = seats.filter((seat) => !searchForbidden(state, lib, seat, run.you) && zoneList(state, 'library', seat).length > 0);
+    for (const seat of seats) if (searchForbidden(state, lib, seat, run.you)) emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + " can't search libraries: a rule in force stops it." });
     memo.scr = asked;
     if (asked.length > 0) {
       return askFor(run, asked.map((seat) => {
         noteSearch(state, seat);
-        showTo(state, [...zoneList(state, 'library', seat)], [seat]);
+        showTo(state, searchedCards(state, lib, seat, seat), [seat]);
         const from = fits(seat);
         const must = mustFind(s, Math.min(n, from.length));
         return makePrompt(state, {

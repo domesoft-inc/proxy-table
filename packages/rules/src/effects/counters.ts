@@ -202,7 +202,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       if (step.kind === '+1/+1' && chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
     }
   }
-  for (const seat of playersMeant(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : playerCounterAmount(state, run.lib, step.kind, all, run.you), run.you);
+  for (const seat of playersMeant(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : playerCounterAmount(state, run.lib, step.kind, all, run.you, seat), run.you);
   speakOf(run, step.on, ids);
   return 'next';
 }
@@ -299,7 +299,7 @@ export function proliferate(run: Run, step: StepOf<'proliferate'>, answers: read
     if (a?.k !== 'yesNo' || !a.yes) return;
     const p = state.players[seat];
     if (!p) return;
-    const got = (kind: string): number => playerCounterAmount(state, run.lib, kind, 1, run.you);
+    const got = (kind: string): number => playerCounterAmount(state, run.lib, kind, 1, run.you, seat);
     if (p.poison > 0 && may({ player: seat }, 'poison')) changeCounters(state, { player: seat }, 'poison', got('poison'));
     for (const kind of kinds(p.counters)) if (may({ player: seat }, kind)) changeCounters(state, { player: seat }, kind, got(kind));
   });

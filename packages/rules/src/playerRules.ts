@@ -27,7 +27,7 @@ import { kindOnStack, mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { findObject, happened, phaseOf, playerOf, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
+import { findObject, happened, phaseOf, playerOf, zoneList, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { condition, matchesFilter, quantity } from './triggers.js';
 import * as zones from './zones.js';
 
@@ -36,7 +36,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['playerCant', 'objectCant', 'cantCauseSacrifice', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
+const MINE: readonly string[] = ['playerCant', 'objectCant', 'cantCauseSacrifice', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -298,8 +298,16 @@ export function cantBecomeMonarch(state: GameState, lib: CardLibrary, seat: Seat
 }
 
 /** Whether a rule stops the seat from searching libraries (CR 701.23, 101.2). */
-export function searchForbidden(state: GameState, lib: CardLibrary, seat: Seat): boolean {
-  return cants(state, lib, seat, 'search').length > 0;
+export function searchForbidden(state: GameState, lib: CardLibrary, seat: Seat, /** Who controls the spell or ability that says so, where it is their own library. */ by?: Seat): boolean {
+  return cants(state, lib, seat, 'search').length > 0
+    || (by === seat && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseSearch' && f.controller !== seat));
+}
+
+/** The cards of owner's library that seat looks through as they search it: all, or only the top ones where a rule says so (CR 701.23, 614.1a). */
+export function searchedCards(state: GameState, lib: CardLibrary, seat: Seat, owner: Seat): ObjId[] {
+  const all = zoneList(state, 'library', owner);
+  const tops = rulesInForce(state, lib).flatMap((f) => (f.rule.k === 'searchTop' && f.controller !== seat ? [f.rule.n] : []));
+  return tops.length === 0 ? [...all] : all.slice(-Math.min(...tops)).reverse();
 }
 
 /** Whether counters of that kind can't be put on the player or the object now (CR 614.17, 122.1). */
