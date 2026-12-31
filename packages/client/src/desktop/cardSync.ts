@@ -53,6 +53,14 @@ export function safeName(name: string): boolean {
   return !/^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[1-9¹²³])\s*(\.|$)/i.test(name);
 }
 
+/** Whether a path is one the sync may write or remove. The shell has the same rule (`in_layout` in sync.rs). */
+export function inLayout(path: string): boolean {
+  const [top, second, set, picture, ...more] = path.split('/');
+  if (second === undefined) return top === 'cards.xml' || top === 'tokens.xml';
+  if (top === 'customsets') return set === undefined && second.endsWith('.xml') && safeName(second);
+  return top === 'pics' && second === 'CUSTOM' && set !== undefined && picture !== undefined && more.length === 0 && safeName(set) && safeName(picture);
+}
+
 /** Reads the script's answer; null when it is not a list this version understands. */
 export function parseManifest(json: unknown): Manifest | null {
   if (typeof json !== 'object' || json === null) return null;

@@ -88,6 +88,15 @@ describe('applyPlan', () => {
     expect([...disk.files.keys()].sort()).toEqual(['pics/CUSTOM/Alpha/My own scan.png', STATE_FILE]);
   });
 
+  it('removes nothing a record names outside the places of the layout', async () => {
+    const outside = ['../profile.json', 'decks/Mine.cod', 'customsets/../decks/Mine.cod', 'pics/CUSTOM/../x.png', 'pics/CUSTOM/Alpha/deep/x.png', 'customsets/a.txt', 'Cards.xml', STATE_FILE];
+    const inside = ['cards.xml', 'customsets/Alpha.xml', 'pics/CUSTOM/Alpha/Ash Wolf.png'];
+    const all = [...outside, ...inside];
+    const disk = memoryDisk(Object.fromEntries(all.map((path) => [path, bytes('x')])));
+    await writeState(disk, Object.fromEntries(all.map((path) => [path, { md5: sum(bytes('x')) }])));
+    expect(Object.keys(await readState(disk)).sort()).toEqual(inside);
+  });
+
   it('keeps nothing whose content is not what the folder lists, tries twice, and says which failed', async () => {
     const disk = memoryDisk();
     const state = await readState(disk);

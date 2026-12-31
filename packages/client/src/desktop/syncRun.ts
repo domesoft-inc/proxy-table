@@ -1,7 +1,7 @@
 // Carries out a sync plan (cardSync.ts): fetches what is new or changed into the app's card folder,
 // removes what the shared folder no longer has, and keeps a record of what was fetched so the next
 // start only asks for the differences. Only files this record names are ever removed.
-import { downloadUrl, removesTooMuch, type LocalFiles, type SyncPlan } from './cardSync.js';
+import { downloadUrl, inLayout, removesTooMuch, type LocalFiles, type SyncPlan } from './cardSync.js';
 import type { Disk } from './disk.js';
 import { md5 } from './md5.js';
 
@@ -25,7 +25,7 @@ export interface SyncResult {
   failed: string[];
 }
 
-/** The record of what is in the card folder, less anything that has since gone from the disk. */
+/** The record of what is in the card folder, less anything that has since gone from the disk or is not a place the sync writes to. */
 export async function readState(disk: Disk): Promise<SyncState> {
   let state: SyncState = {};
   try {
@@ -33,7 +33,7 @@ export async function readState(disk: Disk): Promise<SyncState> {
     if (typeof json === 'object' && json !== null) {
       for (const [path, value] of Object.entries(json as Record<string, unknown>)) {
         const sum = (value as { md5?: unknown } | null)?.md5;
-        if (typeof sum === 'string') state[path] = { md5: sum };
+        if (typeof sum === 'string' && inLayout(path)) state[path] = { md5: sum };
       }
     }
   } catch {
