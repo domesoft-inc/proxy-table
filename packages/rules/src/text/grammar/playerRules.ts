@@ -217,7 +217,9 @@ function countable(q: Quantity): boolean {
   if ('total' in q) return q.of.controller !== 'defendingPlayer' && q.of.controller !== 'thatPlayer';
   if ('mostOfOpponent' in q || 'colorsAmong' in q) return !('cast' in q);
   if ('countersOn' in q) return q.countersOn.t === 'self';
-  if ('happened' in q) return true;
+  if ('happened' in q || 'playersWho' in q || 'countersAmong' in q || 'commandersValue' in q) return true;
+  // "Where X is ~'s power": of the permanent that says so, as it is now.
+  if ('stat' in q) return q.of.t === 'self';
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';
   if ('times' in q) return countable(q.of);
@@ -273,6 +275,11 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   // "Spells you cast from your graveyard", "spells you cast from exile".
   map(seq(castSpells, alt(map(lit('from your graveyard'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const),
     map(alt(lit('from anywhere other than your hand'), lit('from anywhere other than their hand')), () => 'elsewhere' as const))), ([s, z]) => (s.who === 'you' ? { ...s, from: z === 'elsewhere' ? ['graveyard', 'exile', 'library', 'command'] : [z] } : null)),
+  // "Spells your opponents cast from graveyards or from exile": where a spell is cast from (CR 601.2a).
+  map(seq(castSpells, many(alt(map(lit('from graveyards'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const)), word('or'), 1)), ([s, from]) => (s.who === 'you' ? null : { ...s, from })),
+  map(seq(castSpells, lit('from anywhere other than their'), word('hand', 'hands')), ([s]) => (s.who === 'you' ? null : { ...s, from: ['graveyard' as const, 'exile' as const, 'library' as const, 'command' as const] })),
+  // "Spells you cast but don't own" (CR 108.3).
+  map(seq(castSpells, lit("but don't own")), ([s]) => (s.who === 'you' && s.spells.not === undefined && s.spells.owner === undefined ? { ...s, spells: sortFilter({ ...s.spells, not: { owner: 'you' as const } }) } : null)),
   // "Spells you cast that target a creature" (CR 601.2c).
   map(seq(castSpells, lit('that target'), word('a', 'an'), filterPhrase), ([s, , , f]) => (aimed(f) ? { ...s, targets: withoutZone(f.f) } : null)),
   // "Spells your opponents cast that target ~" (CR 601.2c).
@@ -318,8 +325,29 @@ export const lifeForLess: P<PlayerRuleRead> = map(seq(lit('as an additional cost
   lit('this effect reduces only the amount of'), colorWord, lit('mana you pay')), ([, f, , , n, , , , mana, , , , c]) =>
   (n > 0 && mana.length > 0 && mana.every((s) => s.kind === 'color' && s.c === c) ? { mods: [rule({ k: 'costChange', spells: f, who: 'you', delta: mana, reduce: true, coloredOnly: true, forLife: n })] } : null));
 
+type CostRule = { rule: Rule<'costChange'> };
+const isCost = (m: StaticIR): m is CostRule => 'rule' in m && m.rule.k === 'costChange';
+/** "Each spell costs {3} more to cast except during its controller's turn." */
+const outOfTurn: P<PlayerRuleRead> = map(seq(lit('each spell costs'), manaRun, lit("more to cast except during its controller's turn")), ([, delta]) =>
+  (delta.length === 0 ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'eachPlayer', delta, reduce: false, notOwnTurn: true })] }));
+/** "During your turn, spells you cast cost {1} less to cast for each creature you control with power 4 or greater" (CR 611.3a). */
+const costInYourTurn: P<PlayerRuleRead> = map(seq(alt(map(lit('during your turn'), () => true), map(lit('during turns other than yours'), () => false)), punct(','), lazy(() => plainCost)), ([yours, , r]) =>
+  (r.cond !== undefined ? null : { ...r, cond: yours ? { c: 'yourTurn' as const } : { c: 'not' as const, cond: { c: 'yourTurn' as const } } }));
+/** "Spells you cast with mana value 5 or greater cost {1} less to cast and can't be countered" (CR 101.2). */
+const costAndSafe: P<PlayerRuleRead> = map(seq(lazy(() => plainCost), word('and'), CANT, lit('be countered')), ([r]) => {
+  const m = r.mods[0];
+  if (r.mods.length !== 1 || r.cond !== undefined || !m || !isCost(m)) return null;
+  const { spells: of, who, reduce, self: own, nth, from, targets, targetsA, targetsSelf, targetsChosenPlayer } = m.rule;
+  if (own || !reduce || who !== 'you' || [nth, from, targets, targetsA, targetsSelf, targetsChosenPlayer].some((x) => x !== undefined)) return null;
+  return { mods: [m, rule({ k: 'objectCant', affected: { filter: sortFilter({ ...of, zone: 'stack', controller: 'you' }) }, what: 'beCountered' })] };
+});
+/** "~ costs {X} less to cast this way, where X is ...": said after its flashback, of the spell cast by that (CR 702.34a). */
+const costThisWay: P<PlayerRuleRead> = map(seq(self, word('costs'), howMuch, lit('less to cast this way'), whereLetter), ([, , amount, , counted]) =>
+  (amount.x !== counted.letter || !countable(counted.q) ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, delta: amount.delta, reduce: true, per: counted.q, by: 'flashback' })] }));
+
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
-export const costChangeStatic: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
+export const costChangeStatic: P<PlayerRuleRead> = longest(outOfTurn, costInYourTurn, costAndSafe, costThisWay, lazy(() => plainCost));
+const plainCost: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
   opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))),
   opt(alt(map(seq(alt(word('if'), lit('as long as')), lazy(() => condition)), ([how, k]) => ({ k, standing: how !== 'if' })), map(lit('during your turn'), () => ({ k: { c: 'yourTurn' } as ConditionIR, standing: true }))))), ([s, , ch, colored, held]) => {
   const when = held?.k;

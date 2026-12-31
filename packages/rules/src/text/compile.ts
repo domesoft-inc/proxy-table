@@ -817,7 +817,8 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (aimed.kind === 'triggered' && strayX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
-  if ((aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
+  // (Nor by an alternative cost, which is asked about as the spell is cast; nor by the number of counters something enters with.)
+  if (!turnedAsItHappens(aimed as AbilityIR) && (aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
   const told = settleInTurn(aimed);
   if (told === null) return unread(span.text, span, 'who of the players is meant');
   // "If it doesn't have the same name as ...", "if that enchantment is an Aura, ... to the token": of the one object the event is about.
@@ -861,6 +862,14 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (that.unclear !== null || hasUnread(draft, effectful) || (loose && conf !== 'understood')) return byHand(numbered, span, [...(extraWhy !== undefined && extraWhy !== '' ? [extraWhy] : []), ...notRead], loose);
   const out = { ...numbered, conf, span } as AbilityIR;
   return why.length > 0 ? { ...out, why: why.join('; ') } : out;
+}
+
+/** What asks the turn's log only at one moment: "if an opponent cast a blue spell this turn, you may pay {R} rather than ...", counters something enters with. */
+function turnedAsItHappens(ir: AbilityIR): boolean {
+  if (ir.kind === 'static') return ir.cond === undefined && ir.mods.length > 0 && ir.mods.every((m) => 'rule' in m && m.rule.k === 'altCost' && turnedIsPrinted(m.rule.cond));
+  if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || ir.rep.apply.k !== 'entersWithCounters') return false;
+  const { apply, ...rest } = ir.rep;
+  return !JSON.stringify(rest).includes('"turned":') && turnedIsPrinted({ c: 'compare', a: apply.n, cmp: '>=', b: 0 });
 }
 
 /** Whether what a condition asks of the turn's log is printed on the objects themselves: types, colours and the like (CR 613.1; statics.ts). */

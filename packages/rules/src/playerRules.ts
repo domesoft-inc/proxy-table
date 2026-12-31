@@ -585,6 +585,8 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
   /** The two narrowings that look at the spell itself: where it is cast from, and what it targets. */
   const narrowed = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null): boolean => {
     const o = findObject(state, d.id);
+    if (rule.notOwnTurn && caster === state.turn.active) return false;
+    if (rule.by && o?.stack?.way?.tag !== rule.by) return false;
     if (rule.from && !(o && rule.from.includes(o.stack?.castFrom ?? o.zone))) return false;
     if (!rule.targets) return true;
     // Before it is cast nobody knows what it will target: it could be paid for if a target that makes it cheaper is there (CR 601.2c, 601.2f).

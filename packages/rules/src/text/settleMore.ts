@@ -280,6 +280,8 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
           // What the spell targets is on the battlefield, judged like the subject of an event (playerRules.ts spellCostChanges).
           const { targets, ...rest } = mod.rule;
           if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached')) return null;
+          // What a reduction counts is counted on the battlefield with the full matcher (playerRules.ts counted).
+          if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
           if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached'] : []))) return null;
         } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf') || !only({ modify: mod.modify }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf')) return null;
       }
@@ -351,6 +353,12 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
       if (copied?.apply?.k === 'entersAsCopy') {
         const { of, ...rest } = copied.apply;
         return moreFields(rest).size === 0 && !offBattlefield({ of }) && only({ of }, 'counters', 'damaged', 'attached', 'colorCount', 'anyOf', 'enteredThisTurn', 'diedThisTurn') ? body : null;
+      }
+      // "Enters with a +1/+1 counter on it for each other creature you control with a +1/+1 counter on it" (replace.ts anyAmount).
+      const many = b.rep as { apply?: Rec };
+      if (many.apply?.k === 'entersWithCounters' && isRec(many.apply.n) && 'count' in many.apply.n) {
+        const { n, ...rest } = many.apply;
+        return moreFields({ rep: { ...many, apply: rest } }).size === 0 && only({ n }, 'counters') ? body : null;
       }
       // What holds an effect off is asked as a trigger's condition is (replace.ts excused).
       const { unless, ...whole } = b.rep as { unless?: unknown };

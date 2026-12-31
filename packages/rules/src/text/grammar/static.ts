@@ -338,9 +338,10 @@ const notCreatureWhile: P<StaticRead> = map(seq(whileFirst, lit("~ isn't a creat
 /** "~'s power and toughness are each equal to ...": a characteristic-defining ability (CR 604.3, 613.4a). */
 const definedSize: P<StaticRead> = map(
   seq(alt(map(lit("~ 's power and toughness are each"), () => 'both' as const), map(lit("~ 's power is"), () => 'power' as const), map(lit("~ 's toughness is"), () => 'toughness' as const)), equalTo),
-  ([which, q]) => (staticAmount(q)
+  // ("The number of fade counters on it": on the card itself, the only thing named.)
+  ([which, said]) => { const q = JSON.parse(JSON.stringify(said).replaceAll('"countersOn":{"t":"it"}', '"countersOn":{"t":"self"}')) as Quantity; return (staticAmount(q)
     ? { mods: [{ layer: '7a' as const, affected: { t: 'self' as const }, modify: { k: 'setPT' as const, power: which === 'toughness' ? null : q, toughness: which === 'power' ? null : q } }] }
-    : null));
+    : null); });
 
 /** "~'s power is equal to the number of creature cards in all graveyards and its toughness is equal to that number plus 1" (CR 604.3). */
 const sizeAndMore: P<StaticRead> = map(seq(lit("~ 's power is"), equalTo, lit('and its toughness is equal to that number plus'), number), ([, q, , n]) => (staticAmount(q)
@@ -497,12 +498,21 @@ const plainReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   // "Each creature you control enters with an additional +1/+1 counter on it (for each mana from an artifact source spent to cast it)."
   map(seq(word('each'), filterPhrase, lit('enters with an additional'), counterKind, lit('counter on it'), opt(alt<P<Quantity>[]>(map(lit('for each mana from an artifact source spent to cast it'), () => ({ artifactManaSpent: true as const })),
     // "for each Angel you already control": without the one that is entering (CR 614.12).
-    map(seq(lit('for each'), filterPhrase, opt(lit('you already control'))), ([, what, own]) => (what.plural || (own ? what.f.controller !== undefined : what.f.controller !== 'you') ? null : { count: sortFilter({ ...what.f, controller: 'you' as const }) }))))), ([, f, , kind, , each]) =>
-    (each !== undefined && !('artifactManaSpent' in (each as object)) && (!enterAmount(each) || f.f.controller !== 'you') ? null
+    map(seq(lit('for each'), filterPhrase, opt(lit('you already control'))), ([, what, own]) => (what.plural || (own ? what.f.controller !== undefined : what.f.controller !== 'you') ? null : { count: sortFilter({ ...what.f, controller: 'you' as const }) })),
+    // "for each land that entered the battlefield under your control this turn".
+    map(forEach, (q) => (typeof q !== 'number' && ('turned' in q || 'playersWho' in q) ? q : null))))), ([, f, , kind, , each]) =>
+    (each !== undefined && !('artifactManaSpent' in (each as object)) && (!(enterAmount(each) || 'turned' in (each as object) || 'playersWho' in (each as object)) || f.f.controller !== 'you') ? null
       : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? 1 } }])),
   // "Nontoken creatures you control enter with an additional +1/+1 counter on them for each creature that died under your control this turn." (CR 614.1c)
   map(seq(filterPhrase, lit('enter with'), alt(map(lit('an additional'), () => 1), number), opt(word('additional')), counterKind, word('counter', 'counters'), lit('on them'), opt(forEach)), ([f, , n, , kind, , , each]) =>
-    (!f.plural || (each !== undefined && (n !== 1 || !enterAmount(each) && !(typeof each !== 'number' && 'turned' in each))) ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? n } }])),
+    (!f.plural || (each !== undefined && (n !== 1 || !enterAmount(each) && !(typeof each !== 'number' && ('turned' in each || 'playersWho' in each)))) ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? n } }])),
+  // "Each other creature you control enters with a number of additional +1/+1 counters on it equal to ~'s power", "... with
+  // an additional X +1/+1 counters on it, where X is the number of +1/+1 counters on ~": the amount is of the one that says so (replace.ts).
+  map(seq(word('each'), filterPhrase, lit('enters with'), alt<P<{ kind: string; n: Quantity }>[]>(
+    map(seq(lit('a number of additional'), counterKind, lit('counters on it'), equalTo), ([, kind, , n]) => ({ kind, n })),
+    map(seq(lit('an additional x'), counterKind, lit('counters on it'), opt(punct(',')), whereX), ([, kind, , , n]) => ({ kind, n })))), ([, f, , { kind, n }]) =>
+    (f.plural || f.f.controller !== 'you' || !(enterAmount(n) || (typeof n !== 'number' && ('turned' in n || 'playersWho' in n || ('stat' in n && n.of.t === 'self')))) ? null
+      : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n } }])),
   // "~ escapes with two +1/+1 counters on it" (CR 702.138d): only when it entered having escaped.
   map(seq(lit('~ escapes with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n }, escaped: true }]),

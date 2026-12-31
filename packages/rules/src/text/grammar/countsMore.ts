@@ -1,0 +1,91 @@
+// More conditions and amounts that cards ask of the board, the graveyards and the turn: "if three or more creatures are
+// attacking", "if an opponent cast a blue spell this turn", "for each creature card you own in exile and in your
+// graveyard", "the total number of cards in all players' hands" (CR 506.4, 608.2h, 700.5).
+import type { Comparison, ConditionIR, ObjectFilter, Quantity } from '../../ir.js';
+import { filterPhrase, sortFilter } from './filter.js';
+import type { P } from './kit.js';
+import { alt, lit, map, not, number, opt, seq, tok, word } from './kit.js';
+import { colorWord } from './vocab.js';
+
+const noZone = (f: ObjectFilter): ObjectFilter => { const { zone: _zone, ...rest } = f; return sortFilter(rest); };
+/** Said of the battlefield and of nobody's in particular. */
+const anybodys = (f: ObjectFilter): ObjectFilter | null => ((f.zone === undefined || f.zone === 'battlefield') && f.controller === undefined ? noZone(f) : null);
+
+type Many = { cmp: Comparison; n: number; plural: boolean };
+const howMany: P<Many> = alt<P<Many>[]>(
+  map(seq(lit('exactly'), number), ([, n]) => ({ cmp: '=' as const, n, plural: n !== 1 })),
+  map(seq(number, lit('or more')), ([n]) => ({ cmp: '>=' as const, n, plural: true })),
+  map(word('a', 'an'), () => ({ cmp: '>=' as const, n: 1, plural: false })),
+);
+
+/** "A white creature is attacking", "three or more creatures are attacking" (CR 506.4, 508.1k). */
+const areAttacking: P<ConditionIR> = map(seq(howMany, filterPhrase, word('is', 'are'), lit('attacking'), not(word('you', 'your', 'a', 'that', 'an', 'one'))), ([m, f, verb]) => {
+  const what = anybodys(f.f);
+  if (what === null || f.plural !== m.plural || (verb === 'are') !== m.plural || !(what.types ?? []).includes('creature')) return null;
+  return { c: 'compare' as const, a: { count: sortFilter({ ...what, attacking: true }) }, cmp: m.cmp, b: m.n };
+});
+
+/** What the turn's log still knows of a spell or a permanent (turnObjects.ts). */
+const KEPT: readonly string[] = ['types', 'allTypes', 'supertypes', 'subtypes', 'colors', 'token', 'manaValue', 'keyword'];
+const known = (f: ObjectFilter): boolean => Object.keys(f).every((k) => KEPT.includes(k));
+
+/** "An opponent cast a blue spell this turn", "an opponent has cast a blue or black spell this turn". */
+const theyCast: P<ConditionIR> = map(seq(lit('an opponent'), opt(word('has')), lit('cast a'), alt<P<ObjectFilter | null>[]>(
+  map(seq(colorWord, word('or'), colorWord, word('spell')), ([a, , b]) => ({ colors: [a, b] })),
+  map(filterPhrase, (f) => (!f.plural && f.f.zone === 'stack' && f.f.controller === undefined ? noZone(f.f) : null))), lit('this turn')), ([, , , f]) =>
+  (f === null || !known(f) || Object.keys(f).length === 0 ? null : { c: 'compare' as const, a: { turned: 'cast' as const, filter: f, who: 'opponent' as const }, cmp: '>=' as const, b: 1 }));
+
+/** "An opponent had two or more lands enter under their control this turn": the same opponent all of them. */
+const theyHadEnter: P<ConditionIR> = map(seq(lit('an opponent had'), howMany, filterPhrase, word('enter'), opt(lit('the battlefield')), lit('under their control this turn')), ([, m, f]) => {
+  const what = anybodys(f.f);
+  if (what === null || !known(what) || f.plural !== m.plural || m.cmp !== '>=') return null;
+  return m.n === 1 ? { c: 'compare' as const, a: { turned: 'entered' as const, filter: what, who: 'opponent' as const }, cmp: '>=' as const, b: 1 }
+    : { c: 'forPlayer' as const, who: 'anOpponent' as const, cond: { c: 'compare' as const, a: { turned: 'entered' as const, filter: what, who: 'thatPlayer' as const }, cmp: '>=' as const, b: m.n } };
+});
+
+/** "There are ten or more creature cards total in all graveyards". */
+const inAllYards: P<ConditionIR> = map(seq(lit('there are'), number, lit('or more'), filterPhrase, opt(word('total')), lit('in all graveyards')), ([, n, , f]) => {
+  const what = f.plural && f.f.zone === undefined && f.f.controller === undefined ? sortFilter({ ...f.f, zone: 'graveyard' }) : null;
+  return what === null ? null : { c: 'compare' as const, a: { count: what }, cmp: '>=' as const, b: n };
+});
+
+export const countCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(areAttacking, theyCast, theyHadEnter, inAllYards);
+
+const THAT_ARE = lit('that are');
+const ofTwoKinds = seq(THAT_ARE, filterPhrase);
+/** "Permanents you control that are Spirits and/or enchantments": the description up to "that are", then the two kinds. */
+export const thatAreEither: P<ObjectFilter> = (t, i, c) => {
+  let at = i;
+  while (at < t.length && at < i + 8 && !THAT_ARE(t, at, c)) at++;
+  const kinds = at > i ? ofTwoKinds(t, at, c) : null;
+  const all = kinds ? filterPhrase(t.slice(0, at), i, c) : null;
+  if (!kinds || !all || all.i !== at || !all.v.plural || all.v.f.anyOf !== undefined) return null;
+  const of = anybodys(kinds.v[1].f);
+  return !kinds.v[1].plural || of === null || of.anyOf === undefined || Object.keys(of).length !== 1 ? null : { v: sortFilter({ ...all.v.f, anyOf: of.anyOf }), i: kinds.i };
+};
+
+/** Amounts written "the number of ...", "the total number of ...". */
+export const countAmount: P<Quantity> = alt<P<Quantity>[]>(
+  map(alt(lit("the total number of cards in all players' hands"), lit("the number of cards in all players' hands")), () => ({ count: { zone: 'hand' as const } })),
+  // Each such symbol among the costs of your permanents is what devotion counts (CR 700.5).
+  map(seq(lit('the number of'), colorWord, lit('mana symbols in the mana costs of permanents you control')), ([, c]) => ({ devotion: c })),
+  // "The number of permanents you control that are Spirits and/or enchantments": each of them once.
+  map(seq(lit('the number of'), thatAreEither), ([, count]) => ({ count })),
+);
+
+const thisTurn = lit('this turn');
+/** ... and "for each ...". */
+export const countEach: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(alt(lit('for each permanent sacrificed'), lit('for each permanent players have sacrificed')), thisTurn), () => ({ happened: 'sacrificed' as const, who: 'anyone' as const })),
+  map(seq(alt(lit("for each permanent you've sacrificed"), lit('for each permanent you sacrificed')), thisTurn), () => ({ happened: 'sacrificed' as const, who: 'you' as const })),
+  // Cycling a card discards it (CR 702.29a), so each is counted once.
+  map(seq(alt(lit("for each card you've cycled or discarded"), lit("for each card you've discarded or cycled")), thisTurn), () => ({ happened: 'cardDiscarded' as const, who: 'you' as const })),
+  map(seq(lit('for each opponent who was dealt damage'), thisTurn), () => ({ playersWho: { c: 'happened' as const, what: 'damageTaken' as const, who: 'thatPlayer' as const }, among: 'opponents' as const })),
+  // (Off the battlefield a card's controller is its owner here, filter.ts.)
+  map(seq(lit('for each'), filterPhrase, lit('and in your graveyard')), ([, f]) => {
+    if (f.plural || f.f.zone !== 'exile' || f.f.controller !== 'you') return null;
+    return { minus: [{ count: sortFilter({ ...f.f, zone: 'graveyard' }) }, { times: -1, of: { count: f.f } }] as [Quantity, Quantity] };
+  }),
+  // "For each +1/+1 counter among other creatures you control".
+  map(seq(lit('for each'), tok((tk) => (tk.k === 'pt' && tk.p === '+1' && tk.t === '+1' ? true : null)), lit('counter among'), filterPhrase), ([, , , f]) => (f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { countersAmong: f.f, kind: '+1/+1' } : null)),
+);

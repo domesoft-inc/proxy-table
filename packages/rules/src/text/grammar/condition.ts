@@ -1,5 +1,6 @@
 // Conditions: an intervening "if" (CR 603.4), "as long as" (CR 611.3a) and "if ..., ..." inside an
 // effect (CR 608.2c).
+import { countCondition } from './countsMore.js';
 import { thatRef } from './referents.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
@@ -269,7 +270,7 @@ const hasGreatest: P<ConditionIR> = map(
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => heldOrReturned), lazy(() => heldOrBuried),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
-  lazy(() => turnFactCondition),
+  lazy(() => turnFactCondition), lazy(() => countCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),
   aboutOthers,
   lifeVersus,

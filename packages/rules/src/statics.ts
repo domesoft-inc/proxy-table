@@ -252,7 +252,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
   // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
-  if ('turned' in q && q.turned !== 'cast') {
+  if ('turned' in q && q.turned !== 'cast' && q.who !== 'thatPlayer') {
     const log = readTurnLog(state);
     return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
   }

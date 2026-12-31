@@ -210,6 +210,11 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^Choose target artifact or enchantment\. Its owner shuffles it into their library\./gm, 'The owner of target artifact or enchantment shuffles it into their library.'],
   // "Creatures and nonbasic lands your opponents control enter tapped": each of them.
   [/^([A-Z][a-z]+) and nonbasic lands your opponents control enter tapped\./gm, '$1 your opponents control enter tapped.\nNonbasic lands your opponents control enter tapped.'],
+  // Two reductions with a condition each are two abilities (CR 601.2f).
+  [/^(This spell|~) (costs (?:\{[^}\n]+\})+ less to cast if [^.,\n]+?)(?: and|\. It also costs) ((?:\{[^}\n]+\})+ less to cast if [^.,\n]+)\./gm, '$1 $2.\n$1 costs $3.'],
+  [/^(Flashback (?:\{[^}\n]+\})+)\. (This spell costs \{X\} less to cast this way,)/gm, '$1\n$2'],
+  // "~'s owner shuffles it into their library" (CR 701.24).
+  [/, (?:this creature|~)'s owner shuffles it into their library\./g, ", shuffle ~ into its owner's library."],
   [/\bProliferate twice\./g, 'Proliferate, then proliferate.'],
   [/^You may cast ([A-Za-z]+) spells and ([A-Za-z]+) spells as though they had flash\./gm, 'You may cast $1 spells as though they had flash.\nYou may cast $2 spells as though they had flash.'],
   [/\bCommanders you control (have|get)\b/g, 'Commander permanents you control $1'],

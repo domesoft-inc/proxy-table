@@ -66,6 +66,9 @@ function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObj
     const each = allChars(state, lib, 'battlefield').filter((d) => d.id !== self && matchBody(state, q.of, d, you, self)).map((d) => d[total] ?? 0);
     return Math.max(0, q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0));
   }
+  // "For each other creature you control with a +1/+1 counter on it": looked at as they are, counters and all.
+  if ('count' in q && !q.distinct && q.count.counters !== undefined && (q.count.zone ?? 'battlefield') === 'battlefield')
+    return allChars(state, lib, 'battlefield').filter((d) => d.id !== self && matchBody(state, q.count, d, you, self)).length;
   // Counted as the permanent is about to enter, so without it (CR 614.12).
   return quantityAsEntering(state, lib, q, you, self) ?? 0;
 }
@@ -664,6 +667,17 @@ export const asEntering = (state: GameState, lib: CardLibrary, obj: GameObject, 
 /** Whether a permanent's ability says how others enter: only then is it worth working out what this one will be. */
 const saysHowOthersEnter = (ir: AbilityIR): boolean => ir.kind === 'replacement' && ir.rep.event === 'enter' && ir.rep.match.what !== undefined && ir.rep.match.what !== 'self';
 
+/** "Equal to ~'s power", "the number of +1/+1 counters on ~", said by a permanent of others that enter: its own, as it is (CR 614.12). */
+function ofSource(state: GameState, lib: CardLibrary, q: Quantity, src: ObjId): Quantity {
+  if (typeof q === 'number') return q;
+  if ('times' in q) return { ...q, of: ofSource(state, lib, q.of, src) };
+  if ('minus' in q) return { ...q, minus: [ofSource(state, lib, q.minus[0], src), ofSource(state, lib, q.minus[1], src)] };
+  if ('playersWho' in q) return quantity(state, lib, q, { controller: chars(state, lib, src).controller, source: src }) ?? 0;
+  if ('stat' in q && q.of.t === 'self') return Math.max(0, chars(state, lib, src)[q.stat] ?? 0);
+  if ('countersOn' in q && q.countersOn.t === 'self') return state.objects[src]?.counters[q.kind] ?? 0;
+  return q;
+}
+
 /** "Nonbasic lands are Mountains" (CR 305.7). */
 const makesLands = (ir: AbilityIR): boolean => ir.kind === 'static' && ir.mods.some((m) => 'modify' in m && m.modify.k === 'setTypes' && m.modify.landTypes === true);
 
@@ -701,7 +715,8 @@ export function enteringChanges(
   // What puts it there may have it enter with counters: they are among those the effects below change (CR 122.6).
   const out: Entering = { tapped: false, counters: { ...put }, later: [], reveal: [] };
   let untapped = false;
-  const applyOne = (rep: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
+  const applyOne = (said: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
+    const rep = src !== null && said.apply.k === 'entersWithCounters' ? { ...said, apply: { ...said.apply, n: ofSource(state, lib, said.apply.n, src) } } : said;
     // "... if you cast it from your hand": asked of the spell it is (a copy of a spell was not cast, CR 707.10).
     if (rep.unless?.c === 'not' && rep.unless.cond.c === 'youCast') {
       const cast = from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === srcController;
@@ -797,7 +812,7 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
       if (matchBody(state, what, before, src.controller, src.id)) continue;
       if (apply.k === 'entersUntapped') out.untapped = true;
       if (apply.k === 'entersTapped' && ir.rep.unlessReveal === undefined && ir.rep.unlessPayLife === undefined) out.tapped = true;
-      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(without(state, [now.id, ...beside]), lib, apply.n, null, now.controller, now.id) });
+      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(without(state, [now.id, ...beside]), lib, ofSource(state, lib, apply.n, src.id), null, now.controller, now.id) });
     }
   }
   // "Enters untapped" is applied last, as in enteringChanges (CR 616.1).
