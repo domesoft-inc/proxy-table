@@ -269,7 +269,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     const n = whole(quantity(run, step.per));
     if (n === null) return MANUAL('Offer the payment (the engine could not work out how many times).');
     const all = timesCost(cost, n);
-    if (all === null) return MANUAL('Pay this ' + n + ' times, or not: ' + costText(cost) + '.');
+    if (all === null) return MANUAL('Pay this ' + n + ' times, or not: ' + wholeCost(cost) + '.' + (seats[0] === undefined ? '' : orElse(run, step, seats[0])));
     cost = all;
   }
   if (step.together) return payTogether(run, step, cost, seats, answers);

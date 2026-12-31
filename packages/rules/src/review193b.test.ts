@@ -176,6 +176,15 @@ describe('G74: a cumulative upkeep that is no mana', () => {
   });
 });
 
+describe('G74: a cumulative upkeep of something done once only', () => {
+  it('is left to the players from the second time on, and nothing is taken for it', () => {
+    const t = order('Draw a card.', { battlefield: [[placed(thing('Rite', 'Artifact', '{0}: Pay the cumulative upkeep {T}.'), { counters: { age: 1 } })], []] });
+    t.activate(0, 'Test Rite', 0, say(true));
+    expect(t.asked.flatMap((p) => (p.body.k === 'resolveByHand' ? [p.body.text] : []))).toStrictEqual(['Pay this 2 times, or not: {T}. If you do not: sacrifice Test Rite.']);
+    expect([onBoard(t), t.sc.find('Test Rite').status.tapped]).toStrictEqual([['Test Rite'], false]);
+  });
+});
+
 describe('G75: waterbending while a spell resolves', () => {
   it('taps whichever leaves the rest of the mana payable, however they are listed (CR 701.67a)', () => {
     const blue = being('Blue', 'Merfolk', '1/1', '{T}: Add {U}.');
