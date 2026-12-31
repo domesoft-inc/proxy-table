@@ -80,7 +80,15 @@ export class KeywordFinder {
     const kind = kindOf(card.typeLine);
     const found = this.lines(card).flatMap((line) => this.inLine(line));
     const out: Help[] = [];
-    const add = (help: Help): void => void (out.some((h) => h.title === help.title) || out.push(help));
+    const seen = new Set<string>();
+    // Two wards with costs in words have one title, and are two all the same.
+    const add = (f: Found, of: string | undefined): void => {
+      const help = explain(f, of);
+      const key = `${f.entry.asPrinted ? f.written : f.entry.name}|${JSON.stringify(f.param)}`.toLowerCase();
+      if (seen.has(key) || out.some((h) => h.title === help.title && h.text === help.text)) return;
+      seen.add(key);
+      out.push(help);
+    };
     // One entry once, unless the card has it with two costs or numbers. Where it is only spoken of
     // ("whenever you pay a kicker cost"), the one with a cost says more;
     // "kicked" on a card with multikicker speaks of that.
@@ -88,16 +96,18 @@ export class KeywordFinder {
       const bare = Object.keys(f.param).length === 0;
       const name = f.entry.name.toLowerCase();
       if (bare && !f.own && found.some((g) => (g.entry === f.entry ? g !== f && (g.own || Object.keys(g.param).length > 0) : g.own && g.entry.name.toLowerCase().endsWith(name)))) return;
-      add(explain(f, f.own ? kind : undefined));
+      add(f, f.own ? kind : undefined);
     };
     for (const f of found) if (f.own) show(f);
     const got = new Set<HelpEntry>();
     for (const id of given?.ids ?? []) {
       const entry = this.byId.get(squash(id));
-      if (!entry || found.some((f) => f.own && f.entry === entry)) continue;
+      if (!entry) continue;
       got.add(entry);
-      const said = given!.texts.flatMap((t) => this.inLine(plainText(t))).find((f) => f.entry === entry);
-      add(explain(said ?? { entry, param: {}, written: entry.name, own: true }, kindOf(given!.typeLine)));
+      // The engine names a keyword once, however many costs the permanent has it with.
+      const said = given!.texts.flatMap((t) => this.inLine(plainText(t))).filter((f) => f.own && f.entry === entry && Object.keys(f.param).length > 0);
+      for (const f of said) add(f, kindOf(given!.typeLine));
+      if (said.length === 0 && !found.some((f) => f.own && f.entry === entry)) add({ entry, param: {}, written: entry.name, own: true }, kindOf(given!.typeLine));
     }
     for (const f of found) if (!f.own && !(got.has(f.entry) && Object.keys(f.param).length === 0)) show(f);
     return out;
@@ -112,6 +122,10 @@ export class KeywordFinder {
   }
 
   private inLine(raw: string): Found[] {
+    // "Gloomstep: When this creature dies, ...": the card that explains an invented keyword has it.
+    const defined = DEFINED.exec(raw);
+    const entry = defined && this.byId.get(squash(defined[1]!));
+    if (entry && entry.texts[0]!.text === defined[2]) return [{ entry, param: {}, written: defined[1]!, own: true }, ...this.inSentence(defined[2]!)];
     // Reminder text is not searched: it explains the keyword before it with other keywords.
     const line = raw.replace(/\s*\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '').replace(/^[•*]\s*/, '').trim();
     // "Tower Shield—Equip {4}": a name given to an ability says nothing of it.
@@ -223,7 +237,7 @@ function explain(f: Found, kind: string | undefined): Help {
   const { entry, param } = f;
   const text = entry.varies && f.reminder ? f.reminder : fill(chooseText(entry.texts, kind, param), param);
   const name = entry.asPrinted ? f.written.charAt(0).toUpperCase() + f.written.slice(1) : entry.name;
-  const from = /^(?:Protection|Hexproof from)$/.test(entry.name) && param.what ? (entry.name === 'Protection' ? ' from ' : ' ') + param.what : '';
+  const from = param.what && /^(?:Protection|Hexproof from)$/.test(entry.name) ? (entry.name === 'Protection' ? ' from ' : ' ') + param.what : param.what && param.cost && entry.name === 'Equip' ? ' ' + param.what : '';
   // A cost in words is in the sentence, or on the card.
   const cost = param.cost !== undefined && isMana(param.cost) ? param.cost : '';
   return { title: name + from + (param.n ? ' ' + param.n : '') + (cost ? (param.n ? '—' : ' ') + cost : ''), text };
@@ -231,10 +245,12 @@ function explain(f: Found, kind: string | undefined): Help {
 
 /**
  * The keywords these cards invent, by the reminder text that explains each: "Gloomstep (When this
- * creature dies, draw a card.)", or "Gloomstep: When ...". The first card that explains one is taken.
+ * creature dies, draw a card.)", or "Gloomstep: When ...". The first card that explains one is taken; one
+ * that explains it for the number 1 says nothing of other numbers, so another is looked for.
  */
 export function invented(cards: Iterable<CardText>, known: KeywordFinder): HelpEntry[] {
   const out = new Map<string, HelpEntry>();
+  const onlyOne = new Set<string>();
   for (const card of cards) {
     if (!/[(:]/.test(card.text)) continue;
     for (const raw of plainText(card.text).split('\n')) {
@@ -243,13 +259,20 @@ export function invented(cards: Iterable<CardText>, known: KeywordFinder): HelpE
       if (!m) continue;
       const name = m[1]!;
       const text = m[3] ?? m[2]!;
-      if (PLAIN_WORDS.test(name) || out.has(squash(name)) || known.has(name)) continue;
+      const id = squash(name);
+      if (PLAIN_WORDS.test(name) || (out.has(id) && !onlyOne.has(id)) || known.has(name)) continue;
       const behind = m[3] === undefined ? '' : m[2]!;
       const takes: HelpEntry['takes'] = /\{/.test(behind) ? ['cost'] : behind === '' ? undefined : ['n'];
       const { param } = readParam(behind, takes, true);
-      // A 1 is in every "+1/+1", so it is left as that card has it.
-      const texts: HelpText[] = [{ text: param.n === '1' ? text : toTemplate(text, param) }];
-      out.set(squash(name), { name: name.charAt(0).toUpperCase() + name.slice(1), kind: 'ability', source: 'ours', word: true, ...(takes ? { takes } : {}), texts });
+      const title = name.charAt(0).toUpperCase() + name.slice(1);
+      let texts: HelpText[] = [{ text: toTemplate(text, param) }];
+      // A 1 is in every "+1/+1", so it cannot be taken out: the sentence is for a 1, and says so elsewhere.
+      if (param.n === '1') {
+        if (out.has(id)) continue;
+        texts = [{ text: `${title} 1: ${text}` }, { text, param: 'one' }];
+        onlyOne.add(id);
+      } else if (onlyOne.delete(id)) texts.push(out.get(id)!.texts[1]!);
+      out.set(id, { name: title, kind: 'ability', source: 'ours', word: true, ...(takes ? { takes } : {}), texts });
     }
   }
   return [...out.values()];

@@ -21,6 +21,10 @@ const cards = [
   card('Hungry Moth', CREATURE, 'Annihilator 2 (Whenever this creature attacks, defending player sacrifices two permanents of their choice.)'),
   card('Peckish Moth', CREATURE, 'Annihilator 1 (Whenever this creature attacks, defending player sacrifices a permanent of their choice.)'),
   card('Seer', CREATURE, 'When this creature enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)', { keywords: ['Scry'] }),
+  card('Fading Wall', 'Enchantment', 'Fading 1 (This enchantment enters with one fade counter on it.)'),
+  card('Fading Hall', 'Enchantment', 'Fading 3 (This enchantment enters with three fade counters on it.)'),
+  card('Fading Yard', 'Enchantment', 'Fading 2 (This enchantment enters with two fade counters on it.)'),
+  ...[2, 3, 4].map((n) => card(`Fading Moth ${n}`, CREATURE, `Fading ${n} (This creature enters with ${['two', 'three', 'four'][n - 2]} fade counters on it.)`)),
   card('Two Faces', 'Creature // Land', undefined, { card_faces: [{ type_line: CREATURE, oracle_text: 'Reach (This creature can block creatures with flying.)' }, { type_line: 'Land', oracle_text: '{T}: Add {G}.' }] }),
   card('Meadow', 'Land', 'Landfall — Whenever a land you control enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)', { keywords: ['Landfall', 'Scry', 'Fight'] }),
 ];
@@ -47,6 +51,14 @@ describe('the keyword dictionary script', () => {
       { text: 'Whenever this creature attacks, defending player sacrifices <n:word> permanents of their choice.' },
       { text: 'Whenever this creature attacks, defending player sacrifices a permanent of their choice.', param: 'one' },
     ]);
+  });
+
+  it('gives each kind of card its own sentence for a cost in words and for a 1', () => {
+    const say = (name, kind, param) => lib.fill(lib.chooseText(entry(name).texts, kind, param), param);
+    for (const kind of ['creature', 'enchantment']) {
+      expect(say('Ward', kind, { cost: 'Discard a card' })).toBe(`Whenever this ${kind} becomes the target of a spell or ability an opponent controls, counter it unless that player discards a card.`);
+      expect(say('Fading', kind, { n: '1' })).toBe(`This ${kind} enters with one fade counter on it.`);
+    }
   });
 
   it('reads an action inside a sentence, and each face of a card', () => {

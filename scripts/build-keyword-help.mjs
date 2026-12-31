@@ -122,8 +122,9 @@ export const OURS = {
   Typecycling: '<cost>, Discard this card: Search your library for a card of the named kind, reveal it, put it into your hand, then shuffle.',
   Vote: 'Each player in turn order chooses one of the listed options, and the votes decide what happens.',
 };
-/** Wordings of ours added to an entry that has a printed one: for "protection from creatures", which no color's sentence fits. */
+/** Wordings of ours added to an entry that has a printed one: for "protection from creatures", which no color's sentence fits, and "equip Knight {1}". */
 const OURS_BESIDE = {
+  Equip: { text: '<cost>: Attach to target <what> you control. Equip only as a sorcery.', param: 'what', source: 'ours' },
   Protection: { text: "This creature can't be blocked, targeted, dealt damage, enchanted, or equipped by <what>.", param: 'other', source: 'ours' },
   'Hexproof from': { text: "This creature can't be the target of spells or abilities your opponents control that are from <what>.", param: 'other', source: 'ours' },
 };
@@ -152,6 +153,15 @@ function facesOf(cards) {
   return cards.filter((c) => c.set_type !== 'funny' && c.border_color !== 'silver').flatMap((c) =>
     (c.card_faces?.some((f) => f.oracle_text) ? c.card_faces : [c]).filter((f) => f.oracle_text).map((f) => ({ lines: f.oracle_text.split('\n'), typeLine: f.type_line ?? c.type_line ?? '' })));
 }
+
+/** What a sentence calls the card it is on: "creature" in "this creature". */
+const NOUN = /\b(this) (creature|artifact|enchantment|Equipment|Aura|Vehicle|land|planeswalker|permanent|spell)\b/gi;
+const nounOf = (text) => {
+  // A sentence that names two kinds ("this spell ... this creature") is left as it is.
+  const nouns = new Set([...text.matchAll(NOUN)].map((m) => m[2]));
+  return nouns.size === 1 ? [...nouns][0] : undefined;
+};
+const withNoun = (text, noun) => text.replace(NOUN, (_, first) => `${first} ${noun}`);
 
 /** The wordings of one keyword from what cards print: `seen` is { text, param, kind } for each time. */
 export function wordings(seen, { toTemplate, fill, paramKind }) {
@@ -194,6 +204,18 @@ export function wordings(seen, { toTemplate, fill, paramKind }) {
     if (param === 'words' && !/<cost/.test(top[0]) && top[1] < 2) continue;
     if (top[0] !== base[0]) texts.push({ text: top[0], param });
     byKind(list, param, top[0]);
+  }
+  // The sentence for a 1 or for a cost in words comes from one kind of card: the others get theirs as
+  // the general wordings name them ("this enchantment").
+  for (const t of texts.filter((x) => x.param && !x.kinds)) {
+    const usualNoun = nounOf(base[0]);
+    if (!usualNoun || !nounOf(t.text)) continue;
+    t.text = withNoun(t.text, usualNoun);
+    for (const k of texts.filter((x) => x.kinds && !x.param)) {
+      const noun = nounOf(k.text);
+      const kinds = k.kinds.filter((kind) => !texts.some((x) => x.param === t.param && x.kinds?.includes(kind)));
+      if (noun && kinds.length > 0 && withNoun(base[0], noun) === k.text) texts.push({ text: withNoun(t.text, noun), kinds, param: t.param });
+    }
   }
   return { texts, count: base[1], of: seen.length };
 }

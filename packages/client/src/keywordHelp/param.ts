@@ -19,7 +19,7 @@ export interface HelpText {
   /** Only for cards of these kinds (kindOf); absent: any. */
   kinds?: string[];
   /** Only when the number is 1 ("one"), the cost is not mana ("words"), or the quality is no colour ("other"); absent: any. */
-  param?: 'one' | 'words' | 'other';
+  param?: 'one' | 'words' | 'other' | 'what';
   /** This wording is ours, though the entry's general one is printed on cards. */
   source?: 'ours';
 }
@@ -86,7 +86,7 @@ export function readParam(rest: string, takes: HelpEntry['takes'], line: boolean
   };
   if (!takes) return { param, length: 0 };
   if (takes.includes('what')) {
-    const m = /^ ?(?:(?:from|for|with|onto) )?(?:an? )?(?=[A-Za-z])/.exec(rest);
+    const m = /^ ?(?:(?:from|for|with|onto) )?(?:an? )?(?=[A-Za-z])(?!abilit|costs?\b)/.exec(rest);
     // "Equip {2}" has none, "Equip Knight {2}" one.
     if (m && m[0] !== '') {
       const tail = rest.slice(m[0].length);
@@ -119,7 +119,7 @@ const single = (s: string): string => (/ies$/.test(s) ? s.replace(/ies$/, 'y') :
 const withArticle = (s: string): string => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s;
 const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 const times = (n: string): string => (n === '2' ? 'twice' : `${inWords(n)} times`);
-const red = (n: string): string => (/^\d+$/.test(n) ? '{R}'.repeat(Number(n)) : `${n} {R}`);
+const red = (n: string): string => (/^\d+$/.test(n) && Number(n) <= 10 ? '{R}'.repeat(Number(n)) : `${n} {R}`);
 /** "Discard a card" as something a player does: "discards a card". */
 const does = (s: string): string => lower(s).replace(/^[a-z]+/, (verb) => (/(?:s|sh|ch|x)$/.test(verb) ? verb + 'es' : verb + 's'));
 const head = (s: string): string => s.replace(/ (?:you|an opponent|with|without|that|in)\b.*$/, '');
@@ -163,7 +163,7 @@ export const paramKind = (p: Param): HelpText['param'] => (p.cost !== undefined 
 
 /** The wording for this kind of card and this parameter; the general one when there is none closer. */
 export function chooseText(texts: readonly HelpText[], kind: string | undefined, p: Param): string {
-  const asked = [paramKind(p), ...(p.what !== undefined && COLOR.test(p.what) ? [] : ['other'])];
+  const asked = [paramKind(p), ...(p.what !== undefined && p.cost !== undefined ? ['what'] : []), ...(p.what !== undefined && COLOR.test(p.what) ? [] : ['other'])];
   let best = texts[0]!;
   let score = -1;
   for (const t of texts) {

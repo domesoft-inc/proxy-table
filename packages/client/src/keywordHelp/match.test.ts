@@ -40,7 +40,32 @@ describe('the keywords of a card', () => {
   it('read a cost with commas to the end of the line, and an ability behind a dash', () => {
     expect(titles('Escape—{2}{U}, Exile five other cards from your graveyard.')).toEqual(['Escape']);
     expect(titles('Boast — {1}{R}: Scry 2.')).toEqual(['Boast', 'Scry 2']);
-    expect(titles('Equip Knight {1}\nEquip {3}. This ability costs {1} less to activate if you control a Moth.', 'Artifact — Equipment')).toEqual(['Equip {1}', 'Equip {3}']);
+    expect(titles('Equip Knight {1}\nEquip {3}. This ability costs {1} less to activate if you control a Moth.', 'Artifact — Equipment')).toEqual(['Equip Knight {1}', 'Equip {3}']);
+  });
+
+  it('say whom a restricted equip attaches to', () => {
+    expect(only('Equip Knight {1}', 'Artifact — Equipment')).toBe('{1}: Attach to target Knight you control. Equip only as a sorcery.');
+    expect(only('Equip legendary creature {3}', 'Artifact — Equipment')).toContain('target legendary creature you control');
+    expect(only('Equip {2}', 'Artifact — Equipment')).toBe('{2}: Attach to target creature you control. Equip only as a sorcery.');
+    expect(help('Equip abilities you activate cost {1} less to activate.', 'Artifact')[0]!.title).toBe('Equip');
+  });
+
+  it('keep two costs in words apart, and two of the same together', () => {
+    expect(help('Ward—Pay 3 life.\nWard—Discard a card.').map((h) => /unless.*$/.exec(h.text)![0])).toEqual(['unless that player pays 3 life.', 'unless that player discards a card.']);
+    expect(help('Ward—Pay 3 life.\nOther Moths you control have "Ward—Pay 3 life."')).toHaveLength(1);
+  });
+
+  it('word a cost in words, or a 1, for the kind of card as well', () => {
+    expect(only('Ward—Discard a card.', 'Enchantment')).toMatch(/^Whenever this enchantment .* unless that player discards a card\.$/);
+    expect(only('Fading 1')).toMatch(/^This creature enters with one/);
+    expect(only('Fading 1', 'Artifact')).toMatch(/^This artifact enters with one/);
+    expect(only('Fading 2')).toMatch(/^This creature enters with two/);
+  });
+
+  it('take a number of any size', () => {
+    expect(only(`Crew ${'9'.repeat(30)}`, 'Artifact — Vehicle')).toContain(`total power ${'9'.repeat(30)} or more`);
+    expect(only('Firebending 2')).toContain('{R}{R}');
+    expect(only('Firebending 5000').length).toBeLessThan(300);
   });
 
   it('name what protection and affinity are about', () => {
@@ -127,6 +152,10 @@ describe('the keywords of a card', () => {
   it('include what a permanent was given, with its cost where the game says it', () => {
     const given: Given = { ids: ['flying', 'firstStrike', 'ward', 'nothingKnown'], texts: ['Flying', 'Ward {2}'], typeLine: 'creature moth' };
     expect(help('Flying', undefined, given).map((h) => h.title)).toEqual(['Flying', 'First strike', 'Ward {2}']);
+    // The engine says "ward" once, however many it has.
+    const wards: Given = { ids: ['ward'], texts: ['Ward {2}', 'Ward {3}', 'Moths you control have ward {4}.'], typeLine: 'creature moth' };
+    expect(help('', undefined, wards).map((h) => h.title)).toEqual(['Ward {2}', 'Ward {3}']);
+    expect(help('Ward {2}', undefined, wards).map((h) => h.title)).toEqual(['Ward {2}', 'Ward {3}']);
   });
 });
 
@@ -145,6 +174,22 @@ describe('invented keywords', () => {
     expect(say(card('Moth Lord', 'Other Moths you control have gloomstep.')).map((h) => h.title)).toEqual(['Gloomstep']);
     expect(say(card('Big Toll', 'Tollgate 3'))[0]).toEqual({ title: 'Tollgate 3', text: 'Whenever it attacks, pay {3} or lose 3 life and mill three cards.' });
     expect(say(card('Wing', 'Flutterby'))).toEqual([]);
+  });
+
+  it('are explained on their own card where a colon defines them, too', () => {
+    const colon = card('Pit Moth', 'Flying\nGrimstep: When this creature dies, scry 2.');
+    expect(keywordHelp(colon, new Map([[colon.name, colon]])).map((h) => h.title)).toEqual(['Flying', 'Grimstep', 'Scry 2']);
+  });
+
+  it('do not pass the sentence for a 1 off as the one for a 3', () => {
+    const one = card('Small Toll', 'Pondtoll 1 (Whenever it attacks, it gets +1/+1 and you lose 1 life.)');
+    const two = card('Middle Toll', 'Pondtoll 2 (Whenever it attacks, it gets +1/+1 and you lose 2 life.)');
+    const text = (shown: string, ...cards: (typeof one)[]): string => keywordHelp(card('Moth', shown), new Map(cards.map((c) => [c.name, c])))[0]!.text;
+    expect(text('Pondtoll 1', one)).toBe('Whenever it attacks, it gets +1/+1 and you lose 1 life.');
+    expect(text('Pondtoll 3', one)).toBe('Pondtoll 1: Whenever it attacks, it gets +1/+1 and you lose 1 life.');
+    for (const cards of [[one, two], [two, one]]) {
+      expect(text('Pondtoll 3', ...cards)).toBe('Whenever it attacks, it gets +1/+1 and you lose 3 life.');
+    }
   });
 
   it('are neither known keywords nor plain sentences', () => {
