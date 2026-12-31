@@ -13,7 +13,7 @@ const kill = readCard('Test Kill', 'Instant', '{1}', 'Destroy target creature.')
 
 it('reads both lines, and one without the other says nothing of a card', () => {
   expect((champion.extra ?? []).map(explainAbility)).toEqual(['As an additional cost to cast ~, behold an Elf and exile it.', "When ~ leaves the battlefield, return the exiled card to its owner's hand."]);
-  for (const text of [BACK, 'As an additional cost to cast this spell, behold two Elves and exile them.', 'As an additional cost to cast this spell, behold an Elf and sacrifice it.']) expect(compileText(text, { isSpell: false }).every((a) => a.conf === 'understood'), text).toBe(false);
+  for (const text of [BACK, 'As an additional cost to cast this spell, behold two Elves and exile them.', 'As an additional cost to cast this spell, behold an Elf and sacrifice it.', '{T}, Tap an untapped creature you control and sacrifice it: Draw a card.']) expect(compileText(text, { isSpell: false }).every((a) => a.conf === 'understood'), text).toBe(false);
 });
 
 describe('play', () => {

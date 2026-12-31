@@ -56,8 +56,9 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(manaRun, (mana) => ({ mana })),
   // "Waterbend {3}" (CR 701.67): mana that tapped artifacts and creatures may pay.
   map(seq(word('waterbend'), manaRun), ([, mana]) => ({ mana, waterbend: true as const })),
-  // "Remove three quest counters from ~ and sacrifice it": "it" is the card whose cost this is.
-  map(lit('sacrifice it'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
+  // "Remove three quest counters from ~ and sacrifice it": "it" is the card itself only after its own name.
+  map(seq(word('remove'), count, counterKind, word('counter', 'counters'), lit('from ~ and sacrifice it')), ([, n, kind]) =>
+    ({ part: { k: 'removeCounters' as const, kind, n }, also: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(word('sacrifice'), oneGiven, word('and'), oneGiven), ([, a, , b]) => {
     if ('self' in a && 'self' in b) return null;
     // One permanent pays once (CR 118.3): beside ~ itself, the other is another.

@@ -165,6 +165,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bit was bargained\b/g, "its additional cost was paid"],
   [/^(This spell|~) costs (\{\w+\}) less to cast if it's bargained\./gm, "$1 costs $2 less to cast if this spell's additional cost was paid."],
   [/\bwas bargained\b/g, "'s additional cost was paid"],
+  // "If this is the first time this ability has resolved this turn ... If it's the second time": the same question again.
+  [/(?<=\btime this ability has resolved this turn\b[^\n]*?\. )If it's the (second|third|fourth|fifth) time,/g, 'If this is the $1 time this ability has resolved this turn,'],
   // Teamwork (CR 702.194) is another; "using teamwork" is that its caster meant to pay it (702.194b).
   [/^Teamwork (\d+)$/gm, 'As an additional cost to cast this spell, you may tap any number of creatures you control with total power $1 or more.'],
   [/(?<=\. )Also ([^.\n]+?) if (this spell was cast using teamwork)\./g, 'If $2, $1.'],
