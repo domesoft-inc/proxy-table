@@ -23,15 +23,15 @@ const bare = (f: ObjectFilter): ObjectFilter | null => {
 };
 
 /** "land or legendary Turtle card", "Knight, Aura, Equipment, or legendary artifact card": each word group is a kind of its own, said of a card. */
-const unlikeKinds: P<Kind> = (t, i, c) => {
+const unlikeOf = (nouns: readonly [string, string]): P<Kind> => (t, i, c) => {
   let end = i;
-  while (end < i + 16 && t[end] && !(t[end]?.k === 'word' && ['card', 'cards'].includes((t[end] as { w: string }).w))) {
+  while (end < i + 16 && t[end] && !(t[end]?.k === 'word' && nouns.includes((t[end] as { w: string }).w))) {
     const tk = t[end] as Token;
     if (tk.k === 'punct' && tk.p !== ',') return null;
     end += 1;
   }
   const noun = t[end];
-  if (noun?.k !== 'word' || !['card', 'cards'].includes(noun.w)) return null;
+  if (noun?.k !== 'word' || !nouns.includes(noun.w)) return null;
   const items: Token[][] = [[]];
   for (const tk of t.slice(i, end)) {
     if ((tk.k === 'punct' && tk.p === ',') || (tk.k === 'word' && tk.w === 'or')) { if ((items[items.length - 1] as Token[]).length > 0) items.push([]); } else (items[items.length - 1] as Token[]).push(tk);
@@ -40,12 +40,15 @@ const unlikeKinds: P<Kind> = (t, i, c) => {
   const anyOf: ObjectFilter[] = [];
   for (const item of items) {
     const r = filterPhrase([...item, noun], 0, c);
-    const f = r && r.i === item.length + 1 && r.v.plural === (noun.w === 'cards') ? bare(r.v.f) : null;
+    const f = r && r.i === item.length + 1 && r.v.plural === (noun.w === nouns[1]) ? bare(r.v.f) : null;
     if (!f) return null;
     anyOf.push(f);
   }
-  return { v: { f: { anyOf }, plural: noun.w === 'cards' }, i: end + 1 };
+  return { v: { f: { anyOf }, plural: noun.w === nouns[1] }, i: end + 1 };
 };
+const unlikeKinds = unlikeOf(['card', 'cards']);
+/** "Vehicle or artifact creature spell": the same, said of a spell. */
+export const unlikeSpells: P<ObjectFilter> = map(unlikeOf(['spell', 'spells']), (k) => k.f);
 
 const among = alt(lit('from among them'), lit('from among those cards'), lit('from among the revealed cards'), lit('revealed this way'));
 /** A description that goes right up to "from among them". */

@@ -15,7 +15,9 @@ export function putRestText(s: Extract<StepIR, { op: 'putRest' }>): string {
 
 /** "an instant or sorcery card from among them", "any number of cards from among them". */
 export function castAsideText(s: Extract<StepIR, { op: 'castNow' }>, filterText: FilterText): string {
-  const kind = s.only ? filterText({ ...s.only, zone: 'stack' }, s.any === true) : s.any ? 'spells' : 'spell';
+  // "Vehicle or artifact creature spell": each kind is said of a spell.
+  const kinds = s.only?.anyOf && Object.keys(s.only).length === 1 ? s.only.anyOf.map((f) => filterText({ ...f, zone: 'stack' }, s.any === true)).join(' or ') : null;
+  const kind = kinds !== null ? kinds : s.only ? filterText({ ...s.only, zone: 'stack' }, s.any === true) : s.any ? 'spells' : 'spell';
   return (s.max !== undefined ? 'up to ' + s.max + ' ' : s.any ? 'any number of ' : /^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind + ' from among them';
 }
 

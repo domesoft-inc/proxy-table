@@ -4,7 +4,7 @@ import { countAmount, countEach } from './countsMore.js';
 import { thatRef, thatRefs } from './referents.js';
 import type { ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, longest, map, mapAt, number, opt, punct, seq, tok, word, not } from './kit.js';
+import { ahead, alt, end, lazy, lit, longest, map, mapAt, number, opt, punct, seq, tok, word, not } from './kit.js';
 import { LATER } from './filterMore.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { colorWord } from './vocab.js';
@@ -113,6 +113,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   lazy(() => asCastAmount),
   chanceAmount,
   // "the difference": between the two numbers the sentence compared (settleMore.ts says which).
+  // "Where X is the amount of damage dealt.": that of the event.
+  map(seq(lit('the amount of damage dealt'), ahead(alt(punct('.', ','), end))), () => ({ bound: 'amount' })),
   map(seq(alt(lit('the amount of damage'), lit('the damage')), alt(lit('~'), word('it')), lit('dealt to that player')), () => ({ bound: 'amount' })),
   map(seq(lit('the difference between'), lazy(() => plainQuantity), word('and'), lazy(() => plainQuantity)), ([, a, , b]) => ({ minus: [a, b] as [Quantity, Quantity], abs: true as const })),
   map(lit('the difference'), () => ({ bound: DIFFERENCE })),
