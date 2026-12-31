@@ -1,6 +1,7 @@
 // The chain from an enchantment (or anything else put on a card) to what it is on, whoever's that is.
 // cards.ts marks each card with what it is on (data-on, or data-on-seat for a player); this draws one
 // chain for each over the table, on both kinds of table. It never takes a click.
+import { eachBelow } from './dom.js';
 import { registerTableFeature } from './tableFeatures.js';
 
 export interface ChainPair {
@@ -17,14 +18,14 @@ export function chainPairs(root: HTMLElement): ChainPair[] {
   const cards = new Map<string, HTMLElement>();
   const seats = new Map<string, HTMLElement>();
   const tied: HTMLElement[] = [];
-  const walk = (el: HTMLElement): void => {
+  const note = (el: HTMLElement): void => {
     const data = el.dataset;
     if (data?.iid) cards.set(data.iid, el);
     if (data?.lifeSeat !== undefined) seats.set(data.lifeSeat, el);
     if (data?.on || data?.onSeat) tied.push(el);
-    for (const child of Array.from(el.childNodes)) if ((child as HTMLElement).dataset) walk(child as HTMLElement);
   };
-  walk(root);
+  note(root);
+  eachBelow(root, note);
   return tied.flatMap((from) => {
     const to = from.dataset.on ? cards.get(from.dataset.on) : seats.get(from.dataset.onSeat!);
     return to && to !== from ? [{ from, to }] : [];

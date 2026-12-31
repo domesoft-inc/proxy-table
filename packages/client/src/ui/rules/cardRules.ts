@@ -6,7 +6,7 @@ import type { CardView, Zone } from '@proxytable/shared';
 import { chosenWords } from './basics.js';
 import type { Action, ActionHint, ObjectView } from '@proxytable/rules';
 import { pileOf } from '../cards.js';
-import { h, symbolEl } from '../dom.js';
+import { badgeEl, type Badge } from '../badges.js';
 import { counterRow, openMenu, type MenuEntry } from '../menus.js';
 import type { Ui } from '../uiTypes.js';
 import { isCopy, ownName, shownName } from './adapter.js';
@@ -52,59 +52,62 @@ export function chosenLabel(obj: Pick<ObjectView, 'chosen'>, who: (seat: number)
   return obj.chosen && Object.keys(obj.chosen).length > 0 ? 'chose ' + chosenWords(obj.chosen, who) : null;
 }
 
+/** The engine's facts about a card as small labels, drawn. */
+export const rulesBadges = (rules: RulesController, card: CardView, zone: Zone): HTMLElement[] => rulesLabels(rules, card, zone).map(badgeEl);
+
 /** The engine's facts about a card as small labels. */
-export function rulesBadges(rules: RulesController, card: CardView, zone: Zone): HTMLElement[] {
+export function rulesLabels(rules: RulesController, card: CardView, zone: Zone): Badge[] {
   const obj = rules.object(card.iid);
   const r = obj?.rules;
   const names = rules.names;
-  const out: HTMLElement[] = [];
+  const out: Badge[] = [];
   // What the player has picked for the question being answered, before it is sent.
   const draft = rules.draft;
   const asked = draft?.prompt.body;
   if (draft && asked) {
     const id = card.iid;
-    if (asked.k === 'pay' && zone === 'battlefield' && asked.plan?.taps.some((t) => t.source === id)) out.push(h('span.badge.r-auto', { title: 'Pay taps this for you' }, 'Auto'));
-    if (asked.k === 'pay' && card.tapped && rules.lastManaTap === id && rules.undoable) out.push(h('span.badge.r-refund', { title: 'You tapped this for mana: click it to take that back' }, 'tapped ↶'));
-    if (asked.k === 'bottom' && draft.objs.includes(id)) out.push(h('span.badge.r-pick', { title: 'Goes on the bottom of your library' }, 'bottom #' + (draft.objs.indexOf(id) + 1)));
-    if (asked.k === 'chooseObjects' && draft.objs.includes(id)) out.push(h('span.badge.r-pick', { title: 'Chosen' }, '✓ chosen'));
+    if (asked.k === 'pay' && zone === 'battlefield' && asked.plan?.taps.some((t) => t.source === id)) out.push({ cls: 'r-auto', title: 'Pay taps this for you', text: 'Auto' });
+    if (asked.k === 'pay' && card.tapped && rules.lastManaTap === id && rules.undoable) out.push({ cls: 'r-refund', title: 'You tapped this for mana: click it to take that back', text: 'tapped ↶' });
+    if (asked.k === 'bottom' && draft.objs.includes(id)) out.push({ cls: 'r-pick', title: 'Goes on the bottom of your library', text: 'bottom #' + (draft.objs.indexOf(id) + 1) });
+    if (asked.k === 'chooseObjects' && draft.objs.includes(id)) out.push({ cls: 'r-pick', title: 'Chosen', text: '✓ chosen' });
     const attacks = asked.k === 'attackers' ? draft.attacks.get(id) : undefined;
-    if (attacks) out.push(h('span.badge.r-attack.planned', { title: 'Will attack when you confirm' }, '⚔ ' + targetName(names, attacks)));
+    if (attacks) out.push({ cls: 'r-attack planned', title: 'Will attack when you confirm', text: '⚔ ' + targetName(names, attacks) });
     const blocks = asked.k === 'blockers' ? (draft.blocks.get(id) ?? []) : [];
-    if (blocks.length > 0) out.push(h('span.badge.r-block.planned', { title: 'Will block when you confirm' }, '🛡 ' + blocks.map((a) => objName(names, a)).join(', ')));
+    if (blocks.length > 0) out.push({ cls: 'r-block planned', title: 'Will block when you confirm', text: '🛡 ' + blocks.map((a) => objName(names, a)).join(', ') });
   }
   // A card in exile that a permanent exiled and still speaks of ("until it leaves the battlefield", "exiled with it"), face down or not.
-  if (obj?.exiledWith !== undefined) out.push(h('span.badge.r-exiled-with', { title: 'Exiled with ' + objName(names, obj.exiledWith) }, 'with ' + objName(names, obj.exiledWith)));
+  if (obj?.exiledWith !== undefined) out.push({ cls: 'r-exiled-with', title: 'Exiled with ' + objName(names, obj.exiledWith), text: 'with ' + objName(names, obj.exiledWith) });
   // Said of a face-down one too, whose facts only its controller is sent.
-  if (obj?.zone === 'phased' && zone === 'battlefield') out.push(h('span.badge.r-phased', { title: 'Phased out: it is treated as though it does not exist until it phases in' }, 'phased out'));
+  if (obj?.zone === 'phased' && zone === 'battlefield') out.push({ cls: 'r-phased', title: 'Phased out: it is treated as though it does not exist until it phases in', text: 'phased out' });
   if (!obj || !r) return out;
   if (zone === 'battlefield') {
     // A token's colors show over any picture: many tokens share a name, and some have no picture. As the game counts them now.
     if (obj.kind === 'token' && !obj.faceDown && r.colors.length > 0) {
-      out.push(h('span.badge.r-colors', { title: 'Color: ' + r.colors.map((c) => COLOR_WORD[c]!.toLowerCase()).join(' and ') }, ...r.colors.map((c) => symbolEl(c))));
+      out.push({ cls: 'r-colors', title: 'Color: ' + r.colors.map((c) => COLOR_WORD[c]!.toLowerCase()).join(' and '), text: r.colors.join(''), symbols: true });
     }
     if (r.pt && isCreature(obj) && !obj.faceDown) {
       const changed = r.basePt !== null && (r.basePt[0] !== r.pt[0] || r.basePt[1] !== r.pt[1]);
-      out.push(h('span.badge.r-pt', { class: changed ? 'changed' : '', title: 'Power/toughness as the game counts it (the card says ' + (printedPt(rules, obj) ?? 'none') + ')' }, r.pt[0] + '/' + r.pt[1]));
+      out.push({ cls: changed ? 'r-pt changed' : 'r-pt', title: 'Power/toughness as the game counts it (the card says ' + (printedPt(rules, obj) ?? 'none') + ')', text: r.pt[0] + '/' + r.pt[1] });
     }
-    if (r.loyalty !== null && r.types.includes('planeswalker')) out.push(h('span.badge.r-loyalty', { title: 'Loyalty' }, '◆' + (obj.counters.loyalty ?? r.loyalty)));
+    if (r.loyalty !== null && r.types.includes('planeswalker')) out.push({ cls: 'r-loyalty', title: 'Loyalty', text: '◆' + (obj.counters.loyalty ?? r.loyalty) });
     if (r.types.includes('battle')) {
-      out.push(h('span.badge.r-defense', { title: 'Defense: each damage takes one away' }, '⛨' + (obj.counters.defense ?? 0)));
-      if (obj.protector !== undefined) out.push(h('span.badge.r-protector', { title: 'This player protects it: they block for it and cannot attack it' }, 'protected by ' + seatName(names, obj.protector)));
+      out.push({ cls: 'r-defense', title: 'Defense: each damage takes one away', text: '⛨' + (obj.counters.defense ?? 0) });
+      if (obj.protector !== undefined) out.push({ cls: 'r-protector', title: 'This player protects it: they block for it and cannot attack it', text: 'protected by ' + seatName(names, obj.protector) });
     }
-    if (r.damage > 0) out.push(h('span.badge.r-damage', { title: 'Damage marked this turn' }, r.damage + ' dmg'));
-    if (r.sick) out.push(h('span.badge.r-sick', { title: 'Summoning sick: it cannot attack or use {T} this turn' }, 'sick'));
-    if (r.attacking) out.push(h('span.badge.r-attack', { title: 'Attacking' }, '⚔ ' + targetName(names, r.attacking)));
-    if (r.blocking.length > 0) out.push(h('span.badge.r-block', { title: 'Blocking' }, '🛡 ' + r.blocking.map((id) => objName(names, id)).join(', ')));
-    if (r.attachedTo) out.push(h('span.badge.r-attached', { title: 'Attached' }, 'on ' + targetName(names, r.attachedTo)));
+    if (r.damage > 0) out.push({ cls: 'r-damage', title: 'Damage marked this turn', text: r.damage + ' dmg' });
+    if (r.sick) out.push({ cls: 'r-sick', title: 'Summoning sick: it cannot attack or use {T} this turn', text: 'sick' });
+    if (r.attacking) out.push({ cls: 'r-attack', title: 'Attacking', text: '⚔ ' + targetName(names, r.attacking) });
+    if (r.blocking.length > 0) out.push({ cls: 'r-block', title: 'Blocking', text: '🛡 ' + r.blocking.map((id) => objName(names, id)).join(', ') });
+    if (r.attachedTo) out.push({ cls: 'r-attached', title: 'Attached', text: 'on ' + targetName(names, r.attachedTo) });
     // CR 614.12: what was chosen for it as it entered is public.
     const chose = chosenLabel(obj, (s) => seatName(names, s));
-    if (chose !== null) out.push(h('span.badge.r-chosen', { title: 'Chosen as it entered the battlefield (the fix tool can change it)' }, chose));
+    if (chose !== null) out.push({ cls: 'r-chosen', title: 'Chosen as it entered the battlefield (the fix tool can change it)', text: chose });
     // CR 707.2: the table shows the card it copies; the mark says it is a copy, and of what card.
     if (isCopy(obj)) {
       const own = ownName(obj, rules.view?.readings);
-      out.push(h('span.badge.r-copy', { title: own ? 'A copy of ' + r.name + ' for now. The card itself is ' + own + '.' : 'A copy of another card for now.' }, 'copy'));
+      out.push({ cls: 'r-copy', title: own ? 'A copy of ' + r.name + ' for now. The card itself is ' + own + '.' : 'A copy of another card for now.', text: 'copy' });
     }
-    if (r.partial) out.push(h('span.badge.r-check', { title: 'Two effects may depend on each other: check this card' }, 'check'));
+    if (r.partial) out.push({ cls: 'r-check', title: 'Two effects may depend on each other: check this card', text: 'check' });
   }
   return out;
 }

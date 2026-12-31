@@ -205,6 +205,8 @@ export class RulesController {
   /** The permanent the viewer last tapped for mana, while that can still be taken back with undo. */
   lastManaTap: string | null = null;
   private draftOf: PromptDraft | null = null;
+  /** The prompt last compared with the draft's: `draft` is read many times for every card. */
+  private comparedPrompt: object | null = null;
   /** Tokens asked for before their texts could be read (tokenText.ts), oldest first. */
   private readonly tokens: { msg: ClientMsg; anchor: Anchor }[] = [];
   private namesFor: { of: SeatView; players: readonly unknown[] | undefined; names: Names } | null = null;
@@ -352,6 +354,8 @@ export class RulesController {
       this.draftOf = null;
       return null;
     }
+    if (this.draftOf && this.comparedPrompt === prompt) return this.draftOf;
+    this.comparedPrompt = prompt;
     if (this.draftOf?.id !== prompt.id || JSON.stringify(this.draftOf.prompt.body) !== JSON.stringify(prompt.body)) this.draftOf = new PromptDraft(prompt, (id) => this.view?.battlefield.find((o) => o.id === id)?.rules?.pt?.[0] ?? 0);
     return this.draftOf;
   }

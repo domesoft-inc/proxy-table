@@ -132,7 +132,7 @@ class Table {
     this.view = view;
     this.ctx = ctx;
     const index = ctx.index;
-    this.images = new ImageCache(ctx.images ?? ((ref) => imageUrl(index, ref)));
+    this.images = new ImageCache(ctx.images ?? ((ref, size) => imageUrl(index, ref, size)));
     const self = this;
     this.ui = {
       get view() {
@@ -277,7 +277,8 @@ class Table {
     this.hand.render();
     this.renderOpponents();
     this.overlays.render();
-    this.sources.render();
+    // The mana panel is not on a rules game's side panel: the engine keeps the mana there.
+    if (!ctx.rules) this.sources.render();
     this.chat.render();
     // Someone watching has no lines of their own; the seat shown is then another player's.
     this.talk.update(view.log, view.players.map((p) => p.name), ctx.spectating ? undefined : view.players[view.seat]?.name);
