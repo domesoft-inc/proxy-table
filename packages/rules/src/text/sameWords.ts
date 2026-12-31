@@ -344,6 +344,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b(Target (?:player|opponent) (?:gains|loses) (?:X life, where X is|life equal to) the number of cards in) their (hand|graveyard)\./gi, "$1 that player's $2."],
   [/\b(sacrifices an? )(creature|permanent|artifact|enchantment) they control with the greatest (power|toughness|mana value)\./gi, '$1$2 with the greatest $3 among $2s they control.'],
   [/\bexile all opponents' graveyards\b/gi, "exile each opponent's graveyard"],
+  // Two things for one while, one of the player and one of permanents, are two instructions.
+  [/\bUntil end of turn, your life total can't change, and (permanents you control gain [a-z ]+)\./g, "Your life total can't change this turn. $1 until end of turn."],
+  // "They" is the player chosen in the sentence before.
+  [/^(Choose target (?:opponent|player)\. [^\n]*?\b(?:permanents|creatures|artifacts|enchantments|lands)) they control\b/gm, '$1 that player controls'],
   // Which of two boosts is chosen as it resolves (CR 608.2d): the one, or if you don't, the other.
   [/^(.*?)([Tt]arget [^.:,]*|~|[Tt]his creature) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. If you don't, it gets $4 until end of turn$5."],
   // "It" in an activated ability of ~ that speaks of nothing else is ~ (CR 509.1g).

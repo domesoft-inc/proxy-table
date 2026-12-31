@@ -384,7 +384,7 @@ const plainCost: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word
 /** Who an instruction's rule is about: a group as above, or any player an instruction can name ("target opponent"). */
 const anyone: P<PlayerRef> = alt<P<PlayerRef>[]>(group, player);
 const thisTurn: P<Duration> = map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const);
-const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Duration | 'theirNextTurn'): StepIR => ({ op: 'playerRule', who, rule: r, dur });
+const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Extract<StepIR, { op: 'playerRule' }>['dur']): StepIR => ({ op: 'playerRule', who, rule: r, dur });
 
 /** "Each opponent can't cast instant or sorcery spells during that player's next turn." */
 export const nextTurnBan: P<StepIR[]> = map(lit("each opponent can't cast instant or sorcery spells during that player's next turn"), () => [ruleStep('eachOpponent', { k: 'playerCant', who: 'eachOpponent', what: 'cast', filter: { types: ['instant', 'sorcery'] } }, 'theirNextTurn')]);
@@ -403,6 +403,19 @@ const costStep = (s: Omit<Subject, 'who'> & { who: PlayerRef }, ch: Pick<Change,
   (s.self || s.targetsSelf || s.targets || s.from || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
     : [ruleStep(s.who, { k: 'costChange', ...s, ...ch }, 'untilEOT')]);
 
+/** Protection from everything for a player (CR 702.16j) and a life total that can't change (CR 119.7, 119.8). */
+const PROTECTED: PlayerRuleIR = { k: 'playerCant', who: 'you', what: 'protected' };
+const LIFE_FIXED: PlayerRuleIR = { k: 'lifeCantChange', who: 'you' };
+const shielded: P<StepIR[]>[] = [
+  // "Until that player's next turn, they gain protection from everything and their life total can't change".
+  map(seq(lit("until that player's next turn"), punct(','), alt(lit('they gain'), lit('that player gains')), lit('protection from everything'), opt(seq(word('and'), alt(lit('their'), lit("that player's")), lit("life total can't change")))),
+    ([, , , , life]) => [ruleStep('thatPlayer', PROTECTED, 'untilTheirNextTurn'), ...(life ? [ruleStep('thatPlayer', LIFE_FIXED, 'untilTheirNextTurn')] : [])]),
+  map(seq(player, word('gain', 'gains'), lit('protection from everything'), duration), ([who, , , dur]) => (dur === 'permanent' ? null : [ruleStep(who, PROTECTED, dur)])),
+  map(seq(duration, punct(','), player, word('gain', 'gains'), lit('protection from everything')), ([dur, , who]) => (dur === 'permanent' ? null : [ruleStep(who, PROTECTED, dur)])),
+  map(seq(lit("your life total can't change"), duration), ([, dur]) => (dur === 'permanent' ? null : [ruleStep('you', LIFE_FIXED, dur)])),
+  map(seq(duration, punct(','), lit("your life total can't change")), ([dur]) => (dur === 'permanent' ? null : [ruleStep('you', LIFE_FIXED, dur)])),
+];
+
 /** One instruction: "that player loses the game", "players can't gain life this turn", "spells you cast this turn cost {1} less to cast". */
 export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(player, word('lose', 'loses'), lit('the game')), ([who]) => [{ op: 'loseGame' as const, who }]),
@@ -415,6 +428,7 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(lit('you have no maximum hand size'), duration), ([, dur]) => (dur === 'permanent' ? null : [ruleStep('you', { k: 'maxHandSize', who: 'you', n: null }, dur)])),
   map(seq(lit('until your next turn'), punct(','), lit("your life total can't change and you gain protection from everything")), () => [
     ruleStep('you', { k: 'lifeCantChange', who: 'you' }, 'untilYourNextTurn'), ruleStep('you', { k: 'playerCant', who: 'you', what: 'protected' }, 'untilYourNextTurn')]),
+  ...shielded,
   map(seq(thisTurn, punct(','), lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof")), () => [ruleStep('you', { k: 'playerCant', who: 'you', what: 'ignoreHexproof' }, 'untilEOT')]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),

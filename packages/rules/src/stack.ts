@@ -130,6 +130,8 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       // A target already gone or illegal now is not affected, even by what reads where it last was (CR 608.2b).
       const lost = lostAsResolving(state, lib, obj);
       if (lost.length > 0) st.lostTargets = lost;
+      const out = playersLost(state, lib, obj);
+      if (out.length > 0) st.lostPlayers = out;
       // "if this is the second time this ability has resolved this turn": counted as it starts to resolve (turnFacts.ts).
       noteResolving(state, st);
       // CR 702.131a: a spell with ascend looks as it resolves.
@@ -228,6 +230,15 @@ function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): O
   // Targets that had to share a type and no longer do are all illegal (CR 608.2b).
   const apart = unshared(state, lib, obj, reqs);
   return st.targets.flatMap((list, i) => (apart.has(i) ? list.flatMap((t) => ('obj' in t ? [t.obj] : [])) : [])).concat(st.targets.flatMap((list, i) => list.flatMap((t) => ('obj' in t && !apart.has(i) && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.obj] : []))));
+}
+
+/** The players targeted who are no legal targets as it begins to resolve. */
+function playersLost(state: GameState, lib: CardLibrary, obj: GameObject): Seat[] {
+  const st = obj.stack;
+  if (!st || !st.targets.some((list) => list.some((t) => 'player' in t))) return [];
+  const steps = effectSteps(state, lib, obj);
+  const reqs = targetReqs(steps, modeLists(steps, st));
+  return st.targets.flatMap((list, i) => list.flatMap((t) => ('player' in t && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.player] : [])));
 }
 
 function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject): boolean {

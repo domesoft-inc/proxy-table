@@ -1226,7 +1226,7 @@ export type StepIR =
   | { op: 'threeGifts'; chosen?: number[] }
   | { op: 'shareCounters'; kind: string; n: number; filter: ObjectFilter }
   | { op: '_setPlayer'; seat: number }
-  | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' }
+  | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' | /** "Until that player's next turn": it ends as the named player's next turn begins. */ 'untilTheirNextTurn' }
   /**
    * "Take an extra turn after this one" (CR 500.7): each player of who gets n (1 when absent) extra
    * turns directly after the turn being played; the most recently made is taken first. atEndStep:

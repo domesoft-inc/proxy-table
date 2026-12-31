@@ -384,6 +384,8 @@ const counters: P<Steps> = alt(
 const aReplacement = lazy(() => alt(...replacementClauses));
 /** "up to two target creatures each get ...": the word adds nothing. */
 const each_ = opt(word('each'));
+/** An ability is given to an object; what a player gains (protection, hexproof) is a rule about that player (playerRules.ts, CR 113.3, 702.16j). */
+const canHave = (what: Ref): boolean => what.t !== 'target' || what.req.what === 'object';
 
 // "Target creature becomes a Treasure artifact with '...' and loses all other card types and abilities" (CR 205.1a, 613.1d, 613.1f): its supertypes stay.
 const becomesTreasure: P<Steps> = map(seq(objectRef, word('becomes'), lit('a treasure artifact with'), lazy(() => quotedAbilities), lit('and loses all other card types and abilities')), ([what, , , abilities]): Steps =>
@@ -451,8 +453,8 @@ const pump: P<Steps> = longest(
     [{ op: 'grant', what, abilities, dur }, { op: 'pump', what: { t: 'it' }, p, t: tg, dur }] as Steps),
   map(seq(duration, punct(','), objectRef, each_, word('get', 'gets'), ptChange, opt(seq(word('and'), word('gain', 'gains'), granted))), ([dur, , what, , , [p, tg], more]) =>
     (more ? [{ op: 'pump', what, p, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities: more[2], dur }] : [{ op: 'pump', what, p, t: tg, dur }]) as Steps),
-  map(seq(duration, punct(','), objectRef, each_, word('gain', 'gains'), granted), ([dur, , what, , , abilities]) => one({ op: 'grant', what, abilities, dur })),
-  map(seq(objectRef, each_, word('gain', 'gains'), granted, duration), ([what, , , abilities, dur]) => one({ op: 'grant', what, abilities, dur })),
+  map(seq(duration, punct(','), objectRef, each_, word('gain', 'gains'), granted), ([dur, , what, , , abilities]) => (canHave(what) ? one({ op: 'grant', what, abilities, dur }) : null)),
+  map(seq(objectRef, each_, word('gain', 'gains'), granted, duration), ([what, , , abilities, dur]) => (canHave(what) ? one({ op: 'grant', what, abilities, dur }) : null)),
   // "~ gains "{T}: Add {G}."" with no duration: from then on (CR 611.2a). Only said of the card itself.
   map(seq(lit('~'), word('gains'), quotedAbilities), ([, , abilities]) => one({ op: 'grant', what: { t: 'self' }, abilities, dur: 'permanent' })),
   // "Whenever you cast a Dragon creature spell ..., it gains "When this creature dies, exile it."": the spell, and the permanent it becomes (CR 400.7a).

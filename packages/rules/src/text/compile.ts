@@ -640,6 +640,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
         // "Choose an opponent. That player ...": the player chosen as the effect resolves.
         if (s.op === 'choosePlayer') st.named = true;
+        // "Choose target opponent. That player ...": the one player that was targeted (CR 115.1).
+        if (s.op === 'aim' && s.what.t === 'target' && s.what.req.what === 'player' && s.what.req.max === 1) st.named = true;
         // "Target player discards a card for each poison counter they have": "they" is the player of this very instruction.
         // "~ deals damage to target player equal to the number of cards in that player's hand": likewise.
         const ofItself = ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) || (s.op === 'damage' && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1)
