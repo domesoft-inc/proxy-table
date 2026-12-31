@@ -3,6 +3,8 @@
 import type { CardView, Zone } from '@proxytable/shared';
 import { cardArt, cardBack } from './cardFace.js';
 import { dress, playEntrance } from '../cosmetics/worn.js';
+import { cardSize } from './cardSize.js';
+import { TABLE_WIDTH, type PictureSize } from '../data/shrinkImage.js';
 import { motionLevel } from './motion.js';
 import { showKeywords } from './fx/card.js';
 import { h, setChildren } from './dom.js';
@@ -178,6 +180,12 @@ const withSplit = (menu: MenuEntry[], pile: PileInfo | undefined): MenuEntry[] =
 /** Where cards can be picked with Ctrl+Click. */
 const PICKABLE: ReadonlySet<Zone> = new Set<Zone>(['battlefield', 'hand', 'graveyard', 'exile', 'command']);
 
+/** Cards in the hand are drawn this much wider than the card size (styles.css, .hand-cards). */
+const WIDEST = 1.12;
+
+/** Large cards on a screen of many pixels need the full picture to stay sharp. */
+export const pictureFor = (cardWidth: number, pixelRatio: number): PictureSize => (cardWidth * WIDEST * pixelRatio > TABLE_WIDTH ? 'full' : 'table');
+
 export class CardElements {
   // Without the delay, moving the pointer to the panel (to press Flip) would switch cards on the way.
   private hover: ReturnType<typeof setTimeout> | undefined;
@@ -191,11 +199,15 @@ export class CardElements {
   /** Where the battlefield and hand cards were before this render (Animations: Full only). */
   private places = new Map<string, Place>();
 
+  /** The copy of a picture that is enough for a card at the size cards are drawn now. */
+  private picture: PictureSize = 'table';
+
   constructor(private readonly ui: () => Ui) {}
 
   beginRender(): void {
     pruneSelection(this.ui());
     this.used = new Set();
+    this.picture = pictureFor(cardSize(), globalThis.devicePixelRatio || 1);
     this.places = this.drawn && motionLevel() === 'full' ? this.measure() : new Map();
   }
 
@@ -238,12 +250,12 @@ export class CardElements {
     const shown: CardView = turned ? { ...card, ref: flipRef(card.ref!, ui.index.byName.get(other!), other!) } : card;
     const drawn = hidden ? undefined : faceOf(ui, shown);
     // Two tokens of one name may be of different colors.
-    const artKey = hidden ? `back:${card.ref ? refKey(card.ref) : ''}` : `face:${refKey(shown.ref!)}${card.token ? ':' + (drawn?.colors.join('') ?? '') : ''}`;
+    const artKey = hidden ? `back:${card.ref ? refKey(card.ref) : ''}` : `face:${refKey(shown.ref!)}${card.token ? ':' + (drawn?.colors.join('') ?? '') : ''}:${this.picture}`;
 
     let entry = this.entries.get(key);
     let arrived = false;
     if (!entry || entry.artKey !== artKey) {
-      const art = hidden ? cardBack() : cardArt(shown.ref!, drawn, ui.images);
+      const art = hidden ? cardBack() : cardArt(shown.ref!, drawn, ui.images, undefined, this.picture);
       if (entry) {
         entry.art.replaceWith(art);
         entry.art = art;
@@ -504,7 +516,7 @@ export class CardElements {
   }
 
   private face(ui: Ui, card: CardView): HTMLElement {
-    return card.ref === null || card.faceDown ? cardBack() : cardArt(card.ref, faceOf(ui, card), ui.images);
+    return card.ref === null || card.faceDown ? cardBack() : cardArt(card.ref, faceOf(ui, card), ui.images, undefined, this.picture);
   }
 }
 

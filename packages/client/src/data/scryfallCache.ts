@@ -5,12 +5,15 @@
 // least `minGapMs` apart. Failures never throw: a network error or rate limit hands back the plain
 // URL (an <img> may still load it), and an image Scryfall does not have is null.
 
+import { createShrink, type PictureSize, type Shrink } from './shrinkImage.js';
+
 export interface RemoteImageCache {
   /**
    * What to put in an <img> for a Scryfall image URL: an object URL for the cached image, the URL
    * itself when it could not be fetched and caching was skipped, or null when Scryfall has no such image.
+   * `size`: 'table' is a smaller copy, for a card on the table. Default 'full'.
    */
-  resolve(url: string): Promise<string | null>;
+  resolve(url: string, size?: PictureSize): Promise<string | null>;
   /** Revokes the object URLs this cache created. */
   dispose(): void;
 }
@@ -22,6 +25,8 @@ export interface ScryfallCacheDeps {
   fetchImage?: (url: string, init: RequestInit) => Promise<Response>;
   createObjectUrl?: (blob: Blob) => string;
   revokeObjectUrl?: (url: string) => void;
+  /** Makes the smaller copy for the table. Default: the browser's own, where it has one. Null: there is only the picture itself. */
+  shrink?: Shrink | null;
   /** Minimum time between request starts. Default 110 ms. */
   minGapMs?: number;
   now?: () => number;
@@ -32,6 +37,12 @@ export interface ScryfallCacheDeps {
 
 const DEFAULT_CACHE_NAME = 'proxytable-scryfall-v1';
 
+/** What an image URL came to; `blob` when there is a picture in hand. */
+interface Found {
+  value: string | null;
+  blob?: Blob;
+}
+
 export function createScryfallCache(deps: ScryfallCacheDeps = {}): RemoteImageCache {
   const storage = deps.cacheStorage === undefined ? (typeof caches === 'undefined' ? null : caches) : deps.cacheStorage;
   const fetchImage = deps.fetchImage ?? ((url: string, init: RequestInit) => fetch(url, init));
@@ -41,7 +52,10 @@ export function createScryfallCache(deps: ScryfallCacheDeps = {}): RemoteImageCa
   const now = deps.now ?? (() => Date.now());
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
-  const settled = new Map<string, Promise<string | null>>();
+  const shrink = deps.shrink === undefined ? createShrink() : deps.shrink;
+
+  const settled = new Map<string, Promise<Found>>();
+  const forTable = new Map<string, Promise<string | null>>();
   const created: string[] = [];
   let nextSlot = 0;
 
@@ -69,11 +83,11 @@ export function createScryfallCache(deps: ScryfallCacheDeps = {}): RemoteImageCa
   };
 
   /** `definitive` results are remembered; anything else is retried on the next call. */
-  const load = async (url: string): Promise<{ value: string | null; definitive: boolean }> => {
+  const load = async (url: string): Promise<Found & { definitive: boolean }> => {
     const cache = await openCache();
     try {
       const hit = await cache?.match(url);
-      if (hit) return { value: objectUrl(await hit.blob()), definitive: true };
+      if (hit) return found(await hit.blob());
     } catch {
       // An unreadable cache entry is a miss.
     }
@@ -93,29 +107,44 @@ export function createScryfallCache(deps: ScryfallCacheDeps = {}): RemoteImageCa
     } catch {
       // Out of quota or private mode: show the image, just do not keep it.
     }
-    return { value: objectUrl(await response.blob()), definitive: true };
+    return found(await response.blob());
+  };
+  const found = (blob: Blob): Found & { definitive: boolean } => ({ value: objectUrl(blob), blob, definitive: true });
+
+  const resolve = (url: string): Promise<Found> => {
+    const known = settled.get(url);
+    if (known) return known;
+    const pending: Promise<Found> = load(url).then(
+      (result) => {
+        if (!result.definitive) settled.delete(url);
+        return result;
+      },
+      () => {
+        settled.delete(url);
+        return { value: url };
+      },
+    );
+    settled.set(url, pending);
+    return pending;
   };
 
   return {
-    resolve(url) {
-      const known = settled.get(url);
-      if (known) return known;
-      const pending = load(url).then(
-        ({ value, definitive }) => {
-          if (!definitive) settled.delete(url);
-          return value;
-        },
-        () => {
-          settled.delete(url);
-          return url;
-        },
-      );
-      settled.set(url, pending);
-      return pending;
+    async resolve(url, size = 'full') {
+      const made = size === 'table' ? forTable.get(url) : undefined;
+      if (made) return made;
+      const { value, blob } = await resolve(url);
+      if (size === 'full' || !blob || !shrink) return value;
+      let copy = forTable.get(url);
+      if (!copy) {
+        copy = shrink(blob).then(({ table }) => (table === blob ? value : objectUrl(table)));
+        forTable.set(url, copy);
+      }
+      return copy;
     },
     dispose() {
       for (const url of created.splice(0)) revokeUrl(url);
       settled.clear();
+      forTable.clear();
     },
   };
 }

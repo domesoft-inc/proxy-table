@@ -1,48 +1,75 @@
 import { describe, expect, it } from 'vitest';
-import { createShrink, SHOWN_WIDTH, SHRINK_ABOVE_BYTES } from './shrinkImage.js';
+import { createShrink, SHOWN_WIDTH, SHRINK_ABOVE_BYTES, TABLE_WIDTH } from './shrinkImage.js';
 
 const blob = (bytes: number): Blob => new Blob([new Uint8Array(bytes)]);
 
-function drawing(options: { encoded?: number; fail?: boolean } = {}) {
-  const log = { widths: [] as number[], closed: 0, most: 0, now: 0 };
+/** A decoder that says every file is `width` wide, and an encoder that gives ten bytes a pixel of width. */
+function drawing(width: number, options: { encoded?: number; fail?: boolean } = {}) {
+  const log = { widths: [] as number[], open: 0, most: 0, now: 0 };
+  const bitmap = (w: number) => {
+    log.open++;
+    return { width: w, height: w * 1.4, close: () => void log.open-- };
+  };
   return {
     log,
-    async bitmap(_file: Blob, width: number) {
-      log.widths.push(width);
+    async bitmap() {
       log.most = Math.max(log.most, ++log.now);
       await new Promise((r) => setTimeout(r, 0));
       log.now--;
       if (options.fail) throw new Error('not a picture');
-      return { width, height: 936, close: () => void log.closed++ };
+      return bitmap(width);
     },
-    encode: async () => blob(options.encoded ?? 60_000),
+    async resize(_from: unknown, w: number) {
+      log.widths.push(w);
+      return bitmap(w);
+    },
+    encode: async (from: { width: number }) => blob(options.encoded ?? from.width * 10),
   };
 }
 
-describe('the picture shown for a card file', () => {
-  it('is a screen-size copy of a large file, and the bitmap is let go', async () => {
-    const d = drawing();
+describe('the pictures shown for a card file', () => {
+  it('are a screen-size copy and a table-size copy of a wide one, and every bitmap is let go', async () => {
+    const d = drawing(1500);
     const shown = await createShrink(d)!(blob(SHRINK_ABOVE_BYTES + 1));
-    expect(shown.size).toBe(60_000);
-    expect(d.log.widths).toEqual([SHOWN_WIDTH]);
-    expect(d.log.closed).toBe(1);
+    expect([shown.full.size, shown.table.size]).toEqual([SHOWN_WIDTH * 10, TABLE_WIDTH * 10]);
+    expect(d.log.open).toBe(0);
   });
 
-  it('is the file itself when it is small, is not a picture, or would not get smaller', async () => {
-    const small = blob(SHRINK_ABOVE_BYTES);
-    const d = drawing();
-    expect(await createShrink(d)!(small)).toBe(small);
-    expect(d.log.widths).toEqual([]);
-    const large = blob(SHRINK_ABOVE_BYTES * 2);
-    expect(await createShrink(drawing({ fail: true }))!(large)).toBe(large);
-    expect(await createShrink(drawing({ encoded: SHRINK_ABOVE_BYTES * 3 }))!(large)).toBe(large);
+  it('go by how wide the picture is, not by how small its file is', async () => {
+    const small = blob(90_000);
+    const shown = await createShrink(drawing(1500))!(small);
+    expect(shown.full).not.toBe(small);
+    // Even where the copy is a larger file: the browser holds the pixels, not the file.
+    const tiny = blob(100);
+    expect((await createShrink(drawing(1500))!(tiny)).full).not.toBe(tiny);
+  });
+
+  it('is the file itself to read by when it is no wider than the screen needs, with a smaller copy for the table', async () => {
+    const d = drawing(488);
+    const file = blob(90_000);
+    const shown = await createShrink(d)!(file);
+    expect(shown.full).toBe(file);
+    expect(d.log.widths).toEqual([TABLE_WIDTH]);
+    const little = await createShrink(drawing(TABLE_WIDTH))!(file);
+    expect(little).toEqual({ full: file, table: file });
+  });
+
+  it('is written again when the file is heavy, if that makes it smaller', async () => {
+    const heavy = blob(SHRINK_ABOVE_BYTES * 2);
+    expect((await createShrink(drawing(600))!(heavy)).full.size).toBe(6000);
+    expect((await createShrink(drawing(600, { encoded: SHRINK_ABOVE_BYTES * 3 }))!(heavy)).full).toBe(heavy);
+  });
+
+  it('is the file itself when it is not a picture', async () => {
+    const file = blob(SHRINK_ABOVE_BYTES * 2);
+    expect(await createShrink(drawing(1500, { fail: true }))!(file)).toEqual({ full: file, table: file });
   });
 
   it('works on a few at a time, and every one is answered', async () => {
-    const d = drawing();
+    const d = drawing(1500);
     const shrink = createShrink(d)!;
-    const shown = await Promise.all(Array.from({ length: 20 }, () => shrink(blob(SHRINK_ABOVE_BYTES + 1))));
-    expect(shown.every((b) => b.size === 60_000)).toBe(true);
+    const shown = await Promise.all(Array.from({ length: 20 }, () => shrink(blob(10))));
+    expect(shown.every((s) => s.table.size === TABLE_WIDTH * 10)).toBe(true);
     expect(d.log.most).toBeLessThanOrEqual(3);
   });
 

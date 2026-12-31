@@ -13,7 +13,7 @@ import {
 import type { CardIndex, IndexCard } from './cardIndex.js';
 import { normalizeCollectorNumber } from './collectorNumber.js';
 import type { RemoteImageCache } from './scryfallCache.js';
-import { createShrink, type Shrink } from './shrinkImage.js';
+import { createShrink, type PictureSize, type Shrink } from './shrinkImage.js';
 
 /** Where an index finds card art. Created by `loadIndex`; one per index. */
 export interface ImageStore {
@@ -22,10 +22,11 @@ export interface ImageStore {
    * tried in order, each as written and trimmed; the folders named by `sets` are searched before all
    * the other folders. A lookup that finishes (hit or miss) is remembered. It never rejects: a read
    * error (file locked, permission lost) gives null and is not remembered, so the next call retries.
+   * `size`: which copy of it; default the one to read it by.
    */
-  customArt(names: readonly string[], sets: readonly string[]): Promise<string | null>;
+  customArt(names: readonly string[], sets: readonly string[], size?: PictureSize): Promise<string | null>;
   /** What to display for a Scryfall image URL; see `RemoteImageCache.resolve`. */
-  remote(url: string): Promise<string | null>;
+  remote(url: string, size?: PictureSize): Promise<string | null>;
   /** Forgets remembered lookups so art added or changed on disk is noticed. Existing URLs stay valid. */
   refresh(): void;
   /** Revokes every object URL this store made, and releases the remote cache. */
@@ -37,13 +38,16 @@ export interface ImageStoreOptions {
   root: DirHandleLike | null;
   /** Default: none (Scryfall URLs are returned as they are). */
   remote?: RemoteImageCache | null;
-  /** Gives the picture to show for a file: a screen-size copy of a large one. Default: the browser's own, where it has one. Null: files are shown as they are. */
+  /** Gives the pictures to show for a file: copies no larger than they are shown. Default: the browser's own, where it has one. Null: files are shown as they are. */
   shrink?: Shrink | null;
   createObjectUrl?: (blob: Blob) => string;
   revokeObjectUrl?: (url: string) => void;
 }
 
 const byName = (a: string, b: string): number => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true });
+
+/** Where a picture is, in each size. */
+type Urls = Readonly<Record<PictureSize, string>>;
 
 export function createImageStore(options: ImageStoreOptions): ImageStore {
   const createUrl = options.createObjectUrl ?? ((blob: Blob) => URL.createObjectURL(blob));
@@ -53,9 +57,9 @@ export function createImageStore(options: ImageStoreOptions): ImageStore {
 
   let customRoot: Promise<DirHandleLike | null> | undefined;
   let listings = new Map<string, Promise<DirListing>>();
-  let lookups = new Map<string, Promise<string | null>>();
+  let lookups = new Map<string, Promise<Urls | null>>();
   /** Object URLs by file identity: path, modified time and size, so an edited file gets a new one. */
-  const urls = new Map<string, string | Promise<string>>();
+  const urls = new Map<string, Urls | Promise<Urls>>();
 
   const reset = (): void => {
     customRoot = undefined;
@@ -127,20 +131,24 @@ export function createImageStore(options: ImageStoreOptions): ImageStore {
     return ordered;
   }
 
-  async function urlFor(hit: { path: string; handle: FileHandleLike }): Promise<string> {
+  async function urlFor(hit: { path: string; handle: FileHandleLike }): Promise<Urls> {
     const file = await hit.handle.getFile();
     const identity = `${hit.path}|${file.lastModified}|${file.size}`;
     let url = urls.get(identity);
     if (url === undefined) {
       // Remembered while it is being made, so two askers of one picture share the work.
-      url = shrink ? shrink(file).then((shown) => createUrl(shown)) : createUrl(file);
+      const one = (blob: Blob): Urls => {
+        const only = createUrl(blob);
+        return { full: only, table: only };
+      };
+      url = shrink ? shrink(file).then(({ full, table }) => (table === full ? one(full) : { full: createUrl(full), table: createUrl(table) })) : one(file);
       urls.set(identity, url);
-      if (typeof url !== 'string') void url.then((made) => urls.get(identity) === url && urls.set(identity, made));
+      if (url instanceof Promise) void url.then((made) => urls.get(identity) === url && urls.set(identity, made));
     }
     return url;
   }
 
-  async function findCustomArt(names: readonly string[], sets: readonly string[]): Promise<string | null> {
+  async function findCustomArt(names: readonly string[], sets: readonly string[]): Promise<Urls | null> {
     const variants: string[] = [];
     for (const name of names) {
       for (const variant of [name, name.trim()]) {
@@ -170,27 +178,28 @@ export function createImageStore(options: ImageStoreOptions): ImageStore {
   }
 
   return {
-    customArt(names, sets) {
+    async customArt(names, sets, size = 'full') {
       const key = `${names.join('\u0000')}\u0001${sets.join('\u0000')}`;
       const known = lookups.get(key);
-      if (known) return known;
+      if (known) return (await known)?.[size] ?? null;
       // Hits and true misses stay remembered; a lookup that hit an I/O error is forgotten, so the
       // next call tries again, and answers null (text face) for now.
-      const attempt: Promise<string | null> = findCustomArt(names, sets).catch(() => {
+      const attempt: Promise<Urls | null> = findCustomArt(names, sets).catch(() => {
         if (lookups.get(key) === attempt) lookups.delete(key);
         return null;
       });
       lookups.set(key, attempt);
-      return attempt;
+      return (await attempt)?.[size] ?? null;
     },
-    remote(url) {
-      return remote ? remote.resolve(url) : Promise.resolve(url);
+    remote(url, size) {
+      return remote ? remote.resolve(url, size) : Promise.resolve(url);
     },
     refresh: reset,
     dispose() {
-      for (const url of urls.values()) {
-        if (typeof url === 'string') revokeUrl(url);
-        else void url.then(revokeUrl, () => undefined);
+      const revoke = (made: Urls): void => new Set(Object.values(made)).forEach((url) => revokeUrl(url));
+      for (const made of urls.values()) {
+        if (made instanceof Promise) void made.then(revoke, () => undefined);
+        else revoke(made);
       }
       urls.clear();
       reset();
@@ -259,8 +268,9 @@ function pushUnique(list: string[], value: string | undefined): void {
  * a text face). It never rejects: a read error on a custom card's art is null (and retried on the next
  * call), and a failing real-card cache falls back to the plain Scryfall URL. A card counts as custom when the index flags it, or when its set is one of the custom
  * sets, in which case it never goes to Scryfall.
+ * `size`: which copy, where the picture has more than one.
  */
-export async function imageUrl(index: CardIndex, ref: CardRef): Promise<string | null> {
+export async function imageUrl(index: CardIndex, ref: CardRef, size: PictureSize = 'full'): Promise<string | null> {
   const card = index.findCard(ref);
   const refSet = ref.set.trim().toLowerCase();
   const isCustom = card?.isCustom === true || (refSet !== '' && index.customSets.has(refSet));
@@ -273,7 +283,7 @@ export async function imageUrl(index: CardIndex, ref: CardRef): Promise<string |
     pushUnique(sets, ref.set.trim());
     for (const printing of card?.printings ?? []) pushUnique(sets, printing.set.trim());
     try {
-      return await index.images.customArt(names, sets);
+      return await index.images.customArt(names, sets, size);
     } catch {
       return null;
     }
@@ -289,7 +299,7 @@ export async function imageUrl(index: CardIndex, ref: CardRef): Promise<string |
   const set = card.isToken ? `t${target.set}` : target.set;
   const url = scryfallImageUrl(set, target.num, { back });
   try {
-    return await index.images.remote(url);
+    return await index.images.remote(url, size);
   } catch {
     return url;
   }

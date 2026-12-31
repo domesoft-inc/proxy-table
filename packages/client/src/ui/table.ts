@@ -132,7 +132,7 @@ class Table {
     this.view = view;
     this.ctx = ctx;
     const index = ctx.index;
-    this.images = new ImageCache(ctx.images ?? ((ref) => imageUrl(index, ref)));
+    this.images = new ImageCache(ctx.images ?? ((ref, size) => imageUrl(index, ref, size)));
     const self = this;
     this.ui = {
       get view() {
