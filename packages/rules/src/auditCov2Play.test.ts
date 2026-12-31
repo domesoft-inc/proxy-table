@@ -150,3 +150,20 @@ describe('a permission given to cards in a graveyard (CR 601.3b, 611.2c)', () =>
     expect(t.sc.find('Test Fallen').zone).toBe('battlefield');
   });
 });
+
+describe('"that creature" and "that permanent" are the target named before, also when it was named only in an amount or as what was fought (CR 608.2c)', () => {
+  it('an opponent gains control of the permanent whose mana value was counted', () => {
+    const t = playTable({ libraries: libraries(), hands: [[readCard('Test Handover', 'Sorcery', '{U}', 'Draw cards equal to the mana value of target artifact or creature you control. An opponent gains control of that permanent.')], []],
+      battlefield: [[bear('Test Gift')], []] });
+    t.cast(0, 'Test Handover', aimAt(['Test Gift']));
+    expect(t.hand(0)).toHaveLength(1);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Gift')).controller).toBe(1);
+  });
+
+  it('the creature that was fought is exiled when it would die', () => {
+    const t = playTable({ libraries: libraries(), hands: [[readCard('Test Burrower', 'Creature — Worm', '{G}', 'When this creature enters, it fights up to one target creature an opponent controls. If that creature would die this turn, exile it instead.', '4/4')], []],
+      battlefield: [[], [bear('Test Prey')]] });
+    t.cast(0, 'Test Burrower', aimAt(['Test Prey']));
+    expect(t.sc.find('Test Prey').zone).toBe('exile');
+  });
+});

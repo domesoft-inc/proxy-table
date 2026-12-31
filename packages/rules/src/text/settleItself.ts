@@ -121,3 +121,33 @@ export function settleItself(body: AbilityBody, words: string): AbilityBody {
   const { e } = own(body.effect, /\bdamage to them\b/i.test(words));
   return { ...body, effect: byItself(e) };
 }
+
+/** The one target object an instruction names without acting on it as "what", "on" or "to" (effects.ts keeps those as "it"): in its amount, or as what something else fights. */
+function besides(s: StepIR): Ref | null {
+  const found = new Map<string, Ref>();
+  const look = (x: unknown): void => {
+    if (typeof x !== 'object' || x === null) return;
+    if ((x as Ref).t === 'target') { found.set(String((x as { i: number }).i), x as Ref); return; }
+    for (const [k, v] of Object.entries(x as Rec)) if (!NESTED.has(k)) look(v);
+  };
+  look(s.op === 'fight' ? [s.a, s.b] : 'n' in s ? s.n : null);
+  const [one] = [...found.values()];
+  return found.size === 1 && one?.t === 'target' && one.req.what === 'object' && one.req.max === 1 ? one : null;
+}
+
+/**
+ * "Draw cards equal to the mana value of target artifact you control. An opponent gains control of that permanent", "~ fights target
+ * creature. If that creature would die this turn, exile it instead": the target, which the engine does not hold as "it" (CR 608.2c). Runs once the targets have their numbers.
+ */
+export function settleLoneTarget(body: AbilityBody): AbilityBody {
+  if (body.kind !== 'triggered' && body.kind !== 'activated' && body.kind !== 'spell') return body;
+  let lone: Ref | null = null;
+  const steps = body.effect.steps.map((s): StepIR => {
+    const out = lone !== null ? named(s, lone) : s;
+    const next = ['draw', 'gainLife', 'loseLife', 'fight'].includes(s.op) ? besides(s) : null;
+    if (next !== null) lone = next;
+    else if (s.op !== 'choosePlayer' && s.op !== 'draw' && s.op !== 'gainLife' && s.op !== 'loseLife') lone = null;
+    return out;
+  });
+  return { ...body, effect: { ...body.effect, steps } };
+}

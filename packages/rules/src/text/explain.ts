@@ -1543,8 +1543,17 @@ function conniving(steps: readonly StepIR[]): readonly StepIR[] {
 }
 
 /** Steps in one sentence, joined by ", then", without a capital or a full stop. */
+/** A target an earlier instruction named, given away or watched by a later one: "that creature", not its whole description again. */
+function namedAgain(all: readonly StepIR[]): StepIR[] {
+  return all.map((s, i): StepIR => {
+    const what = s.op === 'replace' || s.op === 'control' ? s.what : undefined;
+    if (what?.t !== 'target' || !JSON.stringify(all.slice(0, i)).includes(JSON.stringify(what))) return s;
+    return { ...s, what: { t: 'it', noun: what.req.filter?.types?.join() === 'creature' ? 'creature' : 'permanent' } } as StepIR;
+  });
+}
+
 export function chainText(all: readonly StepIR[]): string {
-  const steps = conniving(all);
+  const steps = conniving(namedAgain(all));
   const parts: string[] = [];
   let many = false;
   for (let i = 0; i < steps.length;) {
@@ -1564,7 +1573,7 @@ const ofExiled = (text: string, before: StepIR | undefined): string =>
 export function effectText(e: EffectIR, ofMany = false): string {
   const sentences: string[] = [];
   let many = ofMany;
-  const steps = conniving(e.steps);
+  const steps = conniving(namedAgain(e.steps));
   for (let i = 0; i < steps.length;) {
     const s = steps[i] as StepIR;
     const r = stepText(s, steps[i + 1], steps[i + 2]);

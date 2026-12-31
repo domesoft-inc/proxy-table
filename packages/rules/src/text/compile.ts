@@ -44,7 +44,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { settleItself } from './settleItself.js';
+import { settleItself, settleLoneTarget } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -888,7 +888,7 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
   const that = settleThat(numberTargets(settleOwnWords(body)));
-  const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(that.body as AbilityBody)), { conditionText, effectText }));
+  const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(settleLoneTarget(that.body as AbilityBody))), { conditionText, effectText }));
   // "Shares a card type with it" with no target before it speaks of something else, which this reading can't hold.
   const loneShare = (v: unknown): boolean => v !== null && typeof v === 'object'
     && (((v as { t?: unknown }).t === 'target' && (v as { i?: unknown }).i === 0 && (v as { req?: TargetReq }).req?.shareWithPrevious === true) || Object.values(v).some(loneShare));
