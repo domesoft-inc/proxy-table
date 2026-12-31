@@ -310,8 +310,8 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'prevent-damage',
     spell: true,
-    what: 'Prevention that looks at the source or at what it prevented: "the next time a source of your choice would deal damage", "you gain that much life" (CR 615.7, 609.7). Read: "prevent all (combat) damage that would be dealt this turn" (to or by something), a static "prevent all damage that would be dealt to ~", and shields that are used up, "prevent the next N damage that would be dealt to you / to any target / to you and/or permanents you control this turn" with "When damage is prevented this way, ..." (shields.ts).',
-    example: 'The next time a source of your choice would deal damage to you this turn, prevent that damage.',
+    what: 'Prevention of a part of the damage or with something for what it prevented: "prevent half that damage", "you gain life equal to the damage prevented this way" (CR 615.5, 615.7). Read: the next time, or all turn, for "a red source of your choice" (CR 609.7a, 615.8), "prevent all (combat) damage that would be dealt this turn" (to or by something), a static "prevent all damage that would be dealt to ~", and shields that are used up, "prevent the next N damage that would be dealt to you / to any target / to you and/or permanents you control this turn" with "When damage is prevented this way, ..." (shields.ts).',
+    example: 'The next time a source of your choice would deal damage to you this turn, prevent half that damage, rounded down.',
     survey: 8,
     compiledAs: 'partial or unread',
   },

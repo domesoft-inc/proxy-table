@@ -259,13 +259,16 @@ export interface CostIR {
 }
 export type CostPart =
   /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */
+  /** toLibrary: "Put a card from your hand on top of your library" (CR 118.1, 401.4). */
   /** counterOn: "Blight 1" (CR 701.68a), counters put on n creatures the payer controls; counter says which and how many on each. */
-  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' | 'untapOther'; what: Selection; n: Quantity;
+  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' | 'untapOther' | 'toLibrary'; what: Selection; n: Quantity;
       counter?: { kind: string; n: number };
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
       /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
       all?: true;
+      /** On discard only, "discard a card at random" (CR 701.9b): the game's generator picks as the cost is paid. */
+      random?: true;
       /** On the discard of the card itself: it is cycling (CR 702.29a). */
       cycling?: true;
       /**

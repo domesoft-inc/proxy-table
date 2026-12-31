@@ -7,6 +7,7 @@ import type { AbilityIR, Comparison, ConditionIR, CostIR, EffectIR, ObjectFilter
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, seq, punct, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { counterKind } from './counterWords.js';
 
 type Steps = StepIR[];
 
@@ -53,7 +54,7 @@ export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? null : withFilter({ result: of }, n.f))),
   map(seq(lit('for each card type among'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), types: true as const } : null)),
   map(lit('for each player who drew a card this way'), () => ({ result: 'drew' as const })),
-  map(seq(lit('for each counter removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
+  map(seq(lit('for each'), opt(counterKind), lit('counter removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(lit('for each 1 life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
   map(seq(lit('for each 1 life'), word('lost'), THIS_WAY), () => ({ result: 'lifeLost' as const })),
   map(seq(lit('for each 1 damage dealt'), THIS_WAY), () => ({ result: 'damage' as const })),
@@ -248,6 +249,22 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind }[]
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** The one part of a cost that takes an announced number of counters off, when nothing else in the cost has an X. */
+const isX = (q: Quantity): boolean => typeof q === 'object' && 'x' in q;
+const countersPaid = (cost: CostIR | undefined): boolean => {
+  const off = cost?.parts.filter((p) => 'n' in p && isX(p.n)) ?? [];
+  return off.length === 1 && off[0]?.k === 'removeCounters' && !(cost?.mana ?? []).some((s) => s.kind === 'x');
+};
+/** "Remove any number of charge counters from ~: It deals that much damage ...": the number announced for the cost, said by the first instruction (CR 601.2b, 608.2c). */
+function thatManyRemoved<T extends Body>(body: T): T {
+  const [first, ...rest] = body.effect?.steps ?? [];
+  if (body.kind !== 'activated' || !first || !countersPaid(body.cost)) return body;
+  // "It deals" is then the permanent the counters came off: nothing else was spoken of.
+  const { from, ...plain } = first as StepIR & { from?: Ref };
+  const words = JSON.stringify(first.op === 'damage' && from?.t === 'it' && !from.noun ? plain : first);
+  return words.includes('{"bound":"amount"}') ? { ...body, effect: { steps: [JSON.parse(words.split('{"bound":"amount"}').join('{"x":true}')) as StepIR, ...rest] } } : body;
+}
+
 /**
  * Keeps "this way" only where the engine can answer it (CR 608.2c), and leaves the words by hand
  * anywhere else, never guessed:
@@ -263,7 +280,8 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
  *  - "if you gained 4 or more life" only in an ability that triggers on your gaining life.
  * Runs after the targets are numbered.
  */
-export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
+export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
+  const body = thatManyRemoved(given);
   if (!body.effect) return body;
   const words = JSON.stringify(body.effect);
   if (!words.includes('"result"') && !words.includes('"dealtThisWay"') && !words.includes('"bound":"amount"')) return body;
@@ -309,6 +327,8 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
       // What was paid as the ability's cost (never for a reference to where the things are now: the cost is long paid).
       const part = kind === 'discarded' ? 'discard' : kind === 'sacrificed' ? 'sacrifice' : null;
       if (before.length === 0 && part !== null && !one && node.t === undefined && cost && cost.parts.filter((p) => p.k === part).length === 1) { node.paid = true; continue; }
+      // "For each storage counter removed this way" after "Remove any number of storage counters from ~:" is the number announced for the cost (CR 601.2b).
+      if (before.length === 0 && kind === 'countersRemoved' && f === undefined && countersPaid(cost)) { delete node.result; node.x = true; continue; }
       return null;
     }
     // The nested effects of the step are put back as they were.

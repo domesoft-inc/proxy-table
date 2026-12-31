@@ -1379,7 +1379,8 @@ function costPartText(p: CostPart): string {
     case 'sacrifice':
       if (p.what.t !== 'self' && p.what.filter.anyOf?.some((f) => f.token === true) && p.what.filter.anyOf.some((f) => f.types?.includes('enchantment'))) return 'sacrifice an artifact, enchantment, or token';
       return 'sacrifice ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
-    case 'discard': return p.all ? 'discard your hand' : p.what.t === 'self' ? 'discard ~' : 'discard ' + (p.n === 1 ? article(filterText({ ...p.what.t === 'choose' ? p.what.filter : {}, zone: undefined } as ObjectFilter)) : amountText(p.n) + ' ' + filterText({ ...(p.what.t === 'choose' ? p.what.filter : {}), zone: undefined } as ObjectFilter, true));
+    case 'toLibrary': return 'put a card from your hand on top of your library';
+    case 'discard': return p.random ? 'discard a card at random' : p.what.t === 'choose' && p.what.filter.namedAsSelf ? 'discard another card named ~' : p.all ? 'discard your hand' : p.what.t === 'self' ? 'discard ~' : 'discard ' + (p.n === 1 ? article(filterText({ ...p.what.t === 'choose' ? p.what.filter : {}, zone: undefined } as ObjectFilter)) : amountText(p.n) + ' ' + filterText({ ...(p.what.t === 'choose' ? p.what.filter : {}), zone: undefined } as ObjectFilter, true));
     case 'exile':
       if (p.what.t !== 'self' && p.what.filter.anyOf?.some((f) => f.allTypes)) return 'exile ' + amountText(p.n as number) + (p.what.filter.other ? ' other' : '') + ' artifact creatures and/or Vehicles you control';
       return 'exile ' + (p.what.t === 'self' ? '~' + (p.from ? ' from your ' + p.from : '') : choose(p.what.filter, p.n));

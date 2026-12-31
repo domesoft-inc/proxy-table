@@ -36,6 +36,7 @@ import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
 import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
+import { nextInt } from './rng.js';
 import { holdsSecret } from './hidden.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
 
@@ -370,19 +371,19 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
 // Non-mana parts
 // ---------------------------------------------------------------------------------------------
 
-type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'untapOther' | 'toGraveyard' | 'counterOn' }>;
+type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'untapOther' | 'toGraveyard' | 'counterOn' | 'toLibrary' }>;
 
 const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: CardLibrary; seat: Seat }): number | null =>
   typeof q === 'object' && 'commanderColors' in q ? (who ? commanderColors(who.state, who.lib, who.seat) : null) :
   typeof q === 'number' ? (Number.isInteger(q) && q >= 0 ? q : null) : typeof q === 'object' && 'x' in q ? x : null;
 
-const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', untapOther: 'untap', toGraveyard: 'put into its owner\'s graveyard', counterOn: 'put counters on' };
+const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', untapOther: 'untap', toGraveyard: 'put into its owner\'s graveyard', counterOn: 'put counters on', toLibrary: 'put on top of your library' };
 
 /** The zone the objects of a part come from. */
 function zoneOfPart(part: ObjectPart): ZoneName {
   if (part.what.t === 'choose' && part.what.filter.zone) return part.what.filter.zone;
   if (part.from) return part.from;
-  return part.k === 'discard' ? 'hand' : 'battlefield';
+  return part.k === 'discard' || part.k === 'toLibrary' ? 'hand' : 'battlefield';
 }
 
 /** "A modified creature" (CR 700.9): whether an Equipment, or an Aura of who controls it, is attached to this permanent. */
@@ -577,6 +578,10 @@ function checkParts(
       objs = [source];
     } else if (part.all) {
       objs = candidatesFor(state, lib, seat, part, source);
+    } else if (part.random) {
+      // Which of them is settled as the cost is paid (payCost); here only that there are enough.
+      objs = candidatesFor(state, lib, seat, part, source).filter((id) => !taken.has(id)).slice(0, n);
+      if (objs.length !== n) return refuse('There are not enough cards in your hand to discard.');
     } else {
       objs = [...(chosen[i] ?? [])];
       // CR 702.122a: crew taps any number, whose power adds up to the total or more.
@@ -673,6 +678,12 @@ function lifeOfParts(cost: CostIR, x: number | null, who: { state: GameState; li
 // Paying
 // ---------------------------------------------------------------------------------------------
 
+/** n of these, picked by the game's generator (CR 701.9b). */
+function randomOf(state: GameState, from: readonly ObjId[], n: number): ObjId[] {
+  const left = [...from];
+  return Array.from({ length: Math.min(n, left.length) }, () => left.splice(nextInt(state, left.length), 1)[0] as ObjId);
+}
+
 export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, choices, forObj) => {
   const symbols = cost.mana ?? [];
   const x = choices.x ?? choices.plan?.x ?? null;
@@ -725,7 +736,9 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   }
   for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat);
   const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-millCount(state, lib, seat, parts.mill)).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
-  for (const { part, objs } of parts.objects) {
+  const named = parts.objects.flatMap((o) => (o.part.random ? [] : o.objs));
+  for (const { part, objs: said } of parts.objects) {
+    const objs = part.random ? randomOf(state, candidatesFor(state, lib, seat, part, source).filter((id) => !named.includes(id)), said.length) : said;
     if (part.k === 'tapOther') {
       // Only crew asks for a total power (CR 702.122a); its own line says who tapped for what.
       if (part.totalPower !== undefined && source !== null) { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs] }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
@@ -741,11 +754,11 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       for (const id of objs) { getObject(state, id).status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }
       continue;
     }
-    const to: ZoneName = part.k === 'returnToHand' ? 'hand' : part.k === 'exile' ? 'exile' : 'graveyard';
+    const to: ZoneName = part.k === 'returnToHand' ? 'hand' : part.k === 'toLibrary' ? 'library' : part.k === 'exile' ? 'exile' : 'graveyard';
     const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? (part.cycling ? 'cycle' : 'discard') : 'cost';
     for (const id of objs) moves.push(makeMoveRequest(id, to, cause, cause === 'cycle' && x !== null ? { x } : {}));
     const into = part.k === 'sacrifice' ? paid.sacrificed : part.k === 'discard' ? paid.discarded : part.k === 'exile' ? paid.exiled : paid.returned;
-    if (part.k !== 'toGraveyard') into.push(...objs);
+    if (part.k !== 'toGraveyard' && part.k !== 'toLibrary') into.push(...objs);
   }
   if (moves.length > 0) moveObjects(state, lib, moves);
   return { ok: true, paid };
@@ -956,7 +969,7 @@ function countsColors(state: GameState, lib: CardLibrary, ctx: PayContext): bool
 
 const SAY: Record<ObjectPart['k'], string> = {
   sacrifice: 'Choose what to sacrifice', discard: 'Choose what to discard', exile: 'Choose what to exile',
-  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard', counterOn: 'Choose what to put the counters on', untapOther: 'Choose what to untap',
+  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard', counterOn: 'Choose what to put the counters on', toLibrary: 'Choose what to put on top of your library', untapOther: 'Choose what to untap',
 };
 /** What is being paid for, by name: a spell, or the source of an ability. */
 function payingFor(state: GameState, lib: CardLibrary, ctx: PayContext): string {
@@ -967,7 +980,7 @@ function payingFor(state: GameState, lib: CardLibrary, ctx: PayContext): string 
 /** Prompt titles: what the player is doing, as the table reads it after their name (prompts.ts). */
 const DOING: Record<ObjectPart['k'], string> = {
   sacrifice: 'choosing what to sacrifice', discard: 'choosing what to discard', exile: 'choosing what to exile',
-  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on', untapOther: 'choosing what to untap',
+  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on', toLibrary: 'choosing a card to put on their library', untapOther: 'choosing what to untap',
 };
 
 /** Whether anything among these is in a hand, which the others may not know (CR 400.2). */
@@ -991,7 +1004,7 @@ const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 &&
 function choosingParts(cost: CostIR, x: number | null): { i: number; part: ObjectPart; n: number }[] {
   const found: { i: number; part: ObjectPart; n: number }[] = [];
   cost.parts.forEach((part, i) => {
-    if (!namesObjects(part) || part.what.t !== 'choose' || part.all) return;
+    if (!namesObjects(part) || part.what.t !== 'choose' || part.all || part.random) return;
     found.push({ i, part, n: quantity(part.n, x) ?? 0 });
   });
   return found;

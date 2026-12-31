@@ -1110,7 +1110,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
   const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
   // A cost or an effect that moves a card to or from a library makes it no mana ability (CR 605.1a).
-  const library = pieces.parts.some((x) => x.k === 'mill') || moveLibrary(steps);
+  const library = pieces.parts.some((x) => x.k === 'mill' || x.k === 'toLibrary') || moveLibrary(steps);
   // CR 605.1a: no target, it could add mana as it resolves, and it is no loyalty ability. Whatever else
   // it does happens with it (manaRider.ts). A line with words nobody read is not one the engine runs by itself.
   const mana = loyalty === undefined && steps.some(addsMana) && !hasOwnTarget(effect) && !tapsAnyNumber && !library && !JSON.stringify(effect).includes('"op":"manual"');

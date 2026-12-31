@@ -99,7 +99,7 @@ const eachColor: P<StepIR> = map(seq(lit('for each'), colorWord, word('among'), 
 export const addChosenMana: P<StepIR> = map(lit('a player of your choice adds {c}'), (): StepIR => ({ op: 'addMana', choices: [['C']], n: 1, toChosen: true }));
 
 export const addMana: P<StepIR> = alt(eachColor, map(
-  seq(word('add'), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, anyColor, amountOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
+  seq(word('add'), opt(lit('an additional')), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, anyColor, amountOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
     map(seq(choiceList, opt(forEach)), ([choices, each]): AddBody => ({ choices, n: each ?? 1, ...(each && choices.length > 1 ? { combination: true as const } : {}) })))),
-  ([, body]): StepIR => ({ op: 'addMana', choices: body.choices, n: body.n, ...(body.combination ? { combination: true as const } : {}), ...(body.or ? { or: body.or } : {}) }),
+  ([, , body]): StepIR => ({ op: 'addMana', choices: body.choices, n: body.n, ...(body.combination ? { combination: true as const } : {}), ...(body.or ? { or: body.or } : {}) }),
 ));
