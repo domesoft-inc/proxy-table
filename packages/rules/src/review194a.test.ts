@@ -32,3 +32,43 @@ describe('what dying causes (CR 603.2d, 700.4)', () => {
     expect(gained('Whenever a card is put into your graveyard from anywhere', 'Test Relic')).toBe(2);
   });
 });
+
+describe('an extra phase that waits for the second main phase (CR 500.8, 500.11)', () => {
+  it('a skipped combat phase does not count the first main phase twice', () => {
+    const war = spell('War', "After the second main phase this turn, there's an additional combat phase followed by an additional main phase.");
+    const t = playTable({ libraries: [lands(), lands()], hands: [[war, spell('Truce', 'Target player skips their next combat phase this turn.')], []] });
+    t.cast(0, 'Test War');
+    t.cast(0, 'Test Truce', aimAt([0]));
+    const seen = advance(t, (s) => s.turn.step === 'end').flatMap((e) => (e.e.k === 'step' ? [e.e.step] : []));
+    expect(seen.filter((s) => s === 'beginCombat' || s === 'main2')).toStrictEqual(['main2', 'beginCombat', 'main2']);
+  });
+});
+
+describe('echo looks back to the last upkeep there was (CR 702.30a)', () => {
+  const echo = being('Echo', 'Spirit', '2/2', 'Echo {2}', '{0}');
+  it('not paid at the next upkeep, it is sacrificed', () => {
+    const t = playTable({ libraries: [lands(20), lands(20)], hands: [[echo], []] });
+    t.cast(0, 'Test Echo');
+    advance(t, (s) => s.turn.active === 0 && s.turn.number > 1 && s.turn.step === 'draw', say(false));
+    expect(t.sc.find('Test Echo').zone).toBe('graveyard');
+  });
+  it('also when it was phased out as the turn began', () => {
+    const t = playTable({ libraries: [lands(20), lands(20)], hands: [[echo, spell('Fade', 'Target creature phases out.')], []] });
+    t.cast(0, 'Test Echo');
+    t.cast(0, 'Test Fade', aimAt(['Test Echo']));
+    advance(t, (s) => s.turn.active === 0 && s.turn.number > 1 && s.turn.step === 'draw', say(false));
+    expect(t.sc.find('Test Echo').zone).toBe('graveyard');
+  });
+  it('and a skipped upkeep does not use it up', () => {
+    const t = playTable({ libraries: [lands(20), lands(20)], hands: [[echo, spell('Haste', 'Target player skips their next upkeep step.')], []] });
+    advance(t, mainOf(0, 1));
+    const before = t.sc.state.turn.number;
+    t.cast(0, 'Test Echo');
+    t.cast(0, 'Test Haste', aimAt([0]));
+    advance(t, mainOf(0, before), say(false));
+    expect(t.sc.find('Test Echo').zone).toBe('battlefield');
+    const n = t.sc.state.turn.number;
+    advance(t, (s) => s.turn.active === 0 && s.turn.number > n && s.turn.step === 'draw', say(false));
+    expect(t.sc.find('Test Echo').zone).toBe('graveyard');
+  });
+});
