@@ -23,7 +23,7 @@ const exceptList: P<By> = (t, i, c) => {
   const kinds = [first.v[1]];
   let at = first.i;
   for (;;) {
-    const or = word('or')(t, at, c);
+    const or = alt(seq(word('and'), punct('/'), word('or')), word('or'))(t, at, c);
     if (!or) break;
     // A bare keyword goes on from the kind before it: "creatures with flying or reach".
     const before = kinds[kinds.length - 1] as ObjectFilter;
@@ -62,6 +62,9 @@ const cantAttackYours: P<'you' | 'yours'> = map(seq(lit("can't attack you"), opt
 
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 
+/** "Can't attack alone" (CR 506.5, 508.1c): not unless a creature is also attacking. */
+const notAlone = (who: Affected): RuleModIR => ({ k: 'cantAttackUnless', affected: who, cond: { c: 'controls', filter: { types: ['creature'], attacking: true } } });
+
 /** What static.ts's change() reads first: combat rules about the affected objects. */
 export const combatChange = (who: Affected): P<StaticIR[]> => {
   const many = 'filter' in who;
@@ -75,6 +78,11 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     // CR 508.1c: checked against the declaration itself.
     map(seq(lit("can't attack unless"), word('a', 'an'), filterPhrase, lit('is also attacking')), ([, , f]) =>
       (f.plural || f.f.zone !== undefined || f.f.attacking !== undefined ? null : [rule({ k: 'cantAttackUnless', affected: who, cond: { c: 'controls', filter: sortFilter({ ...f.f, attacking: true }) } })])),
+    // CR 508.1c, 509.1b, 506.5: only with another creature declared beside it.
+    map(lit("can't attack or block alone"), () => [rule(notAlone(who)), rule({ k: 'cantBlockAlone', affected: who })]),
+    map(lit("can't attack alone"), () => [rule(notAlone(who))]),
+    map(lit("can't block alone"), () => [rule({ k: 'cantBlockAlone', affected: who })]),
+    map(lit('must be blocked if able'), () => [rule({ k: 'mustBeBlocked', affected: who })]),
     // CR 508.1g, 509.1d: costs to attack and to block.
     map(seq(cantAttackYours, lit('unless their (controller|controllers)'), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you"))), ([defender, , , mana]) =>
       (many && mana.length > 0 ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender })] : null)),
@@ -101,6 +109,8 @@ export const otherThan: P<{ filter: ObjectFilter }> = map(seq(filterPhrase, lit(
 export const combatStatic = (affected: P<Affected>): P<{ mods: StaticIR[] }> =>
   alt<P<{ mods: StaticIR[] }>[]>(
     map(seq(lit('all creatures able to block'), affected, lit('do so')), ([, who]) => ({ mods: [rule({ k: 'lure', affected: who })] })),
+    // CR 510.1c.
+    map(seq(lit('you may have'), affected, lit("assign (its|their) combat damage as though (it|they) weren't blocked")), ([, who]) => ({ mods: [rule({ k: 'asUnblocked', affected: who })] })),
     // A commander's own exception to CR 903.9a.
     map(lit("~ can't be put into the command zone from exile"), () => ({ mods: [rule({ k: 'staysExiled', affected: { t: 'self' } })] })),
   );
@@ -169,6 +179,8 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       (lead === undefined ? [step(what, { k: 'mustBlock' }, 'untilEOT', combat)] : null)),
     map(seq(alt(word('blocks', 'block'), lit('must block')), whom, turnOrCombat, lit('if able')), ([, w, combat]) =>
       (lead === undefined && what.t !== 'self' ? [step(what, { k: 'mustBlock', whom: w }, 'untilEOT', combat)] : null)),
+    map(seq(lit('must be blocked'), turnOrCombat, lit('if able')), ([, combat]) => (lead === undefined ? [step(what, { k: 'mustBeBlocked' }, 'untilEOT', combat)] : null)),
+    map(lit('must be blocked if able'), () => (lead === undefined ? null : [step(what, { k: 'mustBeBlocked' }, lead)])),
     // CR 508.1g, 509.1d: costs to attack and to block.
     map(seq(alt(map(lit("can't attack or block"), () => 'both' as const), map(lit("can't attack"), () => 'attackCost' as const), map(lit("can't block"), () => 'blockCost' as const)), opt(duration), unlessPaid, opt(duration)),
       ([k, d1, paid, d2]) => {

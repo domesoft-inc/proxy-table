@@ -430,7 +430,11 @@ export const lookingAt = (run: Run, seat: Seat): boolean => (run.memo.aside ?? [
 /** What a player who is told to choose may choose among, in the zone the instruction names (CR 608.2d). */
 export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat, next?: QStep): ObjId[] {
   const { state, lib } = run;
-  const from = fittingChoice(run, step, seat);
+  const fits = fittingChoice(run, step, seat);
+  // Bolster (CR 701.39a).
+  const toughness = (id: ObjId): number => chars(state, lib, id).toughness ?? 0;
+  const least = step.least ? Math.min(...fits.map(toughness)) : 0;
+  const from = step.least ? fits.filter((id) => toughness(id) === least) : fits;
   // "Sacrifice one of them": only a permanent that player still controls and may sacrifice (CR 701.21a), not one that died meanwhile.
   // "Put a -1/-1 counter on a creature you control": not one it can't be put on (CR 608.2d, 614.17).
   if (next?.op === 'counters' && !next.remove && next.on.t === 'it') {

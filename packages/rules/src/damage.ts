@@ -356,7 +356,12 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   };
   /** What prevention dealt back, once this damage is done. */
   const back: Hit[] = [];
-  /** What static preventions do once all the damage dealt at this time is prevented (CR 615.5): counters taken off, life gained. */
+  /**
+   * What static preventions do once all the damage dealt at this time is prevented (CR 615.5): counters
+   * taken off, life gained. Damage from several sources at once is prevented by one application of the
+   * effect (it can be applied to several at a time, CR 615.13), so "remove a counter" is
+   * done once. (Only an effect that prevents a stated amount applies to each source's damage apart, CR 615.10.)
+   */
   const taken = new Map<string, { obj: ObjId; kind: string; n: number }>();
   const gained = new Map<Seat, number>();
   for (const hit of hits) {

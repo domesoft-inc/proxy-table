@@ -40,6 +40,9 @@ function writtenOut(text: string, card: Card): string {
   });
 }
 
+/** A trigger whose event names one player and nobody else, up to its comma: "they" after it is that player (opens a group). */
+const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(?:opponents?|players?|creatures?)\\b)[^,.\\n]*|[Ww]henever [^,.\\n]* deals? (?:combat )?damage to (?:a player|an opponent)|At the beginning of each (?:opponent|player)'s [^,.\\n]*)";
+
 /**
  * Ways a card says a thing that the reader knows in other words. Each pair means exactly the same
  * (CR 608.2c), so nothing is read that the card does not say.
@@ -100,8 +103,13 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^As (~|[^\n]+?) enters, choose a card type\.\nYou and creatures you control have protection from the chosen card type\.$/gm, 'As $1 enters, choose Artifact, Creature, Enchantment, Instant, Kindred, Land, Planeswalker, Sorcery, or Battle.\nArtifact — You and creatures you control have protection from artifacts.\nCreature — You and creatures you control have protection from creatures.\nEnchantment — You and creatures you control have protection from enchantments.\nInstant — You and creatures you control have protection from instants.\nKindred — You and creatures you control have protection from kindreds.\nLand — You and creatures you control have protection from lands.\nPlaneswalker — You and creatures you control have protection from planeswalkers.\nSorcery — You and creatures you control have protection from sorceries.\nBattle — You and creatures you control have protection from battles.'],
   // A basic land type chosen as it enters is one word of five, with a line under each.
   [/^As (~|[^\n]+?) enters, choose a basic land type\.\n(~|[^\n]+?) is the chosen type in addition to its other types\.$/gm, 'As $1 enters, choose Plains, Island, Swamp, Mountain, or Forest.\nPlains — $2 is a Plains in addition to its other types.\nIsland — $2 is an Island in addition to its other types.\nSwamp — $2 is a Swamp in addition to its other types.\nMountain — $2 is a Mountain in addition to its other types.\nForest — $2 is a Forest in addition to its other types.'],
+  [/^(As an additional cost to cast (?:~|this spell), you may (?:sacrifice|exile|tap|remove) any number of (?!nonland permanents)[^.]+?)\. (?:~|This spell) costs (\{\d+\}) less to cast for each (?:permanent|creature|card|counter) (?:sacrificed|exiled|tapped|removed) this way\.$/gim, '$1, each taking $2 off.'],
   [/^(As an additional cost to cast (?:~|this spell), you may sacrifice any number of nonland permanents)\. (?:~|This spell) costs (\{\d+\}) less to cast for each permanent sacrificed this way\.$/gim, '$1, each taking $2 off.'],
   // What a paired pair both have, said of the two as a group.
+  [/^As long as [^,\n]+? is paired with another creature, both creatures have ([^"\n]*)$/gm, 'Creatures paired by ~ have $1'],
+  [/^As long as [^,\n]+? is paired with another creature, each of those creatures gets ([^"\n]*)$/gm, 'Creatures paired by ~ get $1'],
+  // One creature or none: "that creature" is each there is.
+  [/^As long as you control exactly one creature, that creature (gets|has) /gm, 'As long as you control exactly one creature, each creature you control $1 '],
   [/^As long as [^,\n]+? is paired with another creature, each of those creatures has ("[^\n]*")$/gm, 'Creatures paired by ~ have $1'],
   // A Spacecraft's lines that work from so many charge counters up (CR 702.184b, 721.2).
   [/^1\+ \| (Whenever an opponent discards a card), they lose 3 life\.$/gm, 'As long as ~ has one or more charge counters on it, ~ has "$1, that player loses 3 life."'],
@@ -194,8 +202,35 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/destroy all creatures you don't control and all planeswalkers you don't control/gi, "destroy all creatures and planeswalkers you don't control"],
   [/^If you control two or more other lands, (this land|~) enters tapped\./gim, '$1 enters tapped unless you control one or fewer other lands.'],
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
+  // CR 712: a card that calls its creature "him" or "her".
+  [/\b([Ee]xile) ([^.,]+), then return (?:him|her) to the battlefield transformed under (?:his|her) owner's control/g, "$1 $2, then return it to the battlefield transformed under its owner's control"],
+  // CR 701.10b, the shorter way of saying it.
+  [/\b([Dd]ouble) its (power and toughness|power|toughness)(?= until)/g, '$1 the $2 of it'],
+  [/\b([Dd]ouble) (~|this creature|that creature|equipped creature|enchanted creature|(?:another )?target (?:attacking )?creature)'s (power and toughness|power|toughness)(?= until)/g, '$1 the $3 of $2'],
+  // "Whenever an opponent draws a card, they lose 2 life": the one player the event names is "that player", also as whose permanents are counted.
+  [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they (lose|gain|draw|discard|create|mill|sacrifice)(?= (?:a|an|one|two|three|four|five|six|X|that many|that much|\\d+|half)\\b)', 'gm'), '$1that player $2s'],
+  [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they get(?= [^.\\n]*(?:counters?\\b|\\{E\\}))', 'gm'), '$1that player gets'],
+  [new RegExp(ONE_PLAYER + ', (?:you )?(?:~|this creature|this enchantment|this artifact|it|create|draw|put|that player|you gain)(?:(?!target|opponent|each player|creatures? )[^.\\n])* (?:for each|the number of) [^.,\\n]*?)they control(?!led)\\b', 'gm'), '$1that player controls'],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
   [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked(?=,| with its \{)/gm, '$1, if ~ was kicked'],
+  // Without teams "your team" is you (CR 102.4): Commander is played so.
+  [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
+  [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
+  // Cost changes said in another order (CR 601.2f).
+  [/^(White|Blue|Black|Red|Green) spells and (white|blue|black|red|green) spells you cast cost /gm, '$1 or $2 spells you cast cost '],
+  [/^Each spell you cast that's (white|blue|black|red|green) or (white|blue|black|red|green) costs /gm, 'Spells you cast that are $1 or $2 cost '],
+  [/^Spells you cast that are (white|blue|black|red|green) or (white|blue|black|red|green) cost /gm, '$1 or $2 spells you cast cost '],
+  [/^((?:[A-Z][a-z]+ (?:and [a-z]+ )?)?[Ss]pells) (you cast|your opponents cast) with (mana value \d+ or (?:greater|less)) cost /gm, '$1 with $3 $2 cost '],
+  [/^If (?!it\b)([^\n.,]+), (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$2 costs $3 less to cast if $1.'],
+  [/^As long as (?!it\b)([^\n.,]+), (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$2 costs $3 less to cast as long as $1.'],
+  [/^During your turn, (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$1 costs $2 less to cast during your turn.'],
+  // The spell itself is not among those cast yet as its cost is worked out (CR 601.2f, 601.2i).
+  [/ less to cast if you've cast another spell this turn\./g, " less to cast if you've cast a spell this turn."],
+  // Keywords that are other lines in short: ravenous (CR 702.156a) and offspring (CR 702.175a).
+  [/^Ravenous(?: \([^\n]*\))?$/gm, 'This creature enters with X +1/+1 counters on it.\nWhen this creature enters, if X is 5 or more, draw a card.'],
+  [/^Offspring ((?:\{[^}\n]+\})+)(?: \([^\n]*\))?$/gm, "As an additional cost to cast this spell, you may pay $1.\nWhen this creature enters, if ~'s additional cost was paid, create a token that's a copy of it, except it's 1/1."],
+  // What is asked of X as it enters is asked by an ability of its own (CR 603.4, 107.3m).
+  [/^((?:This creature|~) enters with X \+1\/\+1 counters on it\.) If X is (\d+) or more, draw a card when it enters\./gm, '$1\nWhen this creature enters, if X is $2 or more, draw a card.'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
 

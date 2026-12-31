@@ -6,7 +6,7 @@ import type { P } from './kit.js';
 import { ahead, alt, end, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { thatRefs } from './referents.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { keywordName } from './vocab.js';
+import { colorWord, keywordName } from './vocab.js';
 import { counted, moreFewer, others, saidOfPlayer, versus, withoutZone } from './otherPlayers.js';
 import { cardName, namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
@@ -17,6 +17,7 @@ import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
 import { itsStats } from './itsStats.js';
 import { castRecordCondition } from './castRecord.js';
+import { boardFacts, heldOrBuried } from './conditionBoard.js';
 import { kickedCondition } from './keywordsMore.js';
 import { escapedCondition } from './casts.js';
 import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js';
@@ -37,11 +38,14 @@ const cmpWords: P<Comparison> = alt(
 
 /** What "is" and "has" say of an object, as the filter it must fit. */
 const isA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  // "if it's red", "if that creature is white or blue" (CR 105.2).
+  map(many(colorWord, alt(word('or'), seq(punct(','), opt(word('or')))), 1), (colors) => ({ colors })),
+  map(word('colorless'), () => ({ colorless: true as const })),
   map(word('tapped'), () => ({ tapped: true })),
   map(word('untapped'), () => ({ tapped: false })),
   map(word('attacking'), () => ({ attacking: true })),
   map(word('blocking'), () => ({ blocking: true })),
-  map(word('renowned', 'monstrous', 'prepared'), (w) => ({ designation: w as 'renowned' | 'monstrous' | 'prepared' })),   // CR 702.112b, 701.37b, 723.3a
+  map(word('renowned', 'monstrous', 'prepared', 'suspected'), (w) => ({ designation: w as 'renowned' | 'monstrous' | 'prepared' | 'suspected' })),   // CR 702.112b, 701.37b, 723.3a
   map(lit('a token'), () => ({ token: true })),
   map(word('legendary'), () => ({ supertypes: ['legendary' as const] })),
   // "if that creature is named Brass Warden" (CR 201.2).
@@ -170,6 +174,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   })),
   // "If a nonland card was discarded this way", "if excess damage was dealt this way": what the instruction before did (thisWay.ts).
   conditionThisWay,
+  map(seq(alt(lit("it isn't"), lit("it's not")), isA), ([, filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: IT, filter } })),
   map(seq(word("it's", 'its'), isA), ([, filter]) => ({ c: 'is' as const, what: IT, filter })),
   map(seq(alt(map(lit('it is'), () => IT), map(seq(itWords, word('is', 'was')), ([r]) => r)), isA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has', 'had')), ([r]) => r)), atLeast, counterKind, onIt),
@@ -184,7 +189,7 @@ const theirs = (f: ObjectFilter): ObjectFilter => sortFilter({ ...f, controller:
 const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3), map(word('fourth'), () => 4));
 const youHave = alt(lit("you've"), lit('you have'), word('you'));
 const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
-const once = (what: Happening, who: 'you' | 'opponent' | 'anyone'): ConditionIR => ({ c: 'happened', what, who });
+const once = (what: Happening, who: 'you' | 'opponent' | 'anyone'): Extract<ConditionIR, { c: 'happened' }> => ({ c: 'happened', what, who });
 
 /** What happened earlier this turn (state.ts TurnLog). */
 const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
@@ -253,7 +258,7 @@ const hasGreatest: P<ConditionIR> = map(
 
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  lazy(() => heldOrReturned),
+  lazy(() => heldOrReturned), lazy(() => heldOrBuried),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),
@@ -375,11 +380,19 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
   lazy(() => againstStart),
+  map(lit('your life total is less than or equal to half your starting life total'), () => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: { half: { startingLife: 0 } } })),
+  // "As long as you control exactly one creature".
+  map(seq(lit('you control exactly'), number, filterPhrase), ([, n, f]) => (f.plural === (n !== 1) && f.f.controller === undefined ? { c: 'controls' as const, filter: f.f, n: ['=', n] as [Comparison, number] } : null)),
+  // "There are three or more cards exiled with ~" (CR 607.2a).
+  map(seq(lit('there are'), atLeast, lit('cards exiled with ~')), ([, n]) => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: n[0], b: n[1] })),
+  // "~ has a counter on it": of whatever kind.
+  map(lit('~ has a counter on it'), () => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: '>=' as const, b: 1 })),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
   // The graveyard's card types and mana values, a crime committed, "no opponent controls ..." (conditionFacts.ts).
   lazy(() => factConditions), lazy(() => selfFacts),
   // "a player lost 4 or more life this turn", "that player has more cards in hand than you": last, so that what the lines above read stays as it is.
   playerSaid,
+  lazy(() => boardFacts),
 );
 
 /** A condition inside an effect, which may also speak of "it" (CR 608.2c). */
@@ -395,7 +408,17 @@ const described: P<ObjectFilter> = map(alt(map(seq(ahead(word('another')), filte
 const sameNamed: P<ConditionIR> = map(seq(lit("if it doesn't have the same name as"), described, many(map(seq(word('or'), described), ([, f]) => f))), ([, first, more]) => ({ c: 'not', cond: { c: 'sameNamed', among: [first, ...more] } }));
 export const ifCond: P<ConditionIR> = alt(sameNamed, map(seq(word('if'), condition, many(map(seq(word('and'), condition), ([, c]) => c))), ([, c, more]): ConditionIR => (more.length === 0 ? c : { c: 'all', conds: [c, ...more] })));
 export const effectIf: P<ConditionIR> = map(seq(word('if'), effectCondition), ([, c]) => c);
-export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), alt(condition, aboutSelfAsIt)), ([, c]) => c);
+/** "As long as you control a Desert or there is a Desert card in your graveyard", "as long as it's your turn and you control an Army". */
+const joined: P<ConditionIR> = (t, i, c) => {
+  const first = alt(condition, aboutSelfAsIt)(t, i, c);
+  if (!first) return null;
+  for (const [w, k] of [['and', 'all'], ['or', 'any']] as const) {
+    const more = seq(word(w), condition)(t, first.i, c);
+    if (more) return { v: { c: k, conds: [first.v, more.v[1]] }, i: more.i };
+  }
+  return first;
+};
+export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), joined), ([, c]) => c);
 /** "as long as it's untapped" alone: "it" is whatever the change is about, written here as the source. */
 export const asLongAsIt: P<ConditionIR> = map(seq(lit('as long as'), aboutSelfAsIt), ([, c]) => c);
 /** The same said first, with its comma: "as long as <condition>, ...", and "during your turn, ...", which is "as long as it's your turn, ...". */

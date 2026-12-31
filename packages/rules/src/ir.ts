@@ -267,7 +267,9 @@ export type CostPart =
   /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */
   /** toLibrary: "Put a card from your hand on top of your library" (CR 118.1, 401.4). */
   /** counterOn: "Blight 1" (CR 701.68a), counters put on n creatures the payer controls; counter says which and how many on each. */
-  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' | 'untapOther' | 'toLibrary'; what: Selection; n: Quantity;
+  /** reveal: "reveal an Elf card from your hand" (CR 701.20); with orYours "behold an Elf" (CR 701.4a), which a permanent the payer controls also pays. */
+  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' | 'untapOther' | 'reveal' | 'toLibrary'; what: Selection; n: Quantity;
+      orYours?: true;
       counter?: { kind: string; n: number };
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
@@ -283,6 +285,7 @@ export type CostPart =
        */
       totalPower?: number }
   | { k: 'life'; n: Quantity }
+  /** "Pay {E}{E}", "pay X {E}": energy counters taken from the payer (CR 107.14, 122.1). */
   | { k: 'removeCounters'; kind: string; n: Quantity;
       /** "from among creatures you control": the payer spreads the removal over these; not from the source itself (CR 118.3). */
       among?: ObjectFilter;
@@ -636,7 +639,9 @@ export type StepIR =
       /** Its activated abilities can't be activated, mana abilities included (detain, CR 701.35a, 605.1a). */
       | 'cantActivate'
       /** "can attack this turn as though it didn't have defender" (CR 702.3b, 609.4). */
-      | 'ignoresDefender'; dur: Duration | 'nextUntap' }
+      | 'ignoresDefender'
+      /** "Assigns no combat damage" (CR 510.1). */
+      | 'assignsNone'; dur: Duration | 'nextUntap' }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */
@@ -652,7 +657,9 @@ export type StepIR =
   /** "Cloak the top card of target player's library" (CR 701.58; cloak.ts): who is whose library it is; the controller of the effect puts it onto the battlefield. */
   | { op: 'cloak'; who: PlayerRef; whoRef?: Ref;
       /** "Its controller manifests the top card of their library" (CR 701.40): without ward, and under the control of the player who does it. */
-      manifest?: true }
+      manifest?: true;
+      /** Manifest dread (CR 701.62a): one of the top two cards, which the player looks at; the other goes to the graveyard. */
+      dread?: true }
   /** "Exile them, then meld them into ~" (CR 701.42, 712.4; meld.ts): the permanents of these names and the source, which the ability's "if you both own and control" spoke of. */
   | { op: 'meld'; names: string[] }
   /**
@@ -1028,6 +1035,8 @@ export type StepIR =
       kinds?: CardType[];
       /** Of a group: you choose for each of them ("exile a card from each graveyard", CR 608.2d). */
       by?: 'you';
+      /** Bolster (CR 701.39a): only one with the least toughness, or tied for it, among those that fit. */
+      least?: 'toughness';
       /** "up to two", "up to one creature they control": fewer may be chosen, also none; of a group, each player may. */
       upTo?: true;
       /**
@@ -1258,7 +1267,8 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
 export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp';
-export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'plotted' | 'level2' | 'level3';
+export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'plotted' | 'level2' | 'level3'
+  /** CR 701.60b: with menace and "this creature can't block" for as long as it is (suspect.ts). */ | 'suspected';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
@@ -1580,12 +1590,16 @@ export type Quantity =
 export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
+  /** creatureAttacked: the creatures that attacked, each of them once however often it did (CR 508.1), whoever controlled them. */
+  | 'creatureAttacked'
   /** crime: crimes the player committed (CR 700.13). */
   | 'crime'
   /** toughnessDied: the total toughness of the creatures that died (CR 700.4, 608.2h). */
   | 'toughnessDied'
   /** toYourYard: the creatures put into that player's graveyard from the battlefield, by owner (CR 400.3, 700.4). */
   | 'toYourYard'
+  /** descended: the permanent cards put into that player's graveyard from anywhere (CR 700.11). leftBattlefield: the permanents that left it under that player's control. */
+  | 'descended' | 'leftBattlefield'
   /** landPlayed: the lands the player has played this turn (CR 305.2), from the player's own count. */
   | 'landPlayed'
   /** playersAttacked: the players the player attacked with creatures. */
@@ -1653,6 +1667,8 @@ export type ConditionIR =
   | { c: 'yourTurn' }
   /** Of a trigger on an attack: "none of those creatures attacked you" (CR 508.1b). */
   | { c: 'sparedYou' }
+  /** "You've been attacked this step" (CR 508.6): a creature was declared as an attacker of this player this combat. Said only of the declare attackers step. */
+  | { c: 'beenAttacked' }
   /** "An opponent has three or more poison counters" (corrupted, an ability word, CR 207.2c). */
   | { c: 'opponentPoisoned'; poison: number }
   /** "A player has one or fewer cards in hand": any player still in the game. */
@@ -1669,6 +1685,8 @@ export type ConditionIR =
   | { c: 'happened'; what: Happening; who: 'you' | 'opponent' | 'anyone' | 'thatPlayer'; n?: [Comparison, number];
       /** For sacrificed: only permanents of this card type ("if you sacrificed two or more artifacts this turn"). */
       of?: CardType | 'nontoken' }
+  /** Something happened during the turn before this one, whoever's it was: "if a player cast two or more spells last turn" (one player did). n defaults to one or more; "no spells were cast" is the not of it. */
+  | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
   /** A fact of this turn about particular objects: "if ~ dealt combat damage to a player this turn" (turnFacts.ts). */
   | { c: 'turnFact'; fact: TurnFactIR }
   /** "if ~ attacked this turn"; of what the source is attached to: "if equipped creature didn't attack this turn". */
@@ -1716,8 +1734,14 @@ export type ConditionIR =
   | { c: 'youCast';
       /** "If you cast it from your hand". */
       fromHand?: true;
+      /** "If it was cast": whoever cast it. */
+      anyone?: true;
+      /** "You cast it from your graveyard" (yours), "from a graveyard". */
+      from?: 'graveyard'; yours?: true;
       /** "Whenever an Aura you control enters, if you cast it": said of what the event was about. */
       ofIt?: true }
+  /** "If it entered from your graveyard" (yours), "from a graveyard" (CR 400.7): straight from there, not by way of the stack. */
+  | { c: 'cameFrom'; zone: 'graveyard'; yours?: true; ofIt?: true }
   /** "unless it escaped" (CR 702.138c): said of the permanent itself; it was cast from a graveyard for its escape cost. */
   | { c: 'escaped' }
   /** "If this spell was cast from a graveyard": where the spell on the stack was cast from (CR 601.2a). */
@@ -1799,6 +1823,7 @@ export interface TriggerIR {
      * becomesMonarch: a player became the monarch (CR 726.3); whose narrows who.
      */
     | 'state' | 'becomesMonarch' | 'ringTempts'
+    /** "Whenever you get one or more {E}": a player gets counters (CR 122.1), once for all they get at one time. */ | 'getsCounters'
     /** winsFlip: a player won a coin flip (CR 705.2). */
     | 'winsFlip'
     /** rolls: a player rolled a die, once for each die (CR 706.2); result: only one that shows this. */
@@ -1809,7 +1834,22 @@ export interface TriggerIR {
      * not created (CR 707.10f). crime: a player cast a spell, activated an ability or put a triggered
      * ability on the stack that targets an opponent, something one controls or a card in one's graveyard (CR 700.13).
      */
-    | 'copies' | 'createsToken' | 'crime';
+    | 'copies' | 'createsToken' | 'crime'
+    /** spendsMana: "whenever you expend eight" (CR 700.14): the mana spent on this spell brings what that player spent on spells this turn to nth or past it. */
+    | 'spendsMana'
+    /** becomesLevel: "when this Class becomes level 2" (CR 717.2b); level says which. */
+    | 'becomesLevel';
+  level?: number;
+  /** For scries: only a scry, or only a surveil ("whenever you scry", CR 701.22, 701.25). */
+  looked?: 'scry' | 'surveil';
+  /** For dealtDamage: the damage is dealt to a player, the one whose names ("whenever you're dealt damage", CR 120.3); all the combat damage of one step is one such event (CR 510.2). */
+  toPlayer?: true;
+  /** For activates: only of this kind: any that is no mana ability (CR 605.1a), a loyalty ability (CR 606.1), an exhaust ability (CR 702.177a). */
+  activated?: 'notMana' | 'loyalty' | 'exhaust';
+  /** For draws: "except the first one they draw in each of their draw steps". */
+  pastDrawStep?: true;
+  /** For leaves: "without dying": it went anywhere but a graveyard (CR 700.4). */
+  undying?: true;
   /** "Your second main phase": the first postcombat main phase of the turn only (CR 505.1a). */
   firstPostcombat?: true;
   /** For enters: only what was created there (CR 111.1: "whenever you create a token"), not what moved there. */
@@ -1833,6 +1873,8 @@ export interface TriggerIR {
   combat?: true;
   /** "When you cycle ~" (CR 702.29c): the discard that paid for the card's own cycling. */
   cycled?: true;
+  /** For discards: only one that paid for a cycling ability (CR 702.29d): "whenever you cycle a card". (cycled is the card's own.) */
+  cycling?: true;
   result?: [Comparison, number];
   /** "When you unlock this door": set as a Room is put together, not by the reader. */
   door?: 0 | 1;
@@ -1970,6 +2012,10 @@ export type RuleModIR =
   /** "~ crews Vehicles as though its power were N greater" (CR 702.122a): counted when its power is added up. */
   | { k: 'crewBonus'; affected: { filter: ObjectFilter } | Ref; n: number }
   | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'
+      /** mustBeBlocked: "~ must be blocked if able", by any one creature (CR 509.1c). cantBlockAlone: another of its controller's creatures blocks too (CR 509.1b, 506.5). */
+      | 'mustBeBlocked' | 'cantBlockAlone'
+      /** "You may have ~ assign its combat damage as though it weren't blocked" (CR 510.1c): asked each time it assigns damage. */
+      | 'asUnblocked'
       /** "can attack as though it didn't have defender" (CR 702.3b, 609.4). */
       | 'ignoresDefender'; affected: { filter: ObjectFilter } | Ref;
       /** doesntUntap only: "unless that player is the monarch" (CR 726.1), of the permanent's controller. */
@@ -2050,6 +2096,8 @@ export type RuleModIR =
       life?: number;
       /** "This effect reduces only the amount of colored mana you pay": a colored symbol taken off never takes generic mana off in its place (CR 118.7c). */
       coloredOnly?: true;
+      /** "As an additional cost to cast green permanent spells, you may pay 2 life. Those spells cost {G} less if you paid life this way": only when its caster said so, with that life on top (CR 118.8, 601.2b; lifeForLess.ts). */
+      forLife?: number;
       /** On the spell itself: it changes only what that spell costs, from the stack (CR 113.6d). */
       self?: true;
       /** "Spells you cast that target the chosen player": only spells with the player chosen for the source among their targets (CR 601.2c, 614.12). */
@@ -2164,7 +2212,7 @@ export type RuleModIR =
    * land for mana, add one mana of any type that land produced": triggered mana abilities (CR 605.1b), added
    * with the land's own mana (mana.ts). on: the enchanted land, or each land of the source's controller.
    */
-  | { k: 'tapBonus'; on: 'enchanted' | 'yours'
+  | { k: 'tapBonus'; on: 'enchanted' | 'yours' /** "Whenever a player taps a land for mana, that player adds ...": any land, for whoever taps it. */ | 'each'
       /** "Whenever you tap a permanent for {C}": any permanent of the source's controller whose mana has {C} in it. */
       | 'yoursForC'; add: (Color | 'C')[] | 'produced' | 'anyColor';
       /** "Whenever you tap a Swamp for mana": only lands of this type. */
@@ -2186,6 +2234,12 @@ export type RuleModIR =
    * targets; first: only the first such ability of the turn (TurnLog.aimedAbilities); yourTurn: only in your own.
    */
   | { k: 'activateLess'; n: number; targets: ObjectFilter; first?: true; yourTurn?: true }
+  /**
+   * "Activated abilities of creatures you control cost {2} less to activate" (CR 601.2f, 602.2b): generic mana less
+   * for the abilities of such objects, whoever activates them, or, without sources, for those its controller activates.
+   * notMana: "that aren't mana abilities". floor: "can't reduce the mana in that cost to less than one mana".
+   */
+  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter; notMana?: true; floor?: true }
   | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
   | { k: 'lookAtTop'; who: PlayerRef }
@@ -2215,7 +2269,9 @@ export type RuleModIR =
   /** "Mana abilities of this land cost an additional 1 life to activate" (CR 601.2f, 118.8). */
   | { k: 'manaLifeCost'; n: number }
   /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). n: another amount of generic mana. */
-  | { k: 'sacrificeForLess'; n?: number }
+  | { k: 'sacrificeForLess'; n?: number;
+      /** What else is given for it, one at a time: "exile any number of blue cards from your hand", "tap any number of untapped creatures you control". */
+      part?: CostPart }
   /** The first tokens its controller would create each turn may be copies of the equipped creature instead (CR 614.1a). */
   | { k: 'copyEquippedTokens' }
   /** A planeswalker that can't be attacked (CR 508.1a, 101.2). */
@@ -2250,6 +2306,8 @@ export type CombatRuleIR =
   | { k: 'damageByToughness' }
   | { k: 'cantBeBlockedBy'; by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison }
   | { k: 'mustBlock'; whom?: Ref }
+  /** Some creature blocks it if able (CR 509.1c). */
+  | { k: 'mustBeBlocked' }
   | { k: 'lure' }
   | { k: 'attackCost' | 'blockCost'; cost: CostIR; /** Only for attacking the player who made the effect ('yours': or a planeswalker of theirs). */ defender?: 'you' | 'yours'; /** "can't attack or block unless ...": the same cost to block as well. */ alsoBlock?: true }
   | { k: 'extraBlocks'; n: number | null }

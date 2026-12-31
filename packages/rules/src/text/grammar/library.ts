@@ -213,7 +213,8 @@ const shareLand = opt(lit('that share a land type'));
 
 /** "Or a card named Brass Warden": a card of the pool, or one nobody at the table brought, by the capitalised words up to the comma (CR 201.2). */
 const orNamed: P<ObjectFilter> = (t, i, c) => {
-  const known = map(seq(lit('or a'), filterPhrase), ([, f]) => (f.plural || Object.keys(f.f).join() !== 'name' ? null : f.f))(t, i, c);
+  // ("or a Desert card": a card of either description.)
+  const known = map(seq(lit('or'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || !['name', 'subtypes'].includes(Object.keys(f.f).filter((k) => k !== 'zone' || f.f.zone !== 'library').join()) ? null : sortFilter({ ...(f.f.name === undefined ? {} : { name: f.f.name }), ...(f.f.subtypes ? { subtypes: f.f.subtypes } : {}) })))(t, i, c);
   if (known) return known;
   const head = lit('or a card named')(t, i, c);
   if (!head) return null;

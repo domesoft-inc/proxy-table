@@ -110,7 +110,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('return'), word('another'), filterPhrase, lit('to your hand')), ([, , f]): Steps | null =>
     (f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'you' ? null : [{ op: 'chooses', who: 'you', filter: sortFilter({ ...f.f, notRef: { t: 'result', of: 'sacrificed' } }), n: 1, any: true }, { op: 'returnToHand', what: { t: 'it' } }])),
   map(seq(word('return'), alt(count, map(word('another'), () => 'another' as const)), filterPhrase, alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"))), ([, n, f]): Steps | null =>
-    (f.f.controller === 'you' && f.f.zone === undefined && !f.f.linkedTo ? [{ op: 'chooses', who: 'you', filter: theirOwn(n === 'another' ? sortFilter({ ...f.f, other: true }) : f.f), n: n === 'another' ? 1 : n }, { op: 'returnToHand', what: { t: 'it' } }] : null)),
+    (f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') && !f.f.linkedTo ? [{ op: 'chooses', who: 'you', filter: theirOwn(n === 'another' ? sortFilter({ ...f.f, other: true }) : f.f), n: n === 'another' ? 1 : n }, { op: 'returnToHand', what: { t: 'it' } }] : null)),
   // "Put the exiled card into its owner's hand" (CR 607.2a).
   map(seq(word('put'), objectRef, alt(lit("into its owner's hand"), lit("into their owner's hand"), lit('into your hand'))), ([, what]): Steps | null => (what.t === 'linked' ? [{ op: 'returnToHand', what }] : null)),
   // "return it to the battlefield transformed under its owner's control" (CR 712.14a).

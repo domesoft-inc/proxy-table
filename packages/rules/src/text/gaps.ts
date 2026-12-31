@@ -280,8 +280,8 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'other-trigger-events',
-    what: 'Trigger events still without a reading: an event on its first, second or Nth time in a turn ("loses life for the first time each turn"; read of cards of a kind put into your graveyard), an activation that is not of a mana ability ("activate an ability that isn\'t a mana ability"), a creature "activating" an ability, "enters from your hand" (a creature that is cast enters from the stack: the author says which is meant), "attacks another player", and a list of events whose effect speaks of "it", "that creature" or "they", or that ends in "during your turn". (Read: sacrifices, discards, counters put on and removed, cards exiled, leaving a graveyard or put into one from a library, life lost, abilities activated, lands played, spells and lands played from exile, "enters from exile", attacks counted or told from the defending side, noncombat damage, "X or Y" lists of events, and "When ... this turn" inside an effect: grammar/triggerEvents.ts.)',
-    example: "Whenever you activate an ability that isn't a mana ability, put a +1/+1 counter on ~.",
+    what: 'Trigger events still without a reading: an event on its first, second or Nth time in a turn ("loses life for the first time each turn"; read of cards of a kind put into your graveyard), a creature "activating" an ability, "enters from your hand" (a creature that is cast enters from the stack: the author says which is meant), and a list of events whose effect speaks of "it", "that creature" or "they", or that ends in "during your turn". (Read: sacrifices, discards, counters put on and removed, cards exiled, leaving a graveyard or put into one from a library, life lost, abilities activated, lands played, spells and lands played from exile, "enters from exile", attacks counted or told from the defending side, noncombat damage, "X or Y" lists of events, an activation of no mana ability, and "When ... this turn" inside an effect: grammar/triggerEvents.ts.)',
+    example: 'Whenever a creature you control activates an ability, put a +1/+1 counter on ~.',
     survey: 4,
     compiledAs: 'partial: the first event is the trigger and the words after it are a manual step; unread when no event reads',
   },
@@ -302,8 +302,8 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'additional-cost-choices',
     spell: true,
-    what: 'Additional and alternative costs with a choice in them ("sacrifice a creature or pay 3 life", "you may pay {0} rather than pay this spell\'s mana cost", CR 118.9, 601.2b). A fixed additional cost and "can\'t be countered" are read.',
-    example: 'As an additional cost to cast ~, reveal a Dragon card from your hand or pay {1}.',
+    what: 'Additional and alternative costs with a choice in them that is not between two costs ("sacrifice a creature, discard a card, or pay 4 life"), or an amount only the game knows ("sacrifice half the lands you control", CR 601.2b). A fixed cost, one of two, one revealed or beheld, and what is given up one by one to pay less are read.',
+    example: 'As an additional cost to cast ~, sacrifice half the lands you control, rounded up.',
     survey: 14,
     compiledAs: 'unread: none of it is read, so a cost is never mistaken for an effect',
   },
@@ -354,8 +354,8 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cost-changes',
-    what: 'Cost changes about abilities ("abilities cost {2} less to activate", CR 601.2f, 602.2b), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..." and "if it targets a ..."), for spells that target something or come from the graveyard, for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
-    example: 'Activated abilities of creatures you control cost {2} less to activate.',
+    what: 'Cost changes that make abilities cost more ("abilities cost {2} more to activate", CR 601.2f, 602.2b; less is RuleModIR abilitiesLess), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..." and "if it targets a ..."), for spells that target something or come from the graveyard, for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
+    example: "Activated abilities cost {2} more to activate unless they're mana abilities.",
     survey: 14,
     compiledAs: 'unread',
   },

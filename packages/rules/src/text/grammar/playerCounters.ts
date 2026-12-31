@@ -28,5 +28,7 @@ export const playerCounters: P<Steps> = alt<P<Steps>[]>(
   // Only a player has energy, so "... and get {E}{E}" is you.
   map(seq(opt(whoGets), word('get', 'gets'), energy), ([on, verb, n]): Steps | null => (on === undefined && verb !== 'get' ? null : [{ op: 'counters', kind: 'energy', n, on: on ?? { t: 'player', p: 'you' } }])),
   map(seq(whoGets, word('get', 'gets'), count, kind, counterWord), ([on, , n, k]): Steps => [{ op: 'counters', kind: k, n, on }]),
+  // "That player gets that many poison counters" (CR 122.1).
+  map(seq(whoGets, word('get', 'gets'), thatMany, kind, counterWord), ([on, , n, k]): Steps => [{ op: 'counters', kind: k, n, on }]),
   map(seq(whoGets, word('lose', 'loses'), lit('all'), opt(kind), counterWord), ([on, , , k]): Steps => [{ op: 'counters', kind: k ?? '*', n: 0, on, remove: true, all: true }]),
 );

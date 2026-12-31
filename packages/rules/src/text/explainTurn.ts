@@ -11,6 +11,37 @@ const more = (n: [string, number] | undefined, one: string, many: string): strin
 const ORDINALS = ORDINAL_WORDS;
 export const ordinalWord = (n: number): string => ORDINALS[n - 1] ?? n + 'th';
 
+/** Numbers of permanents on the battlefield, exact numbers of yours, and the mana a spell was cast with (grammar/conditionBoard.ts); null for any other comparison. */
+export function boardFactText(c: Extract<ConditionIR, { c: 'compare' }>, filterText: (f: ObjectFilter, plural?: boolean) => string): string | null {
+  const { a, b, cmp } = c;
+  if (typeof a !== 'object' || typeof b !== 'number') return null;
+  if ('count' in a && a.count.zone === 'battlefield' && a.count.controller === undefined && !a.of) {
+    const { zone: _z, ...f } = a.count;
+    if (cmp === '=' && b === 0) return 'there are no ' + filterText(f, true) + ' on the battlefield';
+    if (cmp === '>=') return 'there are ' + b + ' or more ' + filterText(f, true) + ' on the battlefield';
+  }
+  if ('lifeOf' in a && a.lifeOf === 'you' && cmp === '=') return 'you have exactly ' + b + ' life';
+  if ('cards' in a && a.cards === 'hand' && a.of === 'you' && cmp === '=') return 'you have exactly ' + b + ' cards in hand';
+  if ('bound' in a && a.bound === 'castMana') return cmp === '=' && b === 0 ? 'no mana was spent to cast it' : cmp === '>=' ? b + ' or more mana was spent to cast it' : null;
+  if ('spent' in a && a.spent === 'any' && a.of === 'source') return cmp === '=' && b === 0 ? 'no mana was spent to cast it' : cmp === '>=' && b > 1 ? b + ' or more mana was spent to cast it' : null;
+  return null;
+}
+
+/** What a player did not do this turn: "that player didn't cast a spell this turn"; null for what explain.ts words itself. */
+export function notDoneText(c: Extract<ConditionIR, { c: 'happened' }>): string | null {
+  if (c.n || (c.who !== 'thatPlayer' && c.who !== 'you')) return null;
+  const did = c.what === 'spell' && c.who === 'thatPlayer' ? 'cast a spell' : c.what === 'noncreatureSpell' && c.who === 'thatPlayer' ? 'cast a noncreature spell' : c.what === 'instantSorcerySpell' ? 'cast an instant or sorcery spell'
+    : c.what === 'lifeLost' ? 'lose life' : c.what === 'lifeGained' ? 'gain life' : c.what === 'attack' ? 'attack' : null;
+  return did === null ? null : (c.who === 'you' ? 'you' : 'that player') + " didn't " + did + ' this turn';
+}
+
+/** "a player cast two or more spells last turn". */
+export function lastTurnText(c: Extract<ConditionIR, { c: 'lastTurn' }>): string {
+  const n = c.n === undefined ? null : c.n + ' or more ';
+  return (c.who === 'you' ? 'you' : c.who === 'opponent' ? 'an opponent' : 'a player')
+    + (c.what === 'lifeLost' ? ' lost ' + (n ?? '') + 'life' : c.what === 'spell' ? ' cast ' + (n === null ? 'a spell' : n + 'spells') : ' drew ' + (n === null ? 'a card' : n + 'cards')) + ' last turn';
+}
+
 /** The 'happened' conditions this package added, or null for the ones explain.ts words itself. */
 export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): string | null {
   const who = c.who === 'opponent' ? 'an opponent' : c.who === 'anyone' ? 'a player' : 'you';
@@ -20,6 +51,8 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
       const noun = c.of === 'nontoken' ? 'nontoken permanent' : c.of ?? 'permanent';
       return who + ' sacrificed ' + more(c.n, (/^[aeiou]/.test(noun) ? 'an ' : 'a ') + noun, noun + 's') + ' this turn';
     }
+    case 'descended': return 'a permanent card was put into your graveyard this turn';
+    case 'leftBattlefield': return 'a permanent you controlled left the battlefield this turn';
     case 'crime': return (c.who === 'you' ? "you've" : who + ' has') + ' committed ' + more(c.n, 'a crime', 'crimes') + ' this turn';
     case 'tokenCreated': return who + ' created ' + more(c.n, 'a token', 'tokens') + ' this turn';
     case 'damageToOpponents': return who + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage to opponents this turn';

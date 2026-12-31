@@ -25,6 +25,7 @@ import { devotion } from './statics.js';
 import { clone } from './clone.js';
 import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
+import { reducedActivation } from './costs.js';
 import { plainRider, riderLife, runRider } from './manaRider.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
@@ -168,7 +169,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (ir.zone !== undefined && ir.zone !== 'battlefield') bad('it works from another zone');
   // "{1}, {T}: Add {U}{B}": paid with mana already in the pool, never planned by a payment (CR 605.3a, 118.3).
   if ((ir.cost.mana?.length ?? 0) > 0) {
-    if (ir.cost.mana?.every((s) => s.kind === 'generic' || s.kind === 'color' || s.kind === 'hybrid')) info.mana = ir.cost.mana;
+    if (ir.cost.mana?.every((s) => s.kind === 'generic' || s.kind === 'color' || s.kind === 'hybrid')) info.mana = reducedActivation(state, lib, d.controller, d.id, ir).mana ?? [];   // CR 601.2f, 602.2b
     else bad('its cost has mana the engine does not pay here');
   }
   if (ir.who !== undefined) bad('other players may activate it');
@@ -274,7 +275,7 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
         if (!('rule' in m) || m.rule.k !== 'tapBonus') continue;
         const rule = m.rule;
         const host = findObject(state, src.id)?.attachedTo;
-        if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : src.controller !== d.controller) continue;
+        if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && src.controller !== d.controller) continue;
         if (rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
         if (rule.on === 'yoursForC') {
           const made = info.options.filter((o) => o.length > 0);

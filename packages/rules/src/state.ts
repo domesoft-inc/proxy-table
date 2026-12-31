@@ -497,6 +497,8 @@ export interface StackData {
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.
    */
   way?: CastWay;
+  /** The permanents whose "you may pay 2 life; it costs {G} less" its caster took (CR 118.8, 601.2b; lifeForLess.ts). Absent before the caster has said. */
+  lifeFor?: ObjId[];
   /** The optional additional costs its caster chose to pay, by their order on the card (CR 118.8, 601.2b). Absent before the caster has said. */
   extras?: number[];
   /**
@@ -828,6 +830,8 @@ export interface TurnLog {
   // What turnFacts.ts keeps besides; each is absent until it first happens in the turn.
   /** Cards each seat drew (CR 121.1). */
   cardsDrawn?: number[];
+  /** Mana each seat spent to cast spells (CR 700.14). */
+  manaOnSpells?: number[];
   /** How many times each seat lost life (CR 119.3), whatever the amounts. */
   lifeLossTimes?: number[];
   /** Tokens each seat created (CR 111.1). */
@@ -838,6 +842,9 @@ export interface TurnLog {
   permanentsDied?: number[];
   /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
   intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean }[];
+  /** Permanent cards put into each seat's graveyard (CR 700.11), and permanents that left the battlefield under each seat's control. */
+  descended?: number[];
+  leftBattlefield?: number[];
   /** Cards that left each seat's graveyard (CR 400.7). */
   leftGraveyard?: number[];
   /** How often each seat put counters on a creature (CR 122.6). */
@@ -891,7 +898,13 @@ export interface TurnLog {
   noted?: number;
   /** Postcombat main phases begun this turn (CR 505.1a). */
   postcombatMains?: number;
+  /** What the turn just before this one leaves behind for "last turn" (CR 500.1); absent when nothing of it happened. */
+  before?: LastTurn;
 }
+/** What can be asked of the turn before. */
+export type LastTurnThing = 'spell' | 'lifeLost' | 'cardDrawn';
+/** The part of a turn's log kept for one turn more. */
+export type LastTurn = Pick<TurnLog, 'spells' | 'lifeLost' | 'cardsDrawn'>;
 
 /** The log of the turn being played, started when asked for the first time in that turn. */
 export function turnLog(state: GameState): TurnLog {
@@ -902,8 +915,20 @@ export function turnLog(state: GameState): TurnLog {
     turn: state.turn.number, spells: zeros(), noncreatureSpells: zeros(), lifeLost: zeros(), lifeGained: zeros(),
     creaturesDied: zeros(), attackedWith: zeros(), attacked: [], damagedBy: {},
   };
+  const before = lastTurnLog(state);
+  if (before && [before.spells, before.lifeLost, before.cardsDrawn ?? []].some((list) => list.some((n) => n > 0))) {
+    fresh.before = { spells: [...before.spells], lifeLost: [...before.lifeLost], ...(before.cardsDrawn ? { cardsDrawn: [...before.cardsDrawn] } : {}) };
+  }
   state.turn.log = fresh;
   return fresh;
+}
+
+/** What is kept of the turn just before this one, whoever's it was; null when nothing was (then none of it happened). */
+function lastTurnLog(state: GameState): LastTurn | null {
+  const have = state.turn.log;
+  if (!have) return null;
+  if (have.turn === state.turn.number) return have.before ?? null;
+  return have.turn === state.turn.number - 1 ? have : null;
 }
 
 /** The same without starting one: what conditions read. */
@@ -929,7 +954,9 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
+  if (what === 'descended' || what === 'leftBattlefield') return seats.reduce((n, s) => n + (log[what]?.[s] ?? 0), 0);
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
+  if (what === 'creatureAttacked') return log.attacked.length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
@@ -948,6 +975,13 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   let n = 0;
   for (const s of seats) n += list[s] ?? 0;
   return n;
+}
+
+/** What happened during the turn before this one, for one player or the most among the players asked: "a player cast two or more spells last turn" is one of them. */
+export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'you' | 'opponent' | 'aPlayer', you: Seat): number {
+  const log = lastTurnLog(state);
+  const list = (what === 'spell' ? log?.spells : what === 'lifeLost' ? log?.lifeLost : log?.cardsDrawn) ?? [];
+  return who === 'you' ? list[you] ?? 0 : Math.max(0, ...list.filter((_, s) => who === 'aPlayer' || s !== you));
 }
 
 /** What happened this turn, as a number: for one player, or the most among the opponents, or for all. */
@@ -1093,7 +1127,7 @@ export interface ReplacementEffect {
  */
 export interface RuleEffect {
   id: string;
-  rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender';
+  rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender' | 'assignsNone';
   objs: ObjId[];
   /** Instead of objs: whatever fits when it is asked, of this player's only with matchSeat (CR 611.2c, an effect that changes no characteristic). */
   match?: import('./ir.js').ObjectFilter;

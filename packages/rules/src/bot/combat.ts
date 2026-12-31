@@ -157,7 +157,8 @@ export function chooseAttacks(t: Table, body: PromptBodyOf<'attackers'>, nerve: 
   return { k: 'attackers', attacks: plan.map((p) => ({ id: p.it.id, target: p.target })) };
 }
 
-export function chooseBlocks(t: Table, body: PromptBodyOf<'blockers'>, nerve: Nerve): AnswerOf<'blockers'> {
+/** The same at every level: a gentle opponent is less bold and overlooks an attack or an answer (mind.ts Style), but blocks as well as it can. */
+export function chooseBlocks(t: Table, body: PromptBodyOf<'blockers'>): AnswerOf<'blockers'> {
   const coming = (t.view.combat?.attackers ?? []).filter((a) => a.defender === t.me).flatMap((a) => {
     const it = find(t, a.id);
     return it ? [{ it, atMe: a.target !== null && !isObj(a.target) }] : [];
