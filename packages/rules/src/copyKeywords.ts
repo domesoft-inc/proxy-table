@@ -40,6 +40,11 @@ const copyIfPaid = (name: string): readonly AbilityIR[] => made(name + ' (when y
   effect: { steps: [{ op: 'copySpell', what: { t: 'self' }, newTargets: true }] },
 });
 export const CASUALTY = copyIfPaid('Casualty');
+/** "Casualty X. The copy isn't legendary and has starting loyalty X." */
+export const CASUALTY_X: readonly AbilityIR[] = made("Casualty X (when you cast this spell, if its casualty cost was paid, copy it; the copy isn't legendary and has starting loyalty X)", {
+  kind: 'triggered', when: { ev: 'cast', filter: { nameIsSelf: true }, whose: 'your' }, optional: false,
+  effect: { steps: [{ op: 'copySpell', what: { t: 'self' }, newTargets: true, except: [{ k: 'removeTypes', supertypes: ['legendary'], types: [], subtypes: [] }], loyaltyX: true }] },
+});
 export const CONSPIRE = copyIfPaid('Conspire');
 
 /** CR 702.157a: a token copy for each time the squad cost was paid. */
@@ -52,7 +57,7 @@ export const SQUAD: readonly AbilityIR[] = made('Squad (when this enters, create
 export const onlyIfPaid = (ir: AbilityIR): boolean => paidKeyword(ir) !== null;
 export type PaidKeyword = 'squad' | 'replicate' | 'casualty' | 'conspire';
 /** Whose cost such an ability asks about; null for any other. */
-export const paidKeyword = (ir: AbilityIR): PaidKeyword | null => (ir === SQUAD[0] ? 'squad' : ir === REPLICATE[0] ? 'replicate' : ir === CASUALTY[0] ? 'casualty' : ir === CONSPIRE[0] ? 'conspire' : null);
+export const paidKeyword = (ir: AbilityIR): PaidKeyword | null => (ir === SQUAD[0] ? 'squad' : ir === REPLICATE[0] ? 'replicate' : ir === CASUALTY[0] || ir === CASUALTY_X[0] ? 'casualty' : ir === CONSPIRE[0] ? 'conspire' : null);
 
 /** CR 702.69a: a copy for each permanent put into a graveyard from the battlefield this turn, counted as it resolves. */
 export const GRAVESTORM: readonly AbilityIR[] = made('Gravestorm (when you cast this spell, copy it for each permanent put into a graveyard from the battlefield this turn; you may choose new targets for the copies)', {

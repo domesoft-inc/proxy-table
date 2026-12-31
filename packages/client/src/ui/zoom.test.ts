@@ -1,12 +1,9 @@
-// The compendium: a tab of its own, the keywords of the shown card under it, and card art that can
-// be made bigger than its text.
+// The Card tab: its art can be made bigger than its text.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setPref } from '../prefs.js';
 import { LAYOUT_PREF, loadPrefs } from './layout/sizes.js';
 import type { FakeElement } from '../testing/fakeDom.js';
 import { cardView, indexCard, lookup, useFakeDom } from '../testing/tableKit.js';
-import { CompendiumPanel } from './compendium.js';
-import { keywordsIn, searchKeywords } from './keywords.js';
 import type { Ui } from './uiTypes.js';
 import { ZoomPanel } from './zoom.js';
 
@@ -26,37 +23,6 @@ function zoom() {
   panel.show(cardView('Lantern Drake'), 'hand');
   return panel.element as unknown as FakeElement;
 }
-
-describe('the compendium', () => {
-  it('finds the keywords a card speaks of, and not ordinary words', () => {
-    expect(keywordsIn(drake.text).map((k) => k.name)).toEqual(['Flying', 'Scry', 'Ward']);
-    expect(keywordsIn('Creatures with flying can be blocked as though they had reach.').map((k) => k.name)).toEqual(['Flying', 'Reach']);
-    expect(keywordsIn('Breach the gate.')).toEqual([]);
-  });
-
-  it('is searched by name first', () => {
-    expect(searchKeywords('menace')[0]!.name).toBe('Menace');
-    expect(searchKeywords('blocked by two').map((k) => k.name)).toContain('Menace');
-    expect(searchKeywords('').length).toBeGreaterThan(150);
-  });
-
-  it('opens a keyword\'s explanation in its tab when clicked', () => {
-    const root = new CompendiumPanel().element as unknown as FakeElement;
-    const reach = all(root, 'kw-name').find((b) => b.textContent === 'Reach')!;
-    expect(root.textContent).not.toContain('Can block creatures with flying.');
-    reach.click();
-    expect(root.textContent).toContain('Can block creatures with flying.');
-  });
-
-  it('lists the shown card\'s keywords under it, each opening its explanation', () => {
-    const root = zoom();
-    const chips = all(root, 'kw-chip');
-    expect(chips.map((c) => c.textContent)).toEqual(['Flying', 'Scry', 'Ward']);
-    expect(all(root, 'kw-said')).toHaveLength(0);
-    chips[0]!.click();
-    expect(all(root, 'kw-said')[0]!.textContent).toContain('flying or reach');
-  });
-});
 
 describe('the card art', () => {
   const drag = (handle: FakeElement, from: number, to: number): void => {
@@ -91,14 +57,5 @@ describe('art wider than the side panel', () => {
     bar.dispatch('pointermove', { pointerId: 1, clientY: 235 }); // 232 -> 400
     bar.dispatch('pointerup', { pointerId: 1 });
     expect(loadPrefs().side).toBe(424);
-  });
-});
-
-describe('syphon, the group\'s own keyword', () => {
-  const rules = 'Whenever this creature deals combat damage, put a +1/+1 counter on it. For each creature dealt combat damage by this creature this way, put a -1/-1 counter on that creature.';
-
-  it('is in the compendium with its rules in full, and is found on a card', () => {
-    expect(searchKeywords('syphon')[0]).toMatchObject({ name: 'Syphon', text: rules });
-    expect(keywordsIn('Flying, syphon').map((k) => k.name)).toEqual(['Flying', 'Syphon']);
   });
 });

@@ -1,7 +1,7 @@
 // Keyword abilities as written on a card (CR 702): "Flying", "Ward {2}", "Ward—Pay 3 life",
 // "Equip {1}{W}", "Crew 3", "Protection from red", "Enchant creature", "Partner with <name>".
 import type { Quantity } from '../../ir.js';
-import type { CostIR, KeywordId, ObjectFilter } from '../../ir.js';
+import type { AbilityOf, CostIR, KeywordId, ObjectFilter } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lit, map, many, number, opt, punct, seq, word } from './kit.js';
@@ -15,7 +15,7 @@ import { designationKeywords } from './designations.js';
 import { suspendKeywordReads } from './suspend.js';
 
 /** A keyword with its parameter, as the fields of a keyword AbilityIR. */
-export interface KeywordRead { kw: KeywordId; n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string }
+export interface KeywordRead { kw: KeywordId; n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string; less?: AbilityOf<'activated'>['less']; limit?: 'oncePerTurn' }
 
 const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 
@@ -46,6 +46,13 @@ const restOfLine: P<string> = (t, i) => {
   return { v: parts.join(' ').replace(/ ([,.:;])/g, '$1').trim(), i: at };
 };
 
+/** "Equip Knight {1}": also as one more ability that is given. */
+const equipKind: P<KeywordRead> = map(seq(word('equip'), filterPhrase, dash, cost), ([, f, , c]) => {
+    const { zone, ...what } = f.f;
+    if (f.plural || (zone !== undefined && zone !== 'battlefield') || what.controller !== undefined || (what.types ?? ['creature']).join() !== 'creature') return null;
+    return { kw: 'equip' as const, cost: c, filter: sortFilter({ ...what, types: ['creature'] }) };
+  });
+
 export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   // "Ward—Pay life equal to ~'s power": as it is when the ward ability resolves (CR 702.21a, 608.2h).
   map(seq(word('ward'), dash, lit("pay life equal to ~ 's power")), () => ({ kw: 'ward' as const, cost: { parts: [{ k: 'life' as const, n: { stat: 'power' as const, of: { t: 'self' as const } } }] } })),
@@ -53,11 +60,7 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
   // CR 702.6c: "Equip legendary creature {3}", "Equip Knight {1}": only such a creature.
   map(seq(word('equip'), word('commander'), dash, cost), ([, , , c]) => ({ kw: 'equip' as const, cost: c, filter: { types: ['creature' as const], commander: true as const } })),
-  map(seq(word('equip'), filterPhrase, dash, cost), ([, f, , c]) => {
-    const { zone, ...what } = f.f;
-    if (f.plural || (zone !== undefined && zone !== 'battlefield') || what.controller !== undefined || (what.types ?? ['creature']).join() !== 'creature') return null;
-    return { kw: 'equip' as const, cost: c, filter: sortFilter({ ...what, types: ['creature'] }) };
-  }),
+  equipKind,
   map(seq(word('crew', 'saddle'), number), ([kw, n]) => ({ kw: kw as 'crew' | 'saddle', n })),
   map(seq(word('toxic'), number), ([, n]) => ({ kw: 'toxic' as const, n })),
   map(seq(word('cycling'), dash, cost), ([, , c]) => ({ kw: 'cycling' as const, cost: c })),
@@ -89,6 +92,7 @@ const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
   // "Equipment you control have equip {0}": one more ability beside its own (CR 702.6e).
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
+  equipKind,
   map(seq(word('crew', 'saddle'), number), ([kw, n]) => ({ kw: kw as 'crew' | 'saddle', n })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   map(lit('protection from everything'), () => ({ kw: 'protection' as const })),

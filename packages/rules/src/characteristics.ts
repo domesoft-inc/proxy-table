@@ -62,6 +62,8 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
     damage: obj.damage,
     attachedTo: obj.attachedTo ? { ...obj.attachedTo } : null,
     partial: false,
+    ...(obj.mutated === undefined ? {} : { mutated: obj.mutated }),
+    ...(obj.devoured === undefined ? {} : { devoured: obj.devoured.map((x) => ({ types: [...x.types], subtypes: [...x.subtypes], everyCreatureType: x.everyCreatureType })) }),
   };
   setCopiable(d, printedValues(state, lib, obj) ?? NO_VALUES);
   const front = frontValue(state, lib, obj);

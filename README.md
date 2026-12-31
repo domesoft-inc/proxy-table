@@ -43,6 +43,10 @@ npm run package                       # release/ProxyTable.exe: server and clien
                                       # (Windows, Node 25.5 or newer)
 ```
 
+The keyword explanations beside the enlarged card are generated from Scryfall's card file; after a new
+Magic set, or a change to the lines we wrote ourselves, run `node scripts/build-keyword-help.mjs <file>`
+(its header says where the file comes from).
+
 Tests that read a real Cockatrice folder are skipped unless `COCKATRICE_DIR` points at one.
 
 ## How it fits together
@@ -85,3 +89,6 @@ Proxy Table is free software under the GNU General Public License, version 2 (se
 The deck editor is modelled on, and in parts ported from, the deck editor of
 [Cockatrice](https://github.com/Cockatrice/Cockatrice), which is under the same licence. Files that
 carry ported code say so at the top.
+
+The keyword explanations (`packages/client/src/keywordHelp/dictionary.json`) are reminder text from Magic
+cards, © Wizards of the Coast; this is unofficial fan content, not approved or endorsed by Wizards.

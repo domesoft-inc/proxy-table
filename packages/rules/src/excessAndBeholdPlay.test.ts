@@ -41,8 +41,10 @@ describe('"you may behold a Dragon. If you do"', () => {
   const dragon = readCard('Test Wyrm', 'Creature — Dragon', '{4}{R}', 'Flying', '4/4');
   it('a card in hand is shown to everyone', () => {
     const t = playTable({ hands: [[seer, dragon], []] });
-    t.cast(0, 'Test Seer', say(true));
-    expect([countNamed(t, 'Treasure'), t.sc.find('Test Wyrm').zone, t.sc.find('Test Wyrm').revealedTo]).toStrictEqual([1, 'hand', 'all']);
+    const events = t.cast(0, 'Test Seer', say(true));
+    expect(events.flatMap((e) => (e.e.k === 'reveal' ? [[e.e.to, e.e.objs]] : []))).toStrictEqual([['all', [t.sc.id('Test Wyrm')]]]);
+    // Shown for as long as the ability resolves (CR 701.20a).
+    expect([countNamed(t, 'Treasure'), t.sc.find('Test Wyrm').zone, t.sc.find('Test Wyrm').revealedTo]).toStrictEqual([1, 'hand', []]);
   });
   it('a permanent is chosen, and the hand stays hidden', () => {
     const t = playTable({ battlefield: [[dragon], []], hands: [[seer, readCard('Test Worm', 'Creature — Dragon', '{4}{R}', 'Flying', '4/4')], []] });

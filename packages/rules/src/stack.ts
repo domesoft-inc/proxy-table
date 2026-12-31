@@ -34,8 +34,9 @@ import * as zones from './zones.js';
 import { giftOf, markGifted, markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { faceDownMark } from './faceDown.js';
-import { SUSPEND_TAG, gainsFrom, hasteFromSuspend } from './suspend.js';
+import { SUSPEND_TAG, gainsFrom, hasteFromSuspend, hasteThisTurn } from './suspend.js';
 import { BESTOWED, isBestowed } from './bestow.js';
+import { askOver, isMutating, mergeSpell, mutatesWith } from './mutate.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
 import { WARP_TAG, lateEnters, dashedEnters, hastyWay, warpedEnters } from './dash.js';
 import { castMarks, paidMarks } from './foretell.js';
@@ -78,7 +79,17 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
     }
   }
   // Rebound and buyback both say where the spell goes: its controller has said which applies (CR 616.1).
-  const applied = t.phase === 'finish' && t.stage > 0 ? takeAnswer(state, 'replacement').choice : null;
+  // CR 702.140c: a mutating spell merges instead of entering, on top or underneath.
+  const over = t.phase === 'finish' && t.memo.merging === true ? takeAnswer(state, 'yesNo').yes : null;
+  const host = t.phase === 'finish' && obj ? mutatesWith(state, obj) : null;
+  if (host && obj) {
+    if (over === null) { askOver(state, lib, obj, host, { ...t, stage: 1, memo: { ...t.memo, merging: true } }); return; }
+    emit(state, 'public', { k: 'resolve', obj: obj.id });
+    mergeSpell(state, lib, obj, host, over);
+    givePriority(state, state.turn.active);
+    return;
+  }
+  const applied = t.phase === 'finish' && t.stage > 0 && over === null ? takeAnswer(state, 'replacement').choice : null;
   if (!obj || obj.zone !== 'stack' || obj.stack === null) {
     // It left the stack some other way (a fix, its controller leaving): nothing resolves.
     givePriority(state, state.turn.active);
@@ -91,6 +102,10 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       // CR 608.2b: with targets, at least one must still be legal.
       if (isBestowed(obj) && allTargetsIllegal(state, lib, obj)) {
         // CR 702.103e, 608.3b: a bestowed Aura spell with an illegal target goes on as the creature spell its card is.
+        delete st.way?.tag;
+        st.targets = [];
+      } else if (isMutating(obj) && allTargetsIllegal(state, lib, obj)) {
+        // CR 702.140b: a mutating creature spell with an illegal target goes on as an ordinary creature spell.
         delete st.way?.tag;
         st.targets = [];
       } else if (allTargetsIllegal(state, lib, obj)) {
@@ -363,7 +378,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     if (now) carryWithRiot(state, lib, id, now.id);
     if (now && suspended) hasteFromSuspend(state, now);
     // "If you cast a creature spell this way, it gains haste until end of turn" (CR 400.7a, 611.2c).
-    if (now && then === 'haste') hasteFromSuspend(state, now, 'untilEOT');
+    if (now && then === 'haste') hasteThisTurn(state, now);
     if (now && gains) gainsFrom(state, now, gains);
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed !== null) dashedEnters(state, now, dashed);

@@ -24,6 +24,7 @@
 import { giftsIn, giftsToCard, isYardWay, lentToCard } from './spellKeywords.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
+import { couldMutate } from './casting.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { everyCreatureType, shareCreatureType } from './creatureTypes.js';
@@ -312,12 +313,12 @@ function emergeWays(state: GameState, lib: CardLibrary, seat: Seat, a: AbilityOf
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null || (a.kind === 'keyword' && a.kw === 'disturb'));
 
-interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
+interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' | 'mutate' }
 
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', emerge: 'emerge' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', emerge: 'emerge', mutate: 'mutate' };
 
 /** What a rule says becomes of the spell and of the permanent it becomes. */
 const onward = (r: CastFrom): Permission => ({ ...(r.after ? { after: r.after } : {}), ...(r.enterWith ? { enterWith: r.enterWith } : {}) });
@@ -430,7 +431,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     }
     if (p.using) {
       // "You may cast ~ from your graveyard using its blitz ability": for that cost and no other (CR 118.9a).
-      for (const a of abilities) if (a.kind === 'keyword' && a.kw === p.using && a.cost) out.push(altWay(a.kw, a.cost, p));
+      for (const a of abilities) if (a.kind === 'keyword' && a.kw === p.using && a.cost && (a.kw !== 'mutate' || couldMutate(state, lib, seat, obj))) out.push(altWay(a.kw, a.cost, p));
       continue;
     }
     if (!noManaCost) {
@@ -471,6 +472,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'blitz' || a.kw === 'evoke' || a.kw === 'impending') && a.cost) {
         // CR 702.109a, 702.152a, 702.74a, 702.176a: whenever the card could be cast, for that cost instead (dash.ts and keywordAbilities.ts have what follows).
         out.push(altWay(a.kw, a.cost, p));
+      } else if (a.kind === 'keyword' && a.kw === 'mutate' && a.cost) {
+        // CR 702.140a: only with a non-Human creature of its owner to target (mutate.ts).
+        if (d.face !== 'back' && couldMutate(state, lib, seat, obj)) out.push(altWay('mutate', a.cost, p));
       } else if (a.kind === 'keyword' && a.kw === 'overload' && a.cost) {
         // CR 702.96a: what the spell then does is read beside its own text; a text that was not read that way offers nothing.
         if (abilities.some((x) => x.kind === 'spell' && x.overload)) out.push(altWay(OVERLOAD_TAG, a.cost, p));

@@ -13,6 +13,9 @@ import { DIFFERENCE, SACRIFICED, TAPPED } from './grammar/quantity.js';
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** "Historic spells": either of several things printed on the card, which any spell shows (CR 700.6). */
+const printedEither = (f: unknown): boolean => isRec(f) && Array.isArray(f.anyOf) && f.anyOf.every((g) => isRec(g) && Object.keys(g).every((k) => ['types', 'supertypes', 'subtypes'].includes(k)));
+
 /** "creatures other than target creature": the target inside the filter is one of the ability's targets (CR 115.1); it takes the next number. */
 export function numberOthers(r: Ref, next: () => number): Ref {
   if (r.t === 'several') return { ...r, of: r.of.map((x): Ref => (x.t === 'target' ? { ...x, i: next() } : x)) };
@@ -327,7 +330,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
           // What is given up is chosen on the battlefield, and the turn's log knows it (costs.ts).
           if (k === 'additionalCost' && only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', 'hasDealtDamage', 'enteredThisTurn')) continue;
-          if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached', 'trait'] : []), ...(BY_POWER.includes(String(k)) && powersOnBoard(mod.rule) ? ['powerIs'] : []), ...(OF_SOURCE.includes(String(k)) && comparedWith(mod.rule).every((r) => r.t === 'self') ? ['powerVs', 'sameNameAsSource'] : []))) return null;
+          if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount', ...(printedEither(rest.spells) ? ['anyOf'] : [])) : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached', 'trait'] : []), ...(BY_POWER.includes(String(k)) && powersOnBoard(mod.rule) ? ['powerIs'] : []), ...(OF_SOURCE.includes(String(k)) && comparedWith(mod.rule).every((r) => r.t === 'self') ? ['powerVs', 'sameNameAsSource'] : []))) return null;
         } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen') || !only({ modify: mod.modify }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf')) return null;
       }
       return only({ cond: b.cond }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'enteredThisTurn', 'traitSeen') ? body : null;

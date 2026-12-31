@@ -34,7 +34,6 @@ import { createFeatures, type TableFeature } from './tableFeatures.js';
 import { TurnBar } from './turnBar.js';
 import type { Pov, Slot, Ui } from './uiTypes.js';
 import { arrangeSeats, looksDefeated, MAX_OPPONENTS, opponentsOf } from './viewModel.js';
-import { CompendiumPanel } from './compendium.js';
 import { ZoomPanel } from './zoom.js';
 
 export { castableMap, analyzeCasts } from './castable.js';
@@ -212,7 +211,7 @@ class Table {
         settingsButton(),
         ctx.onLeave ? h('button.btn.ghost.small', { type: 'button', title: 'Leave the table', onclick: () => this.ctx.onLeave?.() }, 'Leave') : null,
       ),
-      extra: this.povSlot, panels: { log: this.chat.element, chat: this.talk.element, card: this.zoom.element, mana: this.sources.element, words: new CompendiumPanel().element },
+      extra: this.povSlot, panels: { log: this.chat.element, chat: this.talk.element, card: this.zoom.element, mana: this.sources.element },
       dock: this.turnBar.element,
     });
     // Mana in a rules game is the engine's: the manual table's source editor does not apply.

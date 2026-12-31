@@ -121,21 +121,20 @@ const FOUL = list(`
   Screw that shit sideways.`);
 const SWEARS = ['rude', 'mean', 'evil', 'salty'];
 
-// Irreverent topical jabs, for the same ones. The politician and the terrorists are the butt of
-// each; nothing here is against a people or a faith, cheers an attack or touches its victims.
-const EDGY = list(`
-  Your deck has more bankruptcies than Trump.
-  Trump would call that the greatest misplay, maybe ever, everybody's saying it.
-  You build a mana base like Trump builds a wall: loudly, and it never gets finished.
-  Even Trump would admit he lost to that. Actually no, he wouldn't, and neither will you.
-  That hand is a bigger mess than a 3 a.m. Trump post.
-  You're hiding behind those blockers like al-Qaeda in a damn cave.
-  Al-Qaeda had better long-term planning than you, and look how that went for those assholes.
-  Your board got wiped faster than an ISIS recruiter's browser history.
-  ISIS called; even those dipshits think your strategy is backwards.
-  That was the dumbest plan since some jackass thought joining ISIS had good benefits.
-  Your game plan has collapsed harder than the goddamn caliphate.
-  You've got the leadership skills of a terrorist middle manager in a drone's shadow.`);
+// Sharper jabs for the same ones, about the play and the deck.
+const SHARP = list(`
+  Your deck has more holes than your damn alibi.
+  That was the greatest misplay ever, maybe, and everybody's saying it.
+  You build a mana base like a contractor on a bender: loudly, and it never gets finished.
+  Even your own deck would admit you lost that one.
+  That hand is a bigger mess than a 3 a.m. group chat.
+  You're hiding behind those blockers like they owe you a damn favor.
+  My houseplant has better long-term planning than you.
+  Your board got wiped faster than a guilty browser history.
+  Even the lands think your strategy is backwards.
+  That was the dumbest plan since some jackass kept a no-land hand.
+  Your game plan has collapsed harder than a goddamn lawn chair.
+  You've got the leadership skills of a wet cardboard sleeve.`);
 
 const OWN = {
   butler: [`Sir.\nMadam.\nAt once.\nHark.\nSteady on.\nMercy.\nGood heavens.\nA word.\nQuite.\nSo.\nListen, if you would.\nAs foretold by the butler's union.`,
@@ -153,7 +152,7 @@ const OWN = {
   evil: [`Fool.\nWretch.\nHa. Ha. Ha.\nSo, we meet again.\nExcellent.\nDestiny calls.\nHear me.\nWelcome to the end.\nInsolence.\nKneel.\nMuahaha.\nThe prophecy speaks.`,
     `All your base are belong to me.\nWe are not so different, you and I. I'm just winning.\nI expected nothing, and you delivered less.\nWitness the true power of the dark side of the table.\nYOLO, and in your case only barely.\nNo one can save you now, not even the sequel.\nI have monologued long enough. No I haven't.\nYour doom has a theme song.\nDamn you all, beautifully.\nThe night is mine, and so is your board.\nTick. Tock. Mortal.\nI will see you in the post-credits scene, weeping.`],
   salty: [`Bruh, what.\nOh hell no.\nSmh.\nFml.\nWow. Cool.\nI can't even.\nOh, for crying out loud.\nDude.\nLiterally.\nCome ON.\nJust kill me the vibe.\nThere it is.`,
-    `(╯°□°)╯︵ ┻━┻\nI literally can't even.\n#rigged\nThanks, Obama-level shuffler.\nWorst. Game. Ever.\nMuch screwed. Very flood.\nMy luck is a cheesy villain and it never dies.\nI had plot armor and the damn plot changed.\nEvery hero falls, but why always me?\nThis is some grade-A crap.\nFirst world problems: zero lands.\nRage quit pending.`],
+    `(╯°□°)╯︵ ┻━┻\nI literally can't even.\n#rigged\nThanks, bargain-bin shuffler.\nWorst. Game. Ever.\nMuch screwed. Very flood.\nMy luck is a cheesy villain and it never dies.\nI had plot armor and the damn plot changed.\nEvery hero falls, but why always me?\nThis is some grade-A crap.\nFirst world problems: zero lands.\nRage quit pending.`],
   braggart: [`Behold the GOAT.\nLegend here.\nSwag alert.\nCheck it, peasants.\nBoom.\nYeah, boi.\nStand back.\nCue my theme.\nLike a boss.\nHold my juice.\nFlex incoming.\nAs seen on TV.`,
     `Like a boss.\n#blessed\nSwag level: maximum.\nI'm the hero this table deserves.\nMy sunglasses have sunglasses.\nThey'll make a movie. I'll play me.\nNailed it.\nHaters to the left.\nI woke up like this: winning.\nToo legit to mulligan.\nThe chosen one has chosen himself.\nSuch skill. Very me. Wow.`],
   goblin: [`EPIC.\nRAWR.\nOM NOM.\nSWIGGITY.\nHULLO.\nDERP.\nCHEEZBURGER.\nWEEOO.\nBOOYAH.\nNYOOM.\nLEEROY!\nOH HAI.`,
@@ -186,7 +185,7 @@ const people = Object.entries(VOICES).map(([who, voice]) => {
   }
   for (const [what, lines] of Object.entries(TALK)) for (const line of lines) bodies.push([what, line]);
   const openers = [...list(OWN[who][0]), ...MEME_OPENERS];
-  const closers = [...new Set([...list(OWN[who][1]), ...MEME_CLOSERS, ...CHATTER, ...(SWEARS.includes(who) ? [...FOUL, ...EDGY] : [])])];
+  const closers = [...new Set([...list(OWN[who][1]), ...MEME_CLOSERS, ...CHATTER, ...(SWEARS.includes(who) ? [...FOUL, ...SHARP] : [])])];
   const total = bodies.length * openers.length * closers.length * (closers.length - 1);
   if (total < EACH) throw new Error(`${who} only has ${total}`);
   // A stride through all the combinations that shares no factor with their number: none comes twice,

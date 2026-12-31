@@ -26,6 +26,8 @@ import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
+import { noteLinks } from '../linked.js';
+import { movedTo } from './context.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const { state, lib, memo } = run;
@@ -312,6 +314,10 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : whom);
   if (step.to === 'battlefield' && step.attacking && !step.asReturned && !whom) chooseAttacked(run, moved);
   if (step.transformed) for (const id of moved) turnOver(run, id);
+  // CR 702.167c: what was exiled to pay for the craft ability is what it was crafted with.
+  if (step.transformed && step.what.t === 'self' && moved[0] !== undefined) {
+    noteLinks(state, moved[0], 'crafted', run.st.paid.exiled.filter((id) => id !== run.st.source).flatMap((id) => movedTo(run, id) ?? []).flatMap((o) => (o.zone === 'exile' ? [o.id] : [])));
+  }
   memo.them = [...moved, ...withoutObject(state, there)];
   return step.pick && step.to === 'battlefield' && !step.attachTo ? thenEnchant(run, moved) : 'next';
 }

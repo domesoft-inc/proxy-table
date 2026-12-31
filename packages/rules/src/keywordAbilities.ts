@@ -9,7 +9,7 @@
 import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from './ir.js';
 import { foretellAbilities } from './foretell.js';
 import { dataSpan, keywordAbility } from './ir.js';
-import { ripple, CASCADE, CASUALTY, CONSPIRE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
+import { ripple, CASCADE, CASUALTY, CASUALTY_X, CONSPIRE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, saddleAbilities, suspendAbilities } from './keywordCrewSuspend.js';
 
 type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
@@ -424,7 +424,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'cascade': return CASCADE;
     case 'squad': return SQUAD;
     case 'replicate': return REPLICATE;
-    case 'casualty': return CASUALTY;
+    case 'casualty': return a.arg === 'x' ? CASUALTY_X : CASUALTY;
     case 'ripple': return a.n === undefined ? [] : ripple(a.n);
     case 'conspire': return CONSPIRE;
     case 'firebending': return firebending(a);

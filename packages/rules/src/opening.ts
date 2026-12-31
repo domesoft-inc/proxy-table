@@ -8,6 +8,7 @@
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { emit } from './events.js';
+import { showInHand } from './hidden.js';
 import type { RuleModIR } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { AnswerOf } from './prompts.js';
@@ -64,6 +65,7 @@ function use(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId): void {
     zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'effect', { controller: seat }));
     return;
   }
+  showInHand(state, id, 'all');
   emit(state, 'public', { k: 'reveal', to: 'all', objs: [id] });
   // CR 603.7: a delayed triggered ability, of the player who revealed the card.
   state.delayed.push({

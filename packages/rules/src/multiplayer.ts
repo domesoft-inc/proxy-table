@@ -123,6 +123,7 @@ function removeFromGame(state: GameState, lib: CardLibrary, seats: readonly Seat
     delete state.objects[o.id];
     const card = o.card === null ? undefined : state.cards[o.card];
     if (card) card.obj = null;
+    for (const p of o.pile ?? []) if (p.card !== null && state.cards[p.card]) (state.cards[p.card] as { obj: string | null }).obj = null;
   }
 
   // CR 800.4a, first: every object they own leaves the game. zones makes anything owned by a

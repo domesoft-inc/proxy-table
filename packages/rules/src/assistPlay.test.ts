@@ -1,6 +1,7 @@
 // Assist (CR 702.132a): another player pays part of a spell's generic mana.
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
+import { defaultStops } from './state.js';
 import { basic } from './testing/scenario.js';
 import { playTable, readCard } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
@@ -50,5 +51,19 @@ describe('assist', () => {
     let max: number | null = null;
     t.cast(0, 'Test Pit', (p, x) => { if (p.body.k === 'x') { max = p.body.max; return { k: 'x', x: 4 }; } return help(3)(p, x); });
     expect([max, t.life(0), tapped(t, 1)]).toEqual([4, 44, 3]);
+  });
+});
+
+describe('assist and the "pass until" buttons', () => {
+  it.each(['endOfTurn', 'myTurn', 'change'] as const)('the player asked to help is asked while they pass (%s)', (k) => {
+    const t = table(6, 4);
+    const { state } = t.sc;
+    const passUntil = k === 'change' ? { k, sinceSeq: state.eventSeq } : { k, turn: state.turn.number };
+    t.d.act(1, { t: 'setStops', stops: { ...defaultStops(), passUntil } });
+    const seen: string[] = [];
+    t.cast(0, 'Test Barn', help(2, seen));
+    expect([seen, tapped(t, 0), tapped(t, 1), t.life(0)]).toEqual([['0: 1', '1: up to 3'], 4, 2, 44]);
+    // A question ends "until something changes", and neither of the others (passUntil.test.ts).
+    expect(t.sc.state.players[1]!.stops.passUntil?.k).toBe(k === 'change' ? undefined : k);
   });
 });

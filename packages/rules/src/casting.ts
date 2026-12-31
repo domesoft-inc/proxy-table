@@ -58,12 +58,13 @@ import { eitherTask, runEither, giftOf, giftTask, runGift, kickerTask, runKicker
 import { lifeTask, runLife } from './lifeForLess.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
+import { MUTATE_TARGET, isMutating, mutateCosts, mutateWay, MUTATE_TAG } from './mutate.js';
 import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { OVERLOAD_TAG, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
-import { prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
+import { freePrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
 import { PROTOTYPE_TAG, asPrototyped } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
 
@@ -224,6 +225,9 @@ function auraWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   return ways.length > 0 && couldEnchant(state, lib, seat, obj) ? ways : [];
 }
 
+/** CR 702.140a: whether there is a creature the card could be cast mutating onto (castWays.ts). */
+export const couldMutate = (state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): boolean => couldEnchant(state, lib, seat, obj, MUTATE_TAG);
+
 /** The ways seat could cast this card prototyped now: what forbids it and when is asked of the spell it would be (CR 719.3a). */
 function insetWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
   if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
@@ -236,9 +240,9 @@ function insetWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObje
   return prototypeWays(state, lib, seat, obj, abilities, spell);
 }
 
-/** CR 601.2c, 702.103b: with nothing it could enchant a card cannot be cast bestowed. */
-function couldEnchant(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): boolean {
-  const asSpell: GameObject = { ...obj, zone: 'stack', controller: seat, stack: { ...makeStackData({ kind: 'spell', text: '', confidence: 'understood', castFrom: obj.zone }), way: { cost: 'alt', tag: BESTOW_TAG, label: '' } } };
+/** CR 601.2c, 702.103b, 702.140a: with nothing it could enchant a card cannot be cast bestowed, nor mutating with nothing to merge with. */
+function couldEnchant(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, tag = BESTOW_TAG): boolean {
+  const asSpell: GameObject = { ...obj, zone: 'stack', controller: seat, stack: { ...makeStackData({ kind: 'spell', text: '', confidence: 'understood', castFrom: obj.zone }), way: { cost: 'alt', tag, label: '' } } };
   return targetsThere({ ...state, objects: { ...state.objects, [obj.id]: asSpell } }, lib, seat, asSpell);
 }
 
@@ -649,7 +653,7 @@ export function partPrompt(state: GameState, lib: CardLibrary, seat: Seat, id: O
  * the caller has asked.
  */
 export function castDuringResolution(
-  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean; /** A copy of the card is cast, not the card (CR 707.12). */ copy?: boolean; /** Paid in place of its mana cost (CR 118.9); as: the keyword it is the cost of. */ instead?: CostIR; as?: string },
+  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean; /** A copy of the card is cast, not the card (CR 707.12). */ copy?: boolean; /** Paid in place of its mana cost (CR 118.9); as: the keyword it is the cost of, or that lets it be cast for nothing. */ instead?: CostIR; as?: string },
   resume: (spell: ObjId) => Task, declined: Task,
 ): Refusal | { ok: true; spell: ObjId } {
   const problem = castNowProblem(state, lib, seat, id, { ...opts, free: opts.free === true || opts.instead !== undefined });
@@ -663,9 +667,11 @@ export function castDuringResolution(
   const aura = asBestowed(printed);
   const bestowed = opts.free || opts.instead || opts.copy || face !== 'front' || castForbidden(state, lib, seat, aura, from) !== null || !(opts.fits?.(aura) ?? true) || !couldEnchant(state, lib, seat, card) ? []
     : printed.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'bestow' && a.ir.cost ? [a.ir.cost] : []));
+  // For its mutate cost likewise (CR 702.140a).
+  const merging = opts.free || opts.instead || opts.copy || face !== 'front' || !couldMutate(state, lib, seat, card) ? [] : mutateCosts(printed.abilities.map((a) => a.ir));
   // Prototyped too, when what the effect asks for is true of that spell (CR 719.3a).
   const small = asPrototyped(printed);
-  const inset = opts.free || opts.instead || opts.copy || face !== 'front' || castForbidden(state, lib, seat, small, from) !== null || !(opts.fits?.(small) ?? true) ? [] : prototypeCosts(printed.abilities.map((a) => a.ir));
+  const inset = opts.instead || (opts.free && opts.as) || opts.copy || face !== 'front' || castForbidden(state, lib, seat, small, from) !== null || !(opts.fits?.(small) ?? true) ? [] : prototypeCosts(printed.abilities.map((a) => a.ir));
   // What has happened in this resolution so far is looked at for triggers now (CR 603.2): taking
   // the cast back skips the trigger cursor past the undone events (endCast), and must not skip these.
   collect(state, lib);
@@ -694,13 +700,16 @@ export function castDuringResolution(
   if (castInMain(state, lib, spell)) said.castInMain = true;
   const via = opts.via ?? undefined;
   if (opts.instead) said.way = { cost: 'alt', alt: clone(opts.instead), tag: opts.as ?? 'alternative', label: 'for ' + costText(opts.instead) + ' rather than its mana cost', ...(via !== undefined ? { via } : {}) };
-  else if (opts.free) said.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
+  else if (opts.free) said.way = { cost: 'free', ...(opts.as ? { tag: opts.as } : {}), label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
   else if (via !== undefined || opts.exile || opts.anyMana) said.way = { cost: 'normal', label: opts.anyMana ? 'mana of any type can be spent' : '', ...(via !== undefined ? { via } : {}), ...(opts.anyMana ? { anyMana: true as const } : {}) };
   if (opts.exile && said.way) said.way.exile = true;
   state.casting = { obj: spell.id, seat, checkpoint, nested: true };
   pushTask(state, resume(spell.id));
   const usual = said.way ?? null;
-  queueCast(state, lib, spell.id, bestowed.length + inset.length === 0 ? [] : [{ way: usual, text: 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost)), ...inset.map((c) => prototypeWay(usual, c))]);
+  // Too much as the card is, and allowed as the prototyped spell (CR 719.3a): that is the only way.
+  const only = opts.free && inset[0] && usual && !(opts.fits?.(printed) ?? true) ? freePrototype(usual, inset[0]) : null;
+  if (only) { said.way = only.way as CastWay; queueCast(state, lib, spell.id, []); return { ok: true, spell: spell.id }; }
+  queueCast(state, lib, spell.id, bestowed.length + inset.length + merging.length === 0 ? [] : [{ way: usual, text: opts.free ? 'Cast it without paying its mana cost' : 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost)), ...inset.map((c) => (opts.free && usual ? freePrototype(usual, c) : prototypeWay(usual, c))), ...merging.map((c) => mutateWay(usual, c))]);
   return { ok: true, spell: spell.id };
 }
 
@@ -1348,6 +1357,7 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
     if (isPermanentSpell(d)) {
       // CR 303.4a, 702.5a: an Aura spell targets what its enchant ability names; it enters
       // attached to that (stack.ts, CR 608.3b).
+      if (isMutating(obj)) return [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: MUTATE_TARGET } }];   // CR 702.140a
       if (!d.subtypes.includes('Aura')) return [];
       return [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: auraTarget(d) } }];
     }
@@ -1603,6 +1613,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     const { or, orToo, ...plain } = req;
     return isLegalTarget(state, lib, obj, plain, target) || (orToo !== undefined && isLegalTarget(state, lib, obj, { ...plain, filter: orToo }, target)) || isLegalTarget(state, lib, obj, { ...plain, filter: or }, target);
   }
+  if (req.sameOwner && it.owner !== obj.owner) return false;
   const filter = req.filter ?? {};
   // Targets are chosen among public objects only (CR 115.1).
   if (it.zone === 'hand' || it.zone === 'library') return false;

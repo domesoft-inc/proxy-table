@@ -8,7 +8,7 @@ import { dataSpan } from './ir.js';
 import { parseManaCost } from '@proxytable/shared';
 import type { Card, Color, CostSymbol } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard } from './ir.js';
-import type { CardType, CopiableValues, GameObject, GameState, InsetSpell, Seat, StatValue, Supertype } from './state.js';
+import type { CardType, CopiableValues, GameObject, GameState, InsetSpell, MergedPart, Seat, StatValue, Supertype } from './state.js';
 import type { TwoPart } from './halves.js';
 import { halvesOf } from './halves.js';
 import { parseLoyalty, parsePT, parseTypeLine } from './typeLine.js';
@@ -366,6 +366,13 @@ export function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues
  * characteristics.chars() builds on this; the view and tests use it for names.
  */
 export function printedValues(state: GameState, lib: CardLibrary, obj: GameObject): CopiableValues | null {
+  const own = ownValues(state, lib, obj);
+  // CR 702.140e: a merged permanent has the abilities of every card and token it is made of.
+  return obj.pile && own ? mergedValues(obj, own, (part) => ownValues(state, lib, part)) : own;
+}
+
+/** The same of the card, copy or token that is on top. */
+function ownValues(state: GameState, lib: CardLibrary, obj: GameObject): CopiableValues | null {
   if (obj.copyOf) return ownDoors(lib, obj, obj.copyOf);
   if (obj.tokenDef) return ownDoors(lib, obj, obj.tokenDef.values);
   if (obj.card === null) return null;
@@ -376,6 +383,34 @@ export function printedValues(state: GameState, lib: CardLibrary, obj: GameObjec
   // CR 709.3b, 709.4: one half as it is cast, both combined anywhere else.
   const values = faceValues(def.whole && !obj.half ? def.whole : faceOf(def, obj.face));
   return isPrototyped(obj) ? prototypeValues(values) : values;   // CR 719.3b
+}
+
+/** "~'s power is equal to ...": what gives the size of the card it stands on, so a part underneath gives none (CR 731.2a). */
+const sizesItself = (a: AbilityIR): boolean => a.kind === 'static' && a.mods.some((m) => !('rule' in m) && m.layer === '7a');
+
+/** The permanent as if this part were the whole of it: what one part is, by itself. */
+export function partAlone(obj: GameObject, part: MergedPart): GameObject {
+  const { pile: _pile, ...rest } = obj;
+  return {
+    ...rest, kind: part.kind, card: part.card, tokenDef: part.tokenDef, copyOf: part.copyOf, face: part.face,
+    status: { ...obj.status, faceDown: part.faceDown }, designations: part.marks ?? [],
+  };
+}
+
+/**
+ * The copiable values of the whole: the top's, with the abilities of every part (CR 702.140e). They are
+ * listed in the order the parts came, so an ability that was there keeps its place when another part
+ * comes on top. A part that lies face down in a face-up permanent has no abilities (CR 708.2a); in a
+ * permanent that is face down as a whole these are the values it would have face up (CR 731.2f).
+ */
+function mergedValues(obj: GameObject, top: CopiableValues, valuesOf: (part: GameObject) => CopiableValues | null): CopiableValues {
+  const from: { nth: number; abilities: readonly AbilityIR[] }[] = [{ nth: obj.nth ?? 0, abilities: top.abilities }];
+  for (const part of obj.pile ?? []) {
+    if (part.faceDown && !obj.status.faceDown) continue;
+    const v = valuesOf(partAlone(obj, part));
+    if (v) from.push({ nth: part.nth, abilities: v.abilities.filter((a) => !sizesItself(a)) });
+  }
+  return { ...top, abilities: from.sort((a, b) => a.nth - b.nth).flatMap((x) => x.abilities) };
 }
 
 /** CR 202.3b: the back face of a transforming double-faced card has the mana value of its front; null for anything else, a copy of such a face too. */

@@ -71,6 +71,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `events.ts` | `GameEvent` union, a ring of the last 512 with per-event visibility. `seq` only ever goes up, also through a cancel. Events are never changed once emitted, so a draft shares them with the state it came from | 603.2, 603.10 |
 | `turn.ts` | Steps, turn-based actions, land drop count, skipping the first draw, cleanup discard, extra cleanup | 500-514, 703, 103.8 |
 | `priority.ts` | `advance`, the only driver: agenda, turn-based actions, the SBA/trigger loop, auto-pass by stops (silent), the loop guard. `moveOn` is the one place a round of passes becomes "resolve the top" or "end the step" | 117, 733 |
+| `passing.ts` | "Pass until" (`StopPrefs.passUntil`): what each of the three means, what interrupts it (an opponent's object on the stack or an attack the player has not passed yet, a question), what the player has passed already (`PlayerState.passing`), and why it stopped (`PlayerState.passStop`, sent to that player only). A player passing their own turn declares no attack unless a creature must (`combat.ts`) | 117, 508.1a, 733 |
 | `stack.ts` | Stack objects, resolve top, target recheck on resolution (fizzle, 608.2b), intervening "if" recheck, countering, Auras entering attached, flashback exile, manual items; effects are carried out by `effects.ts` | 405, 608, 701.6 |
 | `casting.ts` | 601.2a-i as a resumable sequence; 602 activation; play land (116.2a); cancel (734) | 601, 602, 116, 305, 734 |
 | `costs.ts` | Cost model and payment: mana, {T}/{Q}, sacrifice, discard, life, counters, exile, cards revealed or beheld; what makes abilities cost less (`abilitiesLess`, 601.2f) | 118, 107.3 (X) |
@@ -114,9 +115,10 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `dungeons.ts`, `effects/dungeons.ts` | Dungeons and the initiative. A dungeon is no object, for nothing in the game can touch it: `PlayerState.dungeon` says which one a player is in and the room of their marker, `PlayerState.dungeons` which they have completed, and the rooms with their arrows are the table `DUNGEONS`. A room ability is triggered by the `venture` event (`dungeonTriggers`), and the dungeon is completed once the ability of its last room has left the stack (`checkDungeons`). The initiative is `GameState.initiative`. All public, beside the player's name, and corrected with the fixes `dungeon`, `dungeonDone` and `initiative`, which trigger nothing | 309, 701.49, 727 |
 | Cases (`text/compile.ts`: `TO_SOLVE`, `SOLVED_LINE`) | "To solve — ..." is written out as its trigger at the end step, "Solved — ..." is held back with a condition like "Max speed" and what stands beside a station symbol. `'solved'` is a designation of the permanent; those the players see are `SEEN_MARKS` (`ObjectRulesView.marks`), and the fix `mark` gives or takes one | 720, 702.169 |
 | Forecast (`text/sameWords.ts`, `casting.ts`) | Written out as an activated ability of the hand that shows its card; the card then lies open until a step that is no upkeep begins (`GameObject.shownFor`, `hidden.hideShown`, which also ends the showing of a miracle) | 702.57 |
-| `prototype.ts`, `castPrototyped.ts` | Prototype: one more way to cast the card; the spell and the permanent it becomes have the mana cost, colors and size of the inset frame, given by `library.printedValues`, so a copy has them too. Not offered for a cast without paying the mana cost | 702.160, 719 |
+| `prototype.ts`, `castPrototyped.ts` | Prototype: one more way to cast the card; the spell and the permanent it becomes have the mana cost, colors and size of the inset frame, given by `library.printedValues`, so a copy has them too. Also offered for a cast without paying the mana cost, but not from suspend | 702.160, 719 |
+| `mutate.ts`, `merged.ts` | Mutate: a way to cast the card (`castWays.ts`), offered only with a non-Human creature of its owner to target; as it resolves its controller says whether it goes on top, and it merges (`stack.ts`). A merged permanent keeps its object: `GameObject`'s own card, token and face are the top part, `GameObject.pile` holds the others, and `PhysicalCard.obj` of each is that one permanent. `library.printedValues` adds the abilities of all parts, in the order they came, so copies have them. When it leaves, `zones.ts` moves each card after the top one (`MoveRequest.part`: it did not leave the battlefield a second time), and what finds one finds all (`GameObject.together`). The view lists the parts (`ObjectView.under`); the fixes `merge` and `split` put it right by hand. Not asked: the order of the cards in a graveyard or library (CR 731.3a) | 702.140, 731 |
 | `splice.ts` | Splice: cards of the caster's hand whose text (and cost) is added to a spell of the named quality; asked last before modes and targets, of the caster alone and whatever the hand holds, for every spell that some card of their deck could be spliced onto; what is spliced is shown to everyone | 702.47 |
-| `miracle.ts` | Miracle: the first card a player draws in a turn, when it has miracle, is shown to everyone if its owner says so at that very draw (the rest of the draw waits beneath the question, `zones.drawCards`); then its triggered ability offers the cast, and once that has left the stack the card is hidden again. The others are told only that a card is being drawn | 702.94 |
+| `miracle.ts` | Miracle: the first card a player draws in a turn, when it has miracle, is shown to everyone if its owner says so at that very draw (the rest of the draw waits beneath the question, `zones.drawCards`); then its triggered ability offers the cast, and once that has left the stack the card is hidden again. The others are told only that a card is being drawn, and a player whose deck has a card with miracle is stopped at every first draw, so that the stop gives nothing away | 702.94 |
 | `umbra.ts` | Umbra armor (totem armor): an Aura is destroyed instead of what it enchants. Of several such Auras the oldest goes, without asking | 702.89 |
 | `cloak.ts` | Face-down permanents: cloak, manifest and manifest dread, turning a permanent up or down (`turnFace`), a look at one (`peek`). "You may look at face-down creatures you don't control any time" is the rule `lookAtFaceDown`: `castWays.ts` `seenFaceDown` says which cards, `view.ts` shows them to that seat alone |
 | `effects/cipher.ts` | A card exiled encoded on a creature (`GameObject.encoded`), and the copy cast from it; the players correct it with the fix `encode` |
@@ -389,7 +391,7 @@ apply(state: GameState, lib: CardLibrary, seat: Seat, a: Action, v: number):
 2. `draft` is a deep copy of `state` (its events are shared, not copied: they never change). Validate the action for `seat` against `draft`. The actor must be one of these:
    - the priority holder, for cast/activate/pass/playLand;
    - the seat of the head prompt (or of any parallel prompt), for `answer`;
-   - anyone, for `fix`, `concede` and `setStops`;
+   - anyone, for `fix`, `concede` and `setStops` (one that only starts or stops a "pass until" is also taken with an older `v`: `takesLate`);
    - mana abilities follow 605.3a.
 3. Mutate `draft`, then call `advance(draft)`, refresh a waiting `pay` prompt's proposal (`costs.refreshPayPrompt`: the payer may have made mana), and return. Any exception throws `draft` away and comes back as a refusal; this is the same pattern as `Game.applyMessage`.
 4. `final` is true when the action drew, shuffled, revealed, looked, mulliganed or showed a hidden card. It plays the role of `showedHidden` and `FINAL` in `game/undo.ts`. It is decided from the events, not from the generator's state: new object ids and prompt ids use the generator on almost every action.
@@ -632,7 +634,7 @@ invents and explains in reminder text is read from the explanation (3.2).
 
 **Alternative costs with a condition or a sacrifice** (`castWays.ts`): disturb (the back face, from the graveyard), prowl, surge, freerunning (what dealt combat damage this turn is in the turn's log) and emerge (one way for each creature that could be sacrificed). Madness is a move changed in `zones.ts` and a trigger from exile; entwine is a cost kept with the modes; level symbols are read by `text/compile.ts` like station symbols. Entwine where all the modes are two or more above the number said, and madness on a land, stay by hand.
 
-**Left to the players for good:** banding, mutate, companion, attractions, stickers, subgames.
+**Left to the players for good:** banding, companion, attractions, stickers, subgames.
 
 ### 3.5 Tokens
 
@@ -828,7 +830,7 @@ The manual table's game messages (`draw`, `move`, `tap`, `passTurn`, ...) are re
 - *Refusal:* only the sender: `rulesRefused`. A stale `v` is a refusal too, with `stale` and `view`.
 - *Undo:* everyone: `log` ("Ann undoes their last action"), `rulesUndone`, `state`, `rulesView`. A refused undo is an `error` to the sender: "Nothing to undo: ...".
 
-**Versions.** `v` goes up by one with every accepted action, and also with an undo: the restored table gets a new, higher `v`, so a click made on the undone table is refused as stale instead of landing on the table that replaced it. Event `seq`s come from the engine and do go back with an undo: after `rulesUndone` a client that keeps "the last seq seen" must reset it.
+**Versions.** `v` goes up by one with every accepted action, and also with an undo: the restored table gets a new, higher `v`, so a click made on the undone table is refused as stale instead of landing on the table that replaced it. The one action taken with an older `v` is a `setStops` that only starts or stops a "pass until" (`takesLate`), from one of the last versions (the room keeps a `glimpse` of each: the turn, the stack, the attackers): what the player saw there is passed, and what came since still stops for them. Event `seq`s come from the engine and do go back with an undo: after `rulesUndone` a client that keeps "the last seq seen" must reset it.
 
 **What the client does with a view.**
 - `view.myPrompt` is the question the seat must answer now (it is `null` for everyone else; other seats see its public `title` in `waiting`). Answer with `{ t: 'rules', v, action: { t: 'answer', prompt: myPrompt.id, answer } }`, where `answer.k === myPrompt.body.k` and its shape is the `Answer` for that kind (`prompts.ts`). `myPrompt.default` is always a legal answer: offer it as the obvious button. A `pay` prompt with `body.plan === null` cannot be paid as things stand: its way on is `{ t: 'cancel' }` (or making mana first: while a `pay` prompt is up, `manaAbility` actions and `cancel` are allowed).
@@ -1029,7 +1031,7 @@ engine and applied with fix, as before.
   mark yet. 603.12 after a payment ("when you do" following "you may pay") is carried out as
   "if you do": its targets are chosen with the ability's.
 - 707.2: a token copy takes the printed values of the object (not other copy effects on it).
-- 701.23: a card revealed by a search stays known to everyone while it is in the hand.
+- 701.20a: a card of a hand that is revealed (by a search, by an effect, to pay a cost) is open to everyone until the resolution is over or what it paid for has left the stack; then it is hidden again (`hidden.ts`, `GameObject.shownFor`), and the log keeps its name (`EventDetail.shown`). What players show each other with a fix stays shown.
 - 603.8 state triggers: read and carried out only when the effect first takes the source off the battlefield (`stateTriggers.ts`; any other could trigger for ever and is left to the players). 603.3d: a triggered ability's single legal target is
   chosen without asking.
 
@@ -1322,8 +1324,9 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   then), "any number of cards named ~", "reveal and put it", two cards found put in two places,
   and a card put on top after the shuffle; "tap up to two creatures", "exile up to two cards from a
   graveyard", "choose a creature an opponent controls. Destroy it." (`chooses` with `any` and
-  `upTo`). **Who sees what:** a card revealed to everyone, and a card of your own library you
-  looked at, stay known while the card stays where it is (as with scry); when more of the effect
+  `upTo`). **Who sees what:** a card of a hand is
+  shown until the resolution is over (`hidden.ts`); a card of a library revealed to everyone, or of your own library that you
+  looked at, stays known while the card stays where it is (as with scry); when more of the effect
   follows a reveal, the game waits for the player who revealed (a prompt with nothing to choose),
   so every view and the log name the cards before anything moves them; somebody else's cards you
   looked at in private are shown to you until the resolution ends, and the game waits for you to
@@ -1407,7 +1410,7 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
   of it is not understood is it read again with these words, and that reading is taken only when it leaves fewer unread.
   Keywords that stand for whole abilities are written out there: modular, outlast, scavenge, boast, champion, craft
   (CR 702.43, 702.107, 702.97, 702.142, 702.72, 702.167).
-- Casualty and conspire (CR 702.153, 702.78): the cost is asked for in `kicker.ts`, the copy is a trigger of `copyKeywords.ts`.
+- Casualty and conspire (CR 702.153, 702.78): the cost is asked for in `kicker.ts`, the copy is a trigger of `copyKeywords.ts`. Of casualty X, X is the power of the creature sacrificed; the copy enters with that much loyalty.
   Jump-start (CR 702.133) is a way to cast from the graveyard (`castWays.ts`). Suspected (CR 701.60) is in `suspect.ts`;
   bolster (CR 701.39) picks in `effects/choices.ts`.
 - What a cost did to the ability's own source (`PaidRecord.source`): the ability finds the card where the cost put it, now or
@@ -1506,7 +1509,7 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 
 - Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
-- Mutate and merging (731), banding.
+- Banding.
 - Subgames (730), restarting (728), controlling another player (724), attractions, stickers.
 - The full dependency system (613.8) beyond what section 6 describes.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.

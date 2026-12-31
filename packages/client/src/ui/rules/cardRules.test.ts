@@ -41,6 +41,16 @@ describe('a card exiled with a permanent', () => {
   });
 });
 
+describe('a merged permanent', () => {
+  it('names the cards under it, and one that lies face down only as that', () => {
+    const top = obj('m', 'Copper Warden', { rules: objRules('Copper Warden'), under: [{ key: '0:dawn recruit', name: 'Dawn Recruit', face: 'front' }, null] });
+    const rules = new RulesController(fakeRulesLink(seatView({ battlefield: [top] })).link, { card: () => undefined });
+    const card = { iid: 'm', ref: null, owner: 0, tapped: false, faceDown: false, counters: {}, token: false, commander: false };
+    expect(rulesBadges(rules, card, 'battlefield').filter((b) => b.className.includes('r-merged')).map((b) => b.textContent)).toEqual(['+ Dawn Recruit, a face-down card']);
+    expect(rules.under('m')).toEqual(['Dawn Recruit', null]);
+  });
+});
+
 describe('the P/T badge on every creature', () => {
   it('is drawn also when the numbers are the printed ones', () => {
     const recruit = obj('a', 'Dawn Recruit', { rules: objRules('Dawn Recruit', { pt: [2, 2], basePt: [2, 2] }) });

@@ -11,6 +11,7 @@
 //
 // An effect that changes what lands produce ("If a land is tapped for mana, it produces ... instead",
 // CR 106.7, 106.12b) is applied to what each of them would make (tapMade.ts).
+import { craftedWith } from './linked.js';
 import { devotion } from './statics.js';
 import { allChars } from './characteristics.js';
 import { manaOfChosen } from './chosen.js';
@@ -131,7 +132,8 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       } else if (isAmongMana(c)) {
         for (const m of colorsOf(state, lib, d.controller, c, d.id)) out.add(m);
       } else if (typeof c === 'object' && 'eachColorAmong' in c) {
-        for (const o of board) if (matchBody(state, c.eachColorAmong, o, d.controller, d.id)) for (const m of o.colors) out.add(m);
+        if (c.eachColorAmong.linkedTo !== undefined) for (const m of craftedWith(state, lib, d.id, c.eachColorAmong).flatMap((v) => v.colors)) out.add(m);
+        else for (const o of board) if (matchBody(state, c.eachColorAmong, o, d.controller, d.id)) for (const m of o.colors) out.add(m);
       } else if (isLandsMana(c)) {
         for (const other of lands) {
           if ((c.lands === 'you') !== (other.controller === d.controller)) continue;

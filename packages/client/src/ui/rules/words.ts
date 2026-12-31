@@ -1,7 +1,7 @@
 // How a rules game's things are named on screen: objects, players, targets, costs, mana, steps.
 // Pure; everything comes from the SeatView and the room's player names.
 import type { CostSymbol } from '@proxytable/shared';
-import type { Answer, CostIR, ObjectView, PaymentPlan, SeatView, Step, Target } from '@proxytable/rules';
+import type { Answer, CostIR, ObjectView, PassStop, PaymentPlan, SeatView, Step, Target } from '@proxytable/rules';
 import { shownName } from './adapter.js';
 
 export interface Names {
@@ -61,6 +61,30 @@ export function stackKindWord(item: { kind: string; copy?: true }): string {
 
 export function seatName(names: Names, seat: number): string {
   return names.players[seat] ?? 'Seat ' + (seat + 1);
+}
+
+/** Why "pass until" stopped, in a few words. The players only, never a card: the stack shows what may be seen of it. */
+export function passStopText(names: Names, why: PassStop, atMe = true): string {
+  switch (why.k) {
+    case 'spell':
+      return 'Stopped: ' + seatName(names, why.by) + ' cast a spell';
+    case 'copy':
+      return 'Stopped: ' + seatName(names, why.by) + ' copied a spell';
+    case 'ability':
+      return 'Stopped: ' + seatName(names, why.by) + ' activated an ability';
+    case 'trigger':
+      return 'Stopped: an ability of ' + seatName(names, why.by) + ' triggered';
+    case 'mine':
+      return 'Stopped: an ability of yours triggered';
+    case 'attack':
+      return 'Stopped: ' + seatName(names, why.by) + (atMe ? ' is attacking you' : ' is attacking something of yours');
+    case 'question':
+      return 'Stopped: the game needs an answer from you';
+    case 'myTurn':
+      return 'Stopped: your turn has begun';
+    case 'moved':
+      return 'Stopped: the step was changed by hand';
+  }
 }
 
 /**

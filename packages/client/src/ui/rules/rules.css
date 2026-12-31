@@ -204,6 +204,7 @@
 .badge.r-colors { display: inline-flex; gap: 2px; padding: 1px 3px; }
 .badge.r-colors .pip { font-size: 10px; line-height: 1; }
 .fix-panel .check .pip { margin-right: 4px; }
+.badge.r-merged { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge.r-exiled-with { color: var(--muted); }
 .badge.r-check { color: var(--warn); }
 /* A permanent shown as the card it is a copy of for now. */
@@ -326,3 +327,15 @@ li[data-conf='none'] > .r-conf { color: var(--bad); }
 .r-prompt .r-opt, .r-prompt .r-popup-actions .btn, .r-prompt .r-modes .r-chip, .menu.center .menu-item { transition: translate 0.12s, box-shadow 0.12s; }
 .r-prompt .r-opt:hover:not(:disabled), .r-prompt .r-popup-actions .btn:hover:not(:disabled), .r-prompt .r-modes .r-chip:hover, .menu.center .menu-item:hover:not(:disabled) { translate: 0 -2px; }
 :where(.r-prompt) .r-opt:hover:not(:disabled), :where(.r-prompt .r-popup-actions) .btn:hover:not(:disabled), :where(.r-prompt .r-modes) .r-chip:hover:not(:disabled), :where(.menu.center) .menu-item:hover:not(:disabled) { box-shadow: 0 6px 16px #0009, 0 0 14px color-mix(in srgb, var(--pt-gold) 40%, transparent); }
+
+/* Cards to choose among, as pictures, in the question itself (cardChoices.ts). */
+.r-prompt:has(.r-cards) { width: min(900px, 94vw); }
+.r-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; max-height: 38vh; overflow-y: auto; padding: 4px; }
+.r-card { display: flex; flex-direction: column; gap: 3px; padding: 4px; border: 2px solid transparent; border-radius: var(--pt-radius); background: none; color: inherit; font-size: var(--pt-fs-sm); line-height: 1.2; }
+.r-card[hidden] { display: none; }
+button.r-card { cursor: pointer; }
+button.r-card:hover { border-color: var(--pt-accent); }
+.r-card.on { border-color: var(--pt-gold); background: color-mix(in srgb, var(--pt-gold) 22%, transparent); }
+.r-card.off { opacity: 0.4; }
+.r-card .card-art { position: relative; width: 100%; aspect-ratio: 5 / 7; overflow: hidden; border-radius: 6px; }
+.r-cards-filter { align-self: center; width: min(360px, 100%); }

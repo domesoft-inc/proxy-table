@@ -40,7 +40,7 @@ import { asPaid } from './anyMana.js';
 import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
-import { holdsSecret } from './hidden.js';
+import { holdsSecret, showInHand } from './hidden.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -228,13 +228,14 @@ export function changedParts(state: GameState, lib: CardLibrary, seat: Seat, d: 
 
 /** An activated ability's cost with what makes it cheaper taken off (CR 602.2b, 601.2f), as the permanent stands. */
 export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, ir: AbilityOf<'activated'>): CostIR {
-  if (!ir.cost.mana) return ir.cost;
-  const off = activationLess(state, lib, seat, source, ir.less) + equipLess(state, lib, seat, ir, null);
-  const all = abilitiesLess(state, lib, seat, source, ir);
+  const all = abilitiesLess(state, lib, seat, source, ir, null);
+  if (!ir.cost.mana && all.more === 0) return ir.cost;
+  const off = activationLess(state, lib, seat, source, ir.less, null) + equipLess(state, lib, seat, ir, null);
   const own = powerUpLess(state, lib, source, ir);
-  if (off + all.off + all.floored + own.length === 0) return ir.cost;
+  if (off + all.off + all.floored + all.more + own.length === 0) return ir.cost;
   // (An {X} in it is still to be chosen: it is no mana the floor could count on.)
-  const sum = split(ir.cost.mana, 0);
+  const sum = split(ir.cost.mana ?? [], 0);
+  sum.generic += all.more;
   for (const s of own) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
   return { ...ir.cost, mana: [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest] };
@@ -246,9 +247,16 @@ export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat
  * hold. The one place that works it out, for the cost offered (reducedActivation) and the cost
  * paid (totalCost), so that the two cannot drift apart.
  */
-function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, less: AbilityOf<'activated'>['less']): number {
+function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, less: AbilityOf<'activated'>['less'], targets: readonly Target[] | null): number {
   if (!less) return 0;
   if (less.cond && condition(state, lib, less.cond, { controller: seat, source }) !== true) return 0;
+  if (less.targets || less.of) {
+    // Only offered yet: as much as the best of the creatures it could target would take off (the payment knows which it is).
+    const at = (targets === null ? state.zones.battlefield : targets.flatMap((t) => ('obj' in t ? [t.obj] : []))).filter((id) => findObject(state, id)?.zone === 'battlefield').map((id) => chars(state, lib, id))
+      .filter((d) => (targets !== null || (d.controller === seat && d.types.includes('creature'))) && (!less.targets || matchesObjectFilter(state, less.targets, d, seat, source, { lib })));
+    const { of } = less;
+    return less.n * Math.max(0, ...at.map((d) => (of === undefined ? 1 : of === 'power' ? d.power ?? 0 : of === 'colors' ? d.colors.length : d.counters[of.counter] ?? 0)));
+  }
   const times = less.per === undefined ? 1 : counted(state, lib, less.per, seat, source, 0) ?? 0;
   return less.n * Math.max(0, Math.floor(times));
 }
@@ -281,15 +289,44 @@ function equipLess(state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf
   return off;
 }
 
-/** What "activated abilities of creatures you control cost {2} less to activate" takes off (CR 602.2b, 601.2f): floored is the part that leaves at least one mana to pay. */
-function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, ir: AbilityOf<'activated'>): { off: number; floored: number } {
-  const out = { off: 0, floored: 0 };
+/** Whether an ability is of the sort a cost change names. */
+function sortOf(ir: AbilityOf<'activated'>, sort: Extract<RuleModIR, { k: 'abilitiesLess' }>['sort']): boolean {
+  switch (sort) {
+    case undefined: return true;
+    case 'cycling': return ir.cost.parts.some((p) => p.k === 'discard' && p.cycling === true);
+    case 'equip': return isEquip(ir);
+    case 'exhaust': return ir.exhaust === true;
+    case 'powerUp': return ir.powerUp === true;
+    case 'loyalty': return ir.loyalty !== undefined;
+    case 'ninjutsu': return ir.shown === true && /^(?:commander )?ninjutsu\b/i.test(ir.span.text);
+  }
+}
+
+/**
+ * What "activated abilities of creatures you control cost {2} less to activate" takes off (CR 602.2b, 601.2f): floored is
+ * the part that leaves at least one mana to pay, more what such a change adds. targets null: the ability is only offered,
+ * so what depends on its target is taken off if it could be, and not added.
+ */
+function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, ir: AbilityOf<'activated'>, targets: readonly Target[] | null): { off: number; floored: number; more: number } {
+  const out = { off: 0, floored: 0, more: 0 };
   const at = source !== null && findObject(state, source) ? chars(state, lib, source) : null;
   for (const m of ruleBoard(state, lib).mods) {
-    if (m.rule.k !== 'abilitiesLess' || (m.rule.powerUp && !ir.powerUp) || (m.rule.notMana && ir.mana)) continue;
-    if (m.rule.sources ? at === null || at.zone !== (m.rule.sources.zone ?? 'battlefield') || !matchesObjectFilter(state, m.rule.sources, at, m.src.controller, m.src.id) : m.src.controller !== seat) continue;
-    const n = Math.max(0, Math.floor(counted(state, lib, m.rule.n, m.src.controller, m.src.id, 0) ?? 0));
-    if (m.rule.floor) out.floored += n;
+    const r = m.rule;
+    if (r.k !== 'abilitiesLess' || (r.notMana && ir.mana) || !sortOf(ir, r.sort)) continue;
+    const you = m.src.controller;
+    const held = findObject(state, m.src.id)?.attachedTo;
+    const holder = held && 'obj' in held ? held.obj : null;
+    if (r.sources === 'holder' ? source === null || holder !== source
+      : r.sources ? at === null || at.zone !== (r.sources.zone ?? 'battlefield') || !matchesObjectFilter(state, r.sources, at, you, m.src.id) : r.who === undefined && !r.everyone && you !== seat) continue;
+    if (r.who !== undefined && (r.who === 'you') !== (you === seat)) continue;
+    const { aimed } = r;
+    if (aimed !== undefined) {
+      const hit = (id: ObjId): boolean => (aimed === 'self' ? id === m.src.id : aimed === 'holder' ? id === holder : findObject(state, id) !== undefined && matchesObjectFilter(state, aimed, chars(state, lib, id), you, m.src.id));
+      if (targets === null ? r.more || !JSON.stringify(ir.effect).includes('"t":"target"') : !targets.some((t) => 'obj' in t && hit(t.obj))) continue;
+    }
+    const n = Math.max(0, Math.floor(counted(state, lib, r.n, you, m.src.id, 0) ?? 0));
+    if (r.more) out.more += n;
+    else if (r.floor) out.floored += n;
     else out.off += n;
   }
   return out;
@@ -397,8 +434,9 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   }
   // "This ability costs {1} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f).
   const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
-  const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
-  const all = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? abilitiesLess(state, lib, obj.controller, sourceOf(state, id), sd.ability) : { off: 0, floored: 0 };
+  const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat()) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
+  const all = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? abilitiesLess(state, lib, obj.controller, sourceOf(state, id), sd.ability, sd.targets.flat()) : { off: 0, floored: 0, more: 0 };
+  sum.generic += all.more;
   if (sd.kind !== 'spell' && sd.ability?.kind === 'activated') for (const s of powerUpLess(state, lib, sourceOf(state, id), sd.ability)) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
@@ -847,9 +885,9 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     if (part.k === 'reveal') {
       // The card itself is shown by its ability (ActivatedIR shown; casting.ts).
       if (part.what.t === 'self') continue;
-      // A card in hand is shown to all; a permanent beheld is seen anyway (CR 701.4a, 701.20a).
+      // A card in hand is shown to all while what it pays for is on the stack; a permanent beheld is seen anyway (CR 701.4a, 701.20a).
       const shown = objs.filter((id) => getObject(state, id).zone === 'hand');
-      for (const id of shown) getObject(state, id).revealedTo = 'all';
+      for (const id of shown) showInHand(state, id, 'all', state.casting?.obj);
       if (shown.length > 0) emit(state, 'public', { k: 'reveal', to: 'all', objs: shown });
       continue;
     }

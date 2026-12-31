@@ -65,6 +65,27 @@ describe('Prototype (CR 702.160)', () => {
     t.cast(0, 'Test Legend', way(/prototyped/));
     expect([looks(t, t.sc.id('Test Legend'))[0], t.life(0)]).toStrictEqual([2, 45]);
   });
+  it('without paying its mana cost it can be cast prototyped too (CR 118.9, 719.3)', () => {
+    const gift = readCard('Test Gift', 'Sorcery', '{W}', 'You may cast an artifact spell from your hand without paying its mana cost.');
+    const small3 = readCard('Test Little Gift', 'Sorcery', '{W}', 'You may cast a spell with mana value 3 or less from your hand without paying its mana cost.');
+    const loot = readCard('Test Loot', 'Sorcery', '{W}', 'Exile the top card of your library. You may play that card this turn without paying its mana cost.');
+    const cast = (choose: Chooser, small: string) => {
+      const t = table({ hands: [[golem, gift]] });
+      t.cast(0, 'Test Gift', both(choose, (p, u) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => u.names([id])[0] === 'Test Golem').slice(0, 1) } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined)));
+      const u = playTable({ hands: [[loot], []], libraries: [[golem, basic('Forest', 'Spare Wood')], [basic('Forest', 'Spare Wood 2')]] });
+      u.cast(0, 'Test Loot');
+      const pool = u.sc.state.players[0]!.pool.length;
+      u.cast(0, 'Test Golem', way(new RegExp(small)));
+      expect(u.sc.state.players[0]!.pool.length).toBe(pool);
+      return [looks(t, t.sc.id('Test Golem')), looks(u, u.sc.id('Test Golem'))];
+    };
+    expect(cast(way(/prototyped, as a 3\/2, without/), 'prototyped, as a 3/2, without')).toStrictEqual([[3, 2, 'G', 3], [3, 2, 'G', 3]]);
+    // "With mana value 3 or less": the small mana cost is what counts, and the card cannot be cast as printed (CR 719.3a).
+    const v = table({ hands: [[golem, small3]] });
+    v.cast(0, 'Test Little Gift', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined));
+    expect(looks(v, v.sc.id('Test Golem'))).toStrictEqual([3, 2, 'G', 3]);
+    expect(cast(() => undefined, '^Cast it without')).toStrictEqual([[6, 5, '', 7], [6, 5, '', 7]]);
+  });
   it('a frame it cannot read stays by hand', () => {
     expect(readings(written('Test Oddity', 'Artifact Creature — Golem', '{7}', 'Prototype {1}{G} — */2', { pt: '6/6' }))).toStrictEqual(['none']);
     expect(readings(written('Test Oddity', 'Artifact Creature — Golem', '{7}', 'Prototype {1}{G}', { pt: '6/6' }))).toStrictEqual(['none']);

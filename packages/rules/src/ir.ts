@@ -82,6 +82,8 @@ export const MORE_KEYWORDS = [
   'blitz',
   // Cast as an Aura for its bestow cost, a creature again when unattached (bestow.ts, CR 702.103): takes a cost.
   'bestow',
+  // Cast for its mutate cost it merges with a creature (mutate.ts, CR 702.140): takes a cost.
+  'mutate',
   // Cast face down as a 2/2 for {3} and turned up later (faceDown.ts, CR 702.37, 702.168): each takes the cost of turning it up.
   'morph', 'megamorph', 'disguise',
   // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
@@ -170,6 +172,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
   | { kind: 'keyword'; kw: KeywordId; n?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR;
       /** "The flashback cost is equal to its mana cost" (CR 702.34a), of a keyword given to a card in a graveyard; cost is then what is paid on top of it. A card without a mana cost cannot be cast so (CR 118.6). */
       ownManaCost?: true; filter?: ObjectFilter; arg?: string;
+      /** Equip only: what is said of the ability after its cost, as on any activated ability. */
+      less?: AbilityOf<'activated'>['less']; limit?: 'oncePerTurn';
       /** Protection only: "This effect doesn't remove this Aura" (CR 702.16c): the Aura that gives it stays on; once given, which one. */
       spares?: true | string;
       /** Backup only: the abilities printed below it, which it gives (CR 702.165a). */
@@ -187,7 +191,11 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       /** A loyalty cost of X counters, "-X:" or "+X:" (CR 606.4, 107.3); loyalty is then 0 and X is announced. */
       loyaltyX?: '+' | '-';
       /** "This ability costs {N} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f): n generic less, per each, while cond holds. */
-      less?: { n: number; per?: Quantity; cond?: ConditionIR };
+      less?: { n: number; per?: Quantity; cond?: ConditionIR;
+        /** "... if it targets a colorless creature": only with such a target. */
+        targets?: ObjectFilter;
+        /** "... for each color of the creature it targets", "where X is the power of the creature it targets"; any other word is a kind of counter on it. */
+        of?: 'power' | 'colors' | { counter: string } };
       timing: 'instant' | 'sorcery'; limit?: 'oncePerTurn'; zone?: ZoneName;
       /** "X can't be 0". */
       xMin?: number;
@@ -585,7 +593,7 @@ export type StepIR =
        */
       copy?: true;
       /** "By paying {3} rather than paying its mana cost" (CR 118.9). as: the keyword whose cost it is. */
-      instead?: CostIR; as?: 'madness';
+      instead?: CostIR; as?: 'madness' | 'suspend';
       /** "Choose one of them at random": the seeded generator picks which of them is meant, before anything is asked. */
       random?: true;
       /** Any number of them, one after another; another player's cards that lie face up in exile too. */
@@ -664,6 +672,10 @@ export type StepIR =
    * A copy of a permanent spell becomes a token as it resolves (CR 707.10f, 608.3f).
    */
   | { op: 'copySpell'; what: Ref; n?: Quantity; newTargets?: true; by?: PlayerRef; optional?: true;
+      /** "Except the copy isn't legendary" (CR 707.9): part of its copiable values. Never of an ability. */
+      except?: Modification[];
+      /** "Has starting loyalty X" (casualty X, CR 702.153a): the power of the creature sacrificed for it, the most X could be. */
+      loyaltyX?: true;
       /** "Copy target instant or sorcery spell, then return it to its owner's hand": the spell itself, not the copy. */
       thenReturn?: true }
   /**
@@ -1321,7 +1333,7 @@ export type Ref =
    * still on the battlefield, as the objects they were then (CR 400.7). mvX: with mana value compared
    * with the announced X ("with mana value X or less").
    */
-  | { t: 'linked'; key: 'exiled' | 'chosen'; only?: ObjectFilter; mvX?: Comparison; /** "Cards exiled with ~": all it has exiled, also after an exile of this very effect (text/links.ts). */ all?: true }
+  | { t: 'linked'; key: 'exiled' | 'chosen' | 'crafted'; only?: ObjectFilter; mvX?: Comparison; /** "Cards exiled with ~": all it has exiled, also after an exile of this very effect (text/links.ts). */ all?: true }
   /** The cards on top of a library: "exile the top two cards of your library" (CR 401.1). */
   | { t: 'top'; n: Quantity; who: PlayerRef }
   /** The cards an earlier instruction of this effect looked at, revealed or exiled from a library, that are still where it left them. */
@@ -1357,7 +1369,7 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
-export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'fights' | 'evolves' | 'becomesRenowned';
+export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned';
 /** What "Gift ..." can promise besides a card (CR 702.174d-i): the words after "gift", and how it is said. */
 export const GIFTS = { 'a food': 'a Food', 'a treasure': 'a Treasure', 'a tapped fish': 'a tapped Fish', 'an octopus': 'an Octopus', 'an extra turn': 'an extra turn' } as const;
 
@@ -1574,7 +1586,8 @@ export interface ObjectFilter {
   /** "With mana value less than or equal to the number of counters among permanents you control". */
   manaValueAmong?: true;
   /** "exiled with ~", "the chosen creature": only what a linked ability of the source exiled or chose (CR 607.2a, 607.2d; linked.ts). */
-  linkedTo?: 'exiled' | 'chosen';
+  /** crafted: used to craft the source (CR 702.167c). */
+  linkedTo?: 'exiled' | 'chosen' | 'crafted';
   /**
    * "of the chosen type", "of the chosen color", "with the chosen name": what was chosen for the
    * source as it entered (CR 614.12, 607.2d; chosen.ts). With no such choice nothing fits.
@@ -1600,6 +1613,8 @@ export type Quantity =
   | { x: true }                                                  // the announced X (CR 107.3)
   /** "For each mana from an artifact source spent to cast it": asked of the spell as its permanent enters. */
   | { artifactManaSpent: true }
+  /** What the source devoured as it entered (CR 702.82b-c), of a kind: "for each creature it devoured". */
+  | { devoured: ObjectFilter }
   /** "For each poison counter your opponents have" (CR 122.1, 704.5c). */
   | { poisonOnOpponents: true }
   /** "The number of opponents who have three or more poison counters". */
@@ -1975,7 +1990,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'collectsEvidence' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | /** An instant or sorcery with haunt was put into its owner's graveyard as it resolved (CR 702.55a). */ 'spellBuried' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'collectsEvidence' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | /** An instant or sorcery with haunt was put into its owner's graveyard as it resolved (CR 702.55a). */ 'spellBuried' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp' | /** A spell merged with it by mutate (CR 702.140d). */ 'mutates'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
     | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */
@@ -2437,7 +2452,7 @@ export type RuleModIR =
       /** With play: "a land ... or cast ...": cards says what the spells are, and any land may be played too. */
       orLand?: true;
       /** "Using its blitz ability": only for the cost of that keyword (CR 118.9a). */
-      using?: 'blitz';
+      using?: 'blitz' | 'mutate';
       /** Of zone 'exile': only cards with this kind of counter, whoever owns them (CR 122.2). */
       counter?: string;
       /** With counter: only those this player's own abilities put it on. */
@@ -2493,8 +2508,12 @@ export type RuleModIR =
    * "Activated abilities of creatures you control cost {2} less to activate" (CR 601.2f, 602.2b): generic mana less
    * for the abilities of such objects, whoever activates them, or, without sources, for those its controller activates.
    * notMana: "that aren't mana abilities". floor: "can't reduce the mana in that cost to less than one mana".
+   * more: they cost that much more. sort: only such abilities (cycling, CR 702.29; equip, 702.6; exhaust, 702.177;
+   * loyalty, 606; ninjutsu, 702.49; power-up, 702.193). who: only those that player activates; everyone: whoever does. aimed: only those that target such an
+   * object. 'self' is ~, 'holder' the permanent ~ is attached to.
    */
-  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter; /** "Power-up abilities of ...": only those (CR 702.193). */ powerUp?: true; notMana?: true; floor?: true }
+  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter | 'holder'; notMana?: true; floor?: true; more?: true;
+    sort?: 'cycling' | 'equip' | 'exhaust' | 'loyalty' | 'ninjutsu' | 'powerUp'; who?: 'you' | 'opponents'; aimed?: ObjectFilter | 'self' | 'holder'; everyone?: true }
   /**
    * "Instant and sorcery spells you cast have storm" (CR 611.3a; spellKeywords.ts). from: only those cast from there.
    * nth: only its controller's nth such spell of the turn; next, in an instruction: it becomes nth, counted from the
@@ -2829,6 +2848,8 @@ export interface TargetReq {
   /** With or: and what fits this one ("target spell, nonland permanent, or card in a graveyard"). */
   orToo?: ObjectFilter;
   players?: 'any' | 'opponent' | 'you';
+  /** With the same owner as the spell itself (mutate, CR 702.140a). */
+  sameOwner?: true;
   /** "Target opponent whose turn it is": only the active player (CR 102.1). */
   onTurn?: true;
   min: number;
@@ -2937,7 +2958,7 @@ export function dataSpan(text: string): Span {
 }
 
 /** A keyword ability given as data, fully understood. */
-export function keywordAbility(kw: KeywordId, extra: { n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string; ownManaCost?: true } = {}): AbilityOf<'keyword'> {
+export function keywordAbility(kw: KeywordId, extra: { n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string; ownManaCost?: true; less?: AbilityOf<'activated'>['less']; limit?: 'oncePerTurn' } = {}): AbilityOf<'keyword'> {
   return { kind: 'keyword', kw, conf: 'understood', span: dataSpan(kw), ...extra };
 }
 

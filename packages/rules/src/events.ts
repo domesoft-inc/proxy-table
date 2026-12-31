@@ -44,6 +44,8 @@ export interface EventDetail {
   /** After a draw: how many cards the player holds and has left. */
   hand?: number;
   library?: number;
+  /** After cards were revealed to everyone: which card each was (null for what is no card), as a card of a hand is hidden again by the time the line is written (CR 701.20a). */
+  shown?: (string | null)[];
 }
 
 function detailOf(state: GameState, body: EventBody): EventDetail | null {
@@ -78,6 +80,7 @@ function detailOf(state: GameState, body: EventBody): EventDetail | null {
       const p = state.players[body.on.player];
       return p ? { total: body.kind === 'poison' ? p.poison : (p.counters[body.kind] ?? 0) } : null;
     }
+    case 'reveal': return body.to !== 'all' ? null : { shown: body.objs.map((id) => { const o = state.objects[id]; return o?.revealedTo === 'all' ? state.cards[o.card ?? '']?.def ?? null : null; }) };
     case 'draw': {
       const hand = state.zones.hand[body.seat];
       const library = state.zones.library[body.seat];
@@ -108,7 +111,9 @@ export type EventBody =
       /** A discard for the card's own cycling: the X announced for it. */
       x?: number;
       /** Sacrificed as this permanent entered (MoveRequest.asEnters). */
-      asEnters?: ObjId }
+      asEnters?: ObjId;
+      /** One of the cards that lay under a merged permanent that has just left (MoveRequest.part). */
+      part?: true }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
   | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
@@ -203,7 +208,7 @@ export type EventBody =
   /** A permanent turned to its other face (CR 701.27). */
   | { k: 'transform'; obj: ObjId }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
-  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'fights' | 'evolves' | 'becomesRenowned';
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned';
       /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */
       x?: number }
   /** A player searched their own library (CR 701.23f), or chose modes for a triggered ability as it was put on the stack (CR 700.17). */

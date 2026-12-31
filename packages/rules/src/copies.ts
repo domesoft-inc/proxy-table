@@ -55,7 +55,7 @@ export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject
  * Call copyProblem first. The copy has the decisions made for the spell; no mana was spent on it
  * (what was sacrificed, discarded or exiled to pay for the spell is the copy's too, CR 707.10).
  */
-export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameObject, controller: Seat): ObjId {
+export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameObject, controller: Seat, except?: readonly Modification[], loyalty?: number): ObjId {
   const st = orig.stack as StackData;
   if (orig.kind === 'ability') {
     // CR 707.10: the copy has the same source and every decision; nothing was paid for it.
@@ -64,7 +64,8 @@ export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameO
     copy.stack = { ...clone(st), paid: { ...clone(st.paid), mana: [], life: 0, tax: 0 }, complete: true };
     return id;
   }
-  const values = printedValues(state, lib, orig) as CopiableValues;
+  const said = printedValues(state, lib, orig) as CopiableValues;
+  const values = except ? { ...(withExceptions(said, except) ?? said), ...(loyalty === undefined ? {} : { loyalty: { n: loyalty, star: false } }) } : said;   // CR 707.9; the caller has asked whether they can be applied.
   const stack: StackData = {
     ...clone(st),
     source: null, sourceLki: null, ability: null, abilityIndex: null,
