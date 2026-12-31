@@ -487,6 +487,8 @@ export type StepIR =
    * filter, when given) into to, and the rest on the bottom, on top or into the graveyard (CR 701.20).
    */
   | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it, the rest on the bottom. */ to: 'hand' | 'battlefield' | 'library'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
+      /** "A creature card and/or a land card from among them": up to one of each of these, filter being any of them; one card stands for one of them only. */
+      oneOf?: ObjectFilter[];
       /** The cards taken enter tapped. */
       tapped?: true;
       /** ... and attacking (CR 508.4). */

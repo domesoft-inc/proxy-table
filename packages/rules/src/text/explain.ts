@@ -457,7 +457,11 @@ function oneFromHand(f: ObjectFilter): string {
 }
 
 /** "Creature card", "artifact cards", "land cards with mana value 2 or less": what a filter says, of cards that are not on the battlefield. */
+/** "a creature card and/or a land card" (StepIR dig oneOf). */
+export const eachKindText = (kinds: readonly ObjectFilter[]): string => kinds.map((f) => article(cardWords(f, false))).join(', ').replace(/, (?=[^,]*$)/, kinds.length > 2 ? ', and/or ' : ' and/or ');
 function cardWords(f: ObjectFilter, many: boolean): string {
+  // Kinds that no one word covers ("a land or legendary Turtle card", grammar/digs.ts).
+  if (f.anyOf && Object.keys(f).length === 1) return list(f.anyOf.map((g) => cardWords(g, false).replace(/ card$/, '')), 'or') + (many ? ' cards' : ' card');
   // "Artifact cards", not "artifacts cards": of cards only that word is in the plural.
   const one = filterText({ ...f, zone: 'hand' }, false);
   const plain = /\bcard\b/.test(one) ? one : one.replace(/(?= with(?:out)? | that | named |$)/, ' card');
@@ -1244,10 +1248,19 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const what = aFilter(s.filter).replace(/ ?card$/, '');
         return one("look at the top card of your library. If it's " + (/ of the chosen /.test(what) ? what.replace(' of the chosen ', ' card of the chosen ') : what + ' card') + ', you may reveal it and put it into your hand');
       }
-      const top = (s.reveal ? 'reveal the top ' : 'look at the top ') + cardsText(s.n) + ' of your library';
+      // An amount is named afterwards or, when it is the event's own, first.
+      const counted = typeof s.n === 'object' && !('x' in s.n);
+      const top = (s.reveal ? 'reveal ' : 'look at ') + (counted ? (countText(s.n) === 'that many' ? 'that many cards from the top of your library' : 'the top X cards of your library, where X is ' + quantityText(s.n)) : 'the top ' + cardsText(s.n) + ' of your library');
       const where = s.to === 'hand' ? ' into your hand' : s.to === 'library' ? ' on top of your library' : ' onto the battlefield';
       const any = s.filter !== undefined && Object.keys(s.filter).length === 0;
       const short = s.shortProliferates ? '. If you put fewer than ' + amountText(s.take) + ' cards onto the battlefield this way, proliferate a number of times equal to the difference' : '';
+      const kinds = s.filter?.anyOf !== undefined && Object.keys(s.filter).length === 1;
+      if (s.filter && !any && !s.all && !s.must && (s.oneOf || kinds || (s.revealTaken && s.take !== 1 && typeof s.take === 'number'))) {
+        const count = JSON.stringify(s.take) === JSON.stringify(s.n) ? 'any number of ' : 'up to ' + amountText(s.take) + ' ';
+        const what = s.oneOf ? eachKindText(s.oneOf) : s.take === 1 ? article(cardWords(s.filter, false)) : count + cardWords(s.filter, true);
+        const last = s.rest === 'bottom' ? 'on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'into your graveyard' : s.rest === 'hand' ? 'into your hand' : 'on top of your library';
+        return one(top + '. You may ' + (s.revealTaken ? 'reveal ' : 'put ') + what + ' from among them' + (s.revealTaken ? ' and put ' + (s.take === 1 ? 'it' : 'them') : '') + where + (s.tapped ? ' tapped' : '') + (s.attacking ? ' and attacking' : '') + '. Put the rest ' + last + short);
+      }
       if (s.filter && !any && !s.revealTaken && (s.all || s.must || s.tapped || s.rest === 'hand' || s.take !== 1)) {
         const which = s.all ? 'all ' + cardsOfKind(s.filter) : s.take === 1 ? aFilter(s.filter).replace(/ ?cards?$/, '') + ' card' : (isNum(s.take) ? 'up to ' + s.take + ' ' : 'any number of ') + cardsOfKind(s.filter);
         return one(top + (s.all || s.must ? ', put ' : ', you may put ') + which + ' from among them' + where + (s.tapped ? ' tapped' : '') + (s.attacking ? ' and attacking' : '') + ' and '
@@ -1257,7 +1270,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         : any ? (s.take === 1 ? 'you may reveal a card from among them and put it' : 'reveal any number of cards from among them and put them') + where
         : !s.filter ? 'put ' + (s.take === 1 ? 'one of them' : amountText(s.take) + ' of them') + where
         : s.take !== 1 ? (s.revealTaken && typeof s.take === 'number' && typeof s.n === 'number' && s.take < s.n && s.n >= 20 ? 'you may reveal up to ' + amountText(s.take) + ' ' : 'reveal any number of ') + filterText(s.filter).replace(/ ?card$/, '') + ' cards from among them and put them' + where
-        : s.reveal || s.revealTaken ? 'you may reveal ' + aFilter(s.filter) + ' card from among them and put it' + where
+        : s.reveal || s.revealTaken ? 'you may reveal ' + aFilter(s.filter).replace(/ card$/, '') + ' card from among them and put it' + where
         : 'you may put ' + article(cardWords(s.filter, false)) + ' from among them' + where;
       const rest = s.rest === 'bottom' ? 'the rest on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'the rest into your graveyard' : 'the rest on top of your library';
       if (s.to === 'battlefield' && s.filter && typeof s.take === 'number' && s.take > 1 && !s.reveal && !s.revealTaken) {
@@ -1444,6 +1457,11 @@ export function effectText(e: EffectIR, ofMany = false): string {
     i += r.used;
   }
   let out = sentences.map((x) => (x.endsWith('—') || x.includes('\n•') ? x : x + '.')).join(' ').replace(/\.\./g, '.');
+  // Cards of a library put into a hand were not in it before: "you put a card into your hand this way" (CR 608.2c).
+  const puts = (s: StepIR): boolean => (s.op === 'dig' && s.to === 'hand') || (s.op === 'move' && s.to === 'hand' && s.what.t === 'result' && s.what.of === 'milled') || (s.op === 'may' && s.body.steps.some(puts));
+  if (steps.some(puts) && !steps.some((s) => s.op === 'returnToHand')) {
+    out = out.replace(/\b([Uu]nless|[Ii]f) (an? [^.,]*?) (was|wasn't) returned to its owner's hand this way/g, (_, w: string, what: string, was: string) => w + ' you ' + (was === 'was' ? 'put ' : "didn't put ") + what.replace(/ (permanent|card)$/, '') + ' card' + ' into your hand this way');
+  }
   // "Put all land cards from among them onto the battlefield ... untap those lands": as many as there were.
   if (steps.some((s) => s.op === 'dig' && s.all)) out = out.replace(/\buntap it\b/, 'untap them');
   // What an opponent keeps you from casting is one of the cards the exiling stopped at; the rest are the others.

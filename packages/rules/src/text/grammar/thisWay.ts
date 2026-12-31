@@ -112,6 +112,12 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you put'), number, lit('or more +1/+1 counters on creatures this way')), ([, n]) => ({ c: 'compare' as const, a: { result: 'countersPut' as const }, cmp: '>=' as const, b: n })),
   map(seq(word('no'), noun, isWas, done, THIS_WAY), ([, n, , of]) => ({ c: 'not' as const, cond: withFilter({ c: 'result' as const, of }, n.f) })),
   map(seq(theOne, done, THIS_WAY), ([, of]) => ({ c: 'result' as const, of, filter: { name: THAT_ONE } })),
+  // "If you didn't put a card into your hand this way", "if you put a Town card into your hand this way" (effects/cards.ts dig, a move to a hand).
+  map(seq(word('you'), alt(map(word('put'), () => true), map(lit("(didn't|don't) put"), () => false)), word('a', 'an'), noun, lit('into your hand'), THIS_WAY), ([, did, , n]) => {
+    if (n.plural) return null;
+    const put: ConditionIR = withFilter({ c: 'result' as const, of: 'returned' as const }, n.f);
+    return did ? put : { c: 'not' as const, cond: put };
+  }),
   map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null
     // What others sacrificed by the same instruction is none of yours (CR 701.21a: a player sacrifices what they control).
     : withFilter({ c: 'result' as const, of }, of === 'sacrificed' ? sortFilter({ ...(n.f ?? {}), controller: 'you' }) : n.f))),
@@ -212,7 +218,7 @@ function leaves(s: StepIR): Kind[] {
     case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
     case 'mill': return ['milled'];
     case 'returnToHand': return ['returned'];
-    case 'move': return s.to === 'hand' ? ['returned'] : [];
+    case 'move': case 'dig': return s.to === 'hand' ? ['returned'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
     case 'castNow': return ['cast'];

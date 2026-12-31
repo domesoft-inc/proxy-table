@@ -7,7 +7,7 @@ import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { laterDuration } from '../later.js';
 import { holdsNow } from './flow.js';
-import type { StepIR } from '../ir.js';
+import type { ObjectFilter, StepIR } from '../ir.js';
 import { wholeHand } from '../ir.js';
 import { withSharedType } from '../landTypes.js';
 import { matchBody } from '../layers.js';
@@ -23,6 +23,7 @@ import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
+import { eachKindText } from '../text/explain.js';
 import { began, moveGivenUp, moveNoted, resultLog, setAside } from './results.js';
 import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
@@ -593,6 +594,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   if (n === null || take === null) return MANUAL('Look at the top cards of the library and do what the card says with them.');
   const top = topOf(state, seat, n);
   if (top.length === 0) {
+    if (step.to === 'hand') began(run, 'returned');
     // Nothing is looked at, so nothing is taken: what follows speaks of no card, and all of "for each card fewer" is short.
     memo.them = [];
     return step.shortProliferates && take > 0 ? Array.from({ length: take }, () => ({ op: 'proliferate' as const })) : 'next';
@@ -613,7 +615,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into your graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of your library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
       seat, title: 'looking at the top of their library', private: !step.reveal,
-      body: { k: 'chooseObjects', from, min, max, text: max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + '.' + others },
+      body: { k: 'chooseObjects', from, min, max, text: max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + '.' + others },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
@@ -628,7 +630,25 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   const from = fits();
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, take);
   if ((!step.filter || step.must) && chosen.length < Math.min(take, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(take, from.length));
+  if (step.oneOf) chosen = oneForEach(run, step.oneOf, chosen, seat);
   return digRest(run, step, seat, top, chosen);
+}
+
+/** "A creature card and/or a land card": of the cards chosen, those that can each stand for a kind of its own, in the order they were chosen. */
+function oneForEach(run: Run, kinds: readonly ObjectFilter[], chosen: readonly ObjId[], seat: Seat): ObjId[] {
+  const cards = allChars(run.state, run.lib, 'library');
+  const suits = chosen.map((id) => kinds.flatMap((f, k) => { const d = cards.find((x) => x.id === id); return d && matchBody(run.state, { ...f, controller: 'any' }, d, seat, run.self, filterEnv(run)) ? [k] : []; }));
+  const holds = new Map<number, number>();   // kind → which of the chosen has it
+  const place = (i: number, tried: Set<number>): boolean => {
+    for (const k of suits[i] ?? []) {
+      if (tried.has(k)) continue;
+      tried.add(k);
+      const by = holds.get(k);
+      if (by === undefined || place(by, tried)) { holds.set(k, i); return true; }
+    }
+    return false;
+  };
+  return chosen.filter((_, i) => place(i, new Set()));
 }
 
 /** Asks in which order the cards not taken go on the bottom, where the card leaves it to the player (CR 401.4). */
@@ -647,7 +667,8 @@ function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top
 function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top: readonly ObjId[], chosen: ObjId[]): Out {
   const { state, memo } = run;
   const rest = top.filter((id) => !chosen.includes(id));
-  const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
+  // Put into a hand is what "if you put a card into your hand this way" asks about (CR 608.2c).
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && step.to === 'hand') showTo(state, moved, 'all');
