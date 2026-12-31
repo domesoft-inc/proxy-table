@@ -219,3 +219,23 @@ describe('"Whenever your opponents are dealt combat damage, if any of that damag
     expect([t.hand(0).length, t.sc.state.players.map((p) => p.life), byHand(t)]).toEqual([1, [39, 39, 36], 0]);
   });
 });
+
+describe('"defending player" said by something that does not attack itself (CR 508.5, 508.5a)', () => {
+  it('"Whenever equipped creature becomes blocked, it deals 1 damage to defending player"', () => {
+    const helm = readCard('Test Helm', 'Artifact — Equipment', '{R}', 'Equipped creature gets +1/+1.\nWhenever equipped creature becomes blocked, it deals 1 damage to defending player.\nEquip {1}');
+    const t = playTable({ libraries: libraries(), battlefield: [[bear('Test Runner')], [bear('Test Wall')]], hands: [[helm], []] });
+    t.cast(0, 'Test Helm');
+    t.activate(0, 'Test Helm', 3, aimAt(['Test Runner']));
+    fight(t, [['Test Runner', 1]], [['Test Wall', 'Test Runner']]);
+    expect([t.life(1), byHand(t)]).toEqual([39, 0]);
+  });
+  it('"Each attacking creature gets +1/+0 for each nonbasic land defending player controls": of the player each one attacks', () => {
+    const fall = readCard('Test Downfall', 'Instant', '{R}', 'Each attacking creature gets +1/+0 until end of turn for each nonbasic land defending player controls.');
+    const cave = (n: number): CardSpec => readCard('Test Cave ' + n, 'Land', '', '{T}: Add {C}.');
+    const t = playTable({ players: 3, libraries: [woods(), woods(), woods()], hands: [[fall], [], []], battlefield: [[bear('Test One'), bear('Test Two'), basic('Mountain', 'Test Hill')], [cave(1), cave(2), cave(3)], [cave(4)]] });
+    advance(t, (s) => s.pending?.prompts[0]?.body.k === 'attackers');
+    t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'attackers', attacks: [{ id: t.sc.id('Test One'), target: { player: 1 } }, { id: t.sc.id('Test Two'), target: { player: 2 } }] } });
+    t.cast(0, 'Test Downfall');
+    expect([of(t, 'Test One').power, of(t, 'Test Two').power, byHand(t)]).toEqual([5, 3, 0]);
+  });
+});

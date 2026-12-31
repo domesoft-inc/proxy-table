@@ -846,7 +846,9 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // CR 509.3c: the attacker becomes blocked; collect keeps it to once per attacker, or, for
       // "becomes blocked by a creature", lets it be once per blocker (CR 509.3d).
       const blocked = objFact('becomesBlocked', b.attacker);
-      if (blocked) out.push({ ...blocked, opposing: find(b.obj) });
+      // CR 508.5: whom the attacker attacks, for an ability of something else that speaks of it ("whenever equipped creature becomes blocked, ... defending player").
+      const attacked = around.state.turn.combat?.attackers.find((x) => x.id === b.attacker)?.defender;
+      if (blocked) out.push({ ...blocked, opposing: find(b.obj), ...(attacked === undefined ? {} : { bindings: { ...blocked.bindings, defender: { player: attacked } } }) });
       return out;
     }
     case 'counters': {
