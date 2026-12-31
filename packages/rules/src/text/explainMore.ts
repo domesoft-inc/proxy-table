@@ -71,6 +71,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.powerIs) out.push('with ' + (f.powerIs.of ?? 'power') + ' ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
   if (f.namedAsSelf) out.push('named ~');
+  if (f.sameNameAsSource) out.push('with the same name as ~');
   if (f.fromSource) out.push('from ' + (f.fromSource.other ? 'another' : /^[aeiou]/.test(sourceWords(f.fromSource)) ? 'an' : 'a') + ' ' + sourceWords(f.fromSource) + 'source' + (f.fromSource.commander === false ? " that's not a commander" : ''));
   if (f.xCost) out.push('with {X} in its mana cost');
   if (f.wasDealtDamage) out.push('that was dealt damage this turn');

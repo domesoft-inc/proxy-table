@@ -476,7 +476,7 @@ const aimedAt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, { f
 /** Fields in one fixed order, so equal filters are equal JSON. */
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
-    'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'name',
+    'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'sameNameAsSource', 'name',
     'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'faceDown', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.

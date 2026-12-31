@@ -83,6 +83,9 @@ function shieldedAgainst(state: GameState, lib: CardLibrary, m: RuleBoard['byDef
   return (state.turn.combat?.attackers ?? []).filter((a) => condition(state, lib, m.cond, { controller: m.src.controller, source: m.src.id, defender: a.defender }) === true).map((a) => a.id);
 }
 
+/** The board read from a list of permanents, for a rule that asks who is goaded, which other rules say (CR 701.15b). */
+const boards = new WeakMap<Derived[], RuleBoard>();
+
 function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoard {
   const mods: RuleBoard['mods'] = [];
   const byDefender: RuleBoard['byDefender'] = [];
@@ -108,7 +111,9 @@ function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoar
   }
   // What is said of other attacking creatures is asked of the player each of them attacks (CR 508.5a).
   for (const m of byDefender) if (m.rule.k === 'cantBeBlocked') m.shielded = shieldedAgainst(state, lib, m);
-  return { all, byId: new Map(all.map((d) => [d.id, d])), mods, byDefender };
+  const board = { all, byId: new Map(all.map((d) => [d.id, d])), mods, byDefender };
+  boards.set(all, board);
+  return board;
 }
 
 /** The amounts a rule may compare with that need nothing but the board and the hands: "power greater than the number of cards in your hand" (settleMore.ts lets no other through). */
@@ -121,7 +126,7 @@ const onBoard = (state: GameState, all: Derived[], you: Seat, source: ObjId) => 
 export function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
   const a = rule.affected;
   // (all: the battlefield, so that "enchanted by an Aura you control" can be judged.)
-  if ('filter' in a) return matchesObjectFilter(state, a.filter, d, src.controller, src.id, { all, amount: onBoard(state, all, src.controller, src.id) });
+  if ('filter' in a) return matchesObjectFilter(state, a.filter, d, src.controller, src.id, { all, amount: onBoard(state, all, src.controller, src.id), ...(a.filter.goaded ? { goaded: (x: Derived) => { const rb = boards.get(all); return rb !== undefined && goadedBy(state, rb, x).size > 0; } } : {}) });
   if (a.t === 'self') return d.id === src.id;
   if (a.t === 'enchanted' || a.t === 'equipped') return src.attachedTo !== null && 'obj' in src.attachedTo && src.attachedTo.obj === d.id;
   return false;

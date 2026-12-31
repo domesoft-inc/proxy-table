@@ -35,6 +35,8 @@ export interface FilterEnv {
   x?: number;
   /** An amount as the spell or ability that asks can work it out (manaValueVs); absent where none is asking. */
   amount?: (q: Quantity) => number | null;
+  /** Whether a permanent is goaded, when the rules in force are at hand (rules.ts affects). */
+  goaded?: (d: Derived) => boolean;
   /** "That player", for the effect that asks. */
   that?: () => Seat | undefined;
 }
@@ -55,7 +57,7 @@ export function hasMore(f: ObjectFilter): boolean {
     || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined || f.manaValueIs !== undefined || f.damagedBySource !== undefined
-    || f.faceDown !== undefined || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.fromSource !== undefined || f.namedAsSelf !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+    || f.faceDown !== undefined || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.fromSource !== undefined || f.namedAsSelf !== undefined || f.sameNameAsSource !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
 /** A spell, or the ability a filter asks for (CR 112.1, 113.7). An item put there by hand may be either kind of ability: the players know. */
@@ -232,10 +234,15 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const self = env?.look?.({ t: 'self' });
     if (!self || self.name === '' || self.name !== d.name) return false;
   }
+  if (f.sameNameAsSource) {
+    const self = env?.look?.({ t: 'self' }) ?? env?.all?.find((x) => x.id === source);
+    if (!self || self.name === '' || self.name !== d.name) return false;
+  }
   if (f.fromSource && !cameFrom(state, f.fromSource, d, source, env)) return false;
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.faceDown !== undefined && d.faceDown !== f.faceDown) return false;
-  if (f.goaded && !(env?.lib && d.zone === 'battlefield' && state.objects[d.id] !== undefined && goadedBy(state, ruleBoard(state, env.lib), d).size > 0)) return false;
+  if (f.goaded && env?.goaded) { if (!env.goaded(d)) return false; }
+  else if (f.goaded && !(env?.lib && d.zone === 'battlefield' && state.objects[d.id] !== undefined && goadedBy(state, ruleBoard(state, env.lib), d).size > 0)) return false;
   if (f.targetsYou) {
     const spell = state.objects[d.id]?.stack;
     if (you === undefined || !spell || !spell.targets.some((req) => req.some((t) => 'player' in t && t.player === you))) return false;
@@ -265,7 +272,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (other === null || !(inCombatWith(state, d.id, other) || foughtTheGone(state, d.id, other))) return false;
   }
   if (f.powerVs) {
-    const other = look(f.powerVs.of);
+    const other = look(f.powerVs.of) ?? (f.powerVs.of.t === 'self' && !env?.look ? env?.all?.find((x) => x.id === source) : undefined);
     const stat = f.powerVs.stat ?? 'power';
     const mine = d[stat];
     const theirs = other ? other[f.powerVs.ofStat ?? stat] : null;

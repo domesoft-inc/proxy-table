@@ -442,8 +442,8 @@ const noActivating: P<StaticRead> = map(
   seq(lit('activated abilities of'), filterPhrase, lit("can't be activated"), opt(lit("unless they're mana abilities"))),
   ([, f, , except]): StaticRead => ({ mods: [rule({ k: 'cantActivate', affected: { filter: f.f }, ...(except !== undefined ? { exceptMana: true as const } : {}) })] }));
 
-/** Who has goaded what is itself asked of the static abilities (rules.ts), so none of them can ask it back. */
-const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.stringify(r).includes('"goaded":true') ? null : r));
+/** Who has goaded what is itself asked of the static abilities (rules.ts), so none of them can ask it back; but what can't attack or block goads nothing. */
+const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.stringify(r).includes('"goaded":true') && !(r.cond === undefined && r.mods.every((m) => 'rule' in m && ['cantAttack', 'cantBlock', 'cantBeBlocked'].includes(m.rule.k))) ? null : r));
 
 /** "You, planeswalkers you control, and other creatures you control have hexproof" (CR 702.11b, 702.11d): the player and each of the groups. */
 const youAndYours: P<StaticRead> = (t, i, c) => {

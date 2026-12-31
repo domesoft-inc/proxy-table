@@ -166,6 +166,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('with {X} in (its|their) mana (cost|costs)'), (): Part => ({ xCost: true })),
   // "creatures you control named ~"; "a card named ~" is a search's own (library.ts).
   (t, i, c) => { const b = t[i - 1]; return b?.k === 'word' && /^cards?$/.test(b.w) ? null : map(lit('named ~'), (): Part => ({ namedAsSelf: true }))(t, i, c); },
+  map(lit('with the same name as ~'), (): Part => ({ sameNameAsSource: true })),
   map(lit("(that's|that is|that are) attacking one of your opponents"), (): Part => ({ attackingFoe: true })),
   map(lit('attacking (one of your|your) opponents'), (): Part => ({ attackingFoe: true })),
   map(lit('attacking that player'), (): Part => ({ attackingThat: true })),

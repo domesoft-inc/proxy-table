@@ -220,6 +220,7 @@ function readsOf(f: ObjectFilter): number {
   if (f.name !== undefined) m |= NAME;
   if (f.colorCount) m |= COLORS;
   if (f.powerVs) m |= POWER | TOUGHNESS;
+  if (f.sameNameAsSource) m |= NAME;
   for (const g of f.anyOf ?? []) m |= readsOf(g);
   if (f.not) m |= readsOf(f.not);
   return m;
