@@ -871,7 +871,9 @@ a partly understood one asks only for the part that was not read.
   attached (303.4), falling off (704.5m, 704.5n, and by protection 702.16c-d).
 - **Keywords:** the list in §3.4. Two commanders with partner are accepted at setup.
 - **Triggers:** leaves-the-battlefield and dies triggers look back with last known information
-  (603.10), "one or more" fires once per batch, "attacks alone", "becomes blocked", "whenever you
+  (603.10), "one or more" fires once per batch, "~ deals damage" with nothing said of what is damaged
+  once for all that one source deals at the same time ("that much" is the total, "it" the source; 603.2c,
+  the 'damage' event's `with`; the forms that name what is damaged once for each that fits), "attacks alone", "becomes blocked", "whenever you
   attack", the attached creature as subject, "triggers only once each turn", reflexive triggers.
   "Blocks" and "becomes blocked" trigger once for a creature (509.3a, 509.3c); "blocks a creature"
   and "becomes blocked by a creature" once for each creature on the other side, which is then

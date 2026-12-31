@@ -92,6 +92,8 @@ export interface Memo {
   paid?: boolean | null;
   /** The shield the last "prevent the next N damage" made (PreventionShield.id), for "when damage is prevented this way". */
   shield?: string | null;
+  /** The seq of the event the first half of a damage instruction began at, for its second half (StepIR damage.withNext). */
+  struckAt?: number | null;
   /** What the instructions so far really did, for "this way" (results.ts). */
   res?: ResultLog;
   /** Whom each source of the damage instruction now running hits, picked at random (StepIR damage.random), while a question about shields is open. */
