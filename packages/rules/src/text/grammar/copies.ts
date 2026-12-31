@@ -37,7 +37,8 @@ type Steps = StepIR[];
 /** The spell an instruction copies: a target on the stack, the spell the event was about, or the spell itself. */
 const spellRef: P<Ref> = alt<P<Ref>[]>(
   map(target, (r) => (r.t === 'target' && r.req.what === 'object' && r.req.filter?.zone === 'stack' && r.req.min === 1 && r.req.max === 1 ? r : null)),
-  map(alt(lit('that spell'), word('it')), () => ({ t: 'it' as const })),
+  // (Named: after "you may discard a card. If you do, copy that spell" the last thing spoken of is a card; settleThat.ts.)
+  map(alt(lit('that spell'), word('it')), () => ({ t: 'it' as const, noun: 'spell' as const })),
   map(lit('that ability'), () => ({ t: 'bound' as const, name: 'setOff' })),
   map(alt(lit('this spell'), lit('~')), () => ({ t: 'self' as const })),
 );
@@ -119,8 +120,8 @@ function amendCopy(steps: readonly StepIR[], f: (s: Extract<StepIR, { op: 'copyS
     const otherwise = amendCopy(last.otherwise.steps, f);
     return then && otherwise ? put({ ...last, then: { steps: then }, otherwise: { steps: otherwise } }) : null;
   }
-  // "Its controller may discard a card. If they do, they may copy ~."
-  if (last.op === 'may' && last.who !== 'you' && last.ifYouDo && !last.whenYouDo && !last.ifYouDont) { const inner = amendCopy(last.ifYouDo.steps, f); return inner ? put({ ...last, ifYouDo: { steps: inner } }) : null; }
+  // "Its controller may discard a card. If they do, they may copy ~.", "You may tap three untapped creatures you control. If you do, copy that spell."
+  if (last.op === 'may' && last.ifYouDo && !last.whenYouDo && !last.ifYouDont) { const inner = amendCopy(last.ifYouDo.steps, f); return inner ? put({ ...last, ifYouDo: { steps: inner } }) : null; }
   if (last.op === 'if' && !last.otherwise) { const inner = amendCopy(last.then.steps, f); return inner ? put({ ...last, then: { steps: inner } }) : null; }
   if (last.op === 'pay' && last.then && !last.otherwise && !last.each) { const inner = amendCopy(last.then.steps, f); return inner ? put({ ...last, then: { steps: inner } }) : null; }
   return null;

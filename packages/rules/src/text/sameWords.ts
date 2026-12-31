@@ -199,6 +199,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // A Blood token has no colour, so a colour it becomes is the same added or set (CR 105.3).
   [/\b(target Blood token you control becomes a 2\/2 black Bat creature with flying and haste in addition to its other) types\b/g, '$1 colors and types'],
   [/^Choose target creature\. (You lose \d+ life\. Until end of turn, )that creature gains\b/g, '$1target creature gains'],
+  // "It" deals the damage to "that creature", so it is ~ itself.
+  [/^(Whenever (~|this creature) (?:blocks|becomes blocked by) an? [^,.\n]*creature[^,.\n]*, )it (deals \w+ damage to that creature\.)/gm, '$1$2 $3'],
   // Sacrificing none draws none, so "If you do" adds nothing (CR 608.2c).
   [/\b([Ss]acrifice any number of [^.]+?)\. (?:If you do, )?[Dd]raw that many cards\./g, '$1, then draw that many cards.'],
   [/\bEach land and Ally you control has\b/g, 'Lands and Allies you control have'],

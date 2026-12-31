@@ -1287,10 +1287,12 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (/^(?:as an additional cost to cast|~ can't be countered|this spell can't be countered)/i.test(text)) return null;
   // "Whenever ~ enters or attacks", "attacks or blocks", "blocks or becomes blocked": two events, so
   // two abilities with the same effect (CR 603.2).
-  const two = /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (attacks|blocks|dies|becomes blocked|becomes monstrous|leaves the battlefield|deals combat damage to a player|becomes the target of a spell(?: or ability)?(?: an opponent controls)?)\b(.*)$/is.exec(text);
+  // "Deals combat damage to a player or battle, ... that many ...": the amount is of the one event or the other (CR 510.2).
+  const orBattle = /^(whenever [^,.]+? deals? combat damage to a )player or battle(,.*\bthat (?:many|much)\b.*)$/is.exec(text);
+  const two = orBattle ? [text, orBattle[1] as string, 'player', 'battle', orBattle[2] as string] : /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (is turned face up|attacks|blocks|dies|becomes blocked|becomes monstrous|leaves the battlefield|deals combat damage to a player|becomes the target of a spell(?: or ability)?(?: an opponent controls)?)\b(.*)$/is.exec(text);
   if (two) {
-    const a = readAbility(two[1] + ' ' + two[2] + two[4], modes, f, c);
-    const b = readAbility(two[1] + ' ' + two[3] + two[4], modes, f, c);
+    const a = readAbility((two[1] as string).trim() + ' ' + two[2] + two[4], modes, f, c);
+    const b = readAbility((two[1] as string).trim() + ' ' + two[3] + two[4], modes, f, c);
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }
   // "When you cast or cycle ~" (CR 601.2, 702.29c): two abilities, one from the stack and one from where the card went.

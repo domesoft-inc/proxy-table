@@ -419,6 +419,8 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
     ([one, , , pay]): Steps => [{ op: 'castNow', what: { t: 'result', of: 'exiled' }, optional: true, copy: true, ...one, ...pay }]),
   exiledLeave,
   castFromZone,
+  // "You may cast ~ from your graveyard" in an ability that works there (laterTimes.inferZone): as it resolves, its costs paid (CR 608.2g).
+  map(lit('you may cast ~ from your graveyard'), (): Steps => [{ op: 'castNow', what: { t: 'self' }, optional: true }]),
   // "You may tap X untapped Myr you control. If you do, ~ gets +X/+0 ... and deals X damage to the player or planeswalker it's attacking."
   map(seq(lit('you may tap x untapped'), filterPhrase, punct('.'), lit('if you do'), punct(','), lit("~ gets +x/+0 until end of turn and deals x damage to the player or planeswalker it's attacking")), ([, f]): Steps => {
     const filter: ObjectFilter = { ...f.f, controller: 'you', tapped: false };

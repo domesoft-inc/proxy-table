@@ -292,7 +292,7 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
     if (tk.w === 'that' && says(k + 1, 'are', 'is')) return false;
     if (tk.w === 'that' && says(k + 1, 'token') && rest.slice(0, k).some((_, j) => says(j, 'create'))) return false;
     // How many were declared together is known (triggers.ts declaredTogether).
-    if (tk.w === 'that' && says(k + 1, 'many') && r.v.ev === 'attacks' && !r.v.or) return false;
+    if (tk.w === 'that' && says(k + 1, 'many', 'much') && r.v.ev === 'attacks' && !r.v.or) return false;
     // So is how many moved at one time ("whenever you discard one or more cards, ... that many ..."; triggers.ts movedTogether).
     if (tk.w === 'that' && says(k + 1, 'many', 'much') && countsMoved(r.v) && !r.v.or) return false;
     // "Return ~ ... with a +1/+1 counter on it": what enters.

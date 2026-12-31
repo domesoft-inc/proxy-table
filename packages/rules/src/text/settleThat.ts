@@ -171,6 +171,8 @@ export function settleThat(said: Body): Settled {
       unclear ??= 'whether it is still a ' + noun + ' after the types it lost';
       return plain;
     }
+    // "Whenever you cast ..., you may discard a card. If you do, copy that spell": what was discarded, tapped or chosen in between is no spell; the event's own is meant.
+    if (noun === 'spell' && !later && b.when?.ev === 'cast' && !b.when.or && st.cur && st.cur.kinds === null && st.cur.ref === null && !st.cur.self) return { t: 'bound', name: 'it' };
     if (st.cur === null && b.when && dealsAny(b.when) && b.when.filter?.nameIsSelf) damagedIt = true;
     if (st.cur === null || (!st.cur.self && fits(noun, st.cur.kinds) !== 'no')) return plain;
     const named = st.seen.filter((a) => a !== st.cur && a.ref !== null && !a.self && !(later && a.ref.t === 'target'));
