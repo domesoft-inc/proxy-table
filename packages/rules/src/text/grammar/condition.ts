@@ -201,6 +201,7 @@ const once = (what: Happening, who: 'you' | 'opponent' | 'anyone'): Extract<Cond
 const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(youHave, word('cast'), word('a', 'an'), spellKind, lit('this turn')), ([, , , what]) => once(what, 'you')),
   map(seq(youHave, word('cast'), atLeast, spellKind, lit('this turn')), ([, , n, what]) => ({ ...once(what, 'you'), n })),
+  map(seq(alt(lit("you haven't cast"), lit('you have not cast'), lit("you didn't cast")), lit('a spell from your hand this turn')), () => ({ c: 'not' as const, cond: once('spellFromHand', 'you') })),
   map(seq(alt(lit("you haven't cast"), lit('you have not cast')), word('a', 'an'), spellKind, lit('this turn')), ([, , what]) => ({ c: 'not' as const, cond: once(what, 'you') })),
   map(seq(lit('an opponent cast'), word('a', 'an'), spellKind, lit('this turn')), ([, , what]) => once(what, 'opponent')),
   map(seq(lit('an opponent'), opt(word('has')), lit('lost life this turn')), () => once('lifeLost', 'opponent')),
@@ -209,6 +210,9 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(youHave, lit('gained life this turn')), () => once('lifeGained', 'you')),
   map(lit('a nonland permanent left the battlefield this turn or a spell was warped this turn'), () => once('void', 'anyone')),
   map(seq(youHave, lit('played a land this turn')), () => once('landPlayed', 'you')),
+  // A full party: one each of the four (CR 700.8a).
+  map(lit('you have a full party'), () => ({ c: 'compare' as const, a: { party: 'you' as const }, cmp: '>=' as const, b: 4 })),
+  map(seq(lit('you have'), atLeast, lit('cards in your library')), ([, n]) => ({ c: 'compare' as const, a: { cards: 'library' as const, of: 'you' as const }, cmp: n[0], b: n[1] })),
   map(lit("you haven't played a land this turn"), () => ({ c: 'not' as const, cond: once('landPlayed', 'you') })),
   map(seq(youHave, word('gained'), atLeast, lit('life this turn')), ([, , n]) => ({ ...once('lifeGained', 'you'), n })),
   map(seq(alt(youHave, word('you')), lit('discarded a card this turn')), () => once('cardDiscarded', 'you')),
@@ -357,7 +361,9 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('your life total is'), number, lit('or less')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),
   // "if that player has one or fewer cards in hand": the player the ability is about.
   map(seq(lit('that player has'), atLeast, alt(lit('cards in hand'), lit('cards in their hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] })),
+  map(alt(lit('your library has no cards in it'), lit('there are no cards in your library')), () => ({ c: 'compare' as const, a: { cards: 'library' as const, of: 'you' as const }, cmp: '<=' as const, b: 0 })),
   map(lit('you have no cards in hand'), () => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: '<=' as const, b: 0 })),
+  map(seq(lit('you have fewer than'), number, alt(lit('cards in hand'), lit('cards in your hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: '<' as const, b: n })),
   map(seq(lit('you have'), atLeast, alt(lit('cards in hand'), lit('cards in your hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: n[0], b: n[1] })),
   // The conditions hideaway lands are printed with.
   map(seq(lit('creatures you control have total power'), number, lit('or greater')), ([, n]) =>

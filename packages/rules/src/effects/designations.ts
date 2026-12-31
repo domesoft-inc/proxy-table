@@ -1,6 +1,7 @@
 // Designations a resolving effect gives a permanent (CR 702.112b): "it becomes renowned"; the
 // monarch, a designation of a player (CR 726, monarch.ts); and emblems (CR 114, emblems.ts).
 import { becomePlotted } from '../plot.js';
+import { noteActed } from './acted.js';
 import { emit } from '../events.js';
 import { chars } from '../characteristics.js';
 import { copiableValuesOf } from '../copyValues.js';
@@ -72,6 +73,7 @@ export function designate(run: Run, step: StepOf<'designate'>): Out {
     if (step.as === 'prepared' && !copiableValuesOf(state, run.lib, o)?.inset) continue;
     o.designations = [...(o.designations ?? []), step.as];
     if (step.as === 'suspected') addEffect(run, '6', [id], { k: 'addAbilities', abilities: suspectedAbilities() }, 'permanent');
+    if (step.as === 'renowned') noteActed(state, id, 'becomesRenowned');
     if (step.as === 'monstrous') emit(state, 'public', { k: 'monstrous', obj: id, ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) });
     else emit(state, 'public', { k: 'note', text: (step.as === 'prepared' && !o.status.faceDown ? chars(state, run.lib, id).name : ids.length === 1 && id === run.self ? sourceDerived(run)?.name ?? 'It' : 'A permanent') + ' is now ' + step.as.replace('level', 'level ') + '.', ...(/^level\d+$/.test(step.as) ? { level: { obj: id, n: Number(step.as.slice(5)) } } : {}) });
   }

@@ -43,14 +43,14 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
   if (rep.optional && a.k !== 'entersAsCopy') return rep.event === 'draw' && (a.k === 'untapInstead' || a.k === 'revealKindInstead');
   const fixed = a.k === 'change' && typeof a.by === 'number';
   switch (rep.event) {
-    case 'enter': return (a.k === 'moveInstead' && a.to === 'exile' && rep.match.notCast === true && rep.match.what !== undefined) || (a.k === 'payToEnter' && rep.match.what === 'self') || a.k === 'entersTapped' || a.k === 'entersUntapped' || (a.k === 'entersPrepared' && rep.match.what === 'self') || (a.k === 'entersAsCopy' && rep.match.what === 'self' && nested((a.except ?? []).flatMap((m) => (m.k === 'addAbilities' ? m.abilities : [])))) || (a.k === 'takesCounters' && rep.match.what === 'self') || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self');
+    case 'enter': return (a.k === 'moveInstead' && a.to === 'exile' && rep.match.notCast === true && rep.match.what !== undefined) || (a.k === 'payToEnter' && rep.match.what === 'self') || a.k === 'sacrificesForCounters' || a.k === 'entersTapped' || a.k === 'entersUntapped' || (a.k === 'entersPrepared' && rep.match.what === 'self') || (a.k === 'entersAsCopy' && rep.match.what === 'self' && nested((a.except ?? []).flatMap((m) => (m.k === 'addAbilities' ? m.abilities : [])))) || (a.k === 'takesCounters' && rep.match.what === 'self') || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self');
     case 'zoneChange': return (a.k === 'moveInstead' && (a.then === undefined || fullyAutomatic(a.then.steps))) || a.k === 'returnInstead';
     // An amount to add is worked out as the damage would be dealt; what the reader takes is what triggers.ts can tell (grammar/damageInstead.ts).
-    case 'damage': return a.k === 'prevent' || a.k === 'redirect' || a.k === 'change';
+    case 'damage': return ((a.k === 'prevent' || a.k === 'change') && (a.then === undefined || fullyAutomatic(a.then.steps))) || a.k === 'redirect';
     case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities)) || (a.k === 'otherTokens' && a.tokens.every((t) => nested(t.abilities)));
     case 'counters': return fixed && (rep.match.what !== undefined || rep.match.by !== undefined);
     case 'life': return (fixed && rep.match.life === 'gain') || a.k === 'loseInstead';
-    case 'draw': return a.k === 'drawInstead' || (fixed && a.by === 0);
+    case 'draw': return a.k === 'drawInstead' || (a.k === 'instead' && fullyAutomatic(a.effect.steps)) || (fixed && a.by === 0);
     case 'mill': return fixed;
     case 'triggerFires': return fixed;
     case 'proliferate': return a.k === 'change' && a.times === 2;
@@ -83,9 +83,11 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
   const stepsOk = (steps: readonly StepIR[]): boolean => fullyAutomatic(steps) && steps.every((s, i) => {
     // "If a permanent you control would be put into a graveyard this turn, exile it instead. Return it ...": "it" is what will be exiled, and nothing keeps that.
     if (s.op === 'replace' && s.rep.event === 'zoneChange' && s.what === undefined && JSON.stringify(steps.slice(i + 1)).includes('"t":"it"')) return false;
+    // A spell back in the hand before it has done everything: the rest is for its controller (effects.ts leavesEarly).
+    if (a.kind === 'spell' && s.op === 'returnToHand' && s.what.t === 'self' && i < steps.length - 1) return false;
     if (s.op === 'grant') return given(s.abilities);
     if (s.op === 'become') return s.mods.every((m) => m.modify.k !== 'addAbilities' || given(m.modify.abilities));
-    if (s.op === 'token') return nested(s.spec.abilities);
+    if (s.op === 'token') return nested(s.spec.abilities) && (s.also ?? []).every((a) => nested(a.spec.abilities));
     if (s.op === 'may') return stepsOk(s.body.steps) && stepsOk(s.ifYouDo?.steps ?? []) && stepsOk(s.whenYouDo?.steps ?? []) && stepsOk(s.ifYouDont?.steps ?? []);
     if (s.op === 'flip') return stepsOk(s.win?.steps ?? []) && stepsOk(s.lose?.steps ?? []);
     if (s.op === 'modal') return s.modes.every((m) => stepsOk(m.steps));

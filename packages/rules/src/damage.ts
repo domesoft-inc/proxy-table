@@ -9,6 +9,11 @@ import { makePrompt } from './agenda.js';
 import { emit, eventsSince } from './events.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { ShieldPlan } from './shields.js';
+import type { Binding } from './state.js';
+import type { EffectIR } from './ir.js';
+import { effectText } from './text/explain.js';
+import type { AtOnce } from './atOnce.js';
+import { runAtOnce } from './atOnce.js';
 import { amountShields, covers, fromChosen, plan } from './shields.js';
 import type { DamagePlan, OrderAsk } from './replace.js';
 import { damagePlan, excused, orderPrompt, redirectAim, redirectEffects, useShieldCounter } from './replace.js';
@@ -21,8 +26,9 @@ import { protectedFrom } from './rules.js';
 import { seatWord } from './turnOrder.js';
 import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
 import { tokensAtOnce } from './zones.js';
+import { commanderKeys } from './merged.js';
 import { chosenFor } from './chosen.js';
-import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from './state.js';
+import { countersOn, findObject, hasType, isPlaying, turnLog } from './state.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
 export interface Hit { src: Derived; to: Target; n: number;
@@ -50,7 +56,7 @@ function prevented(state: GameState, lib: CardLibrary, board: readonly Derived[]
 }
 
 /** The static abilities that prevent damage of this hit (CR 604.2, 615.1), and whose they are. */
-interface Prevents { src: ObjId; you: Seat; n: number | 'all'; but?: number; countersOnIt?: string; thatMany?: true; takes?: { kind: string; n: 'one' | 'thatMany' }; gain?: true }
+interface Prevents { src: ObjId; you: Seat; n: number | 'all'; but?: number; countersOnIt?: string; thatMany?: true; takes?: { kind: string; n: 'one' | 'thatMany' }; gain?: true; then?: EffectIR; ofPrevented?: true; each?: true; name: string }
 function staticPreventions(state: GameState, lib: CardLibrary, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): Prevents[] {
   const out: Prevents[] = [];
   for (const src of board) {
@@ -79,8 +85,8 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       }
       if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached) continue;
       if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
-      const { n, countersOnIt, but, takes, gain, eachPrevented } = ir.rep.apply;
-      if (n === 'all' || typeof n === 'number') out.push({ src: src.id, you: src.controller, n, ...(but !== undefined ? { but } : {}), ...(takes ? { takes } : {}), ...(gain ? { gain } : {}), ...(countersOnIt !== undefined ? { countersOnIt } : {}),
+      const { n, countersOnIt, but, takes, gain, then, ofPrevented, eachPrevented } = ir.rep.apply;
+      if (n === 'all' || typeof n === 'number') out.push({ src: src.id, you: src.controller, name: src.name, n, ...(then ? { then } : {}), ...(ofPrevented ? { ofPrevented } : {}), ...(m.source !== undefined ? { each: true as const } : {}), ...(but !== undefined ? { but } : {}), ...(takes ? { takes } : {}), ...(gain ? { gain } : {}), ...(countersOnIt !== undefined ? { countersOnIt } : {}),
         // "... and put that many counters on it", said of ~ or of what it is attached to; the others say "for each 1 damage prevented this way".
         ...(countersOnIt !== undefined && !eachPrevented && (m.toAttached || m.what === 'self') ? { thatMany: true as const } : {}) });
     }
@@ -423,6 +429,17 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
    */
   const taken = new Map<string, { obj: ObjId; kind: string; n: number }>();
   const gained = new Map<Seat, number>();
+  /** What effects do for the damage they prevented or took the place of, once the rest of it is dealt (CR 615.5, 614.6): one application for all the damage dealt at once, or for that of each source where the effect speaks of "a source". */
+  const does = new Map<string, AtOnce>();
+  const besides = (source: ObjId | null, by: Seat, name: string, then: EffectIR, hit: Hit, n: number, each: boolean): void => {
+    const key = [source ?? '', JSON.stringify(then), JSON.stringify(hit.to), each ? hit.src.id : ''].join('/');
+    const had = does.get(key);
+    const amount = n + (had && 'n' in (had.bindings.amount as Binding) ? (had.bindings.amount as { n: number }).n : 0);
+    const seat = 'player' in hit.to ? hit.to.player : byId.get(hit.to.obj)?.controller;
+    does.set(key, { by, source, src: source === null ? null : byId.get(source) ?? null, steps: then.steps, text: name + ': ' + effectText(then),
+      bindings: { amount: { n: amount }, ...(seat !== undefined ? { player: { player: seat } } : {}), ...('obj' in hit.to ? { it: { obj: hit.to.obj } } : {}), sourcePlayer: { player: hit.src.controller } } });
+  };
+  for (const t of changes.turned) { const hit = hits[t.hit] as Hit; if (t.by.rep.apply.k === 'change' && t.by.rep.apply.then) besides(t.by.source, t.by.controller, t.by.name, t.by.rep.apply.then, hit, t.n, t.by.rep.match.source !== undefined); }
   for (const hit of hits) {
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
     let n = hit.n;
@@ -448,6 +465,11 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
         t.n = p.takes.n === 'one' ? 1 : t.n + stopped;
         taken.set(key, t);
       }
+      // What was prevented is one effect's, the first that says something of it (CR 616.1); of damage that can't be, "that many" is what is dealt (CR 615.12a).
+      if (p.then && (hit.unpreventable ? !p.ofPrevented : rest > 0)) {
+        besides(p.src, p.you, p.name, p.then, hit, hit.unpreventable ? whole : p.n === 'all' ? rest : Math.min(p.n, rest), p.each === true);
+        if (!hit.unpreventable) rest -= p.n === 'all' ? rest : Math.min(p.n, rest);
+      }
       if (p.gain && !hit.unpreventable && rest > 0) { gained.set(p.you, (gained.get(p.you) ?? 0) + rest); rest = 0; }
     }
     // What a shield of this turn has follow the damage it prevented (CR 615.5); where another could have prevented it too, the affected player would take this one.
@@ -471,7 +493,11 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     }
     if (n <= 0) { dealt.push(0); continue; }
     // The changes its affected player put after prevention apply to what is left (CR 616.1e).
-    for (const c of changes.after[dealt.length] ?? []) n = Math.max(0, Math.floor(n * c.times) + c.by);
+    for (const c of changes.after[dealt.length] ?? []) {
+      if (c.turned && n > 0 && c.turned.rep.apply.k === 'change' && c.turned.rep.apply.then) besides(c.turned.source, c.turned.controller, c.turned.name, c.turned.rep.apply.then, hit, n, c.turned.rep.match.source !== undefined);
+      n = Math.max(0, Math.floor(n * c.times) + c.by);
+    }
+    if (n <= 0) { dealt.push(0); continue; }
     dealt.push(n);
     const src = hit.src;
     const tally = bySource.get(src.id) ?? { src, n: 0 };
@@ -483,7 +509,9 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       const p = state.players[seat];
       if (!p) continue;
       const srcObj = findObject(state, src.id);
-      const card = combat && srcObj && isCommander(state, srcObj) ? srcObj.card : null;
+      // Every commander among the cards of a merged permanent (CR 903.3c).
+      const commanders = combat && srcObj ? commanderKeys(state, srcObj) : [];
+      const card = commanders[0] ?? null;
       emit(state, 'public', { k: 'damage', src: src.id, to: { player: seat }, n, combat, commander: card, ...together(src.id) });
       const noPoison = countersForbidden(state, lib, { player: seat }, 'poison', force);
       if (infect || damagedAsInfect(force, seat)) {
@@ -498,7 +526,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
         p.life -= lost;   // CR 120.3a
         if (lost > 0) emit(state, 'public', { k: 'life', seat, delta: -lost, cause: 'damage' });
       }
-      if (card !== null) p.commanderDamage[card] = (p.commanderDamage[card] ?? 0) + n;   // CR 903.10a
+      for (const c of commanders) p.commanderDamage[c] = (p.commanderDamage[c] ?? 0) + n;   // CR 903.10a
       const toxic = combat ? toxicOf(src) : 0;
       if (toxic > 0 && !noPoison) {
         // CR 702.164c, 120.3g.
@@ -550,6 +578,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: t.kind, delta: -off });
   }
   for (const [seat, n] of gained) gainLife(state, lib, seat, n);
+  for (const a of does.values()) runAtOnce(state, lib, a);
   // CR 702.15b, 702.15e: each lifelink source is its own life gain.
   for (const { src, n } of bySource.values()) {
     if (n <= 0 || !hasLifelink(src.keywords)) continue;

@@ -24,13 +24,13 @@ import { emit } from './events.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
-import type { GameObject, GameState, LinkedObjects, MoveRequest, ObjId, Seat, ZoneName } from './state.js';
+import type { CopiableValues, GameObject, GameState, LinkedObjects, MoveRequest, ObjId, Seat, ZoneName } from './state.js';
 import { makeMoveRequest } from './state.js';
 
-export type LinkKey = 'exiled' | 'chosen';
+export type LinkKey = 'exiled' | 'chosen' | 'crafted';
 
 /** Where a linked object must still be to be the object that was meant (CR 400.7). */
-const ZONE_OF: Readonly<Record<LinkKey, ZoneName>> = { exiled: 'exile', chosen: 'battlefield' };
+const ZONE_OF: Readonly<Record<LinkKey, ZoneName>> = { exiled: 'exile', chosen: 'battlefield', crafted: 'exile' };
 
 /** How many permanents that left are remembered; an ability of one resolves long before this many more have left. */
 const MAX_LEFT = 24;
@@ -83,7 +83,7 @@ export function afterMove(
   if (!links) return;
   const left: Record<ObjId, LinkedObjects> = { ...(state.leftLinks ?? {}) };
   delete left[old.id];
-  left[old.id] = { ...(links.exiled ? { exiled: [...links.exiled] } : {}), ...(links.chosen ? { chosen: [...links.chosen] } : {}) };
+  left[old.id] = { ...(links.exiled ? { exiled: [...links.exiled] } : {}), ...(links.chosen ? { chosen: [...links.chosen] } : {}), ...(links.crafted ? { crafted: [...links.crafted] } : {}) };
   const keys = Object.keys(left);
   for (const k of keys.slice(0, Math.max(0, keys.length - MAX_LEFT))) delete left[k];
   state.leftLinks = left;
@@ -119,7 +119,7 @@ export function exiledWith(state: GameState): Record<ObjId, ObjId> {
   for (const id of state.zones.battlefield) {
     const links = state.objects[id]?.linked;
     if (!links) continue;
-    for (const x of [...(links.exiled ?? []), ...(links.held ?? []).map((h) => h.id)]) if (state.objects[x]?.zone === 'exile') out[x] = id;
+    for (const x of [...(links.exiled ?? []), ...(links.crafted ?? []), ...(links.held ?? []).map((h) => h.id)]) if (state.objects[x]?.zone === 'exile') out[x] = id;
   }
   return out;
 }
@@ -132,11 +132,14 @@ const COUNTED: readonly (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes
  * exiled that are still in exile and fit, by their copiable values. null when the description
  * asks for something those do not say.
  */
-export function linkedCount(state: GameState, lib: CardLibrary | undefined, source: ObjId, f: ObjectFilter): number | null {
+export const linkedCount = (state: GameState, lib: CardLibrary | undefined, source: ObjId, f: ObjectFilter): number | null => linkedValues(state, lib, source, f)?.length ?? null;
+
+/** The same cards, each as its copiable values say it is ("the total power of the exiled cards used to craft it"). */
+export function linkedValues(state: GameState, lib: CardLibrary | undefined, source: ObjId, f: ObjectFilter): CopiableValues[] | null {
   if (!lib || f.linkedTo === undefined) return null;
   if ((Object.keys(f) as (keyof ObjectFilter)[]).some((k) => f[k] !== undefined && !COUNTED.includes(k))) return null;
-  if (f.zone !== undefined && f.zone !== ZONE_OF[f.linkedTo]) return 0;
-  let n = 0;
+  if (f.zone !== undefined && f.zone !== ZONE_OF[f.linkedTo]) return [];
+  const out: CopiableValues[] = [];
   for (const id of linkedIds(state, source, f.linkedTo)) {
     const o = state.objects[id];
     const v = o ? printedValues(state, lib, o) : null;
@@ -150,7 +153,10 @@ export function linkedCount(state: GameState, lib: CardLibrary | undefined, sour
     if (f.colors && !f.colors.some((c) => v.colors.includes(c))) continue;
     if (f.colorless && v.colors.length > 0) continue;
     if (f.keyword && !v.abilities.some((a) => a.kind === 'keyword' && a.kw === f.keyword)) continue;
-    n += 1;
+    out.push(v);
   }
-  return n;
+  return out;
 }
+
+/** The cards a mana ability asks the colors of (CR 702.167c); none for a source that is not there. */
+export const craftedWith = (state: GameState, lib: CardLibrary, source: ObjId | null, f: ObjectFilter): CopiableValues[] => (source === null ? null : linkedValues(state, lib, source, f)) ?? [];

@@ -54,7 +54,7 @@ const tokenName: P<string> = map(seq(word('named'), many(alt(nameWord, map(seq(w
 const withAbilities: P<AbilityIR[]> = (t, i, c) => {
   // "with crew 2", "with flying and crew 2", 'with toxic 1 and "..."': a keyword that takes a number or a cost, last or before a quoted ability (CR 702.122, 702.6, 702.21, 702.164).
   const costed = seq(word('with'), many(seq(map(keywordName, (k) => (PLAIN_KEYWORDS.has(k) ? k : null)), alt(seq(punct(','), word('and')), punct(','), word('and')))), keywordRead, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
-  if (costed && ['crew', 'saddle', 'equip', 'ward', 'toxic', 'firebending'].includes(costed.v[2].kw)) {
+  if (costed && ['crew', 'saddle', 'equip', 'ward', 'toxic', 'devour', 'annihilator', 'rampage', 'afflict', 'bushido', 'mobilize', 'renown', 'firebending'].includes(costed.v[2].kw)) {
     const { kw, ...extra } = costed.v[2];
     const nested = costed.v[3] ? c.compileQuoted(costed.v[3][1]) : [];
     return costed.v[3] && nested.length === 0 ? null : { v: [...costed.v[1].map(([k]) => keywordAbility(k)), keywordAbility(kw, extra), ...nested], i: costed.i };
@@ -138,10 +138,12 @@ const permanentType: P<CardType> = tok((tk) => (tk.k === 'word' && (tk.w === 'ar
  * needs a subtype, and a predefined one (Treasure, Food) is left to its own rule (CR 111.10).
  */
 const plain: P<TokenSpec> = map(
-  seq(opt(colorList), many(subtype, undefined, 1), many(permanentType, undefined, 1), tokenWord, nameAndAbilities),
-  ([colors, subs, types, , more]) => {
+  seq(opt(supertype), opt(colorList), many(subtype), many(permanentType, undefined, 1), tokenWord, nameAndAbilities),
+  ([sup, colors, subs, types, , more]) => {
+    // "A colorless artifact token named Lantern with ...": what has no subtype is told by its name.
+    if (subs.length === 0 && more.name === undefined) return null;
     if (types.length > 1 || subs.some((s) => PREDEFINED_TOKENS.includes(s.subtype))) return null;
-    const spec: TokenSpec = { ...(more.name !== undefined ? { name: more.name } : {}), colors: colors ?? [], supertypes: [], types, subtypes: subs.map((s) => s.subtype), abilities: more.abilities ?? [] };
+    const spec: TokenSpec = { ...(more.name !== undefined ? { name: more.name } : {}), colors: colors ?? [], supertypes: sup ? [sup] : [], types, subtypes: subs.map((s) => s.subtype), abilities: more.abilities ?? [] };
     return spec;
   },
 );
@@ -177,6 +179,14 @@ export const empowerJace: P<StepIR[]> = map(seq(lit('empower jace'), count), ([,
 export const eitherToken: P<StepIR[]> = map(seq(word('create'), word('a', 'an'), predefined, word('token'), word('or'), word('a', 'an'), predefined, word('token')), ([, , a, , , , b]): StepIR[] => {
   const make = (name: string): EffectIR => ({ steps: [{ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name }, n: 1 }] });
   return [{ op: 'may', who: 'you', body: make(a), ifYouDont: make(b) }];
+});
+
+/** "Create your choice of a Clue token, a Food token, or a Treasure token" (CR 608.2d). */
+export const choiceOfToken: P<StepIR[]> = map(seq(lit('create your choice of'), many(map(seq(word('a', 'an'), predefined, word('token')), ([, n]) => n), alt(seq(punct(','), opt(word('or'))), word('or')), 2)), ([, names]): StepIR[] | null => {
+  const make = (name: string): StepIR => ({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name }, n: 1 });
+  if (new Set(names).size !== names.length) return null;
+  const [last, ...before] = [...names].reverse().map(make);
+  return [before.reduce((rest, one): StepIR => ({ op: 'may', who: 'you', body: { steps: [one] }, ifYouDont: { steps: [rest] } }), last as StepIR)];
 });
 
 /** A predefined token: "a Treasure token", "two Food tokens", "a Clue artifact token". */
@@ -227,17 +237,23 @@ export const predefinedList: P<TokenSpec[]> = map(
   ([, names]) => names.map((name) => ({ colors: [], supertypes: [], types: ['artifact' as const], subtypes: [name], abilities: [], predefined: name })),
 );
 
-/** "Create Ember, a legendary 8/8 ... token with flying": the token's name said first (CR 111.4). */
+/** The little words of a name: "Friend to Elves", "Ember the Risen". */
+const smallWord: P<string> = tok((tk) => (tk.k === 'word' && /^(?:of|to|the|and|in)$/.test(tk.raw) ? tk.raw : null));
+const bigWord: P<string> = alt(nameWord, tok((tk) => (tk.k === 'word' && /^(?:The|First|Second|Last)$/.test(tk.raw) ? tk.raw : null)));
+/** "Ember", "Ember, the Undying", "Ember, Friend to Elves": the words of a name up to ", a legendary" (a name with a comma of its own has it too). */
+const saidName: P<string> = map(
+  seq(many(alt(bigWord, smallWord), undefined, 1), opt(map(seq(punct(','), many(alt(bigWord, smallWord), undefined, 1)), ([, ws]) => ws)), punct(','), ahead(lit('a legendary'))),
+  ([ws, title]) => (/^[A-Z]/.test(ws[0] as string) ? ws.join(' ') + (title ? ', ' + title.join(' ') : '') : null),
+);
+/** "Create Ember, a legendary 8/8 ... token with flying": the token's name said first (CR 111.4). Its own ability may say the name for "this token" (CR 201.5). */
 const nameFirst: P<TokenRead> = (t, i, c) => {
+  const said = saidName(t, i, c);
+  if (!said) return null;
+  const short = said.v.split(',')[0] as string;
+  const own = (text: string): string => [said.v, short].reduce((x, n) => x.replaceAll(n + "'s", "this token's").replaceAll(n, 'this token'), text).replace(/(^|[.:] )this token/g, '$1This token');
   // One token in the description; "for each ..." after it may still make more of them.
-  const said = map(seq(opt(tok((tk) => (tk.k === 'word' && tk.raw === 'The' ? tk.raw : null))), many(alt(nameWord, tok((tk) => (tk.k === 'word' && /^(?:First|Second|Last)$/.test(tk.raw) ? tk.raw : null))), undefined, 1), opt(map(seq(punct(','), word('the'), many(nameWord, undefined, 1)), ([, , ws]) => ws)), punct(','), ahead(lit('a legendary'))), ([the, ws, title]) => {
-    // "Ember, the Undying, a legendary ...": a name with a comma of its own.
-    const all = [...(the === undefined ? [] : [the]), ...ws];
-    return [title === undefined ? all : [all.join(' ') + ',', 'the', ...title]] as const;
-  })(t, i, c);
-  const r = said ? tokenPhrase(t, said.i, c) : null;
-  if (!said || !r || r.v.spec.name !== undefined) return null;
-  return { v: { ...r.v, spec: { name: said.v[0].join(' '), ...r.v.spec } }, i: r.i };
+  const r = tokenPhrase(t.some((tk, k) => k >= said.i && tk.k === 'quote' && tk.text.includes(short)) ? t.map((tk, k) => (k >= said.i && tk.k === 'quote' ? { ...tk, text: own(tk.text) } : tk)) : t, said.i, c);
+  return r && r.v.spec.name === undefined ? { v: { ...r.v, spec: { name: said.v, ...r.v.spec } }, i: r.i } : null;
 };
 
 /** "half X Food tokens, rounded up" (CR 107.1a). */
@@ -260,3 +276,13 @@ export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
     return out;
   },
 ));
+
+/** "Create a Clue token and a Food token", "a 1/1 ... token, a 0/3 ... token, and ...": all at once, all of them entering the same way. */
+export const severalTokens: P<StepIR[]> = map(
+  seq(word('create'), many(tokenPhrase, alt(seq(punct(','), word('and')), punct(','), word('and')), 2)),
+  ([, lots]): StepIR[] | null => {
+    const [first, ...also] = lots as [TokenRead, ...TokenRead[]];
+    if (lots.some((l) => l.attacking || l.attachTo || l.spec.copyOf || l.tapped !== first.tapped)) return null;
+    return [{ op: 'token', spec: first.spec, n: first.n, ...(first.tapped ? { tapped: true as const } : {}), also: also.map((l) => ({ spec: l.spec, n: l.n })) }];
+  },
+);

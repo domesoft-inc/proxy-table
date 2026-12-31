@@ -17,13 +17,13 @@
 //    stored control effects that name the permanent (CR 613.1b).
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
-import { askedTypes, creatureTypesOf, isOfSubtype } from './creatureTypes.js';
+import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
 import { worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
 import { faceOf, findDef, isRoom, manaValueOf, printedValues } from './library.js';
 import { chosenFor, chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
-import { linkedCount, linkedIds } from './linked.js';
+import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
@@ -169,6 +169,13 @@ const countedAs = (q: { distinct?: true; sameName?: true }, found: readonly Prin
 /** A number for a static ability; null when it cannot be worked out here. */
 function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, lib?: CardLibrary): number | null {
   if (typeof q === 'number') return q;
+  if ('count' in q && q.of !== undefined) {
+    // "The number of nonbasic lands the chosen player controls": nobody chosen, nothing of theirs (CR 607.2d).
+    if (q.of.t !== 'player' || q.of.p !== 'chosenPlayer') return null;
+    const { of: _of, ...rest } = q;
+    const seat = chosenFor(state, source).player;
+    return seat === undefined ? 0 : quantityPrinted(state, { ...rest, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
+  }
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? countedAs(q, cardsIn(state, lib, q.count, you, source, that)) : null;
@@ -180,6 +187,12 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('count' in q) {
     return countedAs(q, all.filter((p) => matchesPrinted(q.count, p, you, source, that, all)));
+  }
+  // Cards in exile have their printed values (CR 109.3).
+  if ('colorsAmong' in q && q.colorsAmong.linkedTo !== undefined) { const seen = linkedValues(state, lib, source, q.colorsAmong); return seen && new Set(seen.flatMap((v) => v.colors)).size; }
+  if ('total' in q && q.of.linkedTo !== undefined && !q.also && q.total !== 'counters') {
+    const each = linkedValues(state, lib, source, q.of)?.map((v) => (q.total === 'manaValue' ? manaValueOf(v.manaCost) : (q.total === 'power' ? v.power?.n : v.toughness?.n) ?? 0));
+    return each === undefined ? null : q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion, q.also);
@@ -235,6 +248,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, you).length;
   if ('poison' in q) return q.poison === 'you' ? state.players[you]?.poison ?? null : q.poison === 'thatPlayer' && that !== undefined ? state.players[that]?.poison ?? null : null;
   if ('unspentMana' in q) return state.players[you]?.pool.length ?? null;
+  if ('devoured' in q) return howManyDevoured(source === null ? undefined : state.objects[source]?.devoured, q.devoured);
   if ('opponentsWhoCouldNot' in q) return null;
   if ('playersPoisoned' in q) return opponentsOf(state, you).filter((s) => (state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
   if ('poisonOf' in q || 'poisonShortOf' in q) return null;
@@ -496,6 +510,11 @@ function abilityEffects(
       const { chosen: _chosen, ...rest } = modify;
       modify = rest.k === 'addTypes' ? { ...rest, subtypes: [...rest.subtypes, ...types] } : { ...rest, subtypes: types };
     }
+    if (modify.k === 'setColors' && modify.chosenColor) {
+      const color = chosenFor(state, obj.id).color;
+      if (color === undefined) continue;
+      modify = { k: 'setColors', colors: [color] };
+    }
     if (modify.k === 'control') modify = { k: 'control', to: you };
     if (modify.k === 'addAbilities') modify = chosenQuality(modify, obj);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
@@ -613,6 +632,7 @@ function lendsKeywords(abilities: readonly AbilityIR[]): boolean {
 
 /** The abilities among an object's copiable values, without building anything. */
 function abilitiesOf(state: GameState, lib: CardLibrary, o: GameObject): readonly AbilityIR[] {
+  if (o.pile) return printedValues(state, lib, o)?.abilities ?? NONE;
   // Either door of a Room may hold the ability (CR 709.5): which are unlocked is asked of its values afterwards.
   const room = (o.copyOf ?? o.tokenDef?.values)?.room;
   if (room !== undefined) return doors(findDef(lib, room));

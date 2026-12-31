@@ -16,11 +16,12 @@ import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
-import { cantBeSacrificed, cantWin, drawCards, searchForbidden } from '../playerRules.js';
+import { cantBeMadeToSacrifice, cantWin, drawCards, searchForbidden } from '../playerRules.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, zoneList } from '../state.js';
 import { eliminatePlayers } from '../multiplayer.js';
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
+import { noteSearch } from './acted.js';
 import type { Out, Run, StepOf } from './context.js';
 import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
@@ -31,10 +32,27 @@ import { grantCast } from '../castWays.js';
 import { holdsSecret } from '../hidden.js';
 
 /** Each discards their whole hand, then draws as many as that was, less so many (CR 101.4: all discard before any draws). */
-export function wheel(run: Run, step: StepOf<'wheel'>): Out {
+export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
-  memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
+  if (step.away === 'bottom') {
+    // CR 401.4: whose library it is says in which order they lie; asked of each before any is moved (CR 101.4).
+    const asked = held.filter(([, ids]) => ids.length > 1);
+    if (!answers && asked.length > 0) {
+      return askFor(run, asked.map(([seat, ids]) => makePrompt(state, {
+        seat, title: 'putting cards on the bottom of their library', private: true,
+        body: { k: 'chooseObjects', from: [...ids], min: 0, max: ids.length, text: UNDER_IN_ORDER }, default: { k: 'chooseObjects', objs: [] },
+      })));
+    }
+    for (const [seat, ids] of held) {
+      const k = asked.findIndex(([s]) => s === seat);
+      const first = k < 0 ? [] : [...new Set(chosenOf(answers, k))].filter((id) => ids.includes(id));
+      moveAll(run, [...first, ...ids.filter((id) => !first.includes(id))], 'library', 'effect', { pos: 'bottom' });
+    }
+  } else if (step.away === 'shuffle') {
+    moveAll(run, held.flatMap(([, ids]) => ids), 'library', 'effect');
+    for (const [seat] of held) zones.shuffleLibrary(state, lib, seat);
+  } else memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
   const { token } = step;
   if (token) {
     return held.flatMap(([seat, ids]) => {
@@ -239,7 +257,7 @@ export function discardOrSacrifice(run: Run, step: StepOf<'discardOrSacrifice'>,
   const { state, lib, memo } = run;
   const told = players(run, step.who);
   const seats = apnapOrder(state).filter((s) => told.includes(s) || (step.andYou === true && s === run.you));
-  const own = (seat: Seat): ObjId[] => [...zoneList(state, 'hand', seat), ...allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && !cantBeSacrificed(state, lib, d.id)).map((d) => d.id)];
+  const own = (seat: Seat): ObjId[] => [...zoneList(state, 'hand', seat), ...allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && !cantBeMadeToSacrifice(state, lib, d.id)).map((d) => d.id)];
   if (!answers) {
     const asked = seats.filter((s) => own(s).length > 1);
     if (asked.length > 0) {
@@ -298,7 +316,7 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
       else moveAll(run, chosen, 'graveyard', 'effect');
     }
     // CR 701.22c: a scry or surveil of nothing is no event.
-    if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}) });
+    if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}), n: top.length });
     done += 1;
     memo.scr = done;
   }
@@ -312,7 +330,7 @@ type SearchZone = 'library' | 'hand' | 'graveyard';
 /** What becomes of the cards found, for the question which (CR 701.23a, 608.2d); nothing where the searcher is asked that next. */
 function foundFor(s: Extract<StepIR, { op: 'search' }>): string {
   if (s.split || s.mayEnter) return '';
-  return s.to === 'hand' ? ' to put into your hand' : s.to === 'battlefield' ? ' to put onto the battlefield' : s.to === 'graveyard' ? ' to put into your graveyard' : s.to === 'exile' ? ' to exile' : '';
+  return s.to === 'hand' ? ' to put into your hand' : s.to === 'battlefield' ? ' to put onto the battlefield' : s.to === 'graveyard' ? ' to put into your graveyard' : s.to === 'exile' ? ' to exile' : s.to === 'library' && s.n !== 1 ? ' to put on top of your library, the first one you choose on top' : '';
 }
 
 /**
@@ -417,6 +435,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   if (scr.found === undefined) {
     if (!answers) {
       const library = scr.lib ? [...zoneList(state, 'library', seat)] : [];
+      if (scr.lib) noteSearch(state, seat);
       if (scr.lib && library.length === 0 && other.length === 0) {
         // Nothing was found: "it" after this is no card, not what was spoken of before the search.
         memo.them = [];
@@ -537,6 +556,7 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
     memo.scr = asked;
     if (asked.length > 0) {
       return askFor(run, asked.map((seat) => {
+        noteSearch(state, seat);
         showTo(state, [...zoneList(state, 'library', seat)], [seat]);
         const from = fits(seat);
         const must = mustFind(s, Math.min(n, from.length));

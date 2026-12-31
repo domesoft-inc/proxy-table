@@ -11,6 +11,9 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit('each player other than its controller'), () => 'eachButControllerOfIt' as const),
   map(lit('each player other than its owner'), () => 'eachButOwnerOfIt' as const),
   map(lit('each player other than that player'), () => 'eachButThatPlayer' as const),
+  // Whoever is not that player is an opponent of theirs (CR 102.2, 903.2).
+  map(lit("each of its controller's opponents"), () => 'eachButControllerOfIt' as const),
+  map(lit("each of that player's opponents"), () => 'eachButThatPlayer' as const),
   map(lit("each opponent who can't"), () => 'opponentsWhoCouldNot' as const),
   map(lit('each opponent'), () => 'eachOpponent' as const),
   // Every opponent but the player the event was about (text/settleMore.ts keeps it to events that name one).

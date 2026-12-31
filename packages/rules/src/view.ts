@@ -27,7 +27,9 @@ import type { Confidence } from './ir.js';
 import { SEEN_MARKS, minConfidence } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import { findDef, printedValues } from './library.js';
-import type { CombatState, GameObject, GameState, ObjId, Seat, Target } from './state.js';
+import type { CombatState, GameObject, GameState, MergedPart, ObjId, Seat, Target } from './state.js';
+import { commanderKeys } from './merged.js';
+import { partAlone } from './library.js';
 import { HIDDEN_ZONES, findObject, hasKeyword, hasType, isSummoningSick, objectsIn, zoneList } from './state.js';
 import { exiledWith, hiddenFor } from './linked.js';
 
@@ -281,6 +283,16 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     return whole ? { key: key ?? '', name: whole.name, part: name } : { key: key ?? '', name };
   };
 
+  /** What lies under a merged permanent: a face-down part is known to whoever controls it, and to all once the permanent is shown (CR 708.5). */
+  const partView = (obj: GameObject, part: MergedPart, known: boolean): NonNullable<ObjectView['under']>[number] => {
+    const alone = partAlone(obj, part);
+    if (part.faceDown && !(obj.status.faceDown ? known : viewer !== null && viewer === obj.controller) && state.result === null) return null;
+    const values = printedValues(state, lib, alone);
+    const key = defKeyOf(state, alone);
+    noteReading(key);
+    return values ? { key: key ?? '', name: wholeCard(key, values.name)?.name ?? values.name, face: part.face } : null;
+  };
+
   const objectView = (obj: GameObject): ObjectView => {
     const known = sees(obj);
     const values = known ? printedValues(state, lib, obj) : null;
@@ -307,7 +319,8 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       // A token without a definition of its own has no key: '' says so.
       def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
       // Only commanders: a stable key on any other card would link it across hidden zones (CR 400.7).
-      card: card?.commander ? card.key : null,
+      card: card?.commander ? card.key : known ? commanderKeys(state, obj)[0] ?? null : null,
+      ...(obj.pile ? { under: obj.pile.map((part) => partView(obj, part, known)) } : {}),
       tapped: obj.status.tapped,
       faceDown: obj.status.faceDown,
       counters: { ...obj.counters },

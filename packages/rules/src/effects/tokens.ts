@@ -204,7 +204,9 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // "A copy of a token you control" with none to choose: no token either (CR 609.3).
   if (copied?.t === 'it' && !defs[0] && !run.blind && memo.none === true && memo.them.length === 0) return 'next';
   const withN = step.enters ? whole(quantity(run, step.enters.n)) : 0;
-  if (n === null || withN === null || defs.some((d) => !d) || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');
+  // "Create a Clue token and a Food token": all in one event, so one effect that adds or swaps tokens sees them together (CR 614.1a).
+  const besides = (step.also ?? []).map((a) => ({ def: tokenDefOf(run, a.spec), n: whole(quantity(run, a.n)) }));
+  if (n === null || withN === null || defs.some((d) => !d) || besides.some((b) => !b.def || b.n === null) || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');
   // "If one or more tokens would be created under your control, twice that many ..." (CR 614.1a):
   // what each player really creates, in the order that player chose when two or more effects apply
   // (CR 616.1; the picks so far are in memo.scr). Nothing is created before every order is known.
@@ -216,7 +218,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // "The first time you would create one or more tokens each turn, you may instead ..." (CR 614.1a):
   // the first time passes whether or not it is taken up.
   // Each such Equipment is offered in turn until one is taken up; the others have had their first time as well.
-  const crowns = kept.crowns ?? (n > 0 ? crownsFor(run, seats) : []);
+  const crowns = kept.crowns ?? (n > 0 || besides.some((b) => (b.n ?? 0) > 0) ? crownsFor(run, seats) : []);
   const said = [...(kept.said ?? [])];
   if (answers?.[0]?.k === 'yesNo') said.push(answers[0].yes);
   const taken = (seat: Seat): Crown | undefined => crowns.find((c, i) => c.seat === seat && said[i] === true);
@@ -239,7 +241,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   };
   const plans: ReturnType<typeof tokenPlan>[] = [];
   for (const seat of seats) {
-    const plan = tokenPlan(state, lib, seat, (defs as TokenDef[]).map((def) => ({ def, n })), picker, (spec, q) => {
+    const plan = tokenPlan(state, lib, seat, [...(defs as TokenDef[]).map((def) => ({ def, n })), ...(besides as { def: TokenDef; n: number }[])], picker, (spec, q) => {
       const d = tokenDefOf(run, spec);
       const k = whole(quantity(run, q));
       const blind = run.blind;

@@ -26,7 +26,7 @@ describe('reading the line', () => {
     // Which cards "those" are is not plain: two instructions named them.
     ['Sorcery', 'Return target card from your graveyard to your hand. Put up to one other target card from your graveyard on top of your library.\nThreshold — If there are seven or more cards in your graveyard, instead return those cards to your hand.'],
     ['Sorcery', '~ deals 4 damage to target creature.\nRaid — If you attacked this turn, instead ~ deals 5 damage to that permanent or player.'],
-    ['Creature', 'Whenever you cast a spell, if {R}{G} was spent to cast it, draw a card.'],
+    ['Creature', 'Whenever you cast a spell, if {R}{G}{U} was spent to cast it, draw a card.'],
   ])('leaves by hand %s: %s', (type, text) => { expect(reads(type, text)).toBe(false); });
 });
 

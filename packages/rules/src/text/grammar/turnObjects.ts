@@ -17,7 +17,7 @@ const KEPT: readonly string[] = ['types', 'allTypes', 'supertypes', 'subtypes', 
 const MODIFIED = /^\[\{"counters":\{"kind":"\*"\}\},\{"attached":"equipped"\},\{"attached":"enchanted","attachedBy":"itsController"\}\]$/;
 const kept = (f: Read, turned: Turned['turned'], who: Turned['who']): Turned | null => {
   const { zone, controller, ...rest } = f.f;
-  if ((zone !== undefined && zone !== 'battlefield') || Object.keys(rest).some((k) => !KEPT.includes(k) && !(turned === 'died' && (k === 'attached' || (k === 'anyOf' && MODIFIED.test(JSON.stringify(rest.anyOf))))))) return null;
+  if ((zone !== undefined && zone !== 'battlefield') || Object.keys(rest).some((k) => !KEPT.includes(k) && !(turned === 'entered' && k === 'faceDown') && !(turned === 'died' && (k === 'attached' || (k === 'anyOf' && MODIFIED.test(JSON.stringify(rest.anyOf))))))) return null;
   // "Died" is said of creatures and planeswalkers (CR 700.4): a kind that may be something else is asked for by its type or subtype.
   const whose = controller === undefined ? who : controller === 'you' && who === 'anyone' ? 'you' as const : null;
   return whose === null ? null : { turned, filter: sortFilter(rest as ObjectFilter), who: whose };

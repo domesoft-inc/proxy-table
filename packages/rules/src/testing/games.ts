@@ -157,6 +157,8 @@ export function play(o: PlayOptions): Game {
 
     if (secret) {
       learn(state);
+      // A card of a hand is shown for a moment only (CR 701.20a): what it was, the event of it says.
+      for (const ev of r.events) if (ev.e.k === 'reveal' && ev.e.to === 'all') for (const def of ev.was?.shown ?? []) for (const v of viewers) if (def !== null) seen.get(v)?.add((lib.defs[def]?.name ?? '').toUpperCase());
       for (const [n, v] of viewers.entries()) {
         const known = seen.get(v) as Set<string>;
         const who = v === null ? 'a spectator' : 'seat ' + v;

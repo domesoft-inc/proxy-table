@@ -1,0 +1,127 @@
+// The rarest trigger events (CR 603.2), read beside those of eventsWide.ts: searches and shuffles, a
+// dilemma faced, creatures that fight, evolve or become renowned, life paid, attacks counted for one
+// player, and one event said of two descriptions ("an artifact creature or Vehicle you control").
+import type { ObjectFilter, TriggerIR } from '../../ir.js';
+import type { Token } from '../lexer.js';
+import type { P } from './kit.js';
+import { alt, lit, map, not, opt, punct, seq, word } from './kit.js';
+import { filterPhrase, sortFilter } from './filter.js';
+import { attachedSubject, groupSubject, kindOf, knownEvent, opposingEvent, subject, whoseWord } from './trigger.js';
+import { ORDINAL_WORDS } from './vocab.js';
+
+const SELF: ObjectFilter = { nameIsSelf: true };
+const onField = (f: ObjectFilter): ObjectFilter | null => (f.zone === undefined || f.zone === 'battlefield' ? kindOf(f) : null);
+const ordinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.indexOf(w) + 1);
+
+/** CR 701.23f, 701.24, 700.17, 119.4. */
+const deed: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(seq(whoseWord, lit('(search|searches) (your|their) library')), ([w]) => ({ ev: 'searches' as const, whose: w })),
+  map(seq(whoseWord, lit('(shuffle|shuffles) (your|their) library')), ([w]) => ({ ev: 'shuffles' as const, whose: w })),
+  map(lit('a spell or ability causes a player to shuffle their library'), () => ({ ev: 'shuffles' as const, whose: 'each' as const })),
+  map(seq(whoseWord, lit('(face|faces) a dilemma')), ([w]) => ({ ev: 'facesDilemma' as const, whose: w })),
+  map(seq(whoseWord, lit('(pay|pays) life')), ([w]) => ({ ev: 'paysLife' as const, whose: w })),
+  // CR 701.54a: a creature is chosen each time the Ring tempts them, if they control one.
+  map(lit('you choose a creature as your ring-bearer'), () => ({ ev: 'ringTempts' as const, whose: 'your' as const, more: { chosen: true as const } })),
+);
+
+/** "Draws their second card during their turn", "casts their second spell during their turn": counted over that turn (CR 603.2h). */
+const inTheirTurn: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(seq(whoseWord, word('cast', 'casts'), word('your', 'their'), ordinal, lit('spell during (your|their) turn')), ([w, , , nth]) => ({ ev: 'cast' as const, whose: w, nth, turn: 'theirs' as const })),
+  map(seq(whoseWord, word('draw', 'draws'), word('your', 'their'), ordinal, lit('card during (your|their) turn')), ([w, , , nth]) => ({ ev: 'draws' as const, whose: w, nth, turn: 'theirs' as const })),
+  // "Your first or second card each turn": either of the two.
+  map(seq(whoseWord, word('draw', 'draws'), word('your', 'their'), ordinal, word('or'), ordinal, lit('card each turn')), ([w, , , a, , b]) => (a === b ? null : { ev: 'draws' as const, whose: w, nth: a, or: [{ ev: 'draws' as const, whose: w, nth: b }] })),
+);
+
+/** What a creature does or becomes: CR 701.14, 702.100b, 702.112b. */
+const creatureDeed: P<TriggerIR> = map(
+  seq(alt(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f }))), alt<P<'fights' | 'evolves' | 'becomesRenowned'>[]>(map(word('fights', 'fight'), () => 'fights'), map(word('evolves'), () => 'evolves'), map(lit('becomes renowned'), () => 'becomesRenowned'))),
+  ([a, ev]) => ({ ev, ...a }),
+);
+
+/** "You attack a player with one or more equipped creatures": once for each player attacked that way (CR 508.1, 603.2c). */
+const attackPlayer: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(seq(lit('you attack a player with one or more'), opt(word('equipped')), filterPhrase), ([, equipped, f]) => {
+    const what = f.plural ? onField(f.f) : null;
+    return !what || what.controller !== undefined || (equipped !== undefined && what.attached !== undefined) ? null : { ev: 'attacks' as const, filter: sortFilter({ ...what, controller: 'you', ...(equipped === undefined ? {} : { attached: 'equipped' as const }) }), oneOrMore: true as const, defender: 'player' as const };
+  }),
+  // "Attacks a player alone": nothing else attacks that player.
+  map(seq(alt(attachedSubject, map(subject, (f) => ({ filter: f }))), lit('attacks a player alone')), ([a]) => ({ ev: 'attacks' as const, ...a, defender: 'player' as const, more: { onlyThere: true as const } })),
+  map(seq(alt(attachedSubject, map(subject, (f) => ({ filter: f }))), lit('attacks a player'), punct(','), lit('if no other creatures are attacking that player')), ([a]) => ({ ev: 'attacks' as const, ...a, defender: 'player' as const, more: { onlyThere: true as const } })),
+);
+
+/** "~ blocks or becomes blocked by one or more black creatures": once however many there are; each of the two events is said apart (compile.ts, CR 509.3). */
+const manyOpposed: P<TriggerIR> = map(
+  seq(alt(attachedSubject, map(lit('~'), () => ({ filter: SELF }))), alt(map(lit('becomes blocked by'), () => 'becomesBlocked' as const), map(seq(word('blocks'), opt(word('by'))), () => 'blocks' as const)), lit('one or more'), filterPhrase, not(word('or'))),
+  ([a, ev, , o]) => { const f = o.plural ? onField(o.f) : null; return f ? { ev, ...a, opposing: f, oneOrMore: true as const } : null; },
+);
+
+/** Several players at one time (CR 603.2c). */
+const anyPlayers: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(seq(lit('one or more players sacrifice one or more'), filterPhrase), ([, f]) => { const k = f.plural ? onField(f.f) : null; return k && k.controller === undefined ? { ev: 'sacrificed' as const, whose: 'each' as const, oneOrMore: true as const, ...(Object.keys(k).length > 0 ? { filter: k } : {}) } : null; }),
+  map(lit('one or more players discard one or more cards'), () => ({ ev: 'discards' as const, whose: 'each' as const, oneOrMore: true as const })),
+);
+
+/** Cards of the source itself that move without the battlefield (CR 400.7, 603.6). */
+const ownMove: P<TriggerIR> = map(lit('~ is put into your graveyard from your library'), () => ({ ev: 'putIntoGraveyard' as const, filter: SELF, whose: 'your' as const, from: ['library' as const] }));
+
+/** "A creature with a coin counter on it dies or is put into exile": a permanent is put there only from the battlefield. */
+const gone: P<TriggerIR> = map(seq(subject, lit('dies or is put into exile')), ([f]): TriggerIR | null => f.nameIsSelf ? null : ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] }));
+
+/** Every event of this file that is about one description. */
+export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, creatureDeed, attackPlayer, opposingEvent(manyOpposed), anyPlayers, ownMove, gone);
+
+/** The words an event of either description may be about. */
+const EITHER_EVENTS: readonly TriggerIR['ev'][] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'dealsDamage', 'tapped', 'untapped', 'becomesTarget', 'transforms', 'sacrificed'];
+/**
+ * One event said of two descriptions: "another nontoken artifact creature or Vehicle you control enters",
+ * "~ or a commander you control attacks alone", "a creature you control or a creature spell you control
+ * becomes the target of ...". The filter is either of them (ObjectFilter.anyOf). one reads the event about
+ * the second. What the first noun leaves out ("... or Vehicle you control") is the second's to say; when
+ * what leads the first ("nontoken") may be said of both, it is of both only as the words before one noun.
+ */
+export const eitherSubject = (one: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
+  const self = lit('~ or')(t, i, c);
+  const head = self ? null : word('a', 'an', 'another')(t, i, c);
+  if (!self && !head) return null;
+  let or = self ? self.i - 1 : -1;
+  if (!self) for (let k = i + 2; k < Math.min(t.length, i + 9); k++) { const tk = t[k]; if (tk?.k === 'punct') break; if (tk?.k === 'word' && tk.w === 'or') { or = k; break; } }
+  if (or < 0) return null;
+  const article = word('a', 'an', 'another')(t, or + 1, c);
+  if (self && !article) return null;
+  const second = one([...(article ? [] : [{ ...(t[i] as Token), k: 'word', w: 'a' } as Token]), ...t.slice(or + 1)], 0, c);
+  const e = second?.v;
+  if (!second || !e || !EITHER_EVENTS.includes(e.ev) || e.or || e.oneOrMore || e.subject || e.opposing || !e.filter || e.filter.nameIsSelf || e.filter.anyOf) return null;
+  const end = article ? or + 1 + second.i : or + second.i;
+  let a: ObjectFilter | null = SELF;
+  let b: ObjectFilter = e.filter;
+  if (self) { if (b.other) return null; }   // "~ or another ..." is two events of one ability (selfOrAnother).
+  else {
+    const first = filterPhrase(t.slice(0, or), (head as { i: number }).i, c);
+    if (!first || first.i !== or || first.v.plural || (first.v.f.zone !== undefined && first.v.f.zone !== 'battlefield' && first.v.f.zone !== 'stack') || first.v.f.anyOf) return null;
+    a = first.v.f.zone === 'stack' ? first.v.f : kindOf(first.v.f);
+    const other = head?.v === 'another';
+    if (!article) {
+      // One article for both: what leads is said of both, and so is what follows the second.
+      if (a.controller !== undefined || a.other || b.other) return null;
+      if (b.controller !== undefined) a = { ...a, controller: b.controller };
+      if (a.token !== undefined && b.token === undefined) b = { ...b, token: a.token };
+      const led = ['colors', 'supertypes', 'not', 'power', 'toughness', 'manaValue', 'tapped', 'attacking', 'keyword', 'counters'];
+      if (Object.keys(a).some((k) => led.includes(k)) || Object.keys(b).some((k) => led.includes(k))) return null;
+      if (other) { a = { ...a, other: true }; b = { ...b, other: true }; }
+    } else {
+      if (other) a = { ...a, other: true };
+      if (a.controller === undefined && b.controller !== undefined) return null;   // Whose the first is, is not said.
+    }
+  }
+  // "It" is whichever of them it was; a permanent and a spell are not one "it" to every effect.
+  return { v: { ...e, filter: { anyOf: [sortFilter(a), sortFilter(b)] } }, i: end };
+};
+
+/** "~ and/or one or more other Vampires you control enter": once for all of them together (CR 603.2c). */
+export const selfAndGroup: P<TriggerIR> = (t, i, c) => {
+  const head = seq(lit('~ and'), punct('/'), word('or'), ahead1)(t, i, c);
+  const r = head ? knownEvent(t, head.i, c) : null;
+  if (!r || !r.v.oneOrMore || r.v.or || r.v.filter?.other !== true || r.v.filter.anyOf || !['enters', 'dies', 'attacks'].includes(r.v.ev)) return null;
+  return { v: { ...r.v, filter: { anyOf: [SELF, r.v.filter] } }, i: r.i };
+};
+const ahead1: P<true> = (t, i, c) => (lit('one or more')(t, i, c) ? { v: true, i } : null);

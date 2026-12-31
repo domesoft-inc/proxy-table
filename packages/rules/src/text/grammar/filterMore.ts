@@ -33,6 +33,7 @@ export function moreAdjective(tk: Token): Part | null {
 
 /** After "that's" / "that are": "equipped", "enchanted" (an Equipment or an Aura is attached, CR 301.5, 303.4). */
 export const thatIsMore: P<Part> = alt<P<Part>[]>(
+  map(alt(lit('enchanted or equipped'), lit('equipped or enchanted')), (): Part => ({ anyOf: [{ attached: 'enchanted' }, { attached: 'equipped' }] })),
   map(word('equipped'), (): Part => ({ attached: 'equipped' })),
   map(alt(lit('enchanted by an aura you control'), lit('enchanted by auras you control')), (): Part => ({ attached: 'enchanted', attachedBy: 'you' })),
   map(word('enchanted'), (): Part => ({ attached: 'enchanted' })),
@@ -171,7 +172,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('attacking (one of your|your) opponents'), (): Part => ({ attackingFoe: true })),
   map(lit('attacking that player'), (): Part => ({ attackingThat: true })),
   map(lit('attacking you'), (): Part => ({ attackingYou: true })),
-  map(lit('that was dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
+  map(lit('that (was|were) dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
   map(lit('that (was|were) put there from the battlefield this turn'), (): Part => ({ diedThisTurn: true })),
   // "blocking or blocked by ~" (CR 509.1g).

@@ -13,7 +13,7 @@ import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { randomizeBottom } from './bottom.js';
 import { countersForbidden, lifeLocked } from './playerRules.js';
-import type { OrderAsk, Picker } from './replace.js';
+import type { Applicable, OrderAsk, Picker } from './replace.js';
 import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
@@ -81,13 +81,13 @@ function gained(state: GameState, seat: Seat, n: number): void {
  * How many cards one draw of this player becomes (CR 121.6, 614.11: "draw two cards instead"), or
  * the question about the order of the effects on it.
  */
-export function drawCount(state: GameState, lib: CardLibrary, seat: Seat, picks: readonly number[], used: readonly string[]): { n: number; by?: Seat; used: string[] } | { ask: OrderAsk } {
+export function drawCount(state: GameState, lib: CardLibrary, seat: Seat, picks: readonly number[], used: readonly string[]): { n: number; by?: Applicable; used: string[] } | { ask: OrderAsk } {
   const cands = drawEffects(state, lib, seat, used);
   if (cands.length === 0) return { n: 1, used: [...used] };
   const plan = drawPlan(cands, { picks, used: 0 });
   if (plan.ask) return { ask: { seat, options: plan.ask } };
   for (const c of plan.applied) markUsed(state, c);
-  return { n: plan.n, ...(plan.by ? { by: plan.by.controller } : {}), used: [...used, ...plan.applied.map((c) => c.key)] };
+  return { n: plan.n, ...(plan.by ? { by: plan.by } : {}), used: [...used, ...plan.applied.map((c) => c.key)] };
 }
 
 /** The effects the task's draws have had already (CR 614.5). */

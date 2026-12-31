@@ -1,4 +1,5 @@
 // Adding mana (CR 106).
+import { craftedWith } from '../linked.js';
 import { noteBend } from '../bends.js';
 import { devotion } from '../statics.js';
 import type { Color } from '@proxytable/shared';
@@ -17,7 +18,7 @@ import type { Answer } from '../prompts.js';
 import type { ManaType } from '../state.js';
 import { COLORS } from '../state.js';
 import type { Out, Run } from './context.js';
-import { MANUAL, askFor, filterEnv, quantity, whole } from './context.js';
+import { MANUAL, askFor, filterEnv, players, quantity, whole } from './context.js';
 
 // --- mana ------------------------------------------------------------------------------------
 
@@ -40,13 +41,14 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   } else if (isAmongMana(step.choices)) options = colorsOf(state, run.lib, run.you, step.choices, run.self).map((m) => [m]);
   else if (typeof step.choices === 'object' && 'eachColorAmong' in step.choices) {
     const f = step.choices.eachColorAmong;
-    const seen = new Set(allChars(state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(state, f, d, run.you, run.self, filterEnv(run))).flatMap((d) => d.colors));
+    const seen = new Set((f.linkedTo !== undefined ? craftedWith(state, run.lib, run.self, f) : allChars(state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(state, f, d, run.you, run.self, filterEnv(run)))).flatMap((d) => d.colors));
     options = seen.size === 0 ? [] : [COLORS.filter((c) => seen.has(c))];
   } else if (isLandsMana(step.choices)) options = landsCouldProduce(state, run.lib, run.you, step.choices).map((m) => [m]);
   else options = step.choices.map((c) => [...c] as ManaType[]);
   // No colour to choose from (CR 106.5) or an amount of nothing: no mana, and that is what the text says.
   if (options.length === 0 || n === 0) return 'next';
   let to = run.you;
+  if (step.who) { const whom = players(run, step.who)[0]; if (whom === undefined) return 'next'; to = whom; }
   // While paying, only the payer's own pool is any use, so there is nothing to ask.
   if (step.toChosen && state.casting === null) {
     const seats = state.players.filter((p) => p.status === 'playing').map((p) => p.seat);

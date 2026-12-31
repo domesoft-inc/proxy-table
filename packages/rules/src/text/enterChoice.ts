@@ -206,18 +206,22 @@ const speaks = (v: unknown): boolean => speaksOf(v, new Set()).size > 0;
  * a rule about attacking or blocking, a cost, or a replacement effect.
  */
 function placed(a: AbilityIR): boolean {
+  // A count of what the chosen player has is asked from the source (statics.ts quantityPrinted).
+  const countedOf = (v: unknown): unknown => JSON.parse(JSON.stringify(v).replaceAll(',"of":{"t":"player","p":"chosenPlayer"}', ''));
   switch (a.kind) {
     case 'static':
       if (speaks(a.cond)) return false;
       return a.mods.every((m) => {
         // Protection from the chosen colour is put in as the grant is made (statics.ts).
         if (!('rule' in m) && m.modify.k === 'addAbilities' && m.modify.abilities.every((x) => x.kind === 'keyword' && x.kw === 'protection' && x.filter?.chosenColor === true)) return true;
-        if (!('rule' in m)) return (!speaks(m.modify) || givesChosenProtection(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self') || ((m.modify.k === 'addTypes' || m.modify.k === 'setTypes') && 'filter' in m.affected)) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
+        if (!('rule' in m)) return (!speaks(countedOf(m.modify)) || givesChosenProtection(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self') || ((m.modify.k === 'addTypes' || m.modify.k === 'setTypes') && 'filter' in m.affected) || (m.modify.k === 'setColors' && m.modify.chosenColor === true)) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
         if (m.rule.k === 'costChange') return !speaks(m.rule.per) && !speaksOf(m.rule.spells, new Set()).has('player') && m.rule.who !== 'chosenPlayer';
         // The top card, or a card of a graveyard, that may be cast (castWays.ts asks from the source).
         if (m.rule.k === 'castFrom') return !speaks({ ...m.rule, cards: null }) && !speaksOf(m.rule.cards, new Set()).has('player');
         if (m.rule.k === 'playerCant' && m.rule.what === 'activate') return [...speaksOf(m.rule, new Set())].join() === 'cardName';
         if (m.rule.k === 'playerCant') return m.rule.what === 'cast' && m.rule.who !== 'chosenPlayer';
+        // Mana of the chosen colour gives more of it (mana.ts asks the source).
+        if (m.rule.k === 'tapBonus') return !speaks({ ...m.rule, chosenColor: undefined });
         return !speaks(m.rule);
       });
     case 'triggered': {

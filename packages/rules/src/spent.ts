@@ -34,9 +34,10 @@ export function rememberCastMana(state: GameState, lib: CardLibrary, spell: Stac
  * what the spell was cast with, for a spell itself or for the permanent an ability comes from;
  * null when the permanent is gone and nobody can say any more.
  */
-export function manaSpent(state: GameState, obj: GameObject, of: 'this' | 'source'): ManaUnit[] | null {
+export function manaSpent(state: GameState, obj: GameObject, of: 'this' | 'source' | 'spell'): ManaUnit[] | null {
   const st = obj.stack;
   if (!st) return null;
+  if (of === 'spell') { const it = st.bindings.it; return (it && 'obj' in it ? findObject(state, it.obj)?.stack?.paid.mana : undefined) ?? null; }
   if (of === 'this' || st.kind === 'spell') return st.paid.mana;
   const source = st.source === null ? undefined : findObject(state, st.source);
   if (!source) return null;

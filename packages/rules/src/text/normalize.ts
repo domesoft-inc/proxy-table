@@ -163,6 +163,8 @@ const OBJECT_WORDS = ['creature', 'artifact', 'enchantment', 'land', 'permanent'
   .sort((a, b) => b.length - a.length);
 const THIS_OBJECT = OBJECT_WORDS.map((o) => wordRe('this ' + o));
 const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLowerCase()), 'the', 'of', 'card', 'lord', 'king', 'queen', 'sir', 'lady',
+  // Kinds of permanents the list of known ones does not have, that cards are named after ("Allies you control", CR 205.3m).
+  'ally', 'phyrexian', 'sliver', 'tiefling', 'eldrazi', 'kobold', 'myr',
   // ("Search your library" on a card named Search for Something.)
   'search']);
 

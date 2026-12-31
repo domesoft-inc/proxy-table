@@ -12,6 +12,7 @@ import { allChars, chars } from './characteristics.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, hasBack, libraryFacts } from './library.js';
+import { partTurns } from './merged.js';
 import type { GameObject, GameState, ObjId } from './state.js';
 import { cardOf, findObject } from './state.js';
 import { loyaltyAfterTransform } from './zones.js';
@@ -25,13 +26,18 @@ function twoFaced(state: GameState, lib: CardLibrary, o: GameObject): boolean {
   return !!card && hasBack(getDef(lib, card.def));
 }
 
-/** CR 701.27: turns a two-faced permanent over; anything else stays as it is. */
+/** CR 701.27: turns a two-faced permanent over; anything else stays as it is. In a merged permanent every part with two faces turns (CR 731.2i). */
 export function showOtherFace(state: GameState, lib: CardLibrary, id: ObjId): void {
   const o = findObject(state, id);
-  if (!o || !twoFaced(state, lib, o)) return;
+  if (!o) return;
+  const top = twoFaced(state, lib, o);
+  const under = (o.pile ?? []).filter((p) => !p.faceDown && partTurns(state, lib, p));
+  if (!top && under.length === 0) return;
   // A double-faced token (CR 111.10i): its faces are kept with it, no card stands behind it.
-  if (o.tokenDef?.back) o.tokenDef = { ...o.tokenDef, values: o.tokenDef.back, back: o.tokenDef.values };
-  o.face = o.face === 'front' ? 'back' : 'front';
+  for (const p of [...(top ? [o] : []), ...under]) {
+    if (p.tokenDef?.back) p.tokenDef = { ...p.tokenDef, values: p.tokenDef.back, back: p.tokenDef.values };
+    p.face = p.face === 'front' ? 'back' : 'front';
+  }
   emit(state, 'public', { k: 'transform', obj: id });
   // CR 306.5b speaks only of entering: a permanent that turns into a planeswalker has no loyalty
   // counters, and its controller is asked rather than have it die at once (CR 704.5i).
@@ -55,7 +61,10 @@ export function becomeDayNight(state: GameState, lib: CardLibrary, is: DayNight)
 function turnFaces(state: GameState, lib: CardLibrary): void {
   if (!libraryFacts(lib).daybound || state.dayNight === undefined) return;
   const [kw, face] = state.dayNight === 'night' ? ['daybound', 'front'] as const : ['nightbound', 'back'] as const;
-  for (const d of allChars(state, lib, 'battlefield')) if (d.keywords.includes(kw) && findObject(state, d.id)?.face === face) showOtherFace(state, lib, d.id);
+  for (const d of allChars(state, lib, 'battlefield')) {
+    const o = d.keywords.includes(kw) ? findObject(state, d.id) : undefined;
+    if (o && (o.face === face || (o.pile?.some((p) => p.face === face && partTurns(state, lib, p)) ?? false))) showOtherFace(state, lib, d.id);
+  }
 }
 
 /** CR 702.145c-g: whatever the permanents with daybound and nightbound ask for now. */

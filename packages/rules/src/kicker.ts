@@ -99,6 +99,8 @@ interface Repeatable { cost: CostIR; kw: string; name: string; once?: true }
 function copyCosts(d: Derived): Repeatable[] {
   return d.abilities.flatMap(({ ir }): Repeatable[] => {
     if (ir.kind !== 'keyword') return [];
+    // Casualty X: X is as much as the creature's power, so any creature with power 0 or greater will do.
+    if (ir.kw === 'casualty' && ir.arg === 'x') return [{ kw: 'casualty', name: 'Casualty X', once: true, cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { types: ['creature'], power: ['>=', 0] } }, n: 1 }] } }];
     if (ir.kw === 'casualty' && ir.n !== undefined) return [{ kw: 'casualty', name: 'Casualty ' + ir.n, once: true, cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { types: ['creature'], power: ['>=', ir.n] } }, n: 1 }] } }];
     // A spell of no color shares none, so nothing can be tapped for it.
     if (ir.kw === 'conspire' && d.colors.length > 0) return [{ kw: 'conspire', name: 'Conspire', once: true, cost: { parts: [{ k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], colors: [...d.colors], tapped: false } }, n: 2 }] } }];

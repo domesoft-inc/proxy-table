@@ -280,6 +280,11 @@ export class RulesController {
     return this.whys.get(obj)?.reasons ?? [];
   }
 
+  /** The names of the cards under a merged permanent (CR 731), the upper ones first; null for one that lies face down. */
+  under(obj: string): (string | null)[] {
+    return this.object(obj)?.under?.map((u) => u?.name ?? null) ?? [];
+  }
+
   /** The printing of the card a stack item is of, when the server says and this player's database knows it. */
   printOf(id: string, name: string): Print {
     const print = this.link.rules.prints?.[id];

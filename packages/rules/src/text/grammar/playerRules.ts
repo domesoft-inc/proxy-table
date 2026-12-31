@@ -67,10 +67,13 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(lit('cast additional spells'), () => ({ what: 'cast' as const })),
   map(lit('cast spells from anywhere other than their hands'), () => ({ what: 'cast' as const, from: ['graveyard' as const, 'exile' as const, 'command' as const, 'library' as const] })),
   map(seq(word('cast'), spells), ([, f]) => withFilter('cast', f)),
+  map(lit('activate abilities of cards in graveyards'), () => ({ what: 'activate' as const, from: ['graveyard' as const] })),
   map(alt(lit("activate planeswalkers' loyalty abilities"), lit('activate loyalty abilities of planeswalkers'), lit('activate loyalty abilities')), () => ({ what: 'activate' as const, loyalty: true as const })),
   map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? withFilter('activate', withoutZone(f.f)) : null)),
   map(lit('activate abilities'), () => ({ what: 'activate' as const })),
-  map(lit('play lands from graveyards'), () => ({ what: 'playLand' as const, from: ['graveyard' as const] })),
+  map(seq(lit('cast spells from'), many(alt(map(word('graveyards'), () => 'graveyard' as const), map(word('libraries'), () => 'library' as const), map(word('exile'), () => 'exile' as const)), word('or'), 1)), ([, from]) => ({ what: 'cast' as const, from })),
+  map(lit('cast spells from your hand'), () => ({ what: 'cast' as const, from: ['hand' as const] })),
+  map(alt(lit('play lands from graveyards'), lit('play land cards from graveyards')), () => ({ what: 'playLand' as const, from: ['graveyard' as const] })),
   map(lit('play lands'), () => ({ what: 'playLand' as const })),
   map(lit('lose the game'), () => ({ what: 'loseGame' as const })),
   map(lit('win the game'), () => ({ what: 'winGame' as const })),
@@ -95,7 +98,15 @@ const cantList: P<Cant[]> = map(seq(many(cantOne, word('or', 'and'), 1), opt(alt
 const cants: P<Cant[]> = map(many(cantList, seq(word('or', 'and'), CANT), 1), (lists) => lists.flat());
 
 /** "<players> can't <this> or <that>", once for a group or (in an effect) any player an instruction can name. */
+/** "Cast spells only during their own turns", "cast spells and activate abilities only any time they could cast a sorcery": what they can't do at any other time (CR 101.2, 307.5). */
+const onlyThen: P<Cant[]> = map(seq(lit('cast spells'), opt(lit('and activate abilities')), alt(
+  map(alt(lit('only during their own turns'), lit('only during their own turn')), () => 'othersTurns' as const), map(alt(lit('only any time they could cast a sorcery'), lit('only at any time they could cast a sorcery')), () => 'offSorcery' as const))), ([, too, during]) =>
+  [{ what: 'cast' as const, during }, ...(too === undefined ? [] : [{ what: 'activate' as const, during }])]);
 const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[] }> => alt<P<{ who: W; cants: Cant[] }>[]>(
+  map(seq(who, word('can'), onlyThen), ([w, , list]) => ({ who: w, cants: list })),
+  map(seq(who, CANT, lit('cast spells during combat')), ([w]) => ({ who: w, cants: [{ what: 'cast' as const, during: 'combat' as const }] })),
+  // "You can't play lands or cast spells from your hand" (CR 305.1, 601.2a): the place is said of both.
+  map(seq(who, CANT, lit('play lands or cast spells from your hand')), ([w]) => (w !== 'you' ? null : { who: w, cants: [{ what: 'playLand' as const, from: ['hand' as const] }, { what: 'cast' as const, from: ['hand' as const] }] })),
   map(seq(who, CANT, cants), ([w, , list]) => ({ who: w, cants: list })),
   // Hexproof and shroud of a player (CR 702.11d, 702.18).
   map(seq(who, word('have', 'has', 'gain', 'gains'), word('hexproof', 'shroud')), ([w, , kw]) => ({ who: w, cants: [{ what: 'beTargeted' as const, by: kw === 'hexproof' ? 'opponents' as const : 'anyone' as const }] })),
@@ -170,6 +181,7 @@ const objectRule: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
   map(seq(lazy(() => affected), CANT, lit('have counters put on (it|them)')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters' })]),
   map(seq(lazy(() => affected), CANT, lit('be the (target|targets) of'), targetedBy), ([a, , , by]) => [rule({ k: 'objectCant', affected: a, what: 'beTargeted', by })]),
   // "Spells can't be countered", "creature spells you control can't be countered" (CR 101.2).
+  map(seq(lit('spells and abilities'), CANT, lit('be countered')), () => [rule({ k: 'objectCant', affected: { filter: { zone: 'stack', onStack: ['spell', 'activated', 'triggered'] } }, what: 'beCountered' })]),
   map(seq(filterPhrase, CANT, lit('be countered')), ([f]) => (f.plural && f.f.zone === 'stack' ? [rule({ k: 'objectCant', affected: { filter: f.f }, what: 'beCountered' })] : null)),
   map(lit("activated abilities can't be activated"), () => [rule({ k: 'playerCant', who: 'eachPlayer', what: 'activate' })]),
 );
@@ -215,7 +227,7 @@ const howMuch: P<{ delta: CostSymbol[]; x: string | null }> = alt<P<{ delta: Cos
 /** Amounts the engine can count as a cost is worked out (playerRules.ts counted). */
 function countable(q: Quantity): boolean {
   if (typeof q === 'number') return true;
-  if ('count' in q) return q.count.controller !== 'defendingPlayer' && q.count.controller !== 'thatPlayer';
+  if ('count' in q) return q.of === undefined && q.count.controller !== 'defendingPlayer' && q.count.controller !== 'thatPlayer';
   if ('total' in q) return q.of.controller !== 'defendingPlayer' && q.of.controller !== 'thatPlayer';
   if ('mostOfOpponent' in q || 'colorsAmong' in q) return !('cast' in q);
   if ('countersOn' in q) return q.countersOn.t === 'self';
@@ -236,6 +248,7 @@ const perEach: P<Quantity> = alt<P<Quantity>[]>(
   map(alt(lit('for each spell you have already cast this turn'), lit("for each spell you've already cast this turn"),
     lit("for each other spell you've cast this turn"), lit('for each other spell you have cast this turn')), () => ({ happened: 'spell' as const, who: 'you' as const })),
   // (Each creature once, however often it attacked.)
+  map(lit('for each creature you attacked with this turn'), () => ({ happened: 'creatureAttacked' as const, who: 'you' as const })),
   map(lit('for each creature that attacked this turn'), () => ({ happened: 'creatureAttacked' as const, who: 'anyone' as const })),
   map(lit('for each spell your opponents have cast this turn'), () => ({ happened: 'spell' as const, who: 'opponents' as const })),
   map(lit('for each 1 life you gained this turn'), () => ({ happened: 'lifeGained' as const, who: 'you' as const })),

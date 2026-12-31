@@ -21,6 +21,17 @@ function paidModeKeywords(text: string): string {
   return text.replace(head[0], 'Choose ' + how + ' and pay the additional cost.').replace(/^\+[ \t]*(?=\{)/gm, '• ');
 }
 
+/** The parts of craft's cost that its materials are (CR 702.167a-b): permanents and cards of your graveyard alike, unless it says "cards". */
+function craftParts(said: string): string[] | null {
+  const FROM = ' from among your permanents and graveyard';
+  const each = /^an? [A-Z][a-z]+(?:, an? [A-Z][a-z]+)+,? and an? [A-Z][a-z]+$/.test(said) ? said.split(/,? and |, /).filter((x) => x !== '') : null;
+  if (each) return each.map((x) => 'Exile ' + x + FROM);
+  if (/^one or more$/i.test(said)) return ['Exile one or more things' + FROM];
+  if (/^(?:one|two|three|four|five|six) or more [\w /]+ cards$/i.test(said)) return ['Exile ' + said + ' from your graveyard'];
+  const m = /^((?:one|two|three|four|five|six) or more |two |three |four |five |six )?([A-Za-z]+)$/i.exec(said);
+  return m ? ['Exile ' + (m[1] ?? (/^[aeiou]/i.test(m[2] as string) ? 'an ' : 'a ')) + m[2] + FROM] : null;
+}
+
 /**
  * Keywords that are a short way of writing whole abilities, written out (CR 702): the reader then
  * reads those, and a part it cannot carry out leaves them to the players as any text does.
@@ -44,8 +55,9 @@ function writtenOut(text: string, card: Card): string {
       case 'champion': return /^an? [\w ]+$/.test(cost) ? 'When ~ enters, champion ' + cost + ".\nWhen ~ leaves the battlefield, return the exiled card to the battlefield under its owner's control." : line;
       // CR 702.167a.
       case 'craft': {
-        const c = /^with (one or more |two |three |four |five |six )?([A-Za-z]+) ((?:\{[^}]+\})+)$/i.exec(cost);
-        return c ? c[3] + ', Exile ~, Exile ' + (c[1] ?? (/^[aeiou]/i.test(c[2] as string) ? 'an ' : 'a ')) + c[2] + " from among your permanents and graveyard: Return ~ to the battlefield transformed under its owner's control. Activate only as a sorcery." : line;
+        const c = /^with (.+?) ((?:\{[^}]+\})+)$/i.exec(cost);
+        const parts = c && craftParts(c[1] as string);
+        return c && parts ? c[2] + ', Exile ~, ' + parts.join(', ') + ": Return ~ to the battlefield transformed under its owner's control. Activate only as a sorcery." : line;
       }
       case 'modular': return /^\d+$/.test(cost) ? '~ enters with ' + cost + ' +1/+1 counter' + (cost === '1' ? '' : 's') + ' on it.\nWhen ~ dies, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on ~.' : line;
       default: return line;
@@ -72,11 +84,16 @@ const SAME_AS: readonly [RegExp, string][] = [
   // "That creature" is the one the Aura was on as it left.
   [/(attach [^.\n]+? to it\. When [^,\n]+? leaves the battlefield, )that creature's controller sacrifices it\./g, '$1sacrifice enchanted creature by its controller.'],
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
+  [/^Each creature spell you cast costs (\{\d+\}) less to cast if it has mutate\./gm, 'Creature spells with mutate you cast cost $1 less to cast.'],
+  [/^(This creature|~) has ([a-z ]+?) if it devoured a creature\./gm, 'As long as ~ devoured a creature, ~ has $2.'],
+  // "The exiled cards used to craft it" (CR 702.167c; grammar/linked.ts craftedSuffix).
+  [/\bthe exiled cards used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'cards used to craft ~'],
+  [/\bthe exiled card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'the card used to craft ~'],
+  [/\ban exiled (creature )?card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'a $1card used to craft ~'],
+  // Either cost (CR 702.6a): the same as having the ability with each of them.
+  [/^Equip ((?:\{[^}\s]+\})+) or ((?:\{[^}\s]+\})+)(?: \([^)\n]*\))?$/gm, 'Equip $1\nEquip $2'],
   // Affinity given to spells is the cost reduction it stands for (CR 702.41a).
   [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
-  // Where the spell goes as it resolves is all the first sentence says; said last, the rest still happens.
-  // Names are not "~" yet here: one thing that is not a target, spoken of before the players do anything.
-  [/^Exile ((?:this (?:spell|card|sorcery|instant)|[A-Z](?:(?! all | each )[^.])*))\. (Each player discards their hand), then returns (up to \w+ cards from their graveyard to their hand)\.$/gm, '$2. Each player returns $3. Exile $1.'],
   [/^Create a (.+) creature token for each creature put into your graveyard from the battlefield this turn\./gm, 'Create X $1 creature tokens, where X is the number of creatures put into your graveyard from the battlefield this turn.'],
   [/to the battlefield under its owner's control( at the beginning of the next end step)\. If it enters as a creature, it enters with an additional \+1\/\+1 counter on it\./g, "to the battlefield under its owner's control with a +1/+1 counter on it if it's a creature$1."],
   [/(leaves the battlefield)\. Tap that creature as it phases in this way\./g, '$1, tapped as it phases in.'],
@@ -113,6 +130,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^Bargain(?: \([^)\n]*\))?$/gm, 'As an additional cost to cast this spell, you may sacrifice an artifact, enchantment, or token.'],
   [/\b(~|this spell) was bargained\b/gi, "$1's additional cost was paid"],
   [/\bit was bargained\b/g, "its additional cost was paid"],
+  [/^(This spell|~) costs (\{\w+\}) less to cast if it's bargained\./gm, "$1 costs $2 less to cast if this spell's additional cost was paid."],
   [/\bwas bargained\b/g, "'s additional cost was paid"],
   // Collect evidence as an optional additional cost (CR 701.59c); forage is one of two things done (CR 701.61a).
   [/\bif evidence was collected\b/gi, "if ~'s additional cost was paid"],
@@ -210,6 +228,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // A Blood token has no colour, so a colour it becomes is the same added or set (CR 105.3).
   [/\b(target Blood token you control becomes a 2\/2 black Bat creature with flying and haste in addition to its other) types\b/g, '$1 colors and types'],
   [/^Choose target creature\. (You lose \d+ life\. Until end of turn, )that creature gains\b/g, '$1target creature gains'],
+  // "It" deals the damage to "that creature", so it is ~ itself.
+  [/^(Whenever (~|this creature) (?:blocks|becomes blocked by) an? [^,.\n]*creature[^,.\n]*, )it (deals \w+ damage to that creature\.)/gm, '$1$2 $3'],
   // Sacrificing none draws none, so "If you do" adds nothing (CR 608.2c).
   [/\b([Ss]acrifice any number of [^.]+?)\. (?:If you do, )?[Dd]raw that many cards\./g, '$1, then draw that many cards.'],
   [/\bEach land and Ally you control has\b/g, 'Lands and Allies you control have'],
@@ -311,6 +331,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(?<=\b[Cc]hoose a color\. [^\n]*) of that color\b/g, ' of the chosen color'],
   // An emblem speaking of itself (CR 114.3).
   [/\bthis emblem deals\b/g, '~ deals'],
+  // Affinity of the spell itself, where no reminder text says what it stands for (CR 702.41a).
+  [/^Affinity for ([a-z ]+)s(?: \([^)\n]*\))?$/gm, 'This spell costs {1} less to cast for each $1 you control.'],
   // Affinity (CR 702.41a) of a spell that is still to come.
   [/\b(The next [^\n.]*you cast this turn) has affinity for artifacts\./g, '$1 costs {1} less to cast for each artifact you control.'],
   // Only permanents are dealt excess damage (CR 120.10); of damage to one target creature that is that creature.

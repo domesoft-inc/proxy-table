@@ -181,7 +181,7 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
 function openTargets(state: GameState, lib: CardLibrary, b: Board, rb: RuleBoard, d: Derived, targets: readonly Target[]): Target[] {
   const kept = protectedDefenders(state, rb, d);
   // CR 508.1c, 508.5: "can't attack unless defending player controls an Island", asked of the player each target means.
-  const asked = rb.byDefender.filter((m) => affects(state, m.rule, m.src, d, rb.all));
+  const asked = rb.byDefender.filter((m) => m.rule.k === 'cantAttack' && affects(state, m.rule, m.src, d, rb.all));
   const shut = (seat: Seat | null): boolean => seat !== null && asked.some((m) => condition(state, lib, m.cond, { controller: m.src.controller, source: m.src.id, defender: seat }) === true);
   const open = targets.filter((t) => {
     if (asked.length > 0 && shut(defenderFor(state, lib, t))) return false;

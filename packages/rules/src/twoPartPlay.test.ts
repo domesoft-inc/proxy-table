@@ -232,3 +232,16 @@ describe('the computer player and a card in two parts', () => {
     expect(think(prepared, [reader])).toMatchObject({ t: 'cast', face: 'back' });
   });
 });
+
+it('an adventurer card whose creature has no text of its own: all of it is the Adventure (CR 716.2)', () => {
+  const plain = read(written('Test Smith // Test Smash', 'Creature — Dwarf // Instant — Adventure', '{1}{R} // {R}', 'Destroy target artifact. (Then exile this card. You may cast the creature later from exile.)', { pt: '2/1', layout: 'adventure' }));
+  expect(halvesOf(plain.card)?.halves.map((h) => h.text)).toEqual(['', plain.card.text]);
+  const t = playTable({ hands: [[plain], []], battlefield: [[], [written('Test Relic', 'Artifact', '{1}', '')]] });
+  expect(casts(t).map((h) => h.label)).toEqual(['Cast Test Smith', 'Cast Test Smash']);
+  t.cast(0, 'Test Smith', aimAt(['Test Relic']), 'back');
+  expect([yard(t, 1), exiled(t)]).toEqual([['Test Relic'], ['Test Smith']]);
+  t.cast(0, 'Test Smith');
+  expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Smith'))).toMatchObject({ name: 'Test Smith', power: 2 });
+  // Without the names of both there is nothing to tell the parts by.
+  expect(halvesOf({ ...plain.card, name: 'Test Smith' })).toBeNull();
+});

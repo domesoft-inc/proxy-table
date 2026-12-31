@@ -17,6 +17,8 @@ export const SPLICE_TITLE = 'choosing how to cast a spell';
 /** Time travel (effects/suspend.ts, CR 701.56): what gets one more time counter, then what loses one. */
 export const TIME_MORE_TITLE = 'time traveling: adding counters';
 export const TIME_LESS_TITLE = 'time traveling: removing counters';
+/** Whether a mutating creature goes on top of the one it merges with (mutate.ts, CR 702.140c). */
+export const MUTATE_TITLE = 'putting a mutating creature on top or underneath';
 /** Whether an opponent pays tribute (tribute.ts, CR 702.104). */
 export const TRIBUTE_TITLE = 'deciding about tribute';
 /** "You may choose not to untap ~ during your untap step" (untapStep.ts); the computer player takes the answer the engine proposes. */

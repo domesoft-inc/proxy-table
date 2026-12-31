@@ -24,6 +24,7 @@
 import { giftsIn, giftsToCard, isYardWay, lentToCard } from './spellKeywords.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
+import { couldMutate } from './casting.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { everyCreatureType, shareCreatureType } from './creatureTypes.js';
@@ -38,7 +39,7 @@ import type { CardLibrary } from './library.js';
 import { faceOf, getDef } from './library.js';
 import { linkedIds } from './linked.js';
 import { newId } from './rng.js';
-import { nextSpellGets } from './playerRules.js';
+import { castThisTurn, nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, RuleEffect, Seat, Task, TurnLog, ZoneName } from './state.js';
 import { cardOf, findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
@@ -87,6 +88,18 @@ export function seenTopCards(state: GameState, lib: CardLibrary, seat: Seat | nu
   // the announcement can still be taken back (CR 601.2, 734.1).
   const before = state.casting?.checkpoint.zones.library;
   for (const m of ruleBoard(state, lib).mods) {
+    // CR 402.3: "your opponents play with their hands revealed" shows every card of those hands to everybody.
+    if (m.rule.k === 'revealHands') {
+      for (let s = 0; s < state.seats; s++) if (playerMatches(m.rule.who, m.src.controller, s)) for (const id of state.zones.hand[s] ?? []) if (!out.includes(id)) out.push(id);
+      continue;
+    }
+    if (m.rule.k === 'revealTop' && m.rule.who === 'eachPlayer') {
+      for (let s = 0; s < state.seats; s++) {
+        const top = topCard(state, s);
+        if (top !== null && !(before && before[s]?.at(-1) !== top) && !out.includes(top)) out.push(top);
+      }
+      continue;
+    }
     const shown = m.rule.k === 'revealTop';
     if (!shown && (m.rule.k !== 'lookAtTop' || m.src.controller !== seat || m.rule.who !== 'you')) continue;
     const whose = shown || seat === null ? m.src.controller : seat;
@@ -301,7 +314,7 @@ function emergeWays(state: GameState, lib: CardLibrary, seat: Seat, a: AbilityOf
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null || (a.kind === 'keyword' && a.kw === 'disturb'));
 
-interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
+interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' | 'mutate' }
 
 /** CR 702.190a: during the declare blockers step of the seat's own turn. */
 export const sneakTime = (state: GameState, seat: Seat): boolean => state.turn.active === seat && state.turn.step === 'declareBlockers';
@@ -309,7 +322,7 @@ export const sneakTime = (state: GameState, seat: Seat): boolean => state.turn.a
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate' };
 
 /** What a rule says becomes of the spell and of the permanent it becomes. */
 const onward = (r: CastFrom): Permission => ({ ...(r.after ? { after: r.after } : {}), ...(r.enterWith ? { enterWith: r.enterWith } : {}) });
@@ -422,7 +435,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     }
     if (p.using) {
       // "You may cast ~ from your graveyard using its blitz ability": for that cost and no other (CR 118.9a).
-      for (const a of abilities) if (a.kind === 'keyword' && a.kw === p.using && a.cost) out.push(altWay(a.kw, a.cost, p));
+      for (const a of abilities) if (a.kind === 'keyword' && a.kw === p.using && a.cost && (a.kw !== 'mutate' || couldMutate(state, lib, seat, obj))) out.push(altWay(a.kw, a.cost, p));
       continue;
     }
     if (!noManaCost) {
@@ -442,7 +455,15 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       }
     }
     // Those that a permanent offers for spells of a kind, wherever they are cast from (CR 118.9).
-    for (const m of ruleBoard(state, lib).mods) if (m.rule.k === 'altCostOf' && m.src.controller === seat && fits(state, m.rule.spells, d, seat, m.src.id)) out.push(altWay('alternative', m.rule.cost, { ...p, plain: undefined, via: p.via ?? m.src.id }));
+    for (const m of ruleBoard(state, lib).mods) {
+      const r = m.rule;
+      if (r.k !== 'altCostOf' || !playerMatches(r.who, m.src.controller, seat) || !fits(state, r.spells, d, seat, m.src.id)) continue;
+      if ((r.from && !r.from.includes(zone)) || (r.ownTurn && state.turn.active !== seat) || (r.firstOfTurn && castThisTurn(state, seat, undefined) !== 0)) continue;
+      const key = m.src.id + '#' + JSON.stringify(r.spells);
+      // (A leave good for one spell a turn that is itself used up by the cast is not joined with another such.)
+      if (r.once && (p.once || (readTurnLog(state)?.castPermissionsUsed ?? []).includes(key))) continue;
+      out.push(altWay('alternative', r.cost, { ...p, plain: undefined, via: p.via ?? m.src.id, ...(r.once ? { once: true as const, key } : {}) }));
+    }
     // The card's own alternative costs, with their conditions (CR 118.9, 702.137a), and evoke that a permanent gives to spells cast from hand.
     for (const a of [...abilities, ...(zone === 'hand' ? evokeGiven(state, lib, seat, d) : [])]) {
       if (a.kind === 'keyword' && a.kw === 'spectacle' && a.cost) {
@@ -458,6 +479,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'blitz' || a.kw === 'evoke' || a.kw === 'impending') && a.cost) {
         // CR 702.109a, 702.152a, 702.74a, 702.176a: whenever the card could be cast, for that cost instead (dash.ts and keywordAbilities.ts have what follows).
         out.push(altWay(a.kw, a.cost, p));
+      } else if (a.kind === 'keyword' && a.kw === 'mutate' && a.cost) {
+        // CR 702.140a: only with a non-Human creature of its owner to target (mutate.ts).
+        if (d.face !== 'back' && couldMutate(state, lib, seat, obj)) out.push(altWay('mutate', a.cost, p));
       } else if (a.kind === 'keyword' && a.kw === 'overload' && a.cost) {
         // CR 702.96a: what the spell then does is read beside its own text; a text that was not read that way offers nothing.
         if (abilities.some((x) => x.kind === 'spell' && x.overload)) out.push(altWay(OVERLOAD_TAG, a.cost, p));
@@ -547,6 +571,8 @@ export function landPermission(state: GameState, lib: CardLibrary, seat: Seat, o
 
 /** CR 601.3b: a static ability lets seat cast this spell as though it had flash. */
 export function flashPermitted(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): boolean {
+  // Its own "you may cast this spell as though it had flash if ...".
+  if (d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'flashIf' && (m.rule.cond === undefined || condition(state, lib, m.rule.cond, { controller: seat, source: d.id }) === true)))) return true;
   // Or a resolved effect does, for the time it said, whatever is left on the battlefield.
   if ((state.playerRules ?? []).some((e) => e.rule.k === 'flashFor' && e.seats.includes(seat) && fits(state, e.rule.spells, d, seat, e.source ?? d.id))) return true;
   if (nextSpellGets(state, seat, d, 'flash')) return true;

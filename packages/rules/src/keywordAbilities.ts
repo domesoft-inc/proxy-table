@@ -10,7 +10,7 @@ import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from 
 import { UNBLOCKED_BACK } from './dash.js';
 import { foretellAbilities } from './foretell.js';
 import { dataSpan, keywordAbility } from './ir.js';
-import { ripple, CASCADE, CASUALTY, CONSPIRE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
+import { ripple, CASCADE, CASUALTY, CASUALTY_X, CONSPIRE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, saddleAbilities, suspendAbilities } from './keywordCrewSuspend.js';
 
 type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
@@ -170,7 +170,7 @@ const EVOKE: AbilityIR[] = [made('Evoke (when it enters, if its evoke cost was p
 const EVOLVE: AbilityIR[] = [made('Evolve (when a creature you control with greater power or toughness enters, a +1/+1 counter on it)', {
   kind: 'triggered', when: { ev: 'enters', filter: { types: ['creature'], controller: 'you', other: true } }, optional: false,
   ifCond: { c: 'any', conds: [bigger('power'), bigger('toughness')] },
-  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
+  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }, { op: 'acted', what: ME, act: 'evolves' }] },
 })];
 
 /** CR 702.123a: the counters if chosen; otherwise, or if it has gone, the Servos. */
@@ -425,7 +425,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'cascade': return CASCADE;
     case 'squad': return SQUAD;
     case 'replicate': return REPLICATE;
-    case 'casualty': return CASUALTY;
+    case 'casualty': return a.arg === 'x' ? CASUALTY_X : CASUALTY;
     case 'ripple': return a.n === undefined ? [] : ripple(a.n);
     case 'conspire': return CONSPIRE;
     case 'firebending': return firebending(a);

@@ -62,6 +62,19 @@ describe('a card with bestow', () => {
   });
 });
 
+describe('a card with mutate', () => {
+  const drake = readCard('Test Drake', 'Creature — Drake', '{4}{G}', 'Mutate {G}\nFlying', '2/5');
+  it('is cast for its mutate cost onto its own creature when that is all it can pay, the bigger of the two on top', () => {
+    for (const [mine, top] of [[bear, 'Test Drake'], [creature('Test Giant', '{G}', 9, 9), 'Test Giant']] as const) {
+      const r = play({ cast: drake, battlefield: [[mine], [ox]], pool: 'G' });
+      expect([r.inZone('battlefield', 0), r.inZone('battlefield', 1)]).toStrictEqual([[top], ['Test Ox']]);
+    }
+  });
+  it('is a creature of its own when it can pay for that', () => {
+    expect(play({ cast: drake, battlefield: [[bear], []], pool: 'GGGGG' }).inZone('battlefield', 0)).toStrictEqual(['Test Bear', 'Test Drake']);
+  });
+});
+
 describe('questions that say what follows the choice', () => {
   it('keeps as many of its creatures as it may, the best ones, when the rest are sacrificed', () => {
     const cull = readCard('Test Cull', 'Sorcery', '{1}', 'Target opponent chooses up to two creatures they control, then sacrifices the rest.');

@@ -1,6 +1,7 @@
 // What the rules themselves define: the predefined tokens (CR 111.10) and the abilities that
 // keywords stand for (CR 702). Both are written as ability IR, so the same executor, trigger
-// matcher and activation code that run a card's own text run these.import { SIEGE_DEFEAT } from './battles.js';
+// matcher and activation code that run a card's own text run these.
+import { SIEGE_DEFEAT } from './battles.js';
 import type { AbilityIR, AbilityOf, CostIR, KeywordId, ObjectFilter, TargetReq } from './ir.js';
 import { dataSpan, keywordAbility } from './ir.js';
 import type { CopiableValues, Derived, DerivedAbility } from './state.js';
@@ -180,7 +181,7 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
       // CR 702.6a: attach to target creature you control, as a sorcery.
       if (!a.cost) return null;
       return understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>(a.span.text, {
-        kind: 'activated', cost: a.cost, mana: false, timing: 'sorcery',
+        kind: 'activated', cost: a.cost, mana: false, timing: 'sorcery', ...(a.less ? { less: a.less } : {}), ...(a.limit ? { limit: a.limit } : {}),
         effect: { steps: [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: a.filter ? { ...EQUIP_TARGET, filter: { ...a.filter, types: ['creature'], controller: 'you' }, text: 'target ' + filterText({ ...a.filter, types: ['creature'], controller: 'you' }) } : EQUIP_TARGET } }] },
       });
     case 'partnerWith':

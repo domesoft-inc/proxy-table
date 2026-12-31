@@ -10,14 +10,17 @@ import { TRIBUTE, tributesOf } from './tribute.js';
 import { putCounters } from './replaceTasks.js';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
+import { everyCreatureType } from './creatureTypes.js';
 import { emit } from './events.js';
-import type { AbilityIR, AbilityOf } from './ir.js';
+import type { AbilityIR, AbilityOf, ObjectFilter } from './ir.js';
 import { keywordAbility } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { newId } from './rng.js';
-import type { GameObject, GameState, ObjId, Task } from './state.js';
-import { findObject, makeMoveRequest, stamp } from './state.js';
+import type { GameObject, GameState, Json, ObjId, Task } from './state.js';
+import { findObject, getObject, makeMoveRequest, stamp } from './state.js';
 import { cantBeSacrificed } from './playerRules.js';
+import { matchesObjectFilter } from './layers.js';
+import { filterText } from './text/explain.js';
 import { enteredTogether, without } from './replace.js';
 import { moveObjects } from './zones.js';
 
@@ -57,9 +60,11 @@ export function riotAfterEntering(state: GameState, lib: CardLibrary, id: ObjId)
   if (!obj || obj.zone !== 'battlefield') return;
   const d = chars(state, lib, id);
   // A spell's permanent is looked at twice (stack.ts): it is asked once for each devour it has.
-  const devours = d.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'devour' && a.ir.n !== undefined ? [a.ir.n] : []));
+  const devours = d.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'devour' && (a.ir.n !== undefined || a.ir.x !== undefined) ? [{ n: a.ir.n ?? null, ...(a.ir.filter ? { filter: a.ir.filter } : {}) }]
+    // The same said of other things, which is no devouring.
+    : a.ir.kind === 'replacement' && a.ir.rep.apply.k === 'sacrificesForCounters' ? [{ n: a.ir.rep.apply.each, filter: a.ir.rep.apply.filter, said: true }] : []));
   if (devours.length > 0 && !state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'devour' && t.memo.obj === id)) {
-    queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: devours } });
+    queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: devours as unknown as Json } });
   }
   const tributes = tributesOf(state, lib, id);
   if (tributes.length > 0 && !state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === TRIBUTE && t.memo.obj === id)) {
@@ -115,10 +120,12 @@ export function runReadAhead(state: GameState, lib: CardLibrary, t: Task): void 
  */
 export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
   const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
-  const left = Array.isArray(t.memo.left) ? t.memo.left.filter((x): x is number => typeof x === 'number') : [];
-  const n = left[0];
+  const left = Array.isArray(t.memo.left) ? t.memo.left : [];
+  const first = left[0] as { n: number | null; filter?: ObjectFilter; said?: true } | undefined;
   const answer = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
-  if (n === undefined || findObject(state, id)?.zone !== 'battlefield') return;
+  if (first === undefined || findObject(state, id)?.zone !== 'battlefield') return;
+  // Another quality than creatures (CR 702.82c); n null: as many counters for each as there are ("devour X").
+  const { n, filter = { types: ['creature'] } } = first;
   const d = chars(state, lib, id);
   const entry = state.events.find(({ e }) => e.k === 'zone' && e.to === 'battlefield' && e.new === id)?.e;
   const beside = [...(Array.isArray(t.memo.beside) ? t.memo.beside as ObjId[] : []), ...(entry?.k === 'zone' ? enteredTogether(state, entry.batch) : [])];
@@ -127,26 +134,28 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
   const able = state.zones.battlefield.filter((x) => {
     if (x === id || beside.includes(x)) return false;
     const other = chars(before, lib, x);
-    return other.controller === d.controller && other.types.includes('creature') && !cantBeSacrificed(before, lib, x);   // CR 101.2
+    return other.controller === d.controller && matchesObjectFilter(before, filter, other, d.controller, first.said ? id : null) && !cantBeSacrificed(before, lib, x);   // CR 101.2
   });
   if (t.stage === 0 && able.length > 0) {
     ask(state, makePrompt(state, {
-      seat: d.controller, for: id, title: 'choosing creatures to devour',
-      body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: 'Devour: sacrifice any number of creatures. ' + d.name + ' enters with ' + n + ' +1/+1 ' + (n === 1 ? 'counter' : 'counters') + ' for each.' },
+      seat: d.controller, for: id, title: first.said ? 'choosing what to sacrifice' : 'choosing what to devour',
+      body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: (first.said ? 'Sacrifice any number of ' : 'Devour: sacrifice any number of ') + filterText(filter, true) + '. ' + d.name + ' enters with ' + (n ?? 'as many') + ' +1/+1 ' + (n === 1 ? 'counter' : 'counters') + (n === null ? ' for each as you sacrifice.' : ' for each.') },
       default: { k: 'chooseObjects', objs: [] },
     }), { ...t, stage: 1 });
     return;
   }
   const eaten = answer?.k === 'chooseObjects' ? answer.objs.filter((x) => able.includes(x)) : [];
   if (eaten.length > 0) {
+    const self = getObject(state, id);
+    if (!first.said) self.devoured = [...(self.devoured ?? []), ...eaten.map((x) => { const was = chars(before, lib, x); return { types: [...was.types], subtypes: [...was.subtypes], everyCreatureType: everyCreatureType(was) }; })];
     const order = state.zones.battlefield;
     state.zones.battlefield = order.filter((x) => x !== id);
     moveObjects(state, lib, eaten.map((x) => makeMoveRequest(x, 'graveyard', 'sacrifice', { asEnters: id })));
     const now = state.zones.battlefield;
     state.zones.battlefield = [...order.filter((x) => x === id || now.includes(x)), ...now.filter((x) => !order.includes(x))];
-    putCounters(state, lib, id, '+1/+1', n * eaten.length, d.controller);
+    putCounters(state, lib, id, '+1/+1', (n ?? eaten.length) * eaten.length, d.controller);
   }
-  if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1), ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });
+  if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1) as unknown as Json, ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });
 }
 
 /** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */

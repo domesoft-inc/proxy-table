@@ -144,6 +144,8 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   // "Target spell, nonland permanent, or card in a graveyard": three zones, one target (CR 115.2).
   map(seq(lit('target spell'), punct(','), beforeComma, punct(','), lit('or card in a graveyard')), ([, , b]) =>
     ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? req('object', 1, 1, { filter: { zone: 'stack' }, or: b.f, orToo: { zone: 'graveyard' } }) : null)),
+  // "Any target that isn't a Dragon": a player, or a permanent any target may be that is none (CR 115.4).
+  map(seq(lit("any target that isn't a"), alt(map(word('commander'), (): ObjectFilter => ({ commander: true })), map(subtype, (s): ObjectFilter => ({ subtypes: [s.subtype] })))), ([, not]) => req('any', 1, 1, { filter: { not } })),
   map(lit('any target'), () => req('any', 1, 1)),
   map(lit('one or two targets'), () => req('any', 1, 2)),
   map(lit('one, two, or three targets'), () => req('any', 1, 3)),
@@ -171,6 +173,7 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), stackItem), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
   map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
   kindsOfTarget,
+  map(seq(fixed, word('target'), filterPhrase, lit('that share a (card|permanent) type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const })),
   map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'creatureType' as const })),
   map(seq(fixed, word('target'), filterPhrase, lit('that shares a card type with it')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const, shareWithPrevious: true as const })),
   map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
@@ -358,6 +361,7 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('each other opponent'), () => ({ t: 'player' as const, p: 'eachOtherOpponent' as const })),
   map(lit('each player'), () => ({ t: 'player' as const, p: 'eachPlayer' as const })),
   map(lit('defending player'), () => ({ t: 'player' as const, p: 'defendingPlayer' as const })),
+  map(lit('the chosen (player|opponent)'), () => ({ t: 'player' as const, p: 'chosenPlayer' as const })),
   map(lit('its controller'), () => ({ t: 'player' as const, p: 'controllerOfIt' as const })),
   // The noun is kept until settleThat.ts has seen that "it" is such a thing.
   map(seq(word('that', 'the'), word(...CONTROLLED.map((n) => n + "'s")), word('controller')), ([, w]) => ({ t: 'player' as const, p: 'controllerOfIt' as const, noun: CONTROLLED.find((n) => w === n + "'s") ?? 'permanent' })),

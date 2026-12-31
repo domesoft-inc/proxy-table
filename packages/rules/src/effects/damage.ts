@@ -19,6 +19,7 @@ import { gainLife } from '../replaceTasks.js';
 import { lifeLocked } from '../playerRules.js';
 import type { Derived, ObjId, Target, PreventionShield, Seat } from '../state.js';
 import { hasType } from '../state.js';
+import { noteActed } from './acted.js';
 import type { Out, Run, StepOf } from './context.js';
 import { makePrompt } from '../agenda.js';
 import { MANUAL, askFor, chosenOf, derivedOf, lostTarget, objectsOf, players, playersMeant, quantity, sourceDerived, speakOf, whole } from './context.js';
@@ -267,6 +268,7 @@ function fightEach(run: Run, step: StepOf<'fight'>, answers: Answer[] | null): O
   const picks = shieldPicks(run, shields);
   const asked = askShields(run, hits, picks);
   if (asked) return asked;
+  pairs.forEach((foe, i) => { noteActed(state, mine[i] as ObjId, 'fights'); noteActed(state, foe, 'fights'); });
   dealDamage(state, lib, hits, false, picks);
   return 'next';
 }
@@ -287,6 +289,8 @@ export function fight(run: Run, step: StepOf<'fight'>, answers: Answer[] | null 
   const picks = shieldPicks(run, answers);
   const asked = askShields(run, hits, picks);
   if (asked) { if (step.pair) run.memo.them = named; return asked; }
+  noteActed(state, a, 'fights');
+  noteActed(state, b, 'fights');
   dealDamage(state, lib, hits, false, picks);
   if (step.pair) run.memo.them = [a, b];
   return 'next';

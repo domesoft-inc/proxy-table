@@ -331,7 +331,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'clash': return e.seats.map(who).join(' and ') + ' clashed. ' + (e.won === null ? 'Nobody' : who(e.won)) + ' won the clash.';
     case 'coin': return who(e.seat) + ' flips a coin and ' + (e.won ? 'wins' : 'loses') + ' the flip.';
     case 'reveal': {
-      const what = e.to === 'all' ? e.objs.map((id) => refOf(state, lib, id)).map((r) => (r.ability ? 'an ability' : r.name)).join(', ') : count(e.objs.length, 'card');
+      const what = e.to === 'all' ? e.objs.map((id, i) => { const r = refOf(state, lib, id); const def = event.was?.shown?.[i]; return r.ability ? 'an ability' : r.name === HIDDEN && def ? lib.defs[def]?.faces[0]?.name ?? HIDDEN : r.name; }).join(', ') : count(e.objs.length, 'card');
       return 'Revealed ' + (e.to === 'all' ? 'to everyone' : 'to ' + e.to.map(who).join(' and ')) + ': ' + what + '.';
     }
     case 'target': {
@@ -342,7 +342,8 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'transform': return capital(obj(e.obj)) + ' transforms.';
     case 'reselected': return capital(obj(e.obj)) + ' now attacks ' + target(e.target) + '.';
     case 'ringTempts': return 'The Ring tempts ' + who(e.seat) + (e.bearer === null ? '.' : '; ' + obj(e.bearer, e.seat) + ' is their Ring-bearer.');
-    case 'acted': return e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act) + '.';
+    case 'acted': return e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act === 'becomesRenowned' ? 'becomes renowned' : e.act) + '.';
+    case 'did': return e.act === 'searches' ? who(e.seat) + ' searches their library.' : null;
     case 'miracle': return capital(obj(e.obj)) + ' is revealed for its miracle.';
     case 'spellBuried': return null;
     case 'madness': return capital(obj(e.obj)) + ' is exiled by its madness.';
@@ -386,6 +387,8 @@ function fixText(state: GameState, lib: CardLibrary, op: FixOp, who: (s: Seat) =
     case 'control': return 'gives ' + who(op.to) + ' control of ' + obj(op.obj) + until(op.until);
     case 'attach': return op.to === null ? 'unattaches ' + obj(op.obj) : 'attaches ' + obj(op.obj) + ' to ' + target(op.to);
     case 'duplicateToken': return 'creates another ' + obj(op.obj);
+    case 'merge': return 'puts ' + obj(op.obj) + (op.over ? ' on top of ' : ' under ') + obj(op.onto) + ': they are one permanent';
+    case 'split': return 'takes the cards from under ' + obj(op.obj);
     case 'transform': return 'turns ' + obj(op.obj) + ' over';
     case 'removeFromCombat': return 'removes ' + obj(op.obj) + ' from combat';
     case 'addAttacker': return 'makes ' + obj(op.obj) + ' attack ' + target(op.target);

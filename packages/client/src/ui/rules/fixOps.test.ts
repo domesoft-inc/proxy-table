@@ -33,7 +33,7 @@ describe('the fix forms', () => {
   it('cover every fix the engine has', () => {
     // FixKind in actions.ts; a kind added there without a form shows up here.
     const all: FixKind[] = [
-      'move', 'tap', 'counters', 'damage', 'choice', 'pt', 'keyword', 'control', 'attach', 'transform', 'removeFromCombat', 'addAttacker', 'addBlocker',
+      'move', 'tap', 'counters', 'damage', 'choice', 'pt', 'keyword', 'control', 'attach', 'transform', 'merge', 'split', 'removeFromCombat', 'addAttacker', 'addBlocker',
       'removeStackItem', 'addStackItem', 'token', 'life', 'commanderDamage', 'commanderCasts', 'addMana', 'draw', 'mill', 'shuffle', 'reveal', 'look',
       'setStep', 'setPriority', 'dayNight', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'mark', 'haunt', 'encode', 'initiative', 'dungeon', 'dungeonDone', 'speed', 'blessing', 'emblem', 'removeEmblem', 'duplicateToken',
     ];
@@ -136,6 +136,8 @@ describe('the fix forms', () => {
       attach: { obj: land.id, to: null },
       duplicateToken: { obj: creature.id },
       transform: { obj: creature.id },
+      merge: { obj: land.id, onto: creature.id, over: true },
+      split: { obj: creature.id },
       removeFromCombat: { obj: creature.id },
       addAttacker: { obj: creature.id, target: { player: 1 - a } },
       addBlocker: { obj: creature.id, blocking: creature.id },

@@ -19,10 +19,14 @@ const withIt = alt(lit('exiled with ~'), lit('exiled with it'), lit('exiled by ~
 /** A suffix of a description: "creature card exiled with ~" (filter.ts). */
 export const linkedSuffix: P<Partial<ObjectFilter>> = map(seq(opt(lit('you own')), withIt), ([own]): Partial<ObjectFilter> => ({ zone: 'exile', linkedTo: 'exiled', ...(own === undefined ? {} : { owner: 'you' as const }) }));
 
+/** The same of the cards used to craft it (CR 702.167c), as sameWords.ts writes them. */
+export const craftedSuffix: P<Partial<ObjectFilter>> = map(lit('used to craft ~'), (): Partial<ObjectFilter> => ({ zone: 'exile', linkedTo: 'crafted' }));
+
 /** "the exiled card", "the exiled creatures", "the chosen creature": what a linked ability of the same card exiled or chose (target.ts objectRef). */
 export const linkedRef: P<Ref> = alt<P<Ref>[]>(
   // "The Borg assimilated with ~" (CR 701.72c; keywordsMore.ts assimilate).
   map(lit('the borg assimilated with ~'), (): Ref => ({ t: 'linked', key: 'chosen' })),
+  map(lit('the card used to craft ~'), (): Ref => ({ t: 'linked', key: 'crafted' })),
   map(seq(word('the'), word('exiled'), word('card', 'cards', 'creature', 'creatures', 'permanent', 'permanents')), (): Ref => ({ t: 'linked', key: 'exiled' })),
   map(seq(word('the'), word('chosen'), word('creature', 'permanent')), (): Ref => ({ t: 'linked', key: 'chosen' })),
 );
@@ -96,11 +100,12 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
     // "put a creature card with mana value X or less exiled with ~ onto the battlefield": one of them,
     // chosen as the effect resolves (CR 608.2d), under your control unless it says otherwise (CR 110.2a).
     map(seq(word('put', 'return'), word('a', 'an'), t.filterPhrase, opt(mvX), opt(withIt), alt(lit('onto the battlefield'), lit('to the battlefield')), t.how), ([, , f, mv, w, , h]): Steps | null => {
-      if (f.plural || (f.f.linkedTo !== 'exiled' && w === undefined)) return null;
+      const key = f.f.linkedTo === 'crafted' ? 'crafted' as const : 'exiled' as const;
+      if (f.plural || (f.f.linkedTo !== key && w === undefined)) return null;
       // (The description itself may have taken "with mana value X or less".)
       const { zone: _z, linkedTo: _l, manaValueX: x, ...only } = f.f;
       const mvx = mv ?? x;
-      const what: Ref = { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}), ...(mvx !== undefined ? { mvX: mvx } : {}) };
+      const what: Ref = { t: 'linked', key, ...(Object.keys(only).length > 0 ? { only } : {}), ...(mvx !== undefined ? { mvX: mvx } : {}) };
       return [{
         op: 'move', what, to: 'battlefield', ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}),
         under: h.under ?? 'you', ...(h.counters ? { counters: h.counters } : {}), ...(h.attacking ? { attacking: true as const } : {}), pick: { n: 1 },

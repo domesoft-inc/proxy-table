@@ -253,7 +253,9 @@ describe('no seat learns of a card it may not know (CR 400.2, 701.20e)', () => {
         return asked === 1 && take ? pick('Secret Isle')(p, t) : undefined;
       });
       expect([asked, seen(t, 'Secret A'), seen(t, 'Secret B'), seen(t, 'Secret C')]).toStrictEqual([2, [0], [0], []]);
-      expect(seen(t, 'Secret Isle')).toStrictEqual(take ? [0, 1, 2, null] : [0]);
+      // The card taken was shown as it was taken, and is its owner's alone once the ability has resolved (CR 701.20a).
+      expect(t.sc.state.events.some((e) => e.e.k === 'reveal' && e.e.to === 'all' && e.e.objs.includes(t.sc.id('Secret Isle')))).toBe(take);
+      expect(seen(t, 'Secret Isle')).toStrictEqual([0]);
     }
   });
   it('a land discarded to cast a card from the graveyard: not named before it is paid, nor after a cancel', () => {

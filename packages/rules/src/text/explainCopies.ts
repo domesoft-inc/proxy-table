@@ -18,7 +18,7 @@ export function copySpellText(s: Extract<StepIR, { op: 'copySpell' }>, refText: 
   const subject = by === null ? (s.optional ? 'you may copy ' : 'copy ') : by + (s.optional ? ' may copy ' : ' copies ');
   const what = s.what.t === 'it' ? 'that spell' : refText(s.what);
   const who = by === null ? 'You' : 'They';
-  return subject + what + times(s.n, say) + (s.newTargets ? '. ' + who + ' may choose new targets for the ' + (many ? 'copies' : 'copy') : '');
+  return subject + what + times(s.n, say) + exceptText(s.except, many) + (s.newTargets ? '. ' + who + ' may choose new targets for the ' + (many ? 'copies' : 'copy') : '');
 }
 
 /** ", except it isn't legendary and it's a 1/1" (CR 707.9); '' with no exceptions. */
@@ -41,7 +41,7 @@ export function exceptText(mods: readonly Modification[] | undefined, many: bool
       }
       case 'setPT': return is + ' ' + (m.power === null ? '' : String(m.power)) + '/' + (m.toughness === null ? '' : String(m.toughness));
       case 'setTypes': { const words = [...(m.subtypes ?? []), ...(m.types ?? [])].join(' '); return is + ' ' + article(words) + words + (m.types ? ' and ' + (many ? 'lose' : 'loses') + ' all other card types' : ''); }
-      case 'setColors': return is + ' ' + (m.colors.length === 0 ? 'colorless' : m.colors.map((c) => COLOR_NAMES[c]).join(' and '));
+      case 'setColors': return is + ' ' + (m.colors.length === 5 ? 'all colors' : m.colors.length === 0 ? 'colorless' : m.colors.map((c) => COLOR_NAMES[c]).join(' and '));
       case 'addColors': return is + ' ' + m.colors.map((c) => COLOR_NAMES[c]).join(' and ') + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
       case 'addAbilities': return it + ' ' + (many ? 'have' : 'has') + ' ' + m.abilities.map((a) => (a.kind === 'keyword' ? a.span.text.toLowerCase() : '"' + a.span.text + '"')).join(' and ');
       default: return it + ' ' + (many ? 'are' : 'is') + ' changed (' + m.k + ')';

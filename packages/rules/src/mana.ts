@@ -11,6 +11,7 @@
 // asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
 // player makes that mana first (poolFor). Anything else (another creature
 // sacrificed, X tokens tapped) is activated step by step with priority and resolves at once (slowMana).
+import { craftedWith } from './linked.js';
 import { manaRules, tappedFor } from './tapMade.js';
 import { counterEffects } from './replace.js';
 import { ownWords } from './ownWords.js';
@@ -120,7 +121,7 @@ export function identityColors(state: GameState, lib: CardLibrary, seat: Seat): 
 /** The ways one addMana step can come out. Any color means one color, n times (CR 106.8 aside). */
 function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | 'devotionColor' | LandsMana | AmongMana | EachColorMana, n: number, combination = false, without?: ObjId): ManaType[][] {
   if (typeof said === 'object' && 'eachColorAmong' in said) {
-    const seen = new Set(allChars(state, lib, 'battlefield').filter((o) => o.id !== without && matchesFilter(said.eachColorAmong, o, { controller: seat })).flatMap((o) => o.colors));
+    const seen = new Set((said.eachColorAmong.linkedTo !== undefined ? craftedWith(state, lib, source, said.eachColorAmong) : allChars(state, lib, 'battlefield').filter((o) => o.id !== without && matchesFilter(said.eachColorAmong, o, { controller: seat }))).flatMap((o) => o.colors));
     return [Array.from({ length: n }, () => COLORS.filter((c) => seen.has(c))).flat()];
   }
   if (said === 'devotionColor') {
@@ -287,20 +288,23 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
   for (const { rule, src, controller, source } of manaRules(state, lib, 'tapBonus', field)) {
     const host = src ? findObject(state, src.id)?.attachedTo : undefined;
     if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && controller !== d.controller) continue;
-    if (rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
-    if (rule.on === 'yoursForC') {
+    if (rule.filter ? !matchesFilter(rule.filter, d, { controller, source }) : rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
+    const color = rule.chosenColor && src ? chosenOf(src).color : undefined;
+    if (rule.chosenColor && color === undefined) continue;
+    const only = rule.on === 'yoursForC' ? 'C' : color;
+    if (only !== undefined) {
       const made = info.options.filter((o) => o.length > 0);
-      const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"C"') : false;
-      if (!inX && !made.some((o) => o.includes('C'))) continue;
-      // One ability that makes {C} in some of the ways it offers only: the mana added would have no one place among them.
-      if (inX || !made.every((o) => o.includes('C'))) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
+      const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"' + only + '"') : false;
+      if (!inX && !made.some((o) => o.includes(only))) continue;
+      // One ability that makes that mana in some of the ways it offers only: the mana added would have no one place among them.
+      if (inX || !made.every((o) => o.includes(only))) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
     }
     if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
     const next = new Map<string, { made: ManaType[]; given: number[] }>();
     info.options.forEach((o, k) => {
       if (o.length === 0) return;
       const given = info.given[k] ?? [];
-      const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : [rule.add];
+      const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : [color === undefined ? rule.add : [color]];
       for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(','), { made: [...o, ...x], given });
     });
     if (next.size === 0) continue;

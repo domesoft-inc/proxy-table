@@ -18,11 +18,12 @@ import { putCounters } from '../replaceTasks.js';
 import type { ObjId, Seat } from '../state.js';
 import { COLORS, hasType, zoneList } from '../state.js';
 import * as zones from '../zones.js';
+import { noteSearch } from './acted.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { askFor, chosenOf, derivedOf, moveAll, movedTo, objectsOf, players, showTo, topOf } from './context.js';
 import { pay } from '../costs.js';
 import { getObject, opponentsOf, playerOf } from '../state.js';
-import { cantBeSacrificed } from '../playerRules.js';
+import { cantBeMadeToSacrifice } from '../playerRules.js';
 
 const memoOf = <T extends object>(run: Run, start: T): T => {
   const kept = run.memo.scr;
@@ -110,7 +111,7 @@ export function blightToll(run: Run, step: StepOf<'blightToll'>, answers: Answer
   const counters = step.n ?? derivedOf(run, step.on)?.counters.blight ?? 0;
   const seat = foes[at % Math.max(1, foes.length)];
   if (seat === undefined || at >= counters * foes.length) return 'next';
-  const permanents = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land') && !cantBeSacrificed(state, lib, id));
+  const permanents = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land') && !cantBeMadeToSacrifice(state, lib, id));
   const from = [...permanents, ...zoneList(state, 'hand', seat)];
   const on: QStep = { op: 'blightToll', on: step.on, at: at + 1, n: counters };
   if (from.length > 0 && !answers) return pick(run, seat, from, 0, 1, 'Choose a permanent to sacrifice or a card to discard, or choose nothing to lose 4 life.', []);
@@ -293,6 +294,7 @@ export function opponentSplits(run: Run, _step: StepOf<'opponentSplits'>, answer
       const library = [...zoneList(state, 'library', you)];
       if (library.length === 0) return finish([]);
       // The whole library is looked at, and the question comes whatever is in it: that there is no land is the searcher's to know (CR 701.23a-b, 400.2).
+      noteSearch(state, you);
       showTo(state, library, [you]);
       const most = Math.min(4, distinctNames(run, lands).length);
       return pick(run, you, lands, 0, most, most === 0 ? 'No card in your library can be chosen.' : 'Choose up to four land cards with different names.', distinctNames(run, lands).slice(0, 4));
@@ -333,6 +335,7 @@ export function temptingLands(run: Run, _step: StepOf<'temptingLands'>, answers:
   const search = (seat: Seat, max: number): Out => {
     const lands = landsIn(run, seat);
     // Asked whatever is there: a library without a land is its owner's to know (CR 701.23b, 400.2).
+    noteSearch(state, seat);
     showTo(state, [...zoneList(state, 'library', seat)], [seat]);
     return pick(run, seat, lands, 0, Math.min(max, lands.length), lands.length === 0 ? 'No card in your library can be chosen.' : max === 1 ? 'Choose a land card to put onto the battlefield.' : 'Choose up to ' + max + ' land cards to put onto the battlefield.', lands.slice(0, max));
   };

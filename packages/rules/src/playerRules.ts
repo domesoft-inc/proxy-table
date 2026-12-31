@@ -16,15 +16,16 @@ import type { CostSymbol } from '@proxytable/shared';
 import { allChars, chars } from './characteristics.js';
 import { chosenFor } from './chosen.js';
 import { clone } from './clone.js';
+import { sorceryNow } from './costs.js';
 import type { GameEvent } from './events.js';
 import { emit } from './events.js';
 import type { AbilityIR, ConditionIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { applyFaceDown, matchBody, matchesObjectFilter } from './layers.js';
-import { mostOfOpponent, statFor } from './filterMore.js';
+import { kindOnStack, mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { findObject, happened, playerOf, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
+import { findObject, happened, phaseOf, playerOf, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { condition, matchesFilter, quantity } from './triggers.js';
 import * as zones from './zones.js';
 
@@ -33,7 +34,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
+const MINE: readonly string[] = ['playerCant', 'objectCant', 'cantCauseSacrifice', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -75,6 +76,9 @@ function cants(state: GameState, lib: CardLibrary, seat: Seat, what: Rule<'playe
     if (f.rule.k !== 'playerCant' || f.rule.what !== what || !names(f, f.rule.who, seat)) continue;
     // "... during their main phases" (CR 505.1).
     if (f.rule.during === 'ownMain' && !(state.turn.active === seat && (state.turn.step === 'main1' || state.turn.step === 'main2'))) continue;
+    if (f.rule.during === 'combat' && phaseOf(state.turn.step) !== 'combat') continue;
+    if (f.rule.during === 'othersTurns' && state.turn.active === seat) continue;
+    if (f.rule.during === 'offSorcery' && sorceryNow(state, seat, state.casting?.obj ?? '')) continue;
     out.push({ f, rule: f.rule });
   }
   return out;
@@ -177,6 +181,7 @@ export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
     if (rule.loyalty && !loyalty) continue;   // CR 606.1
+    if (rule.from && !rule.from.includes(source.zone)) continue;
     if (fits(state, rule.filter, source, f)) return says(f) + ' says you can\'t activate that.';
   }
   return null;
@@ -332,6 +337,15 @@ export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId):
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beSacrificed' && affects(state, f, f.rule, d));
 }
 
+/** The same for an effect that would have it sacrificed: also "spells and abilities your opponents control can't cause you to sacrifice permanents", said of what resolves now (CR 101.2). */
+export function cantBeMadeToSacrifice(state: GameState, lib: CardLibrary, id: ObjId): boolean {
+  if (cantBeSacrificed(state, lib, id)) return true;
+  const by = findObject(state, state.zones.stack[state.zones.stack.length - 1] ?? '')?.controller;
+  if (by === undefined || findObject(state, id)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, id);
+  return by !== d.controller && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseSacrifice' && f.controller === d.controller && matchesObjectFilter(state, f.rule.what, d, f.controller, f.source));
+}
+
 /** Whether a rule says this object can't be put onto the battlefield under that player's control from the zone it is in (CR 614.17a). */
 export function enterForbidden(state: GameState, lib: CardLibrary, obj: GameObject, under: Seat, faceDown = false): boolean {
   const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === 'enter');
@@ -355,7 +369,8 @@ export function ruledUncounterable(state: GameState, lib: CardLibrary, id: ObjId
   const obj = findObject(state, id);
   if (!obj) return false;
   const d = chars(state, lib, id);
-  return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beCountered' && affects(state, f, f.rule, d));
+  return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beCountered'
+    && (!('filter' in f.rule.affected) || kindOnStack(state, f.rule.affected.filter, d)) && affects(state, f, f.rule, d));
 }
 
 /** What a stack object is or comes from: a spell itself, the source of an ability as it is or last was (CR 113.7a, 608.2h). */

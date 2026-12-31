@@ -32,10 +32,15 @@ const printed = (f: ObjectFilter): boolean =>
 /** Whether statics.ts works the amount out by itself (statics.ts quantityPrinted). */
 export function staticAmount(q: Quantity): boolean {
   if (typeof q === 'number') return true;
+  // The cards used to craft it (linked.ts linkedValues), whatever is asked of them.
+  const of = 'colorsAmong' in q ? q.colorsAmong : 'total' in q && !q.also && q.total !== 'counters' ? q.of : undefined;
+  if (of?.linkedTo === 'crafted') return Object.keys(of).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
   if ('countersAmong' in q) return printed(q.countersAmong);
+  // Of one player only when it is the one chosen for the source (chosen.ts); nothing else can be told without the stack.
+  if ('count' in q && q.of !== undefined && !(q.of.t === 'player' && q.of.p === 'chosenPlayer' && !q.counters)) return false;
   if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard' || (q.count.zone === 'hand' && Object.keys(q.count).length === 1)) && printed(q.count);
   if ('colorsAmong' in q) return !q.cast && (q.colorsAmong.zone === undefined || q.colorsAmong.zone === 'battlefield') && printed(q.colorsAmong);
-  if ('kindsAmong' in q) return printed(q.kindsAmong);
+  if ('kindsAmong' in q) return q.kind !== 'power' && printed(q.kindsAmong);
   if ('party' in q) return true;
   if ('playerCounters' in q || 'commandersValue' in q) return true;
   if ('devotion' in q || 'commanderCasts' in q || 'players' in q && q.players === 'opponents') return true;

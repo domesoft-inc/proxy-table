@@ -69,6 +69,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   dash: info('dash', 'Dash', '702.109', 4, 'cost'),
   blitz: info('blitz', 'Blitz', '702.152', 4, 'cost'),
   bestow: info('bestow', 'Bestow', '702.103', 4, 'cost'),
+  mutate: info('mutate', 'Mutate', '702.140', 4, 'cost'),
   morph: info('morph', 'Morph', '702.37', 4, 'cost'),
   megamorph: info('megamorph', 'Megamorph', '702.37', 4, 'cost'),
   disguise: info('disguise', 'Disguise', '702.168', 4, 'cost'),

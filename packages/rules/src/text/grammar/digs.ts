@@ -76,7 +76,7 @@ const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
   }
 };
 
-type To = 'hand' | 'battlefield' | 'graveyard';
+type To = 'hand' | 'battlefield' | 'graveyard' | 'library';
 type Rest = { rest: Dig['rest']; random?: true; order?: true; shuffle?: true };
 /** What is taken, before it is known how many cards are looked at: all, any number, or a number of them. */
 interface Take { take: Quantity | 'any' | 'every'; filter?: ObjectFilter; oneOf?: ObjectFilter[]; to: To; tapped?: true; attacking?: true; shown?: true; must?: true }
@@ -93,6 +93,7 @@ type Where = Pick<Take, 'to' | 'tapped' | 'attacking'>;
 const to: P<Where> = alt<P<Where>[]>(
   map(lit('into your hand'), () => ({ to: 'hand' as const })),
   map(lit('into your graveyard'), () => ({ to: 'graveyard' as const })),
+  map(seq(opt(word('back')), lit('on top of your library')), () => ({ to: 'library' as const })),
   map(seq(lit('onto the battlefield'), opt(seq(word('tapped'), opt(lit('and attacking'))))), ([, how]) => ({ to: 'battlefield' as const, ...(how ? { tapped: true as const } : {}), ...(how?.[1] ? { attacking: true as const } : {}) })),
 );
 const may: P<boolean> = map(opt(lit('you may')), (m) => m !== undefined);
@@ -112,6 +113,8 @@ const some: P<Take> = map(
 type Kinds = Pick<Take, 'take' | 'filter' | 'oneOf'>;
 const kinds: P<Kinds> = alt<P<Kinds>[]>(
   map(oneOfEach, (oneOf) => ({ take: oneOf.length, filter: { anyOf: oneOf }, oneOf })),
+  // "A Bear creature card or a Forest card": one card, of either kind.
+  map(seq(word('a', 'an'), filterPhrase, word('or'), word('a', 'an'), kind), ([, a, , , b]) => { const f = bare(a.f); return a.plural || b.plural || !f ? null : { take: 1, filter: { anyOf: [f, b.f] } }; }),
   map(seq(word('a', 'an'), kind), ([, k]) => (k.plural ? null : { take: 1, filter: k.f })),
   map(seq(lit('up to'), amount, kind), ([, n, k]) => (k.plural === (n === 1) ? null : { take: n, filter: k.f })),
   map(seq(lit('any number of'), kind), ([, k]) => (k.plural ? { take: 'any' as const, filter: k.f } : null)),
@@ -136,8 +139,9 @@ const rest: P<Rest> = alt<P<Rest>[]>(
 const shuffled: P<Rest> = map(word('shuffle'), () => ({ rest: 'top' as const, shuffle: true as const }));
 
 function made(h: Head, t: Take, r: Rest): Dig | null {
+  // Several cards on top of the library would lie in an order nobody was asked for (CR 401.4).
   // One kind of card that must be taken: only told from cards everybody sees. Cards already where they go are not moved.
-  if ((t.must && (!h.reveal || t.oneOf)) || t.to === r.rest || (t.oneOf && h.n === 1)) return null;
+  if ((t.must && (!h.reveal || t.oneOf)) || t.to === r.rest || (t.to === 'library' && (r.rest === 'top' || t.take !== 1)) || (t.oneOf && h.n === 1)) return null;
   const { shuffle: _s, ...where } = r;
   return {
     op: 'dig', who: 'you', n: h.n, take: t.take === 'any' || t.take === 'every' ? h.n : t.take, to: t.to, ...where, ...(t.filter ? { filter: t.filter } : {}), ...(t.oneOf ? { oneOf: t.oneOf } : {}), ...(t.tapped ? { tapped: true as const } : {}), ...(t.attacking ? { attacking: true as const } : {}),
@@ -173,6 +177,8 @@ export function digs(defineX: (steps: StepIR[], q: Quantity) => StepIR[]): P<Ste
     // "If ..., put two of those cards into your hand. Otherwise, put one of them into your hand. Then put the rest ..."
     map(seq(head, next, lazy(() => ifCond), opt(punct(',')), either, punct('.'), word('otherwise'), opt(punct(',')), either, next, rest), ([h, , cond, , o, , , , t, , r]) => steps(h, t, r, { cond, t: o })),
     map(seq(head, next, either, next, alt(rest, shuffled)), ([h, , t, , r]) => steps(h, t, r)),
+    // "You may look at the top four cards of your library. If you do, ..."
+    map(seq(lit('you may'), head, next, lit('if you do'), opt(punct(',')), either, next, rest), ([, h, , , , t, , r]) => { const s = steps(h, t, r); return s && [{ op: 'may', who: 'you', body: { steps: s } }]; }),
     // "Put one of them into your graveyard.": the others stay where they are.
     map(seq(head, next, some), ([h, , t]) => (t.to === 'graveyard' ? steps(h, t, { rest: 'top' }) : null)),
   );
