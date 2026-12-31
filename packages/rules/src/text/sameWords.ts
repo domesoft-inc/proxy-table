@@ -244,8 +244,13 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b([Ff]or each flip you) win,/g, '$1 won,'],
   // "Exile the token at end of combat": the one just created.
   [/(\b[Cc]reate [^\n]*?\btoken\b[^\n]*?\. (?:At the beginning [^.,\n]*, )?)([Ss]acrifice|[Ee]xile) the token\b/g, '$1$2 that token'],
-  // "A creature card with lesser power", where the event is the card's own: than the card's.
-  [/^(When(?:ever)? (?:~|this creature) (?:enters|attacks)[^\n]*? creature(?: card)?(?: an opponent controls| you control)?) with lesser power\b/gm, "$1 with power less than ~'s power"],
+  // "A creature card with lesser power", "with equal or lesser toughness": than that of the one creature the event is about (CR 608.2h).
+  [/^(When(?:ever)? (?:~|this creature) (?:enters|attacks)[^\n]*? creature(?: card)?(?: an opponent controls| you control| that player controls)?) with lesser power\b/gm, "$1 with power less than ~'s power"],
+  [/^(When(?:ever)? (?:~|this creature|(?:~ or )?another (?:nontoken )?creature you control|a (?:nontoken )?creature you control) dies, [^\n]*? creature card) with lesser (power|toughness)\b/gm, "$1 with $2 less than that creature's $2"],
+  [/^(When(?:ever)? (?:~|this creature|(?:~ or )?another (?:nontoken )?creature you control|a (?:nontoken )?creature you control) dies, [^\n]*? creature card) with equal or lesser (power|toughness)\b/gm, "$1 with $2 less than or equal to that creature's $2"],
+  [/^(When(?:ever)? [^\n,]*?\bcreature [^\n,]*dies, [^\n]*?) with lesser (power|toughness|mana value) than the creature that died\b/gm, "$1 with $2 less than that creature's $2"],
+  [/^(When(?:ever)? [^\n,]*?\bcreature [^\n,]*dies, [^\n]*?)\bthe (power|toughness|mana value) of the creature that died\b/gm, "$1that creature's $2"],
+  [/\breturn to your hand target ([a-z]+ card) in your graveyard( with lesser mana value)?/g, 'return target $1$2 from your graveyard to your hand'],
   // CR 712: a card that calls its creature "him" or "her".
   [/\b([Ee]xile) ([^.,]+), then return (?:him|her) to the battlefield transformed under (?:his|her) owner's control/g, "$1 $2, then return it to the battlefield transformed under its owner's control"],
   // CR 701.10b, the shorter way of saying it.
@@ -311,6 +316,16 @@ const SAME_AS: readonly [RegExp, string][] = [
 function sameForEach(text: string): string {
   return text.replace(/^([^\n."]*\bflying\b[^\n."]*\.) The same is true for ((?:[a-z ]+, )+and [a-z ]+)\.$/gm, (_line, first: string, list: string) =>
     [first, ...list.split(/, (?:and )?/).map((kw) => first.replace(/\bflying\b/g, kw.trim()))].join('\n'));
+}
+
+/** The text with "~" where the card says its own name, whole or up to the comma (CR 201.5); not where a name is what is meant ("named ...", "Ember's Coil"). */
+export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
+  const short = card.name.split(',')[0] as string;
+  return [card.name, short].reduce((t, name) => {
+    if (name.length < 3 || !/^[A-Z]/.test(name)) return t;
+    const own = new RegExp('(?<![\\w-]|\\b[Nn]amed |\\b[Cc]reate )' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "(?![\\w-]|'s [A-Z]| [A-Z])", 'g');
+    return t.replace(own, '~');
+  }, card.text);
 }
 
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */

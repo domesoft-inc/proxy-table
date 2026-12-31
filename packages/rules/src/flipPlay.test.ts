@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { CardSpec } from './testing/scenario.js';
 import type { PlayTable } from './testing/play.js';
-import { pick, playTable, read, readings, written } from './testing/play.js';
+import { aimAt, playTable, read, readings, written } from './testing/play.js';
 import { viewFor } from './view.js';
 
 const lower = read(written('Test Elder', 'Legendary Creature — Fox Monk', '', 'Other creatures you control get +1/+1.\nWhen Test Elder dies, you gain 7 life.', { pt: '4/5' }));
@@ -36,14 +36,14 @@ describe('a flip card', () => {
   it('is its upper half anywhere but on the battlefield, and dies as what it was (CR 710.2, 603.10a)', () => {
     const t = playTable({ battlefield: [[flips('{1}: Flip this creature.'), rock(0)], []], hands: [[written('End', 'Instant', '{0}', 'Destroy target creature.')], []] });
     t.activate(0, 'Test Pupil', 0);
-    t.cast(0, 'End', pick(t.sc.id('Test Elder')));
+    t.cast(0, 'End', aimAt(['Test Elder']));
     expect([t.sc.find('Test Pupil').zone, t.sc.find('Test Pupil').status.flipped, t.life(0)]).toStrictEqual(['graveyard', undefined, 47]);
   });
 
   it('a copy of a flipped one is not flipped, and can flip by itself (CR 707.2)', () => {
     const t = playTable({ battlefield: [[flips('{1}: Flip this creature.')], []], hands: [[written('Twin', 'Sorcery', '{0}', "Create a token that's a copy of target creature, except it isn't legendary.")], []] });
     t.activate(0, 'Test Pupil', 0);
-    t.cast(0, 'Twin', pick(t.sc.id('Test Elder')));
+    t.cast(0, 'Twin', aimAt(['Test Elder']));
     // The other one gives +1/+1.
     expect(now(t, 'Test Pupil').slice(0, 3)).toStrictEqual(['Test Pupil', 2, 2]);
     t.activate(0, 'Test Pupil', 0);
@@ -73,23 +73,23 @@ describe('a flip card', () => {
   it('two Auras on it; no card left in that graveyard', () => {
     const aura = (n: number): CardSpec => written('Test Veil ' + n, 'Enchantment — Aura', '{0}', 'Enchant creature');
     const t = playTable({ battlefield: [[flips('{1}: If this creature is enchanted by two or more Auras, flip it.')], []], hands: [[aura(1), aura(2)], []] });
-    t.cast(0, 'Test Veil 1', pick(t.sc.id('Test Pupil')));
+    t.cast(0, 'Test Veil 1', aimAt(['Test Pupil']));
     t.activate(0, 'Test Pupil', 0);
     expect(now(t, 'Test Pupil')[0]).toBe('Test Pupil');
-    t.cast(0, 'Test Veil 2', pick(t.sc.id('Test Pupil')));
+    t.cast(0, 'Test Veil 2', aimAt(['Test Pupil']));
     t.activate(0, 'Test Pupil', 0);
     expect(now(t, 'Test Elder')[0]).toBe('Test Elder');
     const g = playTable({ battlefield: [[flips("{1}: Exile target card from an opponent's graveyard. If no cards are in that graveyard, flip this creature."), rock(0)], []], graveyards: [[rock(5)], [rock(1), rock(2)]] });
-    g.activate(0, 'Test Pupil', 0, pick(g.sc.id('Rock 1')));
+    g.activate(0, 'Test Pupil', 0, aimAt(['Rock 1']));
     expect(now(g, 'Test Pupil')[0]).toBe('Test Pupil');
-    g.activate(0, 'Test Pupil', 0, pick(g.sc.id('Rock 2')));
+    g.activate(0, 'Test Pupil', 0, aimAt(['Rock 2']));
     expect(now(g, 'Test Elder')[0]).toBe('Test Elder');
   });
 
   it('"return it to the battlefield flipped"', () => {
     const essence = read(written("Test Pupil's Essence", 'Legendary Enchantment', '', 'Creatures you control get +2/+2.'));
     const t = playTable({ battlefield: [[flips('When Test Pupil dies, return it to the battlefield flipped.', '4/4', essence), bear], []], hands: [[written('End', 'Instant', '{0}', 'Destroy target creature.')], []] });
-    t.cast(0, 'End', pick(t.sc.id('Test Pupil')));
+    t.cast(0, 'End', aimAt(['Test Pupil']));
     expect([t.sc.find("Test Pupil's Essence").zone, ...now(t, "Test Pupil's Essence").slice(0, 3)]).toStrictEqual(['battlefield', "Test Pupil's Essence", null, null]);
     expect(now(t, 'Bear').slice(1, 3)).toStrictEqual([4, 4]);
   });

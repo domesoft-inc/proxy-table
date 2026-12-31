@@ -11,7 +11,7 @@ import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import { SACRIFICED } from './grammar/quantity.js';
 import type { ManaType } from '../state.js';
-import { inKnownWords } from './sameWords.js';
+import { inKnownWords, selfSaid } from './sameWords.js';
 import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS, shiftTargets } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
@@ -2192,10 +2192,17 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
 function inOtherWords(face: CompiledFace & { notes: string[] }, card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): CompiledFace & { notes: string[] } {
   const unknown = (f: CompiledFace): number => f.abilities.filter((a) => a.conf !== 'understood').length;
   if (unknown(face) === 0 || cardOverride(file, opts.as ?? card.name)) return face;
-  const text = inKnownWords(card);
-  if (text === card.text) return face;
-  const other = compileFaceAsPrinted({ ...card, text }, file, opts);
-  return unknown(other) < unknown(face) ? other : face;
+  let best = face;
+  const seen = new Set([card.text]);
+  // Then also with "~" for its own name, which is how those words speak of the card itself.
+  for (const said of [card.text, selfSaid(card)]) {
+    const text = inKnownWords({ ...card, text: said });
+    if (text === said || seen.has(text) || unknown(best) === 0) continue;
+    seen.add(text);
+    const other = compileFaceAsPrinted({ ...card, text }, file, opts);
+    if (unknown(other) < unknown(best)) best = other;
+  }
+  return best;
 }
 
 /** "Create Frame, a legendary ... token" on Frame Core: the name the text itself gives, its own whole name or the short one (CR 111.4). */
