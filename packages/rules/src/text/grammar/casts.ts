@@ -16,7 +16,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import type { ConditionIR, CostIR, CostPart, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
@@ -39,9 +39,13 @@ export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(word('spectacle'), dash, cost), ([, , c]) => ({ kw: 'spectacle' as const, cost: c })),
   map(seq(word('escape'), dash, cost), ([, , c]) => ({ kw: 'escape' as const, cost: c })),
   map(seq(lit('level up'), cost), ([, c]) => ({ kw: 'levelUp' as const, cost: c })),
+  // "Prototype {1}{W}{W} — 3/3" (CR 702.160a): the cost and the size of the inset frame.
+  map(seq(word('prototype'), cost, dash, tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? tk.p + '/' + tk.t : null))), ([, c, , size]) => (c.mana && c.parts.length === 0 ? { kw: 'prototype' as const, cost: c, arg: size } : null)),
   map(seq(word('warp'), cost), ([, c]) => ({ kw: 'warp' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
-  map(seq(word('blitz', 'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'emerge', cost: c })),
+  map(seq(word('blitz', 'foretell', 'plot', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'miracle' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'emerge', cost: c })),
+  // CR 702.47a: what it can be spliced onto.
+  map(seq(lit('splice onto'), alt(map(word('arcane'), () => ({ subtypes: ['Arcane'] })), map(lit('instant or sorcery'), () => ({ types: ['instant' as const, 'sorcery' as const] }))), dash, cost), ([, f, , c]) => ({ kw: 'splice' as const, cost: c, filter: f })),
   // "Emerge from artifact {5}{B}{B}" (CR 702.119b): what is sacrificed.
   map(seq(lit('emerge from'), filterPhrase, dash, cost), ([, f, , c]) => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { kw: 'emerge' as const, cost: c, filter: f.f })),
   map(seq(word('morph', 'megamorph', 'disguise', 'bestow'), dash, cost), ([kw, , c]) => ({ kw: kw as 'morph' | 'megamorph' | 'disguise' | 'bestow', cost: c })),
@@ -151,6 +155,11 @@ export const castStatics: P<StaticRead>[] = [
   // "Artifact spells you cast have replicate {2}{U}" (CR 702.56a, 611.3a): said of the spell on the stack, where the cost is asked and the ability triggers (spellKeywords.ts).
   map(seq(spells, lit('you cast have replicate'), dash, cost), ([f, , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
     : { mods: [rule({ k: 'spellsHave', spells: f, ability: keywordAbility('replicate', { cost: c }) })] })),
+  // "Each noncreature spell you cast has conspire" (CR 702.78a).
+  map(seq(word('each'), filterPhrase, lit('you cast has conspire')), ([, f]) => {
+    const { zone, ...which } = f.f;
+    return f.plural || zone !== 'stack' || which.controller !== undefined ? null : { mods: [rule({ k: 'spellsHave', spells: sortFilter(which), ability: keywordAbility('conspire') })] };
+  }),
   // "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a).
   map(seq(spells, lit('you cast from your hand'), alt(lit('gain evoke'), lit('have evoke')), dash, cost, opt(lit('as you cast them'))), ([f, , , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
     : { mods: [rule({ k: 'spellsEvoke', spells: f, cost: c })] })),

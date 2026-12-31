@@ -14,7 +14,7 @@ import { condition, playerOfEvent, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import { MAY_TITLE, inWords, lookingAt, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
+import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, paidSource, players, quantity, sourceDerived, whole } from './context.js';
 import type { GameState, ObjId, Target } from '../state.js';
 import { findObject, isPlaying } from '../state.js';
 
@@ -170,6 +170,9 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
+  // "Exile ~: Return it at the beginning of the next end step": the card as the cost left it (CR 400.7j, 603.7c).
+  const paid = paidSource(run);
+  if (paid !== null && bindings.it === undefined) bindings.it = { obj: paid };
   // Of several that are watched, "it" is the one the event will be about, not the others with it.
   if (step.watch === 'object' || step.watch === 'damaged') for (const name of Object.keys(bindings)) if (/^also\d+$/.test(name)) delete bindings[name];
   // "... for each of those cards that are still exiled": the cards the instruction before exiled, each by its id there (CR 603.7c, 400.7).
@@ -196,7 +199,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     bindings.player = { player: seat };
   }
   state.delayed.push({
-    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self,
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self ?? paid,
     when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
     text: laterText(run, step.body, bindings), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });

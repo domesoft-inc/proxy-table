@@ -50,6 +50,19 @@ export function crewAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   return made;
 }
 
+/** CR 702.171a: "Tap any number of other untapped creatures you control with total power N or greater: This permanent becomes saddled until end of turn. Activate only as a sorcery." */
+export function saddleAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  if (!whole(a.n)) return NONE;
+  const key = 'saddle' + a.n;
+  let made = known.get(key);
+  if (!made) {
+    const cost: CostPart = { k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], tapped: false, other: true } }, n: 0, totalPower: a.n, saddle: true };
+    made = freeze<AbilityIR[]>([{ kind: 'activated', conf: 'understood', span: dataSpan('Saddle ' + a.n), cost: { parts: [cost] }, mana: false, timing: 'sorcery', effect: { steps: [{ op: 'designate', what: ME, as: 'saddled' }] } }]);
+    known.set(key, made);
+  }
+  return made;
+}
+
 /**
  * CR 702.62a, second and third ability: they work while the card is suspended, that is in exile
  * with a time counter on it (CR 702.62b). "Your upkeep" is its owner's.

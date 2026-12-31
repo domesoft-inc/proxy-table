@@ -155,7 +155,7 @@ export class RulesBar {
     const me = rules.seat;
     const mine = view.turn.active === me;
     const playing = view.stage === 'playing';
-    setText(this.turn, playing ? 'Turn ' + view.turn.number : 'Mulligans');
+    setText(this.turn, playing ? 'Turn ' + view.turn.number + (view.dayNight ? ' · ' + view.dayNight : '') : 'Mulligans');
     // An extra turn or phase is said so (CR 500.7, 500.8), so that nobody wonders why the order changed.
     const extra = playing ? view.turn.extra : undefined;
     const turnWord = extra?.turn ? 'extra turn' : 'turn';

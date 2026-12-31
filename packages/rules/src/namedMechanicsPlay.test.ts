@@ -250,3 +250,33 @@ describe('Level up and leveler cards (CR 702.87, 711)', () => {
     expect(readings(written('Test Odd Squire', 'Creature — Knight', '{W}', 'LEVEL 2-3\n3/3\nFirst strike', { pt: '1/1' }))).toContain('none');
   });
 });
+
+describe('Gifts other than a card (CR 702.174d-j)', () => {
+  const promise = (yes: boolean): Chooser => (p) => (p.title === 'deciding whether to promise a gift' ? { k: 'yesNo', yes } : undefined);
+  it('is given before the rest of the spell, to the opponent it was promised to', () => {
+    const spell = readCard('Test Splash', 'Instant', '{U}', "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nYou gain 2 life. If the gift was promised, you gain 5 life instead.");
+    const t = table({ hands: [[spell]] });
+    t.cast(0, 'Test Splash', promise(true));
+    expect(t.life(0)).toBe(45);
+    const fish = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id))[0];
+    expect(fish).toMatchObject({ controller: 1, name: 'Fish', power: 1, colors: ['U'] });
+    expect(t.sc.state.objects[fish!.id]?.status.tapped).toBe(true);
+    const u = table({ hands: [[spell]] });
+    u.cast(0, 'Test Splash', promise(false));
+    expect([u.life(0), u.sc.state.zones.battlefield.length]).toStrictEqual([42, 0]);
+  });
+  it('a permanent gives it as it enters: a Treasure, an extra turn', () => {
+    const rat = readCard('Test Rat', 'Creature — Rat', '{B}', 'Gift a Treasure', '1/1');
+    const t = table({ hands: [[rat]] });
+    t.cast(0, 'Test Rat', promise(true));
+    expect(t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.controller === 1).map((d) => d.name)).toStrictEqual(['Treasure']);
+    const hour = readCard('Test Hour', 'Sorcery', '{W}', 'Gift an extra turn\nYou gain 1 life.');
+    const u = table({ players: 3, hands: [[hour]] });
+    u.cast(0, 'Test Hour', promise(true));
+    const whose = [5, 6, 7].map((n) => { u.d.run((s) => s.turn.number === n, 300); return u.sc.state.turn.active; });
+    expect(whose).toStrictEqual([1, 1, 2]);
+  });
+  it('another gift stays by hand', () => {
+    expect(readings(written('Test Odd', 'Sorcery', '{W}', 'Gift a pony\nYou gain 1 life.'))[0]).toBe('none');
+  });
+});

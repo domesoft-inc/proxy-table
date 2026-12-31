@@ -85,7 +85,7 @@ export const MORE_KEYWORDS = [
   // Cast face down as a 2/2 for {3} and turned up later (faceDown.ts, CR 702.37, 702.168): each takes the cost of turning it up.
   'morph', 'megamorph', 'disguise',
   // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
-  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'levelUp',
+  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'levelUp', 'jumpStart', 'casualty', 'conspire', 'splice', 'miracle', 'saddle', 'prototype', 'startEngines', 'daybound', 'nightbound',
   // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
   'dethrone',
   // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
@@ -275,6 +275,10 @@ export type CostPart =
       counter?: { kind: string; n: number };
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
+      /** On exile only, craft (CR 702.167a-b): from among the permanents you control and the cards in your graveyard. */
+      orYard?: true;
+      /** With orYard, "one or more": n is the least, and any number more may go. */
+      orMore?: true;
       /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
       all?: true;
       /** On discard only, "discard a card at random" (CR 701.9b): the game's generator picks as the cost is paid. */
@@ -285,7 +289,9 @@ export type CostPart =
        * On tapOther only, crew (CR 702.122a): any number of the untapped permanents that fit, with
        * total power this much or more; n is then not used (crew.ts).
        */
-      totalPower?: number }
+      totalPower?: number;
+      /** With totalPower: it is saddle (CR 702.171a), and the source itself is none of them. */
+      saddle?: true }
   | { k: 'life'; n: Quantity }
   /** "Pay {E}{E}", "pay X {E}": energy counters taken from the payer (CR 107.14, 122.1). */
   | { k: 'removeCounters'; kind: string; n: Quantity;
@@ -654,6 +660,10 @@ export type StepIR =
       | 'assignsNone'; dur: Duration | 'nextUntap' }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
+  /** The controller's speed goes up by 1, up to 4 (CR 702.179d). */
+  | { op: 'speedUp' }
+  /** "It becomes night" (CR 732.1). */
+  | { op: 'dayNight'; is: 'day' | 'night' }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */
   | { op: 'becomeMonarch'; who: PlayerRef; whoRef?: Ref }
   /**
@@ -1047,8 +1057,6 @@ export type StepIR =
       kinds?: CardType[];
       /** Of a group: you choose for each of them ("exile a card from each graveyard", CR 608.2d). */
       by?: 'you';
-      /** Bolster (CR 701.39a): only one with the least toughness, or tied for it, among those that fit. */
-      least?: 'toughness';
       /** "up to two", "up to one creature they control": fewer may be chosen, also none; of a group, each player may. */
       upTo?: true;
       /**
@@ -1072,6 +1080,8 @@ export type StepIR =
       atMost?: { stat: TotalStat; n: Quantity };
       /** "with the greatest mana value among creatures they control": only among those tied for it (of a group). */
       greatest?: 'power' | 'manaValue'; /** With greatest: "among permanents they control", not only among what may be chosen. */ greatestOf?: ObjectFilter;
+      /** Bolster: only among those tied for the least toughness, of one player's (CR 701.39a). */
+      least?: 'toughness';
       /** "Choose a creature at random": the seeded generator chooses (CR 706.2 is of dice; this is no decision of a player's). */
       random?: true }
   /**
@@ -1281,8 +1291,14 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
 export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp';
+/** What "Gift ..." can promise besides a card (CR 702.174d-i): the words after "gift", and how it is said. */
+export const GIFTS = { 'a food': 'a Food', 'a treasure': 'a Treasure', 'a tapped fish': 'a tapped Fish', 'an octopus': 'an Octopus', 'an extra turn': 'an extra turn' } as const;
+
 export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'plotted' | 'level2' | 'level3'
-  /** CR 701.60b: with menace and "this creature can't block" for as long as it is (suspect.ts). */ | 'suspected';
+  /** Until end of turn (CR 702.171b; turn.ts takes it off). */
+  | 'saddled'
+  /** CR 701.60: it has menace and "This creature can't block" (suspect.ts). */
+  | 'suspected';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
@@ -1559,7 +1575,7 @@ export type Quantity =
    * game, the total power of the creatures you declared as attackers this combat (CR 508.1), and how
    * many players attacked you during their last turn.
    */
-  | { yours: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' }
+  | { yours: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' }
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
@@ -1628,6 +1644,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
    */
   /** permanentDied: permanents put into a graveyard from the battlefield, tokens included, by who controlled them. */
   | 'permanentDied'
+  /** void: nonland permanents that left the battlefield and spells that were warped, whoever's (the void ability word, CR 207.2c; 702.185). */
+  | 'void'
   /** cardLeftGraveyard: cards that left the player's graveyard (CR 400.7). counterOnCreature: times the player put counters on a creature (CR 122.6). */
   | 'cardLeftGraveyard' | 'counterOnCreature'
   /** buriedUnplayed: cards put into the player's graveyard from their hand or library (CR 404.1). */
@@ -1792,6 +1810,8 @@ export type ConditionIR =
   | { c: 'attackingPlayer'; as: 'mostLife' | 'monarch' }
   /** "A player's life total is less than or equal to half their starting life total". */
   | { c: 'halfLife' }
+  /** "If it's night" (CR 732.1). */
+  | { c: 'dayNight'; is: 'day' | 'night' | 'neither' }
   /** "If you're the monarch" (CR 726.1), "if you have the city's blessing" (CR 702.131c): said of the controller. */
   | { c: 'designated'; as: 'monarch' | 'cityBlessing' | 'noMonarch' }
   /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */
@@ -1810,7 +1830,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'madness' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
     | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */
@@ -1877,6 +1897,8 @@ export interface TriggerIR {
    * player casts a spell", CR 303.4m) or the monarch ("whenever the monarch draws a card", CR 726.1).
    */
   player?: 'enchanted' | 'monarch' | 'attachedController';
+  /** dayNight only: "night becomes day" is to day alone (CR 732.1a); absent: either change. */
+  becomes?: 'day' | 'night';
   filter?: ObjectFilter;
   /** For cast: the spell has an object among its targets that fits ("a spell that targets this creature", CR 115.1). */
   targeting?: ObjectFilter;
@@ -1898,6 +1920,8 @@ export interface TriggerIR {
   result?: [Comparison, number];
   /** "When you unlock this door": set as a Room is put together, not by the reader. */
   door?: 0 | 1;
+  /** unlocks only, "whenever you fully unlock a Room": the other door was open already (CR 709.5i). */
+  full?: true;
   /** "Whenever one or more ...": once for everything that happened at the same time (CR 603.2c). */
   oneOrMore?: true;
   /** "attacks alone", "blocks alone": no other creature was declared as an attacker, or as a blocker, with it (CR 506.5). */
@@ -2291,6 +2315,8 @@ export type RuleModIR =
   | { k: 'flashIfTargets'; filter: ObjectFilter }
   /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
   | { k: 'companion'; text: string }
+  /** "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1; zones.ts). */
+  | { k: 'dayAsEnters' }
   /**
    * On a card in hand, before the first turn (opening.ts, CR 103.6): it may begin the game on the battlefield, or, with
    * later, be revealed for a delayed triggered ability. notFirst: "and you're not the starting player".
@@ -2698,3 +2724,9 @@ export const OTHER_SUBTYPES: ReadonlySet<string> = new Set([
   ...LAND_SUBTYPES,
   'siege',
 ]);
+
+/** The same instructions with every target slot moved up by n. */
+export const shiftTargets = (steps: readonly StepIR[], n: number): StepIR[] => JSON.parse(JSON.stringify(steps, (_k, v: unknown) => {
+  const r = v as { t?: unknown; c?: unknown; i?: unknown } | null;
+  return r && typeof r === 'object' && (r.t === 'target' || r.c === 'targeted') && typeof r.i === 'number' ? { ...r, i: r.i + n } : v;
+})) as StepIR[];

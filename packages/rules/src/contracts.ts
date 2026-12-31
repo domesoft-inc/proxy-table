@@ -285,6 +285,8 @@ export interface SeatView {
     held?: Seat;
     /** The turn is an extra one (CR 500.7), the phase being played is an extra one (CR 500.8); absent when neither. */
     extra?: { turn?: true; phase?: true } };
+  /** Day or night (CR 732), for everyone to see; absent while it is neither. */
+  dayNight?: 'day' | 'night';
   players: PlayerView[];
   /** Public zones in full, in zone order. A face-down object the viewer may not look at has def null. */
   battlefield: ObjectView[];
@@ -339,6 +341,8 @@ export interface PlayerView {
   keptAliveBy?: string;
   /** This player is the monarch (CR 726.1). Public. Absent when not. */
   monarch?: true;
+  /** Their speed (CR 702.179), 1 to 4. Public. Absent when they have none. */
+  speed?: number;
   /** This player has the city's blessing (CR 702.131c). Public. Absent when not. */
   blessing?: true;
   /** The emblems this player has (CR 114), oldest first, each with the words of its abilities. Public. Absent when none. */

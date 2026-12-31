@@ -35,6 +35,7 @@ import { quantityAsEntering } from './statics.js';
 import { TIMES_PAID } from './copyKeywords.js';
 import type { EnterAsk } from './enterReveal.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
+import { PROTOTYPED, isPrototyped } from './prototype.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   return Math.max(0, Math.floor(anyAmount(state, lib, q, obj, you, self)));
@@ -640,7 +641,7 @@ function thereAlready(state: GameState, obj: GameObject, controller: Seat): Game
   }
   if (!zones.battlefield.includes(obj.id)) zones.battlefield.push(obj.id);
   // CR 702.103b: a spell cast bestowed enters as the Aura it is, on what it enchants.
-  const aura = obj.zone === 'stack' && isBestowed(obj) ? { designations: [BESTOWED], attachedTo: obj.stack?.targets[0]?.[0] ?? null } : {};
+  const aura = obj.zone === 'stack' && isBestowed(obj) ? { designations: [BESTOWED], attachedTo: obj.stack?.targets[0]?.[0] ?? null } : isPrototyped(obj) ? { designations: [PROTOTYPED] } : {};
   return { ...state, zones, objects: { ...state.objects, [obj.id]: { ...obj, zone: 'battlefield', controller, stack: null, ...aura } } };
 }
 

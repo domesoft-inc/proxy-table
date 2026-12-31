@@ -16,6 +16,7 @@ import { chars, controllerOf } from './characteristics.js';
 import { setBlessing } from './blessing.js';
 import { chosenProblem, writeChosen } from './chosen.js';
 import { createEmblem, removeEmblem } from './emblems.js';
+import { setDayNightByFix } from './dayNight.js';
 import { setMonarchByFix } from './monarch.js';
 import { compileText } from './text/compile.js';
 import { clone, findNonJson } from './clone.js';
@@ -41,6 +42,7 @@ import { COLORS, MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, countTurn, findObjec
 import { canSee } from './view.js';
 import { completeTokenDef } from './tokenDefs.js';
 import { createStackAbility, createToken, draw, loyaltyAfterTransform, moveObject, moveObjects, shuffleLibrary } from './zones.js';
+import { MAX_SPEED, setSpeed } from './speed.js';
 
 /** Bounds on numbers a fix may carry, so a hostile message cannot make the state absurd. */
 const MAX_N = 100;
@@ -230,6 +232,8 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
     case 'setPriority':
       if (op.seat === null) return null;
       return c.seat(op.seat) ?? (isPlaying(state, op.seat) ? null : 'That player is out of the game.');
+    case 'speed': return c.seat(op.seat) ?? (Number.isInteger(op.set) && op.set >= 0 && op.set <= MAX_SPEED ? null : 'Speed is a number from 0 to 4.');
+    case 'dayNight': return op.is === null || op.is === 'day' || op.is === 'night' ? null : 'Say day, night or neither.';
     case 'monarch': return op.seat === null ? null : c.seat(op.seat);
     case 'blessing': return c.seat(op.seat) ?? (typeof op.has === 'boolean' ? null : 'Say whether they have it.');
     case 'emblem': return c.seat(op.seat) ?? (typeof op.text === 'string' && op.text.trim() !== '' && op.text.length <= MAX_TEXT ? null : 'Type what the emblem says.');
@@ -660,6 +664,8 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       return;
     }
     // The designations of players and emblems (CR 726, 702.131, 114): as the table says, no rule asked.
+    case 'speed': setSpeed(state, op.seat, op.set); return;
+    case 'dayNight': setDayNightByFix(state, lib, op.is); return;
     case 'monarch': setMonarchByFix(state, op.seat); return;
     case 'blessing': setBlessing(state, op.seat, op.has); return;
     case 'emblem': createEmblem(state, op.seat, compileText(op.text, {})); return;

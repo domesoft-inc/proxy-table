@@ -18,7 +18,7 @@ import { drawCards } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { performSBAs } from './sba.js';
 import type { EffectDuration, GameState, Seat, Step, Task, TaskOf } from './state.js';
-import { countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, nextSeat, objectsIn, phaseOf, playerOf, STEPS, task, untapOrUnstun, zoneList } from './state.js';
+import { readTurnLog, countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, nextSeat, objectsIn, phaseOf, playerOf, STEPS, task, untapOrUnstun, zoneList } from './state.js';
 import type { ExtraTurnRider } from './state.js';
 import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
@@ -29,6 +29,7 @@ import { collect } from './triggers.js';
 import { phasingStep } from './phasing.js';
 import { runUntap, UNTAP, untapStep } from './untapStep.js';
 import * as zones from './zones.js';
+import { checkDayNight } from './dayNight.js';
 
 // ---------------------------------------------------------------------------------------------
 // Turn-based actions
@@ -56,9 +57,10 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
   const active = isPlaying(state, t.active) ? t.active : null;
   switch (step) {
     case 'untap':
-      // CR 502.1, then 502.3. Day and night (502.2) are not supported.
+      // CR 502.1, 502.2, 502.3.
       if (active !== null) {
         phasingStep(state, lib, active);
+        if (t.castBefore !== undefined) { checkDayNight(state, lib, t.castBefore); delete t.castBefore; }
         untapStep(state, lib, active);
       }
       return;
@@ -324,6 +326,8 @@ function beginNextTurn(state: GameState, lib: CardLibrary): void {
 /** Sets up turn number n for seat and enters its untap step (CR 500.1, 502). extra: it is an extra turn, and whom the order goes on from. */
 function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, extra: { after: Seat } | null = null, rider: ExtraTurnRider | null = null): void {
   const t = state.turn;
+  // CR 502.2 looks at the turn before: how many spells its player cast in it.
+  if (state.dayNight !== undefined) t.castBefore = readTurnLog(state)?.spells[t.active] ?? 0; else delete t.castBefore;
   t.number = n;
   delete t.combats;
   delete t.hadExtraPhase;
@@ -512,6 +516,8 @@ function cleanup(state: GameState, lib: CardLibrary, t: TaskOf<'cleanup'>): void
   for (const obj of [...objectsIn(state, 'battlefield'), ...objectsIn(state, 'phased')]) {
     obj.damage = 0;
     obj.deathtouched = false;
+    // CR 702.171b: saddled until end of turn.
+    if (obj.designations?.includes('saddled')) obj.designations = obj.designations.filter((x) => x !== 'saddled');
   }
   expire(state, (d) => d === 'untilEOT' || laterEnds(state, d, true));
   // "Until the end of your next turn": this is that turn when it is the controller's and a later one than the effect's own.

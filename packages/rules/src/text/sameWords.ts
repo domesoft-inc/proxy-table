@@ -26,7 +26,7 @@ function paidModeKeywords(text: string): string {
  * reads those, and a part it cannot carry out leaves them to the players as any text does.
  */
 function writtenOut(text: string, card: Card): string {
-  const own = /^(cumulative upkeep|transmute|modular)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
+  const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
   return text.replace(own, (line: string, word: string, rest: string) => {
     const cost = rest.replace(/\.$/, '').trim();
     const symbols = /^(?:\{[^}]+\})+$/.test(cost);
@@ -34,6 +34,16 @@ function writtenOut(text: string, card: Card): string {
     switch (word.toLowerCase()) {
       case 'cumulative upkeep': return symbols || life ? 'At the beginning of your upkeep, pay the cumulative upkeep ' + (life ? 'pay ' + life[1] + ' life' : cost) + '.' : line;
       case 'transmute': return symbols ? cost + ', Discard this card: Search your library for a card with mana value ' + card.cmc + ', reveal it, put it into your hand, then shuffle. Activate only as a sorcery.' : line;
+      // CR 702.107a, 702.97a.
+      case 'outlast': return symbols ? cost + ', {T}: Put a +1/+1 counter on ~. Activate only as a sorcery.' : line;
+      case 'scavenge': return symbols ? cost + ", Exile ~ from your graveyard: Put a number of +1/+1 counters equal to ~'s power on target creature. Activate only as a sorcery." : line;
+      // CR 702.72a.
+      case 'champion': return /^an? [\w ]+$/.test(cost) ? 'When ~ enters, champion ' + cost + ".\nWhen ~ leaves the battlefield, return the exiled card to the battlefield under its owner's control." : line;
+      // CR 702.167a.
+      case 'craft': {
+        const c = /^with (one or more |two |three |four |five |six )?([A-Za-z]+) ((?:\{[^}]+\})+)$/i.exec(cost);
+        return c ? c[3] + ', Exile ~, Exile ' + (c[1] ?? (/^[aeiou]/i.test(c[2] as string) ? 'an ' : 'a ')) + c[2] + " from among your permanents and graveyard: Return ~ to the battlefield transformed under its owner's control. Activate only as a sorcery." : line;
+      }
       case 'modular': return /^\d+$/.test(cost) ? '~ enters with ' + cost + ' +1/+1 counter' + (cost === '1' ? '' : 's') + ' on it.\nWhen ~ dies, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on ~.' : line;
       default: return line;
     }
@@ -83,6 +93,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bif it wasn't put onto the battlefield with this ability, (you may put a permanent card with )equal or lesser mana value( from your hand)/g, 'if this did not put it there, $1mana value no more than the entering permanent$2'],
   // Reconfigure (CR 702.151): attach and unattach as a sorcery, and no creature while attached.
   [/^Reconfigure ((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/gm, "$1: Attach ~ to another target creature you control. Activate only as a sorcery.\n$1: Unattach ~. Activate only as a sorcery.\nAs long as ~ is attached to a creature, ~ isn't a creature."],
+  // Boast (CR 702.142a) says when, and how often, the ability after it can be activated.
+  [/^Boast \u2014 ([^\n"]+: [^\n"]+?\.)(?: \([^)\n]*\))?$/gm, '$1 Activate only if ~ attacked this turn and only once each turn.'],
   // A die says how far down (CR 706.2).
   [/(into its owner's library) just beneath the top X cards of that library, where X is the result/gi, '$1 beneath the rolled number of cards'],
   // Bargain (CR 702.166) is an optional additional cost. Not a kicker: nothing that asks for a kicked spell sees it.
@@ -146,6 +158,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // "It's still a Cave land": the land types are kept either way (CR 205.1b).
   [/\bit's still a (?:Cave|Gate|Desert) land\b/gi, "It's still a land"],
   [/\bif it was a permanent card\b/gi, "if it's a permanent card"],
+  // Another besides the one drawn before.
+  [/\bdraw another card\b/g, 'draw a card'],
   // Convoke given to spells as they are cast (CR 702.51a) is a keyword the spells on the stack have.
   [/\bspells you cast have convoke\b/g, 'spells you control have convoke'],
   // "Whenever X and whenever Y" triggers on either (CR 603.2).
