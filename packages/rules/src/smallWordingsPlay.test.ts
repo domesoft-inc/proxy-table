@@ -100,7 +100,8 @@ describe('power, toughness and counters', () => {
     const t = playTable({ hands: [[spell('Test Mutation', 'Creatures you control have base power and toughness X/X until end of turn.', '{X}{G}')], []], battlefield: [[placed(creature('Test Orc', '{1}', 2, 2), { counters: { '+1/+1': 1 } })], [creature('Test Bat', '{1}', 1, 1)]] });
     t.cast(0, 'Test Mutation');
     expect(pt(t, 'Test Bat')).toStrictEqual([1, 1]);
-    expect(pt(t, 'Test Orc')[0]).toBe((pt(t, 'Test Orc')[1] ?? 0));
+    // X is 0 here; the counter it has stays.
+    expect(pt(t, 'Test Orc')).toStrictEqual([1, 1]);
   });
   it('gives protection from the colour chosen as it resolves', () => {
     const t = playTable({ hands: [[spell('Test Ward', 'Artifact creatures you control gain protection from the color of your choice until end of turn.')], []], battlefield: [[written('Test Myr', 'Artifact Creature — Myr', '{1}', '', { pt: '1/1' }), creature('Test Elf', '{1}', 1, 1)], []] });

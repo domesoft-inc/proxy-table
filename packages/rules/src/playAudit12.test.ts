@@ -164,7 +164,7 @@ describe('a refused choice of modes says how many in plain words (CR 700.2)', ()
       t.d.act(0, { t: 'cast', obj: t.sc.id('Test Charm'), face: 'front' });
       return t.d.refuse(0, { t: 'answer', prompt: t.sc.state.pending?.prompts[0]?.id ?? '', answer: { k: 'modes', modes } });
     };
-    expect([said('one', [0, 1]), said('two', [0]), said('one or both', [])].slice(0, 2)).toStrictEqual(['Choose one mode.', 'Choose 2 modes.']);
+    expect([said('one', [0, 1]), said('two', [0]), said('one or both', [])]).toStrictEqual(['Choose one mode.', 'Choose 2 modes.', 'Choose 1 to 2 modes.']);
     expect(said('one or more', [])).toBe('Choose 1 to 3 modes.');
   });
 });
