@@ -286,8 +286,15 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spawn|Gith|Aurochs)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
   // A static ability with its condition after "if" (CR 611.3a).
   [/^(This (?:creature|land|artifact|enchantment)|~) (doesn't untap during your untap step|can't be blocked) if (?=[^,.]*\.?$)/gm, '$1 $2 as long as '],
+  // Two instructions, each with the mana it waits for (CR 608.2c).
+  [/^You gain X life if (\{[WUBRG]\}) was spent to cast (this spell|~) and X life if (\{[WUBRG]\}) was spent to cast (?:this spell|~)\./gm, 'You gain X life if $1 was spent to cast $2. You gain X life if $3 was spent to cast $2.'],
+  [/^(Creatures your opponents control [a-z0-9 /+-]+) if (\{[WUBRG]\}) was spent to cast (this spell|~), and creatures you control ([a-z0-9 /+-]+) if (\{[WUBRG]\}) was spent to cast (?:this spell|~)\./gm, '$1 if $2 was spent to cast $3. Creatures you control $4 if $5 was spent to cast $3.'],
+  [/^(Target player can't play lands this turn if \{[WUBRG]\} was spent to cast (?:this spell|~)) and (can't cast creature spells this turn if )/gm, '$1. That player $2'],
   // Two shields said in one breath (CR 615.1).
   [/\b([Pp])revent all (combat )?damage that would be dealt to you and (creatures|permanents) you control this turn\.(?! (?:If|You gain|Whenever|When))/g, '$1revent all $2damage that would be dealt to you this turn. Prevent all $2damage that would be dealt to $3 you control this turn.'],
+  [/\b([Pp])revent all (combat )?damage that would be dealt to you and (creatures|permanents) you control this turn by creatures\.$/gm, '$1revent all $2damage that would be dealt to you this turn by creatures. Prevent all $2damage that would be dealt to $3 you control this turn by creatures.'],
+  [/^Prevent all (combat )?damage that creatures would deal to players this turn\.$/gm, 'Prevent all $1damage that would be dealt to players this turn by creatures.'],
+  [/^Prevent all (combat )?damage that (white|blue|black|red|green) sources and (white|blue|black|red|green) sources would deal this turn\.$/gm, 'Prevent all $1damage that would be dealt this turn by $2 or $3 sources.'],
   // "~ enters tapped and with three charge counters on it", "enters with a counter on ~" (CR 614.1c).
   [/^(This (?:land|creature|artifact|enchantment)|~) enters tapped and with /gm, '$1 enters tapped with '],
   [/^(~ enters with [^.]*?\bcounters? )on ~(?=\.| equal | for )/gm, '$1on it'],
