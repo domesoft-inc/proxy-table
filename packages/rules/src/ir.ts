@@ -1062,7 +1062,7 @@ export type StepIR =
   /** Each opponent picks money, friends or secrets; you and they each get what it names. */
   | { op: 'threeOffers' }
   /** Three different players in turn: counters for one, a card for the next, two Treasures for the last. */
-  | { op: 'threeGifts' }
+  | { op: 'threeGifts'; chosen?: number[] }
   | { op: 'shareCounters'; kind: string; n: number; filter: ObjectFilter }
   | { op: '_setPlayer'; seat: number }
   | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' }
