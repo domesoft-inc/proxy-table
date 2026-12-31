@@ -213,6 +213,17 @@ export function chooseBlocks(t: Table, body: PromptBodyOf<'blockers'>, nerve: Ne
   }
 
   // 3. Whoever has to block does (CR 509.1c).
-  for (const f of [...free.values()]) if (f.must && f.can[0]) put(f.it.id, f.can.find((a) => coming.some((c) => c.it.id === a && need(c.it) === 1)) ?? f.can[0]);
+  for (const f of [...free.values()]) {
+    if (!f.must || !free.has(f.it.id)) continue;
+    // With as many others as the attacker takes, the least of them first; the one that takes the fewest.
+    const groups = f.can.flatMap((id) => {
+      const a = coming.find((c) => c.it.id === id)?.it;
+      if (!a) return [];
+      const more = Math.max(0, need(a) - on(id).length - 1);
+      const others = able(a).filter((x) => x.it.id !== f.it.id).sort((x, y) => Number(y.must) - Number(x.must) || worthOf(x.it) - worthOf(y.it)).slice(0, more);
+      return others.length === more ? [{ id, all: [f.it.id, ...others.map((x) => x.it.id)] }] : [];
+    }).sort((x, y) => x.all.length - y.all.length);
+    for (const b of groups[0]?.all ?? []) put(b, groups[0]?.id as ObjId);
+  }
   return { k: 'blockers', blocks: [...blocks].map(([id, a]) => ({ id, attackers: [a] })) };
 }
