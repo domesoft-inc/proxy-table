@@ -54,7 +54,7 @@ import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, 
 import { subjectClauses } from './subjects.js';
 import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
 import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented } from './shields.js';
-import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, groupOffer, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
+import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, firstDecides, groupOffer, happensOnce, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
 import { conditionThisWay, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
@@ -1912,7 +1912,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         out.steps.push({ op: 'if', cond: which === 'any' ? { c: 'someoneDid' } : { c: 'not', cond: { c: 'someoneDid' } }, then });
         return;
       }
-      if (from !== null && from < e && continues((l) => (l.op === 'pay' ? afterGroupPay(l, which, body(from)) : null))) return;
+      if (from !== null && from < e && continues((l) => (l.op === 'pay' ? afterGroupPay(happensOnce(l) && (which === 'none' || which === 'any') ? firstDecides(l) : l, which, body(from)) : null))) return;
     }
     // What follows a payment or a "may" (CR 118.12, 603.12). The X of "pay {X}, where X is ..." is the same X after it (CR 107.3i).
     const paidBody = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => {
@@ -2005,6 +2005,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const lost = at(t, s, seq(lit('if you lose the flip'), opt(punct(','))), c);
     if (lost !== null && continues((l) => (l.op === 'flip' && !l.lose && l.n === undefined && !l.untilLost ? { ...l, lose: body(lost) } : null))) return;
     const else_ = at(t, s, otherwise, c);
+    // "If a player does, ... Otherwise, ..." after an offer the first who accepts decides: nobody accepted.
+    if (else_ !== null && continues((l) => (l.op === 'pay' && l.then && !l.otherwise && !l.each && l.then.steps.length > 1 && happensOnce({ ...l, each: true, then: { steps: l.then.steps.slice(0, 1) } }) ? { ...l, otherwise: body(else_) } : null))) return;
     if (else_ !== null && last && last.op === 'if' && !last.otherwise) {
       // "Otherwise, put that card into your hand, then draw a card if you control another Dragon": a
       // condition at the end is said of the last instruction alone when a comma or "then" sets the one

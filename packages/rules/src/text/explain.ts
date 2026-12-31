@@ -1320,8 +1320,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (free && s.then && s.xIn === undefined) {
         // What you do is said of you, beside the player who decides.
         const mine = (steps: readonly StepIR[]): string => (steps[0] && 'who' in steps[0] && steps[0].who === 'you' ? 'you ' : '') + chainText(steps);
-        const no = s.otherwise ? (s.who === 'you' ? ". If you don't, " : ". If they don't, ") + mine(s.otherwise.steps) : '';
-        return one(s.who === 'you' ? 'you may have this happen: ' + chainText(s.then.steps) + no : PLAYER_WORDS[s.who] + ' may have ' + (mine(s.then.steps).startsWith('you ') ? '' : 'this happen: ') + mine(s.then.steps) + no);
+        const group = s.who === 'eachOpponent' || s.who === 'eachPlayer';
+        const no = s.otherwise ? (s.who === 'you' ? ". If you don't, " : group ? '. If nobody does, ' : ". If they don't, ") + mine(s.otherwise.steps) : '';
+        return one(s.who === 'you' ? 'you may have this happen: ' + chainText(s.then.steps) + no : (s.who === 'eachOpponent' ? 'any opponent' : s.who === 'eachPlayer' ? 'any player' : PLAYER_WORDS[s.who]) + ' may have ' + (mine(s.then.steps).startsWith('you ') ? '' : 'this happen: ') + mine(s.then.steps) + no);
       }
       // One of two things to pay (grammar/offers.ts).
       const second = secondOffer(s);

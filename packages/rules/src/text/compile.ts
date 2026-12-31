@@ -622,6 +622,15 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           st.named = was;
           break;
         }
+        if (s.op === 'pay' && s.then && !s.together && (s.who === 'eachOpponent' || s.who === 'eachPlayer')) {
+          // "If a player does, ... that player": the one who paid or accepted, and nobody where nobody did.
+          const was = st.named;
+          st.named = true;
+          const then = eff(s.then) as EffectIR;
+          st.named = was;
+          out = { ...s, then, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
+          break;
+        }
         out = { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) } as StepIR; break;
       case 'modal': {
         // "That player" in an option is the one who faces the choice (CR 701.55a).

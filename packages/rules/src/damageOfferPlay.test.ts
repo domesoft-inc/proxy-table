@@ -33,9 +33,8 @@ describe('"Any player may have ~ deal 5 damage to them. If no one does, ..."', (
     expect(asked).toStrictEqual([0, 1]);
     expect([t.life(0), t.life(1), t.hand(0).length]).toStrictEqual([mine, theirs, drawn]);
   });
-  it('is read of that offer only: what can happen once, or "that player" of several, stays by hand', () => {
+  it('is read of that offer only: "that player" of several stays by hand', () => {
     for (const text of [
-      'Reveal the top card of your library. Any opponent may have you put that card into your graveyard. If a player does, Test Dare deals 2 damage to that player.',
       'Any player may have Test Dare deal 5 damage to them. If a player does, that player draws a card.',
     ]) expect(readings(written('Test Dare', 'Sorcery', '{0}', text))).toStrictEqual(['none']);
   });

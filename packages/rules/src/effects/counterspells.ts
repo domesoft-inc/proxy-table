@@ -282,8 +282,12 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   const seats = players(run, step.who, step.whoRef);
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
   if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
-  const paid = (): Out => {
+  const paid = (by?: Seat): Out => {
     if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
+    // "If a player does, ... that player": the one of the group who did.
+    if (by !== undefined && step.then && (step.who === 'eachOpponent' || step.who === 'eachPlayer') && /"thatPlayer"|"name":"player"/.test(JSON.stringify(step.then))) {
+      return [{ op: '_player', binding: { player: by } }, ...clone(step.then.steps), { op: '_player', binding: run.st.bindings.player ?? null }];
+    }
     return step.then?.steps ?? 'next';
   };
   let cost = step.cost;
@@ -341,7 +345,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       // "You may remove three quest counters from among permanents you control": from which, once that is agreed.
       const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, run.lib, seat, cost, run.self, run.obj.id) : null;
       if (spread) { memo.scr = done; return askFor(run, spread); }
-      if (a && (a.k === 'divide' ? payNow(run, seat, cost, run.self, undefined, a.amounts) : a.k === 'chooseObjects' ? a.objs.length > 0 && payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return paid();
+      if (a && (a.k === 'divide' ? payNow(run, seat, cost, run.self, undefined, a.amounts) : a.k === 'chooseObjects' ? a.objs.length > 0 && payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return paid(seat);
     } else if (canPayNow(run, seat, cost, run.self)) {
       memo.scr = done;
       // "Target opponent may have you draw three cards" names no cost: a plain choice, not a payment of {0} (CR 118.5, 608.2d).
