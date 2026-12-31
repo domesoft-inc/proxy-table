@@ -531,7 +531,8 @@ playing with friends needs your game server. Beside each game played
 with Pizza Rolls are your own stats: how often you have played, and the rolls spent and gained.
 
 - **Plinko:** pick a bet and drop a ball down the pegs. It falls and bounces like a real one, and the
-  slot it lands in multiplies your bet.
+  slot it lands in multiplies your bet. Choose 1, 5, 10 or 25 balls a press, and press **Drop** as often
+  as you like, even while others are still falling; each ball costs one bet.
 - **Scratch cards:** you cannot buy them. From level 10, finishing a game of Magic can drop some: one
   for winning and one more for every 30 points of match score, up to six. They come in thirty
   rarities, and the rarer the card the more Pizza Rolls it pays. Drag across the card to scratch it;
@@ -550,6 +551,7 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   your bet.
   With **With friends**, up to four of you race on your game server: anyone can change the marbles or
   the length, each backs a marble and bet of their own, and it starts when all press **Ready**.
+  The race fills the window; **Show the controls** puts it back in its place.
 - **Tic-Tac-Toe:** play the computer (easy, or one that never loses), take turns on one screen, or
   open a table and play a friend on your game server. A win pays 10 Pizza Rolls
   against the easy computer and 50 against the other one or a friend. The other one never loses, so
@@ -565,6 +567,7 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - **Battleship:** hide five ships, then take turns firing. To place them, click a ship
   in the tray, move it over the sea, left click to set it down and right click to rotate it. Play the computer (beating easy pays 25
   Pizza Rolls, medium 50, hard 100, or switch to just for fun) or a friend on your game server.
+  Under the enemy sea, a list shows which of their ships you have sunk and which are still afloat.
 - **Air Hockey:** drag your mallet; first to seven goals wins. Play the computer (25, 50 or 100 for a
   win, or just for fun) or a friend.
   In both games against a friend, whoever opens the table names a wager (0 for fun), both press

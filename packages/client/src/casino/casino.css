@@ -205,13 +205,27 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-mine.mine::after { content: ''; position: absolute; inset: 18%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9aa4b5, #16181d 60%); }
 .cs-mine.boom { background: #ff5a3c; }
 /* Marble Race */
-.cs-marbles-room .cs-stage { flex-basis: 860px; }
-.cs-marbles-room .cs-board { max-width: 860px; }
-.cs-marbles { display: block; width: min(100%, 800px, 84vh); height: auto; aspect-ratio: 4 / 3; border: 3px solid #e8b64a; border-radius: 14px; background: #10202c; box-shadow: 0 0 40px rgba(232, 182, 74, 0.3), 0 14px 40px rgba(0, 0, 0, 0.6); }
+/* Marble Race: the course first and large, the betting on a glass deck under it. Never enlarged whole,
+   so that the full-window course is the window's own size. */
+.cs-scene.cs-marbles-room .cs-stage { flex-basis: 1000px; zoom: 1; --cs-z: 1; }
+.cs-marbles-room .cs-board { max-width: 1000px; border-color: #7f6bff; background: linear-gradient(160deg, rgba(34, 24, 78, 0.94), rgba(8, 6, 22, 0.96)); box-shadow: 0 0 0 1px rgba(95, 242, 255, 0.4), 0 0 50px rgba(127, 107, 255, 0.45), 0 30px 60px rgba(0, 0, 0, 0.7); }
+.cs-marbles-room .cs-play { gap: 10px; }
+.cs-track { position: relative; width: 100%; }
+.cs-marbles { display: block; width: 100%; height: clamp(300px, calc(100vh - 430px), 620px); border-radius: 16px; background: #0b0a1c; box-shadow: 0 0 0 2px rgba(95, 242, 255, 0.55), 0 0 34px rgba(255, 95, 168, 0.35), 0 14px 40px rgba(0, 0, 0, 0.6); }
+.cs-shrink { display: none; }
+.cs-track.live { position: fixed; inset: 0; z-index: 50; background: #05040e; }
+.cs-track.live .cs-marbles { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+.cs-track.live .cs-shrink { display: block; position: absolute; right: 74px; bottom: 16px; opacity: 0.75; }
+.cs-track.live .cs-standing { position: absolute; left: 16px; bottom: 16px; padding: 8px 18px; border: 1px solid rgba(95, 242, 255, 0.5); border-radius: 30px; background: rgba(10, 8, 24, 0.85); color: #fff; font-weight: 800; }
+.cs-deck { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 22px; width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid rgba(160, 145, 255, 0.35); border-radius: 16px; background: rgba(255, 255, 255, 0.04); }
+.cs-marbles-room .cs-bet { border-color: rgba(160, 145, 255, 0.6); background: linear-gradient(#2c2458, #191236); color: #eceaff; box-shadow: 0 3px 0 #0a0718; }
+.cs-marbles-room .cs-bet[aria-pressed='true'] { border-color: #aef8ff; background: linear-gradient(#63e6ff, #7f6bff); color: #0b0620; box-shadow: 0 0 16px 2px rgba(95, 242, 255, 0.65); }
+.cs-marbles-room .cs-race { min-width: 180px; border-color: #ffd6ea; background: linear-gradient(#ff7ab8, #d81b72); color: #fff; font-size: 19px; letter-spacing: 0.14em; text-transform: uppercase; box-shadow: 0 5px 0 #7a0c3f, 0 0 24px rgba(255, 95, 168, 0.55); }
+.cs-marbles-room .cs-race:disabled, .cs-marbles-room .cs-bet:disabled { opacity: 0.45; cursor: default; }
 .cs-field { display: flex; align-items: center; gap: 6px; }
 .cs-which { margin: 2px 0; font-size: 12px; opacity: 0.8; text-align: center; }
 .cs-field input::-webkit-inner-spin-button { opacity: 1; height: 28px; cursor: pointer; }
-.cs-field input { width: 108px; padding: 7px 9px; border-radius: 8px; border: 2px solid #e8b64a; background: #fff8e8; color: #2a1c00; font: 700 15px system-ui, sans-serif; }
+.cs-field input { width: 108px; padding: 7px 9px; border-radius: 8px; border: 2px solid rgba(160, 145, 255, 0.7); background: #100b28; color: #fff; color-scheme: dark; font: 700 15px system-ui, sans-serif; }
 .cs-length { padding: 0 10px; }
 .cs-prize { color: #ffd75e; }
 .cs-standing { margin: 0; min-height: 1.4em; }
@@ -297,3 +311,27 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 @keyframes cs-win-fall { to { transform: translateY(110vh) rotate(720deg); } }
 body.pt-motion-off .cs-win *, body.pt-motion-minimal .cs-win * { animation: none; }
 body.pt-motion-off .cs-win-bit, body.pt-motion-minimal .cs-win-bit { display: none; }
+/* Battleship: the enemy's fleet, ship by ship. */
+.cs-armada { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px 10px; border: 2px solid #3d6a99; border-radius: 12px; background: rgba(4, 16, 32, 0.85); }
+.cs-armada ul { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.cs-foe-title { display: block; text-align: center; font-size: 13px; color: #ffd75e; }
+.cs-foe { position: relative; display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 10px; padding: 3px 8px; border-radius: 8px; background: rgba(80, 160, 255, 0.12); }
+.cs-foe-art { position: relative; height: 30px; background: no-repeat center / contain; animation: cs-bob 2.6s ease-in-out infinite; }
+.cs-foe:nth-child(even) .cs-foe-art { animation-delay: -1.3s; }
+.cs-foe-carrier { background-image: url('./art/ship-5.svg'); }
+.cs-foe-battleship { background-image: url('./art/ship-4.svg'); }
+.cs-foe-cruiser { background-image: url('./art/ship-3.svg'); }
+.cs-foe-submarine { background-image: url('./art/ship-sub.svg'); }
+.cs-foe-destroyer { background-image: url('./art/ship-2.svg'); }
+.cs-foe-name { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 13px; }
+.cs-foe-size { display: flex; gap: 2px; }
+.cs-foe-size i { width: 8px; height: 8px; border-radius: 2px; background: #8d9aab; }
+.cs-foe-state { font-size: 12px; font-weight: 800; color: #7dff8a; }
+.cs-foe.gone { background: rgba(160, 30, 45, 0.35); }
+.cs-foe.gone .cs-foe-art { opacity: 0.75; transform: rotate(-9deg) translateY(3px); animation: none; }
+.cs-foe.gone .cs-foe-art::after { content: ''; position: absolute; inset: -4px 0; background: url('./art/boom.svg') no-repeat center / contain; }
+.cs-foe.gone .cs-foe-name b { text-decoration: line-through; opacity: 0.7; }
+.cs-foe.gone .cs-foe-size i { background: #ff5a1f; }
+.cs-foe.gone .cs-foe-state { color: #ff9a7a; }
+@keyframes cs-bob { 50% { transform: translateY(-3px) rotate(2deg); } }
+body.pt-motion-off .cs-foe-art, body.pt-motion-minimal .cs-foe-art { animation: none; }

@@ -21,6 +21,45 @@ function labels(kind: 'letters' | 'numbers'): HTMLElement {
 
 const NAMES = ['Carrier', 'Battleship', 'Cruiser', 'Submarine', 'Destroyer'] as const;
 
+/**
+ * The enemy's ships, each afloat or blown up. A sunk ship is known only by its length, so of the two
+ * three-square ships the cruiser is crossed off first.
+ */
+function armada(): { element: HTMLElement; draw(sunk: readonly Ship[]): void } {
+  const rows = FLEET.map((length, i) => {
+    const row = make('li', 'cs-foe');
+    const art = make('span', `cs-foe-art cs-foe-${NAMES[i]!.toLowerCase()}`);
+    art.setAttribute('aria-hidden', 'true');
+    const squares = make('span', 'cs-foe-size');
+    squares.append(...Array.from({ length }, () => make('i')));
+    const name = make('span', 'cs-foe-name');
+    name.append(make('b', '', NAMES[i]!), squares);
+    const state = make('span', 'cs-foe-state');
+    row.append(art, name, state);
+    return { row, state, length };
+  });
+  const title = make('b', 'cs-foe-title');
+  const list = make('ul');
+  list.append(...rows.map((r) => r.row));
+  const element = make('div', 'cs-armada');
+  element.append(title, list);
+  return {
+    element,
+    draw(sunk) {
+      const down = sunk.map((s) => s.length);
+      let left = 0;
+      for (const { row, state, length } of rows) {
+        const at = down.indexOf(length);
+        if (at >= 0) down.splice(at, 1);
+        else left += 1;
+        row.classList.toggle('gone', at >= 0);
+        state.textContent = at >= 0 ? 'Sunk!' : 'Afloat';
+      }
+      title.textContent = left ? `Enemy fleet: ${left} of ${FLEET.length} still afloat` : 'Enemy fleet: all sunk!';
+    },
+  };
+}
+
 interface Marks {
   /** Where the ship in hand would lie, and whether it may. */
   ghost?: { cells: readonly number[]; fits: boolean };
@@ -218,6 +257,8 @@ const screen: DuelGameScreen = {
       const target = sea('Enemy waters: click to fire', fire);
       const own = sea('Your fleet', () => {});
       const seas = make('div', 'cs-seas');
+      const foes = armada();
+      target.element.append(foes.element);
       seas.append(target.element, own.element);
       const rematch = button('cs-spin cs-again', 'Play again', again);
       stage.replaceChildren(seas, rematch);
@@ -225,6 +266,7 @@ const screen: DuelGameScreen = {
       const draw = (): void => {
         target.draw({ shots: marked(theirs, mine), sunk: sunkShips(theirs, mine), ...(over ? { ships: theirs } : {}) }, turn && !over);
         own.draw({ ships: place.ships, sunk: sunkShips(place.ships, incoming), shots: marked(place.ships, incoming) }, false);
+        foes.draw(sunkShips(theirs, mine));
         rematch.hidden = !over;
       };
       const words = (who: string, cell: number, fleet: readonly Ship[], shots: readonly number[]): string => {
@@ -276,6 +318,8 @@ const screen: DuelGameScreen = {
     const target = sea('Enemy waters: click to fire', (cell) => friend.say({ a: 'shot', cell }));
     const own = sea('Your fleet', () => {});
     const seas = make('div', 'cs-seas');
+    const foes = armada();
+    target.element.append(foes.element);
     seas.append(target.element, own.element);
     let shown: 'setup' | 'game' | null = null;
     let last = '';
@@ -302,6 +346,7 @@ const screen: DuelGameScreen = {
         target.draw({ shots: seaNow.outgoing, sunk: seaNow.theirs, ...(table.phase === 'over' ? { ships: seaNow.theirs } : {}) }, myTurn);
         const hits = seaNow.incoming.map((cell) => ({ cell, hit: holds(seaNow.mine, cell) }));
         own.draw({ ships: seaNow.mine, sunk: sunkShips(seaNow.mine, seaNow.incoming), shots: hits }, false);
+        foes.draw(seaNow.theirs);
         const seen = `${table.match}:${seaNow.incoming.length}:${seaNow.outgoing.length}`;
         if (seen !== last && table.phase === 'playing') {
           last = seen;

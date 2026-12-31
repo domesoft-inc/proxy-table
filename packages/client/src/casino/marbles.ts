@@ -15,6 +15,7 @@ import { keepKey, seatKey } from './tableKey.js';
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
 const COUNTDOWN_MS = 3000;
+const CELEBRATE_MS = 3500;
 /** The colour of each seat's marble. */
 const SEAT_COLOURS = ['#ffd75e', '#ffffff', '#ff5fa8', '#5ff2ff'];
 
@@ -91,6 +92,19 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
   canvas.width = WIDE;
   canvas.height = HIGH;
   const painter = createPainter(canvas);
+  // The course on screen. During a race it takes the whole window, unless that is turned off.
+  const track = make('div', 'cs-track');
+  const shrink = button('st-btn cs-shrink', 'Show the controls', () => theatre(false));
+  track.append(canvas, shrink);
+  const theatre = (on: boolean): void => void track.classList.toggle('live', on);
+  /** A course to look at before anything is raced. */
+  const showcase = makeRace(10, MARBLE_LENGTHS[0]!.seconds, Math.random);
+  let preview = true;
+  // A few seconds in, so that there is something to see.
+  for (let i = 0; i < 4 / STEP; i++) step(showcase);
+  const show = (): void => {
+    if (preview && canvas.isConnected) painter.paint(showcase, [], '', true);
+  };
 
   const room: Room = openRoom(root, () => {
     leaveFriends();
@@ -117,9 +131,14 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       prize.textContent = `1 in ${n(count)} · a win pays ${n(marblePays(bet, count, length))} Pizza Rolls`;
     },
   });
-  room.play.append(modes, lobby, top, second, which, prize, canvas, standing, betting);
+  track.append(standing);
+  const deck = make('div', 'cs-deck');
+  deck.append(modes, top, second, betting);
+  room.play.append(track, lobby, deck, prize, which);
   room.said.textContent = 'Back a marble and start the race.';
   room.draw();
+  show();
+  if (typeof ResizeObserver === 'function') new ResizeObserver(show).observe(canvas);
 
   /** Runs a race on screen to its winner. `backers[0]` is the one the line under the course follows. */
   function run(race: Race, backers: readonly Backer[], mineCalled: string, crowd: boolean, done: (winner: number) => void): void {
@@ -136,7 +155,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       stand();
       done(race.winner ?? race.leader);
     };
-    clearInterval(timer);
+    clearTimeout(timer);
+    preview = false;
     if (motionLevel() !== 'full') {
       // A few milliseconds at a time: thousands of marbles take long enough to freeze the screen.
       const slice = (): void => {
@@ -162,32 +182,54 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     /** When the line was crossed, on the screen's clock. */
     let over = 0;
     let words = '';
+    theatre(true);
     painter.paint(race, backers, '3');
+    /** Race time owed to the screen but not yet stepped, in seconds. */
+    let owed = 0;
     // A throwaway race, run behind the countdown: the browser has then made the race code fast before
     // it is needed, not during the first moments of the real one.
     setTimeout(() => {
       const warm = makeRace(Math.min(race.count, 60), race.seconds, Math.random);
       for (let i = 0; i < 600 && warm.winner === null; i++) step(warm);
     }, 200);
-    timer = setInterval(() => {
+    // One picture for each the screen shows; a hidden window shows none, so a timer stands in.
+    const next = (): void => {
+      let ran = false;
+      const once = (): void => {
+        if (ran) return;
+        ran = true;
+        clearTimeout(timer);
+        frame();
+      };
+      timer = setTimeout(once, typeof requestAnimationFrame === 'function' ? 100 : 16);
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(once);
+    };
+    const frame = (): void => {
       // Left while they were running.
-      if (!canvas.isConnected) return clearInterval(timer);
+      if (!canvas.isConnected) return;
       const now = Date.now();
       const waited = now - from;
+      const passed = Math.min(0.1, (now - was) / 1000);
+      was = now;
       let banner = '';
       if (waited < COUNTDOWN_MS) banner = String(Math.ceil((COUNTDOWN_MS - waited) / 1000));
       else if (over) {
-        // A moment of confetti before the stakes are settled.
+        // Fireworks for a while before the stakes are settled.
         banner = words;
-        if (now - over > 1600) {
-          clearInterval(timer);
+        if (now - over > CELEBRATE_MS) {
+          theatre(false);
           return settle();
         }
       } else {
         if (waited < COUNTDOWN_MS + 700) banner = 'GO!';
-        // At most four steps a frame: a machine that cannot keep up runs in slow motion, smoothly.
-        advance(Math.max(1, Math.min(4, Math.round((now - was) / 1000 / STEP))));
-        if (Math.random() < 0.25) clink();
+        // The last stretch is shown at half speed. The steps are the same ones, so is the winner.
+        const pace = race.lead > race.finish * 0.93 ? 0.45 : 1;
+        // At most four steps a picture: a machine that cannot keep up runs in slow motion, smoothly.
+        owed = Math.min(4 * STEP, owed + passed * pace);
+        const steps = Math.floor(owed / STEP);
+        owed -= steps * STEP;
+        advance(steps);
+        if (Math.random() < passed * 15) clink();
         // Before the painter takes them.
         // Only what the camera has in view is heard.
         for (const hit of race.hits) if (painter.shows(hit.y)) obstacle[hit.kind]();
@@ -204,12 +246,13 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
           banner = words;
         }
       }
-      was = now;
       const call = banner === 'GO!' || /^\d$/.test(banner) ? banner : '';
       if (call && call !== said) beep(call === 'GO!');
       said = call;
       painter.paint(race, backers, banner);
-    }, 16);
+      next();
+    };
+    next();
   }
 
   /** Takes the stake; null if the profile would not. */
