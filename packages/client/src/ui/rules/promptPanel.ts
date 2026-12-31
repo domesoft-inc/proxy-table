@@ -392,11 +392,12 @@ function body(c: Ctx): (HTMLElement | null)[] {
         ];
       }
       return [
-        h('p', null, b.text + ' (' + rangeText(b.min, b.max) + ')'),
+        h('p', null, b.text + (b.atLeast ? '' : ' (' + rangeText(b.min, b.max) + ')')),
         h('p.muted', null, 'Click the glowing cards, or the names here.'),
-        h('div.r-chips', null, ...b.from.map((id) => numbered(c, chip(objName(names, id) + (b.atMost ? ' (' + (b.atMost.values[id] ?? 0) + ')' : ''), draft.objs.includes(id), () => (draft.toggleObj(id, b.max), c.redraw()))))),
+        h('div.r-chips', null, ...b.from.map((id) => numbered(c, chip(objName(names, id) + (b.atMost || b.atLeast ? ' (' + ((b.atMost ?? b.atLeast)?.values[id] ?? 0) + ')' : ''), draft.objs.includes(id), () => (draft.toggleObj(id, b.max), c.redraw()))))),
         // A limit on the total ("with total mana value 4 or less"): each with what it counts for, and the total so far.
         b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,
+        b.atLeast ? h('p.r-left', null, 'Total ' + draft.picked(b.atLeast) + ' of at least ' + b.atLeast.n) : null,
         foot(c),
       ];
     case 'choosePlayer':

@@ -189,6 +189,9 @@
 // next spell of a kind at a lower cost, an owner who chooses the top or bottom of their library, cards exiled face down that one
 // player may look at and play, a copy of an exiled card that is cast, a target chosen at random, and what was attached to
 // a creature that died.
+// Also closed: "instead" said first and with its condition last; what the thing given up as a cost was; more that a cost may
+// ask for (evidence, forage, the top of a library or a graveyard, all or one or more counters, half a life total, one of
+// two costs in front of one ability), and forecast. Still by hand: "you may forage" inside an effect, "unattach ~" as a cost.
 
 export interface IrGap {
   id: string;

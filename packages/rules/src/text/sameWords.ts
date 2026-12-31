@@ -90,6 +90,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b(~|this spell) was bargained\b/gi, "$1's additional cost was paid"],
   [/\bit was bargained\b/g, "its additional cost was paid"],
   [/\bwas bargained\b/g, "'s additional cost was paid"],
+  // Collect evidence as an optional additional cost (CR 701.59c); forage is one of two things done (CR 701.61a).
+  [/\bif evidence was collected\b/gi, "if ~'s additional cost was paid"],
+  [/\bforage\b(?=[.:]| or pay)/gi, 'exile three cards from your graveyard or sacrifice a Food'],
   // The counter goes on as the card is exiled.
   [/\bexile it with a stash counter on it\b/gi, 'exile it and put a stash counter on it'],
   // Companion (CR 702.139a) only says which decks may offer the card from outside the game.

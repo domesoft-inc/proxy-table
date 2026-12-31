@@ -6,7 +6,7 @@ import { parseManaCost } from '@proxytable/shared';
 import type { CostSymbol } from '@proxytable/shared';
 import type { ObjectFilter, CostIR, CostPart, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount, count, equalTo, energySymbol } from './quantity.js';
 
@@ -33,6 +33,22 @@ const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : 
 /** A description without where the cards are and whose: the cost says that itself. */
 const withoutPlace = ({ zone: _zone, controller: _controller, ...f }: ObjectFilter): ObjectFilter => f;
 
+type GivenPart = CostPart;
+const sacrificed = (filter: ObjectFilter, n: Quantity = 1): GivenPart => ({ k: 'sacrifice', what: { t: 'choose', filter }, n });
+/** One thing sacrificed among others: "~", "a Swamp", "another green creature", "thirteen Blood tokens". */
+const oneGiven: P<{ self: true } | { f: ObjectFilter; n: Quantity }> = alt<P<{ self: true } | { f: ObjectFilter; n: Quantity }>[]>(
+  map(lit('~'), () => ({ self: true as const })),
+  map(seq(word('another'), filterPhrase), ([, f]) => (f.plural ? null : { f: sortFilter({ ...f.f, other: true }), n: 1 })),
+  map(seq(count, opt(word('other')), filterPhrase), ([n, other, f]) => ({ f: other === undefined ? f.f : sortFilter({ ...f.f, other: true }), n })),
+);
+/** "An artifact or another creature", "another creature or a Blood token", "another creature or token": one thing, of either kind. */
+const eitherGiven: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(seq(word('another'), word('creature', 'artifact', 'enchantment', 'land'), lit('or token')), ([, w]) => ({ anyOf: [{ types: [w as 'creature' | 'artifact' | 'enchantment' | 'land'] }, { token: true }], other: true })),
+  map(seq(alt(word('a', 'an'), word('another')), filterPhrase, word('or'), alt(word('a', 'an'), word('another')), filterPhrase), ([a, x, , b, y]) => (x.plural || y.plural ? null
+    : { anyOf: [a === 'another' ? sortFilter({ ...x.f, other: true }) : x.f, b === 'another' ? sortFilter({ ...y.f, other: true }) : y.f] })),
+);
+const HALF_LIFE: Quantity = { half: { lifeOf: 'you' }, up: true };
+
 /** One part of a cost. */
 export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(lit('{T}'), () => ({ tap: true as const })),
@@ -42,6 +58,14 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('waterbend'), manaRun), ([, mana]) => ({ mana, waterbend: true as const })),
   // "Remove three quest counters from ~ and sacrifice it": "it" is the card whose cost this is.
   map(lit('sacrifice it'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
+  map(seq(word('sacrifice'), oneGiven, word('and'), oneGiven), ([, a, , b]) => {
+    if ('self' in a && 'self' in b) return null;
+    // One permanent pays once (CR 118.3): beside ~ itself, the other is another.
+    const beside = 'self' in a || 'self' in b;
+    const part = (x: typeof a): GivenPart => ('self' in x ? { k: 'sacrifice', what: { t: 'self' }, n: 1 } : sacrificed(beside ? sortFilter({ ...x.f, other: true }) : x.f, x.n));
+    return { part: part(a), also: part(b) };
+  }),
+  map(seq(word('sacrifice'), eitherGiven), ([, f]) => ({ part: sacrificed(f) })),
   map(lit('sacrifice ~'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
   // "Sacrifice a Swamp and a Forest": two permanents, one of each (CR 118.3: one permanent pays for one of them only).
   map(seq(word('sacrifice'), word('a', 'an'), filterPhrase, word('and'), word('a', 'an'), filterPhrase), ([, , a, , , b]) => (a.plural || b.plural ? null : {
@@ -54,11 +78,34 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     ([, , f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
   // "Discard your hand": also with no card in it.
   map(lit('discard your hand'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 0, all: true as const } })),
+  // "Collect evidence 4" (CR 701.59a).
+  map(seq(lit('collect evidence'), number), ([, n]) => ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { zone: 'graveyard' as const } }, n: 0, totalMana: n } })),
+  map(seq(lit('exile the top'), opt(count), word('card', 'cards'), lit('of your library')), ([, n]) => ({ part: { k: 'mill' as const, n: n ?? 1, exile: true as const } })),
+  map(seq(lit('exile the top'), filterPhrase, lit('of your graveyard')), ([, f]) => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
+    : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'graveyard' as const }) }, n: 1, top: true as const } })),
+  // "Exile two cards from your graveyard and ~".
+  map(seq(word('exile'), count, filterPhrase, lit('and ~')), ([, n, f]) => (f.f.zone !== 'graveyard' ? null
+    : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: f.f }, n }, also: { k: 'exile' as const, what: { t: 'self' as const }, n: 1 } })),
+  map(seq(lit('exile another'), filterPhrase), ([, f]) => (f.plural ? null : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
+  map(seq(word('exile'), alt(map(lit('one or more'), () => true), map(lit('any number of'), () => false)), filterPhrase), ([, some, f]) => (!f.plural || f.f.zone !== 'graveyard' ? null
+    : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: f.f }, n: { x: true as const }, ...(some ? { some: true as const } : {}) } })),
+  map(lit("put a card an opponent owns from exile into that player's graveyard"), () => ({ part: { k: 'toGraveyard' as const, what: { t: 'choose' as const, filter: { zone: 'exile' as const } }, n: 1, opponents: true as const } })),
+  map(lit("put ~ on the bottom of its owner's library"), () => ({ part: { k: 'toLibrary' as const, what: { t: 'self' as const }, n: 1, bottom: true as const } })),
+  map(lit('put ~ from your graveyard on the bottom of your library'), () => ({ part: { k: 'toLibrary' as const, what: { t: 'self' as const }, n: 1, from: 'graveyard' as const, bottom: true as const } })),
+  map(seq(word('put'), count, word('card', 'cards'), lit('from your graveyard on the bottom of your library')), ([, n]) =>
+    ({ part: { k: 'toLibrary' as const, what: { t: 'choose' as const, filter: { zone: 'graveyard' as const } }, n, bottom: true as const } })),
+  map(seq(lit('pay half your life'), opt(punct(',')), lit('rounded up')), () => ({ part: { k: 'life' as const, n: HALF_LIFE } })),
+  // "Reveal X blue cards from your hand": as many as are announced (CR 107.3a).
+  map(seq(word('reveal'), count, filterPhrase), ([, n, f]) => (f.f.zone !== 'hand' || (f.f.controller !== undefined && f.f.controller !== 'you') ? null
+    : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: withoutPlace(f.f) }, n } })),
+  map(lit('reveal ~ from your hand'), () => ({ part: { k: 'reveal' as const, what: { t: 'self' as const }, n: 1, from: 'hand' as const } })),
+  map(seq(word('remove'), alt(map(word('all'), () => ({ all: true as const })), map(lit('one or more'), () => ({ some: true as const }))), counterKind, word('counters'), word('from'), alt(lit('~'), word('it'))),
+    ([, how, kind]) => ({ part: { k: 'removeCounters' as const, kind, n: { x: true as const }, ...how } })),
   // "Discard this card": the ability of a card in hand (CR 113.6).
   map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),
   map(lit('discard ~'), () => ({ part: { k: 'discard' as const, what: { t: 'self' as const }, n: 1 } })),
   // "Discard a card at random" (CR 701.9b): nobody chooses.
-  map(lit('discard a card at random'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1, random: true as const } })),
+  map(seq(word('discard'), count, word('card', 'cards'), lit('at random')), ([, n]) => (typeof n !== 'number' ? null : { part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n, random: true as const } })),
   // "Discard another card named ~" (CR 201.2).
   map(lit('discard another card named ~'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const, namedAsSelf: true as const } }, n: 1 } })),
   map(lit('put a card from your hand on top of your library'), () => ({ part: { k: 'toLibrary' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1 } })),
@@ -143,7 +190,11 @@ export function buildCost(pieces: readonly Piece[]): CostIR {
 }
 
 /** A whole cost read in one go (used by templates and keyword parameters, "Ward {2}"). */
-export const cost: P<CostIR> = map(many(costPart, alt(seq(punct(','), opt(word('and'))), word('and')), 1), buildCost);
+export const cost: P<CostIR> = map(many(costPart, alt(seq(punct(','), opt(word('and'))), word('and')), 1), (pieces) => {
+  const built = buildCost(pieces);
+  // How many are at least one, or all there are, is known only of an ability's own cost (compile.ts readActivated).
+  return built.parts.some((p) => ('some' in p && p.some) || ('all' in p && p.all && p.k === 'removeCounters')) ? null : built;
+});
 
 /** The unit amount for "{X}" in costs (CR 107.3). */
 export const isX = (q: Quantity): boolean => typeof q === 'object' && 'x' in q;

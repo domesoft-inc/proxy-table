@@ -776,6 +776,16 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     named.add(called);
     return true;
   });
+  if (b.atLeast) {
+    // Evidence (CR 701.59a): the cards it misses the least, until they add up; then whatever they reach the total without is left out.
+    const { values, n: need } = b.atLeast;
+    const sum = (ids: readonly ObjId[]): number => ids.reduce((s, id) => s + (values[id] ?? 0), 0);
+    const cheap = seen.filter((o) => (values[o.id] ?? 0) > 0).sort((x, y) => worthOf(x) - worthOf(y)).map((o) => o.id);
+    let given: ObjId[] = [];
+    for (const id of cheap) if (sum(given) < need) given.push(id);
+    for (const id of [...given]) if (sum(given.filter((x) => x !== id)) >= need) given = given.filter((x) => x !== id);
+    return sum(given) >= need ? { k: 'chooseObjects', objs: given } : null;
+  }
   if (b.atMost) {
     // "With total mana value 4 or less" (CR 608.2d): the best first, as long as it still fits under the limit.
     // What costs the most is what is most worth getting without paying for it.

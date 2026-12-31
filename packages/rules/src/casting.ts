@@ -813,6 +813,10 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (stage === 2 && steps.some((s) => s.op === 'xOfExiled')) {
         const card = linkedIds(state, st.source, 'exiled')[0];
         st.x = card === undefined ? 0 : chars(state, lib, card).manaValue;
+      } else if (stage === 2 && st.ability?.kind === 'activated' && st.source !== null && st.ability.cost.parts.some((p) => p.k === 'removeCounters' && p.all)) {
+        // "Remove all charge counters from ~": X is how many there are (CR 118.3).
+        const part = st.ability.cost.parts.find((p) => p.k === 'removeCounters' && p.all) as { kind: string };
+        st.x = findObject(state, st.source)?.counters[part.kind] ?? 0;
       } else if (stage === 2) {
         if (hasX(state, lib, obj)) {
           // CR 107.3a, 601.2h: X is bounded by what the player could pay as things stand, so that

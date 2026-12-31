@@ -273,6 +273,16 @@ export type CostPart =
       counter?: { kind: string; n: number };
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
+      /** On exile only, "the top creature card of your graveyard": the topmost one that fits; nothing is chosen (CR 404.2). */
+      top?: true;
+      /** On toLibrary only: on the bottom, not on top. */
+      bottom?: true;
+      /** On toGraveyard only: a card in exile that an opponent owns, into that player's graveyard (CR 400.3). */
+      opponents?: true;
+      /** On exile only, "collect evidence 4" (CR 701.59a): any number of cards from the payer's graveyard with total mana value this much or more; n is then not used. */
+      totalMana?: number;
+      /** "Exile one or more cards": with an n of X, which is then not 0 (AbilityIR xMin). */
+      some?: true;
       /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
       all?: true;
       /** On discard only, "discard a card at random" (CR 701.9b): the game's generator picks as the cost is paid. */
@@ -290,11 +300,16 @@ export type CostPart =
       /** "from among creatures you control": the payer spreads the removal over these; not from the source itself (CR 118.3). */
       among?: ObjectFilter;
       /** With among: all of them from one such permanent ("remove X counters from a creature you control"); once the payer has said which, that permanent. */
-      one?: true | string }
+      one?: true | string;
+      /** "Remove all charge counters from ~": n is X, and X is how many there are; nobody is asked. */
+      all?: true;
+      /** "Remove one or more ... counters": with an n of X, which is then not 0 (AbilityIR xMin). */
+      some?: true }
   /** "Put a -1/-1 counter on ~": paid by putting them on the source (CR 118.1, 122.1). */
   | { k: 'putCounters'; kind: string; n: Quantity }
   /** "Mill a card" as a cost (CR 701.17): not payable with fewer cards in the library (CR 118.3, 701.17b). */
-  | { k: 'mill'; n: Quantity }
+  /** exile: "exile the top card of your library", which is no milling (CR 406.1). */
+  | { k: 'mill'; n: Quantity; exile?: true }
   /** "Exert ~" (CR 701.43a): it won't untap during the payer's next untap step. */
   | { k: 'exert'; n: Quantity }
   /** "Pay {E}{E}": that many energy counters off the payer (CR 107.14). */
@@ -1800,7 +1815,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'madness' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'collectsEvidence' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'madness' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
     | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */

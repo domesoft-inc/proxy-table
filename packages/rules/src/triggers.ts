@@ -933,6 +933,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const f = objFact('crewed', b.obj);
       return f ? [f] : [];
     }
+    case 'evidence':
+      return [{ ...base, ev: 'collectsEvidence', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'bent':
       return [{ ...base, ev: 'bends', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'scried':

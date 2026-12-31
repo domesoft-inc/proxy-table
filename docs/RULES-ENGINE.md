@@ -1373,6 +1373,9 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
   fewest that make the cost payable; taking the cast back undoes it.
 - `discover` (CR 701.57) shares cascade's executor; a card not cast goes to the hand. `monstrosity`,
   `adapt` and `populate` (CR 701.37, 701.46, 701.36) are read in `grammar/keywordsMore.ts`.
+- "Collect evidence N" (`CostPart.totalMana`, CR 701.59a) asks for any number of cards that add up
+  (`chooseObjects.atLeast`); forage and "{3}, {T} or {U}, {T}:" are read as two abilities, one for
+  each cost, never where a limit on activations would have to count both together.
 - A cost may exile the card itself from a graveyard or hand (`CostPart.from`), which also says where
   the ability works (CR 113.6m).
 - Facts of the turn: `cardLeftGraveyard` and `counterOnCreature` (CR 603.4). `altCost` may have a

@@ -80,7 +80,7 @@ export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(opt(word('the')), alt(map(seq(word('total'), statWord, word('of')), ([, s]) => ({ by: s })), map(seq(word('greatest', 'highest'), statWord, word('among')), ([, s]) => ({ by: s, greatest: true as const }))), opt(word('the')), nounWhose, done, THIS_WAY),
     ([, s, , n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), ...s } : null)),
   map(seq(lit('the number of'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
-  map(seq(lit('the number of counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
+  map(seq(lit('the number of'), opt(counterKind), lit('counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(amountOf, word('life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
   map(seq(amountOf, word('life'), word('lost'), THIS_WAY), () => ({ result: 'lifeLost' as const })),
   map(seq(amountOf, lit('excess damage dealt'), THIS_WAY), () => ({ result: 'excess' as const })),
