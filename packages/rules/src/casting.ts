@@ -32,7 +32,7 @@ import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
+import { isEquip, manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -459,6 +459,12 @@ export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id
   return moved.obj;
 }
 
+/** Whether the permanent says its loyalty abilities may be activated any time its controller could cast an instant, and what that asks holds (CR 606.3). */
+function loyaltyAnyTime(state: GameState, lib: CardLibrary, d: Derived): boolean {
+  return d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'loyaltyAnyTime')
+    && (a.ir.cond === undefined || condition(state, lib, a.ir.cond, { controller: d.controller, source: d.id }) === true));
+}
+
 /** Why the seat cannot begin activating the ability now, or null (CR 602.1-602.5, 606.3, 302.6). */
 export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, index: number): string | null {
   const busy = priorityProblem(state, seat);
@@ -485,7 +491,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
   const banned = activateForbidden(state, lib, seat, d, ability.mana, ability.loyalty !== undefined);
   if (banned !== null) return banned;
-  if ((ability.timing === 'sorcery' && !costs.atAnyTime(state, lib, seat, ability)) || ability.loyalty !== undefined) {
+  if (ability.loyalty !== undefined ? !loyaltyAnyTime(state, lib, d) : ability.timing === 'sorcery' && !costs.atAnyTime(state, lib, seat, ability)) {
     // CR 602.5d, 606.3.
     const timing = sorcerySpeedProblem(state, seat, 'activate that');
     if (timing !== null) return timing;
@@ -1941,7 +1947,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPayAbility(state, lib, seat, withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d)) return;
+        if (!costs.canPayAbility(state, lib, seat, withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d, isEquip(a.ir))) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,

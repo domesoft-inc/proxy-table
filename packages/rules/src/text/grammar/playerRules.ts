@@ -72,6 +72,7 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? withFilter('activate', withoutZone(f.f)) : null)),
   map(lit('activate abilities'), () => ({ what: 'activate' as const })),
   map(seq(lit('cast spells from'), many(alt(map(word('graveyards'), () => 'graveyard' as const), map(word('libraries'), () => 'library' as const), map(word('exile'), () => 'exile' as const)), word('or'), 1)), ([, from]) => ({ what: 'cast' as const, from })),
+  map(lit('cast noncreature spells from graveyards or exile'), () => ({ what: 'cast' as const, filter: { not: { types: ['creature' as const] } }, from: ['graveyard' as const, 'exile' as const] })),
   map(lit('cast spells from your hand'), () => ({ what: 'cast' as const, from: ['hand' as const] })),
   map(alt(lit('play lands from graveyards'), lit('play land cards from graveyards')), () => ({ what: 'playLand' as const, from: ['graveyard' as const] })),
   map(lit('play lands'), () => ({ what: 'playLand' as const })),
@@ -104,6 +105,8 @@ const onlyThen: P<Cant[]> = map(seq(lit('cast spells'), opt(lit('and activate ab
   [{ what: 'cast' as const, during }, ...(too === undefined ? [] : [{ what: 'activate' as const, during }])]);
 const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[] }> => alt<P<{ who: W; cants: Cant[] }>[]>(
   map(seq(who, word('can'), onlyThen), ([w, , list]) => ({ who: w, cants: list })),
+  // "During combat, players can't cast spells or activate abilities that aren't mana abilities" (CR 506.1).
+  map(seq(lit('during combat'), punct(','), who, CANT, cants), ([, , w, , list]) => (list.some((c) => c.during !== undefined) ? null : { who: w, cants: list.map((c) => ({ ...c, during: 'combat' as const })) })),
   map(seq(who, CANT, lit('cast spells during combat')), ([w]) => ({ who: w, cants: [{ what: 'cast' as const, during: 'combat' as const }] })),
   // "You can't play lands or cast spells from your hand" (CR 305.1, 601.2a): the place is said of both.
   map(seq(who, CANT, lit('play lands or cast spells from your hand')), ([w]) => (w !== 'you' ? null : { who: w, cants: [{ what: 'playLand' as const, from: ['hand' as const] }, { what: 'cast' as const, from: ['hand' as const] }] })),
@@ -234,16 +237,21 @@ function countable(q: Quantity): boolean {
   if ('total' in q) return q.of.controller !== 'defendingPlayer' && q.of.controller !== 'thatPlayer';
   if ('mostOfOpponent' in q || 'colorsAmong' in q) return !('cast' in q);
   if ('countersOn' in q) return q.countersOn.t === 'self';
+  if ('ofSpell' in q || 'playerCounters' in q) return true;
   if ('happened' in q || 'playersWho' in q || 'countersAmong' in q || 'commanderCasts' in q || 'startingLife' in q || 'commandersValue' in q) return true;
   // "Where X is ~'s power": of the permanent that says so, as it is now.
   if ('stat' in q) return q.of.t === 'self';
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';
   if ('times' in q) return countable(q.of);
-  return 'targets' in q || 'kindsAmong' in q || 'party' in q || 'devotion' in q || 'cardTypesIn' in q || 'turned' in q || 'players' in q && q.players === 'opponents' || 'minus' in q && q.minus.every(countable);
+  return 'targets' in q || 'players' in q && q.players === 'attacked' || 'kindsAmong' in q || 'party' in q || 'devotion' in q || 'cardTypesIn' in q || 'turned' in q || 'players' in q && q.players === 'opponents' || 'minus' in q && q.minus.every(countable);
 }
 
 const perEach: P<Quantity> = alt<P<Quantity>[]>(
+  map(lit("for each opponent you're attacking"), () => ({ players: 'attacked' as const })),
+  map(lit('for each card with the same name as that spell in your graveyard'), () => ({ ofSpell: 'named' as const })),
+  map(lit('for each card type they share with cards exiled with ~'), () => ({ ofSpell: 'exiledTypes' as const })),
+  map(seq(lit('for each'), filterPhrase, lit('its controller controls')), ([, f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.controller !== undefined ? null : { ofSpell: 'casters' as const, filter: f.f })),
   forEachCounter,
   map(lit('for each opponent you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
   map(alt(lit('for each 1 life your opponents have lost this turn'), lit('for each life your opponents have lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'opponents' as const })),
@@ -276,6 +284,8 @@ const castSpells: P<Subject> = remembered(alt<P<Subject>[]>(
   map(seq(filterPhrase, casters, word('with'), word('power', 'toughness'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
     ([f, who, , s, n, cmp]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && f.f.power === undefined && f.f.toughness === undefined
       ? { spells: withoutZone({ ...f.f, ...(s === 'power' ? { power: [cmp, n] as [Comparison, number] } : { toughness: [cmp, n] as [Comparison, number] }) }), who } : null)),
+  map(seq(filterPhrase, casters, lit('that share a creature type with ~')), ([f, who]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined
+    ? { spells: withoutZone({ ...f.f, sharesTypeWith: { t: 'self' as const } }), who } : null)),
   // "Creature spells you cast of the chosen type": the choice said after who casts them (CR 614.12; text/enterChoice.ts).
   // "Spells you cast named Brass Warden": the name said after who casts them (named.ts).
   map(seq(filterPhrase, casters, namedSuffix), ([f, who, n]) => (f.plural && (f.f.zone === 'stack' || f.f.zone === undefined) && f.f.controller === undefined && f.f.name === undefined
@@ -290,6 +300,7 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   map(self, () => ({ spells: {}, who: 'you' as const, self: true as const })),
   // "Spells you cast that target the chosen player" (CR 614.12; text/enterChoice.ts keeps it to cards that make the choice).
   map(seq(castSpells, alt(lit('that target the chosen player'), lit('that target the chosen opponent'))), ([s]) => ({ ...s, targetsChosenPlayer: true as const })),
+  map(seq(castSpells, lit('from your graveyard or'), opt(word('from')), word('exile')), ([s]) => (s.who === 'you' ? { ...s, from: ['graveyard' as const, 'exile' as const] } : null)),
   // "Spells you cast from your graveyard", "spells you cast from exile".
   map(seq(castSpells, alt(map(lit('from your graveyard'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const),
     map(alt(lit('from anywhere other than your hand'), lit('from anywhere other than their hand')), () => 'elsewhere' as const))), ([s, z]) => (s.who === 'you' ? { ...s, from: z === 'elsewhere' ? ['graveyard', 'exile', 'library', 'command'] : [z] } : null)),
@@ -359,6 +370,36 @@ const isCost = (m: StaticIR): m is CostRule => 'rule' in m && m.rule.k === 'cost
 /** "Each spell costs {3} more to cast except during its controller's turn." */
 const outOfTurn: P<PlayerRuleRead> = map(seq(lit('each spell costs'), manaRun, lit("more to cast except during its controller's turn")), ([, delta]) =>
   (delta.length === 0 ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'eachPlayer', delta, reduce: false, notOwnTurn: true })] }));
+const firstSpell = seq(word('the', 'your'), nthWord, filterPhrase, opt(lit('you cast')));
+const ofNth = (nth: number, f: { f: ObjectFilter; plural: boolean }): { spells: ObjectFilter; nth: number } | null => {
+  const s = withoutZone(f.f);
+  return f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined || !nthCountable(s) ? null : { spells: s, nth };
+};
+/** "The first creature spell you cast during each of your turns costs {1} less to cast" (CR 601.2f). */
+const firstInYours: P<PlayerRuleRead> = map(seq(firstSpell, lit('during each of your turns'), word('costs'), manaChange), ([[, nth, f], , , ch]) => {
+  const s = ofNth(nth, f);
+  return s === null ? null : { mods: [rule({ k: 'costChange', ...s, who: 'you', ...ch })], cond: { c: 'yourTurn' as const } };
+});
+/** "The first creature spell you cast each turn costs {2} less to cast and can be cast as though it had flash", "you may cast the first ... as though it had flash" (CR 601.3b). */
+const firstFlash: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
+  map(seq(firstSpell, lit('each turn costs'), manaChange, lit('and can be cast as though it had flash')), ([[, nth, f], , ch]) => {
+    const s = ofNth(nth, f);
+    return s === null ? null : { mods: [rule({ k: 'costChange', ...s, who: 'you', ...ch }), rule({ k: 'flashFor', ...s, who: 'you' })] };
+  }),
+  map(seq(lit('you may cast'), firstSpell, lit('each turn as though it had flash')), ([, [, nth, f]]) => {
+    const s = ofNth(nth, f);
+    return s === null ? null : { mods: [rule({ k: 'flashFor', ...s, who: 'you' })] };
+  }),
+);
+/** "Spells your opponents cast during your turn cost {1} more to cast". */
+const theirsInYours: P<PlayerRuleRead> = map(seq(castSpells, lit('during your turn'), word('cost'), manaChange), ([s, , , ch]) => ({ mods: [rule({ k: 'costChange', ...s, ...ch })], cond: { c: 'yourTurn' as const } }));
+/** "~ costs {2} less to cast if you've cast another instant or sorcery spell this turn": it is not among those cast yet as its cost is worked out (CR 601.2f, 601.2i). */
+const afterAnother: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange, lit("if you've cast another"), filterPhrase, lit('this turn')), ([, , ch, , f]) => {
+  const s = ofNth(1, f);
+  return s === null || Object.keys(s.spells).length === 0 || ch.per !== undefined ? null
+    : { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, ...ch })], cond: { c: 'compare' as const, a: { turned: 'cast' as const, filter: s.spells, who: 'you' as const }, cmp: '>=' as const, b: 1 } };
+});
+
 /** "During your turn, spells you cast cost {1} less to cast for each creature you control with power 4 or greater" (CR 611.3a). */
 const costInYourTurn: P<PlayerRuleRead> = map(seq(alt(map(lit('during your turn'), () => true), map(lit('during turns other than yours'), () => false)), punct(','), lazy(() => plainCost)), ([yours, , r]) =>
   (r.cond !== undefined ? null : { ...r, cond: yours ? { c: 'yourTurn' as const } : { c: 'not' as const, cond: { c: 'yourTurn' as const } } }));
@@ -375,7 +416,7 @@ const costThisWay: P<PlayerRuleRead> = map(seq(self, word('costs'), howMuch, lit
   (amount.x !== counted.letter || !countable(counted.q) ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, delta: amount.delta, reduce: true, per: counted.q, by: 'flashback' })] }));
 
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
-export const costChangeStatic: P<PlayerRuleRead> = longest(outOfTurn, eachBefore, costInYourTurn, costAndSafe, costThisWay, lazy(() => plainCost));
+export const costChangeStatic: P<PlayerRuleRead> = longest(outOfTurn, eachBefore, firstInYours, firstFlash, theirsInYours, afterAnother, costInYourTurn, costAndSafe, costThisWay, lazy(() => plainCost));
 const plainCost: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
   opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))),
   opt(alt(map(seq(alt(word('if'), lit('as long as')), lazy(() => condition)), ([how, k]) => ({ k, standing: how !== 'if' })), map(lit('during your turn'), () => ({ k: { c: 'yourTurn' } as ConditionIR, standing: true }))))), ([s, , ch, colored, held]) => {
@@ -479,6 +520,11 @@ const flashSpells: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural && f.f.z
  */
 export const landPermission: P<StepIR[]> = alt<P<StepIR[]>[]>(
   // "You may cast spells this turn as though they had flash" (CR 601.3b, 611.2).
+  // "Noncreature spells your opponents cast cost {2} more to cast until your next turn" (CR 611.2a).
+  map(seq(castSpells, word('cost'), manaChange, lit('until your next turn')), ([s, , ch]) => {
+    const step = costStep(s, ch)?.[0];
+    return step?.op === 'playerRule' ? [{ ...step, dur: 'untilYourNextTurn' as const }] : null;
+  }),
   map(seq(lit('you may cast'), flashSpells, thisTurn, lit('as though (they|it) had flash')), ([, spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
   map(seq(lit('you may cast'), flashSpells, lit('as though (they|it) had flash'), thisTurn), ([, spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
   map(seq(thisTurn, punct(','), lit('you may cast'), flashSpells, lit('as though (they|it) had flash')), ([, , , spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),

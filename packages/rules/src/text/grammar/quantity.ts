@@ -178,6 +178,10 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the amount of'), energySymbol, lit('you have')), () => ({ playerCounters: 'energy', of: 'you' as const })),
   map(seq(lit('the amount of'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
+  map(lit('the total amount of noncombat damage dealt to your opponents this turn'), () => ({ happened: 'noncombatTaken' as const, who: 'opponents' as const })),
+  map(lit('the highest life total among your opponents'), () => ({ opponentsLife: 'highest' as const })),
+  // Cards known to be there by everyone, whatever they are (CR 402.3, 406.3).
+  map(lit('the number of cards your opponents own in exile'), () => ({ count: { zone: 'exile' as const, not: { owner: 'you' as const } } })),
   // CR 702.33c-e; settleMore.ts keeps it to the card with multikicker itself.
   map(seq(lit('the number of'), filterPhrase, word('it', '~'), word('devoured')), ([, f]) => (f.plural && devourable(f.f) ? { devoured: f.f } : null)),
   map(lit('the number of times ~ has mutated'), () => ({ bound: 'timesMutated' })),   // CR 702.140d
@@ -246,6 +250,9 @@ export const CAST_WORDS = 'castWords';
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each card in target opponent's hand", as "the number of cards in ..." above.
   mapAt(seq(lit('for each card in target'), word("opponent's", "player's"), word('hand')), ([, whose], i) => theirHand(whose === "opponent's" ? 'opponent' : 'any', i)),
+  map(lit('for each card your opponents own in exile'), () => ({ count: { zone: 'exile' as const, not: { owner: 'you' as const } } })),
+  map(lit("for each card in your opponents' hands"), () => ({ count: { zone: 'hand' as const, controller: 'opponent' as const } })),
+  map(lit("for each card in defending player's hand"), () => ({ count: { zone: 'hand' as const, controller: 'defendingPlayer' as const } })),
   lazy(() => countEach),   // countsMore.ts
   map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   lazy(() => forEachVote),

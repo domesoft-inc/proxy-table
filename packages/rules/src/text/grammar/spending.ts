@@ -7,9 +7,11 @@
 //   "Spend this mana only to cast kicked spells or to activate an ability": one purpose or another.
 //   "This mana can't be spent to cast spells from your hand."
 import type { ObjectFilter, SpendRestrictionIR } from '../../ir.js';
+import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
+import { subtype } from './vocab.js';
 
 const HEAD = lit('spend this mana only to');
 const ACTIVATE = alt(lit('activate abilities'), lit('to activate abilities'));
@@ -28,7 +30,15 @@ const sourceAsSpell = <T>(p: P<T>): P<T> => (t, i, c) => p(t.map((tk) => (tk.k =
 const spellWord = word('spell', 'spells');
 const fromZone = alt(map(lit('from your graveyard'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const));
 /** "a creature spell of the chosen type", "spells from exile", "a kicked spell": spells of one description, never more words than are told by it. */
+const KIND_LIST = many(alt<P<{ types?: CardType[]; subtypes?: string[] }>[]>(map(word('artifact', 'creature', 'enchantment', 'instant', 'sorcery', 'planeswalker'), (w) => ({ types: [w as CardType] })), map(subtype, (w) => ({ subtypes: [w.subtype] }))),
+  alt(seq(punct(','), opt(word('and', 'or'))), word('and', 'or')), 3);
 const spellsSaid: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(
+  // "instant, sorcery, Demon, and Spirit spells": card types and creature types in one list, any of which will do.
+  map(seq(KIND_LIST, word('spells')), ([kinds]) => {
+    const types = kinds.flatMap((k) => k.types ?? []);
+    const subtypes = kinds.flatMap((k) => k.subtypes ?? []);
+    return types.length > 0 && subtypes.length > 0 ? { k: 'spells' as const, filter: { anyOf: [{ types }, { subtypes }] } } : null;
+  }),
   map(seq(opt(word('a')), word('kicked'), spellWord), () => ({ k: 'spells' as const, kicked: true as const })),
   map(seq(opt(word('a')), spellWord, fromZone), ([, , from]) => ({ k: 'spells' as const, from })),
   map(seq(opt(word('a', 'an')), filterPhrase), ([, r]) => {
@@ -37,11 +47,11 @@ const spellsSaid: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(
   }),
 );
 /** "activate an ability", "activate abilities of artifact sources": of anything, or of sources of one description. */
-const abilitiesSaid: P<SpendRestrictionIR> = sourceAsSpell(map(seq(word('activate'), alt(lit('an ability'), word('abilities')), opt(seq(word('of'), opt(word('a', 'an')), filterPhrase))), ([, , of]): SpendRestrictionIR | null => {
+const abilitiesSaid: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(map(seq(word('activate'), alt(lit('an equip ability'), lit('equip abilities'))), () => ({ k: 'abilities' as const, equip: true as const })), sourceAsSpell(map(seq(word('activate'), alt(lit('an ability'), word('abilities')), opt(seq(word('of'), opt(word('a', 'an')), filterPhrase))), ([, , of]): SpendRestrictionIR | null => {
   if (!of) return { k: 'abilities' };
   const f = bare(of[2].f);
   return f && Object.keys(f).length > 0 ? { k: 'abilities', filter: f } : null;
-}));
+})));
 const orElse = alt(seq(opt(punct(',')), word('or', 'and'), opt(word('to'))));
 /** Purposes one after another, of which any will do: "cast an Elf spell or activate an ability of an Elf source", "cast instant spells, or activate abilities". */
 const purposes: P<SpendRestrictionIR> = map(seq(alt<P<SpendRestrictionIR>[]>(map(seq(word('cast'), spellsSaid), ([, r]) => r), abilitiesSaid), many(seq(orElse, opt(word('cast')), alt<P<SpendRestrictionIR>[]>(abilitiesSaid, spellsSaid)))), ([first, more]): SpendRestrictionIR =>

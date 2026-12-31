@@ -20,7 +20,7 @@ import { findObject, isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
-import { damagedObjects, mostDealtTo, resultItems, resultObjects } from './results.js';
+import { damagedObjects, dealtLike, mostDealtTo, resultItems, resultObjects } from './results.js';
 import { resolvedTimes, turnFact } from '../turnFacts.js';
 
 /** What a spell that is on the stack no more targeted, from the last event that announced it; nothing when it had no target. */
@@ -281,6 +281,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       return units === null ? null : spentFrom(run.state, run.lib, units, cond.filter, run.you);
     }
     case 'dealtThisWay': {
+      if (cond.who === 'object') return dealtLike(run, cond.filter);
       const seats = cond.who === 'you' ? [run.you] : cond.who === 'anOpponent' ? players(run, 'eachOpponent') : players(run, 'eachPlayer');
       const most = mostDealtTo(run, seats);
       const [cmp, n] = cond.n;

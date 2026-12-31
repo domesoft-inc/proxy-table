@@ -19,7 +19,7 @@ export function linkWords(text: string): LinkWords {
   return /\bthe chosen (?:creature|permanent)\b/i.test(text) ? { chosen: true } : {};
 }
 
-const usesExiled = (v: unknown): boolean => /"typeOfExiled"|"nameOfExiled"|"linkedTo":"exiled"|"t":"linked","key":"exiled"|"addLinkedActivated"|"ownersOfExiled"/.test(JSON.stringify(v));
+const usesExiled = (v: unknown): boolean => /"typeOfExiled"|"nameOfExiled"|"linkedTo":"exiled"|"t":"linked","key":"exiled"|"addLinkedActivated"|"k":"exiledTypes"|"ownersOfExiled"|"ofSpell":"exiledTypes"/.test(JSON.stringify(v));
 const usesChosen = (v: unknown): boolean => /"linkedTo":"chosen"|"t":"linked","key":"chosen"/.test(JSON.stringify(v));
 /** Hideaway links what it exiles by itself (effects/hideaway.ts). */
 const hides = (v: unknown): boolean => /"kw":"hideaway"|"op":"hideaway"/.test(JSON.stringify(v));
@@ -51,6 +51,9 @@ function ownExile<T>(v: T): T {
   if (v.t === 'linked' && v.key === 'exiled' && v.mvX === undefined && !v.all) return { t: 'result', of: 'exiled', ...(v.only !== undefined ? { only: v.only } : {}) } as T;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ownExile(x)])) as T;
 }
+
+/** "{T}: Add one mana of any of the exiled card's colors": a mana ability is carried out at once (CR 605.3b), and with only {T} and mana to pay its source is still there. */
+const manaOfExiled = (a: AbilityIR): boolean => a.kind === 'activated' && a.effect.steps.length === 1 && a.effect.steps[0]?.op === 'addMana' && a.cost.parts.length === 0;
 
 /** The one card or permanent an ability's cost exiled: "Exile a creature card from your graveyard: ... the exiled card" (CR 602.1a, 608.2h). */
 const costExiles = (a: AbilityIR): boolean => {
@@ -132,7 +135,7 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
   out = out.map((a) => (OTHERS.test(JSON.stringify(a)) ? unread(a, 'other than which exiled card is not said') : a));
   // A plain number of them an instruction works out as it is followed is counted from what the source is known to have exiled (effects/context.ts quantity).
   // Any other mention inside an effect is judged from the source as it stands, which may be gone by then: not read.
-  out = out.map((a) => ((a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && /"linkedTo"/.test(JSON.stringify(a.effect, (k, v: unknown) => (k === 'req' || (a.kind !== 'spell' && COUNTS_AT_ONCE.has(k) && plainCount(v)) ? undefined : v)))
+  out = out.map((a) => (!manaOfExiled(a) && (a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && /"linkedTo"/.test(JSON.stringify(a.effect, (k, v: unknown) => (k === 'req' || (a.kind !== 'spell' && COUNTS_AT_ONCE.has(k) && plainCount(v)) ? undefined : v)))
     ? unread(a, 'counts linked cards inside an effect, which the engine cannot do once the source has left') : a));
   if (out.some(usesExiled)) {
     out = out.map((a): AbilityIR => {

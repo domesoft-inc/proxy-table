@@ -17,6 +17,8 @@ export function eitherWord(f: ObjectFilter): string | null {
   if (said.includes('"Saga"') && said.includes('"legendary"') && f.anyOf.length === 3) return 'historic';
   if (said.includes('"itsController"') && f.anyOf.every((g) => !g.types && !g.subtypes)) return 'modified';
   const half = (g: ObjectFilter): string | null => (g.not?.types?.length === 1 && Object.keys(g).length === 1 ? 'non' + g.not.types[0] : g.subtypes?.length === 1 && Object.keys(g).length === 1 ? g.subtypes[0] ?? null : null);
+  // "An attacking or blocking creature": how it stands in combat, or tapped.
+  if (f.anyOf.every((g) => Object.keys(g).length === 1 && (g.attacking === true || g.blocking === true || g.tapped === true))) return f.anyOf.map((g) => Object.keys(g)[0]).join(' or ');
   const halves = f.anyOf.map(half);
   return halves.every((h) => h !== null) && halves.some((h) => h?.startsWith('non')) ? halves.join(' or ') : null;
 }
@@ -59,18 +61,19 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.own) out.push('with ' + trait.own.stat + ' ' + (THAN[trait.own.cmp] ?? '') + ' its ' + (trait.own.than === 'basePower' ? 'base power' : trait.own.than));
   if (f.not?.attached) out.push((many ? "that aren't " : "that isn't ") + f.not.attached);
   if (f.attachedKind) out.push('with ' + (/^[AEIOU]/.test(f.attachedKind) ? 'an ' : 'a ') + f.attachedKind + ' attached to ' + (many ? 'them' : 'it'));
+  else if (f.attachedOther) out.push('with another Aura attached to it');
   else if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
   if (f.attachedTo) out.push('attached to ' + (f.attachedTo === 'self' ? '~' : f.attachedTo === 'it' || f.attachedTo === 'host' || f.attachedTo === 'that' ? 'it' : many ? 'creatures' : 'a creature'));
   if (f.counters) out.push(countersText(f.counters));
   if (f.colorCount && !moreAdjectives({ colorCount: f.colorCount }).length) {
     out.push(f.colorCount[0] === '>=' ? 'with ' + f.colorCount[1] + ' or more colors' : "that's exactly " + f.colorCount[1] + ' colors');
   }
-  if (f.inCombatWith) out.push('blocking or blocked by ' + refText(f.inCombatWith));
+  if (f.inCombatWith) out.push((f.blocking ? 'blocking ' : f.attacking ? 'blocked by ' : 'blocking or blocked by ') + refText(f.inCombatWith));
   if (f.basePower !== undefined) out.push('with base power ' + f.basePower);
   if (f.manaValueIs) out.push('with an ' + f.manaValueIs + ' mana value');
   if (f.damagedBySource) out.push('dealt damage by ~ this turn');
   if (f.parity) out.push('with ' + (f.parity.stat === 'manaValue' ? 'mana value' : f.parity.stat) + ' of the chosen quality');
-  if (f.powerIs) out.push('with ' + (f.powerIs.of ?? 'power') + ' ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
+  if (f.powerIs) out.push('with ' + (f.powerIs.of === 'total' ? 'total power and toughness' : f.powerIs.of ?? 'power') + ' ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
   if (f.namedAsSelf) out.push('named ~');
   if (f.sameNameAsSource) out.push('with the same name as ~');
@@ -81,7 +84,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.manaValueYard) out.push("with mana value less than or equal to the number of cards in its controller's graveyard");
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');
   if (f.diedThisTurn) out.push('that was put there ' + (f.diedThisTurn === true ? 'from the battlefield ' : f.diedThisTurn === 'library' ? 'from a library ' : f.diedThisTurn === 'elsewhere' ? 'from anywhere other than the battlefield ' : '') + 'this turn');
-  if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
+  if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'player' ? 'you' : f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
   if (f.powerVs) {
     const stat = f.powerVs.stat ?? 'power';
     const of = f.powerVs.of;
@@ -93,6 +96,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.notRef && !(f.sharesTypeWith && JSON.stringify(f.notRef) === JSON.stringify(f.sharesTypeWith))) out.push('other than ' + refText(f.notRef));
   if (f.enteredThisTurn) out.push('that entered this turn');
   if (f.not?.enteredThisTurn) out.push("that didn't enter this turn");
+  if (f.not?.sameNameAsSource) out.push("that don't have the same name as ~");
   // (grammar/eachWhose.ts reads these two back.)
   if (f.manaValueVs) out.push('with mana value ' + ({ '<=': 'less than or equal to ', '<': 'less than ', '=': 'equal to ', '>=': 'greater than or equal to ', '>': 'greater than ', '!=': 'other than ' } as Record<string, string>)[f.manaValueVs.cmp] + quantityText(f.manaValueVs.n));
   if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');

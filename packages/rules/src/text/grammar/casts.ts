@@ -18,7 +18,7 @@ import type { ZoneName } from '../../state.js';
 import type { ConditionIR, CostIR, CostPart, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, many, map, opt, punct, number, seq, tok, word } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
@@ -269,11 +269,13 @@ export const castSpellRules: P<StaticRead>[] = [
   // "You may cast ~ as though it had flash. If you cast it any time a sorcery couldn't have been cast, ..." (CR 601.3b, 603.7).
   map(seq(lit('you may cast'), thisSpell, lit('as though it had flash'), punct('.'), lit("if you cast it any time a sorcery couldn't have been cast"), punct(','), lit('the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step')),
     () => ({ mods: [rule({ k: 'flashIf', ifLate: 'sacrifice' })] })),
+  map(lit("spells and abilities your opponents control can't cause their controller to search their library"), () => ({ mods: [rule({ k: 'cantCauseSearch' })] })),
+  map(seq(lit('if an opponent would search a library'), punct(','), lit('that player searches the top'), number, lit('cards of that library instead')), ([, , , n]) => ({ mods: [rule({ k: 'searchTop', n })] })),
   map(seq(lit("spells and abilities your opponents control can't cause you to sacrifice"), lazy(() => filterPhrase)), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') && f.f.controller === undefined ? { mods: [rule({ k: 'cantCauseSacrifice', what: f.f })] } : null)),
   map(seq(lit("damage isn't removed from"), alt<P<Ref | { filter: ObjectFilter }>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { filter: f.f } : null))), lit('during cleanup steps')), ([, who]) => ({ mods: [rule({ k: 'keepsDamage', affected: who })] })),
   // "You may cast ~ as though it had flash if you control a Human", also with the condition first (CR 601.3b).
   map(seq(lit('you may cast'), thisSpell, lit('as though it had flash'), alt(word('if'), lit('as long as')), lazy(() => condition)), ([, , , , cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
-  map(seq(word('if'), lazy(() => condition), punct(','), lit('you may cast'), thisSpell, lit('as though it had flash')), ([, cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
+  map(seq(alt(word('if'), lit('as long as')), lazy(() => condition), punct(','), lit('you may cast'), thisSpell, lit('as though it had flash')), ([, cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
   // "You may cast this card from your graveyard by paying {2}{W} rather than paying its mana cost" (CR 118.9, 113.6b).
   map(seq(lit('you may cast'), thisSpell, lit('from your graveyard by paying'), manaRun, lit('rather than paying its mana cost')), ([, , , mana]) =>
     ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', instead: { mana, parts: [] } })], zone: 'graveyard' as const })),
@@ -331,8 +333,8 @@ const dur: P<Dur> = alt(
 const unpaid = alt(lit('without paying its mana cost'), lit('without paying their mana costs'), lit('without paying their mana cost'));
 const IT: Ref = { t: 'it' };
 /** Leave to cast it for that long; `play`: a land too, `free`: without paying, `anyMana`: with mana of any type. */
-const mayCast = (what: Ref, d: Dur | 'permanent', said: { play?: boolean; free?: boolean; anyMana?: boolean; after?: 'exile' | 'bottom' | undefined }): Steps =>
-  [{ op: 'mayCast', what, dur: d, ...(said.after ? { after: said.after } : {}), ...(said.play ? { play: true as const } : {}), ...(said.free ? { free: true as const } : {}), ...(said.anyMana ? { anyMana: true as const } : {}) }];
+const mayCast = (what: Ref, d: Dur | 'permanent', said: { play?: boolean; free?: boolean; anyMana?: boolean | 'color' | undefined; after?: 'exile' | 'bottom' | undefined }): Steps =>
+  [{ op: 'mayCast', what, dur: d, ...(said.after ? { after: said.after } : {}), ...(said.play ? { play: true as const } : {}), ...(said.free ? { free: true as const } : {}), ...(said.anyMana ? { anyMana: said.anyMana } : {}) }];
 /** "If that spell would be put into a graveyard, put it on the bottom of its owner's library instead" (CR 614.1a), of the spell the leave was for. */
 const insteadOfYard: P<'exile' | 'bottom'> = map(seq(punct('.'), lit('if that spell would be put into a graveyard'), opt(lit('this turn')), opt(punct(',')),
   alt(map(lit('exile it instead'), () => 'exile' as const), map(lit("put it on the bottom of its owner's library instead"), () => 'bottom' as const))), ([, , , , v]) => v);
@@ -354,7 +356,7 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   // "For as long as that card remains exiled, you may cast it, and mana of any type can be spent to
   // cast it": the permission is the exiled object's and ends as it leaves (CR 400.7, 609.4b).
   map(seq(lit('for as long as'), thoseCards, lit('remains exiled'), opt(punct(',')), lit('you may cast'), thoseCards, opt(anyMana)), ([, , , , , , any]) => mayCast(IT, 'permanent', { anyMana: any !== undefined })),
-  map(seq(lit('you may cast'), thoseCards, lit('for as long as it remains exiled'), opt(anyMana)), ([, , , any]) => mayCast(IT, 'permanent', { anyMana: any !== undefined })),
+  map(seq(lit('you may cast'), thoseCards, lit('for as long as it remains exiled'), opt(lazy(() => spendAny))), ([, , , any]) => mayCast(IT, 'permanent', { anyMana: any })),
   // "You may cast target Zombie creature card from your graveyard this turn" (CR 601.2a, 611.2).
   map(seq(dur, punct(','), lit('you may cast'), target, opt(unpaid)), ([d, , , what, free]) => (ownGraveyardCard(what) ? mayCast(what, d, { free: free !== undefined }) : null)),
   map(seq(lit('you may'), word('cast', 'play'), target, dur), ([, verb, what, d]) => (ownGraveyardCard(what) ? mayCast(what, d, { play: verb === 'play' }) : null)),

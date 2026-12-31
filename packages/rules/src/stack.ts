@@ -441,7 +441,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
   emit(state, 'public', { k: 'resolve', obj: id });
 }
 
-export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, how, to) => {
+export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, how, to, more = {}) => {
   const obj = getObject(state, id);
   if (obj.zone !== 'stack') throw new Error('removeFromStack: ' + id + ' is in ' + obj.zone + ', not on the stack');
   forget(state, id);
@@ -450,7 +450,7 @@ export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, 
   const cause: MoveCause = how === 'countered' ? 'countered' : how === 'fix' ? 'fix' : 'effect';
   // CR 702.34a: a spell cast with flashback is exiled when it would leave the stack for anywhere.
   const goes = how !== 'fix' && (flashedBack(state, lib, obj) || (to === 'graveyard' && exiledInstead(obj))) ? 'exile' : how !== 'fix' && to === 'graveyard' && bottomInstead(obj) ? 'library' : to;
-  zones.moveObject(state, lib, makeMoveRequest(id, goes, cause, goes === 'library' && to === 'graveyard' ? { pos: 'bottom' } : {}));
+  zones.moveObject(state, lib, makeMoveRequest(id, goes, cause, goes === 'library' && to === 'graveyard' ? { pos: 'bottom' } : goes === to ? more : {}));
   if (how !== 'fix') emit(state, 'public', { k: how, obj: id });
 };
 

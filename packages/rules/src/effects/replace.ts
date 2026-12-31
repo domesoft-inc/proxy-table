@@ -6,7 +6,7 @@ import { newId } from '../rng.js';
 import type { Answer } from '../prompts.js';
 import type { Seat } from '../state.js';
 import { isPlaying } from '../state.js';
-import { lifeLocked } from '../playerRules.js';
+import { drawCards, lifeLocked } from '../playerRules.js';
 import { emit } from '../events.js';
 import type { Applicable } from '../replace.js';
 import { chooseNext, markUsed, orderPrompt, scryEffects } from '../replace.js';
@@ -32,11 +32,11 @@ export function replace(run: Run, step: StepOf<'replace'>): Out {
 
 /**
  * What takes the place of this player's scry, carried out (CR 614.1a, 614.6: the scry does not
- * happen): only "that player loses N life" and "that player gains N life" are carried out; the
+ * happen): only "that player loses N life", "that player gains N life" and "draw that many cards" are carried out; the
  * reader lets nothing else through as automatic. Returns false when no effect replaces it.
  * 'asked': two or more could, and the player was asked which applies (CR 616.1).
  */
-export function insteadOfScry(run: Run, seat: Seat, answers: Answer[] | null): boolean | 'asked' {
+export function insteadOfScry(run: Run, seat: Seat, answers: Answer[] | null, n: number): boolean | 'asked' {
   const { state, lib } = run;
   const cands = scryEffects(state, lib, seat);
   if (cands.length === 0) return false;
@@ -44,15 +44,17 @@ export function insteadOfScry(run: Run, seat: Seat, answers: Answer[] | null): b
   const next = chooseNext(cands, { picks: a && a.k === 'replacement' ? [a.choice] : [], used: 0 });
   if (!next) return false;
   if ('ask' in next) return askFor(run, orderPrompt(state, { seat, options: next.ask }));
-  carryOut(run, next.one, seat);
+  carryOut(run, next.one, seat, n);
   return true;
 }
 
-function carryOut(run: Run, c: Applicable, seat: Seat): void {
+function carryOut(run: Run, c: Applicable, seat: Seat, scried: number): void {
   const { state, lib } = run;
   markUsed(state, c);
   if (c.rep.apply.k !== 'instead') return;
   for (const s of c.rep.apply.effect.steps) {
+    // "Draw that many cards instead": that many is what they would have looked at.
+    if (s.op === 'draw') { drawCards(state, lib, seat, scried); continue; }
     if ((s.op !== 'loseLife' && s.op !== 'gainLife') || typeof s.n !== 'number' || s.n <= 0) continue;
     const p = state.players[seat];
     if (!p || !isPlaying(state, seat) || lifeLocked(state, lib, seat, s.op === 'gainLife' ? 'gain' : 'lose')) continue;

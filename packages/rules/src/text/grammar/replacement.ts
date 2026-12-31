@@ -207,6 +207,15 @@ const wouldProliferate: P<Rep> = map(seq(lit('if you would proliferate'), comma,
 
 const loses = (n: number): ReplacementOutcome => ({ k: 'instead', effect: { steps: [{ op: 'loseLife', who: 'thatPlayer', n }] } });
 const wouldScry: P<Rep> = alt<P<Rep>[]>(
+  map(seq(lit('if you would scry a number of cards'), comma, lit('scry that many cards plus one instead')), (): Rep => ({ event: 'scry', match: { player: 'you' }, apply: { k: 'change', by: 1 } })),
+  // The amount is the engine's to fill in: what they would have looked at (effects/replace.ts).
+  map(seq(lit('if you would scry a number of cards'), comma, lit('draw that many cards instead')), (): Rep => ({ event: 'scry', match: { player: 'you' }, apply: { k: 'instead', effect: { steps: [{ op: 'draw', who: 'you', n: 1 }] } } })),
+  // "May" is not asked: whoever looks at more can put it all back as it was.
+  map(seq(lit('you may look at an additional'), number, word('card', 'cards'), lit('each time you surveil')), ([, n]): Rep => ({ event: 'surveil', match: { player: 'you' }, apply: { k: 'change', by: n } })),
+  map(seq(lit('if a creature you control would explore'), comma, alt<P<ReplacementOutcome>[]>(
+    map(seq(lit('instead it explores'), punct(','), lit('then it explores again')), () => ({ k: 'change' as const, by: 0, times: 2 })),
+    map(seq(lit('instead you scry'), number, punct(','), lit('then that creature explores')), ([, n]) => (n !== 1 ? null : { k: 'instead' as const, effect: { steps: [{ op: 'scry' as const, who: 'you' as const, n: 1 }] } })))),
+  ([, , apply]): Rep => ({ event: 'explore', match: { what: { types: ['creature'], controller: 'you' } }, apply })),
   map(seq(word('if', 'whenever'), lit("enchanted creature's controller would scry"), comma,
     alt(map(seq(lit('that player instead loses'), number, word('life')), ([, n]) => n), map(seq(lit('that player loses'), number, lit('life instead')), ([, n]) => n))),
   ([, , , n]): Rep => ({ event: 'scry', match: { attachedController: true }, apply: loses(n) })),
@@ -282,7 +291,7 @@ const leavesInstead: P<Steps> = map(seq(word('if'), objectRef, lit('would leave 
   (!ONE.includes(what.t) ? null : forNow({ event: 'zoneChange', match: { from: ['battlefield'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'permanent', { what })));
 
 /** "a creature dealt damage this way": settled by thisWay.ts, which asks for one instruction before it that deals damage. */
-const dealtThisWay: P<Ref> = map(seq(opt(word('a')), word('creature', 'creatures', 'permanent', 'permanents'), lit('dealt damage this way')), ([, w]) => ({ t: 'dealt' as const, ...(w.startsWith('creature') ? { creature: true as const } : {}) }));
+export const dealtThisWay: P<Ref> = map(seq(opt(word('a', 'each')), word('creature', 'creatures', 'permanent', 'permanents'), lit('dealt damage this way')), ([, w]) => ({ t: 'dealt' as const, ...(w.startsWith('creature') ? { creature: true as const } : {}) }));
 const oneOrDealt: P<Ref> = alt(dealtThisWay, map(objectRef, (what) => (ONE.includes(what.t) ? what : null)));
 /** "It can't be regenerated this turn" (CR 701.19c). */
 const noRegeneration: P<Steps> = map(seq(oneOrDealt, lit("can't be regenerated this turn")), ([what]): Steps => [{ op: 'regenerate', what, cant: true }]);

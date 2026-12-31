@@ -506,7 +506,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'flipOver': case 'mayCast': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
       case 'castNow': return { ...s, what: ref(s.what), ...(s.byRef ? { byRef: ref(s.byRef) } : {}) };
-      case 'combatRule': { const what = ref(s.what); return s.rule.k === 'mustBlock' && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
+      case 'combatRule': { const what = ref(s.what); return (s.rule.k === 'mustBlock' || s.rule.k === 'cantBlockIt') && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
       case 'becomeBlocked': return { ...s, what: ref(s.what) };
       case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;
       case 'damage': return s.from ? { ...s, from: ref(s.from), to: ref(s.to) } : { ...s, to: ref(s.to) };
@@ -743,6 +743,7 @@ function settleResults(body: AbilityBody): AbilityBody {
     if (cond.c === 'nobodyChosen') return words.includes('"op":"choosePlayer"') ? cond : { c: 'manual', text: "you can't choose a player this way" };
     if (cond.c === 'couldNot' && cond.they) return prev && (prev.op === 'playerSacrifices' || prev.op === 'discard') && !/^you|^each/.test(prev.who) ? cond : { c: 'manual', text: "that player can't" };
     if (cond.c === 'couldNot') return prev && !NOT_PLAIN.includes(prev.op) ? cond : { c: 'manual', text: "you can't" };
+    if (cond.c === 'not' && cond.cond.c === 'unpaid') return prev && prev.op === 'counter' && prev.unless ? cond : { c: 'manual', text: 'they do' };
     if (cond.c === 'unpaid') return prev && prev.op === 'counter' && prev.unless ? cond : { c: 'manual', text: "they don't" };
     if (cond.c === 'is' && cond.what.t === 'bound' && cond.what.name === THAT_TARGET) {
       const refs = prev ? targetRefsOf(prev) : [];

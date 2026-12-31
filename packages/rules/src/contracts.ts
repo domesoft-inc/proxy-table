@@ -628,7 +628,7 @@ export interface StackModule {
    * the graveyard), fizzled (CR 608.2b), or removed by a fix (to the given zone). Emits the
    * matching event.
    */
-  removeFromStack(state: GameState, lib: CardLibrary, obj: ObjId, how: 'countered' | 'fizzled' | 'fix', to: ZoneName): void;
+  removeFromStack(state: GameState, lib: CardLibrary, obj: ObjId, how: 'countered' | 'fizzled' | 'fix', to: ZoneName, more?: Partial<Pick<MoveRequest, 'pos' | 'controller'>>): void;
 }
 
 export interface CastingModule {

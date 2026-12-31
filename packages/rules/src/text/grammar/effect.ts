@@ -56,11 +56,11 @@ import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } 
 import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, firstDecides, groupOffer, happensOnce, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
-import { conditionThisWay, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
+import { conditionThisWay, whenDamagedDies, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
 import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.js';
-import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever } from './laterTimes.js';
+import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever, untilNextWhenever } from './laterTimes.js';
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
 import { digs } from './digs.js';
@@ -73,7 +73,7 @@ import { turnClauses, turnSentences } from './turns.js';
 import { designationClauses } from './designations.js';
 import { asideAcross, exilesTop, castThisWay, whenTurnedUp } from './aside.js';
 import { suspendClauses, suspendSentences } from './suspend.js';
-import { replacementClauses } from './replacement.js';
+import { dealtThisWay, replacementClauses } from './replacement.js';
 import { choosesNewTargets, copiesAcross, copyClauses, copyOrElse, foldCopies } from './copies.js';
 import { chosenAmong, chosenHowMany } from './library.js';
 import { how } from './zoneMove.js';
@@ -719,6 +719,8 @@ const nextUntap = alt(
   lit("(does|do) not untap during (its|their) (controller's|controllers') next untap (step|steps)"),
   lit("(doesn't|don't) untap during your next untap step"),
   lit("(don't|doesn't) untap during their next untap step"),
+  // After "tap all creatures target player controls": the same step.
+  lit("(don't|doesn't) untap during that player's next untap step"),
 );
 
 /** "can attack this turn as though it didn't have defender", or with "this turn" last (CR 702.3b). */
@@ -727,8 +729,31 @@ const despiteDefender = alt(
   lit("can attack as though (it|they) didn't have defender this turn"),
 );
 
+/** "If any of those cards remain exiled", "if you haven't cast it": of cards an instruction before exiled. */
+const stillExiled = alt(
+  lit('if any of those cards remain exiled'), lit('if that card is still exiled'), lit('if that card remains exiled'),
+  seq(lit("if you haven't"), word('cast', 'played'), alt(word('it'), lit('that card'), lit('the card'))),
+);
+/** What a delayed trigger may ask of the board, or of the one creature spoken of ("if it attacked this turn", CR 508.1). */
+const ifThen: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(word('if'), alt(word('it'), lit('that creature')), lit('attacked this turn')), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { attackedThisTurn: true as const } })),
+  effectIf,
+);
+const mayUseNone = lit("(its|their) activated abilities can't be activated");
+/** "Its activated abilities can't be activated" (CR 602.5; mana abilities are activated abilities too, CR 605.1a): of what was just spoken of. */
+const stops = (dur: Extract<StepIR, { op: 'rule' }>['dur']): StepIR => ({ op: 'rule', what: { t: 'it' }, rule: 'cantActivate', dur });
+
 /** A rule change made by a resolving effect (CR 611.2): "target creature can't block this turn". */
 const oneShotRule: P<Steps> = alt(
+  // "Creatures dealt damage this way can't block this turn", "each creature dealt damage this way attacks this turn if able" (CR 608.2c, 611.2c).
+  map(seq(dealtThisWay, ruleWords, duration), ([what, rules, dur]) => rules.map((rule): StepIR => ({ op: 'rule', what, rule, dur }))),
+  map(seq(dealtThisWay, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
+  map(seq(word('tap'), dealtThisWay), ([, what]) => one({ op: 'tap', what })),
+  map(seq(mayUseNone, duration), ([, dur]) => one(stops(dur))),
+  map(seq(lit("that (permanent|creature|artifact)'s activated abilities can't be activated"), duration), ([, dur]) => one(stops(dur))),
+  // "Until your next turn, it can't attack or block, and its activated abilities can't be activated."
+  map(seq(duration, punct(','), objectRef, ruleWords, opt(punct(',')), word('and'), mayUseNone), ([dur, , what, rules]) =>
+    [...rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur })), stops(dur)]),
   // "Until your next turn, those creatures can't block."
   map(seq(duration, punct(','), objectRef, ruleWords), ([dur, , what, rules]) =>
     rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur }))),
@@ -1311,6 +1336,30 @@ const unlessSo: P<ConditionIR> = alt(unless,
   // "... unless they control two or more basic lands": the player the event or the instruction is about.
   map(seq(word('unless'), alt(word('they'), lit('that player')), saidOfPlayer), ([, , cond]): ConditionIR => ({ c: 'not', cond: { c: 'forPlayer', who: 'thatPlayer', cond } })),
   map(seq(word('unless'), effectCondition), ([, c]): ConditionIR => ({ c: 'not', cond: c })));
+/** "If that spell is countered this way, put it into its owner's hand instead of into that player's graveyard", "if an artifact or creature spell is countered this way, ..." (CR 614.1a, 701.6a). */
+const counteredGoes: P<Pick<Extract<StepIR, { op: 'counter' }>, 'to' | 'toOnly' | 'exiles'>> = map(seq(word('if'), alt(map(lit('that spell'), () => undefined), map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : f.f))),
+  lit('is countered this way'), punct(','), alt(
+    map(seq(word('put'), alt(word('it'), lit('that card')), alt(
+      map(lit("on top of its owner's library"), () => 'library' as const),
+      map(lit("on the bottom of its owner's library"), () => 'bottom' as const),
+      map(lit("on your choice of the top or bottom of its owner's library"), () => 'either' as const),
+      map(lit("into its owner's hand"), () => 'hand' as const),
+      map(lit('onto the battlefield under your control'), () => 'battlefield' as const),
+    ), lit("instead of into (its|that) (owner's|player's) graveyard")), ([, , to]) => ({ to })),
+    map(lit("exile it instead of putting it into its owner's graveyard"), () => ({ exiles: true as const })))), ([, of, , , where]) => {
+  if (of === undefined) return where;
+  const { zone: _z, ...toOnly } = of;
+  return Object.keys(toOnly).length === 0 ? null : { ...where, toOnly };
+});
+
+/** The objects these steps aim at, one entry for each requirement. */
+function aimedObjects(v: unknown, out: TargetReq[] = []): TargetReq[] {
+  if (typeof v !== 'object' || v === null) return out;
+  const r = v as { t?: unknown; req?: TargetReq };
+  if (r.t === 'target' && r.req) { if (r.req.what !== 'player') out.push(r.req); return out; }
+  for (const x of Object.values(v)) aimedObjects(x, out);
+  return out;
+}
 const unlessPays: P<{ who: PlayerRef; cost: CostIR; per?: Quantity; they?: true; together?: true }> = alt(
   // "unless all players pay a combined cost of {5}" (payments.ts).
   unlessTogether,
@@ -1870,7 +1919,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "If that spell is countered this way, ... instead" (CR 701.6a): said of the countering just before.
     if (lastStep?.op === 'counter' && !lastStep.to) {
       if (whole(seq(lit('if that spell is countered this way'), punct(','), alt(lit("exile it instead of putting it into its owner's graveyard"), lit('exile it instead'))))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, exiles: true }]; return; }
-      if (whole(seq(lit('if that spell is countered this way'), punct(','), lit("put it on top of its owner's library instead of into that player's graveyard")))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, to: 'library' }]; return; }
+      const sent = counteredGoes(t, s, c);
+      if (sent?.i === e) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, ...sent.v }]; return; }
     }
     // "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c), of the one card just put onto the battlefield;
     // "Each of them enters with an additional -1/-1 counter on it", of all of them.
@@ -1933,6 +1983,26 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       // "If you do, until end of turn, whenever ~ deals combat damage to an opponent, ..." (CR 603.7b).
       const turn = i > s ? seq(untilEotWhenever, opt(punct(',')))(t, i, c) : null;
       return { steps: turn && turn.i < e ? [{ op: 'delayed', when: turn.v[0], body: { steps: chain(text, toks, turn.i, e, c) }, dur: 'untilEOT' }] : chain(text, toks, i, e, c) };
+    };
+    // "At the beginning of the next end step, if you control a Forest, draw a card", "..., destroy that creature if it attacked this turn"
+    // (CR 603.4, 603.7): looked at as it would trigger, unless it is of the thing spoken of, and as it resolves.
+    const waitsIf = (when: Extract<StepIR, { op: 'delayed' }>['when'], i: number): StepIR | null => {
+      // "If any of those cards remain exiled, put them ...", "if you haven't cast it, return it ...": what has left exile is another
+      // object, which moving "it" does nothing to (CR 400.7), so the words add nothing to a move of the cards themselves.
+      const there = seq(stillExiled, punct(','))(t, i, c);
+      if (there && there.i < e) {
+        const steps = chain(text, toks, there.i, e, c);
+        return steps.length === 1 && steps[0]?.op === 'move' && steps[0].what.t === 'it' || steps.length === 1 && steps[0]?.op === 'returnToHand' && steps[0].what.t === 'it' ? { op: 'delayed', when, body: { steps } } : null;
+      }
+      const made = (cond: ConditionIR, steps: StepIR[]): StepIR | null => (steps.length === 0 || steps.some((x) => x.op === 'manual') ? null
+        : { op: 'delayed', when: JSON.stringify(cond).includes('"t":"it"') ? when : { ...when, while: cond }, body: { steps: [{ op: 'if', cond, then: { steps } }] } });
+      const lead = seq(ifThen, punct(','))(t, i, c);
+      if (lead && lead.i < e) return made(lead.v[0], chain(text, toks, lead.i, e, c));
+      for (let u = i + 1; u < e; u++) {
+        const last_ = ifThen(t, u, c);
+        if (last_ && last_.i === e) return made(last_.v, chain(text, toks, i, u, c));
+      }
+      return null;
     };
     // "If you don't, draw a card at the beginning of the next end step", "If you do, sacrifice it at ..." (CR 603.7): the instruction waits for that moment.
     const later = (i: number): { steps: StepIR[] } => {
@@ -2263,7 +2333,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         // "Target opponent discards a card unless that player pays": the same player.
         const named = before.find((b): b is StepIR & { who: PlayerRef } => 'who' in b && (b.who === 'targetPlayer' || b.who === 'targetOpponent'));
         const payer = r.v.who === 'thatPlayer' && named ? named.who : r.v.who;
-        out.steps.push({ op: 'pay', who: payer, cost: r.v.cost, otherwise: { steps: before }, ...(r.v.per !== undefined ? { per: r.v.per } : {}), ...(r.v.together ? { together: true as const } : {}) });
+        // "Return target creature to its owner's hand unless its controller pays {1}": whoever controls what this very sentence aims at.
+        const aimed = r.v.who === 'controllerOfIt' ? aimedObjects(before) : [];
+        if (aimed.length > 1 || aimed.some((x) => x.max !== 1)) break;
+        out.steps.push({ op: 'pay', who: payer, cost: r.v.cost, otherwise: { steps: before }, ...(aimed.length === 1 ? { ofAimed: true as const } : {}), ...(r.v.per !== undefined ? { per: r.v.per } : {}), ...(r.v.together ? { together: true as const } : {}) });
       }
       return;
     }
@@ -2306,6 +2379,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       return;
     }
     // "When you discard a nonland card this way, ...": a reflexive trigger, if the instruction before did that (CR 603.12).
+    const falls = seq(whenDamagedDies, opt(punct(',')))(t, s, c);
+    if (falls && falls.i < e) { out.steps.push({ op: 'if', cond: falls.v[0], then: body(falls.i) }); return; }
     const reflex = seq(word('when'), ahead(word('you')), conditionThisWay, opt(punct(',')))(t, s, c);
     if (reflex && reflex.i < e && reflex.v[2].c === 'result') { out.steps.push({ op: 'if', cond: reflex.v[2], then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(reflex.i) }] } }); return; }
     // "When you sacrifice a Food this turn, ...": a delayed trigger that lasts the turn (CR 603.7b).
@@ -2316,12 +2391,17 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "Until end of turn, whenever a player casts a spell, ..." (CR 603.7b).
     const forTurn = seq(untilEotWhenever, opt(punct(',')))(t, s, c);
     if (forTurn && forTurn.i < e) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: body(forTurn.i), dur: 'untilEOT' }); return; }
+    const forRound = seq(untilNextWhenever, opt(punct(',')))(t, s, c);
+    if (forRound && forRound.i < e) { out.steps.push({ op: 'delayed', when: forRound.v[0], body: body(forRound.i), dur: 'untilYourNextTurn' }); return; }
     // Delayed triggers (CR 603.7): the moment first or last in the sentence.
     const first = seq(delayedWhen, opt(punct(',')))(t, s, c);
     // "At the beginning of the next end step, reveal cards from the top of your library until ..., put ..., then shuffle": one instruction of several parts, read whole.
     const firstAll = first && first.i < e ? acrossSentences(all, first.i, c) : null;
     if (first && firstAll && firstAll.i >= e && boundary(firstAll.i)) { out.steps.push({ op: 'delayed', when: first.v[0], body: { steps: firstAll.v } }); skipTo = firstAll.i; return; }
-    if (first && first.i < e) { out.steps.push({ op: 'delayed', when: first.v[0], body: body(first.i) }); return; }
+    if (first && first.i < e) {
+      out.steps.push(waitsIf(first.v[0], first.i) ?? { op: 'delayed', when: first.v[0], body: body(first.i) });
+      return;
+    }
     // ("If you do, sacrifice it at ..." is read below: the condition is looked at now.)
     const doneFirst = at(t, s, lit('if you do'), c) !== null;
     for (let u = s + 1; u < e && !doneFirst; u++) {

@@ -59,9 +59,11 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
     case 'spellFromHand': case 'spellFromExile': case 'spellFromElsewhere': return (c.who === 'you' ? "you've" : who + ' has') + ' cast ' + more(c.n, 'a spell', 'spells') + ' ' + CAST_FROM[c.what] + ' this turn';
     case 'descended': return 'a permanent card was put into your graveyard this turn';
     case 'leftBattlefield': return 'a permanent you controlled left the battlefield this turn';
+    case 'surveilled': case 'scriedOrSurveilled': return (c.who === 'you' ? "you've " : who + ' has ') + (c.what === 'surveilled' ? '' : 'scried or ') + 'surveilled ' + more(c.n, '', 'times ').trim() + (c.n ? ' ' : '') + 'this turn';
     case 'crime': return (c.who === 'you' ? "you've" : who + ' has') + ' committed ' + more(c.n, 'a crime', 'crimes') + ' this turn';
     case 'tokenCreated': return who + ' created ' + more(c.n, 'a token', 'tokens') + ' this turn';
     case 'damageToOpponents': return who + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage to opponents this turn';
+    case 'noncombatTaken': return who + (c.who === 'you' ? ' were' : ' was') + ' dealt noncombat damage this turn';
     case 'damageTaken': return who + (c.who === 'you' ? ' were' : ' was') + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage this turn';
     case 'cardLeftGraveyard': return more(c.n, 'a card', 'cards') + ' left ' + (c.who === 'you' ? 'your' : 'a') + ' graveyard this turn';
     case 'counterOnCreature': return who + ' put a counter on a creature this turn';
@@ -80,12 +82,14 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
     : q.happened === 'buriedUnplayed' ? 'the number of cards put into your graveyard from your hand or library this turn'
     : q.happened === 'cardLeftGraveyard' ? 'the number of cards that left your graveyard this turn'
     : q.happened === 'counterOnCreature' ? 'the number of times you put counters on a creature this turn'
+    : q.happened === 'surveilled' || q.happened === 'scriedOrSurveilled' ? 'the number of times you ' + (q.happened === 'surveilled' ? '' : 'scried or ') + 'surveilled this turn'
     : q.happened === 'crime' ? 'the number of crimes you committed this turn'
     : q.happened === 'tokenCreated' ? 'the number of tokens you created this turn'
     : q.happened === 'cardDiscarded' ? "the number of cards you've discarded this turn"
     : q.happened === 'cardDrawn' ? 'the number of cards you drew this turn'
     : q.happened === 'sacrificed' ? 'the number of permanents ' + (q.who === 'anyone' ? '' : 'you ') + 'sacrificed this turn'
     : q.happened === 'damageToOpponents' ? 'the damage you dealt to opponents this turn'
+    : q.happened === 'noncombatTaken' ? 'the total amount of noncombat damage dealt to ' + (q.who === 'opponents' ? 'your opponents' : 'you') + ' this turn'
     : q.happened === 'damageTaken' ? 'the damage you were dealt this turn'
     : q.happened === 'lifeLossTimes' ? 'the number of times you lost life this turn' : null;
 }
@@ -105,6 +109,7 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
     case 'gotCounter': return 'a counter was put on ' + name(fact.what) + ' this turn';
     case 'inCombat':
       return name(fact.what) + (fact.as === 'blocker' ? ' blocked' : fact.as === 'blocked' ? ' was blocked' : ' was blocking or blocked') + ' this turn';
+    case 'fought': return name(fact.what) + ' attacked or blocked this combat';
     case 'damagedIt': return name(fact.by) + ' dealt damage to ' + name(fact.what) + ' this turn';
     case 'enlisted': return name(fact.what) + ' enlisted a creature this combat';
     case 'exerted': return name(fact.what) + ' has been exerted this turn';

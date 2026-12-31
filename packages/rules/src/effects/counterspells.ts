@@ -5,7 +5,8 @@ import { clone } from '../clone.js';
 import { noteBend } from '../bends.js';
 import * as costs from '../costs.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
-import type { CostIR, EffectIR, StepIR } from '../ir.js';
+import { matchesFilter } from '../mana.js';
+import type { CostIR, EffectIR, Ref, StepIR } from '../ir.js';
 import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
 import { planPayment } from '../payment.js';
@@ -222,7 +223,15 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     run.st.bindings.itLki = { lki };
     return 'next';
   }
-  removeFromStack(state, lib, id, 'countered', step.exiles ? 'exile' : step.to ?? 'graveyard');
+  // Where it goes, when it is a spell the sentence speaks of; a copy is no card and ceases to exist all the same (CR 707.10a).
+  const sent = target.stack?.kind === 'spell' && (step.toOnly === undefined || matchesFilter(step.toOnly, chars(state, lib, id))) && (step.to !== 'battlefield' || target.kind === 'card');
+  if (sent && step.to === 'either' && target.kind === 'card' && answers?.[0]?.k !== 'modes') return askFor(run, makePrompt(state, {
+    seat: run.you, for: run.obj.id, title: 'putting a card into a library',
+    body: { k: 'modes', min: 1, max: 1, texts: ["Put it on the top of its owner's library.", "Put it on the bottom of its owner's library."] }, default: { k: 'modes', modes: [0] },
+  }));
+  const low = step.to === 'bottom' || (step.to === 'either' && answers?.[0]?.k === 'modes' && answers[0].modes[0] === 1);
+  removeFromStack(state, lib, id, 'countered', !sent ? 'graveyard' : step.exiles ? 'exile' : step.to === 'bottom' || step.to === 'either' ? 'library' : step.to ?? 'graveyard',
+    { ...(low ? { pos: 'bottom' as const } : {}), ...(step.to === 'battlefield' ? { controller: run.you } : {}) });
   // Countered also while the owner of a commander is still asked where it goes (CR 701.6a, 903.9b).
   noteCountered(run, id, lki, target.card);
   const now = step.exiles && target.card !== null ? state.cards[target.card]?.obj : undefined;
@@ -275,11 +284,21 @@ function nothingAtStake(run: Run, step: Extract<StepIR, { op: 'pay' }>): boolean
     && !objectsOf(run, s.what).some((id) => findObject(run.state, id)?.zone === 'battlefield' && (s.op === 'destroy' || s.byController === true || chars(run.state, run.lib, id).controller === run.you)));
 }
 
+/** The object target the steps speak of ("tap target creature unless its controller pays {1}"). */
+function aimOf(v: unknown): Ref | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const r = v as Ref;
+  if (r.t === 'target' && r.req.what !== 'player') return r;
+  for (const x of Object.values(v)) { const found = aimOf(x); if (found) return found; }
+  return null;
+}
+
 const isFree = (cost: CostIR): boolean => (cost.mana ?? []).length === 0 && cost.parts.length === 0 && !cost.tap && !cost.untap;
 
 export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  const seats = players(run, step.who, step.whoRef);
+  const aimed = step.ofAimed ? aimOf(step.otherwise) : null;
+  const seats = aimed ? objectsOf(run, aimed).flatMap((id) => players({ ...run, memo: { ...run.memo, them: [id] } }, 'controllerOfIt')) : players(run, step.who, step.whoRef);
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
   if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
   const paid = (by?: Seat): Out => {

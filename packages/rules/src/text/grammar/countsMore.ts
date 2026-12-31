@@ -82,6 +82,7 @@ export const ofItself: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 export const countCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(areAttacking, theyCast, theyHadEnter, inAllYards, youCast, ofDefender, thanAttacker,
+  map(seq(lit('an opponent was dealt noncombat damage'), thisTurn), () => ({ c: 'happened' as const, what: 'noncombatTaken' as const, who: 'opponent' as const })),
   map(seq(lit('an opponent has been dealt damage'), thisTurn), () => ({ c: 'happened' as const, what: 'damageTaken' as const, who: 'opponent' as const })));
 
 const THAT_ARE = lit('that are');

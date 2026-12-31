@@ -54,9 +54,10 @@ export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   // "blocks it this combat if able": the creature meant as the effect resolves ("it" is still what
   // the ability was about, not the creatures this instruction names).
-  const whom = step.rule.k === 'mustBlock' && step.rule.whom ? objectsOf(run, step.rule.whom)[0] ?? null : null;
+  const about = step.rule.k === 'mustBlock' || step.rule.k === 'cantBlockIt' ? step.rule.whom : undefined;
+  const whom = about ? objectsOf(run, about)[0] ?? null : null;
   // "It" with nothing spoken of before: the engine cannot tell which creature is meant, so the step is asked by hand.
-  if (step.rule.k === 'mustBlock' && step.rule.whom?.t === 'it' && memo.them.length === 0) { run.blind = 'which creature must be blocked'; return 'next'; }
+  if (about?.t === 'it' && memo.them.length === 0) { run.blind = 'which creature the blocking is about'; return 'next'; }
   memo.them = ids;
   if (ids.length === 0) return 'next';
   let rule: CombatRuleEffect['rule'];
@@ -65,6 +66,9 @@ export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
     // Gone, or the blocker itself: there is nothing to block.
     if (step.rule.whom && (whom === null || ids.includes(whom))) return 'next';
     rule = { k: 'mustBlock', whom };
+  } else if (step.rule.k === 'cantBlockIt') {
+    if (whom === null) return 'next';
+    rule = { k: 'cantBlockIt', whom };
   } else {
     rule = kept(step.rule);
     if (rule.k === 'cantBeBlockedBy') {
