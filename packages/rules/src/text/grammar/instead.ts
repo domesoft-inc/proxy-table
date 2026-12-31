@@ -37,6 +37,8 @@ function withIt<T>(v: T, r: Ref): T {
     const rec = x as Record<string, unknown>;
     // "If that land is a Mountain" after damage to any target: not the target (referents.ts); settleThat.ts finds the land.
     if (rec.t === 'it' && typeof rec.noun === 'string' && fits(rec.noun as ThatNoun, kindsOfRef(r) ?? null) === 'no') return rec;
+    // "Put a +1/+1 counter on ~. If that creature was a Goblin ...": a card says "it" of itself, so that one is another (CR 608.2c); settleThat.ts finds it.
+    if (rec.t === 'it' && typeof rec.noun === 'string' && r.t === 'self') return rec;
     // A "nonland permanent card" is no land either.
     if (rec.t === 'it' && typeof rec.noun === 'string' && r.t === 'target' && (r.req.filter?.not?.types as string[] | undefined)?.includes(rec.noun)) return rec;
     // "Deals 1 damage to any target. If that creature ...": the target, unless the event was about a creature too (settleThat.ts looks).

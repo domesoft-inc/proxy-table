@@ -36,6 +36,14 @@ describe('"If it was enchanted or equipped" (CR 608.2h, 603.10a)', () => {
       expect(t.life(0)).toBe(worn ? 41 : 40);
     }
   });
+  it('"if that creature was a Goblin ... instead" asks about what died, never about the card itself (CR 608.2c)', () => {
+    const chief = readCard('Test Chief', 'Creature — Orc', '{R}', 'Whenever another creature you control dies, put a +1/+1 counter on Test Chief. If that creature was a Goblin or Orc, put two +1/+1 counters on Test Chief instead.', '1/1');
+    for (const [type, n] of [['Creature — Goblin', 2], ['Creature — Bear', 1]] as const) {
+      const t = table({ hands: [[murder], []], battlefield: [[chief, cub('Test Bear', type)], []] });
+      t.cast(0, 'Test Murder', aimAt(['Test Bear']));
+      expect(t.sc.find('Test Chief').counters, type).toStrictEqual({ '+1/+1': n });
+    }
+  });
   it('"if it was historic" (CR 700.6)', () => {
     const ward = readCard('Test Ward', 'Enchantment — Aura', '{U}', 'Enchant permanent\nWhen enchanted permanent leaves the battlefield, if it was historic, draw two cards.');
     for (const [type, n] of [['Legendary Creature — Bear', 2], ['Creature — Bear', 0]] as const) {
