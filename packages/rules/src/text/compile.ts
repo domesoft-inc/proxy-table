@@ -55,7 +55,7 @@ import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
 import { settleLinkedX, strayX, xOfItself } from './linkedX.js';
-import { settleAmount } from './settleAmount.js';
+import { amountOfCondition, settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
 import { settleExiled } from './settleExiled.js';
@@ -530,7 +530,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         const made = s.spec.copyOf ? { ...s, spec: { ...s.spec, copyOf: ref(s.spec.copyOf) } } : s;
         const copied = made.attachTo ? { ...made, attachTo: ref(made.attachTo) } : made;
         if (copied.under !== 'targetPlayer' && copied.under !== 'targetOpponent') return copied;
-        const w = who<{ who: PlayerRef; whoRef?: Ref }>({ who: copied.under });
+        const w = who<{ who: PlayerRef; whoRef?: Ref }>({ who: copied.under, ...(copied.underRef ? { whoRef: copied.underRef } : {}) });
         return w.whoRef ? { ...copied, underRef: w.whoRef } : copied;
       }
       case 'may': return drop({ ...s, body: steps(s.body), ifYouDo: opt(s.ifYouDo), whenYouDo: later(s.whenYouDo), ifYouDont: opt(s.ifYouDont) });
@@ -882,7 +882,8 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (/\bthe amassed army's\b/i.test(span.text) && !/\bamass \w+ (?:\d+|x)\. when you do, [^"]*the amassed army's/i.test(span.text)) return unread(span.text, span, 'which Army is meant');
   const subject = settleSubject(told);
   if (subject === null) return unread(span.text, span, 'which creature connives');
-  const more = settleDesignations(settleMore(settleThatPlayer(subject), span.text));
+  const designated = settleDesignations(settleMore(settleThatPlayer(subject), span.text));
+  const more = designated === null ? null : amountOfCondition(designated);
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const cast = more === null ? null : settleCast(more);
   const chance = more === null || cast === null || settleAmount(more) === null || settleExiled(more) === null ? null : settleChance(cast);
@@ -896,6 +897,12 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   // "The amount of life you gained": of the event that says so, and of no other (CR 603.2, 608.2h).
   const life = /\b(?:amount of|each 1) life you (gained|lost)\b(?! this turn)/i.exec(span.text)?.[1];
   if (life !== undefined && !(unsettled.kind === 'triggered' && unsettled.when.ev === (life === 'gained' ? 'gainsLife' : 'losesLife') && unsettled.when.whose === 'your' && !unsettled.when.or)) return unread(span.text, span, 'which life was ' + life);
+  // "Whenever you cast a spell ..., ~ deals that much damage": how much only an equal mana value or a count of targets says (triggers.ts castBindings).
+  if (unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.aimed && unsettled.when.filter?.manaValueVs?.cmp !== '='
+    && /"(?:n|p|t)":\{"bound":"amount"\}/.test(JSON.stringify({ ...unsettled.effect.steps[0], body: null, ifYouDo: null, then: null, otherwise: null, cost: null }))) return unread(span.text, span, 'how much "that much" is');
+  // "Those opponents", "each opponent dealt damage": of an event about several at once; "that player" of one is nobody in particular.
+  if (/"bound":"players"|"thosePlayers"/.test(JSON.stringify(unsettled)) && !(unsettled.kind === 'triggered' && unsettled.when.more?.players && (unsettled.when.ev === 'dealsDamage' || (unsettled.when.whose === undefined && !JSON.stringify(unsettled).includes('"bound":"players"'))))) return unread(span.text, span, 'which players are meant');
+  if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
   if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
   const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
@@ -1322,14 +1329,15 @@ const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, 
  * "Whenever a player attacks one of your opponents, ... that attacking player ... that opponent": two
  * players in one event. The attacker is "that player" of the ability, the other its defending player (CR 508.1, 506.2).
  */
+const attackedHead = alt(lit('whenever a player attacks one of your opponents'), lit('whenever a player attacks one or more of your opponents'), lit('whenever an opponent attacks another one of your opponents'), lit('whenever an opponent attacks another opponent'));
 function attackedWords(toks: Token[]): Token[] {
-  if (!lit('whenever a player attacks one of your opponents')(toks, 0, {} as ParseCtx)) return toks;
+  if (!attackedHead(toks, 0, {} as ParseCtx)) return toks;
   const out: Token[] = [];
   for (let i = 0; i < toks.length; i++) {
     const [a, b, d] = [toks[i], toks[i + 1], toks[i + 2]];
     const w = (x: Token | undefined): string => (x?.k === 'word' ? x.w : '');
     if (a?.k === 'word' && b && w(a) === 'that' && w(b) === 'opponent') { out.push({ ...a, w: 'defending', raw: 'defending' }, { ...b, w: 'player', raw: 'player' } as Token); i += 1; continue; }
-    if (a && d && w(a) === 'that' && w(b) === 'attacking' && w(d) === 'player') { out.push(a, d); i += 2; continue; }
+    if (a?.k === 'word' && d && (w(a) === 'that' || w(a) === 'the') && w(b) === 'attacking' && w(d) === 'player') { out.push({ ...a, w: 'that', raw: 'that' }, d); i += 2; continue; }
     if (a) out.push(a);
   }
   return out;
@@ -1368,11 +1376,17 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const [a, b] = ['When ~ enters', 'When the creature ~ haunts dies'].map((head) => readAbility(head + (haunts[1] as string), modes, f, c));
     return a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered' ? { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true } : null;
   }
+  // "A creature with deathtouch blocks or becomes blocked by ~, destroy that creature": the same as ~ blocking or becoming
+  // blocked by it, told from the other side (CR 509.3b, 509.3d).
+  const facing = /^whenever (an? [^,.~]+?) blocks or becomes blocked by ~(?=,)/i.exec(text);
+  if (facing) return readAbility('Whenever ~ blocks or becomes blocked by ' + facing[1] + text.slice(facing[0].length), modes, f, c);
   // "Deals combat damage to a player or battle, ... that many ...": the amount is of the one event or the other (CR 510.2).
   const orBattle = /^(whenever [^,.]+? deals? combat damage to a )player or battle(,.*\bthat (?:many|much)\b.*)$/is.exec(text);
   const two = orBattle ? [text, orBattle[1] as string, 'player', 'battle', orBattle[2] as string] : /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (is turned face up|attacks|blocks|dies|becomes blocked|becomes monstrous|leaves the battlefield|deals combat damage to a player|becomes the target of a spell(?: or ability)?(?: an opponent controls)?)\b(.*)$/is.exec(text);
   if (two) {
-    const a = readAbility((two[1] as string).trim() + ' ' + two[2] + two[4], modes, f, c);
+    // "Equipped creature blocks or becomes blocked by a creature": it blocks that creature, or becomes blocked by it.
+    const by = two[2] === 'blocks' && two[3] === 'becomes blocked' && /^ by /.test(two[4] as string) && !/ ~$/.test(two[1] as string);
+    const a = readAbility((two[1] as string).trim() + ' ' + two[2] + (by ? (two[4] as string).slice(3) : two[4]), modes, f, c);
     const b = readAbility((two[1] as string).trim() + ' ' + two[3] + two[4], modes, f, c);
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }

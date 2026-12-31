@@ -55,6 +55,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   const { trait } = f;
   if (trait?.colorsAll) out.push((many ? 'that are ' : "that's ") + 'both ' + trait.colorsAll.map((c) => COLOR_NAMES[c]).join(' and '));
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
+  if (trait?.base) out.push('with base power and toughness ' + trait.base.join('/'));
+  if (trait?.adventure) out.push(many ? 'that have an Adventure' : 'that has an Adventure');
   if (trait?.symbol) out.push('with one or more ' + COLOR_NAMES[trait.symbol] + ' mana symbols in its mana cost');
   if (trait?.own) out.push('with ' + trait.own.stat + ' ' + (THAN[trait.own.cmp] ?? '') + ' its ' + (trait.own.than === 'basePower' ? 'base power' : trait.own.than));
   if (f.not?.attached) out.push((many ? "that aren't " : "that isn't ") + f.not.attached);
@@ -81,7 +83,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.wasDealtDamage) out.push('that was dealt damage this turn');
   if (f.manaValueYard) out.push("with mana value less than or equal to the number of cards in its controller's graveyard");
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');
-  if (f.diedThisTurn) out.push('that was put there from the battlefield this turn');
+  if (f.diedThisTurn) out.push('that was put there ' + (f.diedThisTurn === true ? 'from the battlefield ' : f.diedThisTurn === 'library' ? 'from a library ' : f.diedThisTurn === 'elsewhere' ? 'from anywhere other than the battlefield ' : '') + 'this turn');
   if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'player' ? 'you' : f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
   if (f.powerVs) {
     const stat = f.powerVs.stat ?? 'power';

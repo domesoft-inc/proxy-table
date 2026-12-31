@@ -8,7 +8,7 @@
 import type { Comparison, KeywordId, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { chanceAmount } from './chanceWords.js';
 import { colorWord, keywordName } from './vocab.js';
@@ -115,9 +115,11 @@ const keywordList = many(keywordName, alt(seq(punct(','), word('and'), punct('/'
 /** The rarer descriptions (ir.ts Trait), and lists of keywords and of numbers of which one is enough. */
 export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(twoColors, ([, , a, , b]): Part => ({ trait: { colorsAll: [a, b] } })),
+  map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
   map(seq(lit('with one or more'), colorWord, lit('mana symbols in (its|their) mana (cost|costs)')), ([, c]): Part => ({ trait: { symbol: c } })),
-  map(lit('with power greater than (its|their) base power'), (): Part => ({ trait: { own: { stat: 'power', cmp: '>', than: 'basePower' } } })),
+  map(seq(lit('with base power and toughness'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as [number, number] : null))), ([, base]): Part => ({ trait: { base } })),
+  map(seq(opt(word('each')), lit('with power greater than (its|their) base power')), (): Part => ({ trait: { own: { stat: 'power', cmp: '>', than: 'basePower' } } })),
   map(seq(word('with'), stat, lit('equal to (its|their)'), stat), ([, a, , b]): Part | null => (a === b ? null : { trait: { own: { stat: a, cmp: '=', than: b } } })),
   map(seq(lit('with power or toughness'), number, orLess), ([, n, cmp]): Part => ({ anyOf: [{ power: [cmp, n] }, { toughness: [cmp, n] }] })),
   map(seq(alt(word('with'), lit('that (has|have)')), keywordList), ([, ks]): Part => ({ anyOf: ks.map((k) => ({ keyword: k as KeywordId })) })),
@@ -186,7 +188,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('that dealt'), opt(word('combat')), word('damage'), opt(lit('to you')), lit('this turn')), ([, combat, , you]): Part => ({ hasDealtDamage: { ...(you !== undefined ? { to: 'you' as const } : {}), ...(combat !== undefined ? { combat: true as const } : {}) } })),
   map(lit('that (was|were) dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
-  map(lit('that (was|were) put there from the battlefield this turn'), (): Part => ({ diedThisTurn: true })),
+  lazy(() => putThere),
+  map(lit('that (was|were) put into your graveyard from the battlefield this turn'), (): Part => ({ diedThisTurn: true, zone: 'graveyard', controller: 'you' })),
   // "blocking or blocked by ~" (CR 509.1g).
   map(seq(lit('blocking or blocked by'), other), ([, ref]): Part => ({ inCombatWith: ref })),
   // "target creature blocked by ~": the attacker it blocks (CR 509.1g).
@@ -204,3 +207,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "with greater power than its own", "with higher toughness than it": the same stat of both.
   map(seq(word('with'), more, stat, word('than'), other), ([, cmp, s, , of]): Part => ({ powerVs: versus(s, cmp, of, s) })),
 );
+
+/** "That were put there from the battlefield this turn", "... from anywhere this turn" after the graveyard they lie in (CR 400.7). */
+export const putThere: P<Part> = map(seq(lit('that (was|were) put there'), opt(alt<P<NonNullable<ObjectFilter['diedThisTurn']>>[]>(
+  map(lit('from the battlefield'), () => true as const), map(lit('from anywhere other than the battlefield'), () => 'elsewhere' as const),
+  map(lit('from (your|their|a) library'), () => 'library' as const), map(lit('from libraries'), () => 'library' as const), map(lit('from anywhere'), () => 'anywhere' as const),
+)), lit('this turn')), ([, from]): Part => ({ diedThisTurn: from ?? 'anywhere' }));

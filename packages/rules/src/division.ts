@@ -26,7 +26,7 @@ type Divided = Extract<StepIR, { op: 'damage' | 'counters' }> & { divide: true }
 /** The instruction of the stack object that divides an amount among targets, with the number of its target requirement; one at most is read. */
 function dividedStep(steps: readonly StepIR[], lists: ModeLists): { step: Divided; i: number } | null {
   // "You may sacrifice an artifact. If you do, ~ deals 4 damage divided as you choose ...": announced with the ability itself (CR 603.3d).
-  const all = (list: readonly StepIR[]): StepIR[] => list.flatMap((s) => [s, ...(s.op === 'may' ? all(s.ifYouDo?.steps ?? []) : s.op === 'pay' ? all(s.then?.steps ?? []) : [])]);
+  const all = (list: readonly StepIR[]): StepIR[] => list.flatMap((s) => [s, ...(s.op === 'may' ? [...all(s.body.steps), ...all(s.ifYouDo?.steps ?? [])] : s.op === 'pay' ? all(s.then?.steps ?? []) : [])]);
   for (const s of all(chosenSteps(steps, lists))) {
     if ((s.op !== 'damage' && s.op !== 'counters') || s.divide !== true) continue;
     const ref: Ref = s.op === 'damage' ? s.to : s.on;
@@ -46,6 +46,8 @@ function totalOf(state: GameState, lib: CardLibrary, obj: GameObject, st: StackD
   // "Where X is the greatest power among creatures you control as you cast this spell": what it is while the spell is announced (CR 601.2d).
   if ('asCast' in n) { const v = quantity(state, lib, n.asCast, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib }); return v === null ? null : Math.max(0, Math.floor(v)); }
   if ('bound' in n) { const b = st.bindings[n.bound]; return b && 'n' in b ? Math.max(0, Math.floor(b.n)) : null; }
+  // What a permanent that died was as it died: "distribute a number of counters equal to its power" (CR 603.10a; settleChance.ts lets no other through).
+  if ('countersOn' in n || 'stat' in n) { const v = quantity(state, lib, n, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) }); return v === null ? null : Math.max(0, Math.floor(v)); }
   return null;
 }
 

@@ -42,7 +42,7 @@ export const oneExiled = (filterPhrase: P<{ f: ObjectFilter; plural: boolean }>)
 export const linkedSubject: P<ObjectFilter> = map(seq(word('the'), word('chosen'), word('creature', 'permanent')), (): ObjectFilter => ({ linkedTo: 'chosen' }));
 
 /** "until ~ leaves the battlefield", "for as long as ~ remains on the battlefield" (CR 610.3). */
-const untilLeaves = alt(lit('until ~ leaves the battlefield'), lit('for as long as ~ remains on the battlefield'), lit('for as long as ~ is on the battlefield'));
+export const untilLeaves = alt(lit('until ~ leaves the battlefield'), lit('for as long as ~ remains on the battlefield'), lit('for as long as ~ is on the battlefield'));
 const faceDown = lit('face down');
 
 const mvX: P<Comparison> = alt<P<Comparison>[]>(
@@ -51,8 +51,11 @@ const mvX: P<Comparison> = alt<P<Comparison>[]>(
   map(lit('with mana value x'), (): Comparison => '='),
 );
 
-/** A mass exile that could take the source with it ("exile all creatures until ~ leaves") is not read: the author's meaning is the group's to say. */
-const mayTakeSource = (r: Ref): boolean => r.t === 'each' && !(r.filter.other || r.filter.controller === 'opponent' || (r.filter.zone !== undefined && r.filter.zone !== 'battlefield'));
+/**
+ * A mass exile that could take the source with it ("exile all creatures until ~ leaves") is not read: the author's meaning is the group's to say.
+ * One with a bound ("with mana value 2 or less") says which it means; should the source fit after all, everything comes straight back (CR 610.3, effects/linked.ts).
+ */
+const mayTakeSource = (r: Ref): boolean => r.t === 'each' && !(r.filter.manaValue !== undefined || r.filter.power !== undefined || r.filter.other || r.filter.controller === 'opponent' || (r.filter.zone !== undefined && r.filter.zone !== 'battlefield'));
 
 /** What linkClauses needs from the grammar files that this one must not import (they import it). */
 export interface LinkTools {
@@ -77,6 +80,11 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
       if (down === undefined && until === undefined) return null;
       if (until !== undefined && mayTakeSource(what)) return null;
       return [{ op: 'exile', what, ...exileMore(until, down) }];
+    }),
+    // "exile any number of other nonland permanents you control until ~ leaves the battlefield": the same, face up.
+    map(seq(word('exile'), t.howMany, t.filterPhrase, untilLeaves), ([, n, f, until]): Steps | null => {
+      const c = t.chosen(f.f, n, ['battlefield', 'graveyard', 'hand']);
+      return c === null ? null : [c, { op: 'exile', what: { t: 'it' }, ...exileMore(until, undefined) }];
     }),
     // "exile a card from your hand face down": chosen as the effect resolves (CR 608.2d).
     map(seq(word('exile'), t.howMany, t.filterPhrase, faceDown, opt(untilLeaves)), ([, n, f, , until]): Steps | null => {

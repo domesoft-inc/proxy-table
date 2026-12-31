@@ -159,6 +159,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('your starting life total minus your life total'), () => ({ minus: [{ startingLife: 0 }, { lifeOf: 'you' as const }] as [Quantity, Quantity] })),
   map(lit('the number of players in the game'), () => ({ minus: [{ players: 'opponents' as const }, -1] as [Quantity, Quantity] })),
   map(lit('the amount of mana spent to cast that spell'), () => ({ bound: 'castMana' })),
+  map(lit('the number of opponents dealt damage this way'), () => ({ bound: 'players' })),
   map(seq(lit('the number of counters among'), filterPhrase), ([, f]) => (f.plural ? { total: 'counters' as const, of: f.f } : null)),
   map(seq(lit('the greatest number of'), filterPhrase), ([, f]) => {
     // "... an opponent controls": of the opponents, the one with the most of them.
@@ -266,6 +267,8 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
     (players, i) => ({ count: { zone: 'hand' as const }, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players, min: 1, max: 1, text: 'target ' + (players === 'any' ? 'player' : 'opponent') } } })),
   map(lit("for each time you've cast a commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   map(lit('for each creature in your party'), () => ({ party: 'you' as const })),
+  // Of an event about several players at once (TriggerMore.players; compile.ts keeps it to one).
+  map(seq(lit('for each opponent dealt damage'), opt(lit('this way'))), () => ({ bound: 'players' })),
   map(lit('for each opponent who drew a card this way'), () => ({ result: 'drew' as const, filter: { controller: 'opponent' as const } })),
   // "for each player being attacked" (CR 506.2).
   map(seq(lit('for each opponent you attacked'), opt(lit('this turn')), not(word('this', 'last', 'with'))), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),

@@ -6,6 +6,7 @@
 // The choice is StepIR chooses told of a group; the instruction after it is about "it".
 import type { ObjectFilter, PlayerRef, Ref, StepIR } from '../../ir.js';
 import type { CardType } from '../../state.js';
+import { putThere } from './filterMore.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
@@ -146,9 +147,10 @@ const withTheirs: P<Steps> = alt<P<Steps>[]>(
     ([who, , upTo, n, f, , to]): Steps | null => (f.plural !== (n !== 1) || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined ? null
       : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n, ...(upTo !== undefined ? { upTo: true as const } : {}) }, to === 'hand' ? { op: 'returnToHand', what: { t: 'it' } } : { op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'owner' }])),
   // "Each player returns all creature cards from their graveyard to their hand": every graveyard's.
-  map(seq(lit('each player returns all'), filterPhrase, lit('from their graveyard'), alt(map(lit('to their hand'), () => 'hand' as const), map(lit('to the battlefield'), () => 'play' as const))), ([, f, , to]): Steps | null => {
+  // "... in their graveyard that were put there from the battlefield this turn" (CR 400.7).
+  map(seq(lit('each player returns all'), filterPhrase, lit('(from|in) their graveyard'), opt(putThere), alt(map(lit('to their hand'), () => 'hand' as const), map(lit('to the battlefield'), () => 'play' as const))), ([, f, , there, to]): Steps | null => {
     if (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined) return null;
-    const what: Ref = { t: 'each', filter: sortFilter({ ...f.f, zone: 'graveyard' }) };
+    const what: Ref = { t: 'each', filter: sortFilter({ ...f.f, ...there, zone: 'graveyard' }) };
     return [to === 'hand' ? { op: 'returnToHand', what } : { op: 'move', what, to: 'battlefield', under: 'owner' }];
   }),
 );

@@ -21,6 +21,7 @@ import { player } from './player.js';
 import { amount, count, forEach, thatMany, whereX } from './quantity.js';
 import { ANY_NUMBER, itRef } from './target.js';
 import { castTheirs } from './aside.js';
+import { untilLeaves } from './linked.js';
 import { sharedKeywords } from './sharedKeywords.js';
 
 type Steps = StepIR[];
@@ -442,10 +443,10 @@ const fromShownHand: P<Steps> = map(seq(lazy(() => shownHand), opt(elseDone)), (
   return picks?.op === 'chooses' && picks.upTo && last?.op === 'discard' ? [...steps, { op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'discarded' } }, then: { steps: other } }] : null;
 });
 const shownHand: P<Steps> = map(
-  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt<P<{ f: { f: ObjectFilter; plural: boolean }; yard?: true; done: 'exile' | 'exileAndDraw' | 'discard' | 'discardTwice' }>[]>(
+  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt<P<{ f: { f: ObjectFilter; plural: boolean }; yard?: true; until?: true; done: 'exile' | 'exileAndDraw' | 'discard' | 'discardTwice' }>[]>(
     // Exiled by you: a sentence after it is one more instruction, not what becomes of the card.
-    map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it')), ([, , f]) => ({ f, done: 'exile' as const })),
-    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), alt(stop, word('and')), word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => ({ f, done: 'exile' as const })),
+    map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it'), opt(untilLeaves)), ([, , f, , until]) => ({ f, done: 'exile' as const, ...(until === undefined ? {} : { until: true as const }) })),
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), alt(stop, word('and')), word('exile'), alt(lit('that card'), word('it')), opt(untilLeaves)), ([, , f, , , , , until]) => ({ f, done: 'exile' as const, ...(until === undefined ? {} : { until: true as const }) })),
     // "... a nonland card from that player's graveyard or hand and exile it": their graveyard besides (CR 608.2d).
     map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('or hand'), alt(stop, word('and')), word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => {
       const { zone, controller, ...rest } = f.f;
@@ -453,12 +454,12 @@ const shownHand: P<Steps> = map(
     }),
     map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, opt(ifDone), alt(map(seq(discardsIt, andOneMore), () => 'discardTwice' as const), map(discardsIt, () => 'discard' as const), map(exilesIt, () => 'exileAndDraw' as const))), ([, , f, , , , done]) => ({ f, done })),
   )),
-  ([shown, , may, { f, done, yard }]): Steps | null => {
+  ([shown, , may, { f, done, yard, until }]): Steps | null => {
     const hand = shown[0];
     const filter = cardOnly(f.f);
     if (shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || f.plural || filter === null) return null;
     const who = hand.who;
-    const does: StepIR = done === 'exile' ? { op: 'exile', what: { t: 'it' } }
+    const does: StepIR = done === 'exile' ? { op: 'exile', what: { t: 'it' }, ...(until ? { until: 'sourceLeaves' as const } : {}) }   // CR 610.3: back to that hand
       : done === 'exileAndDraw' ? { op: 'exile', what: { t: 'it' }, thenDraw: who } : { op: 'discard', who, n: 1, what: { t: 'it' } };
     return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true, ...(yard ? { orYard: true as const } : {}) }, does, ...(done === 'discardTwice' ? [{ op: 'discard' as const, who, n: 1, random: true as const }] : [])];
   },

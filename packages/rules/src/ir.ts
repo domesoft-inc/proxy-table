@@ -565,6 +565,8 @@ export type StepIR =
       of?: Ref;
       /** "Mana of any type can be spent to cast it"; 'color': "as though it were mana of any color", so not for {C} (CR 609.4b). castOnly: "cast", so no lands. */
       anyMana?: true | 'color'; castOnly?: true;
+      /** With castOnly, "you may cast noncreature spells from among those cards": what the spell must be. once: "an artifact spell", one of them (with 'untilEOT'). */
+      only?: ObjectFilter; once?: true;
       /** "During any turn you attacked with a commander, you may play those cards". */
       commanderTurns?: true;
       /** Exiled face down; whoever may play them may look at them (CR 406.3). */
@@ -1244,7 +1246,7 @@ export type StepIR =
   | { op: 'threeOffers' }
   /** Three different players in turn: counters for one, a card for the next, two Treasures for the last. */
   | { op: 'threeGifts'; chosen?: number[] }
-  | { op: 'shareCounters'; kind: string; n: number; filter: ObjectFilter }
+  | { op: 'shareCounters'; kind: string; n: Quantity; filter: ObjectFilter }
   | { op: '_setPlayer'; seat: number }
   | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' | /** "Until that player's next turn": it ends as the named player's next turn begins. */ 'untilTheirNextTurn' }
   /**
@@ -1466,7 +1468,9 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   /** The opponent promised a gift as the spell was cast (CR 702.174). */
   | 'giftee'
   /** "Each opponent attacking that player": the active player, when that is an opponent; only they can be attacking (CR 506.2). */
-  | 'attackingOpponent';
+  | 'attackingOpponent'
+  /** "Each of those opponents": every player an event of several was about (TriggerMore.players), in turn order. */
+  | 'thosePlayers';
 
 export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
 
@@ -1487,6 +1491,10 @@ export interface Trait {
   own?: { stat: 'power' | 'toughness'; cmp: Comparison; than: 'power' | 'toughness' | 'basePower' };
   /** "With one or more blue mana symbols in its mana cost" (CR 107.4). */
   symbol?: Color;
+  /** "That has an Adventure" (CR 716.1): an adventurer card, or a copy of one, wherever it is; it need not have been on one. */
+  adventure?: true;
+  /** "With base power and toughness 1/1" (CR 208.4b). */
+  base?: [number, number];
 }
 
 export interface ObjectFilter {
@@ -1633,8 +1641,8 @@ export interface ObjectFilter {
   baseEither?: number;
   /** "with base power 0" (CR 208.4b). */
   basePower?: number;
-  /** A graveyard card that was put there from the battlefield this turn (CR 400.7). */
-  diedThisTurn?: true;
+  /** A graveyard card that was put there this turn: from the battlefield, from anywhere, from a library, from anywhere other than the battlefield (CR 400.7). */
+  diedThisTurn?: true | 'anywhere' | 'library' | 'elsewhere';
   /** "With mana value less than or equal to the number of counters among permanents you control". */
   manaValueAmong?: true;
   /** "With mana value less than or equal to the number of cards in its controller's graveyard": of the player who controls the object asked about. */
@@ -2058,6 +2066,17 @@ export interface TriggerMore {
   chosen?: true;
   /** For cast: "the fourth spell of a turn", whoever cast the others (CR 603.2h). */
   spellOfTurn?: number;
+  /**
+   * "Deal damage to one or more of your opponents", "attacks one or more of your opponents": one event however many
+   * of them there are (CR 603.2c). How many is the binding 'players'; who they are, 'player' and 'alsoPlayer1' on.
+   */
+  players?: true;
+  /** For tapped: "you tap an untapped creature an opponent controls": by an effect of the ability's controller (CR 701.26a). */
+  byYou?: true;
+  /** For explores: what card was revealed ("explores a land card", CR 701.44a); none was of an empty library. */
+  explored?: 'land' | 'nonland';
+  /** For attacks: "with creatures with total power 6 or greater": of all the creatures that player declared (CR 508.1). */
+  totalPower?: [Comparison, number];
   /** Which time this turn it is: "for the first time each turn", "your third die each turn", "other than your first spell each turn" (CR 603.2h). */
   time?: [Comparison, number];
 }

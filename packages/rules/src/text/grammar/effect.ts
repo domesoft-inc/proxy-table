@@ -109,7 +109,7 @@ const draw: P<Steps> = alt(
   }),
   // "Its controller may draw up to two cards" (CR 608.2d); your own "you may draw up to two" the same.
   map(seq(opt(who), word('may'), word('draw'), lit('up to'), number, cards), ([p, , , , n]) => one({ op: 'draw', who: subjectOr(p), n, upTo: true })),
-  map(seq(opt(who), word('discard', 'discards'), cards, equalTo), ([p, , , q]) => one({ op: 'discard', who: subjectOr(p), n: q })),
+  map(seq(opt(who), word('discard', 'discards'), opt(lit('a number of')), cards, equalTo), ([p, , , , q]) => one({ op: 'discard', who: subjectOr(p), n: q })),
   map(seq(opt(who), word('draw', 'draws'), cards, equalTo), ([p, , , q]) => one({ op: 'draw', who: subjectOr(p), n: q })),
   // "draw that many cards plus one".
   map(seq(opt(who), word('draw', 'draws'), thatMany, cards, word('plus'), number), ([p, , n, , , k]) => one({ op: 'draw', who: subjectOr(p), n: { minus: [n, 0 - k] } })),
@@ -470,6 +470,27 @@ const exileFromGraveyard: P<Steps> = map(seq(word('exile'), alt(lit('that card')
 const verbRef = (verb: string, op: 'destroy' | 'exile' | 'tap' | 'untap' | 'counter'): P<Steps> =>
   map(seq(word(verb), alt(severalTargets, objectRef)), ([, what]) => one({ op, what }));
 /** "Return target creature and target land to their owners' hands": together (CR 608.2f). */
+/**
+ * "Return to your hand all creature cards in your graveyard that were put there from the battlefield this turn", "put onto the
+ * battlefield under your control ...": where it goes said first. Read with the words in the usual order, whole or not at all.
+ */
+const placeFirst = seq(word('return', 'returns', 'put', 'puts'), alt(
+  lit('to (your|their) hand'), lit("to its owner's hand"),
+  seq(lit('(to|onto) the battlefield'), opt(word('tapped')), opt(alt(lit('under your control'), lit("under its owner's control"), lit("under their owners' control"))))));
+const whereFirst: P<Steps> = (t, i, c) => {
+  const from = player(t, i, c)?.i ?? i;
+  const r = placeFirst(t, from, c);
+  const next = r && t[r.i];
+  if (!r || next?.k !== 'word' || !['all', 'each', 'target', 'up', 'any', 'a', 'an', 'another'].includes(next.w)) return null;
+  let stop = r.i;
+  while (stop < t.length && !((t[stop] as Token).k === 'punct' && (t[stop] as Token & { p: string }).p === '.')) stop++;
+  // The things end where they are read to an end; what no reference reads by itself ("... in their graveyard") with the sentence.
+  for (const to of [objectRef(t, r.i, c)?.i, stop]) {
+    const turned = to === undefined ? null : clause([...t.slice(0, from + 1), ...t.slice(r.i, to), ...t.slice(from + 1, r.i), ...t.slice(to)], i, c);
+    if (turned && turned.i === to) return turned;
+  }
+  return null;
+};
 const returnBoth: P<Steps> = map(seq(word('return'), severalTargets, lit("to their owners' hands")), ([, what]) => one({ op: 'returnToHand', what }));
 
 /** "that player untaps all nonland permanents they control" (CR 701.26b). */
@@ -603,6 +624,40 @@ const theirChoice: P<Steps> = map(seq(word('return'), word('a', 'an'), filterPhr
     { op: 'choosePlayer', from: 'opponent' }, { op: 'chooses', who: 'thatPlayer', filter: sortFilter({ ...f.f, controller: 'you', zone: 'graveyard' }), n: 1, any: true }, { op: 'returnToHand', what: { t: 'it' } }]));
 
 /** "Any number of target opponents each sacrifice a creature and lose 3 life": what follows "and" is theirs too (effect.ts chain). */
+/**
+ * "Any number of target players each create a 2/2 Zombie", "... each mill cards equal to the number of cards in their graveyard":
+ * read as told to one target player, then said of all of them (CR 601.2c, 608.2c). An amount of "that target's" own is one
+ * number there and not one for each, so it is only read where the reader has made turns of it (StepIR eachDoes).
+ */
+const eachOfTargets: P<Steps> = (t, i, c) => {
+  const group = seq(targetPlayers, word('each'))(t, i, c);
+  const verb = group && t[group.i];
+  const told = verb?.k === 'word' ? TOLD[verb.w] : undefined;
+  if (!group || !verb || told === undefined) return null;
+  const [who] = group.v;
+  const said = lex(who.other ? 'target opponent' : 'target player').map((tk) => ({ ...tk, from: verb.from, to: verb.from }));
+  // "Each discard their hands": one hand each.
+  const rest = t.slice(group.i + 1).map((tk, k) => (k === 1 && tk.k === 'word' && tk.w === 'hands' ? { ...tk, w: 'hand', raw: 'hand' } : tk));
+  const to = i + said.length;
+  const toks = [...t.slice(0, i), ...said, { ...verb, w: told, raw: told } as Token, ...rest];
+  const whoRef: Ref = { t: 'target', i: 0, req: { what: 'player', players: who.other ? 'opponent' : 'any', min: who.min, max: who.max, text: who.text } };
+  const whole = (body: readonly Token[]): Steps | null => { const r0 = clause(body, 0, c); return r0 && r0.i === body.length ? r0.v : null; };
+  const own = amountOfTheirOwn(toks, i, c, whole);
+  if (own?.length === 1 && own[0]?.op === 'eachDoes') return { v: [{ ...own[0], whoRef }], i: t.length };
+  const r = clause(toks, i, c);
+  const step = r?.v.length === 1 ? r.v[0] : undefined;
+  if (!r || !step || r.i <= to) return null;
+  const { who: actor, under, whoRef: _w, underRef: _u, ...more } = step as unknown as Record<string, unknown>;
+  const aimed = (p: unknown): p is 'targetPlayer' | 'targetOpponent' => p === 'targetPlayer' || p === 'targetOpponent';
+  const over = r.i - to + group.i;
+  if ((!aimed(actor) && !aimed(under)) || /"t":"target"/.test(JSON.stringify(more))) return null;
+  if (!/"target(Player|Opponent)"/.test(JSON.stringify(more))) return { v: [{ ...step, [aimed(actor) ? 'whoRef' : 'underRef']: whoRef } as StepIR], i: over };
+  // "Their hand": the amount is each one's own, worked out as that player's turn comes.
+  if (!aimed(actor) || step.op === 'eachDoes') return null;
+  const { whoRef: _own, ...theirs } = step as unknown as Record<string, unknown>;
+  const body = JSON.parse(JSON.stringify(theirs).replace(/"target(Player|Opponent)"/g, '"thatPlayer"')) as StepIR;
+  return { v: [{ op: 'eachDoes', who: actor, whoRef, body: { steps: [body] } }], i: over };
+};
 const sacrificeOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), word('sacrifice'), given), ([t, , , g]): Steps | null =>
   (g.filter.controller !== undefined && g.filter.controller !== 'thatPlayer' ? null : [{ op: 'playerSacrifices', who: t.other ? 'targetOpponent' : 'targetPlayer', whoRef: { t: 'target', i: 0, req: { what: 'player', players: t.other ? 'opponent' : 'any', min: t.min, max: t.max, text: t.text } }, ...g }]));
 
@@ -775,13 +830,18 @@ const theyAdd: P<Steps> = (t, i, c) => {
   return r && s?.op === 'addMana' && Array.isArray(s.choices) && s.choices.length === 1 && !s.combination && !s.restriction ? { v: [{ ...s, who: 'thatPlayer' }], i: r.i } : null;
 };
 /** "You and target opponent each create a Treasure token", "you and that player each gain that much life": yours first, then theirs (CR 608.2c). */
-const EACH_OF_BOTH: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'mill', 'token'];
-const bothOfYou: P<Steps> = map(seq(lit('you and'), alt(map(lit('that player'), () => 'thatPlayer' as const), map(lit('target opponent'), () => 'targetOpponent' as const), map(lit('defending player'), () => 'defendingPlayer' as const)), word('each'), lazy(() => clause)), ([, other, , steps]): Steps | null => {
+const EACH_OF_BOTH: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'mill', 'token', 'discard'];
+const bothOfYou: P<Steps> = map(seq(lit('you and'), alt(map(lit('that player'), () => 'thatPlayer' as const), map(lit('those players'), () => 'thosePlayers' as const), map(alt(lit('the controller of those creatures'), lit("that creature's controller")), () => 'controllerOfIt' as const), map(lit('target opponent'), () => 'targetOpponent' as const), map(lit('defending player'), () => 'defendingPlayer' as const)), word('each'), lazy(() => clause), opt(seq(alt(word('and'), seq(punct(','), word('then'))), lazy(() => clause)))), ([, other, , steps, more]): Steps | null => {
+  // "... each draw a card and lose 1 life": both do the one, then both the other.
+  if (more) { const [a, b] = [forBoth(steps, other), forBoth(more[1], other)]; return a && b && [...a, ...b]; }
+  return forBoth(steps, other);
+});
+function forBoth(steps: Steps, other: PlayerRef): Steps | null {
   const [s] = steps;
   if (steps.length !== 1 || !s || !EACH_OF_BOTH.includes(s.op) || /"t":|"thatPlayer"|"controller"/.test(JSON.stringify(s))) return null;
   if (s.op === 'token') return s.under !== undefined || s.attacking || s.attachTo || s.spec.copyOf ? null : [s, { ...s, under: other }];
   return 'who' in s && s.who === 'you' ? [s, { ...s, who: other } as StepIR] : null;
-});
+}
 /** "You and target opponent each draw two cards" (CR 608.2c). */
 const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each draw'), count, word('cards', 'card')), ([, n]): Steps => [
   { op: 'draw', who: 'you', n },
@@ -1088,7 +1148,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   }),
   manaStep, theyAdd, bothOfYou, severalTokens, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry, exilesTop,
 
-  halfOfTheirs, lifeBecomes, life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
+  halfOfTheirs, eachOfTargets, whereFirst, lifeBecomes, life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
   map(seq(alt(lit('it gains haste'), lit('they gain haste')), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
   map(seq(lit('that creature gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it', noun: 'creature' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
@@ -1104,7 +1164,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   map(seq(word('double'), lit('the'), alt(map(lit('power and toughness'), () => 'both' as const), map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const)), word('of'), objectRef, duration), ([, , double, , what, dur]) =>
     one({ op: 'pump', what, p: 0, t: 0, dur, double })),
   map(seq(lit('double the number of each kind of counter on'), objectRef), ([, on]) => one({ op: 'doubleCounters', on })),
-  map(seq(lit('double the number of'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counters on'), objectRef), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),
+  map(seq(lit('double the number of'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counters on'), onWhat), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),
   // Support N (CR 701.41a).
   map(lit('support x'), () => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, upTo: { x: true }, min: 0, max: 99, text: 'up to X other target creatures' } } })),
   map(seq(word('support'), number), ([, n]) => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, min: 0, max: n, text: 'up to ' + n + ' other target creatures' } } })),

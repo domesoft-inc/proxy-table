@@ -991,6 +991,8 @@ export interface TurnLog {
   discardedCards?: ObjId[];
   /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
   died?: ObjId[];
+  /** Every card put into a graveyard this turn, by the id it has there, and the zone it came from (CR 400.7). */
+  buriedFrom?: Record<ObjId, ZoneName>;
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */
   blocks?: Record<ObjId, ObjId[]>;
   /** The same for the latest combat only: started again as a combat begins (CR 506.1), for what a creature that has left "was blocking or blocked by". */
@@ -1298,6 +1300,8 @@ export interface RuleEffect {
     after?: 'exile' | 'bottom';
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
     untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
+    /** Only spells that fit ("noncreature spells from among those cards"), and only one of them this turn. */
+    only?: ObjectFilter; once?: true;
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;
