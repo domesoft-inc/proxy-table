@@ -527,6 +527,8 @@ export type StepIR =
       ofAimed?: true;
       /** "unless all players pay a combined cost of {5}": the players of who pay it between them, each what they offer in turn order (CR 101.4). */
       together?: true;
+      /** "Starting with you, each player may pay any amount of mana": every player says how much, in turn order from you, and pays it; X of what follows is the total. */
+      joined?: true;
       /** "pay one or more {E}": the X of cost is at least this, or nothing is paid. */
       least?: 1;
       /** "pay any amount of {R}": the {X} of cost is that much mana of this color; the amount paid is "that much" in what follows. */

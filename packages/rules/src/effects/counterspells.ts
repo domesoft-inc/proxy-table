@@ -329,6 +329,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
+  if (step.joined) return payJoined(run, cost, seats, answers);
   // "You may pay {X}" with nothing that says what X is: the payer chooses it (CR 107.3f).
   if ((cost.mana ?? []).some((s) => s.kind === 'x')) {
     if (run.st.x !== null) cost = withX(cost, run.st.x, step.xIn);
@@ -379,6 +380,31 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     }
     done += 1;
     memo.scr = done;
+  }
+}
+
+/** "Starting with you, each player may pay any amount of mana" (CR 101.4, 107.3f): asked and paid one after the other, each seeing what was paid before; X is then the total. */
+function payJoined(run: Run, cost: CostIR, order: Seat[], answers: Answer[] | null): Out {
+  const { state, memo } = run;
+  const seats = [...order.slice(order.indexOf(run.you)), ...order.slice(0, order.indexOf(run.you))];
+  let { done, sum } = (memo.scr as { done: number; sum: number } | null | undefined) ?? { done: 0, sum: 0 };
+  let a = answers?.[0];
+  for (; ; done += 1, a = undefined) {
+    const seat = seats[done];
+    if (seat === undefined) { memo.scr = null; run.st.x = sum; return 'next'; }
+    const able = (x: number): boolean => canPayNow(run, seat, withX(cost, x), run.self);
+    let max = 0;
+    while (max < 99 && able(max + 1)) max += 1;
+    if (max === 0) continue;
+    if (!a) {
+      memo.scr = { done, sum };
+      return askFor(run, makePrompt(state, {
+        seat, for: run.obj.id, title: 'choosing X',
+        body: { k: 'chooseNumber', min: 0, max, text: 'Choose how much mana to pay, from 0 to ' + max + '. Paid so far: ' + sum + '.' }, default: { k: 'chooseNumber', n: 0 },
+      }));
+    }
+    const x = a.k === 'chooseNumber' ? Math.max(0, Math.min(max, Math.floor(a.n))) : 0;
+    if (x > 0 && payNow(run, seat, withX(cost, x), run.self)) sum += x;
   }
 }
 

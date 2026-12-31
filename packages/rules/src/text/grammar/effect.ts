@@ -1409,17 +1409,22 @@ const energyChosen = (l: StepIR): boolean => l.op === 'pay' && l.cost.parts.some
 function paidEnergy(steps: StepIR[], text: string): StepIR[] {
   const said = (v: unknown, w: string): boolean => JSON.stringify(v).includes(w);
   // Mana so paid with no "If you do" is counted the same way.
-  const at1 = steps.findIndex((s) => energyChosen(s) || (s.op === 'pay' && s.xIn !== undefined && !s.then && said(steps, '{"bound":"amount"}')));
+  const at1 = steps.findIndex((s) => energyChosen(s) || (s.op === 'pay' && s.joined === true) || (s.op === 'pay' && s.xIn !== undefined && !s.then && said(steps, '{"bound":"amount"}')));
   if (at1 >= 0 && !said(steps.slice(0, at1), '"x":true')) {
     const put = (s: StepIR, that: boolean): StepIR => JSON.parse((that ? JSON.stringify(s).split('{"bound":"amount"}').join('{"x":true}') : JSON.stringify(s)).split(PAID_ENERGY).join('{"x":true}')) as StepIR;
     const alone = !(steps[at1] as Extract<StepIR, { op: 'pay' }>).then;
-    steps = steps.map((s, i) => (i < at1 ? s : put(s, i > at1 && alone)));
+    // "Where X is the total amount of mana paid this way" is said of what follows, never of the payment itself.
+    const itself = (s: StepIR): StepIR => { if (s.op !== 'pay' || !s.joined) return s; const { x: _x, ...rest } = s; return rest; };
+    steps = steps.map((s, i) => (i < at1 ? s : i === at1 ? itself(put(s, false)) : put(s, alone)));
   } else if (at1 >= 0) return [{ op: 'manual', text }];
   return said(steps, PAID_ENERGY) ? [{ op: 'manual', text }] : steps;
 }
 const PAID_ENERGY = JSON.stringify({ bound: 'paidEnergy' });
 const whichAmount: P<Extract<StepIR, { op: 'pay' }>> = alt(mayPayEnergy, map(seq(opt(word('you')), lit('may pay any amount of'), alt(manaSymbol, map(word('mana'), () => null))), ([, , s]) =>
   (s === null ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] } } : s.kind === 'color' ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] }, xIn: s.c } : null)));
+/** "Starting with you, each player may pay any amount of mana" (CR 101.4). */
+const joinForces: P<Extract<StepIR, { op: 'pay' }>> = map(alt(seq(lit('starting with you'), punct(','), lit('each player may pay any amount of mana')), lit('each player starting with you may pay any amount of mana')), () =>
+  ({ op: 'pay' as const, who: 'eachPlayer' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] }, joined: true as const }));
 const ONE_OTHER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer', 'thatOrController'];
 const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that player does'), lit('if the player does')), opt(punct(',')));
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')), not(lit('put it onto the battlefield , put')));
@@ -1475,6 +1480,8 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     // "you may pay {2}": a payment inside the effect (CR 118.12); "If you do" follows in the next sentence.
     const paying = mayPay(t, i, c);
     const amountOfColor = whichAmount(t, i, c);
+    const joined = joinForces(t, i, c);
+    if (joined && joined.i === to) { steps.push(joined.v); return steps; }
     if (amountOfColor && amountOfColor.i === to) { steps.push(amountOfColor.v); return steps; }
     if (paying && paying.i === to) {
       steps.push({ op: 'pay', who: paying.v.who, cost: paying.v.cost });

@@ -177,6 +177,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // "the amount of {E} you have", "... paid this way" (CR 107.14; effect.ts paidEnergy says of which payment).
   map(seq(lit('the amount of'), energySymbol, lit('you have')), () => ({ playerCounters: 'energy', of: 'you' as const })),
   map(seq(lit('the amount of'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
+  map(lit('the total amount of mana paid this way'), () => ({ bound: 'paidEnergy' })),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   map(lit('the total amount of noncombat damage dealt to your opponents this turn'), () => ({ happened: 'noncombatTaken' as const, who: 'opponents' as const })),
   map(lit('the highest life total among your opponents'), () => ({ opponentsLife: 'highest' as const })),
