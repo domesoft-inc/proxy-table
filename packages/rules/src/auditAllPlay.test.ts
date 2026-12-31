@@ -210,3 +210,12 @@ describe('"This ability costs {1} less to activate if it targets a creature with
     expect([paid('Test Cub'), paid('Test Giant')]).toEqual([1, 2]);
   });
 });
+
+describe('"Whenever your opponents are dealt combat damage, if any of that damage was dealt by a Warrior" (CR 603.2c)', () => {
+  it('is one event for all of them', () => {
+    const blade = readCard('Test Blade', 'Creature — Azra Warrior', '{B}', 'Whenever your opponents are dealt combat damage, if any of that damage was dealt by a Warrior, you draw a card and you lose 1 life.', '1/3');
+    const t = playTable({ players: 3, libraries: [woods(), woods(), woods()], battlefield: [[blade, readCard('Test Fighter', 'Creature — Warrior', '{B}', '', '2/2'), bear('Test Bear')], [], []] });
+    fight(t, [['Test Blade', 1], ['Test Fighter', 2], ['Test Bear', 2]], []);
+    expect([t.hand(0).length, t.sc.state.players.map((p) => p.life), byHand(t)]).toEqual([1, [39, 39, 36], 0]);
+  });
+});
