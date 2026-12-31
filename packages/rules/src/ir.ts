@@ -288,6 +288,9 @@ export interface CostIR {
    */
   waterbend?: CostSymbol[];
 }
+/** What cards or permanents given together have in common: a card type (CR 205.2a), a color (CR 105.2), one name, or each a name of its own (CR 201.2b). */
+export type Alike = 'cardType' | 'color' | 'name' | 'names';
+
 export type CostPart =
   /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */
   /** toLibrary: "Put a card from your hand on top of your library" (CR 118.1, 401.4). */
@@ -312,8 +315,8 @@ export type CostPart =
       orYard?: true;
       /** With orYard, "one or more": n is the least, and any number more may go. */
       orMore?: true;
-      /** With orYard, "two that share a card type" (CR 205.2a): those exiled have a card type in common. */
-      shareCardType?: true;
+      /** "Two that share a card type", "three cards with different names": what those given together must have in common (landTypes.ts goTogether). */
+      alike?: Alike;
       /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
       all?: true;
       /** On discard only, "discard a card at random" (CR 701.9b): the game's generator picks as the cost is paid. */
@@ -343,6 +346,8 @@ export type CostPart =
   /** "Mill a card" as a cost (CR 701.17): not payable with fewer cards in the library (CR 118.3, 701.17b). */
   /** exile: "exile the top card of your library", which is no milling (CR 406.1). */
   | { k: 'mill'; n: Quantity; exile?: true }
+  /** "Unattach ~" (CR 701.3d): payable only while the source is attached to something. */
+  | { k: 'unattach'; n: Quantity }
   /** "Exert ~" (CR 701.43a): it won't untap during the payer's next untap step. */
   | { k: 'exert'; n: Quantity }
   /** "Pay {E}{E}": that many energy counters off the payer (CR 107.14). */

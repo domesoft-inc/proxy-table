@@ -1612,7 +1612,12 @@ function anyNumberGiven(p: CostPart): string {
   return (p.k === 'tapOther' ? 'tap' : p.k) + ' any number of ' + filterText(p.what.filter, true) + (hand ? ' from your hand' : '');
 }
 
+const ALIKE_TEXT = { cardType: ' that share a card type', color: ' that share a color', name: ' with the same name', names: ' with different names' };
 function costPartText(p: CostPart): string {
+  return costPartWords(p) + ('alike' in p && p.alike && !p.orYard ? ALIKE_TEXT[p.alike] : '');
+}
+
+function costPartWords(p: CostPart): string {
   switch (p.k) {
     case 'sacrifice':
       if (p.what.t !== 'self' && p.what.filter.anyOf?.some((f) => f.token === true) && p.what.filter.anyOf.some((f) => f.types?.includes('enchantment'))) return 'sacrifice an artifact, enchantment, or token';
@@ -1628,7 +1633,7 @@ function costPartText(p: CostPart): string {
       if (p.orMore && !p.orYard && p.what.t === 'choose') return 'exile ' + amountText(p.n) + ' or more ' + filterText(p.what.filter, true);
       if (p.some && p.what.t === 'choose') return 'exile one or more ' + filterText(p.what.filter, true);
       if (p.what.t !== 'self' && p.what.filter.anyOf?.some((f) => f.allTypes)) return 'exile ' + amountText(p.n as number) + (p.what.filter.other ? ' other' : '') + ' artifact creatures and/or Vehicles you control';
-      if (p.shareCardType) return 'exile two that share a card type from among permanents you control and cards in your graveyard';
+      if (p.alike === 'cardType') return 'exile two that share a card type from among permanents you control and cards in your graveyard';
       if (p.orYard && p.what.t === 'choose') return 'exile ' + (p.orMore ? (p.n === 1 ? 'one' : amountText(p.n)) + ' or more ' + filterText({ ...p.what.filter, other: undefined }, true) : p.n === 1 ? aFilter({ ...p.what.filter, other: undefined }) : amountText(p.n) + ' ' + filterText({ ...p.what.filter, other: undefined }, true)) + ' from among permanents you control and cards in your graveyard';
       return 'exile ' + (p.what.t === 'self' ? '~' + (p.from ? ' from your ' + p.from : '') : choose(p.what.filter, p.n));
     case 'toGraveyard':
@@ -1649,6 +1654,7 @@ function costPartText(p: CostPart): string {
     case 'putCounters': return 'put ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + p.kind + ' ' + (p.n === 1 ? 'counter' : 'counters') + ' on ~';
     case 'energy': return typeof p.n === 'object' && !('x' in p.n) ? 'pay an amount of {E} equal to ' + quantityText(p.n) : 'pay ' + (typeof p.n === 'number' && p.n <= 5 ? '{E}'.repeat(p.n) : amountText(p.n) + ' {E}');
     case 'exert': return 'exert ~';
+    case 'unattach': return 'unattach ~';
     case 'mill':
       if (p.exile) return 'exile the top ' + (p.n === 1 ? 'card' : amountText(p.n) + ' cards') + ' of your library';
       return 'mill ' + (p.n === 1 ? 'a card' : amountText(p.n) + ' cards');

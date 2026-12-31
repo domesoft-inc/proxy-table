@@ -372,9 +372,10 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
     case 'activated': {
       const cost = b.cost as { mana?: { kind?: string }[]; parts?: { k?: string; n?: unknown }[] } | undefined;
       // "with mana value X or less": only with an X in the cost, announced before the targets are chosen (CR 107.3a, 601.2b-c).
-      if (saysX(unquoted(b)) && !(b.kind === 'activated' && b.loyaltyX) && !(cost?.mana ?? []).some((s) => s.kind === 'x') && !(cost?.parts ?? []).some((p) => typeof p.n === 'object' && p.n !== null && 'x' in p.n)) return null;
-      // costs.ts judges what may be paid with mana.ts' small matcher.
-      if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf', 'attached') || !seenFromSource({ cond: b.cond })) return null;
+      if (saysX(unquoted(b)) && !(b.kind === 'activated' && b.loyaltyX) && !(cost?.mana ?? []).some((s) => s.kind === 'x') && !(cost?.parts ?? []).some((p) => typeof p.n === 'object' && p.n !== null && 'x' in p.n)
+        && !JSON.stringify(cost?.parts ?? []).includes('"manaValueX":"="')) return null;
+      // costs.ts judges what may be paid with mana.ts' small matcher, and what needs the source or an X with the full one.
+      if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf', 'attached', 'attachedTo', 'manaValueX') || !seenFromSource({ cond: b.cond })) return null;
       const sacs = (cost?.parts ?? []).filter((p) => p.k === 'sacrifice');
       const effect = itIsSelfInTargets(b.effect as EffectIR);
       return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: sacs.length === 1 && (sacs[0]?.n === undefined || sacs[0]?.n === 1) }) } } as unknown as T;

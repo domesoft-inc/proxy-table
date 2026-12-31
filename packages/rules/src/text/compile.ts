@@ -1181,10 +1181,15 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     const read: Parameters<typeof buildCost>[0][number][] = [];
     const unreadParts: CostPart[] = [];
     let any = false;
+    const upToFrom = ([s, e]: [number, number]) => whole(seq(opt(word('and')), many(costPart, opt(word('and')), 1)))(before.slice(s, e), 0, c);
     for (let k = 0; k < parts.length; k++) {
       const [s, e] = parts[k] as [number, number];
       const upTo = (end: number) => whole(seq(opt(word('and')), many(costPart, opt(word('and')), 1)))(before.slice(s, end), 0, c);
       let r = upTo(e);
+      // "Sacrifice a red creature, a green creature, and a white creature": what follows the comma is no cost by itself, so it is of the same list.
+      if (r && k + 1 < parts.length && !upToFrom(parts[k + 1] as [number, number])) {
+        for (let j = k + 1; j < parts.length; j++) { const more = upTo((parts[j] as [number, number])[1]); if (more) { r = more; k = j; break; } }
+      }
       // "... from among other artifacts, creatures, and planeswalkers you control": the commas are of the list, not of the cost.
       for (let j = k + 1; !r && j < parts.length; j++) { r = upTo((parts[j] as [number, number])[1]); if (r) k = j; }
       if (r) { read.push(...r.v[1]); any = true; } else unreadParts.push({ k: 'unread', text: sliceText(text, toks, s, e) });
