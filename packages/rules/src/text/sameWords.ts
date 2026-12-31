@@ -479,6 +479,20 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(target creature [^.,"\n]*?)that's attacking you\b/g, '$1attacking you'],
   [/\b(If [^.\n]*?, )you incubate\b/g, '$1incubate'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
+  // How the spell was cast or what was paid for it, asked after the instruction or in other words (CR 608.2c).
+  [/(^|[.] )Also (put [^.\n]*?) (if (?:~|this spell)'s additional cost was paid)\./gm, '$1If ~\'s additional cost was paid, $2.'],
+  [/\b(If (?:~|this spell) was cast from a graveyard), also /g, '$1, '],
+  [/\bIf it was kicked, (it deals [^.\n]*\binstead\.)/g, 'If this spell was kicked, $1'],
+  [/^(As an additional cost to cast [^,\n]*, you may behold [^\n]*\n(?:[^\n]*\n)*?[^\n]*\bIf )an? [A-Z][a-z]+ was beheld,/gm, "$1this spell's additional cost was paid,"],
+  // The same group of creatures again, or a part of it.
+  [/^(Creatures you control )([^.\n]*\. If this spell was kicked, )they (get|gain) /gm, '$1$2creatures you control $3 '],
+  [/^(Creatures you control )([^.\n]*\.[ \n](?:Addendum \u2014 )?If you cast this spell during your main phase, put [^.\n]*? on each )of those creatures and they gain /gm, '$1$2creature you control and creatures you control gain '],
+  [/\b(gets?) an additional ([+-]\d+\/[+-]\d+) until end of turn\b/g, '$1 $2 until end of turn'],
+  // "Choose target creature card with mana value 4 or less. If ..., instead choose target creature card. Return the chosen card ...": the one or the other target (CR 601.2c).
+  [/^Choose (target [^.\n]*? card) in your graveyard( with [^.\n]*)?\. (If [^.\n]*?), instead choose (target [^.\n]*? card) in your graveyard\. Return the chosen card ([^.\n]*)\./gm, '$3, return $4 from your graveyard $5. Otherwise, return $1$2 from your graveyard $5.'],
+  [/\bsearch your library for a ([a-z ]+ card), (reveal it, put it into your hand, then shuffle)\. (If this spell was kicked), search your library for (two|three) ([a-z ]+ cards) instead of one\./gi, '$3, search your library for $4 $5, reveal them, put them into your hand, then shuffle. Otherwise, search your library for a $1, $2.'],
+  [/^Amass ([A-Z][a-z]+) (\d+)\. (If [^.\n]*?), amass \1 (\d+) instead\./gm, '$3, amass $1 $4. Otherwise, amass $1 $2.'],
+  [/^(Target creature you control deals damage equal to )(its power to target creature an opponent controls)\. (If [^.\n]*?), the creature you control deals twice that much damage instead\./gm, '$3, target creature you control deals damage equal to twice $2. Otherwise, target creature you control deals damage equal to $2.'],
 ];
 
 /**

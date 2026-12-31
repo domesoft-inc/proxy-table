@@ -1987,7 +1987,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       if (soonCast && soonCast.i < e) return { steps: [{ op: 'delayed', when: soonCast.v[0], body: body(soonCast.i), dur: 'untilEOT', once: true }] };
       // "If you do, until end of turn, whenever ~ deals combat damage to an opponent, ..." (CR 603.7b).
       const turn = i > s ? seq(untilEotWhenever, opt(punct(',')))(t, i, c) : null;
-      return { steps: turn && turn.i < e ? [{ op: 'delayed', when: turn.v[0], body: { steps: chain(text, toks, turn.i, e, c) }, dur: 'untilEOT' }] : chain(text, toks, i, e, c) };
+      if (turn && turn.i < e) return { steps: [{ op: 'delayed', when: turn.v[0], body: { steps: chain(text, toks, turn.i, e, c) }, dur: 'untilEOT' }] };
+      // "If this spell was kicked, whenever a creature you control dies this turn, draw a card."
+      const lasting = i > s ? seq(ahead(word('whenever')), delayedThisTurn, opt(punct(',')))(t, i, c) : null;
+      return { steps: lasting && lasting.i < e ? [{ op: 'delayed', when: lasting.v[1], body: { steps: chain(text, toks, lasting.i, e, c) }, dur: 'untilEOT' }] : chain(text, toks, i, e, c) };
     };
     // "At the beginning of the next end step, if you control a Forest, draw a card", "..., destroy that creature if it attacked this turn"
     // (CR 603.4, 603.7): looked at as it would trigger, unless it is of the thing spoken of, and as it resolves.
