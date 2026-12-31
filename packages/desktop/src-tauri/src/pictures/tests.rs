@@ -327,6 +327,23 @@ fn pictures_beyond_the_caps_are_refused_from_their_header() {
 }
 
 #[test]
+fn a_file_is_read_no_further_than_its_cap() {
+  let place = Place::new();
+  let file = place.root().join(place.put("A.jpg", &[7; 100]));
+  assert_eq!(read_up_to(&file, 100).unwrap().len(), 100);
+  assert!(read_up_to(&file, 99).is_err());
+}
+
+#[test]
+fn no_copy_is_written_inside_the_card_folder() {
+  let place = Place::new();
+  let picture = place.put("A.jpg", &jpeg(&drawing(800, 1120)));
+  let inside = Pictures::new(place.root().join("cache"), CACHE_BYTES);
+  assert!(inside.prepare(&place.root(), &picture).is_err());
+  assert!(!place.root().join("cache").exists());
+}
+
+#[test]
 fn only_pictures_of_the_card_folder_are_opened() {
   let place = Place::new();
   let picture = jpeg(&drawing(400, 560));

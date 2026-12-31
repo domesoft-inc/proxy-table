@@ -8,7 +8,7 @@
 use std::{
   collections::HashMap,
   fs,
-  io::{BufReader, Cursor},
+  io::{BufReader, Cursor, Read},
   path::{Component, Path, PathBuf, Prefix},
   sync::{
     Arc, Mutex,
@@ -98,6 +98,11 @@ impl Pictures {
   /// Makes sure the copies of a picture exist. `root` is the card folder, `relative` the picture in it.
   pub fn prepare(&self, root: &Path, relative: &str) -> Outcome<Copies> {
     let source = resolve(root, relative)?;
+    // Nothing is ever written into the card folder, not even when it is the app's data folder itself.
+    let above = self.folder.parent().and_then(|above| fs::canonicalize(above).ok());
+    if above.is_some_and(|above| fs::canonicalize(root).is_ok_and(|root| above.starts_with(root))) {
+      return Err("the copies would be kept inside the card folder".into());
+    }
     let about = fs::metadata(&source).map_err(told)?;
     if about.len() > MAX_FILE_BYTES {
       return Err("the picture's file is too large".into());
@@ -131,7 +136,7 @@ impl Pictures {
       if missing_full {
         let mut bytes = picture.copy(FULL_WIDTH)?;
         if width <= FULL_WIDTH && bytes.len() as u64 >= about.len() {
-          bytes = fs::read(&source).map_err(told)?;
+          bytes = read_up_to(&source, MAX_FILE_BYTES)?;
         }
         self.store(&full_file, &bytes)?;
       }
@@ -151,11 +156,7 @@ impl Pictures {
   fn ready(&self, name: &str) -> Outcome<Option<Vec<u8>>> {
     let known = self.known(name)?;
     let Some(copy) = known.copy else {
-      let source = resolve(&known.root, &known.relative)?;
-      if fs::metadata(&source).map_err(told)?.len() > MAX_FILE_BYTES {
-        return Err("the picture's file is too large".into());
-      }
-      return fs::read(source).map(Some).map_err(told);
+      return read_up_to(&resolve(&known.root, &known.relative)?, MAX_FILE_BYTES).map(Some);
     };
     Ok(fs::read(copy).ok().filter(|bytes| intact(bytes)))
   }
@@ -289,6 +290,13 @@ fn is_plain_name(part: &str) -> bool {
   let numbered = |device: &str| stem.strip_prefix(device).is_some_and(|n| n.chars().count() == 1 && n.chars().all(|c| c.is_ascii_digit() || "¹²³".contains(c)));
   let device = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&stem.as_str()) || numbered("COM") || numbered("LPT");
   !part.is_empty() && !device && !part.ends_with(['.', ' ']) && !part.chars().any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+}
+
+/// A whole file, refused when it is larger than this; it may have grown since it was looked at.
+fn read_up_to(file: &Path, most: u64) -> Outcome<Vec<u8>> {
+  let mut bytes = Vec::new();
+  fs::File::open(file).and_then(|file| file.take(most + 1).read_to_end(&mut bytes)).map_err(told)?;
+  if bytes.len() as u64 > most { Err("the picture's file is too large".into()) } else { Ok(bytes) }
 }
 
 /// A picture of which only the header has been read.
