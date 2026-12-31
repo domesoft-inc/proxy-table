@@ -614,7 +614,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         // "Choose an opponent. That player ...": the player chosen as the effect resolves.
         if (s.op === 'choosePlayer') st.named = true;
         // "Target player discards a card for each poison counter they have": "they" is the player of this very instruction.
-        const ofItself = 'who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent');
+        // "~ deals damage to target player equal to the number of cards in that player's hand": likewise.
+        const ofItself = ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) || (s.op === 'damage' && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1);
         if (!st.named && !ofItself && own.includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;

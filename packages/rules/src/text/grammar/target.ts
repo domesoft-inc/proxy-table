@@ -162,11 +162,19 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
 export const targetReq: P<TargetReq> = remembered((t, i, c) => {
   // "any number of target creature cards with total power 10 or less from your graveyard": a limit on them all together (together.ts).
   const limited = withTogether(targetKinds, t, i, c);
+  // "Exile up to three target cards from a single graveyard" (CR 404.2): where they are, and that it is one player's.
+  if (limited?.limit.equal?.stat === 'graveyard') {
+    if (limited.v.what !== 'object' || limited.v.upTo || limited.v.max < 2 || limited.v.or || !limited.v.filter || limited.v.filter.zone !== undefined || limited.v.filter.controller !== undefined || !isCards(t[limited.i - 5])) return null;
+    return { v: { ...limited.v, ...limited.limit, filter: sortFilter({ ...limited.v.filter, zone: 'graveyard' }), text: phraseText(t, i, limited.i) }, i: limited.i };
+  }
   if (limited && limited.v.what === 'object' && limited.v.max > 1 && !limited.v.upTo) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
   const r = targetKinds(t, i, c);
   if (!r) return null;
-  return { v: { ...r.v, text: phraseText(t, i, r.i) }, i: r.i };
+  // "Two target cards from an opponent's graveyard": both from that one's.
+  const theirs = r.v.what === 'object' && r.v.max > 1 && r.v.filter?.zone === 'graveyard' && r.v.filter.controller === 'opponent' && !r.v.upTo && lit("an opponent's graveyard")(t, r.i - 3, c)?.i === r.i;
+  return { v: { ...r.v, ...(theirs ? { equal: { stat: 'graveyard' as const } } : {}), text: phraseText(t, i, r.i) }, i: r.i };
 });
+const isCards = (tk: Token | undefined): boolean => tk?.k === 'word' && tk.w === 'cards';
 
 function phraseText(t: readonly Token[], from: number, to: number): string {
   return t.slice(from, to).map((tk) => (tk.k === 'word' ? (tk.raw === 'X' || /[A-Z]/.test(tk.raw.slice(1)) || (/^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w)) ? tk.raw : tk.w) : tk.k === 'num' ? String(tk.n) : tk.k === 'self' ? '~' : tk.k === 'punct' ? tk.p : tk.k === 'pt' ? tk.p + '/' + tk.t : '')).join(' ').replace(/ ,/g, ',');
