@@ -99,6 +99,38 @@ describe('two effects that send the same damage to different places (CR 616.1)',
   });
 });
 
+describe('damage from several sources at once, more than the effect has left (CR 615.7)', () => {
+  const pair = (n: number, choice: number) => {
+    const text = '{0}: The next ' + n + ' damage that would be dealt to Test Monk this turn is dealt to target creature you control instead.';
+    const t = playTable({ battlefield: [
+      [placed(monk(text), {}), placed(creature('Test Ox', '{1}', 9, 9), {})],
+      [placed(readCard('Test Rod', 'Artifact', '{1}', '{0}: Each creature you control deals damage equal to its power to target creature.'), {}), placed(creature('Test Yak', '{1}', 3, 5), {}), placed(creature('Test Cub', '{1}', 1, 5), {})]] });
+    t.activate(0, 'Test Monk', 0, at(t, 'Test Ox'));
+    const asked: { seat: number; options: string[] }[] = [];
+    t.d.pass(0);
+    t.activate(1, 'Test Rod', 0, (p, x) => {
+      if (p.body.k !== 'replacement') return at(t, 'Test Monk')(p, x);
+      asked.push({ seat: p.seat, options: p.body.options });
+      return { k: 'replacement', choice };
+    });
+    return { asked, moved: t.sc.state.events.flatMap(({ e }) => (e.k === 'damage' && 'obj' in e.to && e.to.obj === t.sc.id('Test Ox') ? [[t.names([e.src])[0], e.n]] : [])), stays: hurt(t, 'Test Monk') };
+  };
+  it('the controller of the creature says which of it is dealt elsewhere', () => {
+    const [first, second] = [pair(1, 0), pair(1, 1)];
+    expect(first.asked).toStrictEqual([{ seat: 0, options: ['the next 1 damage is dealt to Test Ox instead (3 damage from Test Yak to Test Monk)', 'the next 1 damage is dealt to Test Ox instead (1 damage from Test Cub to Test Monk)'] }]);
+    expect([first.moved, second.moved]).toStrictEqual([[['Test Yak', 1]], [['Test Cub', 1]]]);
+    expect([first.stays, second.stays]).toStrictEqual([3, 3]);
+  });
+  it('what is left after the one chosen goes to the other', () => {
+    const { asked, moved, stays } = pair(2, 1);
+    expect([asked.length, moved.sort(), stays]).toStrictEqual([1, [['Test Cub', 1], ['Test Yak', 1]], 2]);
+  });
+  it('enough for all of it: nobody is asked', () => {
+    const { asked, stays } = pair(4, 0);
+    expect([asked, stays]).toStrictEqual([[], 0]);
+  });
+});
+
 describe('the next time', () => {
   it('all of it, from anything', () => {
     const t = table('{0}: The next time damage would be dealt to ~ this turn, that damage is dealt to any target instead.');
