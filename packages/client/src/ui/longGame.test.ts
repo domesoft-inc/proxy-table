@@ -1,7 +1,7 @@
 // What the table holds must follow what is on it, not how long the game has gone on.
 import { describe, expect, it, vi } from 'vitest';
 import { asElement, FakeElement } from '../testing/fakeDom.js';
-import { cardView, indexCard, lookup, makeView, playerSummary, useFakeDom } from '../testing/tableKit.js';
+import { cardView, fakeScreen, indexCard, lookup, makeView, playerSummary, useFakeDom } from '../testing/tableKit.js';
 import type { CardIndex } from '../data/cardIndex.js';
 import type { PictureSize } from '../data/shrinkImage.js';
 import { pictureFor } from './cards.js';
@@ -74,6 +74,28 @@ describe('a long game', () => {
       setCardSize(null);
     }
     expect(resized.size).toBe(0);
+  });
+
+  it('changes to the right picture each time the window moves to a screen of another scale', async () => {
+    const screen = fakeScreen(1);
+    setCardSize(132);
+    const t = mount();
+    const shown = (): Set<string> => new Set(t.root.elements().map((el) => el.src).filter((src) => src !== ''));
+    try {
+      t.next();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(shown()).toEqual(new Set(['blob:table']));
+      for (const [scale, picture] of [[4, 'full'], [1, 'table'], [1.5, 'table'], [4, 'full']] as const) {
+        screen.moveTo(scale);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(shown()).toEqual(new Set([`blob:${picture}`]));
+        expect(screen.listeners).toBe(1);
+      }
+    } finally {
+      t.close();
+      setCardSize(null);
+    }
+    expect(screen.listeners).toBe(0);
   });
 
   it('shows the full picture only where cards are too large for the table-size one to be sharp', () => {

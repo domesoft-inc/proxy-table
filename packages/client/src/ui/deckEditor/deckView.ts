@@ -8,7 +8,7 @@
 //   cockatrice/src/interface/widgets/cards/card_group_display_widgets/*.cpp (overlapped and flat groups)
 // The summary strip, highlighting, folding and card buttons are this app's own.
 import { lookOf, type Card, type CardRef } from '@proxytable/shared';
-import { dress } from '../../cosmetics/worn.js';
+import { dress, isDressed } from '../../cosmetics/worn.js';
 import { onProfile, profile } from '../../progress/profile.js';
 import { h, setChildren } from '../dom.js';
 import type { DbCard } from './cardDb.js';
@@ -26,7 +26,6 @@ interface Tile {
   element: HTMLElement;
   name: string;
   card: Card | undefined;
-  dressed: boolean;
 }
 
 const hasColor = (card: Card, letter: ColorFilter): boolean => (letter === 'C' ? card.colors.length === 0 : card.colors.includes(letter));
@@ -319,13 +318,14 @@ export class DeckView {
     this.dressTiles();
   }
 
-  /** Only what is on the screen is dressed: a card dressed and not shown for long is forgotten (worn.ts). */
+  /**
+   * Only what is on the screen is dressed. A card dressed and not shown for long is forgotten (worn.ts),
+   * also when the tab was left before a frame was drawn, so what counts is what the card has on it.
+   */
   private dressTiles(): void {
     if (!this.visible) return;
     for (const tile of this.tiles) {
-      if (tile.dressed) continue;
-      tile.dressed = true;
-      dress(tile.element, lookOf(profile(), tile.name), { still: true });
+      if (!isDressed(tile.element)) dress(tile.element, lookOf(profile(), tile.name), { still: true });
     }
   }
 
@@ -400,7 +400,7 @@ export class DeckView {
       if (state.currentRow === null) state.show(ref);
     });
     draggable(tile, () => ({ kind: 'row', key }));
-    this.tiles.push({ element: tile, name: ref.name, card, dressed: false });
+    this.tiles.push({ element: tile, name: ref.name, card });
     return tile;
   }
 
