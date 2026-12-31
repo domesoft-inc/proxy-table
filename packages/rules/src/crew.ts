@@ -1,6 +1,6 @@
 // Paying crew's cost (CR 702.122a): "tap any number of untapped creatures you control with total
 // power N or more". costs.ts asks here what the creatures chosen add up to, which ones to suggest,
-// and whether an answer to the question is enough; keywordCrewSuspend.ts builds the ability.
+// and whether an answer to the question is enough (team: for teamwork, CR 702.194a, where nothing that only helps to crew counts); keywordCrewSuspend.ts builds the ability.
 import { chars } from './characteristics.js';
 import { crewBonus, ruleBoard } from './rules.js';
 import type { CardLibrary } from './library.js';
@@ -9,23 +9,23 @@ import type { GameState, ObjId } from './state.js';
 import { findObject } from './state.js';
 
 /** The power one permanent adds (CR 208.3: a permanent that is no creature has none). */
-function powerOf(state: GameState, lib: CardLibrary, id: ObjId): number {
+function powerOf(state: GameState, lib: CardLibrary, id: ObjId, team?: true): number {
   if (!findObject(state, id)) return 0;
   const d = chars(state, lib, id);
-  return (d.power ?? 0) + crewBonus(state, ruleBoard(state, lib), d);
+  return (d.power ?? 0) + (team ? 0 : crewBonus(state, ruleBoard(state, lib), d));
 }
 
 /** The total power of these permanents, as they are now (CR 702.122a). */
-export function totalPower(state: GameState, lib: CardLibrary, ids: readonly ObjId[]): number {
-  return ids.reduce((n, id) => n + powerOf(state, lib, id), 0);
+export function totalPower(state: GameState, lib: CardLibrary, ids: readonly ObjId[], team?: true): number {
+  return ids.reduce((n, id) => n + powerOf(state, lib, id, team), 0);
 }
 
 /**
  * The creatures to suggest for a total of need or more: the strongest first, as few as it takes.
  * null when all of them together do not reach it, so the cost cannot be paid.
  */
-export function suggestCrew(state: GameState, lib: CardLibrary, from: readonly ObjId[], need: number): ObjId[] | null {
-  const ranked = from.map((id, at) => ({ id, at, p: powerOf(state, lib, id) })).sort((a, b) => b.p - a.p || a.at - b.at);
+export function suggestCrew(state: GameState, lib: CardLibrary, from: readonly ObjId[], need: number, team?: true): ObjId[] | null {
+  const ranked = from.map((id, at) => ({ id, at, p: powerOf(state, lib, id, team) })).sort((a, b) => b.p - a.p || a.at - b.at);
   const picked: ObjId[] = [];
   let sum = 0;
   for (const c of ranked) {
@@ -46,6 +46,6 @@ export const crewText = (need: number): string => 'Choose untapped creatures to 
  */
 export function crewAnswerProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
   if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || prompt.body.totalPower === undefined) return null;
-  const have = totalPower(state, lib, answer.objs);
+  const have = totalPower(state, lib, answer.objs, prompt.body.team);
   return have >= prompt.body.totalPower ? null : 'Those creatures have total power ' + have + ': tap creatures with total power ' + prompt.body.totalPower + ' or more.';
 }

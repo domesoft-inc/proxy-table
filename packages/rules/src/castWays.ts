@@ -698,12 +698,24 @@ export function cannotPayPrompt(state: GameState, lib: CardLibrary, obj: GameObj
   });
 }
 
+/** "You may cast this spell as though it had flash if it's cast using teamwork" (CR 601.3c, 702.194b): cast at another time, the one additional cost it has is no longer up to its caster. */
+export const extraForFlash = (abilities: readonly AbilityIR[]): boolean => {
+  const rules = abilities.flatMap((a) => (a.kind === 'static' ? a.mods.flatMap((m) => ('rule' in m ? [m.rule] : [])) : []));
+  return rules.some((r) => r.k === 'flashIf' && r.cond?.c === 'extraPaid') && rules.filter((r) => r.k === 'additionalCost' && r.optional).length === 1;
+};
+const owesExtra = (state: GameState, lib: CardLibrary, obj: GameObject): boolean => {
+  const d = chars(state, lib, obj.id);
+  return extraForFlash(d.abilities.map((a) => a.ir)) && !timelyAnyway(state, lib, obj.controller, d);
+};
+
 /** The task that asks whether the optional additional costs are paid, or null for a spell with none the engine can pay. */
 export function extraTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
   const all = optionalCosts(state, lib, spell);
   if (all.length === 0 || !all.every((c) => c.parts.every((p) => p.k !== 'unread'))) return null;
   // Asked only when one of them could be paid at all: a cost that cannot be paid cannot be chosen (CR 601.2b, 118.3).
-  const caster = findObject(state, spell)?.controller;
+  const obj = findObject(state, spell);
+  const caster = obj?.controller;
+  if (obj && owesExtra(state, lib, obj)) return { k: 'custom', module: 'casting', name: 'extra', stage: 0, memo: { obj: spell } };
   if (caster === undefined || !all.some((c) => canPay(state, lib, caster, c, spell) || secretlyShort(state, lib, caster, c, spell))) return null;
   return { k: 'custom', module: 'casting', name: 'extra', stage: 0, memo: { obj: spell } };
 }
@@ -726,6 +738,7 @@ export function runExtra(state: GameState, lib: CardLibrary, t: Task): void {
     return;
   }
   if (all.length === 0) return;
+  if (owesExtra(state, lib, obj)) { st.extras = [0]; return; }
   const name = chars(state, lib, id).name;
   const first = all[0] as CostIR;
   const prompt = all.length === 1

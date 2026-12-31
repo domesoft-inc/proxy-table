@@ -777,7 +777,7 @@ function checkParts(
       if (taken.has(id)) return refuse('The same object cannot be chosen twice for a cost.');
       taken.add(id);
     }
-    if (part.k === 'tapOther' && part.totalPower !== undefined && totalPower(state, lib, objs) < part.totalPower) {
+    if (part.k === 'tapOther' && part.totalPower !== undefined && totalPower(state, lib, objs, part.team) < part.totalPower) {
       return refuse('Tap creatures with total power ' + part.totalPower + ' or more.');
     }
     objects.push({ part, objs });
@@ -934,8 +934,8 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const { part, objs: said } of parts.objects) {
     const objs = part.random ? randomOf(state, candidatesFor(state, lib, seat, part, source).filter((id) => !named.includes(id)), said.length) : said;
     if (part.k === 'tapOther') {
-      // Only crew asks for a total power (CR 702.122a); its own line says who tapped for what.
-      if (part.totalPower !== undefined && source !== null) { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs], ...(part.saddle ? { saddle: true as const } : {}) }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
+      // Crew asks for a total power (CR 702.122a); its own line says who tapped for what. Teamwork does too, and crews nothing (CR 702.194a).
+      if (part.totalPower !== undefined && !part.team && source !== null) { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs], ...(part.saddle ? { saddle: true as const } : {}) }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
       for (const id of objs) { getObject(state, id).status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); paid.tapped.push(id); }
       continue;
     }
@@ -1037,7 +1037,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     } else if (part.all) {
       continue;   // CR 118.5: an empty hand can be discarded.
     } else if (part.k === 'tapOther' && part.totalPower !== undefined) {
-      if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower) === null) return false;
+      if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower, part.team) === null) return false;
     } else if (evidenceOf(part) !== undefined) {
       if (suggestEvidence(state, lib, candidatesFor(state, lib, seat, part as ObjectPart, source), evidenceOf(part) as number) === null) return false;
     } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'self' ? 1 : n)) return false;
@@ -1256,7 +1256,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       const need = crewOf(c);
       const evidence = evidenceOf(c.part);
       if (evidence !== undefined) return suggestEvidence(state, lib, from, evidence) !== null;
-      return need === undefined ? from.length >= c.n : suggestCrew(state, lib, from, need) !== null;
+      return need === undefined ? from.length >= c.n : suggestCrew(state, lib, from, need, c.part.k === 'tapOther' ? c.part.team : undefined) !== null;
     });
     const spread = t.cost.parts.flatMap((part, i) => (part.k === 'removeCounters' && spreads(part) ? [{ i, part, n: quantity(part.n, ctx.x) ?? 0 }] : []));
     const enough = spread.every((c) => enoughOf(c.part, counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n));
@@ -1295,10 +1295,11 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
           const need = crewOf(c);
           // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
           if (need !== undefined) {
+            const team = c.part.k === 'tapOther' ? c.part.team : undefined;
             return makePrompt(state, {
-              seat: ctx.seat, title: c.part.k === 'tapOther' && c.part.saddle ? 'choosing creatures to saddle with' : 'choosing creatures to crew with', for: ctx.obj,
-              body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need },
-              default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need) ?? [] },
+              seat: ctx.seat, title: team ? 'choosing creatures for teamwork' : c.part.k === 'tapOther' && c.part.saddle ? 'choosing creatures to saddle with' : 'choosing creatures to crew with', for: ctx.obj,
+              body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need, ...(team ? { team } : {}) },
+              default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need, team) ?? [] },
             });
           }
           const evidence = evidenceOf(c.part);

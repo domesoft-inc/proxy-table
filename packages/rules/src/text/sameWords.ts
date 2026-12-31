@@ -165,6 +165,12 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bit was bargained\b/g, "its additional cost was paid"],
   [/^(This spell|~) costs (\{\w+\}) less to cast if it's bargained\./gm, "$1 costs $2 less to cast if this spell's additional cost was paid."],
   [/\bwas bargained\b/g, "'s additional cost was paid"],
+  // Teamwork (CR 702.194) is another; "using teamwork" is that its caster meant to pay it (702.194b).
+  [/^Teamwork (\d+)$/gm, 'As an additional cost to cast this spell, you may tap any number of creatures you control with total power $1 or more.'],
+  [/(?<=\. )Also ([^.\n]+?) if (this spell was cast using teamwork)\./g, 'If $2, $1.'],
+  [/\bChoose (target [^.\n]+? card )in( your graveyard[^.\n]*)\. If (this spell was cast using teamwork), instead choose (target [^.\n]+? card )in( your graveyard[^.\n]*)\. Return the chosen card to the battlefield\./g, 'If $3, return $4from$5 to the battlefield. Otherwise, return $1from$2 to the battlefield.'],
+  [/\b(~|this spell) was cast using teamwork\b/gi, "$1's additional cost was paid"],
+  [/\bif it's cast using teamwork\b/gi, "if this spell's additional cost was paid"],
   // Collect evidence as an optional additional cost (CR 701.59c); forage is one of two things done (CR 701.61a).
   [/\bif evidence was collected\b/gi, "if ~'s additional cost was paid"],
   [/\bforage\b(?=[.:]| or pay)/gi, 'exile three cards from your graveyard or sacrifice a Food'],

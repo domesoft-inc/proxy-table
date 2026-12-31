@@ -64,7 +64,7 @@ import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './fac
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { SNEAK_TAG } from './dash.js';
-import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, castableElsewhere, extraForFlash, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 import { alsoPrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
 import { asPrototyped, byPrototype } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
@@ -367,7 +367,7 @@ function preparedHints(state: GameState, lib: CardLibrary, seat: Seat): ActionHi
 }
 
 /** "You may cast this spell as though it had flash if you pay more" (CR 601.3c). */
-const paysForFlash = (abilities: readonly AbilityIR[]): boolean => abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && ((m.rule.k === 'additionalCost' && m.rule.forFlash === true) || m.rule.k === 'flashIfTargets')));
+const paysForFlash = (abilities: readonly AbilityIR[]): boolean => abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && ((m.rule.k === 'additionalCost' && m.rule.forFlash === true) || m.rule.k === 'flashIfTargets'))) || extraForFlash(abilities);
 
 /** The values and abilities of the face a card would be cast as: as it is when that face is up, else as printed. */
 function faceChars(state: GameState, lib: CardLibrary, obj: GameObject, face: 'front' | 'back', info: FaceInfo): { d: Derived; abilities: AbilityIR[] } {
@@ -1722,10 +1722,11 @@ function ownAdditional(d: Derived, early = false): { mana: CostSymbol[]; parts: 
   const mana: CostSymbol[] = [];
   const parts: CostPart[] = [];
   const waterbend: CostSymbol[] = [];
+  const owed = early && extraForFlash(d.abilities.map((a) => a.ir));
   for (const a of d.abilities) {
     if (a.ir.kind !== 'static') continue;
     for (const m of a.ir.mods) {
-      if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
+      if (!('rule' in m) || m.rule.k !== 'additionalCost' || (m.rule.optional && !owed) || m.rule.or) continue;
       if (m.rule.forFlash && !early) continue;
       mana.push(...clone(m.rule.cost.mana ?? []));
       waterbend.push(...clone(m.rule.cost.waterbend ?? []));

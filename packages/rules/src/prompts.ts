@@ -92,6 +92,8 @@ export type PromptBody =
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string;
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */
       totalPower?: number;
+      /** With totalPower: for teamwork (CR 702.194a), not to crew. */
+      team?: true;
       /** "may put two": as many as there may be, or none (CR 608.2d, 609.3). */
       allOrNone?: true;
       /** "that each have different names" (CR 201.2a): an answer with two cards of one name is refused (answers.ts). */

@@ -79,6 +79,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     ([, , f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
   // "Discard your hand": also with no card in it.
   map(lit('discard your hand'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 0, all: true as const } })),
+  // What teamwork takes (CR 702.194a).
+  map(seq(lit('tap any number of creatures you control with total power'), number, lit('or more')), ([, n]) => ({ part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const], tapped: false } }, n: 0, totalPower: n, team: true as const } })),
   // "Collect evidence 4" (CR 701.59a).
   map(seq(lit('collect evidence'), number), ([, n]) => ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { zone: 'graveyard' as const } }, n: 0, totalMana: n } })),
   map(seq(lit('exile the top'), opt(count), word('card', 'cards'), lit('of your library')), ([, n]) => ({ part: { k: 'mill' as const, n: n ?? 1, exile: true as const } })),

@@ -328,7 +328,9 @@ export type CostPart =
        */
       totalPower?: number;
       /** With totalPower: it is saddle (CR 702.171a), and the source itself is none of them. */
-      saddle?: true }
+      saddle?: true;
+      /** With totalPower: it is teamwork (CR 702.194a), an additional cost of a spell; nothing is crewed. */
+      team?: true }
   | { k: 'life'; n: Quantity }
   /** "Pay {E}{E}", "pay X {E}": energy counters taken from the payer (CR 107.14, 122.1). */
   | { k: 'removeCounters'; kind: string; n: Quantity;
