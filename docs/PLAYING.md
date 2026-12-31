@@ -990,7 +990,11 @@ The gear button (**Settings**) has three tabs:
     tapping, untapping and highlights move) or **Off**. If your computer is set to reduce motion, it
     starts at Off. Your browser remembers your choice.
   - **Layout:** fold the side panel away, and **Reset layout**.
-  - **Playmat:** pick a built-in mat or use your own picture.
+  - **Playmat:** pick a built-in mat or use your own picture. It can be a moving one: a GIF or an
+    animated WebP of up to 4 MB, no more than 4096 pixels wide or tall. A still picture can be any
+    size up to 20 MB, because it is shrunk for you; a moving one is sent to the others as it is, so it
+    may take a few seconds to show up for them. With **Motion** set to **Minimal** or **Off** you see
+    one still frame.
 - **Display and Sound:** **Fill the screen** (press Esc to come back), the volumes, and your own sound
   files. The sounds include **Your turn starts** and, in a rules game, a softer chime for **The table
   needs you on another turn** (when the game waits on you during someone else's turn).
@@ -1017,7 +1021,7 @@ Drag the borders between panels to resize them. Opponents' hands show as card ba
 **Attack** tells an opponent you are attacking them.
 Command Tower and similar cards count your commander's colours. A token you send to exile plays the exile
 sound. Your playmat picture is held by the host only while someone in the room is connected: your browser
-sends it again each time you join. Each room may hold about 1.4 MB of playmat pictures.
+sends it again each time you join. Each room may hold about 22 MB of playmat pictures.
 
 ## Known issues
 
@@ -1077,7 +1081,7 @@ says so if that folder has no `index.html`. Files whose names start with a dot, 
 that folder, are not served.
 
 Two limits have no setting here yet: the 5 minutes for a one-player game, and how much of the 64 MB
-allowance for playmat pictures one room may use (about 1.4 MB).
+allowance for playmat pictures one room may use (about 22 MB).
 
 An unexpected error is written in the window and the program keeps running, so games are not lost. If a
 game then misbehaves, close the window and start again.

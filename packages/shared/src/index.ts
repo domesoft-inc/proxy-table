@@ -59,7 +59,7 @@ export { RULES_LIMITS, RULES_PROTOCOL_VERSION } from './rulesProtocol.js';
 export { APP_VERSION, compareVersions, outdatedText, versionFromProtocols, versionProtocol } from './version.js';
 export { colorIdentityOf } from './colorIdentity.js';
 export type { Playmat, PlaymatFit, PlaymatPreset } from './playmat.js';
-export { isPlaymatImage, parsePlaymat, PLAYMAT_LIMITS, PLAYMAT_PRESETS } from './playmat.js';
+export { isMovingImage, isMovingPicture, isPlaymatImage, parsePlaymat, PLAYMAT_LIMITS, PLAYMAT_PRESETS } from './playmat.js';
 export * from './progress/index.js';
 export * from './botLines.js';
 export * from './mirror.js';

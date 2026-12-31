@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClientMsg, Playmat, PlayerView } from '@proxytable/shared';
-import { pngUrl } from '../../../shared/src/playmatSamples.js';
+import { animatedWebpUrl, gifUrl, pngUrl, webpUrl } from '../../../shared/src/playmatSamples.js';
 import { createMemoryStore } from '../data/kvStore.js';
 import { setPref } from '../prefs.js';
 import { asElement, FakeElement } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
 import { encodePlaymat, PlaymatError, type DecodedImage } from './encode.js';
 import { createPlaymatFeature } from './feature.js';
+import { onStill, useStillMaker } from './moving.js';
+import { paintMat } from './paint.js';
 import { createPlaymatStore } from './store.js';
+import { setMotionLevel } from '../ui/motion.js';
 import { createPlaymatSync, SEND_GAP_MS } from './sync.js';
 
 const preset: Playmat = { kind: 'preset', id: 'forest', fit: 'cover' };
@@ -166,7 +169,14 @@ describe('playmats for someone watching a rules game', () => {
 });
 
 describe('playmat upload', () => {
-  const file = (type: string, size = 100) => ({ type, size }) as Blob;
+  /** A file that starts like `head`; `size` is what it claims to weigh. */
+  const file = (type: string, size = 100, head = '') => {
+    const bytes = new Uint8Array(32);
+    bytes.set([...head].map((c) => c.charCodeAt(0)));
+    return { type, size, slice: () => new Blob([bytes]) } as unknown as Blob;
+  };
+  /** A real file holding what the data: URL holds. */
+  const real = (url: string, type: string) => new Blob([Uint8Array.from(atob(url.split(',')[1]!), (c) => c.charCodeAt(0))], { type });
   /** A decoder whose encoder writes PNG pictures of `bytes(width)` bytes. */
   const fake = (width: number, height: number, bytes: (w: number) => number) => {
     const widths: number[] = [];
@@ -191,10 +201,26 @@ describe('playmat upload', () => {
 
   it('gives a readable reason for files it cannot use', async () => {
     const never = fake(10, 10, () => 300 * 1024);
-    await expect(encodePlaymat(file('image/gif'), never.decode)).rejects.toThrow(/PNG, JPG or WEBP/);
+    await expect(encodePlaymat(file('image/bmp'), never.decode)).rejects.toThrow(/PNG, JPG, WEBP or GIF/);
+    await expect(encodePlaymat(file('image/gif', 5 * 1024 * 1024, 'GIF89a'), never.decode)).rejects.toThrow(/4 MB/);
     await expect(encodePlaymat(file('image/png', 30 * 1024 * 1024), never.decode)).rejects.toThrow(/20 MB/);
     await expect(encodePlaymat(file('image/png'), () => Promise.reject(new Error('bad')))).rejects.toThrow(/damaged/);
     await expect(encodePlaymat(file('image/png'), never.decode)).rejects.toThrow(PlaymatError);
+  });
+
+  it('keeps a moving picture exactly as it is, even when the folder gives it no type', async () => {
+    const { widths, decode } = fake(100, 100, () => 1000);
+    for (const [url, type] of [[gifUrl(100, 100, 600 * 1024), 'image/gif'], [animatedWebpUrl(100, 100, 600 * 1024), 'image/webp'], [gifUrl(10, 10), '']] as const) {
+      const sent = await encodePlaymat(real(url, type), decode);
+      expect(sent === url).toBe(true);
+    }
+    expect(widths).toEqual([]);
+  });
+
+  it('redraws a still WebP', async () => {
+    const { widths, decode } = fake(100, 100, () => 1000);
+    await encodePlaymat(real(webpUrl(100, 100), 'image/webp'), decode);
+    expect(widths).toEqual([100]);
   });
 });
 
@@ -207,5 +233,36 @@ describe('playmats for a spectator', () => {
     expect(sent[0]!.hideOthers).toBe(false);
     sync.onServerMessage({ t: 'playmat', seat: 0, mat: preset }, send);
     expect(sync.remote(0)).toEqual(preset);
+  });
+});
+
+describe('a moving mat and the Motion setting', () => {
+  const moving: Playmat = { kind: 'image', data: gifUrl(8, 8), fit: 'cover' };
+  const element = () => new FakeElement('div');
+  const shown = (e: FakeElement) => String(e.style.backgroundImage);
+
+  it('moves on Full, and shows one still frame otherwise', async () => {
+    const made: string[] = [];
+    useStillMaker(async (data) => {
+      made.push(data);
+      return 'data:image/png;base64,c3RpbGw=';
+    });
+    const ready = vi.fn();
+    const off = onStill(ready);
+    setMotionLevel('full');
+    const full = element();
+    paintMat(asElement(full), moving, 0);
+    expect(shown(full)).toMatch(/url\("blob:/);
+
+    setMotionLevel('off');
+    paintMat(asElement(full), moving, 0);
+    expect(shown(full)).not.toMatch(/blob:|image\/gif/);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ready).toHaveBeenCalledTimes(1);
+    paintMat(asElement(full), moving, 0);
+    expect(shown(full)).toContain('data:image/png;base64,c3RpbGw=');
+    expect(made).toEqual([moving.kind === 'image' ? moving.data : '']);
+    off();
+    setMotionLevel(null);
   });
 });

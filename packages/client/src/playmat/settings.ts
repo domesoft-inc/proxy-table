@@ -3,6 +3,9 @@ import { PLAYMAT_PRESETS, type PlaymatFit } from '@proxytable/shared';
 import { h } from '../ui/dom.js';
 import type { SettingsSection } from '../ui/settingsDialog.js';
 import { encodePlaymat, PlaymatError, type Decoder } from './encode.js';
+import { MOTION_PREF } from '../ui/motion.js';
+import { onPref } from '../prefs.js';
+import { onStill } from './moving.js';
 import { paintMat } from './paint.js';
 import { presetName, presetUrl } from './presets.js';
 import { MAX_DIM, type PlaymatStore } from './store.js';
@@ -27,7 +30,7 @@ export function playmatSection(store: PlaymatStore, decode?: Decoder): SettingsS
         }, presetName(id)),
       }));
       const status = h('p.form-error', { role: 'status' });
-      const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+      const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
       file.addEventListener('change', () => {
         const picked = file.files?.[0];
         file.value = ''; // the same file may be picked again
@@ -58,7 +61,7 @@ export function playmatSection(store: PlaymatStore, decode?: Decoder): SettingsS
       hide.addEventListener('change', () => store.setHideOthers(hide.checked));
 
       body.append(
-        h('p.muted', null, 'Your mat lies behind your battlefield, and the others at the table see it too.'),
+        h('p.muted', null, 'Your mat lies behind your battlefield, and the others at the table see it too. A moving GIF or WebP may be up to 4 MB.'),
         h('div.playmat-swatches', null, ...presets.map((p) => p.button)),
         h('label.playmat-row', null, h('span', null, 'Or your own picture'), file),
         status,
@@ -80,7 +83,8 @@ export function playmatSection(store: PlaymatStore, decode?: Decoder): SettingsS
         hide.checked = store.hideOthers;
       };
       show();
-      return store.onChange(show);
+      const offs = [store.onChange(show), onStill(show), onPref(MOTION_PREF, show)];
+      return () => offs.forEach((off) => off());
     },
   };
 }

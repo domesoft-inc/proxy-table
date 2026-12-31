@@ -1,6 +1,9 @@
 // Draws every player's mat behind their own battlefield on the table.
 import type { PlayerView } from '@proxytable/shared';
 import type { TableFeature, TableParts } from '../ui/tableFeatures.js';
+import { MOTION_PREF } from '../ui/motion.js';
+import { onPref } from '../prefs.js';
+import { onStill } from './moving.js';
 import { paintMat } from './paint.js';
 import type { PlaymatStore } from './store.js';
 import type { PlaymatSync } from './sync.js';
@@ -34,6 +37,8 @@ export function createPlaymatFeature(parts: TableParts, store: PlaymatStore, syn
 
   const offStore = store.onChange(paint);
   const offSync = sync.onChange(paint);
+  const offMotion = onPref(MOTION_PREF, paint);
+  const offStill = onStill(paint);
   return {
     update(next) {
       view = next;
@@ -42,6 +47,8 @@ export function createPlaymatFeature(parts: TableParts, store: PlaymatStore, syn
     destroy() {
       offStore();
       offSync();
+      offMotion();
+      offStill();
     },
   };
 }

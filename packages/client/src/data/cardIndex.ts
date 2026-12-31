@@ -101,7 +101,7 @@ export interface CardIndex {
   dispose(): void;
 }
 
-const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
+const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 
 export interface LoadIndexDeps {
   /** Where parsed files are saved. Default: IndexedDB. */

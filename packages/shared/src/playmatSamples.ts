@@ -25,3 +25,12 @@ export function jpegUrl(width: number, height: number, total = 64): string {
 export function webpUrl(width: number, height: number, total = 64): string {
   return url('webp', [...text('RIFF'), 0, 0, 0, 0, ...text('WEBPVP8X'), 10, 0, 0, 0, 0, 0, 0, 0, ...le24(width - 1), ...le24(height - 1)], total);
 }
+
+export function gifUrl(width: number, height: number, total = 64): string {
+  return url('gif', [...text('GIF89a'), width & 255, width >> 8, height & 255, height >> 8, 0, 0, 0], total);
+}
+
+/** A WebP whose header says it is animated. */
+export function animatedWebpUrl(width: number, height: number, total = 64): string {
+  return url('webp', [...text('RIFF'), 0, 0, 0, 0, ...text('WEBPVP8X'), 10, 0, 0, 0, 2, 0, 0, 0, ...le24(width - 1), ...le24(height - 1)], total);
+}

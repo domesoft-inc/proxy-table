@@ -1,6 +1,7 @@
 // Hostile or careless clients: bad frames, floods, too many sockets or rooms. None reaches the game.
 import { describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
+import { PLAYMAT_LIMITS } from '@proxytable/shared';
 import { boot, bootClocked, connect, eventually, seated, startedPair } from './testkit.js';
 
 const tooManyRooms = { t: 'error', text: expect.stringMatching(/too many rooms/i) };
@@ -27,7 +28,7 @@ describe('bad input never reaches the game', () => {
 
   it('closes a socket that sends a frame far beyond the limit (1009)', async () => {
     const c = await connect(await boot());
-    c.ws.send('x'.repeat(2 * 1024 * 1024));
+    c.ws.send('x'.repeat(PLAYMAT_LIMITS.maxMessageBytes + 128 * 1024));
     expect((await c.closed()).code).toBe(1009);
   });
 
