@@ -328,12 +328,16 @@ export function startState(view: PlayerView): { canStart: boolean; text: string 
     away.push(`${names(dealtIn)} ${dealtIn.length === 1 ? 'is' : 'are'} disconnected and will be dealt in if the game starts now.`);
   }
 
+  // The rules engine deals two to four; the free table can be tried alone.
+  const alone = view.settings?.mode === 'rules' && view.players.length < 2;
+
   let lead = '';
   if (waiting.length > 0) lead = `Waiting for a deck from ${names(waiting)}.`;
+  else if (alone) lead = 'A rules game needs a second player. Add a computer player, or wait for someone to join.';
   else if (view.players.length === 1) lead = 'You are the only one here. Nobody can join once the game starts.';
   else if (away.length === 0) lead = 'Everyone is ready.';
   // A name may end in a full stop of its own (J.A.R.V.I.S.).
-  return { canStart: waiting.length === 0, text: [lead, ...away].filter(Boolean).join(' ').replace(/\.\./g, '.') };
+  return { canStart: waiting.length === 0 && !alone, text: [lead, ...away].filter(Boolean).join(' ').replace(/\.\./g, '.') };
 }
 
 /** The seat holds a deck the picker cannot show. It is still the one that will be played, so say so. */

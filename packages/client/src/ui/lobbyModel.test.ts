@@ -178,6 +178,12 @@ describe('the waiting room', () => {
     expect(startState(room(seats))).toEqual({ canStart, text });
   });
 
+  it('does not offer to start a rules game alone, which the server would refuse', () => {
+    const view = room([['Ann', true]]);
+    const solo = startState({ ...view, settings: { ...view.settings, mode: 'rules' } });
+    expect(solo).toEqual({ canStart: false, text: 'A rules game needs a second player. Add a computer player, or wait for someone to join.' });
+  });
+
   it('allows a solo test but says nobody can join afterwards', () => {
     const solo = startState(room([['Ann', true]]));
     expect(solo.canStart).toBe(true);
