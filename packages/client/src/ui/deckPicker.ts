@@ -201,7 +201,8 @@ export class DeckPicker {
     if (row && first) void this.art(row, first);
     // The rest of what a deck says does not wait for the list of scores.
     if (row) void loadEvil().then(() => {
-      setEvil(row.evil, summaryEvil(summary, commanders, this.index).score);
+      // A banner card alone is no commander: the same score as in the deck editor and beside the name.
+      setEvil(row.evil, summaryEvil(summary, summary.commanderZone, this.index).score);
       row.evil.hidden = false;
     });
   }
