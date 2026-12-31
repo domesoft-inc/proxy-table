@@ -247,6 +247,7 @@ const perEach: P<Quantity> = alt<P<Quantity>[]>(
   map(alt(lit('for each spell you have already cast this turn'), lit("for each spell you've already cast this turn"),
     lit("for each other spell you've cast this turn"), lit('for each other spell you have cast this turn')), () => ({ happened: 'spell' as const, who: 'you' as const })),
   // (Each creature once, however often it attacked.)
+  map(lit('for each creature you attacked with this turn'), () => ({ happened: 'creatureAttacked' as const, who: 'you' as const })),
   map(lit('for each creature that attacked this turn'), () => ({ happened: 'creatureAttacked' as const, who: 'anyone' as const })),
   map(lit('for each spell your opponents have cast this turn'), () => ({ happened: 'spell' as const, who: 'opponents' as const })),
   map(lit('for each 1 life you gained this turn'), () => ({ happened: 'lifeGained' as const, who: 'you' as const })),

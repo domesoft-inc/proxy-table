@@ -721,6 +721,9 @@ export function enteringChanges(
     if (rep.unless?.c === 'not' && rep.unless.cond.c === 'youCast') {
       const cast = from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === srcController;
       if (!cast || (rep.unless.cond.fromHand && from?.stack?.castFrom !== 'hand')) return;
+    } else if (rep.unless?.c === 'youCast') {
+      // "... if you didn't cast it from your hand": it does not when they did.
+      if (from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === srcController && (!rep.unless.fromHand || from.stack.castFrom === 'hand')) return;
     } else if (excused(state, lib, rep.unless ? { ...rep, unless: paidAs(rep.unless, from) } : rep, srcController, src)) return;
     if (rep.kicked !== undefined && !wasKicked(from ?? undefined, rep.kicked === '' ? undefined : rep.kicked)) return;
     if (rep.escaped && (from?.stack?.way?.tag !== 'escape' || from.kind !== 'card')) return;   // a copy was not cast (CR 702.138b)
@@ -733,6 +736,7 @@ export function enteringChanges(
       const n = state.zones.battlefield.reduce((sum, id) => sum + Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), 0);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
+    else if (rep.apply.k === 'entersWithCounters' && rep.apply.choice) out.reveal.push({ choice: rep.apply.choice, n: typeof rep.apply.n === 'number' ? rep.apply.n : 1 });
     else if (rep.apply.k === 'entersWithCounters' && rep.optional) out.reveal.push({ counter: rep.apply.kind, n: amount(state, lib, rep.apply.n, from, controller, d.id) });
     else if (rep.apply.k === 'entersWithCounters') {
       const n = amount(state, lib, rep.apply.n, from, controller, d.id);

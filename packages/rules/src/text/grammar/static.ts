@@ -34,6 +34,7 @@ import { generalReplacement } from './replacement.js';
 import { replacementWhen } from './replacementWhen.js';
 import { revealOrTapped } from './revealLand.js';
 import { enterCopy } from './enterCopy.js';
+import { enterCounters } from './enterCounters.js';
 
 type Affected = { filter: ObjectFilter } | { t: 'self' } | { t: 'enchanted' } | { t: 'equipped' };
 
@@ -123,6 +124,11 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(lit('(is|are) every basic land type in addition to (its|their) other types'), () =>
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] } }]),
   map(seq(lit('(has|have) all activated abilities of all'), word('creature', 'land', 'artifact'), lit('cards exiled with'), alt(lit('~'), word('it'))), ([, w]) => [{ layer: '6' as const, affected: who, modify: { k: 'addLinkedActivated' as const, ...(w === 'creature' ? {} : { cards: w as 'land' | 'artifact' }) } }]),
+  // "All nonland permanents are the chosen color" (CR 105.3, 614.12).
+  map(lit('(is|are) the chosen color'), () => [{ layer: '5' as const, affected: who, modify: { k: 'setColors' as const, colors: [], chosenColor: true as const } }]),
+  // "~ is also a Cleric, Rogue, Warrior, and Wizard" (CR 205.1b).
+  map(seq(lit('is also'), word('a', 'an'), many(subtypes1, alt(seq(punct(','), opt(word('and'))), word('and')), 1)), ([, , subs]) =>
+    [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: subs.flat() } }]),
   map(lit('(is|are) every creature type'), () => [{ layer: '4' as const, affected: who, modify: { k: 'everyCreatureType' as const } }]),
   // "is an Insect artifact creature with base power and toughness 0/1 and has indestructible, and it loses all other abilities, card types, and creature types" (CR 205.1a, 613.1d, 613.1f): what it loses first, so what it is given stays.
   map(seq(word('is'), word('a', 'an'), subtypes1, opt(word('artifact')), lit('creature with base power and toughness'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as const : null)),
@@ -483,7 +489,15 @@ const onItself = alt(lit('counter on it'), lit('counter on ~'));
 const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'total' in q && q.also !== undefined && [q.of, q.also].every((of) => enterAmount({ total: q.total, of }))) || (typeof q !== 'number' && 'total' in q && q.also === undefined && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
 
 /** "~ enters tapped", "~ enters with N <kind> counters on it" (CR 614.1c). */
-const plainReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
+/** "~ enters with a +1/+1 counter on ~" says what "on it" says. */
+const plainReplacement: P<ReplacementIR[]> = (t, i, c) => {
+  const at = lit('~ enters with')(t, i, c)?.i;
+  const on = at === undefined ? -1 : t.findIndex((tk, k) => k >= at && tk.k === 'word' && tk.w === 'on');
+  const said = on > 0 && t[on - 1]?.k === 'word' && ['counter', 'counters'].includes((t[on - 1] as { w: string }).w) ? t[on + 1] : undefined;
+  return plainEntering(said && lit('~')(t, on + 1, c) ? [...t.slice(0, on + 1), { ...said, k: 'word', w: 'it', raw: 'it' } as Token, ...t.slice(on + 2)] : t, i, c);
+};
+const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
+  lazy(() => enterCounters),
   map(seq(lit('~ enters tapped with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) => [
     { event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } },
     { event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n } },

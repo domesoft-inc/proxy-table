@@ -188,7 +188,8 @@ function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceD
     noManaCost: cost === null || card.manaCost.trim() === '',
     manaValue: manaValueOf(manaCost),
     // The database's colors and the cost's colors together: hand-written sets often leave the field out.
-    colors: sortColors([...card.colors, ...colorsOfCost(manaCost)]),
+    // "~ is all colors", "~ is colorless" defines them, wherever the card is (CR 604.3, 105.2).
+    colors: ownColors(extra) ?? sortColors([...card.colors, ...colorsOfCost(manaCost)]),
     supertypes: typeLine.supertypes,
     types: typeLine.types,
     subtypes,
@@ -198,6 +199,12 @@ function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceD
     text: card.text,
     abilities: extra,
   };
+}
+
+/** The colors a characteristic-defining ability of the card gives it, or null (CR 604.3a). */
+function ownColors(abilities: readonly AbilityIR[]): Color[] | null {
+  for (const a of abilities) if (a.kind === 'static' && a.cond === undefined && a.zone === undefined) for (const m of a.mods) if (!('rule' in m) && m.modify.k === 'setColors' && !m.modify.chosenColor && 't' in m.affected && m.affected.t === 'self') return sortColors(m.modify.colors);
+  return null;
 }
 
 /** The halves of a split card combined: both costs, and every color, type and ability of either (CR 709.4b-c). */

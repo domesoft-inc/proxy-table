@@ -2593,7 +2593,9 @@ export type ReplacementOutcome =
   | { k: 'entersUntapped' }
   /** "~ enters prepared" (CR 723.3a; prepared.ts). */
   | { k: 'entersPrepared' }
-  | { k: 'entersWithCounters'; kind: string; n: Quantity }
+  | { k: 'entersWithCounters'; kind: string; n: Quantity;
+      /** "Your choice of a deathtouch counter or a lifelink counter": n different kinds of these, one counter each, as its controller chooses (kind is the first; enterReveal.ts asks). */
+      choice?: string[] }
   /** "That player loses that much life instead" of gaining it (CR 614.1a). */
   | { k: 'loseInstead' }
   /** "Gates you control enter untapped": whatever would have it enter tapped (its controller applies this last, CR 616.1). */

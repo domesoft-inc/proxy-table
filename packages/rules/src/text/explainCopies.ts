@@ -41,7 +41,7 @@ export function exceptText(mods: readonly Modification[] | undefined, many: bool
       }
       case 'setPT': return is + ' ' + (m.power === null ? '' : String(m.power)) + '/' + (m.toughness === null ? '' : String(m.toughness));
       case 'setTypes': { const words = [...(m.subtypes ?? []), ...(m.types ?? [])].join(' '); return is + ' ' + article(words) + words + (m.types ? ' and ' + (many ? 'lose' : 'loses') + ' all other card types' : ''); }
-      case 'setColors': return is + ' ' + (m.colors.length === 0 ? 'colorless' : m.colors.map((c) => COLOR_NAMES[c]).join(' and '));
+      case 'setColors': return is + ' ' + (m.colors.length === 5 ? 'all colors' : m.colors.length === 0 ? 'colorless' : m.colors.map((c) => COLOR_NAMES[c]).join(' and '));
       case 'addColors': return is + ' ' + m.colors.map((c) => COLOR_NAMES[c]).join(' and ') + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
       case 'addAbilities': return it + ' ' + (many ? 'have' : 'has') + ' ' + m.abilities.map((a) => (a.kind === 'keyword' ? a.span.text.toLowerCase() : '"' + a.span.text + '"')).join(' and ');
       default: return it + ' ' + (many ? 'are' : 'is') + ' changed (' + m.k + ')';

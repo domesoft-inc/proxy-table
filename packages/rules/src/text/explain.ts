@@ -2200,6 +2200,10 @@ const GROUP_WORDS: Readonly<Partial<Record<PlayerRef, string>>> = { you: 'You', 
 /** "can't gain life", "can't cast more than one spell each turn"; one: said of a single player ("has hexproof"). */
 const HEXPROOF_SEEN = "your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof";
 
+/** "~ enters with your choice of a deathtouch counter or a lifelink counter on it". */
+const counterChoiceText = (kinds: readonly string[], n: Quantity): string => '~ enters with your choice of '
+  + (n === 1 ? list(kinds.map((k) => (/^[aeiou]/i.test(k) ? 'an ' : 'a ') + k + ' counter'), 'or') + ' on it' : String(n) + ' different counters on it from among ' + list([...kinds], 'and'));
+
 /** "Once each turn, you may pay {0} rather than pay the mana cost for a spell you cast from exile", "you may cast Dragon spells without paying their mana costs". */
 function altCostOfText(r: Extract<RuleModIR, { k: 'altCostOf' }>): string {
   const free = r.cost.mana === undefined && r.cost.parts.length === 0;
@@ -2348,7 +2352,8 @@ function plainReplacementText(r: ReplacementIR): string {
       if (r.unlessPayLife !== undefined) return 'As ~ enters, you may pay ' + r.unlessPayLife + " life. If you don't, it enters tapped";
       return subject + ' tapped' + (r.unless ? ' unless ' + conditionText(r.unless) : '');
     }
-    case 'entersWithCounters': if (r.kicked !== undefined) { const { kicked, ...rest } = r; return 'If ~ was kicked' + (kicked === '' ? '' : ' with its ' + kicked + ' kicker') + ', ' + replacementText(rest).replace(/^~/, 'it'); }
+    case 'entersWithCounters': if (r.apply.choice) return counterChoiceText(r.apply.choice, r.apply.n);
+      if (r.kicked !== undefined) { const { kicked, ...rest } = r; return 'If ~ was kicked' + (kicked === '' ? '' : ' with its ' + kicked + ' kicker') + ', ' + replacementText(rest).replace(/^~/, 'it'); }
       if (r.optional) return 'You may have ~ enter with ' + (r.apply.n === 1 ? 'a' : amountText(r.apply.n)) + ' ' + r.apply.kind + (r.apply.n === 1 ? ' counter' : ' counters') + ' on it';
       if (r.escaped) return '~ escapes with ' + quantityText(r.apply.n) + ' ' + r.apply.kind + ' counters on it';
       if (!isNum(r.apply.n) && !('x' in r.apply.n)) return subject + ' with a number of ' + r.apply.kind + ' counters on it equal to ' + quantityText(r.apply.n);

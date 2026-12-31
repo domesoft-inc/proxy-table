@@ -29,7 +29,7 @@ export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boo
       if (say && m.power !== null && typeof m.power !== 'number') return (many ? 'have' : 'has') + ' base power and toughness each equal to ' + say(m.power);
       if (m.power !== null && m.toughness !== null) return (many ? 'have' : 'has') + ' base power and toughness ' + num(m.power) + '/' + num(m.toughness);
       return (many ? 'have' : 'has') + (m.power !== null ? ' base power ' + num(m.power) : ' base toughness ' + num(m.toughness));
-    case 'setColors': return be + ' ' + (m.colors.length === 0 ? 'colorless' : and(m.colors.map((c) => COLOR_NAMES[c])));
+    case 'setColors': return be + ' ' + (m.chosenColor ? 'the chosen color' : m.colors.length === 5 ? 'all colors' : m.colors.length === 0 ? 'colorless' : and(m.colors.map((c) => COLOR_NAMES[c])));
     case 'setTypes': return be + ' ' + article(typeWords(m));
     case 'addTypes': if (m.chosen) return be + ' the chosen type in addition to ' + (many ? 'their' : 'its') + ' other types';
       return be + ' ' + article(typeWords(m)) + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
