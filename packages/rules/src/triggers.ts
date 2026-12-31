@@ -13,6 +13,7 @@
 // that leave the battlefield with the same batch number on their zone events (one
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers, triggerStopped } from './replace.js';
+import { auraInYard } from './auraYard.js';
 import { hasBlessing } from './blessing.js';
 import { SQUAD, onlyIfPaid } from './copyKeywords.js';
 import { castBy, castFromZone } from './castRecord.js';
@@ -1589,6 +1590,9 @@ function putOne(state: GameState, lib: CardLibrary, t: PendingTrigger): void {
     bindings: clone(t.bindings),
     sourceLki: t.sourceLki,
   });
+  const placed = findObject(state, id)?.stack;
+  const aura = placed ? auraInYard(state, placed) : null;
+  if (placed && aura !== null) placed.auraCard = aura;
   emit(state, 'public', { k: 'trigger', obj: id, controller: t.controller });
   // "Attacking causes a triggered ability of that creature to trigger": said of the ability once it is on the stack.
   if (t.source !== null && t.ability?.kind === 'triggered' && t.ability.when.ev?.startsWith('attack') && t.ability.when.ev !== 'attackTriggers' && state.turn.combat?.attackers.some((a) => a.id === t.source)) {

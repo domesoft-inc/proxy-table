@@ -419,6 +419,8 @@ export interface StackData {
   source: ObjId | null;
   /** The source as it was when the ability was put on the stack: it exists independently (CR 113.7a). */
   sourceLki: Derived | null;
+  /** The card an Aura became in the graveyard, for its ability that triggered as the enchanted permanent left (CR 400.7f, auraYard.ts). */
+  auraCard?: ObjId;
   /**
    * The ability itself, copied here so resolution never depends on the source or on a later
    * re-reading of the card. null for a spell (its effect comes from its characteristics) and

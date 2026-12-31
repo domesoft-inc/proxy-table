@@ -258,3 +258,30 @@ describe('what waterbends makes no mana for the same cost (CR 701.67a)', () => {
   });
 });
 
+describe('an Aura that finds itself in the graveyard, long after (CR 400.7, 400.7f)', () => {
+  const rites = readCard('Test Rites', 'Enchantment — Aura', '{0}', "Enchant creature\nWhen enchanted creature dies, return ~ to its owner's hand.");
+  const forget = (t: PlayTable): void => { for (let i = 0; i < 600; i++) emit(t.sc.state, 'public', { k: 'note', text: '' } as never); t.sc.state.triggerCursor = t.sc.state.eventSeq; trimEvents(t.sc.state); };
+  const waiting = (): PlayTable => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Doom', 'Destroy target permanent.'), spell('Raise', 'Return target enchantment card from your graveyard to the battlefield.'), spell('Ruin', 'Destroy target enchantment.')], []], battlefield: [[ox('Ox'), placed(rites, { attachedTo: 'Test Ox' }), ox('Elk')], []] });
+    t.put(0, 'Test Doom', aimAt(['Test Ox']));
+    while (t.sc.find('Test Ox').zone === 'battlefield') t.d.pass(t.sc.state.turn.priority as number);
+    expect(t.sc.state.zones.stack).toHaveLength(1);
+    return t;
+  };
+  it('is not one that came of it later (G72)', () => {
+    const t = waiting();
+    const only = (): void => { while (t.sc.state.zones.stack.length > 1 || t.sc.state.pending) { const p = t.sc.state.pending?.prompts[0]; if (p) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: p.default as never }); else t.d.pass(t.sc.state.turn.priority as number); } };
+    t.put(0, 'Test Raise', aimAt(['Test Rites'])); only();
+    t.put(0, 'Test Ruin', aimAt(['Test Rites'])); only();
+    const later: ObjId = t.sc.id('Test Rites');
+    forget(t);
+    t.settle();
+    expect([t.sc.find('Test Rites').zone, t.sc.id('Test Rites')]).toStrictEqual(['graveyard', later]);
+  });
+  it('and is still found when it stayed there', () => {
+    const t = waiting();
+    forget(t);
+    t.settle();
+    expect(t.sc.find('Test Rites').zone).toBe('hand');
+  });
+});
