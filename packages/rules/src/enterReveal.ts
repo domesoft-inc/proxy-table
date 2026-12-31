@@ -26,10 +26,11 @@ export const ENTER_REVEAL = 'enterReveal';
 
 /** What may be done as it enters so that it does not enter tapped: a card revealed, or life paid ("you may pay 2 life. If you don't, it enters tapped"). */
 export type EnterAsk = ObjectFilter | { /** "Put n +1/+1 counters on it for each Beast card you reveal in your hand" (CR 702.38a). */ shown: ObjectFilter; kind: string; n: number } | { payLife: number } | { /** "You may have ~ enter with a +1/+1 counter on it" (CR 702.98a): nothing to do with entering tapped. */ counter: string; n: number }
+  | { /** One effect has it enter untapped, another tapped (or tapped unless one of others is done): which is applied last (CR 616.1). */ untapped: true; others: EnterAsk[] }
   | { /** "With your choice of a deathtouch counter or a lifelink counter on it": n of these kinds. */ choice: string[]; n: number };
 /** The first payment asked for; each is asked on its own, and it stays tapped unless every one of them is made. */
 const lifeAsked = (asks: readonly EnterAsk[]): number | null => { for (const a of asks) if ('payLife' in a) return a.payLife; return null; };
-const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a) && !('counter' in a) && !('choice' in a) && !('shown' in a));
+const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a) && !('counter' in a) && !('choice' in a) && !('shown' in a) && !('untapped' in a));
 
 /** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */
 function queue(state: GameState, t: Task): void {
@@ -51,9 +52,10 @@ export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjI
   const obj = findObject(state, id);
   for (const a of asks) if ('counter' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), counter: a.counter, n: a.n } });
   for (const a of asks) if ('choice' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), choice: [...a.choice], n: a.n } });
+  for (const a of asks) if ('untapped' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), others: clone(a.others) as unknown as Json } });
   // Asked whenever there is a hand to look at, so that being asked says nothing about it.
   for (const a of asks) if ('shown' in a && obj?.zone === 'battlefield' && (state.zones.hand[controllerOf(state, lib, obj)] ?? []).length > 0) queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), shown: clone(a.shown) as unknown as Json, kind: a.kind, n: a.n } });
-  const filters = asks.filter((a) => !('counter' in a) && !('choice' in a) && !('shown' in a));
+  const filters = asks.filter((a) => !('counter' in a) && !('choice' in a) && !('shown' in a) && !('untapped' in a));
   if (!obj || obj.zone !== 'battlefield' || filters.length === 0 || obj.status.tapped) return;
   obj.status.tapped = true;
   const seat = controllerOf(state, lib, obj);
@@ -76,6 +78,24 @@ function offerCounter(state: GameState, lib: CardLibrary, t: Task, obj: GameObje
   ask(state, makePrompt(state, {
     seat, for: obj.id, title: 'deciding whether ' + name + ' enters with ' + what,
     body: { k: 'yesNo', text: 'Does ' + name + ' enter with ' + what + ' on it?' },
+    default: { k: 'yesNo', yes: true },
+  }), { ...t, stage: 1 });
+}
+
+/** Entering untapped or tapped, where one effect says each (CR 616.1): stage 0 asks, stage 1 has it be tapped, or tapped unless what the other effect offers is done. */
+function chooseUntapped(state: GameState, lib: CardLibrary, t: Task, obj: GameObject | null, seat: Seat): void {
+  if (t.stage >= 1) {
+    const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
+    if (!obj || answer?.k !== 'yesNo' || answer.yes) return;
+    const others = t.memo.others as unknown as EnterAsk[];
+    if (others.length > 0) revealAfterEntering(state, lib, obj.id, others); else obj.status.tapped = true;
+    return;
+  }
+  if (!obj) return;
+  const name = chars(state, lib, obj.id).name;
+  ask(state, makePrompt(state, {
+    seat, for: obj.id, title: 'deciding whether ' + name + ' enters untapped',
+    body: { k: 'yesNo', text: 'One effect has ' + name + ' enter untapped, another has it enter tapped, and the one you apply last counts. Does it enter untapped?' },
     default: { k: 'yesNo', yes: true },
   }), { ...t, stage: 1 });
 }
@@ -128,6 +148,7 @@ export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): voi
   const obj = findObject(state, id);
   const there = obj !== undefined && obj.zone === 'battlefield';
   if (typeof t.memo.counter === 'string') return offerCounter(state, lib, t, there ? obj : null, seat, t.memo.counter, typeof t.memo.n === 'number' ? t.memo.n : 1);
+  if (Array.isArray(t.memo.others)) return chooseUntapped(state, lib, t, there ? obj : null, seat);
   if (t.memo.shown !== undefined) return countersForShown(state, lib, t, there ? obj : null, seat);
   if (Array.isArray(t.memo.choice)) return chooseCounters(state, lib, t, there ? obj : null, seat, t.memo.choice as string[], typeof t.memo.n === 'number' ? t.memo.n : 1);
   if (t.stage >= 1) {

@@ -21,7 +21,6 @@ import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { amountNow, branchNow, colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from './couldProduce.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
-import { millCount } from './replace.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { devotion } from './statics.js';
 import { clone } from './clone.js';
@@ -42,7 +41,7 @@ type TaskOfCustom = TaskOf<'custom'>;
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
 import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, manaTurnsColorless, rulesInForce } from './playerRules.js';
-import { putCounters } from './replaceTasks.js';
+import { millForCost, putCounters } from './replaceTasks.js';
 import { wasKicked } from './kicker.js';
 import { activationLimitProblem } from './restrictions.js';
 import { assignUnits, requirementsOf } from './payment.js';
@@ -589,7 +588,8 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
     emit(state, 'public', { k: 'counters', on: { obj: id }, kind: c.kind, delta: -c.n, by: seat });
   }
   if (info.exert) exert(state, seat, id);
-  if (info.mill !== undefined) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-millCount(state, lib, seat, info.mill)).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
+  const milled = millForCost(state, lib, seat, info.mill ?? 0);
+  if (milled > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-milled).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
   for (const c of info.putCounters) putCounters(state, lib, id, c.kind, c.n, seat, 0, undefined, true);
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
   // "A player of your choice adds {C}": asked at once, except while paying, where only the payer's pool is any use.

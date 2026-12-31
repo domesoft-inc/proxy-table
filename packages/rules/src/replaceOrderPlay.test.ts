@@ -124,3 +124,87 @@ describe('Amounts two effects change (CR 616.1)', () => {
     expect([milled('Grindstone'), milled('Undertow')]).toStrictEqual([6, 10]);
   });
 });
+
+describe('What the engine used to settle for the affected player is theirs to say (CR 616.1)', () => {
+  const twice = readCard('Test Doubler', 'Enchantment', '{G}', 'If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead.');
+  const half = readCard('Test Halver', 'Enchantment', '{B}', 'If an opponent would put one or more counters on a permanent or player, they put half that many of each of those kinds of counters on that permanent or player instead, rounded down.');
+  type Asked = { seat: number; options: string[] }[];
+
+  it('poison counters from damage: the player who gets them says', () => {
+    for (const [words, poison] of [['Test Halver', 2], ['Test Doubler', 3]] as const) {
+      const t = playTable({ battlefield: [[twice, readCard('Test Stinger', 'Creature — Insect', '{G}', 'Infect', '3/3')], [half]], libraries: [woods, woods] });
+      const asked: Asked = [];
+      fight(t, [['Test Stinger', 1]], [], order(words, asked));
+      expect([asked.map((a) => a.seat), t.sc.state.players[1]!.poison, t.sc.state.players[1]!.life]).toStrictEqual([[1], poison, 40]);
+      expect(invariants(t.sc.state, t.sc.lib)).toStrictEqual([]);
+    }
+  });
+  it('poison counters from proliferating', () => {
+    for (const [words, poison] of [['Test Halver', 1], ['Test Doubler', 2]] as const) {
+      const t = playTable({ hands: [[readCard('Test Spread', 'Sorcery', '{G}', 'Proliferate.')], []], battlefield: [[twice], [half]], libraries: [woods, woods] });
+      t.sc.state.players[1]!.poison = 1;
+      const asked: Asked = [];
+      t.cast(0, 'Test Spread', both(say(true), order(words, asked)));
+      expect([asked.map((a) => a.seat), t.sc.state.players[1]!.poison]).toStrictEqual([[1], poison]);
+    }
+  });
+  it('life gained that is doubled and lost instead: lost first it is not doubled, and with one effect nobody is asked', () => {
+    const rot = readCard('Test Rot', 'Enchantment', '{B}', 'If an opponent would gain life, that player loses that much life instead.');
+    const bloom = readCard('Test Bloom', 'Enchantment', '{W}', 'If you would gain life, you gain twice that much life instead.');
+    const herbs = readCard('Test Herbs', 'Instant', '{W}', 'You gain 3 life.');
+    const link = readCard('Test Leech', 'Creature — Leech', '{B}', 'Lifelink', '3/3');
+    for (const [words, life] of [['lost instead', 37], ['twice', 34]] as const) {
+      const t = playTable({ hands: [[herbs], []], battlefield: [[bloom], [rot]], libraries: [woods, woods] });
+      const asked: Asked = [];
+      t.cast(0, 'Test Herbs', order(words, asked));
+      expect([asked.map((a) => a.seat), t.sc.state.players[0]!.life]).toStrictEqual([[0], life]);
+      const u = playTable({ battlefield: [[bloom, link], [rot]], libraries: [woods, woods] });
+      const also: Asked = [];
+      fight(u, [['Test Leech', 1]], [], order(words, also));
+      expect([also.map((a) => a.seat), u.sc.state.players[0]!.life]).toStrictEqual([[0], life]);
+    }
+    const t = playTable({ hands: [[herbs], []], battlefield: [[], [rot, { ...rot, card: { ...rot.card, name: 'Test Rot Too' } }]], libraries: [woods, woods] });
+    const asked: Asked = [];
+    t.cast(0, 'Test Herbs', order('lost', asked));
+    expect([asked, t.sc.state.players[0]!.life]).toStrictEqual([[], 37]);
+  });
+  it('loyalty counters put to pay for an ability', () => {
+    for (const [words, loyalty] of [['Test Halver', 3 + 2], ['Test Doubler', 3 + 3]] as const) {
+      const t = playTable({ battlefield: [[twice, readCard('Test Sage', 'Legendary Planeswalker — Sage', '{U}', '[+3]: You gain 1 life.')], [half]], libraries: [woods, woods] });
+      t.sc.find('Test Sage').counters.loyalty = 3;
+      const asked: Asked = [];
+      t.activate(0, 'Test Sage', 0, order(words, asked));
+      expect([asked.map((a) => a.seat), countersOf(t, 'Test Sage', 'loyalty'), t.sc.state.players[0]!.life]).toStrictEqual([[0], loyalty, 41]);
+    }
+  });
+  it('cards milled for a cost, of a mana ability too', () => {
+    const more = readCard('Test Flood', 'Enchantment', '{U}', 'If an opponent would mill one or more cards, they mill twice that many cards instead.');
+    const four = readCard('Test Tide', 'Enchantment', '{U}', 'If an opponent would mill one or more cards, they mill that many cards plus four instead.');
+    const mine = readCard('Test Mine', 'Artifact', '{1}', '{T}, Mill a card: You gain 1 life.');
+    const well = readCard('Test Well', 'Artifact', '{1}', '{T}, Mill a card: Add {C}.');
+    for (const what of [mine, well]) {
+      for (const [words, n] of [['Test Flood', 6], ['Test Tide', 10]] as const) {
+        const t = playTable({ battlefield: [[what], [more, four]], libraries: [woods, woods] });
+        const asked: Asked = [];
+        t.activate(0, what.card.name, 0, order(words, asked));
+        expect([asked.map((a) => a.seat), t.sc.state.zones.graveyard[0]!.length]).toStrictEqual([[0], n]);
+        expect(invariants(t.sc.state, t.sc.lib)).toStrictEqual([]);
+      }
+    }
+  });
+  it('a permanent one effect has enter untapped and another tapped', () => {
+    const light = readCard('Test Lantern', 'Enchantment', '{G}', 'Lands you control enter untapped.');
+    const bog = readCard('Test Bog', 'Land', '', 'This land enters tapped.\n{T}: Add {B}.');
+    for (const yes of [true, false]) {
+      const t = playTable({ hands: [[bog], []], battlefield: [[light], []], libraries: [woods, woods] });
+      let asks = 0;
+      t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Bog'), face: 'front' });
+      t.settle((p) => { if (p.body.k !== 'yesNo') return undefined; asks += 1; return { k: 'yesNo', yes }; });
+      expect([asks, t.sc.find('Test Bog').status.tapped]).toStrictEqual([1, !yes]);
+    }
+    const t = playTable({ hands: [[basic('Swamp', 'Plain Swamp')], []], battlefield: [[light], []], libraries: [woods, woods] });
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Plain Swamp'), face: 'front' });
+    expect(t.sc.state.pending).toBeNull();
+    expect(t.sc.find('Plain Swamp').status.tapped).toBe(false);
+  });
+});

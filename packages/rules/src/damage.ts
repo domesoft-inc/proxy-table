@@ -2,8 +2,7 @@
 // deathtouch, lifelink, infect, wither, toxic, protection, prevention, planeswalker loyalty and
 // commander damage are the same wherever damage comes from.
 import { conditionHolds, isProtected, protectedByStatic } from './playerRules.js';
-import { playerCounterAmount } from './replace.js';
-import { putCounters } from './replaceTasks.js';
+import { putCounters, putPlayerCounters } from './replaceTasks.js';
 import { allChars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
 import { emit, eventsSince } from './events.js';
@@ -516,11 +515,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       const noPoison = countersForbidden(state, lib, { player: seat }, 'poison', force);
       if (infect || damagedAsInfect(force, seat)) {
         // CR 702.90b, 120.3b: poison counters instead of life loss.
-        if (!noPoison) {
-          const given = playerCounterAmount(state, lib, 'poison', n, src.controller);
-          p.poison += given;
-          emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'poison', delta: given }).source = src.id;
-        }
+        if (!noPoison) putPlayerCounters(state, lib, seat, 'poison', n, src.controller, src.id);
       } else if (!lifeLocked(state, lib, seat, 'lose', combat ? 'combatDamage' : 'damage', force)) {
         const lost = lifeLostTo(force, seat, p.life, n);
         p.life -= lost;   // CR 120.3a
@@ -528,12 +523,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       }
       for (const c of commanders) p.commanderDamage[c] = (p.commanderDamage[c] ?? 0) + n;   // CR 903.10a
       const toxic = combat ? toxicOf(src) : 0;
-      if (toxic > 0 && !noPoison) {
-        // CR 702.164c, 120.3g.
-        const given = playerCounterAmount(state, lib, 'poison', toxic, src.controller);
-        p.poison += given;
-        emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'poison', delta: given }).source = src.id;
-      }
+      if (toxic > 0 && !noPoison) putPlayerCounters(state, lib, seat, 'poison', toxic, src.controller, src.id);   // CR 702.164c, 120.3g.
       continue;
     }
     const obj = findObject(state, hit.to.obj);
