@@ -310,6 +310,8 @@ section.me { position: relative; display: flex; flex-direction: column; min-heig
 .card .badge.r-damage { background: var(--pt-danger); color: #fff; }
 .bf.small .card .badge, .pile .card .badge { font-size: 10px; line-height: 13px; padding: 0 3px; }
 .pile .card .badge { font-size: 9px; padding: 0 2px; letter-spacing: -0.02em; }
+/* A pile box clips what hangs out of it: the commander tax hangs less far here. */
+.pile .card .badge.tax { bottom: -3px; }
 /* On an opponent's small card the pale frame says "token"; the word would cover the card. */
 .bf.small .card .badge.tok { display: none; }
 .bf.small .card .badge.r-pt { font-size: 11px; line-height: 14px; padding: 0 4px; }
@@ -502,7 +504,8 @@ body.pt-motion-off .ghost-cursor, body.pt-motion-minimal .ghost-cursor { transit
 @keyframes pt-panel-in { from { opacity: 0; translate: 0 -6px; } }
 /* Below the opponents, so their pile buttons stay in reach; your hand stays free to drag to. */
 .pile-viewer { top: calc(var(--opp-h, 33%) + 16px); left: 16px; right: 16px; max-height: calc((100% - var(--opp-h, 33%) - var(--strip-h, 200px) - 32px) * 0.92); }
-.look-panel { top: 40px; left: 24px; right: 24px; max-height: 62%; }
+/* Below the opponents too, but it may cover your hand: the cards looked at need the room. */
+.look-panel { top: calc(var(--opp-h, 33%) + 16px); left: 24px; right: 24px; max-height: calc(100% - var(--opp-h, 33%) - 32px); }
 .token-picker { top: 56px; right: 16px; width: 340px; max-height: 66%; }
 .float-panel { display: flex; flex-direction: column; min-height: 0; border-color: var(--pt-accent); }
 .float-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; font-weight: 700; border-bottom: 1px solid var(--pt-border); background: var(--pt-surface-2); border-radius: var(--pt-radius) var(--pt-radius) 0 0; }
@@ -568,7 +571,16 @@ body.pt-motion-off .ghost-cursor, body.pt-motion-minimal .ghost-cursor { transit
 :where(.look-panel .look-btns) .mini:hover:not(:disabled) { border-color: var(--zone); background: color-mix(in srgb, var(--zone) 28%, var(--pt-surface-2)); }
 .look-panel .float-actions { gap: 8px; padding: 10px 16px; border-top-color: color-mix(in srgb, var(--zone) 30%, transparent); background: rgb(5 7 12 / 30%); }
 .look-panel .float-actions .btn { padding: 6px 16px; font-size: var(--pt-fs-md); }
-.reveal-banner { top: 6px; left: 50%; transform: translateX(-50%); z-index: 1; display: flex; align-items: center; gap: 8px; max-width: 90%; padding: 5px 10px; background: var(--pt-surface-2); border: 1px solid var(--pt-accent-2); border-radius: var(--pt-radius); box-shadow: var(--pt-shadow); }
+.reveal-banner { top: calc(var(--opp-h, 33%) + 6px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: 90%; padding: 5px 10px; background: var(--pt-surface-2); border: 1px solid var(--pt-accent-2); border-radius: var(--pt-radius); box-shadow: var(--pt-shadow); }
+/* A long list of names scrolls inside two lines, so the notice keeps to a height that what opens
+   under it can start below. */
+.reveal-banner > span { min-width: 0; max-height: 2.8em; line-height: 1.4; overflow: auto; }
+.reveal-banner > button { flex: none; }
+.reveal-banner:not([hidden]) ~ .look-panel { top: calc(var(--opp-h, 33%) + 60px); max-height: calc(100% - var(--opp-h, 33%) - 76px); }
+/* Never so short that its filter is cut off, however little room the opponents leave. */
+.reveal-banner:not([hidden]) ~ .pile-viewer { top: calc(var(--opp-h, 33%) + 60px); max-height: max(220px, calc((100% - var(--opp-h, 33%) - var(--strip-h, 200px) - 76px) * 0.92)); }
+/* The token picker stands on the right: the notice keeps to the left of it. */
+.reveal-banner:has(~ .token-picker:not([hidden])) { left: 8px; transform: none; max-width: calc(100% - 380px); }
 
 /* ---- pop-up menus ---- */
 .menu { position: fixed; z-index: 100; min-width: 204px; max-width: 290px; max-height: calc(100vh - 8px); overflow: auto; padding: 5px; animation: pt-menu-in 0.1s ease-out; }

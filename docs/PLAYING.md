@@ -660,6 +660,10 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   Press **Pay** to let it tap them. Or click lands yourself: each click taps one and its mana floats; a
   click on the land you tapped last takes that tap back. **Pay from my pool** pays with exactly the mana
   that is floating. **Cancel** takes the spell back.
+- **Choosing from your library** or another pile (a search, a graveyard, a hand you are shown): the
+  question shows the cards as pictures, by type and then name, never in the order they lie. Click the
+  ones you want, or press their number, and type in the box above to find a card. A card you cannot
+  choose is faded.
 - **Questions** (keeping your hand, targets, attackers, blockers, paying, choices) appear in a box in
   the middle of the board. Drag its title to move it off cards you want to click. To see more of the
   table through it, lower **Pop-up opacity** under **Settings**, **Board**, **Pop-ups**. Point at a card's
@@ -899,9 +903,11 @@ number stops the program with a message.
 | `PORT` | Port to listen on | 8787 |
 | `HOST` | The one network address to listen on; `127.0.0.1` means this computer only | every address |
 | `MAX_ROOMS` | Rooms open at once. When full, a room nobody is connected to is removed to make space | 500 |
-| `ROOM_TTL_MS` | How long a started game whose connections all dropped waits for someone to come back, in milliseconds. It is not listed meanwhile | 300000 (5 minutes) |
+| `ROOM_TTL_MS` | How long a started game whose connections all dropped waits for someone to come back, in milliseconds. It is not listed meanwhile. At most 2147483647 (about 24 days) | 300000 (5 minutes) |
 | `MAX_SOCKETS_PER_ADDRESS` | Connections at once from one address | 20 |
 | `MAX_ROOM_CREATES_PER_MINUTE` | New rooms one address may make per minute | 10 |
+| `SOLO_ROOM_TTL_MS` | How long a room with one person waits after they drop, in milliseconds. Never longer than `ROOM_TTL_MS` | 300000 (5 minutes) |
+| `MAX_PLAYMAT_BYTES_PER_ROOM` | Room for all the playmat pictures of one room, in bytes | about 1400000 |
 
 `STATIC_DIR` (a folder) serves the web client from that folder instead of the built-in one. The window
 says so if that folder has no `index.html`. Files whose names start with a dot, and links that lead out of

@@ -146,6 +146,13 @@ describe('the rules table', () => {
     expect(look().hidden).toBe(false);
   });
 
+  it('stays up for a question that also offers cards from the hand, which draws no pictures of them', () => {
+    const revealed = [obj('l1', 'Forest', { zone: 'library' }), obj('l2', 'Dawn Recruit', { zone: 'library' })];
+    const body = { k: 'chooseObjects' as const, from: ['h1', 'l1'], min: 0, max: 1, text: 'Search your hand and library' };
+    const t = open(seatView({ ...playable, revealed, myPrompt: prompt(body, { k: 'chooseObjects', objs: [] }) }));
+    expect(t.root.find('look panel', (el) => el.className.includes('look-panel')).hidden).toBe(false);
+  });
+
   it('stays closed after Done while cards only leave the library, as when a card is drawn each turn', () => {
     const forest = obj('l1', 'Forest', { zone: 'library' });
     const recruit = obj('l2', 'Dawn Recruit', { zone: 'library' });

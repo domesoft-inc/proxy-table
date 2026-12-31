@@ -204,6 +204,9 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     home = null;
   }
 
+  /** That tokens.xml is missing is said until the player first goes into a room. */
+  let saidNoTokens = false;
+
   /** The home screen: the room list, live. `error`: why the player is back here. */
   function showHome(error?: string): void {
     journey += 1;
@@ -216,7 +219,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     homeError = error;
     const screen = createRoomList({
       cardsReady: index.byName.size,
-      warnings: index.warnings,
+      warnings: saidNoTokens ? index.warnings.filter((w) => !w.startsWith('tokens.xml was not found')) : index.warnings,
       name: playerName || (preferences.getItem(NAME_KEY) ?? ''),
       mode: preferences.getItem(MODE_KEY) === 'rules' ? 'rules' : 'manual',
       hasSeatKey: (room) => seats.seatKey(room) !== undefined,
@@ -436,7 +439,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
   let enteringText = '';
   /** The room being entered was made to play the computer in, and it has not been asked for yet. */
   let versus = false;
-  /** The room runs in this page, with no server (offline/offlineRoom.ts). */
+  /** The room runs on this computer, with no server (offline/workerRoom.ts). */
   let offline = false;
 
   function render(): void {
@@ -585,6 +588,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     const url = local ? '' : activeUrl();
     if (url === null) return showHome('There is no game server to play on yet.');
     closeHome();
+    saidNoTokens = true;
     drop();
     const mine = ++journey;
     offline = local;
@@ -613,7 +617,8 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     if (entry.how === 'create' && local) {
       showWaitingRoom(enteringText);
       // In a browser this part comes from the game server, which may be the very thing that is down.
-      const part = await import('../offline/offlineRoom.js').catch((error: unknown) => {
+      // The room and the computer player think in a worker of their own (offline/workerRoom.ts).
+      const part = await import('../offline/workerRoom.js').catch((error: unknown) => {
         console.warn('The game against the computer could not be loaded.', error);
         return null;
       });
