@@ -121,6 +121,16 @@ describe('what it enters with', () => {
     t.cast(0, 'Test Rise', aimAt(['Test Tale']));
     expect([countersOf(t, 'Test Myth', 'divinity'), countersOf(t, 'Test Tale', 'divinity')]).toStrictEqual([1, 0]);
   });
+  it('a copy only when the condition holds', () => {
+    const raider = readCard('Test Raider', 'Creature — Shapeshifter', '{U}', 'If an opponent was dealt damage this turn, you may have Test Raider enter as a copy of any creature on the battlefield.', '1/1');
+    for (const first of [false, true]) {
+      const t = playTable({ hands: [[raider, bolt], []], battlefield: [[], [ox]] });
+      if (first) t.cast(0, 'Test Bolt', aimAt([1]));
+      t.cast(0, 'Test Raider', say(true));
+      const mine = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.controller === 0).map((d) => d.name);
+      expect(mine).toStrictEqual([first ? 'Test Ox' : 'Test Raider']);
+    }
+  });
   it.each([[true, 1], [false, 0]])('unleashed or not: %s', (yes, n) => {
     const imp = readCard('Test Imp', 'Creature — Imp', '{R}', "You may have Test Imp enter with a +1/+1 counter on it. It can't block as long as it has a +1/+1 counter on it.", '2/2');
     const t = playTable({ hands: [[imp], []] });

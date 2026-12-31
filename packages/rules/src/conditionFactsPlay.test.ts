@@ -43,6 +43,8 @@ describe('reading', () => {
     "~ has first strike as long as it's lonely.",
     '~ gets +1/+1 for each basic land type among cards in your graveyard.',
     '~ has first strike during your best turn.',
+    // Of the spell on the stack, not of the permanent.
+    'This spell has cascade as long as there are four or more card types among cards in your graveyard.',
   ])('is left by hand: %s', (text) => expect(auto(text)).toBe(false));
 });
 

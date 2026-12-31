@@ -176,6 +176,8 @@ const whileEquipped = itIs('equipped');
 export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' };
 
 /** "<affected> <changes> [as long as <condition>]", or the condition first. */
+/** Keywords that work as a spell is cast, or on the stack. */
+const OF_SPELLS: readonly string[] = ['cascade', 'storm', 'gravestorm', 'demonstrate', 'convoke', 'improvise', 'delve', 'replicate', 'squad'];
 const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
   // "As long as ~ is in your graveyard and you control a Mountain, creatures you control have haste": it works from there (CR 113.6b).
   (t, i, c) => {
@@ -201,7 +203,8 @@ const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
     const a = affected(t, i, c);
     if (!a) return null;
     const ch = changes(a.v)(t, a.i, c);
-    if (!ch) return null;
+    // "This spell has cascade as long as ...": of the spell, and a static ability of the permanent says nothing about that (CR 113.6).
+    if (!ch || ('t' in a.v && a.v.t === 'self' && ch.v.some((m) => 'modify' in m && m.modify.k === 'addAbilities' && m.modify.abilities.some((x) => x.kind === 'keyword' && OF_SPELLS.includes(x.kw))))) return null;
     // "~ can't be blocked if you control a Spacecraft": of a static ability "if" says what "as long as" says (CR 611.3a).
     // "Each untapped creature you control gets +0/+2 as long as it's not attacking": "it" is each of them, which no condition here can say.
     const cond = opt('t' in a.v ? (a.v.t === 'self' ? heldWhile : a.v.t === 'enchanted' ? whileEnchanted : a.v.t === 'equipped' ? whileEquipped : heldWhileOther) : heldWhileOther)(t, ch.i, c) as { v: ConditionIR | undefined; i: number };
