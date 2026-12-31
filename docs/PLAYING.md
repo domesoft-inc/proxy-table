@@ -656,6 +656,10 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   Press **Pay** to let it tap them. Or click lands yourself: each click taps one and its mana floats; a
   click on the land you tapped last takes that tap back. **Pay from my pool** pays with exactly the mana
   that is floating. **Cancel** takes the spell back.
+- **Choosing from your library** or another pile (a search, a graveyard, a hand you are shown): the
+  question shows the cards as pictures, by type and then name, never in the order they lie. Click the
+  ones you want, or press their number, and type in the box above to find a card. A card you cannot
+  choose is faded.
 - **Questions** (keeping your hand, targets, attackers, blockers, paying, choices) appear in a box in
   the middle of the board. Drag its title to move it off cards you want to click. To see more of the
   table through it, lower **Pop-up opacity** under **Settings**, **Board**, **Pop-ups**. Point at a card's

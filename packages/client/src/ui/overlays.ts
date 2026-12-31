@@ -242,7 +242,10 @@ export class Overlays {
     this.lookIds = ids;
     const rulesGame = Boolean(ui.rules);
     this.lookEl.classList.toggle('rules-look', rulesGame);
-    if (rulesGame && ids.every((id) => this.lookDismissed.has(id))) {
+    // A question about these cards shows them itself (rules/cardChoices.ts): one window, not two.
+    const asked = ui.rules?.view?.myPrompt?.body;
+    const inQuestion = asked?.k === 'chooseObjects' && asked.from.some((id) => ids.includes(id));
+    if (rulesGame && (inQuestion || ids.every((id) => this.lookDismissed.has(id)))) {
       this.lookEl.hidden = true;
       return;
     }
