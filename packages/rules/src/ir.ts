@@ -158,7 +158,7 @@ export interface OwnCost { less?: number; plus?: CostPart[]; value?: true }
 /** Keywords that let a card be cast from its owner's graveyard (castWays.ts yardCost). */
 export const YARD_WAYS = ['flashback', 'escape', 'harmonize', 'jumpStart', 'mayhem', 'retrace'] as const satisfies readonly KeywordId[];
 /** Alternative costs a rule may give to spells as they are cast (castWays.ts waysGiven). */
-export const GIVEN_WAYS = ['blitz', 'emerge', 'prowl', 'dash'] as const satisfies readonly KeywordId[];
+export const GIVEN_WAYS = ['blitz', 'emerge', 'prowl', 'freerunning', 'dash'] as const satisfies readonly KeywordId[];
 
 /**
  * One ability of a card face (CR 113.3). conf is the confidence of the whole ability; why says,

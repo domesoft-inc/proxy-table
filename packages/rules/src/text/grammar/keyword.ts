@@ -97,6 +97,9 @@ const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   map(lit('protection from everything'), () => ({ kw: 'protection' as const })),
   map(seq(lit('hexproof from'), protectionQuality), ([, f]) => ({ kw: 'hexproof' as const, filter: f })),
+  // CR 702.164b: one more toxic ability; their values add up. CR 702.155a: read ahead, for Sagas.
+  map(seq(word('toxic'), number), ([, n]) => ({ kw: 'toxic' as const, n })),
+  map(lit('read ahead'), () => ({ kw: 'readAhead' as const })),
   ...moreGrantable,
   map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) ? { kw } : null)),
 );

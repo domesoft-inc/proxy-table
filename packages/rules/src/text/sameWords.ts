@@ -33,6 +33,9 @@ function craftParts(said: string): string[] | null {
   return m ? ['Exile ' + (m[1] ?? (/^[aeiou]/i.test(m[2] as string) ? 'an ' : 'a ')) + m[2] + FROM] : null;
 }
 
+/** CR 702.101a. What is gained is all the life that was lost. */
+const EXTORT = 'Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain life equal to the life lost this way.';
+
 /**
  * Keywords that are a short way of writing whole abilities, written out (CR 702): the reader then
  * reads those, and a part it cannot carry out leaves them to the players as any text does.
@@ -41,9 +44,11 @@ function writtenOut(text: string, card: Card): string {
   // CR 702.99a: the first of the two abilities; the other is the creature's (effects/cipher.ts).
   text = text.replace(/^Cipher[ \t]*(\([^)\n]*\))?[ \t]*$/gim, 'You may exile ~ encoded on a creature you control.');
   text = text.replace(/^Forecast [—-] ([^:\n]+, Reveal (?:this (?:card|creature|spell)|~) from your hand: [^(\n]+?)[ \t]*(\([^)\n]*\))?$/gim, (_line, ability: string) => ability + ' Activate only during your upkeep and only once each turn.');   // CR 702.57
+  text = text.replace(/^Extort[ \t]*(\([^)\n]*\))?[ \t]*$/gim, EXTORT);
   const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
   return text.replace(own, (line: string, word: string, rest: string) => {
-    const cost = rest.replace(/\.$/, '').trim();
+    // "Cumulative upkeep {W} or {U}": which of the two is chosen for each age counter by itself (CR 702.24a), as for a hybrid symbol.
+    const cost = rest.replace(/\.$/, '').trim().replace(/^\{([WUBRG])\} or \{([WUBRG])\}$/, '{$1/$2}');
     const symbols = /^(?:\{[^}]+\})+$/.test(cost);
     const life = /^pay (\d+) life$/i.exec(cost);
     switch (word.toLowerCase()) {
@@ -79,6 +84,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
   [/^Each creature spell you cast costs (\{\d+\}) less to cast if it has mutate\./gm, 'Creature spells with mutate you cast cost $1 less to cast.'],
   [/^(This creature|~) has ([a-z ]+?) if it devoured a creature\./gm, 'As long as ~ devoured a creature, ~ has $2.'],
+  // Keywords that are short for a whole ability, given to others: the ability itself in quotes (CR 702.107a, 702.101a, 702.43a).
+  [/\b(have|has) outlast ((?:\{[^}\n]+\})+)(?=\.|[ \t]*\(|$)\.?/gm, '$1 "$2, {T}: Put a +1/+1 counter on this creature. Activate only as a sorcery."'],
+  [/\b(have|has) extort(?=\.|[ \t]*\(|$)\.?/gm, '$1 "' + EXTORT + '"'],
+  [/\b(have|has) modular 1(?=\.|[ \t]*\(|$)\.?/gm, '$1 "This creature enters with a +1/+1 counter on it." and "When this creature dies, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on this creature."'],
   // "The exiled cards used to craft it" (CR 702.167c; grammar/linked.ts craftedSuffix).
   [/\bthe exiled cards used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'cards used to craft ~'],
   [/\bthe exiled card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'the card used to craft ~'],

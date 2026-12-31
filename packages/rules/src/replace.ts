@@ -672,6 +672,10 @@ export const asEntering = (state: GameState, lib: CardLibrary, obj: GameObject, 
 /** Whether a permanent's ability says how others enter: only then is it worth working out what this one will be. */
 const saysHowOthersEnter = (ir: AbilityIR): boolean => ir.kind === 'replacement' && ir.rep.event === 'enter' && ir.rep.match.what !== undefined && ir.rep.match.what !== 'self';
 
+/** Whether a static ability gives others an ability about how they enter: "~ enters with ...", read ahead. */
+const givesHowItEnters = (ir: AbilityIR): boolean => ir.kind === 'static' && ir.mods.some((m) => 'modify' in m && m.modify.k === 'addAbilities'
+  && m.modify.abilities.some((a) => (a.kind === 'replacement' && a.rep.event === 'enter') || (a.kind === 'keyword' && a.kw === 'readAhead')));
+
 /** "Equal to ~'s power", "the number of +1/+1 counters on ~", said by a permanent of others that enter: its own, as it is (CR 614.12). */
 function ofSource(state: GameState, lib: CardLibrary, q: Quantity, src: ObjId): Quantity {
   if (typeof q === 'number') return q;
@@ -748,9 +752,14 @@ export function enteringChanges(
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
   };
+  // Other permanents': "creatures your opponents control enter tapped".
+  const board = allChars(state, lib, 'battlefield');
+  // What a static ability there gives it as it enters counts as its own ("other artifact creatures you control have modular 1", CR 614.12).
+  const given = entering !== undefined && board.some((src) => src.abilities.some((a) => givesHowItEnters(a.ir)))
+    ? asEntering(state, lib, entering, controller).abilities.filter((a) => a.origin.k !== 'printed' && !own.includes(a.ir)).map((a) => a.ir) : [];
   // CR 715.3a: a Saga enters with a lore counter.
   // CR 702.155b: with read ahead the chapter is chosen as it enters, and the counters follow (keywordEnters.ts).
-  if (d.subtypes.includes('Saga') && !own.some((a) => a.kind === 'keyword' && a.kw === 'readAhead')) out.counters.lore = (out.counters.lore ?? 0) + 1;
+  if (d.subtypes.includes('Saga') && ![...own, ...given].some((a) => a.kind === 'keyword' && a.kw === 'readAhead')) out.counters.lore = (out.counters.lore ?? 0) + 1;
   // CR 702.63a: vanishing N is, among other things, "enters with N time counters".
   // CR 702.176a: so is impending N, for a spell cast for that cost.
   const time = vanishingCounters(own) + (from?.stack?.way?.tag === IMPENDING_TAG ? impendingCounters(own) : 0);
@@ -758,11 +767,9 @@ export function enteringChanges(
   // CR 702.44a: which counters, by what it is on the battlefield.
   const burst = sunburstCounters(own, from, false) && sunburstCounters(own, from, (entering ? asEntering(state, lib, entering, controller) : d).types.includes('creature'));
   if (burst) out.counters[burst.kind] = (out.counters[burst.kind] ?? 0) + burst.n;
-  // Other permanents': "creatures your opponents control enter tapped".
-  const board = allChars(state, lib, 'battlefield');
   // Its own "enters tapped", "enters with N counters"; none for a land that will be a Mountain there and nothing else (CR 305.7, 614.12).
   const bare = entering !== undefined && d.types.includes('land') && board.some((src) => src.abilities.some((a) => makesLands(a.ir))) && !asEntering(state, lib, entering, controller).abilities.some((a) => own.includes(a.ir) || a.origin.k === 'printed');
-  for (const a of bare ? [] : own) {
+  for (const a of [...(bare ? [] : own), ...given]) {
     if (a.kind !== 'replacement' || a.rep.event !== 'enter') continue;
     if (a.rep.match.what !== undefined && a.rep.match.what !== 'self') continue;
     applyOne(a.rep, null, controller);
