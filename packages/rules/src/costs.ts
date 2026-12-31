@@ -19,6 +19,7 @@ import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
   type PayTarget, activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, tappedForAttack, TAPPED_FOR_ATTACK, unitsOf,
+  manaSources,
 } from './mana.js';
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
@@ -33,7 +34,7 @@ import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLo
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
-import { payableWith, wayCost, wayNotes } from './castWays.js';
+import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { holdsSecret } from './hidden.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
@@ -311,7 +312,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
         if (a.ir.kind !== 'static') continue;
         for (const m of a.ir.mods) {
           if (!('rule' in m) || m.rule.k !== 'additionalCost') continue;
-          if (m.rule.forFlash && sorceryNow(state, obj.controller, id)) continue;
+          if (m.rule.forFlash && timelyAnyway(state, lib, obj.controller, d)) continue;
           if (m.rule.optional && !(sd.extras ?? []).includes(optional++)) continue;
           const extra = m.rule.or && sd.either === 1 ? m.rule.or : m.rule.cost;
           base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)], ...(extra.waterbend ? { waterbend: [...(base.waterbend ?? []), ...clone(extra.waterbend)] } : {}) };
@@ -766,12 +767,18 @@ export function pay(state: GameState, seat: Seat, n: number): number {
 // ---------------------------------------------------------------------------------------------
 
 /** canPay for a payment made for the stack object forObj, with X announced as x. */
-export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null, target?: PayTarget): boolean {
+export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null, target?: PayTarget, bent: readonly ObjId[] = []): boolean {
   // CR 701.67a: untapped artifacts and creatures may pay the generic mana of a waterbend cost.
   if (cost.waterbend) {
-    const help = waterbenders(state, lib, seat, cost.tap ? source : null).length;
-    const { waterbend: _w, ...less } = waterbendReduce(cost, help, x ?? 0).cost;
-    cost = less;
+    // What is tapped for that makes no mana for the rest: those that make none come first, and of the others as few as will do.
+    const makers = new Set(manaSources(state, lib, seat).map((s) => s.source));
+    const able = waterbenders(state, lib, seat, cost.tap ? source : null).sort((a, b) => Number(makers.has(a)) - Number(makers.has(b)));
+    const most = waterbendReduce(cost, able.length, x ?? 0).used;
+    for (let n = Math.min(most, able.filter((id) => !makers.has(id)).length); n <= most; n++) {
+      const { waterbend: _w, ...less } = waterbendReduce(cost, n, x ?? 0).cost;
+      if (canPayFor(state, lib, seat, less, source, forObj, x, target, able.slice(0, n))) return true;
+    }
+    return false;
   }
   if (cost.tap || cost.untap) {
     const obj = source === null ? undefined : findObject(state, source);
@@ -810,7 +817,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
   if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
   if (life > 0 && life > playerOf(state, seat).life) return false;
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
-  const extra: PlanExtra = { exclude: cost.tap && source !== null ? [source] : [], reserveLife: life, ...(target ? { target } : {}) };
+  const extra: PlanExtra = { exclude: [...(cost.tap && source !== null ? [source] : []), ...bent], reserveLife: life, ...(target ? { target } : {}) };
   return planPaymentWith(state, lib, seat, cost, { x, forObj }, extra) !== null;
 }
 

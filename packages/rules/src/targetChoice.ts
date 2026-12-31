@@ -98,7 +98,6 @@ function search(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[
       // Every step counts, not only a finished choice: a choice that cannot be finished is work too.
       if (++tries > MAX_TRIES) return false;
       if (picked.length === min) {
-        if (req.share && apartProblem(reqs.slice(0, i + 1), [...out, picked]) !== null) return false;
         out[i] = picked;
         if (fill(i + 1)) return true;
         out.length = i;
@@ -108,7 +107,10 @@ function search(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[
       for (let k = from; open.length - k >= min - picked.length && tries <= MAX_TRIES; k++) {
         const t = open[k] as Target;
         if (picked.some((u) => sameGroup(req, t, u))) continue;
-        if (take(k + 1, [...picked, t])) return true;
+        // Targets that share no type already can't be made to by taking more: left at once, or many targets would use up the tries.
+        const now = [...picked, t];
+        if (req.share && apartProblem(reqs.slice(0, i + 1), [...out.slice(0, i), now]) !== null) continue;
+        if (take(k + 1, now)) return true;
       }
       return false;
     };

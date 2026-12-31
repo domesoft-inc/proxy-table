@@ -81,6 +81,7 @@ import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpEx
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
 import { vote } from './effects/vote.js';
+import { auraInYard } from './auraYard.js';
 import { cloak } from './cloak.js';
 import { enterWith } from './spellEffects.js';
 import { meld } from './meld.js';
@@ -91,25 +92,6 @@ import { meld } from './meld.js';
 
 /** The questions of the zones module that a permanent's controller answers as it enters (enterChoice.ts, enterReveal.ts, keywordEnters.ts). */
 const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', ENTER_REVEAL, 'riot']);
-
-/**
- * CR 400.7f: an ability that triggered as the enchanted permanent left the battlefield finds the card its
- * Aura became in the graveyard, put there with that permanent or afterwards for being attached to nothing
- * (CR 704.5m). null: it is not there (any more), or this is no such ability.
- */
-function auraInYard(state: GameState, st: StackData): ObjId | null {
-  const was = st.sourceLki;
-  if (st.ability?.kind !== 'triggered' || !was || was.card === null || !was.subtypes.includes('Aura')) return null;
-  if (![st.ability.when, ...(st.ability.when.or ?? [])].some((w) => w.subject === 'attached' && (w.ev === 'dies' || w.ev === 'leaves' || w.ev === 'putIntoGraveyard'))) return null;
-  // The object it became as it left the battlefield, not one that came of it later (CR 400.7).
-  const left = state.events.find((x) => x.e.k === 'zone' && x.e.old === was.id && x.e.from === 'battlefield')?.e;
-  if (left?.k === 'zone') {
-    const now = left.to === 'graveyard' && left.new !== null ? findObject(state, left.new) : undefined;
-    return now?.zone === 'graveyard' && now.card === was.card ? now.id : null;
-  }
-  // So much has happened since that the event is no longer kept (events.ts): by the turn's log.
-  return (readTurnLog(state)?.died ?? []).find((id) => { const o = findObject(state, id); return o?.zone === 'graveyard' && o.card === was.card; }) ?? null;
-}
 
 /** What "~" is while a spell or ability resolves: the spell, the ability's source, or null when that is gone (CR 400.7). */
 function ownObject(state: GameState, id: ObjId, st: StackData): ObjId | null {

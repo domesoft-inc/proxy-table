@@ -85,10 +85,16 @@ export function affects(state: GameState, rule: AffectingRule, src: Derived, d: 
 
 /** Whether a rule about objects applies to d right now: from a static ability or from a resolved effect. */
 export function hasRule(state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): boolean {
-  if (state.ruleEffects.some((e) => e.rule === k && (e.untapOf === undefined || e.untapOf === state.turn.active) && (e.objs.includes(d.id)
-    || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))))) return true;
-  return rb.mods.some((m) => m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
+  return state.ruleEffects.some(effectSays(state, rb, k, d)) || rb.mods.some(staticSays(state, rb, k, d));
 }
+
+/** How many effects say so: each is a requirement of its own (CR 508.1d). */
+export const timesRuled = (state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): number =>
+  state.ruleEffects.filter(effectSays(state, rb, k, d)).length + rb.mods.filter(staticSays(state, rb, k, d)).length;
+
+const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (e: RuleEffect): boolean => ( e.rule === k && (e.untapOf === undefined || e.untapOf === state.turn.active) && (e.objs.includes(d.id)
+    || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
+const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 
 /** Whether a static ability under the same control as d says this of it ("... you control"). */
 export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'untapsWithOthers' | 'noLegendRule', d: Derived): boolean {

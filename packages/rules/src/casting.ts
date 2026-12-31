@@ -40,7 +40,7 @@ import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
 import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
-import type { CardType, CastStage, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
+import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
   permanentsOf, playerOf, sameTarget, task,
@@ -59,7 +59,7 @@ import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
 import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
-import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -188,7 +188,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
  */
 function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
   const own = cardOf(state, obj);
-  if (obj.kind !== 'card' || obj.face !== 'front' || !own || !mayBeCastBy(state, seat, obj) || !zonePermits(state, lib, seat, obj)) return [];
+  if (obj.kind !== 'card' || obj.face !== 'front' || !own || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
   const def = getDef(lib, own.def);
   const d = chars(state, lib, obj.id);
   const abilities = d.abilities.map((a) => a.ir);
@@ -201,7 +201,7 @@ function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
 
 /** The ways seat could cast this card bestowed now (CR 702.103): what forbids it, when and at what is asked of the Aura spell it would be (CR 702.103d). */
 function auraWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
-  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj) || !zonePermits(state, lib, seat, obj)) return [];
+  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
   const d = chars(state, lib, obj.id);
   const abilities = d.abilities.map((a) => a.ir);
   if (!abilities.some((a) => a.kind === 'keyword' && a.kw === 'bestow')) return [];
@@ -566,7 +566,7 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
   if (only !== null) return only;
   if (!opts.free && info.noManaCost) return info.name + ' has no mana cost, so it cannot be cast by paying for it.';
   // CR 118.9d, 601.2h: what the card itself or a rule adds is paid also when its mana cost is not.
-  const unpayable = costs.partsProblem(state, lib, seat, { parts: [...ownAdditional(d, !costs.sorceryNow(state, seat, id)).parts, ...costs.changedParts(state, lib, seat, d)] }, face === obj.face ? obj.id : null);
+  const unpayable = costs.partsProblem(state, lib, seat, { parts: [...ownAdditional(d).parts, ...costs.changedParts(state, lib, seat, d)] }, face === obj.face ? obj.id : null);
   if (unpayable !== null) return unpayable;
   // CR 601.2c: what it would need to target must be there.
   const asSpell: GameObject = { ...obj, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: obj.zone }) };
@@ -916,7 +916,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const plus = st.ability?.kind === 'activated' && st.ability.loyalty !== undefined ? (st.ability.loyaltyX === '+' ? st.x ?? 0 : st.ability.loyaltyX === '-' ? 0 : st.ability.loyalty) : 0;
         if (source && source.zone === 'battlefield' && plus > 0) {
           // "If you would put counters": a cost puts them too (CR 606.4, 614.1a).
-          const put = amountPlan(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus, { picks: Array<number>(16).fill(0), used: 0 }).n;
+          const put = mostOf(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus);
           source.counters.loyalty = (source.counters.loyalty ?? 0) + put;
           emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: put, by: seat });
         }
@@ -944,6 +944,18 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
     }
   }
 };
+
+/**
+ * An amount after the effects that change it, in the order that leaves the most of it: the one the player
+ * who puts loyalty counters on their own planeswalker would choose (CR 616.1), so nobody is asked.
+ */
+function mostOf(cands: Parameters<typeof amountPlan>[0], n: number, picks: number[] = []): number {
+  const plan = amountPlan(cands, n, { picks, used: 0 });
+  if (!plan.ask) return plan.n;
+  // (Past four such choices the first is taken: no table has that many effects at odds.)
+  const options = picks.length < 4 ? plan.ask.map((_text, i) => i) : [0];
+  return Math.max(...options.map((i) => mostOf(cands, n, [...picks, i])));
+}
 
 /**
  * Each mode of a modal effect in words, for the prompt that asks which (CR 700.2): the words of
@@ -1616,21 +1628,28 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   const lists = modalsOf(steps).map((modal) => suggestedModes(state, lib, caster, steps, modal, without));
   const reqs = targetReqs(steps, lists);
   if (!reqs.every((req) => targetsFor(state, lib, caster, req, without))) return false;
-  if (!reqs.some((req) => req.apart)) return true;
-  // CR 601.2c, 115.3: with "another target", there must be different ones to choose.
+  if (!reqs.some((req) => req.apart || req.share)) return true;
+  // CR 601.2c, 115.3: with "another target", there must be different ones to choose; with "that share a creature type", ones that do.
   const candidates = (req: TargetReq): Target[] => {
     const all = targetCandidates(state, lib, caster, req);
     return without.length === 0 ? all : all.filter((c) => !('obj' in c && without.includes(c.obj)));
   };
   // "For each opponent, ... another target ...": as many as there are opponents with a legal one (division.ts).
-  const announced = reqs.some((req) => req.onePer) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes: lists[0] ?? [], ...(lists.length > 1 ? { moreModes: lists.slice(1) } : {}) } }) : reqs;
-  const needed = reqs.map((req, i) => (req.onePer ? announced[i] ?? req : req));
+  // What the targets share is told by announcedReqs too.
+  const announced = reqs.some((req) => req.onePer || req.share) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes: lists[0] ?? [], ...(lists.length > 1 ? { moreModes: lists.slice(1) } : {}) } }) : reqs;
+  const needed = reqs.map((req, i) => (req.onePer || req.share ? announced[i] ?? req : req));
   return firstTargets(needed, needed.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
 }
 
+/** Whether this way of casting a spell changes what its text says, and so what it targets: cleave (CR 702.148a), overload (CR 702.96a). */
+const rewords = (way: WayOption['way']): way is CastWay => way?.tag === 'cleave' || way?.tag === OVERLOAD_TAG;
+const rewordedWays = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo): CastWay[] => waysOf(state, lib, seat, card, face, info).map((w) => w.way).filter(rewords);
+/** The spell as it would be on the stack, cast this way. */
+const castFor = (spell: GameObject, way: CastWay): GameObject => (spell.stack ? { ...spell, stack: { ...spell.stack, way } } : spell);
+
 /** What a way of casting this card has its caster pay besides mana: its own cost, what the card adds and what the rules in force add (CR 601.2f, 118.8). */
 const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>
-  [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !costs.sorceryNow(at, seat, asCast.id)).parts, ...costs.changedParts(at, lib, seat, asCast)];
+  [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !timelyAnyway(at, lib, seat, asCast)).parts, ...costs.changedParts(at, lib, seat, asCast)];
 
 /** What this way of casting the card asks for besides mana, of the spell it would be. */
 function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): CostPart[] {
@@ -1660,7 +1679,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // CR 708.4: cast face down it is a spell with none of the card's own words.
     const asCast = isDown ? asFaceDown(faceUp) : way?.tag === BESTOW_TAG ? asBestowed(faceUp) : faceUp;
     // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
-    const own = ownAdditional(asCast, !costs.sorceryNow(state, seat, card.id));
+    const own = ownAdditional(asCast, !timelyAnyway(state, lib, seat, asCast));
     const base = wayCost(way, info.manaCost);
     // One cost, or each cost a colored-only reduction on hybrid symbols may leave (costs.changedMana): any of them will do.
     // A fused card may be cast as either half alone (CR 702.102a).
@@ -1778,11 +1797,14 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
           const turned = turnedTo(state, lib, card, face);
           const part = castAsPart(state, lib, card);
           const asCast = chars(turned, lib, card.id);
-          const payable = couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, (w) => !turnedDown(w));
+          const payable = couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, (w) => !turnedDown(w) && !rewords(w));
           const asSpell: GameObject = { ...card, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
           // What it would cost more to target than its caster could pay is not counted among its targets.
           // Face down it needs no target.
-          if (couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, turnedDown) || payable && ((face === 'back' && !part) || targetsThere(turned, lib, seat, asSpell, dearBefore(turned, lib, seat, card, face, info, asCast, tax, asSpell)))) {
+          const aimable = (as: GameObject): boolean => targetsThere(turned, lib, seat, as, dearBefore(turned, lib, seat, card, face, info, asCast, tax, as));
+          if (couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, turnedDown) || payable && ((face === 'back' && !part) || aimable(asSpell))
+            // Cast for a cost that changes its text it has other targets, or none.
+            || asCast.abilities.some(({ ir }) => ir.kind === 'keyword' && (ir.kw === 'cleave' || ir.kw === 'overload')) && rewordedWays(state, lib, seat, card, face, info).some((way) => couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, (w) => w?.tag === way.tag) && aimable(castFor(asSpell, way)))) {
             // The parts of a card are told apart by their names.
             hints.push({ action: { t: 'cast', obj: card.id, face }, obj: card.id, label: part ? 'Cast ' + info.name : 'Cast' });
           }
@@ -1873,7 +1895,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const def = cardOf(state, card);
   const tax = def && card.zone === 'command' ? commanderTax(state, def.key) : 0;
   const ways = waysOf(state, lib, seat, card, 'front', info);
-  const own = ownAdditional(d, !costs.sorceryNow(state, seat, id));
+  const own = ownAdditional(d, !timelyAnyway(state, lib, seat, d));
   const costsOf = ways.flatMap(({ way }) => {
     const base = wayCost(way, info.manaCost);
     const halves = way?.cost === 'free' ? null : halfCosts(d.abilities.map((x) => x.ir));
@@ -1900,7 +1922,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
     if (tax > 0) add('That includes ' + tax + ' commander tax.');
   }
   const asSpell: GameObject = { ...card, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
-  if (!targetsThere(state, lib, seat, asSpell)) add('There is nothing legal for it to target.');
+  if (![asSpell, ...ways.map((w) => w.way).filter(rewords).map((way) => castFor(asSpell, way))].some((as) => targetsThere(state, lib, seat, as))) add('There is nothing legal for it to target.');
   // Targets there are, but each of them makes it cost more than can be paid (dearBefore). Said only when nothing else is in the way of paying.
   else if (reasons.length === 0 && !targetsThere(state, lib, seat, asSpell, dearBefore(state, lib, seat, card, 'front', info, d, tax, asSpell))) {
     add('You cannot pay what it costs more to target the only things it could target.');

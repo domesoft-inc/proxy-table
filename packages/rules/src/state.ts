@@ -421,6 +421,8 @@ export interface StackData {
   source: ObjId | null;
   /** The source as it was when the ability was put on the stack: it exists independently (CR 113.7a). */
   sourceLki: Derived | null;
+  /** The card an Aura became in the graveyard, for its ability that triggered as the enchanted permanent left (CR 400.7f, auraYard.ts). */
+  auraCard?: ObjId;
   /**
    * The ability itself, copied here so resolution never depends on the source or on a later
    * re-reading of the card. null for a spell (its effect comes from its characteristics) and
@@ -919,7 +921,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
-  if (what === 'toughnessDied') return seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0);
+  if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);

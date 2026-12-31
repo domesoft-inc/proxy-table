@@ -13,6 +13,7 @@
 // that leave the battlefield with the same batch number on their zone events (one
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers, triggerStopped } from './replace.js';
+import { auraInYard } from './auraYard.js';
 import { hasBlessing } from './blessing.js';
 import { SQUAD, onlyIfPaid } from './copyKeywords.js';
 import { castBy, castFromZone } from './castRecord.js';
@@ -601,7 +602,7 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
         const log = turnLog(state);
         bump(log.creaturesDied, b.lki.controller);
         bump(log.buried ??= log.creaturesDied.map(() => 0), b.lki.owner);
-        bump(log.toughnessDied ??= log.creaturesDied.map(() => 0), b.lki.controller, Math.max(0, b.lki.toughness ?? 0));
+        bump(log.toughnessDied ??= log.creaturesDied.map(() => 0), b.lki.controller, b.lki.toughness ?? 0);   // As it was, also below zero (CR 107.1b); the total is held to zero where it is read.
       }
       return;
     }
@@ -735,7 +736,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       }
       if (b.zone !== 'battlefield') return [];
       const f = objFact('enters', b.obj);
-      if (f) f.made = true;
+      // A copy of a permanent spell becomes a token, which is not "created" (CR 111.13, 608.3f).
+      if (f && !b.copied) f.made = true;
       if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
       // A copy of a spell became this token: how often it was kicked, and its X (CR 707.10, 107.3m).
       const now = f ? findObject(around.state, b.obj) : undefined;
@@ -1590,6 +1592,9 @@ function putOne(state: GameState, lib: CardLibrary, t: PendingTrigger): void {
     bindings: clone(t.bindings),
     sourceLki: t.sourceLki,
   });
+  const placed = findObject(state, id)?.stack;
+  const aura = placed ? auraInYard(state, placed) : null;
+  if (placed && aura !== null) placed.auraCard = aura;
   emit(state, 'public', { k: 'trigger', obj: id, controller: t.controller });
   // "Attacking causes a triggered ability of that creature to trigger": said of the ability once it is on the stack.
   if (t.source !== null && t.ability?.kind === 'triggered' && t.ability.when.ev?.startsWith('attack') && t.ability.when.ev !== 'attackTriggers' && state.turn.combat?.attackers.some((a) => a.id === t.source)) {
