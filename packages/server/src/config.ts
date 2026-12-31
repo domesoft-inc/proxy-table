@@ -5,7 +5,7 @@ import type { ServerOptions } from './server.js';
 export const DEFAULT_PORT = 8787;
 
 /** The server limits a host may change; anything left out keeps the default in ServerOptions. */
-export type LimitOptions = Pick<ServerOptions, 'maxRooms' | 'roomTtlMs' | 'maxSocketsPerAddress' | 'maxRoomCreatesPerMinute'>;
+export type LimitOptions = Pick<ServerOptions, 'maxRooms' | 'roomTtlMs' | 'soloRoomTtlMs' | 'maxSocketsPerAddress' | 'maxRoomCreatesPerMinute' | 'maxPlaymatBytesPerRoom'>;
 
 export interface Config {
   port: number;
@@ -23,6 +23,8 @@ const LIMIT_VARIABLES: readonly (readonly [string, keyof LimitOptions])[] = [
   ['ROOM_TTL_MS', 'roomTtlMs'],
   ['MAX_SOCKETS_PER_ADDRESS', 'maxSocketsPerAddress'],
   ['MAX_ROOM_CREATES_PER_MINUTE', 'maxRoomCreatesPerMinute'],
+  ['SOLO_ROOM_TTL_MS', 'soloRoomTtlMs'],
+  ['MAX_PLAYMAT_BYTES_PER_ROOM', 'maxPlaymatBytesPerRoom'],
 ];
 
 /** Digits only: no sign, fraction, exponent or hex, and not too large to hold exactly. */

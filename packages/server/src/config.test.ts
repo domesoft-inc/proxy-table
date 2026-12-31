@@ -25,6 +25,10 @@ describe('readConfig', () => {
     expect(readConfig(env)).toEqual({ ok: true, config });
   });
 
+  it('reads the two limits of a room waiting alone and of its playmats', () => {
+    expect(readConfig({ SOLO_ROOM_TTL_MS: '60000', MAX_PLAYMAT_BYTES_PER_ROOM: '2000000' })).toEqual({ ok: true, config: { port: 8787, limits: { soloRoomTtlMs: 60_000, maxPlaymatBytesPerRoom: 2_000_000 } } });
+  });
+
   it.each(['abc', '-1', '1.5', '65536', '0x50', '1e3', 'Infinity', 'NaN'])('refuses PORT=%s, naming it', (value) => {
     expect(errorsFor({ PORT: value })).toEqual([`PORT must be a whole number from 0 to 65535 (got "${value}").`]);
   });
