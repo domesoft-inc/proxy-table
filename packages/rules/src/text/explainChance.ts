@@ -78,6 +78,9 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
     case 'discard': return s.random && !s.filter ? w.who(s.who, 'discard', 'discards') + ' ' + (s.n === 1 ? 'a card' : w.amount(s.n) + ' cards') + ' at random' : null;
     case 'grant': {
       if (!s.oneOf) return null;
+      // "From colorless or from the color of your choice".
+      { const [also, ...colors] = s.abilities;
+        if (colors.length === 5 && also?.kind === 'keyword' && also.kw === 'protection' && colors.every((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.colors?.length === 1)) return w.ref(s.what) + ' gains protection from ' + (also.filter?.colorless ? 'colorless' : 'artifacts') + ' or from the color of your choice' + w.dur(s.dur); }
       if (s.abilities.length === 5 && s.abilities.every((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.colors?.length === 1)) return w.ref(s.what) + ' gains protection from the color of your choice' + w.dur(s.dur);
       const names = s.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : a.span.text));
       return w.ref(s.what) + ' gains your choice of ' + orList(names) + w.dur(s.dur);

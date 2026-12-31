@@ -354,7 +354,8 @@ export class PromptDraft {
       if (total > most.n) return 'Total ' + STAT_WORDS[most.stat] + ' ' + total + ': no more than ' + most.n + ' for "' + req!.text + '".';
     }
     const values = req?.equal?.values;
-    return values && new Set(ids.map((id) => values[id])).size > 1 ? 'Those do not have equal ' + STAT_WORDS[req!.equal!.stat] + '.' : null;
+    if (!req?.equal || !values || new Set(ids.map((id) => values[id])).size < 2) return null;
+    return req.equal.stat === 'graveyard' ? 'Those are not all in one graveyard.' : 'Those do not have equal ' + STAT_WORDS[req.equal.stat] + '.';
   }
 
   /** Why the draft cannot be sent yet, or null when it can. The engine still has the last word. */

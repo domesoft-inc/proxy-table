@@ -468,6 +468,8 @@ export interface StackData {
   rebound?: true;
   /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */
   lostTargets?: ObjId[];
+  /** The same of the players targeted. One who was legal then stays affected, also when this very effect gives them protection (CR 608.2b). */
+  lostPlayers?: Seat[];
   /** The object the ability came from. null for a spell (it is its own source) and for rule-made items. */
   source: ObjId | null;
   /** The source as it was when the ability was put on the stack: it exists independently (CR 113.7a). */

@@ -12,6 +12,7 @@ import { aimedThere, target } from './target.js';
 import { cardOnly, untilWhat } from './library.js';
 import { counterKind } from './counterWords.js';
 import { assimilated } from './keywordsMore.js';
+import { pilesAcross } from './piles.js';
 import { player } from './player.js';
 import { amount, ptChange, quantityPhrase, whereX } from './quantity.js';
 import { suspendsThat } from './suspend.js';
@@ -240,4 +241,4 @@ const piles: P<Steps> = map(seq(lit('reveal the top'), number, lit('cards of you
   ([, n]) => [{ op: 'look', who: 'you', zone: 'library', n, reveal: true }, { op: 'choosePlayer', from: 'opponent' }, { op: 'piles', one: 'hand', other: 'graveyard' }]);
 
 /** Instructions of several sentences (effect.ts acrossSentences tries them after the shorter wordings). */
-export const asideAcross: P<Steps> = alt(taken, untilAlone, piles);
+export const asideAcross: P<Steps> = alt(taken, untilAlone, piles, pilesAcross);

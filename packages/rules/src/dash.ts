@@ -7,7 +7,7 @@
 //
 // Blitz (CR 702.152) is the same with another end: haste and "when this permanent is put into a
 // graveyard from the battlefield, draw a card", and at the next end step it is sacrificed.
-import type { AbilityIR } from './ir.js';
+import type { AbilityIR, CostPart } from './ir.js';
 import { dataSpan, keywordAbility } from './ir.js';
 import { newId } from './rng.js';
 import type { GameObject, GameState } from './state.js';
@@ -16,6 +16,10 @@ import { stamp } from './state.js';
 export const DASH_TAG = 'dash';
 export const BLITZ_TAG = 'blitz';
 export const WARP_TAG = 'warp';
+/** The way of a spell cast for its sneak cost (CR 702.190). */
+export const SNEAK_TAG = 'sneak';
+/** "Return an unblocked attacker you control to hand", the cost of sneak (castWays.ts) and of ninjutsu (keywordAbilities.ts, CR 702.49a). */
+export const UNBLOCKED_BACK: CostPart = { k: 'returnToHand', what: { t: 'choose', filter: { types: ['creature'], controller: 'you', attacking: true, blocked: false } }, n: 1 };
 
 /** CR 702.185a: cast for its warp cost, it is exiled at the next end step and may be cast from exile on a later turn. */
 export function warpedEnters(state: GameState, now: GameObject): void {

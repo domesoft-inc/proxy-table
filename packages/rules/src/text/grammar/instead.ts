@@ -69,7 +69,7 @@ function plainMay(s: StepIR | undefined): StepIR | null {
  * "It" in the condition and in Y is what the replaced instruction acts on, which has not happened
  * when the condition is looked at.
  */
-export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: readonly StepIR[]): StepIR[] | null {
+export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: readonly StepIR[], all = false): StepIR[] | null {
   if (prev.length === 0 || then.length === 0) return null;
   // "Return up to two creature cards from your graveyard to the battlefield. If ..., return all of them instead":
   // the choice and what is done with it are one instruction, and Y, which names its own objects, takes its place.
@@ -99,10 +99,12 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
     if (acts.length !== 1 || acts[0]?.t !== 'it' || /"t":"target"/.test(JSON.stringify([cond, then]))) return null;
     return [chosen, { op: 'if', cond, then: { steps: [...then] }, otherwise: { steps: [asked] } }];
   }
+  // On a line of its own ("Threshold — If ..., instead Y"), Y that names nothing of what is above takes the place of it all, whatever that is.
+  if (all && !then.some((s) => s.op === 'manual') && !/"t":"it"|OfIt"|"thatPlayer"|"bound"|"result"|"dealtThisWay"/.test(JSON.stringify([cond, then]))) return [{ op: 'if', cond, then: { steps: [...then] }, otherwise: { steps: [...prev] } }];
   if (prev.some((s) => NOT_PLAIN.includes(s.op)) || then.some((s) => s.op === 'manual')) return null;
   let keep: StepIR[];
   let replaced: StepIR[];
-  if (prev.length === 1) { keep = []; replaced = [...prev]; }
+  if (prev.length === 1 || all) { keep = []; replaced = [...prev]; }
   else if (then.length >= 2 && same(then[0], prev[0])) { keep = []; replaced = [...prev]; }
   else if (then.length === prev.length && then.every((s, i) => s.op === prev[i]?.op)) { keep = []; replaced = [...prev]; }
   else if (then.length === 1 && then[0]?.op === prev[prev.length - 1]?.op && prev.filter((s) => s.op === then[0]?.op).length === 1) { keep = prev.slice(0, -1); replaced = prev.slice(-1); }
@@ -135,6 +137,8 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
     if (/"controllerOfIt"|"ownerOfIt"/.test(JSON.stringify([c, y]))) return null;
     c = withIt(c, one);
     y = withIt(y, one);
+    // "Return those cards instead", of several things that several instructions named: not the first of them alone.
+    if (all && saysIt([cond, then]) && new Set(replaced.flatMap(objectRefs).filter((r) => r.t === 'target').map((r) => JSON.stringify(r))).size > 1) return null;
   } else if (!one && keep.length === 0 && refs.length > 0 && saysIt([c, y])) return null;
   return [...keep, { op: 'if', cond: c, then: { steps: y }, otherwise: { steps: replaced } }];
 }

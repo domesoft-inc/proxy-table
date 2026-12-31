@@ -164,7 +164,7 @@ export function moveGivenUp(run: Run, discarded: readonly ObjId[], sacrificed: r
 
 /** Where an instruction of each kind must have put the object for the word to be true; null: anywhere (a replaced move still was one, CR 614.6). */
 const MUST_ARRIVE: Readonly<Record<Recorded, ZoneName | null>> = {
-  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null, beheld: null, revealed: null,
+  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null, beheld: null, revealed: null, tucked: null,
 };
 
 /** An item as it is now: a commander that was waiting for its owner is where its card is. */
@@ -211,7 +211,7 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
 }
 
 /** A number an earlier instruction caused; null when the game cannot tell. */
-export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; types?: true; mostOfOne?: true }): number | null {
+export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; inYard?: true; types?: true; mostOfOne?: true }): number | null {
   const log = run.memo.res;
   switch (q.result) {
     case 'lifeGained': return log?.lifeGained ?? 0;
@@ -229,7 +229,8 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).
     case 'damaged': return new Set((log?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && d.creature ? [d.to.obj] : []))).size;
     default: {
-      const items = resultItems(run, q.result, q.filter, q.paid);
+      const found = resultItems(run, q.result, q.filter, q.paid);
+      const items = q.inYard ? found?.filter((x) => x.now !== null && findObject(run.state, x.now)?.zone === 'graveyard') ?? null : found;
       const { by: stat } = q;
       if (items !== null && q.types) return new Set(items.flatMap((x) => x.lki.types)).size;
       if (items !== null && q.mostOfOne) return Math.max(0, ...run.state.players.map((_p, s) => items.filter((x) => x.lki.controller === s).length));
@@ -248,14 +249,14 @@ export function mostDealtTo(run: Run, seats: readonly Seat[]): number {
 }
 
 /** The objects those things are now, still in the zone the instruction put them into (CR 400.7). */
-export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, yours?: true, card?: true): ObjId[] {
+export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, yours?: true | 'not', card?: true): ObjId[] {
   const out: ObjId[] = [];
   // "A creature card put into a graveyard this way": a land that was a creature for a while is none there.
   const items = card && filter ? (resultItems(run, of) ?? []).filter((x) => x.now !== null && findObject(run.state, x.now) !== undefined && matchBody(run.state, filter, chars(run.state, run.lib, x.now), run.you, run.self, filterEnv(run))) : resultItems(run, of, filter) ?? [];
   for (const x of items) {
     for (const id of x.now === null ? [] : withOthers(run.state, [x.now])) {
       const o = findObject(run.state, id);
-      if (!o || o.zone !== x.to || (yours && o.owner !== run.you)) continue;
+      if (!o || o.zone !== x.to || (yours !== undefined && (o.owner === run.you) !== (yours === true))) continue;
       if (!out.includes(o.id)) out.push(o.id);
     }
   }

@@ -27,7 +27,7 @@ import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule,
 import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
 import { eachKindText } from '../text/explain.js';
 import { ableToEnter, thenEnchant } from './aside.js';
-import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
+import { OVER_IN_ORDER, UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 import { holdsSecret } from '../hidden.js';
 
@@ -474,6 +474,11 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
     answers = null;
   }
   const found = scr.found.filter((id) => findObject(state, id) !== undefined);
+  if (step.hold) {
+    showTo(state, found, 'all');
+    memo.them = found;
+    return 'next';
+  }
   // "put one of them into your hand and the other onto the battlefield": the searcher says which, place by place.
   const split = step.split ?? [];
   scr.placed ??= [];
@@ -541,7 +546,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
 
 /** A search several players make at the same time as it stands; one with more to decide on the way (where, which goes where) is not. */
 export const searchedTogether = (s: StepIR | undefined): s is Extract<StepIR, { op: 'search' }> =>
-  s?.op === 'search' && s.who === 'thatPlayer' && !s.zones && !s.split && !s.mayEnter && !s.oneOf && !s.shareLandType && !s.differentNames && !s.notSelfName && s.filter.name !== '~'
+  s?.op === 'search' && s.who === 'thatPlayer' && !s.zones && !s.hold && !s.split && !s.mayEnter && !s.oneOf && !s.shareLandType && !s.differentNames && !s.notSelfName && s.filter.name !== '~'
     && s.to !== 'library' && !/"thatPlayer"/.test(JSON.stringify([s.n, s.filter]));
 
 /**
@@ -674,14 +679,14 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   return digRest(run, step, seat, top, chosen);
 }
 
-/** Asks in which order the cards not taken go on the bottom, where the card leaves it to the player (CR 401.4). */
+/** Asks in which order the cards not taken go on the bottom, or back on top, where the card leaves it to the player (CR 401.4). */
 function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top: readonly ObjId[], chosen: ObjId[]): Out {
   const rest = top.filter((id) => !chosen.includes(id));
   if (!step.order || rest.length < 2) return finishDig(run, step, seat, top, chosen);
   run.memo.scr = { taken: chosen };
   return askFor(run, makePrompt(run.state, {
-    seat, title: 'putting cards on the bottom of their library', private: !step.reveal,
-    body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: UNDER_IN_ORDER },
+    seat, title: step.rest === 'top' ? 'putting cards back on top of a library' : 'putting cards on the bottom of their library', private: !step.reveal,
+    body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: step.rest === 'top' ? OVER_IN_ORDER : UNDER_IN_ORDER },
     default: { k: 'chooseObjects', objs: [] },
   }));
 }
@@ -709,6 +714,9 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
     const under = moveAll(run, rest, 'library', 'effect', { pos: 'bottom' });
     // "in a random order": nobody knows which of them is where, the player who looked included.
     if (step.random) randomizeBottom(state, seat, under);
+  } else if (step.rest === 'top' && step.order && rest.length > 1) {
+    // The first chosen on top; each is a new object, so the look ends here (CR 400.7, 401.4).
+    for (const id of [...rest].reverse()) moveAll(run, [id], 'library', 'effect', { pos: 'top' });
   } else if (step.rest === 'graveyard' || step.rest === 'hand') moveAll(run, rest, step.rest, 'effect');
   memo.them = moved;
   const short = step.shortProliferates ? Math.max(0, (whole(quantity(run, step.take)) ?? 0) - moved.length) : 0;

@@ -301,11 +301,12 @@ export function definitionLine(text: string): { name: string; def: string } | nu
 export function learnKeywords(cards: readonly Card[], base: KeywordBook = {}): KeywordBook {
   const book: KeywordBook = { ...base };
   const seen = new Set<string>([...poolSubtypes(base), ...learnSubtypes(cards)]);
+  const pool = [...seen];
   for (const card of cards) {
     // A keyword is explained in parentheses or after a colon: a text with neither teaches nothing.
     if (!/[(:]/.test(card.text)) continue;
     const tl = parseTypeLine(card.typeLine, card.mainType);
-    const ctx: NormContext = { name: card.name, subtypes: tl.subtypes };
+    const ctx: NormContext = { name: card.name, subtypes: tl.subtypes, pool };
     for (const piece of splitAbilities(normalizeText(card.text, ctx)).pieces) {
       const dl = definitionLine(piece.text);
       if (dl && !Object.hasOwn(book, dl.name)) { book[dl.name] = dl.def; continue; }
@@ -535,6 +536,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'revealSwap': case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': case 'setLife': return who(s);
       case 'emblem': return s.who === undefined ? s : who(s as typeof s & { who: PlayerRef });
       case 'search': { const w = s.who === 'targetPlayer' || s.who === 'targetOpponent' ? who(s) : s; return w.sameName ? { ...w, sameName: ref(w.sameName) } : w; }
+      case 'piles': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop(w.of ? { ...w, of: ref(w.of) } : w); }
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
@@ -638,8 +640,13 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
         // "Choose an opponent. That player ...": the player chosen as the effect resolves.
         if (s.op === 'choosePlayer') st.named = true;
+        // "Choose target opponent. That player ...": the one player that was targeted (CR 115.1).
+        if (s.op === 'aim' && s.what.t === 'target' && s.what.req.what === 'player' && s.what.req.max === 1) st.named = true;
         // "Target player discards a card for each poison counter they have": "they" is the player of this very instruction.
-        const ofItself = 'who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent');
+        // "~ deals damage to target player equal to the number of cards in that player's hand": likewise.
+        const ofItself = ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) || (s.op === 'damage' && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1)
+          // "Separate all creatures target player controls into two piles ... of that player's choice".
+          || (s.op === 'piles' && s.of?.t === 'each' && s.of.of?.t === 'target');
         if (!st.named && !ofItself && own.includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
@@ -650,6 +657,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           else out = { op: 'manual', text: cap(effectText({ steps: [s] })) };
         }
         if ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) st.named = true;
+        // "Exile target player's graveyard. That player ...": the one player whose cards those were.
+        if ('what' in s && typeof s.what === 'object' && s.what.t === 'each' && s.what.of?.t === 'target' && s.what.of.req.what === 'player' && s.what.of.req.max === 1) st.named = true;
         // "~ deals 2 damage to target player. Then that player ...": the one player the first instruction targeted (CR 608.2c).
         if (s.op === 'damage' && st.prev === undefined && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1) st.named = true;
       }
@@ -971,6 +980,9 @@ function settleOwnWords(body: AbilityBody): AbilityBody {
 function goesOnFrom(above: string, line: string): string | null {
   const said = line.trim();
   if (/^if\b.*\binstead\.?$/i.test(said)) return said;
+  // "Threshold — If C, instead Y." on a line of its own: Y in the place of all that is printed above it.
+  const first = /^(if [^."]+?), instead (?!of\b)([^"]+)$/i.exec(said);
+  if (first) return cap(first[1] as string) + ', instead of all that ' + (first[2] as string);
   const late = /^([^."]+?) instead (if [^."]+)\.?$/i.exec(said);
   if (late) {
     const card = /^return target [^.]*card from your graveyard to your hand\.?$/i.test(above.trim());
@@ -1196,11 +1208,17 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   if (/\bexile ~ from your graveyard\b/i.test(text.slice(0, toks[colon]?.from ?? 0))) body.zone = 'graveyard';
   // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
   if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(outsideQuotes(text))) body.zone = 'hand';
+  if (eff.inYard) {
+    if (body.zone !== undefined && body.zone !== 'graveyard') return null;
+    body.zone = 'graveyard';
+  }
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
+  // Of any other ability the words would change nothing, so nobody writes them there.
+  if (eff.asInstant && !mana) return null;
   // Nothing counts how often a mana ability was ever activated.
   if (eff.onlyOnce && mana) return null;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
-  const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.onlyOnce ? { onlyOnce: true as const } : {}), ...(eff.who ? { who: eff.who } : {}) };
+  const more = { ...(eff.asInstant ? { asInstant: true as const } : {}), ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.onlyOnce ? { onlyOnce: true as const } : {}), ...(eff.who ? { who: eff.who } : {}) };
   return { ...(eff.cond ? { ...limited, cond: eff.cond } : limited), ...more };
 }
 
@@ -1793,10 +1811,10 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     });
   }
   // "Choose one. If you control a commander as you cast this spell, you may choose both instead.": the second sentence of the header says what a line under the modes says.
-  const inHeader = p.modes.length > 0 && !p.rider ? /^(.*?choose one)\.\s+(if .+, you may choose both(?: instead)?\.?)$/i.exec(p.text) : null;
+  const inHeader = p.modes.length > 0 && !p.rider ? /^(.*?choose one)\.\s+(if [^.]+, (?:you may )?choose (?:both|two|any number|one or more)(?: instead)?\.?)$/i.exec(p.text) : null;
   if (inHeader) piece = { ...p, text: (inHeader[1] as string) + ' —', rider: inHeader[2] as string };
   if (override && 'as' in override) {
-    const norm = normalizeLine(override.as, { name: f.name, subtypes: f.subtypes, typos: f.typos }, p.line);
+    const norm = normalizeLine(override.as, { name: f.name, subtypes: f.subtypes, pool: f.pool, typos: f.typos }, p.line);
     piece = { ...p, text: norm.text, reminders: norm.reminders, modes: [] };
     const split = splitAbilities([norm]).pieces;
     if (split.length > 1) return split.flatMap((q) => compilePiece({ ...q, raw: p.raw, line: p.line }, f));
@@ -1967,7 +1985,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
 }
 
 /** "If you control a Plains, you may choose both." under the modes: how many may be chosen while the condition holds. */
-const RIDER = /^if (.+?)(?: as you cast (?:~|this spell))?, you may choose (both|two|three|all three|any number|up to (\w+))(?: instead)?\.?$/i;
+const RIDER = /^if (.+?)(?: as you cast (?:~|this spell))?, (you may )?choose (both|two|three|all three|any number|one or more|up to (\w+))(?: instead)?\.?$/i;
 
 /**
  * Puts a line about the number of modes into the modal instruction (StepIR modal.maxIf, CR 700.2).
@@ -1983,10 +2001,12 @@ function withRider(body: AbilityBody, rider: string | undefined, c: ParseCtx): A
   const modal = body.effect.steps[at];
   const steps = [...body.effect.steps];
   if (m && cond && modal && modal.op === 'modal' && !modal.maxIf) {
-    const how = (m[2] as string).toLowerCase();
-    const n = how === 'both' || how === 'two' ? 2 : how.endsWith('three') ? 3 : how === 'any number' ? modal.modes.length : lex(m[3] as string).map((tk) => (tk.k === 'num' ? tk.n : tk.k === 'word' ? tk.n : undefined))[0];
-    if (n !== undefined && n > modal.max && n <= modal.modes.length) {
-      steps[at] = { ...modal, maxIf: { cond, max: n } };
+    const how = (m[3] as string).toLowerCase();
+    const n = how === 'both' || how === 'two' ? 2 : how.endsWith('three') ? 3 : how === 'any number' || how === 'one or more' ? modal.modes.length : lex(m[4] as string).map((tk) => (tk.k === 'num' ? tk.n : tk.k === 'word' ? tk.n : undefined))[0];
+    // "Choose both instead" leaves no choice of fewer; it is said of a spell alone, whose modes are chosen as its costs are (CR 601.2b).
+    const must = m[2] === undefined && ['both', 'two', 'three', 'all three'].includes(how);
+    if (n !== undefined && n > modal.max && n <= modal.modes.length && (!must || body.kind === 'spell')) {
+      steps[at] = { ...modal, maxIf: { cond, max: n, ...(must ? { min: n } : {}) } };
       return { ...body, effect: { steps } } as AbilityBody;
     }
   }
@@ -2029,7 +2049,7 @@ function compileDefinition(name: string, def: string, span: Span, f: FaceCtx, mo
   if (f.depth > 2) return [unread(name, span, 'keyword definitions refer to each other')];
   f.notes.push('read the keyword "' + name + '" from its explanation');
   const inner: FaceCtx = { ...f, depth: f.depth + 1 };
-  const lines = normalizeText(def, { name: f.name, subtypes: f.subtypes, typos: f.typos });
+  const lines = normalizeText(def, { name: f.name, subtypes: f.subtypes, pool: f.pool, typos: f.typos });
   const pieces = splitAbilities(lines).pieces;
   // Bullet lines under the keyword are the modes its definition speaks of ("Choose one ...").
   const out = pieces.flatMap((p, k) => compilePiece({ ...p, reminders: [], modes: k === 0 && modes.length > 0 ? [...modes] : p.modes }, inner));
@@ -2085,7 +2105,7 @@ function parseCtxFor(f: FaceCtx): ParseCtx {
       const inner: FaceCtx = { ...f, depth: f.depth + 1, isSpell: false };
       // A quotation within the quotation stands in single marks ("a token with flying and '{R}: ...'").
       const inside = text.replace(/(^|\s)'(?=[A-Z{])([^']*(?:'[a-z][^']*)*)'(?=$|[\s.,])/g, '$1"$2"');
-      const lines = normalizeText(inside, { name: f.name, subtypes: f.subtypes, typos: f.typos });
+      const lines = normalizeText(inside, { name: f.name, subtypes: f.subtypes, pool: f.pool, typos: f.typos });
       return splitAbilities(lines).pieces.flatMap((p) => compilePiece(p, inner)).map((a) => ({ ...a, span: { line: 0, from: 0, to: text.length, text } }));
     },
   };
@@ -2266,7 +2286,7 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     book, typos: typosFrom(file), notes: [], depth: 0, links: linkWords(card.text),
   };
   const over: CardOverride | undefined = cardOverride(file, opts.as ?? card.name);
-  const lines = normalizeText(card.text, { name: card.name, subtypes: tl.subtypes, typos: f.typos });
+  const lines = normalizeText(card.text, { name: card.name, subtypes: tl.subtypes, pool, typos: f.typos });
   const ignored = new Set(over?.ignore ?? []);
   // A line that asks for a choice of modes is never left out: without it every mode under it would
   // read as an instruction of its own and all of them would be carried out (CR 700.2).

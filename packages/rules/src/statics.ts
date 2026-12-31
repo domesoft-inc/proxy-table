@@ -332,8 +332,8 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       if (c.what.t === 'enchanted' || c.what.t === 'equipped') {
         const to = attached();
         if (!to) return false;
-        const { zone: _zone, attacking: _a, blocking: _b, ...rest } = c.filter;
-        if (c.filter.attacking !== undefined || c.filter.blocking !== undefined) return null;
+        const { zone: _zone, attacking: _a, blocking: _b, blocked: _c, ...rest } = c.filter;
+        if (c.filter.attacking !== undefined || c.filter.blocking !== undefined || c.filter.blocked !== undefined) return null;
         return matchesPrinted(rest, to, you, source, that, all);
       }
       // "as long as ~ is tapped": only the source itself can be judged here.
