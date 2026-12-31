@@ -56,6 +56,19 @@ describe('cards', () => {
     t.cast(0, 'Test Omen', both((p) => { if (p.body.k === 'targets') maxes.push(...p.body.reqs.map((r) => r.max)); return undefined; }, pick()));
     expect([t.life(0), maxes]).toStrictEqual([50, [2]]);
   });
+  it('found cards on top in the order of the choice, the first one highest', () => {
+    const lib = [basic('Forest'), bear('Test A'), bear('Test B'), basic('Island')];
+    const t = playTable({ hands: [[spell('Test Call', 'Search your library for up to three creature cards, reveal them, then shuffle and put those cards on top in any order.')], []], libraries: [lib, []] });
+    const texts: string[] = [];
+    t.cast(0, 'Test Call', (p) => {
+      if (p.body.k !== 'chooseObjects') return undefined;
+      texts.push(p.body.text);
+      const named = (name: string): string => (p.body.k === 'chooseObjects' ? p.body.from : []).find((id) => t.names([id])[0] === name) as string;
+      return { k: 'chooseObjects', objs: [named('Test B'), named('Test A')] };
+    });
+    expect(t.names([...(t.sc.state.zones.library[0] ?? [])].reverse().slice(0, 2))).toStrictEqual(['Test B', 'Test A']);
+    expect(texts.join()).toContain('the first one you choose on top');
+  });
   it('when you do, after a mill', () => {
     const t = playTable({ libraries: [[basic('Forest')], []], battlefield: [[bear('Test Bear', 'Whenever Test Bear attacks, mill a card. When you do, return target land card from your graveyard to the battlefield tapped.')], []] });
     fight(t, [['Test Bear', 1]]);

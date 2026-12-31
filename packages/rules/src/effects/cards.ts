@@ -313,7 +313,7 @@ type SearchZone = 'library' | 'hand' | 'graveyard';
 /** What becomes of the cards found, for the question which (CR 701.23a, 608.2d); nothing where the searcher is asked that next. */
 function foundFor(s: Extract<StepIR, { op: 'search' }>): string {
   if (s.split || s.mayEnter) return '';
-  return s.to === 'hand' ? ' to put into your hand' : s.to === 'battlefield' ? ' to put onto the battlefield' : s.to === 'graveyard' ? ' to put into your graveyard' : s.to === 'exile' ? ' to exile' : s.to === 'library' && s.n !== 1 ? ' to put on top of your library, the last one you choose on top of the others' : '';
+  return s.to === 'hand' ? ' to put into your hand' : s.to === 'battlefield' ? ' to put onto the battlefield' : s.to === 'graveyard' ? ' to put into your graveyard' : s.to === 'exile' ? ' to exile' : s.to === 'library' && s.n !== 1 ? ' to put on top of your library, the first one you choose on top' : '';
 }
 
 /**

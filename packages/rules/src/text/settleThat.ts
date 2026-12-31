@@ -157,6 +157,8 @@ export function settleThat(said: Body): Settled {
     const plain: Ref = { t: 'it' };
     // Nothing was spoken of yet: no event about an object, no instruction that acts on one.
     if (!st.any) {
+      // "Until end of turn, whenever you cast a spell, copy it": the spell of the event waited for (grammar/copies.ts).
+      if (noun === 'spell' && !each) return plain;
       // "Sacrifice another nontoken creature: Return that card ...": the one card the cost took (StepIR recall).
       if (noun === 'card' && !each && b.cost?.parts.filter((p) => p.k === 'sacrifice').length === 1 && b.cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'choose' && p.n === 1)) { recalled = true; return plain; }
       unclear ??= 'what "' + (each ? 'each of them' : 'that ' + noun) + '" means: nothing is named before it';
