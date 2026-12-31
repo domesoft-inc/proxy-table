@@ -1617,7 +1617,7 @@ export function conditionText(c: ConditionIR): string {
           return (c.who === 'opponent' ? 'an opponent cast ' : "you've cast ") + (more !== null ? more + spell + 's' : article(spell)) + ' this turn';
         case 'lifeLost': return (c.who === 'opponent' ? 'an opponent' : c.who === 'thatPlayer' ? 'that player' : 'you') + ' lost ' + (more ?? '') + 'life this turn';
         case 'cardDiscarded': return (c.who === 'thatPlayer' ? 'that player' : c.who === 'anyone' ? 'a player' : 'you') + ' discarded a card this turn';
-        case 'lifeGained': return 'you gained ' + (more !== null ? more : '') + 'life this turn';
+        case 'lifeGained': return (c.who === 'opponent' ? 'an opponent' : c.who === 'thatPlayer' ? 'that player' : 'you') + ' gained ' + (more !== null ? more : '') + 'life this turn';
         case 'landPlayed': return 'you have played a land this turn';
         case 'creatureDied': return c.who === 'you' ? 'a creature you controlled died this turn' : more !== null ? more + 'creatures died this turn' : 'a creature died this turn';
         case 'attack': return c.who === 'anyone' ? 'a creature attacked this turn' : more !== null ? 'you attacked with ' + more + 'creatures this turn' : 'you attacked this turn';
@@ -2044,7 +2044,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'spellsHave': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast have ' + (r.ability.kind === 'keyword' ? KEYWORDS[r.ability.kw].name.toLowerCase() + (r.ability.cost ? ' ' + costText(r.ability.cost) : '') : 'an ability');
     case 'spellsEvoke': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast from your hand have evoke ' + costText(r.cost);
     case 'yardFlashback': return 'Each of the ' + filterText(r.cards, true) + " in your graveyard has flashback, for that card's mana cost";
-    case 'flashFor': return 'You may cast ' + filterText({ ...r.spells, zone: 'stack' }, true) + ' as though they had flash';
+    case 'flashFor': return (r.who === 'eachPlayer' ? 'Any player may cast ' : 'You may cast ') + filterText({ ...r.spells, zone: 'stack' }, true) + ' as though they had flash';
     case 'lookAtTop': return 'You may look at the top card of your library any time';
     case 'altCostOf': return 'You may pay ' + costText(r.cost).replace(/^Pay /, '') + ' rather than pay the mana cost for ' + filterText({ ...r.spells, zone: 'stack' }, true) + ' you cast';
     case 'altCost':

@@ -221,6 +221,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
   // Creature types whose plural is the same word, as what a sentence is about: permanents of that type (CR 109.2).
   [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
+  // A static ability with its condition after "if" (CR 611.3a).
+  [/^(This (?:creature|land|artifact|enchantment)|~) (doesn't untap during your untap step|can't be blocked) if (?=[^,.]*\.?$)/gm, '$1 $2 as long as '],
+  // Two shields said in one breath (CR 615.1).
+  [/\b([Pp])revent all (combat )?damage that would be dealt to you and (creatures|permanents) you control this turn\.(?! (?:If|You gain|Whenever|When))/g, '$1revent all $2damage that would be dealt to you this turn. Prevent all $2damage that would be dealt to $3 you control this turn.'],
   // "~ enters tapped and with three charge counters on it", "enters with a counter on ~" (CR 614.1c).
   [/^(This (?:land|creature|artifact|enchantment)|~) enters tapped and with /gm, '$1 enters tapped with '],
   [/^(~ enters with [^.]*?\bcounters? )on ~(?=\.| equal | for )/gm, '$1on it'],

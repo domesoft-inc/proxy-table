@@ -212,7 +212,7 @@ const wouldScry: P<Rep> = alt<P<Rep>[]>(
 /** "a Shaman or another Wizard you control": either description, said of the same player's permanents. */
 const eitherThing: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, word('or'), word('another'), filterPhrase), ([, a, , , b]) =>
   (a.plural || b.plural || a.f.controller !== undefined || b.f.controller === undefined ? null : { anyOf: [{ ...a.f, controller: b.f.controller }, { ...b.f, other: true as const }] }));
-const triggersAgain: P<Rep> = map(seq(lit('if a triggered ability of'), alt<P<ObjectFilter | 'self'>[]>(eitherThing, selfOr(aThing)), word('triggers'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
+const triggersAgain: P<Rep> = map(seq(lit('if a triggered ability of'), alt<P<ObjectFilter | 'self'>[]>(eitherThing, selfOr(aThing)), word('triggers'), comma, alt(lit('that ability triggers an additional time'), lit('it triggers an additional time'))), ([, source]): Rep =>
   ({ event: 'triggerFires', match: { source }, apply: { k: 'change', by: 1 } }));
 
 /** "Double all damage that creatures you control with counters on them would deal" (CR 614.1a). */

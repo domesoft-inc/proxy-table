@@ -118,6 +118,8 @@ export const castStatics: P<StaticRead>[] = [
   // CR 601.3b. ("as though it had flash" of several spells is a slip the group makes.)
   map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash'), lazy(() => asLongAs)), ([, f, , , , cond]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })], cond })),
   map(seq(lit('you may cast'), eitherSpells, lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })] })),
+  // "Any player may cast Sliver spells as though they had flash" (CR 601.3b).
+  map(seq(lit('any player may cast'), alt(eitherSpells, spells), lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'eachPlayer' })] })),
   // "As long as ~ is tapped, you may cast spells as though they had flash": the permission while the condition holds (CR 611.3a).
   map(seq(lazy(() => whileFirst), lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash')), ([cond, , f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })], cond })),
   // "You may cast ~ from your graveyard as long as you control a Zombie" (CR 601.2a, 113.6).
