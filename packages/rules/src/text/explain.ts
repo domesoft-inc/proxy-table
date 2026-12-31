@@ -137,6 +137,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.toughness) out.push('with toughness ' + f.toughness[1] + (CMP_WORDS[f.toughness[0]] ?? ''));
   if (f.mvWithinIt) out.push('with mana value no more than the entering permanent');
   if (f.unlikeYourAuras) out.push('with a name unlike each Aura you control');
+  if (f.nameOfExiled) out.push('with the same name as a card exiled with ~');
   if (f.typeOfExiled) out.push('that share a card type with the exiled card');
   if (f.mvWithinSourcePower) out.push("with mana value no more than its own power");
   if (f.manaValue) out.push('with mana value ' + f.manaValue[1] + (CMP_WORDS[f.manaValue[0]] ?? ''));

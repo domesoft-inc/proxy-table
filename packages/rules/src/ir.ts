@@ -1478,6 +1478,8 @@ export interface ObjectFilter {
   unlikeYourAuras?: true;
   /** "Share a card type with the exiled card": with a card the source exiled (CR 607.2a). */
   typeOfExiled?: true;
+  /** "With the same name as the exiled card", "... as a card exiled with ~": as a card the source exiled (CR 607.2a, 201.2a). */
+  nameOfExiled?: true;
   /** "with mana value X or less, where X is ~'s power": no more than the source's power. */
   mvWithinSourcePower?: true;
   /** "with mana value X": compared with the X of the spell or ability that says it (CR 107.3); judged only as an effect resolves. */

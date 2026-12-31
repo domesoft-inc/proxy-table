@@ -202,6 +202,9 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
  */
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
   map(lit("each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"), () => ({ mods: [{ rule: { k: 'playerCant' as const, who: 'eachOpponent' as const, what: 'cast' as const, filter: { not: { types: ['creature' as const] } }, overLands: true as const } }] })),
+  // (Of an enchantment that exiled one card, or of one that goes on exiling: any of them, CR 607.2a.)
+  map(seq(alt(map(lit('your opponents'), () => 'eachOpponent' as const), map(lit('players'), () => 'eachPlayer' as const)), CANT, lit('cast spells with the same name as'), alt(lit('the exiled card'), lit('a card exiled with ~'))),
+    ([who]) => ({ mods: [{ rule: { k: 'playerCant' as const, who, what: 'cast' as const, filter: { nameOfExiled: true as const } } }] })),
   map(seq(lit('as long as ~ is on the stack'), opt(punct(',')), parts), ([, , mods]) => ({ mods, zone: 'stack' as const })),
   map(seq(whileFirst, parts, lit('during your turn')), ([cond, mods]) => ({ mods, cond: { c: 'all' as const, conds: [cond, { c: 'yourTurn' as const }] } })),
   map(seq(whileFirst, parts), ([cond, mods]) => ({ mods, cond })),
