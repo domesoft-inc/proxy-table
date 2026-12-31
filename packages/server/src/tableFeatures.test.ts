@@ -1,5 +1,6 @@
 // Pinging a card, the monarch of a free table, and the time each player has taken.
 import { describe, expect, it } from 'vitest';
+import { lastView, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Room } from './rooms.js';
 import { handleSeated } from './seated.js';
 import { act, namedDeck, registry, sit, spectate } from './testkit.js';
@@ -91,5 +92,26 @@ describe('the time each player has taken', () => {
     t.clock.advance(1_000);
     act(t.room, t.ann, { t: 'chat', text: 'hi' });
     expect(all(t.ann, 'clocks')).toHaveLength(before);
+  });
+});
+
+describe('pinging a card in a rules game', () => {
+  it('tells everyone which card, and writes it in the log', () => {
+    const { reg } = rulesRegistry();
+    const room = reg.create('RULE', 'rules')!;
+    const seats = ['Ann', 'Bob'].map((name) => sit(room, name));
+    seats.forEach((p, i) => {
+      say(room, p, { t: 'rulesCards', cards: rulesCards('S' + i), reset: true });
+      act(room, p, rulesDeck('S' + i));
+    });
+    for (const p of seats) act(room, p, { t: 'start' });
+    const [ann, bob] = seats as [(typeof seats)[0], (typeof seats)[0]];
+    const before = lastView(ann.got)!;
+    const card = before.hand[0]!;
+    say(room, ann, { t: 'rules', action: { t: 'fix', op: { op: 'move', obj: card.id, to: 'battlefield', pos: 'top', controller: null, tapped: false } }, v: before.v });
+    const onField = lastView(ann.got)!.battlefield[0]!;
+    say(room, bob, { t: 'pingCard', iid: onField.id });
+    for (const p of seats) expect(all(p, 'cue').filter((m) => m.cue === 'ping')).toEqual([{ t: 'cue', cue: 'ping', from: 1, iid: onField.id }]);
+    expect(JSON.stringify(ann.got.slice(-4))).toContain(`Bob pings ${card.def!.name}`);
   });
 });
