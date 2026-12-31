@@ -12,7 +12,7 @@ import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, 
 import { SACRIFICED } from './grammar/quantity.js';
 import type { ManaType } from '../state.js';
 import { inKnownWords } from './sameWords.js';
-import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS } from '../ir.js';
+import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS, shiftTargets } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
 import { parseTypeLine } from '../typeLine.js';
@@ -233,7 +233,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
   'provoke', 
-  'splice', 'transmute',
+  'transmute',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'cumulative upkeep', 
   'enlist', 'haunt', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge',
@@ -1904,12 +1904,6 @@ function targetsIn(steps: readonly StepIR[]): number {
   });
   return n;
 }
-
-/** The same instructions with every target slot moved up by n. */
-const shiftTargets = (steps: StepIR[], n: number): StepIR[] => JSON.parse(JSON.stringify(steps, (_k, v: unknown) => {
-  const r = v as { t?: unknown; i?: unknown } | null;
-  return r && typeof r === 'object' && r.t === 'target' && typeof r.i === 'number' ? { ...r, i: r.i + n } : v;
-})) as StepIR[];
 
 /**
  * A split card with fuse (CR 702.102, 709), as one spell that chooses one or both of its halves,

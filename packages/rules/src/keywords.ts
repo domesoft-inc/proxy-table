@@ -75,6 +75,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   foretell: info('foretell', 'Foretell', '702.143', 4, 'cost'),
   madness: info('madness', 'Madness', '702.35', 4, 'cost'),
   jumpStart: info('jumpStart', 'Jump-start', '702.133', 4),
+  splice: info('splice', 'Splice', '702.47', 4, 'cost'),
   casualty: info('casualty', 'Casualty', '702.153', 4, 'number'),
   conspire: info('conspire', 'Conspire', '702.78', 4),
   miracle: info('miracle', 'Miracle', '702.94', 4, 'cost'),

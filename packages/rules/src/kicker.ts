@@ -19,6 +19,7 @@ import { findObject, opponentsOf } from './state.js';
 import { canPay, partsProblem } from './costs.js';
 import { cannotPayPrompt } from './castWays.js';
 import { costText } from './text/explain.js';
+import { splicedCosts, splicedNotes } from './splice.js';
 
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
 export function kickerCosts(state: GameState, lib: CardLibrary, id: ObjId): CostIR[] {
@@ -348,6 +349,7 @@ export function withKicker<C extends CostIR>(state: GameState, lib: CardLibrary,
   const chosen = (obj.stack?.kicked ?? []).flatMap((i) => (all[i] ? [all[i] as CostIR] : []));
   const times = timesOf(obj.stack);
   if (times.some((n) => n > 0)) repeatable(state, lib, obj.id).forEach((way, at) => { for (let i = 0; i < (times[at] ?? 0); i++) chosen.push(way.cost); });
+  chosen.push(...splicedCosts(obj.stack));
   if (chosen.length === 0) return cost;
   const mana: CostSymbol[] = clone(cost.mana ?? []);
   const parts = [...cost.parts];
@@ -373,6 +375,7 @@ export function kickerNotes(state: GameState, lib: CardLibrary, obj: GameObject 
   return [
     ...chosen.flatMap((i) => (all[i] ? ['kicked: ' + costText(all[i] as CostIR) + ' more'] : [])),
     ...ways.flatMap((way, i) => { const n = times[i] ?? 0; return n > 0 ? [way.name.toLowerCase() + ': ' + costText(way.cost) + ' more, ' + n + (n === 1 ? ' time' : ' times')] : []; }),
+    ...splicedNotes(obj.stack),
   ];
 }
 

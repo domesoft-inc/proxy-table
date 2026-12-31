@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -720,6 +720,14 @@ const trickWorth = (t: Table, o: ObjectView): number => {
 function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObjects' }>): Answer | null {
   // What helps to pay for a spell: the engine proposes the fewest with which it can be paid (convoke.ts). And he draws his cards rather than dredge.
   if (/to (?:convoke|improvise|delve|harmonize)\b|\bdredging\b/.test(p.title)) return null;
+  // Splice (CR 702.47): the cheapest first, as many as his lands pay for besides the spell. One whose cost is more than mana he keeps for itself.
+  if (p.title === SPLICE_TITLE) {
+    let left = landsFor(t) - spellCost(t);
+    const said = [...b.text.matchAll(/\((\{[^)]*\})\)/g)].map((m) => (m[1] as string));
+    if (said.length !== b.from.length) return { k: 'chooseObjects', objs: [] };
+    const cheap = b.from.map((id, i) => ({ id, n: manaValue(said[i] as string) })).sort((x, y) => x.n - y.n);
+    return { k: 'chooseObjects', objs: cheap.flatMap((c) => { if (c.n > left) return []; left -= c.n; return [c.id]; }) };
+  }
   // Which source's damage to stop: the engine proposes theirs, on the stack or attacking (effects/damage.ts).
   if (p.title === SOURCE_TITLE) return null;
   if (p.title === SEPARATE_TITLE) {

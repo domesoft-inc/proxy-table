@@ -28,6 +28,7 @@ import type {
   Quantity,
   ReplacedEvent,
   ReplacementOutcome,
+  StepIR,
   SkipWhat,
   SpendRestrictionIR,
   TriggerIR,
@@ -478,6 +479,8 @@ export interface StackData {
   timesEach?: { kw: string; n: number }[];
   /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
   either?: number;
+  /** What the cards spliced onto it add, in that order (CR 702.47; splice.ts). */
+  spliced?: { name: string; cost: CostIR; steps: StepIR[] }[];
   /** The opponent a gift was promised to (CR 702.174a); null once its caster has declined. */
   giftTo?: Seat | null;
   /** The creatures tapped to convoke it (CR 702.51); absent before its caster has said. */

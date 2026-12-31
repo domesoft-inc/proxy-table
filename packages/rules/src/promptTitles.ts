@@ -11,3 +11,6 @@ export const PILE_TITLE = 'choosing one of two piles';
 export const RESELECT_TITLE = 'choosing what a creature attacks';
 /** Which source of damage a shield is against (effects/damage.ts, CR 609.7a). */
 export const SOURCE_TITLE = 'choosing a source of damage';
+
+/** Named like the question which way to cast, so that nobody hears of a card that was not shown (the question itself is its caster's alone). */
+export const SPLICE_TITLE = 'choosing how to cast a spell';

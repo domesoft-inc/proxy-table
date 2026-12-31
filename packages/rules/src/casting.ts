@@ -63,6 +63,7 @@ import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './for
 import { OVERLOAD_TAG, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 import { prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
 import { PROTOTYPE_TAG, asPrototyped } from './prototype.js';
+import { runSplice, spliceTask, withSpliced } from './splice.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -554,7 +555,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
  * paid (CR 118.8, 702.33a), then the sub-steps from the modes on, which follow from those answers.
  */
 function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: readonly WayOption[], best = 0, always = false): void {
-  const first = [wayTask(spell, ways, best, always), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell)].filter((t): t is Task => t !== null);
+  const first = [wayTask(spell, ways, best, always), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell), spliceTask(state, lib, spell)].filter((t): t is Task => t !== null);
   pushTasks(state, [...first, task({ k: 'cast', obj: spell, sub: 'modes' })]);
 }
 
@@ -751,6 +752,7 @@ const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrar
   kicker: runKicker,   // kicker.ts
   times: runTimes,
   gift: runGift,
+  splice: runSplice,   // splice.ts
   either: runEither,
   convoke: (state, lib, t) => {
     const spell = findObject(state, String(t.memo.obj));
@@ -1321,11 +1323,14 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
     // Cleave: the spell's text is another when cast for that cost (CR 702.148a).
     // CR 702.96a: with its overload cost paid the text says "each" for "target", so it has no targets (CR 702.96b).
     const overloaded = st.way?.tag === OVERLOAD_TAG;
-    return settleCastInMain(obj, settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.way === (st.way?.tag === 'cleave' || st.way?.tag === 'awaken' ? st.way.tag : undefined) ? ((overloaded && a.ir.overload) || a.ir.effect).steps : [])), giftOf(d.abilities.map((a) => a.ir)).steps));
+    return withSpliced(st, settleCastInMain(obj, settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.way === (st.way?.tag === 'cleave' || st.way?.tag === 'awaken' ? st.way.tag : undefined) ? ((overloaded && a.ir.overload) || a.ir.effect).steps : [])), giftOf(d.abilities.map((a) => a.ir)).steps)));
   }
   const ability = st.ability;
   return ability && (ability.kind === 'activated' || ability.kind === 'triggered') ? ability.effect.steps : [];
 }
+
+/** The targets of instructions with nothing chosen from any list of modes yet. */
+export const spellTargetSlots = (steps: readonly StepIR[]): TargetReq[] => targetReqs(steps, []);
 
 /**
  * The target requirements of an effect, in order of their index (CR 601.2c); of a modal

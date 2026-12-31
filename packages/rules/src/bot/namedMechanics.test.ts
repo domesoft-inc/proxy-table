@@ -59,6 +59,16 @@ describe('the computer player', () => {
     const r = play(sc, [card, ...woods(5, 'A')], turnOver);
     expect(r.state.objects[sc.id('Test Squire')]?.counters.level).toBe(2);
   });
+  it('splices what his lands pay for besides the spell (CR 702.47)', () => {
+    const card = readCard('Test Weaving', 'Sorcery', '{G}', 'Draw a card.');
+    const more = readCard('Test Thread', 'Instant', '{8}', 'You gain 4 life.\nSplice onto instant or sorcery {1}{G}');
+    const after = (lands: number) => {
+      const sc = scenario({ hands: [[card, more]], battlefield: [woods(lands, 'A')], libraries: [woods(9, 'L'), woods(9, 'M')] });
+      const r = play(sc, [card, more, ...woods(lands, 'A')], (s) => s.zones.graveyard[0]!.length > 0 || turnOver(s));
+      return [r.state.players[0]!.life, r.state.zones.graveyard[0]!.length];
+    };
+    expect([after(3), after(2)]).toStrictEqual([[44, 1], [40, 1]]);
+  });
   it('pays entwine when his lands reach for both modes, and takes one mode when they do not', () => {
     const card = readCard('Test Weaving', 'Sorcery', '{G}', 'Choose one —\n• You gain 3 life.\n• Draw a card.\nEntwine {2}');
     const after = (lands: number) => {
