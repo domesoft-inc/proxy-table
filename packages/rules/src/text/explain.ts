@@ -2308,6 +2308,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'sacrificeForLess': return 'As an additional cost to cast ~, you may ' + (r.part ? anyNumberGiven(r.part) : 'sacrifice any number of nonland permanents') + ', each taking {' + (r.n ?? 1) + '} off';
     case 'manaLifeCost': return 'mana abilities of ~ cost an additional ' + r.n + ' life to activate';
     case 'cantBeAttacked': return "can't be attacked";
+    case 'loyaltyAnyTime': return "You may activate loyalty abilities of ~ on any player's turn any time you could cast an instant";
     case 'cantBeCopied': return "~ can't be copied";
     case 'attachOnly': return '~ can be attached only to ' + aFilter(r.to);
     case 'asTurnedUp': return 'As ~ is turned face up, put ' + r.n + ' ' + r.kind + ' counters on it';

@@ -1529,7 +1529,7 @@ export interface ObjectFilter {
   /** "with mana value less than or equal to ~'s power": against an amount worked out as the targets are chosen, and again as the effect resolves (CR 601.2c, 608.2b). Only in what an effect names. */
   manaValueVs?: { cmp: Comparison; n: Quantity };
   /** "with power greater than or equal to the chosen number": an amount the effect knows as it is carried out (CR 208). */
-  powerIs?: { cmp: Comparison; n: Quantity; /** "with toughness X or less". */ of?: 'toughness' };
+  powerIs?: { cmp: Comparison; n: Quantity; /** "with toughness X or less", "with total power and toughness 5 or less". */ of?: 'toughness' | 'total' };
   /** "with power of the chosen quality", after "choose odd or even" (effects/chance.ts chooseValue: 0 odd, 1 even). Zero is even. */
   parity?: { stat: 'power' | 'toughness' | 'manaValue' };
   /** "with an odd mana value". Zero is even. */
@@ -2609,6 +2609,8 @@ export type RuleModIR =
   | { k: 'cantBeCountered' }
   /** "This spell can't be copied" (CR 707.10, 101.2): asked as the copy would be made (effects/copies.ts). */
   | { k: 'cantBeCopied' }
+  /** "You may activate loyalty abilities of ~ on any player's turn any time you could cast an instant" (CR 606.3): of the source alone; still one each turn (casting.ts activateProblem). */
+  | { k: 'loyaltyAnyTime' }
   /** "~ can be attached only to a creature with power 3 or greater": asked as it is attached and ever after (CR 704.5n; sba.ts attachesOnly). */
   | { k: 'attachOnly'; to: ObjectFilter }
   /** "As ~ is turned face up, put five +1/+1 counters on it" (CR 708.11; cloak.ts turnUp). */

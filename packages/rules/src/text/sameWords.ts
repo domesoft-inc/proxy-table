@@ -409,6 +409,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^(Prevent all (?:combat )?damage that would be dealt to )(?:~|this creature) by creatures it's blocking\.$/gim, '$1~ by creatures blocked by ~.'],
   [/^(Prevent all (?:combat )?damage that would be dealt to )(?:~|this creature) by creatures blocking it\.$/gim, '$1~ by creatures blocking ~.'],
   [/^Each ([a-z]+(?: and [a-z]+)?) spell( you cast)?( with toughness greater than its power)? costs (\{\d+\} (?:less|more) to cast)/gm, '$1 spells$2$3 cost $4'],
+  // The destination said first.
+  [/(?<=^|\u2014 )Return to (the battlefield|your hand|their owners' hands) ((?:target|all) [^.,]+)\.$/gm, 'Return $2 to $1.'],
+  [/^Destroy all creatures with power greater than target creature's power\./gm, "Choose target creature. Destroy all creatures with power greater than that creature's power."],
   // CR 614.17a: said of the cards where they are.
   [/^(Creature|(?:Nonland p|P)ermanent|Artifact|Enchantment) cards in graveyards and libraries can't enter(?: the battlefield)?\.$/gm, "$1s can't enter the battlefield from graveyards or libraries."],
   [/^(Creature|(?:Nonland p|P)ermanent|Artifact|Enchantment) cards in graveyards can't enter(?: the battlefield)?\.$/gm, "$1s can't enter the battlefield from graveyards."],

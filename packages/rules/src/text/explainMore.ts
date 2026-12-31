@@ -71,7 +71,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.manaValueIs) out.push('with an ' + f.manaValueIs + ' mana value');
   if (f.damagedBySource) out.push('dealt damage by ~ this turn');
   if (f.parity) out.push('with ' + (f.parity.stat === 'manaValue' ? 'mana value' : f.parity.stat) + ' of the chosen quality');
-  if (f.powerIs) out.push('with ' + (f.powerIs.of ?? 'power') + ' ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
+  if (f.powerIs) out.push('with ' + (f.powerIs.of === 'total' ? 'total power and toughness' : f.powerIs.of ?? 'power') + ' ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
   if (f.namedAsSelf) out.push('named ~');
   if (f.sameNameAsSource) out.push('with the same name as ~');

@@ -152,7 +152,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('with'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), lit('of the chosen quality')), ([, stat]): Part => ({ parity: { stat } })),
   map(seq(lit('with power'), alt<P<Comparison>[]>(than, map(lit('equal to'), (): Comparison => '=')), lazy(() => chanceAmount)), ([, cmp, n]): Part => ({ powerIs: { cmp, n } })),
   // "with power less than or equal to the number of Islands you control"; the power of another object is powerVs.
-  map(seq(lit('with power'), than, (t, i, c) => LATER.quantity?.(t, i, c) ?? null), ([, cmp, n]): Part | null => (typeof n === 'number' || /"bound":|"stat":|"t":"(?:target|it)"|"x":true/.test(JSON.stringify(n)) ? null : { powerIs: { cmp, n } })),
+  map(seq(word('with'), word('power', 'toughness'), than, (t, i, c) => LATER.quantity?.(t, i, c) ?? null), ([, of, cmp, n]): Part | null => (typeof n === 'number' || /"bound":|"stat":|"t":"(?:target|it)"|"x":true/.test(JSON.stringify(n)) ? null : { powerIs: { cmp, n, ...(of === 'toughness' ? { of: 'toughness' as const } : {}) } })),
+  map(seq(lit('with total power and toughness'), number, word('or'), word('less', 'greater')), ([, n, , w]): Part => ({ powerIs: { cmp: w === 'less' ? '<=' : '>=', n, of: 'total' } })),
   // "with toughness X or less": the X announced, or the "where X is ..." after it (CR 107.3a, 107.3i).
   map(seq(word('with'), word('power', 'toughness'), word('x'), word('or'), word('less', 'greater')), ([, of, , , more]): Part => ({ powerIs: { cmp: more === 'less' ? '<=' : '>=', n: { x: true }, ...(of === 'toughness' ? { of } : {}) } })),
   map(lit('with lesser mana value'), (): Part => ({ manaValueVs: { cmp: '<', n: { stat: 'manaValue', of: { t: 'it' } } } })),

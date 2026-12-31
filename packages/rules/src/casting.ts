@@ -459,6 +459,12 @@ export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id
   return moved.obj;
 }
 
+/** Whether the permanent says its loyalty abilities may be activated any time its controller could cast an instant, and what that asks holds (CR 606.3). */
+function loyaltyAnyTime(state: GameState, lib: CardLibrary, d: Derived): boolean {
+  return d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'loyaltyAnyTime')
+    && (a.ir.cond === undefined || condition(state, lib, a.ir.cond, { controller: d.controller, source: d.id }) === true));
+}
+
 /** Why the seat cannot begin activating the ability now, or null (CR 602.1-602.5, 606.3, 302.6). */
 export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, index: number): string | null {
   const busy = priorityProblem(state, seat);
@@ -485,7 +491,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
   const banned = activateForbidden(state, lib, seat, d, ability.mana, ability.loyalty !== undefined);
   if (banned !== null) return banned;
-  if (ability.timing === 'sorcery' || ability.loyalty !== undefined) {
+  if ((ability.timing === 'sorcery' || ability.loyalty !== undefined) && !(ability.loyalty !== undefined && loyaltyAnyTime(state, lib, d))) {
     // CR 602.5d, 606.3.
     const timing = sorcerySpeedProblem(state, seat, 'activate that');
     if (timing !== null) return timing;

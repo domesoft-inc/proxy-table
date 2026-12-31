@@ -187,7 +187,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     // An X announced is known before the targets are chosen (CR 601.2b-c).
     const said = f.powerIs.n;
     const n = (typeof said === 'object' && 'x' in said ? env?.x : undefined) ?? env?.amount?.(said) ?? null;
-    const has = f.powerIs.of === 'toughness' ? d.toughness : d.power;
+    const has = f.powerIs.of === 'toughness' ? d.toughness : f.powerIs.of === 'total' ? (d.power === null || d.toughness === null ? null : d.power + d.toughness) : d.power;
     if (n === null || has === null || !compare(has, f.powerIs.cmp, n)) return false;
   }
   if (f.crewedSource && !(source !== null && readTurnLog(state)?.crewedBy?.[source]?.includes(d.id))) return false;
