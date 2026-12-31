@@ -27,7 +27,7 @@ import { dropExtraPhases, dropExtraTurns, phaseWords, seatWord } from './turnOrd
 import type { FixModule, Outcome, Refusal } from './contracts.js';
 import { emit } from './events.js';
 import type { KeywordId } from './ir.js';
-import { KEYWORD_IDS, keywordAbility } from './ir.js';
+import { HAND_MARKS, KEYWORD_IDS, keywordAbility } from './ir.js';
 import { tapsToAttack } from './keywords.js';
 import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
@@ -154,6 +154,7 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       return c.target(op.on);
     case 'damage': return c.onBattlefield(op.obj) ?? (inRange(op.set, 0, 1000) ? null : 'That is not an amount of damage.');
     case 'choice': return c.onBattlefield(op.obj) ?? chosenProblem(op.chosen, state.seats);
+    case 'mark': return c.onBattlefield(op.obj) ?? ((HAND_MARKS as readonly string[]).includes(op.as) ? null : 'There is no such mark.');
     case 'pt':
       return c.obj(op.obj) ?? (inRange(op.power, -1000, 1000) && inRange(op.toughness, -1000, 1000) ? null : 'That is not a power and toughness.');
     case 'keyword': return c.obj(op.obj) ?? ((KEYWORD_IDS as readonly string[]).includes(op.kw) ? null : 'There is no such keyword.');
@@ -547,6 +548,13 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'damage': (findObject(state, op.obj) as GameObject).damage = op.set; return;
     // The choice made as it entered (CR 614.12): what its other abilities read from then on.
     case 'choice': writeChosen(findObject(state, op.obj) as GameObject, op.chosen); return;
+    case 'mark': {
+      const o = findObject(state, op.obj) as GameObject;
+      const others = (o.designations ?? []).filter((x) => x !== op.as);
+      if (op.on || others.length > 0) o.designations = op.on ? [...others, op.as] : others; else delete o.designations;
+      stamp(state);
+      return;
+    }
     case 'pt':
       // CR 613.4b (set, layer 7b) and 613.4c (add, layer 7c).
       if (op.mode === 'add') addEffect(state, seat, op.obj, '7c', { k: 'addPT', power: op.power, toughness: op.toughness }, op.until);

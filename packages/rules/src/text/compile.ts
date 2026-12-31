@@ -1129,6 +1129,12 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     if (mana) return null;
     body.zone = 'hand';
   }
+  // Paid for by showing itself: from hand, too (forecast, CR 702.57).
+  if (pieces.parts.some((p) => p.k === 'reveal' && p.what.t === 'self')) {
+    if (mana) return null;
+    body.zone = 'hand';
+    body.shown = true;
+  }
   // Paid for by exiling itself from the graveyard, so it works from there (CR 113.6).
   if (/\bexile ~ from your graveyard\b/i.test(text.slice(0, toks[colon]?.from ?? 0))) body.zone = 'graveyard';
   // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
@@ -1547,6 +1553,13 @@ const LEVEL_SYMBOL = /^level (\d+)(?:-(\d+)|\+)$/i;
 const SIZE_BOX = /^(\d+)\/(\d+)$/;
 /** "Max speed — ..." (CR 702.178a): had only while the player has max speed. */
 const MAX_SPEED_LINE = /^max speed\s*[\u2014\u2013-]\s*(.+)$/is;
+/** A Case (CR 720.3, 702.169): "To solve — [condition]" and "Solved — [ability]". */
+const TO_SOLVE = /^to solve\s*[\u2014\u2013-]\s*(.+?)\.?$/is;
+const SOLVED_LINE = /^solved\s*[\u2014\u2013-]\s*(.+)$/is;
+const isSolved: ConditionIR = { c: 'is', what: { t: 'self' }, filter: { designation: 'solved' } };
+const toSolve = (cond: string): string => 'At the beginning of your end step, if ' + cond.charAt(0).toLowerCase() + cond.slice(1) + ', ~ becomes solved.';
+/** CR 720.3a: only a Case that is not solved yet. */
+const notYetSolved = (a: AbilityIR): AbilityIR => (a.kind === 'triggered' && a.ifCond ? { ...a, ifCond: { c: 'all', conds: [a.ifCond, { c: 'not', cond: isSolved }] } } : unread(a.kind === 'unread' ? a.text : a.span.text, a.span, 'the condition to solve it was not read'));
 const atMaxSpeed: ConditionIR = { c: 'compare', a: { yours: 'speed' }, cmp: '>=', b: 4 };
 const levelled = (from: number, to: number | null): ConditionIR => {
   const at: ConditionIR = { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'level' }, cmp: '>=', b: from };
@@ -2145,6 +2158,15 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     const symbol = f.isSpell ? null : STATION_SYMBOL.exec(printedPiece.text);
     const fast = f.isSpell ? null : MAX_SPEED_LINE.exec(printedPiece.text);
     const p: Piece = symbol ? { ...printedPiece, text: symbol[2] as string } : fast ? { ...printedPiece, text: fast[1] as string } : printedPiece;
+    const solve = f.isSpell ? null : TO_SOLVE.exec(printedPiece.text);
+    const solved = f.isSpell || solve ? null : SOLVED_LINE.exec(printedPiece.text);
+    if (solve || solved) {
+      const held: Piece = { ...printedPiece, text: solve ? toSolve(solve[1] as string) : solved?.[1] as string };
+      const read = compilePiece(held, f).map((x) => ({ ...x, span: spanOf(printedPiece) }));
+      abilities.push(...read.map((x) => (solve ? notYetSolved(x) : stationed(x, isSolved))));
+      open = null;
+      continue;
+    }
     if (fast) {
       try {
         abilities.push(...compilePiece(p, f).map((x) => stationed({ ...x, span: spanOf(printedPiece) }, atMaxSpeed)));

@@ -795,6 +795,8 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       continue;
     }
     if (part.k === 'reveal') {
+      // The card itself is shown by its ability (ActivatedIR shown; casting.ts).
+      if (part.what.t === 'self') continue;
       // A card in hand is shown to all; a permanent beheld is seen anyway (CR 701.4a, 701.20a).
       const shown = objs.filter((id) => getObject(state, id).zone === 'hand');
       for (const id of shown) getObject(state, id).revealedTo = 'all';

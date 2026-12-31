@@ -26,6 +26,7 @@ export type FieldKind =
   | 'mana'
   | 'step'
   | 'dayNight'
+  | 'mark'
   | 'dungeon'
   | 'dungeonOrNone'
   | 'colors';
@@ -63,6 +64,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
     ],
   },
   tap: { label: 'Tap or untap', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }, { key: 'tapped', label: 'Tapped', kind: 'bool', initial: true }] },
+  mark: { label: 'Say a permanent is solved, monstrous, renowned or saddled', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }, { key: 'as', label: 'It is', kind: 'mark', initial: 'solved' }, { key: 'on', label: 'It is so (untick: it is not)', kind: 'bool', initial: true }] },
   counters: {
     label: 'Add or remove counters',
     group: 'Cards',

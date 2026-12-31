@@ -1304,7 +1304,13 @@ export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' |
   /** Until end of turn (CR 702.171b; turn.ts takes it off). */
   | 'saddled'
   /** CR 701.60: it has menace and "This creature can't block" (suspect.ts). */
-  | 'suspected';
+  | 'suspected'
+  /** A Case (CR 720.3b). */
+  | 'solved';
+/** The designations the players see on a permanent (view.ts), and those they can give or take by hand (fix.ts 'mark'). */
+export const SEEN_MARKS = ['solved', 'monstrous', 'renowned', 'saddled', 'suspected', 'prepared'] as const;
+export const HAND_MARKS = ['solved', 'monstrous', 'renowned', 'saddled'] as const;
+export type HandMark = (typeof HAND_MARKS)[number];
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
@@ -1628,6 +1634,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'tokenCreated'
   /** creatureAttacked: the creatures that attacked, each of them once however often it did (CR 508.1), whoever controlled them. */
   | 'creatureAttacked'
+  /** creatureCardBuried: creature cards put into graveyards from anywhere, tokens not among them (CR 404.1, 111.7). */
+  | 'creatureCardBuried'
   /** crime: crimes the player committed (CR 700.13). */
   | 'crime'
   /** toughnessDied: the total toughness of the creatures that died (CR 700.4, 608.2h). */

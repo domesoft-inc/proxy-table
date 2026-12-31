@@ -331,8 +331,8 @@ export interface GameObject {
   attachedTo: Target | null;
   /** Seats that may see the object where it would be hidden (CR 701.20 reveal, look). */
   revealedTo: Seat[] | 'all';
-  /** In a hand, shown to everyone for its miracle until that ability has left the stack (CR 702.94b, miracle.ts). Absent otherwise. */
-  miracleShown?: true;
+  /** In a hand, shown to everyone for a while (hidden.ts hideShown): for its miracle, until that ability has left the stack (CR 702.94b); for its forecast, until a step that is no upkeep begins (CR 702.57b). Absent otherwise. */
+  shownFor?: 'miracle' | 'upkeep';
   /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
   onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */
@@ -864,7 +864,7 @@ export interface TurnLog {
   /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
   permanentsDied?: number[];
   /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
-  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean }[];
+  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean; /** A creature card, as it is there. */ creatureCard?: true }[];
   /** Permanent cards put into each seat's graveyard (CR 700.11), and permanents that left the battlefield under each seat's control. */
   descended?: number[];
   leftBattlefield?: number[];
@@ -980,6 +980,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
   if (what === 'descended' || what === 'leftBattlefield') return seats.reduce((n, s) => n + (log[what]?.[s] ?? 0), 0);
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
+  if (what === 'creatureCardBuried') return (log.intoGraveyard ?? []).filter((x) => x.creatureCard && seats.includes(x.seat)).length;
   if (what === 'creatureAttacked') return log.attacked.length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);

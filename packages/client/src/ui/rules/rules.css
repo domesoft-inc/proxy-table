@@ -199,6 +199,7 @@
 .badge.r-auto { background: var(--pt-accent-2); color: #04222a; text-transform: uppercase; letter-spacing: 0.05em; }
 .badge.r-refund { background: var(--pt-surface-3); color: var(--pt-text); }
 .badge.r-pick { background: var(--pt-gold); color: #2a1f00; }
+.badge.r-mark { color: var(--muted); }
 .badge.r-sick { color: var(--muted); }
 .badge.r-colors { display: inline-flex; gap: 2px; padding: 1px 3px; }
 .badge.r-colors .pip { font-size: 10px; line-height: 1; }
@@ -210,7 +211,7 @@
 .badge.r-loyalty, .badge.r-defense { font-weight: 700; }
 /* Opponents' cards are small: smaller labels, so the card still shows. */
 .bf.small .badge[class*='r-'] { font-size: 9px; line-height: 11px; padding: 0 2px; }
-.bf.small .badge.r-sick { display: none; }
+.bf.small .badge.r-sick, .bf.small .badge.r-mark { display: none; }
 /* The other face of the card under the pointer (F): over the ordinary enlarged copy. */
 .hover-preview.r-flip-preview { z-index: 91; }
 

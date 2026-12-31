@@ -94,6 +94,7 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
       out.push({ cls: 'r-defense', title: 'Defense: each damage takes one away', text: '⛨' + (obj.counters.defense ?? 0) });
       if (obj.protector !== undefined) out.push({ cls: 'r-protector', title: 'This player protects it: they block for it and cannot attack it', text: 'protected by ' + seatName(names, obj.protector) });
     }
+    for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This permanent is ' + m + '.', text: m });
     if (r.damage > 0) out.push({ cls: 'r-damage', title: 'Damage marked this turn', text: r.damage + ' dmg' });
     if (r.sick) out.push({ cls: 'r-sick', title: 'Summoning sick: it cannot attack or use {T} this turn', text: 'sick' });
     if (r.attacking) out.push({ cls: 'r-attack', title: 'Attacking', text: '⚔ ' + targetName(names, r.attacking) });

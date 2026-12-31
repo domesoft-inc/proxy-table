@@ -72,6 +72,9 @@ const becomePrepared: P<Steps> = map(
 /** "Target Mount you control becomes saddled until end of turn" (CR 702.171b). */
 const becomesSaddled: P<Steps> = map(seq(alt(objectRef, itRef), word('become', 'becomes'), lit('saddled until end of turn')), ([what]) => [{ op: 'designate', what, as: 'saddled' }]);
 
+/** "~ becomes solved", as "to solve" is written out (CR 720.3a). */
+const becomesSolved: P<Steps> = map(lit('~ becomes solved'), () => [{ op: 'designate', what: { t: 'self' }, as: 'solved' }]);
+
 /** "It becomes plotted", of a card just exiled (CR 702.170c; plot.ts). */
 const becomesPlotted: P<Steps> = map(seq(itRef, lit('becomes plotted')), ([what]) => [{ op: 'designate', what, as: 'plotted' }]);
 
@@ -86,7 +89,7 @@ const takesInitiative: P<Steps> = map(seq(opt(player), word('take', 'takes'), li
   return ONE_PLAYER.includes(who) && (who === 'you') === (verb === 'take') ? [{ op: 'takeInitiative', who }] : null;
 });
 
-export const designationClauses: P<Steps>[] = [ventures, takesInitiative, becomesPlotted, becomesDayNight, becomeMonarch, getEmblem, becomePrepared, becomesSaddled];
+export const designationClauses: P<Steps>[] = [becomesSolved, ventures, takesInitiative, becomesPlotted, becomesDayNight, becomeMonarch, getEmblem, becomePrepared, becomesSaddled];
 
 // ---------------------------------------------------------------------------------------------
 // Conditions

@@ -376,6 +376,7 @@ function fixText(state: GameState, lib: CardLibrary, op: FixOp, who: (s: Seat) =
     case 'damage': return 'sets the damage on ' + obj(op.obj) + ' to ' + op.set;
     case 'choice': return hasChoice(readChosen(op.chosen)) ? 'sets what was chosen for ' + obj(op.obj) + ' to ' + chosenWords(readChosen(op.chosen), who) : 'clears what was chosen for ' + obj(op.obj);
     case 'pt': return (op.mode === 'add' ? 'gives ' + obj(op.obj) + ' ' + signed(op.power) + '/' + signed(op.toughness) : 'makes ' + obj(op.obj) + ' ' + op.power + '/' + op.toughness) + until(op.until);
+    case 'mark': return op.on ? 'says ' + obj(op.obj) + ' is ' + op.as : 'says ' + obj(op.obj) + ' is not ' + op.as;
     case 'keyword': return (op.grant ? 'gives ' + obj(op.obj) + ' ' : 'takes ' + op.kw + ' from ' + obj(op.obj)) + (op.grant ? op.kw : '') + until(op.until);
     case 'control': return 'gives ' + who(op.to) + ' control of ' + obj(op.obj) + until(op.until);
     case 'attach': return op.to === null ? 'unattaches ' + obj(op.obj) : 'attaches ' + obj(op.obj) + ' to ' + target(op.to);

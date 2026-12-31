@@ -6,7 +6,7 @@
 // concede and setStops are for anyone at any time.
 import type { DungeonName } from './dungeons.js';
 import type { Chosen } from './chosen.js';
-import type { KeywordId } from './ir.js';
+import type { HandMark, KeywordId } from './ir.js';
 import type { Answer } from './prompts.js';
 import type { CardKey, ManaType, ObjId, Seat, Step, StopPrefs, Target, TokenDef, ZoneName } from './state.js';
 
@@ -56,6 +56,8 @@ export type FixOp =
   | { op: 'counters'; on: Target; kind: string; delta: number }
   /** Set, change or (with nothing in it) clear what was chosen for a permanent as it entered ("choose a color", CR 614.12; chosen.ts). */
   | { op: 'choice'; obj: ObjId; chosen: Chosen }
+  /** Give a permanent a designation (solved, monstrous, ...) or take it away; nothing triggers. */
+  | { op: 'mark'; obj: ObjId; as: HandMark; on: boolean }
   /** Set the damage marked on a permanent. */
   | { op: 'damage'; obj: ObjId; set: number }
   /** Change power and toughness: add to them (layer 7c) or set them (layer 7b). */

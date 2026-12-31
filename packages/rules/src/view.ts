@@ -24,7 +24,7 @@ import { legalActions, waitingOn } from './engine.js';
 import type { GameEvent } from './events.js';
 import { visibleTo } from './events.js';
 import type { Confidence } from './ir.js';
-import { minConfidence } from './ir.js';
+import { SEEN_MARKS, minConfidence } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import { findDef, printedValues } from './library.js';
 import type { CombatState, GameObject, GameState, ObjId, Seat, Target } from './state.js';
@@ -247,6 +247,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       partial: d.partial,
       // CR 707.2: what a permanent is a copy of is as public as the permanent.
       ...(obj.zone === 'battlefield' && isCopying(state, obj) ? { copy: true as const } : {}),
+      ...(obj.zone === 'battlefield' && SEEN_MARKS.some((m) => obj.designations?.includes(m)) ? { marks: SEEN_MARKS.filter((m) => obj.designations?.includes(m)) } : {}),
     };
   };
 

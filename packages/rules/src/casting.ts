@@ -950,7 +950,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && (st.ability.exhaust || st.ability.onlyOnce)) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
         noteModes(state, st);
         // CR 702.49a: the card is revealed from the hand to activate its ability, so everyone learns which it is.
-        if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
+        if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) {
+          emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
+          // CR 702.57b: a forecast card lies open until a step that is no upkeep begins.
+          if (st.ability.during?.join() === 'upkeep' && source.revealedTo !== 'all') { source.shownFor = 'upkeep'; source.revealedTo = 'all'; }
+        }
         emit(state, 'public', { k: 'activate', obj: obj.id, controller: seat });
       }
       const nested = state.casting?.obj === obj.id && state.casting.nested === true;

@@ -35,7 +35,7 @@ describe('the fix forms', () => {
     const all: FixKind[] = [
       'move', 'tap', 'counters', 'damage', 'choice', 'pt', 'keyword', 'control', 'attach', 'transform', 'removeFromCombat', 'addAttacker', 'addBlocker',
       'removeStackItem', 'addStackItem', 'token', 'life', 'commanderDamage', 'commanderCasts', 'addMana', 'draw', 'mill', 'shuffle', 'reveal', 'look',
-      'setStep', 'setPriority', 'dayNight', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'initiative', 'dungeon', 'dungeonDone', 'speed', 'blessing', 'emblem', 'removeEmblem', 'duplicateToken',
+      'setStep', 'setPriority', 'dayNight', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'mark', 'initiative', 'dungeon', 'dungeonDone', 'speed', 'blessing', 'emblem', 'removeEmblem', 'duplicateToken',
     ];
     expect([...FIX_KINDS].sort()).toEqual([...all].sort());
     for (const kind of FIX_KINDS) expect(FIX_FORMS[kind]!.label).not.toBe('');
@@ -153,6 +153,7 @@ describe('the fix forms', () => {
       setPriority: { seat: a },
       dayNight: { is: 'night' },
       monarch: { seat: 1 - a },
+      mark: { obj: land.id, as: 'solved', on: true },
       initiative: { seat: 1 - a },
       dungeon: { seat: a, name: 'Undercity', room: 2 },
       dungeonDone: { seat: a, name: 'Lost Mine of Phandelver', done: true },

@@ -405,6 +405,8 @@ export interface TokenPrint {
 
 export interface ObjectRulesView {
   name: string;
+  /** Designations it has: solved, monstrous, renowned and the like (CR 720.3b, 701.37, 702.112). Public. Absent when it has none. */
+  marks?: string[];
   types: string[];
   subtypes: string[];
   supertypes: string[];

@@ -95,6 +95,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   // "Reveal a Dinosaur card from your hand" (CR 701.20), "behold a Dragon" (CR 701.4a).
   map(seq(word('reveal'), word('a', 'an'), filterPhrase), ([, , f]) =>
     (f.plural || f.f.zone !== 'hand' || (f.f.controller !== undefined && f.f.controller !== 'you') ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: withoutPlace(f.f) }, n: 1 } })),
+  // A forecast ability (CR 702.57b): the card itself.
+  map(lit('reveal ~ from your hand'), () => ({ part: { k: 'reveal' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(word('behold'), word('a', 'an'), filterPhrase), ([, , f]) =>
     (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: f.f }, n: 1, orYours: true as const } })),
   // "Blight 1" (CR 701.68a).
