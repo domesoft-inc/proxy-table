@@ -1,3 +1,5 @@
+mod cards;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -11,6 +13,7 @@ pub fn run() {
     .plugin(tauri_plugin_persisted_scope::init())
     .plugin(tauri_plugin_process::init())
     .plugin(tauri_plugin_updater::Builder::new().build())
+    .invoke_handler(tauri::generate_handler![cards::read_card_list])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(

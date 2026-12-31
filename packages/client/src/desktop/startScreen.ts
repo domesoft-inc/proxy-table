@@ -2,16 +2,17 @@
 // own card folder up to date with the group's shared folder, then loads the cards from it. The
 // first time, when everything would have to be downloaded, the player may point at a Cockatrice
 // folder they already have and only what differs is fetched.
-import { loadIndex, type CardIndex } from '../data/cardIndex.js';
+import type { CardIndex } from '../data/cardIndex.js';
 import type { Rescan } from '../data/rescan.js';
 import { dirFromFileList } from '../fs/fileListFolder.js';
 import { h, setText } from '../ui/dom.js';
 import { loadFromFolder, type FolderOptions } from '../ui/folderScreen.js';
 import { brand } from '../ui/lobbyKit.js';
 import { setBotLinesSource } from '../ui/botLines.js';
+import { loadAppCards } from './cardLists.js';
 import { downloadUrl, parseManifest, planSummary, planSync, type Manifest } from './cardSync.js';
 import { MANIFEST_URL } from './config.js';
-import { appDisk, dirHandle, type Disk } from './disk.js';
+import { appDisk, type Disk } from './disk.js';
 import { hostCard } from './hostCard.js';
 import { parseHosts } from './hosts.js';
 import { chooseLibrary, chosenLibrary, libraryLocation, rememberLibrary } from './library.js';
@@ -69,7 +70,7 @@ function appRescan(): Rescan {
       await rememberHosts(manifest);
       return manifest;
     },
-    load: (disk, say) => loadIndex(dirHandle(disk), say),
+    load: loadAppCards,
   });
 }
 
@@ -144,7 +145,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
       barBox.hidden = true;
       say('Loading your cards…');
       try {
-        const index = await loadIndex(dirHandle(disk), (text) => (status.textContent = `${status.textContent ?? ''}${text}\n`.split('\n').slice(-6).join('\n')));
+        const index = await loadAppCards(disk, (text) => (status.textContent = `${status.textContent ?? ''}${text}\n`.split('\n').slice(-6).join('\n')));
         options.onRescan?.(appRescan());
         resolve(index);
       } catch (error) {
