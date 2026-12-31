@@ -1,8 +1,9 @@
 // The screens that open over the home screen: the deck editor, the Store, the Inventory, XP and
-// Challenges, Match History, the Casino, and the scoreboard after a game. None of them is needed to get to a
+// Challenges, Match History, the Casino, the patch notes, and the scoreboard after a game. None of them is needed to get to a
 // table, so the code of each is fetched the first time it is opened, not when the app starts.
 import { casinoMusic } from './audio/musicPlayer.js';
 import type { CardIndex } from './data/cardIndex.js';
+import { noteSeen, updated } from './data/seenVersion.js';
 import type { MatchReport } from './progress/scoreboard.js';
 import type { payGameSaved } from './progress/profile.js';
 import { backOf } from './ui/cardBacks.js';
@@ -139,6 +140,34 @@ export function openHistoryLayer(): void {
     const { openHistory } = await import('./progress/history.js');
     return () => openHistory(layer, () => layer.remove());
   });
+}
+
+/** The home screen's "What's new" button: the patch notes of every version so far. */
+export async function openPatchNotesLater(): Promise<void> {
+  try {
+    (await import('./ui/patchNotes.js')).openPatchNotes();
+  } catch (error) {
+    console.error('The patch notes could not be loaded.', error);
+  }
+}
+
+/** The first start after an update: what is new since the version this player had. Shown once. */
+export async function showNewsAfterUpdate(): Promise<void> {
+  let playedBefore = false;
+  try {
+    // The player's name, kept since long before the last version seen was.
+    playedBefore = localStorage.getItem('proxytable:name') !== null;
+  } catch {
+    // Without storage every start looks like the first: nothing is shown.
+  }
+  const news = updated(playedBefore);
+  if (!news) return;
+  try {
+    (await import('./ui/patchNotes.js')).openPatchNotes(news.from);
+    noteSeen();
+  } catch (error) {
+    console.error('The patch notes could not be loaded.', error);
+  }
 }
 
 /**

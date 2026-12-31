@@ -98,11 +98,11 @@ describe('what is loaded when the app starts', () => {
   });
 
   it('leaves the deck editor, the Store, the Inventory, the history and the scoreboard for when they are opened', () => {
-    const later = ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'store/chests/view.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts'];
+    const later = ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'store/chests/view.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts', 'ui/patchNotes.ts'];
     expect(names(atStart).filter((f) => later.includes(f) || f.startsWith('ui/deckEditor/'))).toEqual([]);
     // Each of them is still found from screens.ts, which fetches it.
     const screens = readFileSync(resolve(src, 'screens.ts'), 'utf8');
-    for (const file of ['ui/deckEditor/index', 'store/store', 'store/inventory', 'progress/history', 'progress/scoreboard', 'progress/mvpCard']) {
+    for (const file of ['ui/deckEditor/index', 'store/store', 'store/inventory', 'progress/history', 'progress/scoreboard', 'progress/mvpCard', 'ui/patchNotes']) {
       expect(screens).toContain(`import('./${file}.js')`);
       expect(existsSync(resolve(src, `${file}.ts`))).toBe(true);
     }

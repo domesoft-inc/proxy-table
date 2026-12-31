@@ -21,6 +21,8 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
   in list order that answers (`net/findHost.ts`, the server card in `ui/lobby.ts`). A player can
   type an address of their own, which is tried first.
 - **Updates.** On start it looks at the latest GitHub release and offers it (`update.ts`).
+  On the first start after an update the home screen shows what is new since the version the player had
+  (`showNewsAfterUpdate` in `screens.ts`). The notes are `docs/PATCH-NOTES.md`, which is built into the app.
 - **Decks.** "My decks" live in the app's own storage, and nowhere else unless the player
   chooses a folder for copies ("Open…" in the deck editor; `deckCopies.ts`). Then each is also written there
   as a `.cod` file, and a `.cod` file put there by hand becomes one of My decks; the app never writes over or
@@ -152,6 +154,9 @@ the matching permission in `packages/desktop/src-tauri/capabilities/default.json
 in the built app. Keep those permissions narrow.
 
 ## Releases
+
+Before a release, read `docs/PATCH-NOTES.md` once more: what stands under **Next version** is what every
+player sees after updating. Its heading stays as it is; the notes written next turn it into the number.
 
 **A release is made by merging to `main` with a new version. Ask the repo's owners before raising
 the version or merging, every time.** A release reaches every installed copy, which offers it to

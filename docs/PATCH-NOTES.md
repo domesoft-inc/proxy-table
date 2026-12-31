@@ -1,7 +1,11 @@
 # Patch notes
 
-What changed for players, newest first. A change that players will notice adds its line under
-**Next version** in the same pull request; when a version is released, that heading becomes its number.
+What changed for players, newest first. The app shows these notes after an update and under **What's new**,
+so they are written for players. A change that players will notice adds its line under **Next version** in the
+same pull request. A release leaves that heading as it is: the app shows it as the version it is. The first
+notes after a release turn it into the released number, `## 0.1.24`, and start a new **Next version** above it.
+
+Only headings, lists, bold and `code` are shown as such (`packages/client/src/ui/patchNotesText.ts`).
 
 ## Next version
 
@@ -46,6 +50,11 @@ library is one window instead of two, and long games with music on use less memo
 - Point at a picture to see the card enlarged.
 - Cards you look at from the top of your library, to scry for example, stay in the order they lie in.
 - Choosing cards from a graveyard or from exile works the same way.
+
+### What's new, in the app
+
+- After an update, the app shows what changed, once. **What's new** on the home screen shows it again, with
+  the notes of earlier versions.
 
 ### Less memory in long games
 

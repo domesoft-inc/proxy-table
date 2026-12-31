@@ -17,7 +17,8 @@ The group plays with the **Windows app**.
 
 You do not need Cockatrice, and you have no folder to look after: each time it starts, the app fetches
 new and changed cards. **Re-scan cards** on the main menu does the same without a restart. When a new
-version is out, the app offers it: press **Update and restart**.
+version is out, the app offers it: press **Update and restart**. Afterwards it shows what changed, once;
+**What's new** on the main menu shows it again.
 
 **Hosting from the app.** If nobody is hosting, press **Host a game** on the main menu. It needs
 Tailscale, a free program, with an account of your own; the app tells you each step. Friends who only
