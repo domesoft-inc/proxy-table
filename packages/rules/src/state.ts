@@ -715,7 +715,7 @@ export interface PlayerState {
   speed?: number;
   /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
   spedUp?: number;
-  /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c). Absent when there is none. */
+  /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c), 'enduringStory' (CR 702.195b). Absent when there is none. */
   designations?: string[];
 }
 

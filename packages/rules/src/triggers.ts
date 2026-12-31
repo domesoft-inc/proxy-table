@@ -14,7 +14,7 @@
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers, roomsAgain, triggerStopped } from './replace.js';
 import { auraInYard } from './auraYard.js';
-import { hasBlessing } from './blessing.js';
+import { hasBlessing, hasStory } from './blessing.js';
 import { onlyIfPaid, paidKeyword } from './copyKeywords.js';
 import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
@@ -503,7 +503,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
     case 'completedDungeon': return hasCompleted(state, ctx.controller, c.name);
-    case 'designated': return c.as === 'initiative' ? initiativeOf(state) === ctx.controller : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
+    case 'designated': return c.as === 'enduringStory' ? hasStory(state, ctx.controller) : c.as === 'initiative' ? initiativeOf(state) === ctx.controller : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
   }
 }

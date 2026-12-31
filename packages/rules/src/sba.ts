@@ -10,7 +10,7 @@
 // makes them cease to exist as they leave the stack), k (world rule), r-aa.
 import { isBestowed, unattach } from './bestow.js';
 import { ask, makePrompt, pushTasks, takeAnswers } from './agenda.js';
-import { checkAscend } from './blessing.js';
+import { checkAscend, checkStoried } from './blessing.js';
 import { useRegeneration } from './replace.js';
 import { withArmor } from './umbra.js';
 import { chooseProtector, protectorOptions } from './battles.js';
@@ -304,6 +304,7 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   leaveCombatUnlessCreature(state, lib);
   // Nor is this one (CR 702.131b): the city's blessing, for a player with ascend and ten permanents.
   checkAscend(state, lib);
+  checkStoried(state, lib);   // CR 702.195a
   // CR 702.179a.
   checkEngines(state, lib);
   // CR 704.5t: the ability of a dungeon's last room must be seen as waiting first.

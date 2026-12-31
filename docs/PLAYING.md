@@ -742,7 +742,7 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 - **Dungeons and the initiative** show next to a player's name: the room they are in (hold the pointer over
   it to read what it did and where it leads), the dungeons they have completed, and who has the initiative.
   Where a dungeon parts, you are asked which way to go. To put any of it right, right-click the player.
-- **The monarch, the city's blessing and emblems** show next to a player's name; hold the pointer over
+- **The monarch, the city's blessing, an enduring story and emblems** show next to a player's name; hold the pointer over
   one to read what it does. The game keeps track of them by itself: the monarch draws a card at the end
   of their turn, and a creature that deals combat damage to the monarch makes its controller the
   monarch. To give or take one by hand, right-click the player.

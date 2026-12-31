@@ -30,7 +30,7 @@ import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
-import { hasBlessing } from './blessing.js';
+import { hasBlessing, hasStory } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
 import { hasCompleted, initiativeOf } from './dungeons.js';
@@ -398,7 +398,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'theirTurn': return that === undefined ? null : state.turn.active === that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
     case 'completedDungeon': return hasCompleted(state, you, c.name);
-    case 'designated': return c.as === 'initiative' ? initiativeOf(state) === you : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
+    case 'designated': return c.as === 'enduringStory' ? hasStory(state, you) : c.as === 'initiative' ? initiativeOf(state) === you : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     // CR 712.4a is asked by triggers only (compile.ts settleOwnWords).
     case 'ownAll': case 'manual': return null;
   }

@@ -250,7 +250,7 @@ export type EventBody =
    * A designation of a player changed (CR 726, 702.131c): seat became the monarch (null: there is
    * no monarch any more), or got the city's blessing (null with from: a fix took it from that seat).
    */
-  | { k: 'designation'; as: 'monarch' | 'cityBlessing' | 'initiative'; seat: Seat | null; from?: Seat }
+  | { k: 'designation'; as: 'monarch' | 'cityBlessing' | 'initiative' | 'enduringStory'; seat: Seat | null; from?: Seat }
   /**
    * A spell or ability with instructions was carried out and the game is as it was before: no
    * card moved, no number changed, no effect began. Often that is right (nothing to destroy, X is

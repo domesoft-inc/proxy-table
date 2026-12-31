@@ -75,7 +75,7 @@ export const MORE_KEYWORDS = [
   // A cast trigger that copies the spell (copyKeywords.ts, CR 702.40); cascade (CR 702.85) is carried out the same way.
   'storm',
   // The city's blessing (blessing.ts, CR 702.131).
-  'ascend',
+  'ascend', 'storied',
   // Suspend N—cost (suspend.ts): n and a cost; neither on a card that was given suspend in exile (CR 702.62).
   'suspend',
   // An alternative cost that gives haste and a card as it dies, and sacrifices the permanent at the next end step (dash.ts, CR 702.152): takes a cost.
@@ -1931,7 +1931,7 @@ export type ConditionIR =
   /** "If it's night" (CR 732.1). */
   | { c: 'dayNight'; is: 'day' | 'night' | 'neither' }
   /** "If you're the monarch" (CR 726.1), "if you have the city's blessing" (CR 702.131c): said of the controller. */
-  | { c: 'designated'; as: 'monarch' | 'cityBlessing' | 'noMonarch' | 'initiative' }
+  | { c: 'designated'; as: 'monarch' | 'cityBlessing' | 'noMonarch' | 'initiative' | 'enduringStory' }
   /** "You've completed a dungeon", or the one of that name (CR 309.7). */
   | { c: 'completedDungeon'; name?: string }
   /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */

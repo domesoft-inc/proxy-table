@@ -207,6 +207,7 @@ export const KEYWORDS: readonly Keyword[] = [
   kw('Split second', 'While it is on the stack, nobody can cast spells or use non-mana abilities.'),
   kw('Spree', 'Choose one or more modes and pay the extra cost of each.'),
   kw('Squad', 'Pay the squad cost any number of times to get that many token copies.'),
+  kw('Storied', 'If you control three or more artifacts, legendaries and Sagas in all, you have an enduring story for the rest of the game.', ['enduring story']),
   kw('Storm', 'When you cast it, copy it once for each spell cast before it this turn.'),
   kw('Stun counter', 'When the permanent would untap, remove a stun counter instead.'),
   kw('Sunburst', 'Enters with a counter for each color of mana spent on it.'),

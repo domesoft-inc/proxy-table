@@ -1649,7 +1649,7 @@ function staticVariants(text: string, toks: readonly Token[], c: ParseCtx): Abil
     if (!cond || !end(toks, cond.i, c)) continue;
     const left = whole(staticAbility)(toks.slice(0, u), 0, c);
     if (!left || left.v.cond) continue;
-    if (!left.v.mods.every((m) => 'rule' in m && ['cantAttack', 'cantBlock', 'mustAttack', 'mustAttackMost'].includes(m.rule.k))) continue;
+    if (!left.v.mods.every((m) => 'rule' in m && ['cantAttack', 'cantBlock', 'mustAttack', 'mustAttackMost', 'doesntUntap'].includes(m.rule.k))) continue;
     return [{ kind: 'static', mods: left.v.mods, cond: cond.v }];
   }
   const first = ifAttached(toks, 0, c);

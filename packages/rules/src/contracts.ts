@@ -351,6 +351,8 @@ export interface PlayerView {
   speed?: number;
   /** This player has the city's blessing (CR 702.131c). Public. Absent when not. */
   blessing?: true;
+  /** This player has an enduring story (CR 702.195). Public. Absent when not. */
+  story?: true;
   /** The emblems this player has (CR 114), oldest first, each with the words of its abilities. Public. Absent when none. */
   emblems?: { id: ObjId; text: string[] }[];
   /** The viewer's own stops; null for other seats. */
