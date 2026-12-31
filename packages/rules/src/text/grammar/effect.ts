@@ -56,7 +56,7 @@ import { oneOfExiled } from './oneOfExiled.js';
 import { choiceSpares } from './choiceSpares.js';
 import { eachNames, eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
 import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented } from './shields.js';
-import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, firstDecides, groupOffer, happensOnce, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
+import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, unlessBurned, firstDecides, groupOffer, happensOnce, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
 import { conditionThisWay, whenDamagedDies, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
@@ -2295,6 +2295,19 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
           return;
         }
         break;
+      }
+      const burned = unlessBurned(t, u, c);
+      if (burned && burned.i === e) {
+        const before = chain(text, toks, s, u, c);
+        const only = before.length === 1 ? before[0] : undefined;
+        if (!only || !(calledOff(before) || (only.op === 'counter' && !only.unless))) break;
+        const { who: by, hurt } = burned.v;
+        // Whose choice it is must be plain: the controller of the one thing aimed at, the player aimed at, or an opponent aimed at for this alone.
+        const aimed = aimedObjects(before);
+        const hit = 'who' in only && (only.who === 'targetPlayer' || only.who === 'targetOpponent') ? only.who : null;
+        if (by === 'controllerOfIt' ? aimed.length !== 1 || aimed[0]?.max !== 1 : by === 'thatPlayer' ? hit === null : hit !== null || aimed.length > 0) break;
+        out.steps.push({ op: 'pay', who: by === 'thatPlayer' ? hit as PlayerRef : by, cost: { parts: [] }, named: true, then: { steps: [hurt] }, otherwise: { steps: before }, ...(by === 'controllerOfIt' ? { ofAimed: true as const } : {}) });
+        return;
       }
       const r = unlessPays(t, u, c);
       if (!r && at(t, u, word('unless'), c) !== null && chain(text, toks, s, e, c).some((x) => x.op === 'manual')) {

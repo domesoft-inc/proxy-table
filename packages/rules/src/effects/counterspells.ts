@@ -304,7 +304,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   const paid = (by?: Seat): Out => {
     if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
     // "If a player does, ... that player": the one of the group who did.
-    if (by !== undefined && step.then && (step.who === 'eachOpponent' || step.who === 'eachPlayer') && /"thatPlayer"|"name":"player"/.test(JSON.stringify(step.then))) {
+    if (by !== undefined && step.then && (step.named || step.who === 'eachOpponent' || step.who === 'eachPlayer') && /"thatPlayer"|"name":"player"/.test(JSON.stringify(step.then))) {
       return [{ op: '_player', binding: { player: by } }, ...clone(step.then.steps), { op: '_player', binding: run.st.bindings.player ?? null }];
     }
     return step.then?.steps ?? 'next';
@@ -371,7 +371,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       const plain = step.then !== undefined && step.cost.mana === undefined && isFree(cost);
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: plain ? 'deciding whether to allow something' : 'deciding whether to pay',
-        body: { k: 'yesNo', text: plain ? 'Have this happen: ' + comesOfIt(run, step.then as EffectIR, seat, step.who) + '?' + orElse(run, { ...step, then: undefined }, seat) : payQuestion(costText(cost)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: plain ? 'Have this happen: ' + comesOfIt(step.named ? { ...run, st: { ...run.st, bindings: { ...run.st.bindings, player: { player: seat } } } } : run, step.then as EffectIR, seat, step.who) + '?' + orElse(run, { ...step, then: undefined }, seat) : payQuestion(costText(cost)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
       }));
     } else {
       const short = cannotPay(run, seat, cost, run.self, run.obj.id, orElse(run, { ...step, then: undefined }, seat).replace(' If you do not: ', ' What follows: '));

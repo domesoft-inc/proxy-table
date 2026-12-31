@@ -527,6 +527,8 @@ export type StepIR =
       x?: Quantity;
       /** "Do this only once each turn": paying, not being asked (CR 603.2h). */
       once?: true;
+      /** "... unless its controller has ~ deal 4 damage to them": in then, "that player" is the one who agreed. */
+      named?: true;
       /** "Tap target creature unless its controller pays {1}": with who 'controllerOfIt', of the one target of otherwise, not of anything named before (CR 118.12a). */
       ofAimed?: true;
       /** "unless all players pay a combined cost of {5}": the players of who pay it between them, each what they offer in turn order (CR 101.4). */

@@ -624,7 +624,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           st.named = was;
           break;
         }
-        if (s.op === 'pay' && s.then && !s.together && (s.who === 'eachOpponent' || s.who === 'eachPlayer')) {
+        if (s.op === 'pay' && s.then && !s.together && (s.named || s.who === 'eachOpponent' || s.who === 'eachPlayer')) {
           // "If a player does, ... that player": the one who paid or accepted, and nobody where nobody did.
           const was = st.named;
           st.named = true;

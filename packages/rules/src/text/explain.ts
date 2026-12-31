@@ -1356,6 +1356,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       // Nothing to pay: "target opponent may have you draw three cards". What is paid by doing is a sentence of its own.
       if (free && s.then && s.xIn === undefined) {
+        const hurt = s.named && s.otherwise ? s.then.steps[0] : undefined;
+        if (hurt?.op === 'damage' && typeof hurt.n === 'number' && s.otherwise) return one(chainText(s.otherwise.steps) + ' unless ' + (s.ofAimed ? 'its controller' : s.who === 'targetPlayer' ? 'that player' : PLAYER_WORDS[s.who]) + ' has ~ deal ' + hurt.n + ' damage to them');
         // What you do is said of you, beside the player who decides.
         const mine = (steps: readonly StepIR[]): string => (steps[0] && 'who' in steps[0] && steps[0].who === 'you' ? 'you ' : '') + chainText(steps);
         const group = s.who === 'eachOpponent' || s.who === 'eachPlayer';
