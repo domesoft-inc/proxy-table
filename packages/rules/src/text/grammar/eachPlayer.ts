@@ -95,7 +95,7 @@ const fromHands: P<Steps> = map(
   seq(player, opt(word('may')), word('put', 'puts', 'exile', 'exiles'), alt(map(lit('any number of'), () => ({ n: 99, upTo: true })), map(seq(lit('up to'), count), ([, n]) => ({ n, upTo: true })), map(count, (n) => ({ n, upTo: false }))), filterPhrase, lit('from their hand'),
     opt(alt(map(lit('onto the battlefield tapped'), () => 'tapped' as const), map(lit('onto the battlefield'), () => 'play' as const), map(lit('on the bottom of their library'), () => 'bottom' as const)))),
   ([who, may, verb, many_, f, , to]): Steps | null => {
-    if (!GROUPS.includes(who) || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined || verb.startsWith('exile') !== (to === undefined) || verb.endsWith('s') !== (may === undefined)) return null;
+    if (!TOLD.includes(who) || (!GROUPS.includes(who) && to !== undefined) || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined || verb.startsWith('exile') !== (to === undefined) || verb.endsWith('s') !== (may === undefined)) return null;
     const filter = sortFilter({ ...f.f, zone: 'hand' });
     const upTo = may !== undefined || many_.upTo;
     // "Each player may put two cards": two or none, which is not "up to two".
@@ -118,7 +118,7 @@ const fromYards: P<Steps> = alt<P<Steps>[]>(
     (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
       : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1, ...(random !== undefined ? { random: true as const } : { by: 'you' as const }) }, { op: 'exile', what: { t: 'it' } }])),
   map(seq(player, word('exiles'), word('a', 'an'), filterPhrase, lit('from their graveyard')), ([who, , , f]): Steps | null =>
-    (!GROUPS.includes(who) || f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1 }, { op: 'exile', what: { t: 'it' } }])),
+    (!TOLD.includes(who) || f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1 }, { op: 'exile', what: { t: 'it' } }])),
 );
 
 const oneOfKind: P<CardType> = map(seq(word('a', 'an'), tok((tk) => (tk.k === 'word' && (CARD_TYPES as readonly string[]).includes(tk.w) && tk.w !== 'instant' && tk.w !== 'sorcery' ? (tk.w as CardType) : null))), ([, k]) => k);

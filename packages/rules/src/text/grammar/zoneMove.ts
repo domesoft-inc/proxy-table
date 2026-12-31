@@ -78,6 +78,15 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Target player puts all the cards from their graveyard on the bottom of their library in a random order" (CR 401.4).
   map(seq(target, word('puts'), alt(lit('all the cards from their graveyard'), lit('all cards from their graveyard'), lit('their graveyard')), lit('on the bottom of their library'), opt(lit('in a random order'))), ([whose, , , , random]): Steps | null =>
     (whose.t !== 'target' || whose.req.what !== 'player' ? null : [{ op: 'move', what: { t: 'each', filter: { zone: 'graveyard' }, of: whose }, to: 'library', pos: 'bottom', ...(random ? { random: true as const } : {}) }])),
+  // "Return a creature card at random from your graveyard to your hand" (CR 608.2d): the generator chooses.
+  map(seq(word('return'), word('a', 'an'), filterPhrase, lit('at random from your graveyard'), alt(map(lit('to your hand'), () => 'hand' as const), map(seq(lit('to the battlefield'), opt(word('tapped'))), ([, t]) => (t ? 'tapped' as const : 'play' as const)))), ([, , f, , to]): Steps | null =>
+    (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [{ op: 'chooses', who: 'you', filter: sortFilter({ ...f.f, zone: 'graveyard', controller: 'you' }), n: 1, any: true, random: true },
+      to === 'hand' ? { op: 'returnToHand', what: { t: 'it' } } : { op: 'move', what: { t: 'it' }, to: 'battlefield', ...(to === 'tapped' ? { tapped: true as const } : {}) }])),
+  // "Target player shuffles their graveyard into their library" (CR 701.24).
+  map(seq(target, lit('shuffles their graveyard into their library')), ([whose]): Steps | null =>
+    (whose.t !== 'target' || whose.req.what !== 'player' || whose.req.max !== 1 ? null : [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard' }, of: whose } }])),
+  // "Put target card from a graveyard on your choice of the top or bottom of its owner's library" (CR 401.4, 608.2d).
+  map(seq(word('put'), objectRef, lit('on your choice of the top or bottom of its owner\'s library')), ([, what]): Steps | null => (what.t === 'each' || what.t === 'several' || (what.t === 'target' && what.req.max !== 1) ? null : [{ op: 'ownerTucks', what, by: 'you' }])),
   // "Exile a card from your graveyard at random": the generator chooses.
   map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('at random')), ([, , f]): Steps | null =>
     (f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'you' ? null : [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true, random: true }, { op: 'exile', what: { t: 'it' } }])),

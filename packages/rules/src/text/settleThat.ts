@@ -5,7 +5,7 @@
 // equal to that creature's power"), the words mean something named earlier: the one target or the
 // event's object the noun fits is put in its place. With none or several, nobody can tell, and the
 // line is not understood.
-import type { AbilityIR, CostIR, EffectIR, Ref, StepIR } from '../ir.js';
+import type { AbilityIR, CostIR, EffectIR, Ref, StepIR, TriggerIR } from '../ir.js';
 import { dealsAny } from '../ir.js';
 import type { Kinds, ThatNoun } from './grammar/referents.js';
 import { fits, kindsOfFilter, kindsOfRef } from './grammar/referents.js';
@@ -20,7 +20,7 @@ interface State { cur: Ante | null; seen: Ante[]; any: boolean }
 
 const UNKNOWN: Ante = { ref: null, kinds: null, unknown: true };
 /** Instructions that act on no object: "it" stays what it was. */
-const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'lifeBecomes', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
+const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'setLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
 /** Instructions about players only: "it" stays what it was, and they name no object of their own. */
 const PLAYERS_ONLY: ReadonlySet<string> = new Set(['draw', 'playerRule', 'extraTurn', 'skip', 'becomeMonarch', 'loseGame', 'winGame']);
 /** Instructions after which what they acted on is no longer where it was (a move onto the battlefield brings it there: touched). */
@@ -104,6 +104,15 @@ function amountOfTarget(s: StepIR, said: boolean): StepIR {
   return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, k === 'n' || k === 'p' || k === 't' ? put(v) : v])) as unknown as StepIR;
 }
 
+/** How a cost took the one thing "that <noun>" can mean, when it took one thing only and the noun fits it. */
+function costTook(cost: CostIR | undefined, noun: ThatNoun): 'sacrifice' | 'discard' | 'exile' | null {
+  const gave = cost?.parts.filter((p) => 'what' in p) ?? [];
+  const [p] = gave;
+  if (gave.length !== 1 || !p || !('what' in p) || (p.k !== 'sacrifice' && p.k !== 'discard' && p.k !== 'exile') || p.what.t !== 'choose' || p.n !== 1 || p.all || p.random) return null;
+  if (p.k === 'sacrifice') return fits(noun, kindsOfFilter(p.what.filter)) === 'yes' ? 'sacrifice' : null;
+  return noun === 'card' ? p.k : null;
+}
+
 /** Whether a cost takes anything but the source itself: "it" may then be that. */
 const hasObjects = (cost: CostIR | undefined): boolean => cost?.parts.some((p) => 'what' in p && p.what.t !== 'self') === true;
 
@@ -181,6 +190,13 @@ export function settleThat(said: Body): Settled {
     if (typeof x !== 'object' || x === null || isEffect(x) || isAbility(x)) return x;
     if (Array.isArray(x)) return x.map((y) => own(y, st, later));
     const rec = x as Rec;
+    // "Sacrifice another creature: Draw X cards, where X is that creature's power", "discard a card: ... that card's mana value": the one the cost took (CR 608.2h).
+    if (typeof rec.stat === 'string' && !st.any && !b.when) {
+      const of = rec.of as Rec;
+      const given = of?.t === 'it' && typeof of.noun === 'string' ? costTook(b.cost, of.noun as ThatNoun) : null;
+      if (given === 'sacrifice') return { ...rec, of: { t: 'bound', name: 'sacrificed' } };
+      if (given !== null) return { result: given === 'discard' ? 'discarded' : 'exiled', by: rec.stat, paid: true };
+    }
     // "~ and that creature": the other one is never ~ itself.
     if (rec.t === 'several' && Array.isArray(rec.of) && (rec.of as Rec[])[0]?.t === 'self') return { ...rec, of: own(rec.of, { ...st, cur: { ref: null, kinds: null, self: true } }, later) };
     if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later, rec.each === true);
@@ -240,7 +256,8 @@ export function settleThat(said: Body): Settled {
   const runStep = (said: StepIR, st: State, later: boolean): StepIR => {
     const s = mine && !st.any && !later ? ownFirst(said) : said;
     // After an event about ~ itself, "that creature" is not ~: it is the target the same instruction names.
-    const own_ = own(st.cur === null && st.any ? amountOfTarget(s, true) : s, st, later) as StepIR;
+    // Named nowhere before: "that creature" is then the instruction's own target, unless the event or the cost was about one.
+    const own_ = own(st.cur === null && (st.any || (!b.when && !hasObjects(b.cost))) ? amountOfTarget(s, true) : s, st, later) as StepIR;
     const apart = s.op === 'delayed';
     const inner: State = apart ? { cur: st.cur, seen: [...st.seen], any: st.any } : st;
     // "Until end of turn, whenever a creature deals combat damage to you, destroy that creature": the later event's own object (CR 603.7c).
@@ -275,9 +292,12 @@ export function settleThat(said: Body): Settled {
   // An event may be about an object the words can mean ("Whenever you cast a spell, copy that spell"); a step of the turn or a gain of life is about none.
   const start: State = { cur: null, seen: [], any: b.when !== undefined && [b.when, ...(b.when.or ?? [])].some((w) => !NO_OBJECT_EVENTS.has(w.ev)) };
   // "Whenever ~ blocks a creature": the event's "it" is the creature on the other side (triggers.ts).
-  const about = b.when?.opposing ?? b.when?.filter;
+  // What the spell targets, where the words speak of that (TriggerMore.aboutTarget).
+  const { more, targets } = (b.when ?? {}) as Partial<TriggerIR>;
+  const aimed = more?.aboutTarget ? targets ?? more.targetsOnly ?? {} : undefined;
+  const about = (aimed as { nameIsSelf?: true } | undefined) ?? b.when?.opposing ?? b.when?.filter;
   if (b.when && about && about.nameIsSelf !== true) {
-    const event: Ante = { ref: { t: 'bound', name: 'it' }, kinds: kindsOfFilter(about as never, b.when.ev === 'cast' ? 'stack' : 'battlefield') };
+    const event: Ante = { ref: { t: 'bound', name: 'it' }, kinds: kindsOfFilter(about as never, b.when.ev === 'cast' && !aimed ? 'stack' : 'battlefield') };
     start.cur = event;
     start.seen.push(event);
   }

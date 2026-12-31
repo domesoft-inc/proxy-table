@@ -13,6 +13,6 @@ const total: P<Quantity> = alt<P<Quantity>[]>(map(lit('equal to your starting li
 
 /** The players named, and the total each comes to: what they gain or lose is the difference. */
 export const lifeBecomes: P<StepIR[]> = alt<P<StepIR[]>[]>(
-  map(seq(whose, lit('life total becomes'), total), ([who, , n]): StepIR[] => [{ op: 'lifeBecomes', who, n }]),
-  map(seq(opt(word('you')), lit('may have'), whose, lit('life total become'), total), ([, , who, , n]): StepIR[] => [{ op: 'may', who: 'you', body: { steps: [{ op: 'lifeBecomes', who, n }] } }]),
+  map(seq(whose, lit('life total becomes'), total), ([who, , n]): StepIR[] => [{ op: 'setLife', who, n }]),
+  map(seq(opt(word('you')), lit('may have'), whose, lit('life total become'), total), ([, , who, , n]): StepIR[] => [{ op: 'may', who: 'you', body: { steps: [{ op: 'setLife', who, n }] } }]),
 );

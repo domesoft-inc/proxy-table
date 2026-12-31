@@ -365,6 +365,7 @@ export class PromptDraft {
       case 'chooseObjects': {
         if (this.objs.length < b.min || this.objs.length > b.max) return 'Choose ' + rangeText(b.min, b.max) + '.';
         if (b.atMost && this.picked(b.atMost) > b.atMost.n) return 'Total ' + STAT_WORDS[b.atMost.stat] + ' ' + this.picked(b.atMost) + ': no more than ' + b.atMost.n + '.';
+        if (b.atLeast && this.picked(b.atLeast) < b.atLeast.n) return 'Total ' + STAT_WORDS[b.atLeast.stat] + ' ' + this.picked(b.atLeast) + ': ' + b.atLeast.n + ' or more is needed.';
         const total = this.totalPower();
         return b.totalPower === undefined || total === null || total >= b.totalPower ? null : 'Total power ' + total + ': ' + b.totalPower + ' or more is needed.';
       }

@@ -2,6 +2,7 @@
 // reading explain.ts gives of every other trigger, kept apart so that file changes by two lines.
 import type { ObjectFilter, TriggerIR } from '../ir.js';
 import { nthEventText, ordinalWord } from './explainTurn.js';
+import { wideText } from './explainWide.js';
 
 /** What explain.ts lends: its own words for filters. */
 export interface Words {
@@ -45,6 +46,8 @@ function eventText(w: TriggerIR, h: Words): string | null {
   // "you draw your first card each turn", "loses life for the first time each turn" (explainTurn.ts).
   const nth = nthEventText(w);
   if (nth !== null) return nth;
+  const wide = wideText(w, h);
+  if (wide !== null) return wide;
   // "You create a token" (grammar/triggerEvents.ts made).
   if (w.made) return 'Whenever you create ' + h.aFilter(besidesController(f));
   switch (w.ev) {
@@ -120,6 +123,9 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
       if (e.ev === 'enters' || e.ev === 'cast') out += fromText(e);
     }
     if (e.nth !== undefined && e.ev === 'losesLife') return out;
+    if (e.more?.time?.[0] === '=' && e.ev !== 'rolls') out += e.turn === 'your' ? ' for the first time during each of your turns' : ' for the first time each turn';
+    if (e.more?.time && e.turn === 'your' && (e.more.time[0] === '=' || e.ev === 'cast')) return out;
+    if ((e.during?.length ?? 0) > 2) out += ' during combat';
     return out + (e.turn === 'your' ? ' during your turn' : e.turn === 'notYours' ? " during an opponent's turn" : e.turn === 'notTheirs' ? " during a turn that isn't theirs" : '');
   };
   const { or, ...first } = w;

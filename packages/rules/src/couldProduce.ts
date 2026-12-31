@@ -168,6 +168,7 @@ export function landsCouldProduce(state: GameState, lib: CardLibrary, seat: Seat
   const out = new Set<ManaType>();
   for (const d of lands) {
     if ((spec.lands === 'you') !== (d.controller === seat)) continue;
+    if (spec.basic && !d.supertypes.includes('basic')) continue;
     if (spec.subtype !== undefined && !d.subtypes.includes(spec.subtype)) continue;
     for (const m of known[d.id] ?? []) if (spec.of === 'type' || m !== 'C') out.add(m);
   }

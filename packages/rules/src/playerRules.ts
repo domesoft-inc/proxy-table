@@ -121,6 +121,12 @@ export function castThisTurn(state: GameState, seat: Seat, filter: ObjectFilter 
   return (log?.asCast ?? []).filter((d) => d.controller === seat && matchBody(state, { ...filter, controller: 'any' }, d, seat, null)).length;
 }
 
+/** Whether d is what a resolved "the next spell you cast this turn ..." is about: the spell of seat's that would be the nth of its kind (CR 611.2). */
+export function nextSpellGets(state: GameState, seat: Seat, d: Derived, gets: Rule<'nextSpell'>['gets']): boolean {
+  return (state.playerRules ?? []).some(({ rule, seats, source }) => rule.k === 'nextSpell' && rule.gets === gets && seats.includes(seat) && matchBody(state, { ...rule.spells, controller: 'any' }, d, seat, source)
+    && castThisTurn(state, seat, rule.spells) === (rule.nth ?? 0) - 1);
+}
+
 /**
  * Why nobody may cast a spell or activate an ability that is no mana ability while a spell with
  * split second is on the stack (CR 702.61a), or null. The spell being cast itself is not on it in
