@@ -297,3 +297,17 @@ describe('targets that share a type, when one has left (CR 608.2b, 608.2h)', () 
     expect([see(t, 'Test Elf').keywords.includes('flying'), t.sc.find('Test Tunnel').zone]).toStrictEqual([true, 'graveyard']);
   });
 });
+
+describe('damage an Aura sends on to the creature (CR 614.9, 616.1)', () => {
+  it('is not sent on when its player has it prevented first (G18)', () => {
+    const pact = thing('Pact', 'Enchantment — Aura', 'Enchant creature you control\nAll damage that would be dealt to you is dealt to enchanted creature instead.');
+    const fog = thing('Calm', 'Enchantment', 'Prevent all damage that would be dealt to you.');
+    const after = (more: CardSpec[]): unknown[] => {
+      const t = playTable({ turn: { active: 1, priority: 1 }, libraries: [lands(), lands()], battlefield: [[ox('Host', 1, 4), placed(pact, { attachedTo: 'Test Host' }), ...more], [ox('Foe', 3, 3)]] });
+      fight(t, [['Test Foe', 0]]);
+      return [t.life(0) - 40, t.sc.find('Test Host').damage];
+    };
+    expect(after([])).toStrictEqual([0, 3]);
+    expect(after([fog])).toStrictEqual([0, 0]);
+  });
+});

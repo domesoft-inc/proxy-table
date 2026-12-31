@@ -192,7 +192,8 @@ function redirectedBy(state: GameState, board: readonly Derived[], byId: Readonl
  */
 function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan } {
   // CR 615.12: "damage can't be prevented".
-  const hits = redirectedByAura(state, lib, board, byId, (damageUnpreventable(state, lib) ? given.map((h): Hit => ({ ...h, unpreventable: true })) : given).map((h) => redirected(state, board, byId, h, combat)));
+  const hits = redirectedByAura(state, lib, board, byId, (damageUnpreventable(state, lib) ? given.map((h): Hit => ({ ...h, unpreventable: true })) : given).map((h) => redirected(state, board, byId, h, combat)),
+    (h) => !h.unpreventable && prevention(state, board, h, null, combat).all);
   const p = damagePlan(state, lib, board, byId, hits, combat, picks, (i) => {
     const hit = hits[i] as Hit;
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;

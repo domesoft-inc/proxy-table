@@ -502,13 +502,14 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
  */
 /**
  * Damage a player would take that is dealt to the creature an Aura of theirs enchants instead
- * (CR 614.9); with several, the earliest takes it. Nothing moves when that creature is gone.
+ * (CR 614.9); with several, the earliest takes it. Nothing moves when that creature is gone, nor where
+ * the damage would all be prevented as it is (kept): its player would have that applied first (CR 616.1).
  */
-export function redirectedByAura<T extends ReplHit>(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly T[]): readonly T[] {
+export function redirectedByAura<T extends ReplHit>(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly T[], kept: (hit: T) => boolean): readonly T[] {
   const all = effectsOn(state, lib, 'damage', board).filter((c) => c.rep.apply.k === 'redirect');
   if (all.length === 0) return hits;
   return hits.map((hit) => {
-    if (!('player' in hit.to)) return hit;
+    if (!('player' in hit.to) || kept(hit)) return hit;
     for (const c of all) {
       if (c.controller !== hit.to.player || c.source === null) continue;
       const on = findObject(state, c.source)?.attachedTo;
