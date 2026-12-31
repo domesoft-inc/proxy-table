@@ -176,6 +176,11 @@ describe('invented keywords', () => {
     expect(say(card('Wing', 'Flutterby'))).toEqual([]);
   });
 
+  it('are not given the keywords that only the reminder text of their colon definition names', () => {
+    const gift = card('Sky Giver', "Skygift: Target creature gains flying. (It can't be blocked except by creatures with flying or reach.)");
+    expect(keywordHelp(gift, new Map([[gift.name, gift]])).map((h) => h.title)).toEqual(['Skygift', 'Flying']);
+  });
+
   it('are explained on their own card where a colon defines them, too', () => {
     const colon = card('Pit Moth', 'Flying\nGrimstep: When this creature dies, scry 2.');
     expect(keywordHelp(colon, new Map([[colon.name, colon]])).map((h) => h.title)).toEqual(['Flying', 'Grimstep', 'Scry 2']);

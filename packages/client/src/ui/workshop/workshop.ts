@@ -1192,6 +1192,8 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
   words.addEventListener('click', () => {
     words.disabled = true;
     const look = async (): Promise<void> => {
+      // An early click waits for the sets to be listed: the list is made once and does not grow.
+      await setsRead;
       await linking;
       const { keywordDialog, keywordList } = await import('./keywordDialog.js');
       // The set on screen as it is now, the others as they were last saved.
@@ -1257,7 +1259,7 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
   }
 
   drawDetail();
-  workshop.sets().then(
+  const setsRead = workshop.sets().then(
     async (all) => {
       sets = all;
       const first = sets.find((s) => s.editable)?.file;

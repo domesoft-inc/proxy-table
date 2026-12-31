@@ -38,6 +38,14 @@ export function keywordDialog({ list, unread = [], closed }: KeywordDialogDeps):
   search.addEventListener('input', draw);
   close.addEventListener('click', shut);
   element.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      // The keyboard stays in the dialog: past its last control comes its first again.
+      const [from, to] = e.shiftKey ? [search, close] : [close, search];
+      if (e.target !== from) return;
+      e.preventDefault();
+      to.focus();
+      return;
+    }
     if (e.key !== 'Escape') return;
     e.stopPropagation();
     shut();

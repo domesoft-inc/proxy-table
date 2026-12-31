@@ -125,9 +125,10 @@ export class KeywordFinder {
     // "Gloomstep: When this creature dies, ...": the card that explains an invented keyword has it.
     const defined = DEFINED.exec(raw);
     const entry = defined && this.byId.get(squash(defined[1]!));
-    if (entry && entry.texts[0]!.text === defined[2]) return [{ entry, param: {}, written: defined[1]!, own: true }, ...this.inSentence(defined[2]!)];
     // Reminder text is not searched: it explains the keyword before it with other keywords.
-    const line = raw.replace(/\s*\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '').replace(/^[•*]\s*/, '').trim();
+    const bare = (s: string): string => s.replace(/\s*\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '');
+    if (entry && entry.texts[0]!.text === defined[2]) return [{ entry, param: {}, written: defined[1]!, own: true }, ...this.inSentence(bare(defined[2]!).trim())];
+    const line = bare(raw).replace(/^[•*]\s*/, '').trim();
     // "Tower Shield—Equip {4}": a name given to an ability says nothing of it.
     const list = this.list(line) ?? this.list(line.replace(LABEL, ''));
     if (!list) return this.inSentence(line.replace(LABEL, ''));
