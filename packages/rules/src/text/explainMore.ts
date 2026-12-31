@@ -74,6 +74,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.sameNameAsSource) out.push('with the same name as ~');
   if (f.fromSource) out.push('from ' + (f.fromSource.other ? 'another' : /^[aeiou]/.test(sourceWords(f.fromSource)) ? 'an' : 'a') + ' ' + sourceWords(f.fromSource) + 'source' + (f.fromSource.commander === false ? " that's not a commander" : ''));
   if (f.xCost) out.push('with {X} in its mana cost');
+  if (f.hasDealtDamage) out.push('that dealt ' + (f.hasDealtDamage.combat ? 'combat ' : '') + 'damage' + (f.hasDealtDamage.to ? ' to you' : '') + ' this turn');
   if (f.wasDealtDamage) out.push('that was dealt damage this turn');
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');
   if (f.diedThisTurn) out.push('that was put there from the battlefield this turn');

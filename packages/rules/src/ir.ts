@@ -1540,6 +1540,8 @@ export interface ObjectFilter {
   damaged?: true;
   /** "that was dealt damage this turn": by the turn's log, whether or not the damage is still marked. */
   wasDealtDamage?: true;
+  /** "that dealt damage this turn", "... to you", "... combat damage": by the turn's log, as this object (CR 120.3, 510.2). */
+  hasDealtDamage?: { to?: 'you'; combat?: true };
   /** "multicolored", "with three or more colors": how many colours it has (CR 105.2). */
   colorCount?: [Comparison, number];
   /** "blocking or blocked by ~": in combat against what the reference names (CR 509.1g). */
