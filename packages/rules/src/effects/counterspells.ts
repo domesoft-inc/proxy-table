@@ -420,6 +420,7 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
   }
   // Everyone has chosen: the payments, then what follows for each player in the same order.
   const paid = seats.map((seat, k) => said[k] === true && (free || payNow(run, seat, cost, run.self)));
+  memo.accepted = seats.filter((_s, k) => paid[k]);
   const before = run.st.bindings.player ?? null;
   const out: QStep[] = [];
   seats.forEach((seat, k) => {

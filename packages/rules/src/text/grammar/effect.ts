@@ -1780,6 +1780,11 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const more = entersWithMore(t, s, c);
     if (more && more.i === e) { const put = entersSo(out.steps, more.v); if (put) { out.steps = put; return; } }
     if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(alt(lit("(it|they) can't be regenerated"), lit("a creature destroyed this way can't be regenerated"), lit("creatures destroyed this way can't be regenerated")))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
+    // "If no one does, destroy all creatures. Creatures destroyed this way can't be regenerated.": of the destruction in the "if".
+    if (lastStep?.op === 'if' && whole(lit("creatures destroyed this way can't be regenerated"))) {
+      const amended = amend(out.steps, (l) => (l.op === 'destroy' && !l.noRegenerate ? { ...l, noRegenerate: true } : null));
+      if (amended) { out.steps = amended; return; }
+    }
     // "Look at ...; or look at ...": one of two things, and nothing here asks which. Both halves stay unread (library.ts).
     const halves = orHalves(all, e, to);
     if (halves !== null) {
@@ -1856,6 +1861,15 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // What follows a payment several players were offered (CR 118.12, 101.4).
     for (const [p, which] of [[forEachWhoDoesnt, 'eachNot'], [forEachWhoDoes, 'eachDoes'], [ifNoOneDoes, 'none'], [ifAnyoneDoes, 'any']] as const) {
       const from = at(t, s, p, c);
+      // Where each says yes or no for themselves and several may accept (CR 101.4), "if no one does" is asked once all have answered.
+      // Only of damage each takes for themselves: "have you put that card into your graveyard" can happen once, and "that player" after it is one.
+      const hurts = last?.op === 'pay' && last.each && last.then?.steps.length === 1 && last.then.steps.every((x) => x.op === 'damage' && x.to.t === 'player' && x.to.p === 'thatPlayer') && !last.otherwise;
+      if (from !== null && from < e && (which === 'none' || which === 'any') && hurts) {
+        const then = body(from);
+        if (/"thatPlayer"|"name":"player"/.test(JSON.stringify(then))) break;
+        out.steps.push({ op: 'if', cond: which === 'any' ? { c: 'someoneDid' } : { c: 'not', cond: { c: 'someoneDid' } }, then });
+        return;
+      }
       if (from !== null && from < e && continues((l) => (l.op === 'pay' ? afterGroupPay(l, which, body(from)) : null))) return;
     }
     // What follows a payment or a "may" (CR 118.12, 603.12). The X of "pay {X}, where X is ..." is the same X after it (CR 107.3i).

@@ -1815,6 +1815,7 @@ export function conditionText(c: ConditionIR): string {
     case 'sinceLastUpkeep': return '~ came under your control since the beginning of your last upkeep';
     case 'youCast': return c.anyone ? 'it was cast' : c.fromHand ? 'you cast it from your hand' : c.from ? 'you cast it from ' + (c.yours ? 'your ' : 'a ') + c.from : 'you cast it';
     case 'cameFrom': return 'it entered from ' + (c.yours ? 'your ' : 'a ') + c.zone;
+    case 'someoneDid': return 'a player does';
     case 'couldNot': return c.they ? "the player can't" : "you can't";
     case 'nobodyChosen': return "you can't choose a player this way";
     case 'unpaid': return "they don't";
@@ -1872,6 +1873,7 @@ export function conditionText(c: ConditionIR): string {
       return subject + (has !== null ? (left ? ' had ' : ' has ') + has : (left ? ' was ' : ' is ') + is);
     }
     case 'not':
+      if (c.cond.c === 'someoneDid') return 'no one does';
       if (c.cond.c === 'is' && Object.keys(c.cond.filter).join() === 'controller' && c.cond.filter.controller === 'you') return conditionText(c.cond).replace('you control', "you don't control");
       if (c.cond.c === 'is' && c.cond.filter.designation === 'tributePaid') return "tribute wasn't paid";
       if (c.cond.c === 'sameNamed') return conditionText(c.cond).replace('it has the same', "it doesn't have the same");

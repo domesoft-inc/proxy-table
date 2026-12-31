@@ -1854,6 +1854,8 @@ export type ConditionIR =
    * "If you can't, ...": the instruction just before, in the same effect, changed nothing in the
    * game (CR 608.2c, 609.3). Only inside an effect, straight after a plain instruction.
    */
+  /** Somebody accepted what the instruction before offered to each of several players (StepIR pay each); not this: "if no one does". */
+  | { c: 'someoneDid' }
   | { c: 'couldNot'; /** Said of another player, whom the instruction before told to do it. */ they?: true }
   /** "If you cast a creature spell this way", right after an instruction that let the player cast one (CR 608.2g). */
   | { c: 'castThisWay'; filter?: ObjectFilter }

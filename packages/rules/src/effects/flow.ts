@@ -259,6 +259,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     case 'stillThere': return objectsOf(run, { t: 'aside' }).length > 0;
     case 'nobodyChosen': return run.memo.nobody === true;
     case 'couldNot': return typeof run.memo.did === 'boolean' ? !run.memo.did : null;
+    case 'someoneDid': return run.memo.accepted === undefined ? null : run.memo.accepted.length > 0;
     case 'unpaid': return typeof run.memo.paid === 'boolean' ? !run.memo.paid : null;
     // What an earlier instruction of this effect really did (results.ts, CR 608.2c).
     case 'result': {

@@ -38,7 +38,9 @@ const groupMayHave: P<Pay> = (t, i, c) => {
   if (!head) return null;
   // "have you draw a card" is "draw a card", done by you; "have ~ deal 2 damage to them" reads as it stands.
   const you = word('you')(t, head.i, c);
-  const body = clause(t, you ? you.i : head.i, c);
+  const said = clause(t, you ? you.i : head.i, c);
+  // "Any player may have ~ deal 5 damage to them": to the player who says yes.
+  const body = said && { ...said, v: said.v.map((s): StepIR => (!you && s.op === 'damage' && s.to.t === 'it' ? { ...s, to: { t: 'player', p: 'thatPlayer' } } : s)) };
   if (!body || body.v.length === 0 || body.v.some((s) => s.op === 'manual')) return null;
   return { v: { op: 'pay', who: head.v[0], cost: { parts: [] }, each: true, then: { steps: body.v } }, i: body.i };
 };

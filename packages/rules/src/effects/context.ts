@@ -128,6 +128,8 @@ export interface Memo {
   want?: number;
   /** Who did what the last eachDoes said ("each player who discarded a card this way"), and the number of the last instruction before it (effects/inTurn.ts). */
   doers?: Seat[];
+  /** Who said yes to what was last offered to each of several players (counterspells.ts payEach). */
+  accepted?: Seat[];
   /** The same of each kind of thing they did, for "who discarded a card this way" after another offer. */
   doersOf?: Partial<Record<DoneByEach, Seat[]>>;
   /** The eachDoes running is itself about who did: whom it speaks of stays as it was for the next. */
