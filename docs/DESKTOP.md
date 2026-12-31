@@ -206,7 +206,8 @@ The shell's own commands in `lib.rs` need none: Tauri lets the app's window call
 ## Releases
 
 Before a release, read `docs/PATCH-NOTES.md` once more: what stands under **Next version** is what every
-player sees after updating. Its heading stays as it is; the notes written next turn it into the number.
+player sees after updating. Its heading stays as it is; `node scripts/patch-note.mjs released <x.y.z>`, run
+before the next note is written, turns it into the number.
 
 **A release is made by merging to `main` with a new version. Ask the repo's owners before raising
 the version or merging, every time.** A release reaches every installed copy, which offers it to

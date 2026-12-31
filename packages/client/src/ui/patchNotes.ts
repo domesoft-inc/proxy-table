@@ -46,7 +46,8 @@ export function openPatchNotes(since?: string | null, file: string = notesFile, 
     'div.pn-body',
     // So that the arrow keys can scroll it.
     { tabIndex: 0, role: 'region', ariaLabel: 'Patch notes' },
-    ...shown.flatMap((n) => [h('h3', null, `Version ${n.version}`), ...blocksOf(n.lines).map(draw)]),
+    // The title says which version it is when there is only the new one.
+    ...shown.flatMap((n) => [shown.length === 1 && since !== undefined ? null : h('h3', null, `Version ${n.version}`), ...blocksOf(n.lines).map(draw)]),
     shown.length === 0 ? h('p', null, 'There are no notes for this version.') : null,
   );
   const title = since === undefined ? "What's new" : `Proxy Table was updated to ${current}`;

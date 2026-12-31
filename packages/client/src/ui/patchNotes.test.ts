@@ -92,7 +92,8 @@ describe('the window', () => {
   it('shows what is new since the last version, as text and not as HTML, and closes', () => {
     expect(openPatchNotes('0.3.0', FILE, '0.4.0')).toBe(true);
     const text = panels()[0]!.textContent;
-    expect(text).toContain('Version 0.4.0');
+    expect(text).toContain('Proxy Table was updated to 0.4.0');
+    expect(text).not.toContain('Version 0.4.0');
     expect(text).toContain('Second <b>point</b>.');
     expect(text).not.toContain('Version 0.3.0');
     expect(text).not.toContain('**');
