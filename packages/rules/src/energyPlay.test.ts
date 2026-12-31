@@ -117,3 +117,11 @@ describe('in words, and what is not read', () => {
     expect(read.length > 0 && read.every(isAutomatic)).toBe(false);
   });
 });
+
+it('"where X is its power" is this creature\'s own, as each ability resolves', () => {
+  const t = playTable({ battlefield: [[placed(readCard('Test Coil', 'Artifact Creature — Construct', '{2}', 'Pay {E}{E}{E}: Test Coil gets +X/+X until end of turn, where X is its power.', '1/1'), {})], []] });
+  give(t, 6);
+  t.activate(0, 'Test Coil', 0);
+  t.activate(0, 'Test Coil', 0);
+  expect([energy(t), chars(t.sc.state, t.sc.lib, t.sc.id('Test Coil')).power]).toStrictEqual([0, 4]);
+});
