@@ -31,8 +31,15 @@ export class Throttle {
     this.booked = this.booked.filter((b) => Math.max(b.end, b.start + this.cooldownMs) > at - AHEAD_MS);
     const end = at + durationMs;
     if (this.booked.some((b) => b.key === key && Math.abs(at - b.start) < this.cooldownMs)) return false;
-    if (this.booked.filter((b) => b.end > at && (b.start <= at || b.start < end)).length >= this.maxVoices) return false;
+    if (this.mostAtOnce(at, end) >= this.maxVoices) return false;
     this.booked.push({ key, start: at, end });
     return true;
+  }
+
+  /** The most booked sounds playing at one moment from `at` until `end`. The number only grows where one starts. */
+  private mostAtOnce(at: number, end: number): number {
+    const during = this.booked.filter((b) => b.end > at && (b.start <= at || b.start < end));
+    const moments = [at, ...during.map((b) => b.start).filter((start) => start > at)];
+    return Math.max(...moments.map((t) => during.filter((b) => b.start <= t && b.end > t).length));
   }
 }

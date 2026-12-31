@@ -51,6 +51,18 @@ describe('Throttle', () => {
     expect(u.take('b', 950, 500)).toBe(true);
     expect(u.take('c', 100, 500)).toBe(false);
   });
+
+  it('counts the sounds that play at the same moment, not all that play during the new one', () => {
+    const t = new Throttle(40, 6);
+    for (const at of [0, 50, 100]) expect(t.take('shock', at, 785)).toBe(true);
+    for (const at of [150, 570]) expect(t.take('horn', at, 700)).toBe(true);
+    expect(t.take('jingle', 1100, 900)).toBe(true);
+    // Six are booked during it, but the shocks are over before the jingle starts.
+    expect(t.take('smug', 200, 1011)).toBe(true);
+    // Six now sound at 570: one that lasts until then is refused, one that is over by then is not.
+    expect(t.take('late', 250, 321)).toBe(false);
+    expect(t.take('late', 250, 320)).toBe(true);
+  });
 });
 
 describe('sounds', () => {
