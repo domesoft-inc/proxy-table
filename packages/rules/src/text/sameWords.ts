@@ -405,6 +405,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bartifact creature and\/or Vehicle you control/g, 'artifact creature or Vehicle you control'],
   [/^([A-Z][a-z]+(?: [a-z]+)*) can't attack you or block creatures you control\.$/gm, "$1 can't attack you.\nCreatures you control can't be blocked by $1."],
   [/\b(can't [^.\n]*\bactivate abilities) that aren't mana abilities\./g, "$1 unless they're mana abilities."],
+  // CR 614.17a: said of the cards where they are.
+  [/^(Creature|(?:Nonland p|P)ermanent|Artifact|Enchantment) cards in graveyards and libraries can't enter(?: the battlefield)?\.$/gm, "$1s can't enter the battlefield from graveyards or libraries."],
+  [/^(Creature|(?:Nonland p|P)ermanent|Artifact|Enchantment) cards in graveyards can't enter(?: the battlefield)?\.$/gm, "$1s can't enter the battlefield from graveyards."],
   // CR 511.2: it triggers as that step begins.
   [/^At end of combat, /gm, 'At the end of combat, '],
   // Nothing else was named: "it" is the card.

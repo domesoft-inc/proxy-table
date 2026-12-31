@@ -72,6 +72,7 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? withFilter('activate', withoutZone(f.f)) : null)),
   map(lit('activate abilities'), () => ({ what: 'activate' as const })),
   map(seq(lit('cast spells from'), many(alt(map(word('graveyards'), () => 'graveyard' as const), map(word('libraries'), () => 'library' as const), map(word('exile'), () => 'exile' as const)), word('or'), 1)), ([, from]) => ({ what: 'cast' as const, from })),
+  map(lit('cast noncreature spells from graveyards or exile'), () => ({ what: 'cast' as const, filter: { not: { types: ['creature' as const] } }, from: ['graveyard' as const, 'exile' as const] })),
   map(lit('cast spells from your hand'), () => ({ what: 'cast' as const, from: ['hand' as const] })),
   map(alt(lit('play lands from graveyards'), lit('play land cards from graveyards')), () => ({ what: 'playLand' as const, from: ['graveyard' as const] })),
   map(lit('play lands'), () => ({ what: 'playLand' as const })),
