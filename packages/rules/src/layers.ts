@@ -240,6 +240,7 @@ function writesOf(m: Modification): number {
     case 'addColors': return COLORS;
     case 'addLinkedActivated':
     case 'addActivatedOf':
+    case 'addKeywordsOf':
     case 'addAbilities':
     case 'removeAbilities': return ABILITIES;
     case 'noManaCost': return 0;

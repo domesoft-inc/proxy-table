@@ -1138,6 +1138,12 @@ export type Modification =
    */
   | { k: 'addActivatedOf'; of: ObjectFilter | 'topCard'; except?: 'mana' | 'loyalty' }
   /**
+   * "As long as a card exiled with ~ has protection, ~ has protection": every keyword ability of that kind the named
+   * cards have, each with its own quality (CR 702.14a, 702.16a); cards off the battlefield only. statics.ts turns it
+   * into addAbilities.
+   */
+  | { k: 'addKeywordsOf'; of: ObjectFilter; kind: import('./ir.js').SharedKind }
+  /**
    * "Has the power, toughness, and creature types of the last creature card exiled with it" (CR 607.2a,
    * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.
    */

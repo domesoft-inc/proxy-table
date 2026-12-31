@@ -18,7 +18,7 @@
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
 import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
-import { worksIn } from './ir.js';
+import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
 import { faceOf, findDef, isRoom, manaValueOf, printedValues } from './library.js';
 import { chosenFor, chosenOf, wordHolds } from './chosen.js';
@@ -490,6 +490,18 @@ function abilityEffects(
       });
       if (theirs.length === 0) continue;
       modify = { k: 'addAbilities', abilities: theirs };
+    }
+    if (modify.k === 'addKeywordsOf') {
+      const { of } = modify;
+      const wanted = keywordsOfKind(modify.kind);
+      const cards = of.linkedTo !== undefined
+        ? linkedIds(state, obj.id, of.linkedTo).flatMap((id) => { const o = state.objects[id]; const v = o && !o.status.faceDown ? printedValues(state, lib, o) : null; return v ? [v] : []; })
+        : cardsIn(state, lib, of, you, obj.id).filter((p) => !p.obj.status.faceDown).map((p) => p.v);
+      const found = new Map<string, AbilityIR>();
+      // A quality chosen as the card entered has not been chosen for a card that is not there.
+      for (const a of cards.flatMap((v) => v.abilities)) if (a.kind === 'keyword' && wanted.includes(a.kw) && !JSON.stringify(a.filter ?? null).includes('"chosen')) found.set(JSON.stringify([a.kw, a.filter ?? null]), a);
+      if (found.size === 0) continue;
+      modify = { k: 'addAbilities', abilities: [...found.values()] };
     }
     if (modify.k === 'addActivatedOf' && modify.of === 'topCard') {
       const top = topCardOf(state, lib, you, 'library');

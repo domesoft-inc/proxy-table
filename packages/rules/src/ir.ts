@@ -1359,6 +1359,8 @@ export const EXILED_FOR_COST = 'exiledForCost';
 
 /** A keyword handed on by its kind: landwalk and protection stand for each of them there is, with its quality (CR 702.14a, 702.16a). */
 export type SharedKind = KeywordId | 'landwalk' | 'protection';
+const WALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk'];
+export const keywordsOfKind = (kind: SharedKind): readonly KeywordId[] => (kind === 'landwalk' ? WALKS : [kind]);
 
 /** What a total is counted in, of a choice under a limit. */
 export type TotalStat = 'power' | 'toughness' | 'manaValue';

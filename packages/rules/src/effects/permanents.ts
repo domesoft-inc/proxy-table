@@ -9,7 +9,7 @@ import { clone } from '../clone.js';
 import { removeFromCombat } from '../combat.js';
 import { emit } from '../events.js';
 import type { AbilityIR, Ref, Duration, KeywordId, ObjectFilter } from '../ir.js';
-import { YARD_WAYS } from '../ir.js';
+import { YARD_WAYS, keywordsOfKind } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
@@ -131,13 +131,11 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   return 'next';
 }
 
-const WALKS: readonly string[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk'];
-
 /** "Creatures you control gain flying if a creature you control has flying. The same is true for ...": looked at once, as the instruction begins (CR 608.2c), and each quality of a protection by itself. */
 export function shareKeywords(run: Run, step: StepOf<'shareKeywords'>): Out {
   const { state, lib, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
-  const kinds = new Set<string>(step.kinds.flatMap((k) => (k === 'landwalk' ? WALKS : [k])));
+  const kinds = new Set(step.kinds.flatMap(keywordsOfKind));
   const found = new Map<string, AbilityIR>();
   for (const d of allChars(state, lib, 'battlefield')) {
     if (!matchesObjectFilter(state, step.among, d, run.you, run.self, filterEnv(run))) continue;

@@ -2162,13 +2162,20 @@ function changeText(m: StaticIR, many: boolean): string {
     return (many ? 'get ' : 'gets ') + ptText(power) + '/' + ptText(toughness);
   }
   if (m.modify.k === 'addActivatedOf') return (many ? 'have' : 'has') + ' all activated abilities of ' + (m.modify.of === 'topCard' ? 'that card' : 'all ' + filterText(m.modify.of, true)) + (m.modify.except ? ' except ' + m.modify.except + ' abilities' : '');
+  if (m.modify.k === 'addKeywordsOf') {
+    const { kind, of } = m.modify;
+    const what = kind === 'landwalk' ? 'landwalk' : KEYWORDS[kind].name.toLowerCase();
+    const from = of.linkedTo ? aFilter(of) : of.counters ? 'an exiled creature card with ' + article(of.counters.kind) + ' counter on it' : 'a creature card in a graveyard';
+    // Of those with a quality, each there is (CR 702.14a, 702.16a).
+    return (many ? 'have ' : 'has ') + (kind === 'landwalk' || kind === 'protection' ? 'each kind of ' + what + ' that ' + from + ' has' : what + ' if ' + from + ' has it');
+  }
   if (m.modify.k === 'addLinkedActivated' && m.modify.cards === 'any') return (many ? 'have' : 'has') + ' all activated abilities of all cards exiled with ~';
   if (m.modify.k === 'addLinkedActivated') return (many ? 'have' : 'has') + ' all activated abilities of all ' + (m.modify.cards ?? 'creature') + ' cards exiled with ~';
   if (m.modify.k === 'addAbilities') return (many ? 'have ' : 'has ') + grantedText(m.modify.abilities);
   // CR 205.1b: "is a Wizard in addition to its other types".
   if (m.modify.k === 'addTypes' && m.modify.chosen) return (many ? 'are' : 'is') + ' the chosen type in addition to ' + (many ? 'their' : 'its') + ' other types' + sameElsewhere(m.modify);
   if (m.modify.k === 'setTypes' && m.modify.chosen) return (many ? 'are' : 'is') + ' the chosen type' + sameElsewhere(m.modify);
-  if (m.modify.k === 'addTypes' && m.modify.elsewhere) return 'are ' + list(m.modify.types.map((t) => t + 's'), 'and') + ' in addition to their other types' + sameElsewhere(m.modify);
+  if (m.modify.k === 'addTypes' && m.modify.elsewhere) return 'are ' + list([...m.modify.types.map((t) => t + 's'), ...m.modify.subtypes.map(plural)], 'and') + ' in addition to their other types' + sameElsewhere(m.modify);
   if (m.modify.k === 'addTypes' && m.modify.types.length === 0) {
     const words = [...m.modify.types.map((t) => t.charAt(0).toUpperCase() + t.slice(1)), ...m.modify.subtypes].join(' ');
     return (many ? 'are ' : 'is ' + (/^[AEIOU]/.test(words) ? 'an ' : 'a ')) + words + (many ? 's' : '') + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
