@@ -14,7 +14,8 @@
 import { libraryFacts } from './library.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { allChars, chars } from './characteristics.js';
-import { chosenFor } from './chosen.js';
+import { chosenFits, chosenFor, chosenOf } from './chosen.js';
+import type { Chosen } from './chosen.js';
 import { clone } from './clone.js';
 import { sorceryNow } from './costs.js';
 import type { GameEvent } from './events.js';
@@ -390,8 +391,8 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
     if (isProtected(state, target.player)) return true;
     // CR 702.16b: an ability is what its source is, as it is or last was.
     const source = by.stack && by.stack.kind !== 'spell' ? by.stack.source : by.id;
-    const types = (source !== null && findObject(state, source) ? chars(state, lib, source) : by.stack?.sourceLki)?.types ?? [];
-    if (cants(state, lib, target.player, 'protected').some(({ rule }) => rule.filter?.types?.some((type) => types.includes(type)))) return true;
+    const what = source !== null && findObject(state, source) ? chars(state, lib, source) : by.stack?.sourceLki ?? null;
+    if (cants(state, lib, target.player, 'protected').some(({ f, rule }) => qualityFits(rule.filter, what, f.controller, chosenFor(state, f.source)))) return true;
     return cants(state, lib, target.player, 'beTargeted').some(({ rule }) =>
       (rule.by !== 'opponents' || by.controller !== target.player) && (rule.colors === undefined || rule.colors.some((c) => sourceOf(state, lib, by)?.colors.includes(c))));
   }
@@ -420,6 +421,12 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
   return false;
 }
 
+/** Whether a source is what a player has protection from: a card type, any opponent's (CR 702.16k), the card name chosen for what gives it. No filter: everything is asked by isProtected. */
+function qualityFits(f: ObjectFilter | undefined, src: Derived | null, you: Seat, chosen: Chosen): boolean {
+  if (!f || !src || !(f.types || f.controller === 'opponent' || f.chosenName)) return false;
+  return (f.types === undefined || f.types.some((type) => src.types.includes(type))) && (f.controller !== 'opponent' || src.controller !== you) && chosenFits({ ...(f.chosenName ? { chosenName: true as const } : {}) }, src, chosen);
+}
+
 /** Whether the player has protection from everything, by an effect that gave it for a time (CR 702.16j). */
 export const isProtected = (state: GameState, seat: Seat): boolean => (state.playerRules ?? []).some((e) => e.rule.k === 'playerCant' && e.rule.what === 'protected' && e.seats.includes(seat));
 
@@ -428,7 +435,7 @@ export const isProtected = (state: GameState, seat: Seat): boolean => (state.pla
  * a condition (a Class's level) counts only while holds says that it is true (conditionHolds).
  */
 export const protectedByStatic = (board: readonly Derived[], seat: Seat, src: Derived | null, holds?: (cond: ConditionIR, d: Derived) => boolean): boolean => board.some((d) => d.controller === seat && d.abilities.some(({ ir }) =>
-  ir.kind === 'static' && (ir.cond === undefined || holds?.(ir.cond, d) === true) && ir.mods.some((m) => 'rule' in m && m.rule.k === 'playerCant' && m.rule.what === 'protected' && (m.rule.filter?.types ?? []).some((type) => src?.types.includes(type)))));
+  ir.kind === 'static' && (ir.cond === undefined || holds?.(ir.cond, d) === true) && ir.mods.some((m) => 'rule' in m && m.rule.k === 'playerCant' && m.rule.what === 'protected' && qualityFits(m.rule.filter, src, d.controller, chosenOf(d)))));
 
 /** Whether the condition of a permanent's static ability is true now (CR 611.3a). */
 export const conditionHolds = (state: GameState, lib: CardLibrary) => (cond: ConditionIR, d: Derived): boolean => condition(state, lib, cond, { controller: d.controller, source: d.id }) === true;

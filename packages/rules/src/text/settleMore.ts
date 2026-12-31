@@ -236,7 +236,7 @@ const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBe
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (k, x: unknown) => (k === 'abilities' || (isRec(x) && x.op === 'eachOne') ? undefined : x)));
 /** The size of the source, or of what it is attached to. */
 const OWN_SIZE = /\{"stat":"(?:power|toughness)","of":\{"t":"(?:self|equipped|enchanted)"\}\}/;
-const WORDS = /topCard|"a":\{"stat":"(?:power|toughness)"|"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|powerIs|parity|manaValueAmong|manaValueYard|enteredThisTurn|diedThisTurn|dealtDamageTo|hasDealtDamage|powerVs|sameNameAsSource|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters|trait)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+const WORDS = /topCard|"quality":|"a":\{"stat":"(?:power|toughness)"|"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|powerIs|parity|manaValueAmong|manaValueYard|enteredThisTurn|diedThisTurn|dealtDamageTo|hasDealtDamage|powerVs|sameNameAsSource|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters|trait)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
@@ -303,6 +303,8 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
   // A static ability that asks its own power would have to know it before it is worked out (CR 613.4).
   // (One that only makes a rule is asked once everything is worked out: rules.ts readBoard, CR 613.11.)
   if (body.kind === 'static' && !((b.mods ?? []) as Rec[]).every((m) => isRec(m.rule)) && OWN_SIZE.test(JSON.stringify(b.cond ?? null))) return null;
+  // (Worked out for each permanent in the layers: only of what a static ability gives.)
+  if (JSON.stringify(body).includes('"quality":{"k"') && !(body.kind === 'static' && ((b.mods ?? []) as Rec[]).every((m) => isRec(m.modify) && !JSON.stringify(m.modify).includes('"kind":"static"')))) return null;
   // The top card of a library: only a static ability asks what it is, and "that card" is the one its condition named (CR 401.6).
   if (JSON.stringify(body).includes(body.kind === 'static' ? '"of":"topCard"' : '"c":"topCard"') && !(body.kind === 'static' && (b.cond as ConditionIR | undefined)?.c === 'topCard' && (b.cond as { zone?: string }).zone === 'library')) return null;
   // "Each other opponent" needs an event that names a player: only an instruction can have one.

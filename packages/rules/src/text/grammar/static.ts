@@ -421,6 +421,12 @@ const allProtected: P<StaticRead> = alt<P<StaticRead>[]>(...PROTECTED_TYPES.map(
   rule({ k: 'playerCant', who: 'you', what: 'protected', filter: { types: [type] } }),
 ] }))));
 
+/** "You have protection from each of your opponents" (CR 702.16k), "... from the chosen card name": chosen as it entered (CR 614.12). */
+const youProtected: P<StaticRead> = map(seq(lit('you have protection from'), alt<P<ObjectFilter>[]>(
+  map(lit('each of your opponents'), () => ({ controller: 'opponent' as const })),
+  map(alt(lit('the chosen card name'), lit('the chosen name')), () => ({ chosenName: true as const })),
+)), ([, filter]): StaticRead => ({ mods: [rule({ k: 'playerCant', who: 'you', what: 'protected', filter })] }));
+
 /** "As long as your devotion to white is less than five, ~ isn't a creature" (CR 700.5, 205.1b). */
 const littleDevotion: P<StaticRead> = map(
   seq(lit('as long as your devotion to'), colorWord, opt(seq(word('and'), colorWord)), lit('is less than'), number, punct(','), lit("~ isn't a creature")),
@@ -473,7 +479,7 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(...wideStatics.map((_p, i) => lazy(() => wideStatics[i] as P<StaticRead>)), lazy(() => tapMadeStatic), everyLandIs, lazy(() => keywordsAmong), whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => castFromMore), lazy(() => castSelfFrom), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>), lazy(() => dayStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(...wideStatics.map((_p, i) => lazy(() => wideStatics[i] as P<StaticRead>)), lazy(() => tapMadeStatic), everyLandIs, lazy(() => keywordsAmong), youProtected, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => castFromMore), lazy(() => castSelfFrom), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>), lazy(() => dayStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

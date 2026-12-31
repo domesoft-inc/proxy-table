@@ -2366,7 +2366,7 @@ function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean
   switch (r.what) {
     case 'ignoreHexproof': return HEXPROOF_SEEN;
     case 'startOver': return 'start over instead of losing the game';
-    case 'protected': return r.filter?.types ? 'have protection from ' + r.filter.types.map((type) => (type === 'sorcery' ? 'sorceries' : type + 's')).join(' and from ') : 'gain protection from everything';
+    case 'protected': return r.filter?.controller === 'opponent' ? 'have protection from each of your opponents' : r.filter?.chosenName ? 'have protection from the chosen card name' : r.filter?.types ? 'have protection from ' + r.filter.types.map((type) => (type === 'sorcery' ? 'sorceries' : type + 's')).join(' and from ') : 'gain protection from everything';
     case 'gainLife': return "can't gain life";
     case 'becomeMonarch': return "can't become the monarch";
     case 'drawCards': return r.limitPerTurn === undefined ? "can't draw cards" : "can't draw more than " + r.limitPerTurn + (r.limitPerTurn === 1 ? ' card' : ' cards') + ' each turn';
@@ -2537,9 +2537,13 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
     const typed = a.kw === 'cycling' && a.arg ? (a.arg === 'basic land' ? 'Basic landcycling' : a.arg.charAt(0).toUpperCase() + a.arg.slice(1) + 'cycling') : name;
     return typed + (onlyMana ? ' ' : '—') + costText(a.cost);
   }
+  if (a.quality) {
+    const q = a.quality;
+    return name + ' from ' + (q.k === 'itsColors' ? 'each of its colors' : q.k === 'exiledTypes' ? "each of the exiled card's card types" : q.k === 'chosenPlayer' ? 'the chosen player' : 'each ' + (q.k === 'colorsAmong' ? 'color' : 'mana value') + ' among ' + filterText(q.of, true));
+  }
   if (a.filter) {
     if (a.kw === 'protection' && a.filter.chosenColor) return name + ' from the chosen color' + (a.spares ? " (this effect doesn't remove ~)" : '');
-    if (a.kw === 'protection' || a.kw === 'hexproof') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? COLOR_NAMES[a.filter.colors[0] as Color] : filterText(a.filter, true));
+    if (a.kw === 'protection' || a.kw === 'hexproof') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? (a.filter.colors.length === 5 ? 'each color' : a.filter.colors.map((c) => COLOR_NAMES[c]).join(' and from ')) : filterText(a.filter, true));
     return name + ' ' + filterText(a.filter, false);
   }
   return name;

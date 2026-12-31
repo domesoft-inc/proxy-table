@@ -19,7 +19,7 @@ export function linkWords(text: string): LinkWords {
   return /\bthe chosen (?:creature|permanent)\b/i.test(text) ? { chosen: true } : {};
 }
 
-const usesExiled = (v: unknown): boolean => /"typeOfExiled"|"nameOfExiled"|"linkedTo":"exiled"|"t":"linked","key":"exiled"|"addLinkedActivated"|"ownersOfExiled"/.test(JSON.stringify(v));
+const usesExiled = (v: unknown): boolean => /"typeOfExiled"|"nameOfExiled"|"linkedTo":"exiled"|"t":"linked","key":"exiled"|"addLinkedActivated"|"k":"exiledTypes"|"ownersOfExiled"/.test(JSON.stringify(v));
 const usesChosen = (v: unknown): boolean => /"linkedTo":"chosen"|"t":"linked","key":"chosen"/.test(JSON.stringify(v));
 /** Hideaway links what it exiles by itself (effects/hideaway.ts). */
 const hides = (v: unknown): boolean => /"kw":"hideaway"|"op":"hideaway"/.test(JSON.stringify(v));

@@ -174,6 +174,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       ownManaCost?: true; filter?: ObjectFilter; arg?: string;
       /** Equip only: what is said of the ability after its cost, as on any activated ability. */
       less?: AbilityOf<'activated'>['less']; limit?: 'oncePerTurn';
+      /** Protection and hexproof that a static ability gives: "from each of its colors"; the filter is then worked out in layer 6 for each permanent (layers.ts, CR 613.1f), and until then nothing fits it. */
+      quality?: KeywordQuality;
       /** Protection only: "This effect doesn't remove this Aura" (CR 702.16c): the Aura that gives it stays on; once given, which one. */
       spares?: true | string;
       /** Backup only: the abilities printed below it, which it gives (CR 702.165a). */
@@ -1357,6 +1359,12 @@ export type Ref =
 /** The binding name of the one card the cost of the ability exiled (the reader's "the exiled card", text/links.ts). */
 export const EXILED_FOR_COST = 'exiledForCost';
 
+/**
+ * What a protection is from when the game says it: the colors of the permanent that has it; the colors or the mana values
+ * among permanents as they are now; the card types of the card its source exiled (CR 607.2a);
+ * the player chosen for its source (CR 702.16k).
+ */
+export type KeywordQuality = { k: 'itsColors' } | { k: 'colorsAmong' | 'manaValuesAmong'; of: ObjectFilter } | { k: 'exiledTypes' } | { k: 'chosenPlayer' };
 /** A keyword handed on by its kind: landwalk and protection stand for each of them there is, with its quality (CR 702.14a, 702.16a). */
 export type SharedKind = KeywordId | 'landwalk' | 'protection';
 const WALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk'];
@@ -1533,6 +1541,8 @@ export interface ObjectFilter {
   zone?: ZoneName;
   /** "With the same name as ~" (CR 201.2a): the name the source has now, for the rules read off the battlefield (rules.ts affects). */
   sameNameAsSource?: true;
+  /** Controlled, or away from the battlefield owned, by this very player (CR 702.16k): worked out by the engine, never read from a card. */
+  ofSeat?: number;
   /** Only the source itself. */
   nameIsSelf?: true;
   /** "Each creature you control named ~": anything with the name the source has (CR 201.2), unlike nameIsSelf, which is the source alone. Only of a text read without a card: a card's own name is put there as it is compiled (CR 201.5). */
