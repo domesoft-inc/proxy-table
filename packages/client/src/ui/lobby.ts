@@ -440,7 +440,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
   let enteringText = '';
   /** The room being entered was made to play the computer in, and it has not been asked for yet. */
   let versus = false;
-  /** The room runs in this page, with no server (offline/offlineRoom.ts). */
+  /** The room runs on this computer, with no server (offline/workerRoom.ts). */
   let offline = false;
 
   function render(): void {
@@ -617,7 +617,8 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     if (entry.how === 'create' && local) {
       showWaitingRoom(enteringText);
       // In a browser this part comes from the game server, which may be the very thing that is down.
-      const part = await import('../offline/offlineRoom.js').catch((error: unknown) => {
+      // The room and the computer player think in a worker of their own (offline/workerRoom.ts).
+      const part = await import('../offline/workerRoom.js').catch((error: unknown) => {
         console.warn('The game against the computer could not be loaded.', error);
         return null;
       });
