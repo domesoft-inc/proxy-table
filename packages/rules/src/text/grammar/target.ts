@@ -264,6 +264,10 @@ const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(wor
 const targetAlike: P<Ref> = map(seq(target, word('and'), alt(lit('all other'), lit('each other')), filterPhrase, lit('with the same name as that'), word('creature', 'permanent', 'artifact', 'enchantment', 'land', 'token')), ([r, , how, f]): Ref | null =>
   (r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other || f.plural !== (how === 'all other') ? null : { ...r, alike: f.f }));
 
+/** "target creature and each other creature that shares a color with it" (CR 105.2). */
+const targetColored: P<Ref> = map(seq(target, lit('and each other'), filterPhrase, lit('that shares a color with it')), ([r, , f]): Ref | null =>
+  (r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || r.req.min !== 1 || (r.req.filter?.zone ?? 'battlefield') !== 'battlefield' || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other || f.plural ? null : { ...r, alike: f.f, share: 'color' }));
+
 /** What an instruction acts on. */
 export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? oneRef(t, i, c);
 /** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
@@ -273,6 +277,7 @@ export const oneRef: P<Ref> = alt<P<Ref>[]>(
   enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
   targetAlike,
+  targetColored,
   target,
   // "each of up to three target creatures": every one of the targets (CR 115.1).
   map(seq(lit('each of'), target), ([, r]) => r),
@@ -296,6 +301,7 @@ const CONTROLLED = ['creature', 'permanent', 'artifact', 'land', 'enchantment', 
 /** An object or a player that damage can be dealt to (CR 120.1). */
 export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   targetAlike,
+  targetColored,
   target,
   // "to each of up to two target creatures": every one of the targets gets the amount (CR 120.1).
   map(seq(lit('each of'), target), ([, r]) => r),

@@ -194,7 +194,7 @@ function refText(r: Ref): string {
   switch (r.t) {
     case 'self': return '~';
     case 'it': return r.noun ? 'that ' + r.noun : r.itself ? 'itself' : 'it';
-    case 'target': return targetText(r.req) + (r.alike ? ' and all other ' + filterText(r.alike, true) + ' with the same name as that ' + (r.req.filter?.types?.length === 1 ? r.req.filter.types[0] : 'permanent') : '');
+    case 'target': return targetText(r.req) + (r.alike && r.share === 'color' ? ' and each other ' + filterText(r.alike) + ' that shares a color with it' : r.alike ? ' and all other ' + filterText(r.alike, true) + ' with the same name as that ' + (r.req.filter?.types?.length === 1 ? r.req.filter.types[0] : 'permanent') : '');
     // A whole graveyard (grammar/zoneMove.ts).
     case 'each': if (r.of?.t === 'target' && (r.filter.zone ?? 'battlefield') === 'battlefield') return 'each ' + filterText(r.filter) + ' ' + r.of.req.text + ' controls';
       return r.of?.t === 'target' ? r.of.req.text + "'s graveyard" : 'each ' + filterText(r.filter).replace(/^another /, 'other ');
@@ -1452,6 +1452,7 @@ function costPartText(p: CostPart): string {
     case 'counterOn': return 'put ' + (p.counter?.n === 1 ? 'a ' : (p.counter?.n ?? 0) + ' ') + (p.counter?.kind ?? '') + (p.counter?.n === 1 ? ' counter' : ' counters') + ' on ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'putCounters': return 'put ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + p.kind + ' ' + (p.n === 1 ? 'counter' : 'counters') + ' on ~';
     case 'energy': return typeof p.n === 'object' && !('x' in p.n) ? 'pay an amount of {E} equal to ' + quantityText(p.n) : 'pay ' + (typeof p.n === 'number' && p.n <= 5 ? '{E}'.repeat(p.n) : amountText(p.n) + ' {E}');
+    case 'exert': return 'exert ~';
     case 'mill': return 'mill ' + (p.n === 1 ? 'a card' : amountText(p.n) + ' cards');
     case 'unread': return p.text;
   }

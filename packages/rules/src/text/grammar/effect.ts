@@ -52,7 +52,7 @@ import { combatClause, combatSentences, noPrevention, unpreventable } from './co
 import { conditionThisWay, forEachThisWay, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
-import { activateOnly, anyoneMay, whoAndWhen } from './activateOnly.js';
+import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.js';
 import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever } from './laterTimes.js';
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
@@ -782,10 +782,11 @@ const dig: P<Steps> = alt<P<Steps>[]>(
 const digAmong: P<Steps> = map(
   seq(alt(lit('look at'), word('reveal')), topCards, breakWord, opt(lit('you may')), word('put'),
     alt(map(lit('any number of'), () => 'any' as const), map(word('all'), () => 'all' as const), map(word('a', 'an'), () => 1 as const), map(seq(lit('up to'), number), ([, k]) => ({ upTo: k }))),
-    filterPhrase, lit('from among them'), takeTo, opt(word('tapped')), theRest, restWhere),
-  ([head, n, , may, , which, f, , to, tapped, , rest]): Steps | null => {
+    filterPhrase, alt(map(lit('from among them'), () => false), map(lit('revealed this way'), () => true)), takeTo, opt(word('tapped')), theRest, restWhere),
+  ([head, n, , may, , which, f, shown, to, tapped, , rest]): Steps | null => {
     if (f.f.controller !== undefined || (which === 1) === f.plural || (to === rest) || (tapped !== undefined && to !== 'battlefield')) return null;
     const reveal = head === 'reveal';
+    if (shown && !reveal) return null;
     if (which === 'all' && (may !== undefined || !reveal)) return null;
     if (which === 1 && may === undefined && !reveal) return null;
     return one({ op: 'dig', who: 'you', n, take: which === 1 ? 1 : typeof which === 'object' ? which.upTo : n, filter: cardFilter(f.f), to, rest, ...(reveal ? { reveal: true as const } : {}),
@@ -1625,7 +1626,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const both = whoAndWhen(t, s, c);
     if (both && both.i === e && out.who === undefined && !(Object.keys(both.v.when) as (keyof ActivationRead)[]).some((k) => out[k] !== undefined)) { Object.assign(out, both.v.when); out.who = both.v.who; return; }
     // The other restrictions, and several joined by "and only" (grammar/activateOnly.ts).
-    const only = activateOnly(t, s, c);
+    const only = activateOnly(t, s, c) ?? noMoreThan(t, s, c);
     if (only && only.i === e && !(Object.keys(only.v) as (keyof ActivationRead)[]).some((k) => out[k] !== undefined) && !(only.v.perTurn !== undefined && out.oncePerTurn) && !(only.v.oncePerTurn && out.perTurn !== undefined)) { Object.assign(out, only.v); return; }
     // "Return it ... under their control at the beginning of their next end step", of the one permanent just exiled (grammar/laterTimes.ts).
     const back = exiledOne(out.steps[out.steps.length - 1]) ? comesBackLater(t, s, c) ?? comesBackThen(t, s, c) : null;

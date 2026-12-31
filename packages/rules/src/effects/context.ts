@@ -211,11 +211,18 @@ function sameNamed(run: Run, ids: readonly ObjId[], filter: ObjectFilter): ObjId
   return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && names.has(d.name) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
 }
 
+/** Every other permanent of that description that shares a color with one of these; what is colorless shares none (CR 105.2, 105.2c). */
+function sameColored(run: Run, ids: readonly ObjId[], filter: ObjectFilter): ObjId[] {
+  const { state, lib } = run;
+  const colors = new Set(ids.flatMap((id) => chars(state, lib, id).colors));
+  return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && d.colors.some((c) => colors.has(c)) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+}
+
 function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
     case 'self': return run.self !== null ? [run.self] : [];
-    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...sameNamed(run, aim, ref.alike)] : aim; }
+    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...(ref.share === 'color' ? sameColored : sameNamed)(run, aim, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
       const b = run.st.bindings[ref.name];

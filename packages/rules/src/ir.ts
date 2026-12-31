@@ -295,6 +295,8 @@ export type CostPart =
   | { k: 'putCounters'; kind: string; n: Quantity }
   /** "Mill a card" as a cost (CR 701.17): not payable with fewer cards in the library (CR 118.3, 701.17b). */
   | { k: 'mill'; n: Quantity }
+  /** "Exert ~" (CR 701.43a): it won't untap during the payer's next untap step. */
+  | { k: 'exert'; n: Quantity }
   /** "Pay {E}{E}": that many energy counters off the payer (CR 107.14). */
   | { k: 'energy'; n: Quantity }
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */
@@ -1201,7 +1203,7 @@ export const SAID_BEFORE = -3;
 export type Ref =
   | { t: 'self' }                              // the source of the ability ("~")
   /** alike: "target creature and all other creatures with the same name as that creature": the target, and every permanent of that description that has its name (CR 201.2). */
-  | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter } // the i-th target requirement of the ability
+  | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter; /** With alike: those that share a color with the target instead ("each other creature that shares a color with it", CR 105.2). */ share?: 'color' } // the i-th target requirement of the ability
   /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
   /** itself: "deals damage to itself": the one dealing the damage, whatever else was spoken of before (CR 608.2h; effects/damage.ts). */
   | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true;
