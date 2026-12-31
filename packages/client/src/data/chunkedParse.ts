@@ -33,15 +33,17 @@ export function parseCardDatabaseChunked(xml: string, options: ChunkedParseOptio
     let chunkStart = bodyStart;
     let pos = bodyStart;
     let inChunk = 0;
+    // Just past the last whole card: `pos` may be further on, past a comment after the end of the list.
+    let cardEnd = bodyStart;
 
     const flush = (): void => {
-      const slice = xml.slice(chunkStart, pos);
+      const slice = xml.slice(chunkStart, cardEnd);
       for (const card of parseCardDatabase(`<cockatrice_carddatabase><cards>${slice}</cards></cockatrice_carddatabase>`)) {
         cards.push(card);
       }
-      chunkStart = pos;
+      chunkStart = cardEnd;
       inChunk = 0;
-      report?.(Math.min(1, (pos - bodyStart) / (bodyEnd - bodyStart)));
+      report?.(Math.min(1, (cardEnd - bodyStart) / (bodyEnd - bodyStart)));
     };
 
     // The next comment at or after `pos`, or -1 for none. Looked up only when it is passed, never per
@@ -59,6 +61,7 @@ export function parseCardDatabaseChunked(xml: string, options: ChunkedParseOptio
         continue;
       }
       pos = close + '</card>'.length;
+      cardEnd = pos;
       inChunk++;
       if (inChunk >= chunkSize) flush();
     }

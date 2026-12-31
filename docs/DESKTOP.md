@@ -27,6 +27,14 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
   a browser. The sizes and rules are those of `data/shrinkImage.ts`: change both together, and raise
   `RECIPE` in `pictures.rs`. Pictures from Scryfall are in the browser's own storage, not in files, and
   stay with the page.
+- **Reading the cards.** The shell reads and parses `cards.xml`, `tokens.xml` and `customsets/*.xml`
+  (`src-tauri/src/cards.rs`, called from `cardLists.ts`) and hands the window the finished cards in
+  a compact form (`cards/pack.rs`, read by `data/cardPack.ts`), so the page never holds the XML. What
+  was read is kept in `card-lists` in the app's local data folder, one file per card file, and used
+  again while the card file's time and size stay the same; that folder can be deleted at any time.
+  The TypeScript parser (`packages/shared/src/cockatriceXml.ts`) decides what a file means. The
+  shell's reads well-formed files only and declines any other; the page then reads that file itself,
+  as it does in the browser.
 - **Game server.** The app asks every address in the shared folder's `hosts.txt` and uses the first
   in list order that answers (`net/findHost.ts`, the server card in `ui/lobby.ts`). A player can
   type an address of their own, which is tried first.
@@ -154,6 +162,13 @@ To try the app itself there are two ways:
 The shell's own code has tests: `cargo test` in `packages/desktop/src-tauri`, on Windows, after the
 packed server and the client have been built once. `cargo test --release -- --ignored --nocapture`
 prints what making the pictures costs.
+The shell's own code has tests: `cargo test` in `packages/desktop/src-tauri`, on Windows, with the
+packed server in place. No workflow runs them. After a change to `parseCardDatabase`, or to what a
+`Card` holds, change `src/cards/parse.rs` alike, raise `PARSER_VERSION` there with `CACHE_VERSION` in
+`data/cardIndex.ts`, and write the agreed files again with the environment variable
+`UPDATE_CARD_PACKS=1` set for `cargo test`. Those files, `packages/shared/fixtures/card-lists/read/*.bin`,
+tie the two parsers together: `cargo test` holds the shell to them and `npm test` holds
+`parseCardDatabase` to them (`data/cardPack.node.test.ts`).
 
 The window has `dragDropEnabled: false` in `tauri.conf.json`. Leave it: with the shell's own
 file-drop handling on, Windows never gives the page a drop, and no card can be dragged on the

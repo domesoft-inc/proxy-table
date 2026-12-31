@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cockatrice_carddatabase version="4">
+  <cards>
+    <card><name>Trailing </name></card>
+    <card><name>Trailing  </name></card>
+    <card><name> Leading</name><related> Kept as is  </related><reverse-related>  Maker </reverse-related></card>
+    <card><name>Two
+lines	and a tab</name><text>
+   Fly.
+
+  Second line.  
+</text><prop><layout> transform </layout><side> back </side><type> Token Creature — Alien </type><maintype>	Creature	</maintype><manacost> 1WU </manacost><cmc> 3 </cmc><colors> W U </colors><coloridentity>W,U;g</coloridentity><pt> 2/2 </pt><loyalty> 4 </loyalty></prop><token> 1 </token><set num=" 007 " rarity=" rare "> ABC </set></card>
+    <card><name>Wide spaces</name><text> 　﻿inside stays﻿ </text><prop><type>next line</type></prop></card>
+    <card><name> </name><text>a name of one wide space is blank</text></card>
+    <card><name>Tags with room</name  ><text
+>in the tags</text
+><set   num = "5"
+   rarity	=	"common"   >ABC</set ><related  attach='transform' >Other</related><prop  ></prop  ></card>
+  </cards>
+</cockatrice_carddatabase>

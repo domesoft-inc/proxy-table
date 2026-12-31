@@ -1,3 +1,4 @@
+mod cards;
 mod pictures;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -14,6 +15,7 @@ pub fn run() {
     .plugin(tauri_plugin_process::init())
     .plugin(pictures::init())
     .plugin(tauri_plugin_updater::Builder::new().build())
+    .invoke_handler(tauri::generate_handler![cards::read_card_list])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(

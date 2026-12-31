@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cockatrice_carddatabase version="4">
+  <cards>
+    <card><name>Cost 1</name><prop><cmc>0</cmc></prop></card>
+    <card><name>Cost 2</name><prop><cmc>3</cmc></prop></card>
+    <card><name>Cost 3</name><prop><cmc>0.5</cmc></prop></card>
+    <card><name>Cost 4</name><prop><cmc>.5</cmc></prop></card>
+    <card><name>Cost 5</name><prop><cmc>5.</cmc></prop></card>
+    <card><name>Cost 6</name><prop><cmc>1e3</cmc></prop></card>
+    <card><name>Cost 7</name><prop><cmc>1E-2</cmc></prop></card>
+    <card><name>Cost 8</name><prop><cmc>+4</cmc></prop></card>
+    <card><name>Cost 9</name><prop><cmc>-1</cmc></prop></card>
+    <card><name>Cost 10</name><prop><cmc>-0</cmc></prop></card>
+    <card><name>Cost 11</name><prop><cmc>-0.0</cmc></prop></card>
+    <card><name>Cost 12</name><prop><cmc>007</cmc></prop></card>
+    <card><name>Cost 13</name><prop><cmc>1000000</cmc></prop></card>
+    <card><name>Cost 14</name><prop><cmc>2147483647</cmc></prop></card>
+    <card><name>Cost 15</name><prop><cmc>2147483648</cmc></prop></card>
+    <card><name>Cost 16</name><prop><cmc>99999999999999999999</cmc></prop></card>
+    <card><name>Cost 17</name><prop><cmc>1e400</cmc></prop></card>
+    <card><name>Cost 18</name><prop><cmc>Infinity</cmc></prop></card>
+    <card><name>Cost 19</name><prop><cmc>-Infinity</cmc></prop></card>
+    <card><name>Cost 20</name><prop><cmc>inf</cmc></prop></card>
+    <card><name>Cost 21</name><prop><cmc>nan</cmc></prop></card>
+    <card><name>Cost 22</name><prop><cmc>NaN</cmc></prop></card>
+    <card><name>Cost 23</name><prop><cmc>x</cmc></prop></card>
+    <card><name>Cost 24</name><prop><cmc>3x</cmc></prop></card>
+    <card><name>Cost 25</name><prop><cmc>3 4</cmc></prop></card>
+    <card><name>Cost 26</name><prop><cmc>1,5</cmc></prop></card>
+    <card><name>Cost 27</name><prop><cmc>1_0</cmc></prop></card>
+    <card><name>Cost 28</name><prop><cmc>.</cmc></prop></card>
+    <card><name>Cost 29</name><prop><cmc>-</cmc></prop></card>
+    <card><name>Cost 30</name><prop><cmc>+</cmc></prop></card>
+    <card><name>Cost 31</name><prop><cmc>e5</cmc></prop></card>
+    <card><name>Cost 32</name><prop><cmc>1e</cmc></prop></card>
+    <card><name>Cost 33</name><prop><cmc>1e+</cmc></prop></card>
+    <card><name>Cost 34</name><prop><cmc>--1</cmc></prop></card>
+    <card><name>Cost 35</name><prop><cmc>0.1</cmc></prop></card>
+    <card><name>Cost 36</name><prop><cmc>123456789.123456789</cmc></prop></card>
+    <card><name>Cost 37</name><prop><cmc>&#51;</cmc></prop></card>
+
+  </cards>
+</cockatrice_carddatabase>
