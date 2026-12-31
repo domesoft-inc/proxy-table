@@ -70,7 +70,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   // A card exiled face down that somebody may look at and play.
   [/\blook at the top card of their library, then exile it face down\. For as long as it remains exiled, you may play it, and mana of any type can be spent to cast that spell\./g, "exile the top card of that player's library face down. You may play that card for as long as it remains exiled, and mana of any type can be spent to cast it."],
   [/\bits controller looks at the top card of that opponent's library and exiles it face down\. They may play that card for as long as it remains exiled\. Mana of any type can be spent to cast a spell this way\./g, "its controller exiles the top card of that player's library face down. They may play that card for as long as it remains exiled, and mana of any type can be spent to cast it."],
-  [/\bexiles the top card of their library face down\. You may look at and play those cards for as long as they remain exiled, and (?:you may spend mana as though it were mana of any color to cast those spells|mana of any type can be spent to cast (?:them|those spells))\./g, 'exiles the top card of their library face down. You may play those cards for as long as they remain exiled, and mana of any type can be spent to cast them.'],
+  [/\bexiles the top card of their library face down\. You may look at and play those cards for as long as they remain exiled, and (you may spend mana as though it were mana of any color to cast|mana of any type can be spent to cast) (?:them|those spells)\./g, 'exiles the top card of their library face down. You may play those cards for as long as they remain exiled, and $1 them.'],
   [/\bTempting offer — (?=Search your library for a land card)/g, ''],
   [/\bwith mana value X or less( from your graveyard to the battlefield), where X is (?:this creature|~)'s power\./g, "with mana value no more than its own power$1."],
   // The graveyard of the player just dealt damage.
@@ -80,8 +80,6 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bif it wasn't put onto the battlefield with this ability, (you may put a permanent card with )equal or lesser mana value( from your hand)/g, 'if this did not put it there, $1mana value no more than the entering permanent$2'],
   // Reconfigure (CR 702.151): attach and unattach as a sorcery, and no creature while attached.
   [/^Reconfigure ((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/gm, "$1: Attach ~ to another target creature you control. Activate only as a sorcery.\n$1: Unattach ~. Activate only as a sorcery.\nAs long as ~ is attached to a creature, ~ isn't a creature."],
-  // A copy that enters with one more counter: the counter is put on it as it is made.
-  [/(\bcreate a token that's a copy of [^.\n]*?), except it enters with an additional \+1\/\+1 counter on it/gi, '$1. Put a +1/+1 counter on it'],
   // A die says how far down (CR 706.2).
   [/(into its owner's library) just beneath the top X cards of that library, where X is the result/gi, '$1 beneath the rolled number of cards'],
   // Bargain (CR 702.166) is an optional additional cost. Not a kicker: nothing that asks for a kicked spell sees it.
@@ -102,7 +100,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^As (~|[^\n]+?) enters, choose a card type\.\nYou and creatures you control have protection from the chosen card type\.$/gm, 'As $1 enters, choose Artifact, Creature, Enchantment, Instant, Kindred, Land, Planeswalker, Sorcery, or Battle.\nArtifact — You and creatures you control have protection from artifacts.\nCreature — You and creatures you control have protection from creatures.\nEnchantment — You and creatures you control have protection from enchantments.\nInstant — You and creatures you control have protection from instants.\nKindred — You and creatures you control have protection from kindreds.\nLand — You and creatures you control have protection from lands.\nPlaneswalker — You and creatures you control have protection from planeswalkers.\nSorcery — You and creatures you control have protection from sorceries.\nBattle — You and creatures you control have protection from battles.'],
   // A basic land type chosen as it enters is one word of five, with a line under each.
   [/^As (~|[^\n]+?) enters, choose a basic land type\.\n(~|[^\n]+?) is the chosen type in addition to its other types\.$/gm, 'As $1 enters, choose Plains, Island, Swamp, Mountain, or Forest.\nPlains — $2 is a Plains in addition to its other types.\nIsland — $2 is an Island in addition to its other types.\nSwamp — $2 is a Swamp in addition to its other types.\nMountain — $2 is a Mountain in addition to its other types.\nForest — $2 is a Forest in addition to its other types.'],
-  [/^(As an additional cost to cast (?:~|this spell), you may sacrifice any number of nonland permanents)\. (?:~|This spell) costs (\{1\}) less to cast for each permanent sacrificed this way\.$/gim, '$1, each taking $2 off.'],
+  [/^(As an additional cost to cast (?:~|this spell), you may sacrifice any number of nonland permanents)\. (?:~|This spell) costs (\{\d+\}) less to cast for each permanent sacrificed this way\.$/gim, '$1, each taking $2 off.'],
   // What a paired pair both have, said of the two as a group.
   [/^As long as [^,\n]+? is paired with another creature, each of those creatures has ("[^\n]*")$/gm, 'Creatures paired by ~ have $1'],
   // A Spacecraft's lines that work from so many charge counters up (CR 702.184b, 721.2).
@@ -201,34 +199,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
 
-/**
- * Awaken N (CR 702.113a) is read as an optional additional cost of what the awaken cost has over the mana cost, and
- * the counters as what a spell that paid it does too. Not a kicker: nothing that asks for a kicked spell sees it.
- */
-function awakened(text: string, manaCost: string): string {
-  return text.replace(/^Awaken (\d+) *[—-] *((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/m, (line, n: string, cost: string) => {
-    const printed = manaCost.toUpperCase().match(/[WUBRGC]|\d+/g) ?? [];
-    const left = [...cost.matchAll(/\{([^}]+)\}/g)].map((m) => (m[1] as string).toUpperCase());
-    let generic = 0;
-    for (const symbol of printed) {
-      const at = left.indexOf(symbol);
-      if (/^\d+$/.test(symbol)) generic += Number(symbol);
-      else if (at >= 0) left.splice(at, 1);
-      else return line;
-    }
-    const extra = left.map((s) => {
-      if (!/^\d+$/.test(s)) return '{' + s + '}';
-      const rest = Math.max(0, Number(s) - generic);
-      return rest > 0 ? '{' + rest + '}' : '';
-    }).join('');
-    const count = ['', 'a', 'two', 'three', 'four', 'five', 'six'][Number(n)];
-    if (!count || extra === '') return line;
-    return 'As an additional cost to cast this spell, you may pay ' + extra + '.\nIf this spell\'s additional cost was paid, put ' + count + ' +1/+1 counter' + (Number(n) > 1 ? 's' : '') + ' on target land you control and it becomes a 0/0 Elemental creature with haste in addition to its other types.';
-  });
-}
-
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
-  const text = writtenOut(paidModeKeywords(awakened(card.text, card.manaCost)), card);
+  const text = writtenOut(paidModeKeywords(card.text), card);
   return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), text);
 }

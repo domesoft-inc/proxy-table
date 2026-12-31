@@ -392,18 +392,19 @@ const ifDone = seq(lit('if you do'), punct(','));
 const exilesIt = seq(alt(lit('that player exiles'), lit('target opponent exiles'), lit('target player exiles'), lit('they exile')), alt(lit('that card'), word('it')), punct(','), lit('then draws a card'));
 
 const fromShownHand: P<Steps> = map(
-  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt(
-    map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it')), ([, , f]) => f),
-    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => f),
-    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), ahead(seq(stop, opt(ifDone), alt(discardsIt, exilesIt)))), ([, , f]) => f),
-  ), opt(seq(stop, opt(ifDone), alt(map(discardsIt, () => false), map(exilesIt, () => true))))),
-  ([shown, , may, f, then]): Steps | null => {
+  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt<P<{ f: { f: ObjectFilter; plural: boolean }; done: 'exile' | 'exileAndDraw' | 'discard' }>[]>(
+    // Exiled by you: a sentence after it is one more instruction, not what becomes of the card.
+    map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it')), ([, , f]) => ({ f, done: 'exile' as const })),
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => ({ f, done: 'exile' as const })),
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, opt(ifDone), alt(map(discardsIt, () => 'discard' as const), map(exilesIt, () => 'exileAndDraw' as const))), ([, , f, , , , done]) => ({ f, done })),
+  )),
+  ([shown, , may, { f, done }]): Steps | null => {
     const hand = shown[0];
     const filter = cardOnly(f.f);
     if (shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || f.plural || filter === null) return null;
     const who = hand.who;
-    const does: StepIR = then === undefined ? { op: 'exile', what: { t: 'it' } }
-      : then[2] ? { op: 'exile', what: { t: 'it' }, thenDraw: who } : { op: 'discard', who, n: 1, what: { t: 'it' } };
+    const does: StepIR = done === 'exile' ? { op: 'exile', what: { t: 'it' } }
+      : done === 'exileAndDraw' ? { op: 'exile', what: { t: 'it' }, thenDraw: who } : { op: 'discard', who, n: 1, what: { t: 'it' } };
     return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true }, does];
   },
 );

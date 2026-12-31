@@ -80,6 +80,27 @@ const beforeComma: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
   return r && r.i === to ? r : null;
 };
 
+/** The permanent of "spell or ...", or of "... or spell". */
+const orSpell: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(seq(lit('spell or'), filterPhrase), ([, b]) => ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? b.f : null)),
+  map(lit('creature or spell'), () => ({ types: ['creature' as const] })),
+  map(lit('nonland permanent or spell'), () => ({ not: { types: ['land' as const] } })),
+  map(lit('permanent or spell'), () => ({})),
+);
+
+/** "Target spell or creature with flying", "another target nonland permanent or spell": filter is about the spell, or about the permanent. */
+const spellOrPermanent: P<{ n: { min: number; max: number }; filter: ObjectFilter; or: ObjectFilter }> = (t, i, c) => {
+  const r = seq(fixed, opt(word('another', 'other')), word('target'), orSpell)(t, i, c);
+  if (!r || r.v[0].max !== 1) return null;
+  const [n, other, , { zone: _z, ...or }] = r.v;
+  // "With mana value 3 or less" and "that's red" are said of both; what only a permanent can be ("with flying",
+  // "tapped") and what stands before its noun ("white creature") of the permanent. Any other "that ..." may be either.
+  const that = t.slice(i, r.i).some((tk) => tk.k === 'word' && /^that\b/.test(tk.w));
+  if (that && or.colors === undefined) return null;
+  const both: ObjectFilter = { ...(or.manaValue ? { manaValue: or.manaValue } : {}), ...(that && or.colors ? { colors: or.colors } : {}), ...(other ? { other: true as const } : {}) };
+  return { v: { n, filter: sortFilter({ ...both, zone: 'stack' }), or: sortFilter({ ...or, ...both }) }, i: r.i };
+};
+
 /** The requirement of one "target ..." phrase, with its index left at 0 (compile.ts numbers them). */
 export const targetReq: P<TargetReq> = (t, i, c) => {
   const start = i;
@@ -98,12 +119,8 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
     map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
       ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
     map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
-    // A permanent or a spell, one target of either kind.
-    map(seq(fixed, opt(word('another', 'other')), word('target'), alt<P<ObjectFilter>[]>(
-      map(alt(lit('creature or spell'), lit('spell or creature')), () => ({ types: ['creature' as const] })),
-      map(alt(lit('spell or nonland permanent'), lit('nonland permanent or spell')), () => ({ not: { types: ['land' as const] } })),
-      map(alt(lit('spell or permanent'), lit('permanent or spell')), () => ({})),
-    )), ([n, other, , f]) => req('object', n.min, n.max, { filter: { zone: 'stack' }, or: other ? sortFilter({ ...f, other: true }) : f })),
+    // Two zones, one target of either kind (CR 115.2).
+    map(spellOrPermanent, ({ n, filter, or }) => req('object', n.min, n.max, { filter, or })),
     // "noncreature artifact or noncreature enchantment": the same words refused of both kinds.
     map(seq(fixed, word('target'), filterPhrase, word('or'), filterPhrase), ([n, , a, , b]) => {
       const { types: ta, not: na, ...ra } = a.f;
@@ -112,9 +129,6 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
         ? req('object', n.min, n.max, { filter: sortFilter({ ...a.f, types: [...ta, ...tb] }) }) : null;
     }),
     map(seq(fixed, word('target'), stackItem), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
-    // "target spell or creature", "target spell or nonland permanent": two zones, one target (CR 115.2).
-    map(seq(fixed, word('target'), lit('spell or'), filterPhrase), ([n, , , b]) =>
-      ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined && n.max === 1 ? req('object', n.min, n.max, { filter: { zone: 'stack' }, or: b.f }) : null)),
     map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
     kindsOfTarget,
     map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'creatureType' as const })),

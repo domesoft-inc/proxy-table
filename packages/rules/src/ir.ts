@@ -43,7 +43,7 @@ export const STAGE4_KEYWORDS = [
   'hexproof', 'shroud', 'ward', 'protection', 'flash', 'equip', 'enchant', 'partner', 'partnerWith',
   'prowess', 'undying', 'persist', 'crew', 'cascade',
   // Added with the executors: toxic takes n; cycling and flashback take a cost.
-  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'toxic', 'cycling', 'flashback', 'cleave', 'buyback', 'devoid', 'exalted',
+  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'toxic', 'cycling', 'flashback', 'cleave', 'awaken', 'buyback', 'devoid', 'exalted',
   // CR 702.73: every creature type, wherever the object is (creatureTypes.ts).
   'changeling',
 ] as const;
@@ -163,8 +163,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       gives?: AbilityIR[]; }
   /** The body of an instant or sorcery (CR 113.3a). */
   /** overload: what it does when its overload cost was paid, the text read with "each" for "target" (CR 702.96a, 612). */
-  /** way: what the spell does when cast for that alternative cost, with its text changed (cleave, CR 702.148). */
-  | { kind: 'spell'; effect: EffectIR; overload?: EffectIR; way?: 'cleave' }
+  /** way: what the spell does when cast for that alternative cost, with its text changed (cleave, CR 702.148) or more added to it (awaken, CR 702.113). */
+  | { kind: 'spell'; effect: EffectIR; overload?: EffectIR; way?: 'cleave' | 'awaken' }
   /**
    * "Cost: Effect" (CR 113.3b, 602). mana: a mana ability (CR 605.1a), resolved without the
    * stack. loyalty: the loyalty cost of a planeswalker ability (CR 606), which is also sorcery
@@ -471,8 +471,8 @@ export type StepIR =
   | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'permanent';
       /** Whose library: "that player's", "target opponent's". Absent: that of who may play them. */
       of?: Ref;
-      /** "And you may spend mana as though it were mana of any color to cast it". castOnly: "cast", so no lands. */
-      anyMana?: true; castOnly?: true;
+      /** "Mana of any type can be spent to cast it"; 'color': "as though it were mana of any color", so not for {C} (CR 609.4b). castOnly: "cast", so no lands. */
+      anyMana?: true | 'color'; castOnly?: true;
       /** "During any turn you attacked with a commander, you may play those cards". */
       commanderTurns?: true;
       /** Exiled face down; whoever may play them may look at them (CR 406.3). */
@@ -2086,6 +2086,8 @@ export type RuleModIR =
       counter?: string;
       /** With counter: only those this player's own abilities put it on. */
       mine?: true;
+      /** With counter: "cards you don't own" (CR 108.3). */
+      notOwned?: true;
       /** "Mana of any type can be spent to cast it" (CR 609.4b); 'color': of any color, so colorless stays. */
       anyMana?: true | 'color' }
   /**
@@ -2138,8 +2140,8 @@ export type RuleModIR =
   | { k: 'companion'; text: string }
   /** "Mana abilities of this land cost an additional 1 life to activate" (CR 601.2f, 118.8). */
   | { k: 'manaLifeCost'; n: number }
-  /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). */
-  | { k: 'sacrificeForLess' }
+  /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). n: another amount of generic mana. */
+  | { k: 'sacrificeForLess'; n?: number }
   /** The first tokens its controller would create each turn may be copies of the equipped creature instead (CR 614.1a). */
   | { k: 'copyEquippedTokens' }
   /** A planeswalker that can't be attacked (CR 508.1a, 101.2). */

@@ -51,6 +51,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   flashback: info('flashback', 'Flashback', '702.34', 4, 'cost'),
   buyback: info('buyback', 'Buyback', '702.27', 4, 'cost'),
   cleave: info('cleave', 'Cleave', '702.148', 4, 'cost'),
+  awaken: info('awaken', 'Awaken', '702.113', 4, 'cost'),
   devoid: info('devoid', 'Devoid', '702.114', 4),
   exalted: info('exalted', 'Exalted', '702.83', 4),
   changeling: info('changeling', 'Changeling', '702.73', 4),

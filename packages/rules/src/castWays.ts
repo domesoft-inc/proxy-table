@@ -114,7 +114,7 @@ function counterRules(state: GameState, lib: CardLibrary, seat: Seat, obj: GameO
 }
 
 /** Whether a rule about cards with a counter is about this one; any other rule is about one's own cards. */
-const counterFits = (rule: CastFrom, seat: Seat, obj: GameObject): boolean => (rule.counter === undefined ? obj.owner === seat : (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat));
+const counterFits = (rule: CastFrom, seat: Seat, obj: GameObject): boolean => (rule.counter === undefined ? obj.owner === seat : (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat) && (!rule.notOwned || obj.owner !== seat));
 
 /** "Mana of any type can be spent to cast it" (CR 609.4b): the cost as mana of any type pays it, after everything that changes it (CR 601.2f). */
 export function payableWith(way: CastWay | null | undefined, mana: readonly CostSymbol[]): CostSymbol[] {
@@ -244,7 +244,7 @@ interface Permission { after?: 'exile' | 'bottom'; payLife?: true; instead?: Cos
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', life: 'life', warp: 'warp', cleave: 'cleave', airbend: 'airbend' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend' };
 
 /** What a static ability's permission carries over to the way: whose it is, whether it is good for one spell a turn, what it adds. */
 const said = (s: Allowed): Permission => ({
@@ -320,6 +320,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (e.cast?.less) p.less = e.cast.less;
       if (e.cast?.cost) p.cost = e.cast.cost;
       if (e.cast?.anyMana) p.anyMana = true;
+      if (e.cast?.anyColor) p.anyColor = true;
       if (e.cast?.after) p.after = e.cast.after;
       perms.push(p);
     }
@@ -378,8 +379,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       } else if (a.kind === 'keyword' && a.kw === 'overload' && a.cost) {
         // CR 702.96a: what the spell then does is read beside its own text; a text that was not read that way offers nothing.
         if (abilities.some((x) => x.kind === 'spell' && x.overload)) out.push(altWay(OVERLOAD_TAG, a.cost, p));
-      } else if (a.kind === 'keyword' && a.kw === 'cleave' && a.cost) {
-        // CR 702.148a: an alternative cost that changes what the spell's text says.
+      } else if (a.kind === 'keyword' && (a.kw === 'cleave' || a.kw === 'awaken') && a.cost) {
+        // CR 702.148a, 702.113a: an alternative cost that changes what the spell does.
         out.push(altWay(a.kw, a.cost, p));
       } else if (a.kind === 'keyword' && a.kw === 'warp' && a.cost && zone === 'hand') {
         // CR 702.185a: from hand, for its warp cost instead.

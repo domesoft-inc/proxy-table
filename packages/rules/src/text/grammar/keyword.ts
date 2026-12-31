@@ -67,6 +67,7 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('buyback'), dash, cost), ([, , c]) => ({ kw: 'buyback' as const, cost: c })),
   map(seq(word('overload'), dash, cost), ([, , c]) => ({ kw: 'overload' as const, cost: c })),
   map(seq(word('cleave'), dash, cost), ([, , c]) => ({ kw: 'cleave' as const, cost: c })),
+  map(seq(word('awaken'), number, dash, cost), ([, n, , c]) => ({ kw: 'awaken' as const, n, cost: c })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   // "Enchant player", "Ascend" (designations.ts).
   ...designationKeywords,

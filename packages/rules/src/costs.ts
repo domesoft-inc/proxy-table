@@ -173,12 +173,13 @@ function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChan
   const obj = getObject(state, spell);
   const d = chars(state, lib, spell);
   const changes = spellCostChanges(state, lib, d, obj.controller, (obj.stack?.targets ?? []).reduce((n, ts) => n + ts.length, 0));
-  // CR 601.2f: {1} less for each permanent the caster said they will sacrifice.
-  const times = sacrificesForLess(d) ? givenForLess(obj.stack) : 0;
+  // CR 601.2f: {1} less, or as much as the card says, for each permanent the caster said they will sacrifice.
+  const times = sacrificesForLess(d) * givenForLess(obj.stack);
   return times > 0 ? { ...changes, reduce: [...changes.reduce, { kind: 'generic', n: times }] } : changes;
 }
 
-const sacrificesForLess = (d: Derived): boolean => d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'sacrificeForLess'));
+/** How much less each permanent sacrificed for it makes a spell cost; 0 for a spell that offers no such thing. */
+const sacrificesForLess = (d: Derived): number => d.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods : [])).reduce((n, m) => ('rule' in m && m.rule.k === 'sacrificeForLess' ? m.rule.n ?? 1 : n), 0);
 
 /** Applies cost changes to mana symbols: increases, then reductions (CR 601.2f). One result for each way a colored-only reduction may come off (reduceColored). */
 function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[][] {
@@ -207,7 +208,7 @@ export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: D
   // What could be sacrificed to make it cheaper counts toward whether it can be paid.
   if (d && sacrificesForLess(d)) {
     const spare = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land')).length;
-    if (spare > 0) reduce.push({ kind: 'generic', n: spare });
+    if (spare > 0) reduce.push({ kind: 'generic', n: spare * sacrificesForLess(d) });
   }
   return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 ? [mana] : applyChanges(mana, 0, { ...changes, reduce });
 }
