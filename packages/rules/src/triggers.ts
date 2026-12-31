@@ -1499,7 +1499,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
     if (causes && triggerStopped(state, lib, src, there(), causes)) return;
-    const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, there(), t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
+    const times = 1 + (src && (src.zone === 'battlefield' || src.zone === 'stack' || src.kind === 'emblem') ? extraTriggers(state, lib, src, there(), t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
     for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
     added += times;
   };

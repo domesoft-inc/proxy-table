@@ -2808,7 +2808,7 @@ export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' 
 
 /** Which events of that kind it applies to. Every field given must hold. */
 /** What made an ability trigger, for "causes a triggered ability to trigger" (CR 603.2d). cast: casting or copying; combatDamage: dealing it to a player; youGainLife: this effect's controller gaining life, whatever the filter says. */
-export type CauseEv = 'enters' | 'leaves' | 'attacks' | 'dies' | 'cast' | 'combatDamage' | 'youGainLife';
+export type CauseEv = 'enters' | 'leaves' | 'attacks' | 'dies' | 'cast' | 'combatDamage' | 'youGainLife' | 'turnedFaceUp';
 
 export interface EventFilter {
   /** Zone changes, with anywhere 'self': only as a spell or ability of an opponent of its owner makes them discard it (CR 701.9). */
@@ -2841,6 +2841,9 @@ export interface EventFilter {
   effect?: true;
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */
   source?: ObjectFilter | 'self';
+  /** Trigger doubling, besides source: "of a colorless spell you control or ...", "or an emblem you own". */
+  sourceSpell?: ObjectFilter;
+  sourceEmblem?: true;
   /** Damage: only when that much or more, or that much or less, would be dealt ("4 or more damage"). */
   least?: number;
   most?: number;

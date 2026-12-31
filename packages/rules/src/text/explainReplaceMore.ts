@@ -6,7 +6,7 @@ import { damageTo, sourceText } from './explainReplace.js';
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const num = (n: number): string => NUMBERS[n] ?? String(n);
 const counters = (c: { kind: string; n: number }): string => ' with ' + (c.n === 1 ? 'a' : num(c.n)) + ' ' + c.kind + ' counter' + (c.n === 1 ? '' : 's') + ' on it';
-const HAPPENED: Record<CauseEv, string> = { enters: 'entering', leaves: 'leaving the battlefield', attacks: 'attacking', dies: 'dying', cast: 'being cast', combatDamage: 'dealing combat damage to a player', youGainLife: 'gaining life' };
+const HAPPENED: Record<CauseEv, string> = { enters: 'entering', leaves: 'leaving the battlefield', attacks: 'attacking', dies: 'dying', cast: 'being cast', combatDamage: 'dealing combat damage to a player', youGainLife: 'gaining life', turnedFaceUp: 'being turned face up' };
 
 /** Instructions within a sentence: no capital, no full stop. */
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1).replace(/\.$/, '');
@@ -43,9 +43,10 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
     return m.by === 'you' ? 'If you would put one or more ' + what + ' on ' + thing(m.what) + ', put ' + n + ' ' + kinds + ' on it instead' : 'If one or more ' + what + ' would be put on ' + thing(m.what) + ', ' + n + ' ' + kinds + ' are put on it instead';
   }
   if (r.event === 'token' && a.k === 'change' && a.times === 3) return 'If one or more ' + (m.what !== undefined && m.what !== 'self' ? w.many(m.what) : 'tokens') + ' would be created under your control, three times that many of those tokens are created instead';
-  if (r.event === 'triggerFires' && a.k === 'change' && a.times !== 0 && m.cause && m.source !== undefined && (m.cause.orEv || m.cause.ev === 'dies' || m.cause.ev === 'combatDamage' || m.cause.ev === 'youGainLife')) {
-    const who = m.cause.ev === 'youGainLife' ? 'you gaining life' : thing(m.cause.what) + ' ' + (m.cause.orEv ? HAPPENED[m.cause.ev] + ' or ' + HAPPENED[m.cause.orEv] : HAPPENED[m.cause.ev]);
-    return 'If ' + who + ' causes a triggered ability of ' + thing(m.source) + ' to trigger, that ability triggers an additional time';
+  if (r.event === 'triggerFires' && m.sourceSpell && m.source !== undefined) return 'If a triggered ability of ' + thing({ ...m.sourceSpell, zone: 'stack' }) + ' or ' + thing(m.source) + ' triggers, that ability triggers an additional time';
+  if (r.event === 'triggerFires' && a.k === 'change' && a.times !== 0 && m.cause && m.source !== undefined && (m.cause.orEv || m.cause.ev === 'dies' || m.cause.ev === 'combatDamage' || m.cause.ev === 'youGainLife' || m.cause.ev === 'turnedFaceUp')) {
+    const who = m.cause.ev === 'turnedFaceUp' ? 'turning a face-down permanent face up' : m.cause.ev === 'youGainLife' ? 'you gaining life' : thing(m.cause.what) + ' ' + (m.cause.orEv ? HAPPENED[m.cause.ev] + ' or ' + HAPPENED[m.cause.orEv] : HAPPENED[m.cause.ev]);
+    return 'If ' + who + ' causes a triggered ability of ' + thing(m.source) + (m.sourceEmblem ? ' or an emblem you own' : '') + ' to trigger, that ability triggers an additional time';
   }
   if (r.event === 'zoneChange' && a.k === 'moveInstead' && m.anywhere === 'any' && m.what !== undefined) return 'If ' + thing(m.what) + ' card would be put into a graveyard from anywhere, exile it instead';
   if (r.event === 'zoneChange' && a.k === 'moveInstead' && m.anywhere === undefined && m.what !== undefined && !a.token && !a.life && !a.linked && !a.shuffle && (a.to !== 'exile' || a.counters || a.then || Object.keys(m.what).length === 0 || (m.what !== 'self' && m.what.damagedBySource))) {

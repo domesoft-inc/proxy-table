@@ -410,6 +410,9 @@ export function extraTriggers(state: GameState, lib: CardLibrary, source: Derive
     if (cause && ![cause.ev, ...(cause.orEv ? [cause.orEv] : [])].some((ev) => causes?.(ev, c.controller).some((d) => matchBody(state, cause.what, d, c.controller, c.source)))) return false;
     const s = c.rep.match.source;
     if (c.rep.apply.k !== 'change' || c.rep.apply.times === 0 || s === undefined) return false;
+    // "When you cast this spell, ..." is an ability of a spell (CR 603.8a, 112.1); an emblem is no permanent (CR 114.5).
+    if (source.kind === 'emblem') return c.rep.match.sourceEmblem === true && source.controller === c.controller;
+    if (source.zone === 'stack') return c.rep.match.sourceSpell !== undefined && matchBody(state, c.rep.match.sourceSpell, source, c.controller, c.source);
     return s === 'self' ? c.source === source.id : matchBody(state, s, source, c.controller, c.source);
   }).length;
 }
