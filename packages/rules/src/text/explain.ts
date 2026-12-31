@@ -1690,7 +1690,7 @@ function choose(f: ObjectFilter, n: Quantity): string {
 }
 
 /** What a payment inside an effect is of: "{2}", "any amount of {R}". */
-export const payText = (s: { cost: CostIR; xIn?: Color; least?: 1 }): string => (s.cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && 'x' in p.n) ? (s.least ? 'one or more {E}' : 'any amount of {E}') : s.xIn ? 'any amount of {' + s.xIn + '}' : costText(s.cost));
+export const payText = (s: { cost: CostIR; xIn?: Color; least?: 1 }): string => (s.cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && 'x' in p.n) ? (s.least ? 'one or more {E}' : 'any amount of {E}') : s.xIn ? 'any amount of {' + s.xIn + '}' : costText(s.cost).replace(/^((?:\{[^}]+\})+), Pay (\d+ life)$/, '$1 and $2'));
 
 /** The question whether to pay it: "Pay {2}?", but "Discard a card?" and "Pay 3 life?" say it already. */
 export const payQuestion = (cost: string): string => (cost === 'nothing' ? 'Pay {0}' : /^(?:\{|any )/.test(cost) ? 'Pay ' + cost : cap(cost)) + '?';
