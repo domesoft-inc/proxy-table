@@ -150,6 +150,19 @@ describe('F36: "attach target Equipment to a creature you control"', () => {
   });
 });
 
+describe('F39: a copy of a permanent that left with many others', () => {
+  it('is of what it was there, not of the front of its card (CR 608.2h)', () => {
+    const back = being('Wolf', 'Wolf', '4/4', "{0}: Create a token that's a copy of ~.");
+    const front = written('Test Lad', 'Creature — Human', '{1}', '{0}: Transform ~.', { pt: '1/1', back });
+    const crowd = Array.from({ length: 30 }, (_x, i) => ox('Sheep' + i, 1, 1));
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Doom', 'Destroy all creatures.')], []], battlefield: [[front, ...crowd], []] });
+    t.activate(0, 'Test Lad', 0);
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Wolf'), ability: 0 });
+    t.cast(0, 'Test Doom');
+    expect(t.sc.state.zones.battlefield.map((id) => { const d = chars(t.sc.state, t.sc.lib, id); return [d.name, d.power, d.toughness]; })).toStrictEqual([['Test Wolf', 4, 4]]);
+  });
+});
+
 describe('F40: a player leaves the game during a vote', () => {
   it('the others all vote, each for themselves (CR 701.38a, 800.4a)', () => {
     const words = 'Starting with you, each player votes for grace or sorrow. You gain 1 life for each grace vote.';
