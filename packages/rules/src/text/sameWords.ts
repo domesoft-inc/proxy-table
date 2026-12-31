@@ -325,6 +325,12 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Chosen as the instruction is followed, or just before it (CR 608.2d). Never of a target, which is chosen earlier.
   [/^(Destroy all creatures|Creatures) of the creature type of your choice(?=[^\n.]*\.$)(?![^\n]*\btarget)/gm, 'Choose a creature type. $1 of the chosen type'],
   [/^(Return all permanents) of the color of your choice (?=to their owners' hands\.$)/gm, 'Choose a color. $1 of the chosen color '],
+  // Frenzy, poisonous and absorb, given or its own (CR 702.68a, 702.70a, 702.64a). A total of damage is prevented once for each.
+  [/\b(has|have) frenzy (\d+)\.(?: \([^\n]*\))?$/gm, '$1 "Whenever this creature attacks and isn\'t blocked, it gets +$2/+0 until end of turn."'],
+  [/^Frenzy (\d+)(?: \([^\n]*\))?$/gm, "Whenever this creature attacks and isn't blocked, it gets +$1/+0 until end of turn."],
+  [/\b(has|have) poisonous 1\.(?: \([^\n]*\))?$/gm, '$1 "Whenever this creature deals combat damage to a player, that player gets a poison counter."'],
+  [/\b(has|have) poisonous (\d+)\.(?: \([^\n]*\))?$/gm, '$1 "Whenever this creature deals combat damage to a player, that player gets $2 poison counters."'],
+  [/\b(has|have) absorb (\d+)\.(?: \([^\n]*\))?$/gm, '$1 "If a source would deal damage to this creature, prevent $2 of that damage."'],
   // Keywords that are other lines in short: ravenous (CR 702.156a) and offspring (CR 702.175a).
   [/^Ravenous(?: \([^\n]*\))?$/gm, 'This creature enters with X +1/+1 counters on it.\nWhen this creature enters, if X is 5 or more, draw a card.'],
   [/^Offspring ((?:\{[^}\n]+\})+)(?: \([^\n]*\))?$/gm, "As an additional cost to cast this spell, you may pay $1.\nWhen this creature enters, if ~'s additional cost was paid, create a token that's a copy of it, except it's 1/1."],
