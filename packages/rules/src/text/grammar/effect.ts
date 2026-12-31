@@ -766,7 +766,7 @@ const dig: P<Steps> = alt<P<Steps>[]>(
   // one card looked at, taken only when it fits and shown only when taken; otherwise it stays where it is (CR 701.20).
   map(seq(lit('look at the top card of your library'), punct('.'), alt(lit("if it's"), lit('if it is')), word('a', 'an'), filterPhrase, punct(','), lit('you may reveal it and put it into your hand')),
     ([, , , , f]) => (f.plural ? null : one({ op: 'dig', who: 'you', n: 1, take: 1, filter: cardFilter(f.f), to: 'hand', rest: 'top', revealTaken: true }))),
-  map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, word('put'), takeCount, opt(lit('of them')), takeTo, theRest, restWhere),
+  map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, word('put'), takeCount, opt(alt(lit('of them'), lit('of those cards'))), takeTo, theRest, restWhere),
     ([head, n, , , take, , to, , rest]) => one({ op: 'dig', who: 'you', n, take, to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : {}) })),
   // "You may put one of them into your hand": any card fits (an empty filter), and taking none is allowed (CR 608.2d).
   map(seq(lit('look at'), topCards, breakWord, lit('you may put one of them'), takeTo, theRest, restWhere),

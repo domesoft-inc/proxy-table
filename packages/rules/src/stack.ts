@@ -155,7 +155,9 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       if (st.atOnce) {
         // CR 605.3b, 605.3c: a mana ability is over, and whoever activated it goes on as before.
         const seat = obj.controller;
+        const part = st.atOnce === 'part';
         dropAtOnce(state, obj.id);
+        if (part) return;
         givePriority(state, seat);
         return;
       }

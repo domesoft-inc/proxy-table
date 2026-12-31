@@ -16,12 +16,14 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
+import type { Applicable } from './replace.js';
+import { takesDraw, drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
 import { preparedAfterEntering } from './prepared.js';
 import { askEnterCopy, entersAsCopy, madeTogether, runEnterCopy } from './enterCopy.js';
+import { AT_ONCE, drawsWithout, runAtOnce, runAtOnceTask } from './atOnce.js';
 import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal.js';
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
@@ -767,7 +769,7 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
       i += 1;
       if (count.by !== undefined) {
         settled = false;
-        if (drawnInstead(state, lib, count.by, count.n, count.used, drawsLater(seat, n - i, 0, used))) break;
+        if (drawnInstead(state, lib, count.by, count.n, count.used, drawsLater(seat, n - i, 0, used), seat)) break;
         continue;
       }
       owed = count.n;
@@ -777,10 +779,10 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
       if (owed === 0) { settled = false; continue; }
     }
     // The first draw of the draw step made into two: the second is no longer the first one (CR 504.1).
-    const taker = several ? drawEffects(state, lib, seat, own).find((c) => c.rep.apply.k === 'drawInstead') : undefined;
+    const taker = several ? drawEffects(state, lib, seat, own).find(takesDraw) : undefined;
     if (taker) {
       owed -= 1;
-      if (drawnInstead(state, lib, taker.controller, 1, [...own, taker.key], drawsLater(seat, n - i, owed, used, own))) break;
+      if (drawnInstead(state, lib, taker, 1, [...own, taker.key], drawsLater(seat, n - i, owed, used, own), seat)) break;
       continue;
     }
     if (several && !settled && offersInstead(state, lib, seat)) {
@@ -816,10 +818,14 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
  * Another player draws in the place of the one who would have (CR 614.11), as far as they can. When
  * that stops at a question, what the first player still draws (rest) waits beneath it: true then.
  */
-function drawnInstead(state: GameState, lib: CardLibrary, seat: Seat, n: number, used: readonly string[], rest: Task): boolean {
+function drawnInstead(state: GameState, lib: CardLibrary, by: Applicable, n: number, used: readonly string[], rest: Task, whose: Seat): boolean {
+  const seat = by.controller;
+  const apply = by.rep.apply;
   const depth = state.agenda.length;
   const waiting = state.pending !== null;
-  if (isPlaying(state, seat)) resumeDraw(state, lib, seat, drawsAllowed(state, lib, seat, n), [], false, 0, used);
+  // Something else happens in the place of each of these draws (CR 614.6): what it draws itself is a draw this effect has had (CR 614.5).
+  if (apply.k === 'instead') for (let k = 0; k < n; k++) runAtOnce(state, lib, { by: seat, source: by.source, src: by.src, steps: apply.effect.steps, bindings: { player: { player: whose } }, without: used, text: by.name + ': ' + effectText(apply.effect) });
+  else if (isPlaying(state, seat)) resumeDraw(state, lib, seat, drawsAllowed(state, lib, seat, n), [], false, 0, used);
   if (state.agenda.length <= depth) return false;
   if (Number(rest.memo.left) + Number(rest.memo.plain) > 0) state.agenda.splice(waiting ? Math.max(0, depth - 1) : depth, 0, rest);
   return true;
@@ -833,7 +839,7 @@ function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, p
 
 export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
   const count = Math.max(0, Math.floor(n));
-  const drawn = drawCards(state, lib, seat, count);
+  const drawn = drawCards(state, lib, seat, count, [], 0, false, drawsWithout(state));
   // One public event: everyone knows how many cards were drawn, only the owner which (CR 121.1).
   emit(state, 'public', { k: 'draw', seat, n: drawn.length });
   return drawn;
@@ -897,6 +903,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if (isReplaceTask(t as Task)) return runReplaceTask(state, lib, t as Task, resumeDraw);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterCopy') return runEnterCopy(state, lib, t as Task, (obj, stack, more, beside) => enterAsItIs(state, lib, obj, stack, more, beside));
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterChoice') return runEnterChoice(state, lib, t as Task);
+  if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === AT_ONCE) return runAtOnceTask(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTER_REVEAL) return runEnterReveal(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTERS_UNDER) return runEntersUnder(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);

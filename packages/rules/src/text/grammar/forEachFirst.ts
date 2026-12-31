@@ -2,7 +2,7 @@
 // the number said before the instruction. It is the instruction once with that number.
 import type { Quantity, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { lit, not, opt, punct, seq } from './kit.js';
+import { lit, not, opt, punct, seq, word } from './kit.js';
 import { forEach } from './quantity.js';
 import { forEachThisWay } from './thisWay.js';
 
@@ -25,7 +25,8 @@ export const forEachFirst = (clause: P<Steps>): P<Steps> => (t, i, c) => {
   if (!lead) return null;
   const n = lead.v[0];
   const rest = clause(t, lead.i, c);
-  if (!rest) return null;
+  // "... you lose 1 life unless you pay {1}": a payment for each of them, not one for all of it.
+  if (!rest || word('unless')(t, rest.i, c)) return null;
   const one = times(rest.v, n);
   if (!one) return null;
   const whose = 'who' in one ? one.who : undefined;

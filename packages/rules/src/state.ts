@@ -458,7 +458,10 @@ export interface StackData {
   /** It was cast during its caster's main phase; noted only for a card that asks (ConditionIR castHow yourMain). */
   castInMain?: true;
   /** A mana ability carrying out what it says: it is never on the stack for the players, and its controller has priority again after it (CR 605.3b; manaRider.ts). */
-  atOnce?: true;
+  /** 'part': what a replacement or prevention effect does instead or besides; whatever it was a part of goes on after it (atOnce.ts). */
+  atOnce?: true | 'part';
+  /** The effects on draws that do not apply to what this draws (CR 614.5; atOnce.ts). */
+  without?: string[];
   /** Decides at resolution: automatic, confirm the reading first, or resolve by hand. */
   confidence: Confidence;
   bindings: Record<string, Binding>;

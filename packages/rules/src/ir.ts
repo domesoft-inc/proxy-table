@@ -2624,8 +2624,11 @@ export type ReplacementOutcome =
       /** "... and remove a +1/+1 counter from it" (one however many sources deal it damage at once), "that many": from the permanent itself (CR 615.5). */
       takes?: { kind: string; n: 'one' | 'thatMany' };
       /** "You gain life equal to the damage prevented this way." */
-      gain?: true }
-  | { k: 'change'; by: Quantity; times?: number }      // "that much plus 1", "twice that many"
+      gain?: true;
+      /** "Prevent that damage and create that many tokens": carried out once the damage is dealt, bindings.amount what was prevented (CR 615.5; atOnce.ts). */
+      then?: EffectIR; /** "... for each 1 damage prevented this way": nothing of damage that can't be prevented (CR 615.12a). */ ofPrevented?: true }
+  /** "that much plus 1", "twice that many". then, of damage with times 0: "each opponent mills that many cards instead" of being dealt it (CR 614.6; atOnce.ts). */
+  | { k: 'change'; by: Quantity; times?: number; then?: EffectIR }
   /** "All damage that would be dealt to you is dealt to enchanted creature instead" (CR 614.9); to: "... is dealt to ~ instead". */
   | { k: 'redirect'; to?: 'self' }
   | { k: 'skip' }                                      // CR 614.10
@@ -2661,7 +2664,7 @@ export type ReplacementOutcome =
   | { k: 'also'; token: TokenSpec; n: Quantity }
   /** Tokens: "that many ... tokens are created instead", "instead create one of each": each of these, as many as the group had. */
   | { k: 'otherTokens'; tokens: TokenSpec[] }
-  /** "would scry, that player instead loses 2 life": these instructions take the event's place; "that player" is the player of the event. */
+  /** "would scry, that player instead loses 2 life", "would draw a card, return a card from your graveyard to your hand instead": these instructions take the event's place; "that player" is the player of the event. */
   | { k: 'instead'; effect: EffectIR }
   /** "As ~ enters, choose an opponent. ~ enters under their control" (CR 110.2, 614.12): its controller chooses as it enters (control.ts). */
   | { k: 'entersUnder'; who: 'chosenOpponent' }

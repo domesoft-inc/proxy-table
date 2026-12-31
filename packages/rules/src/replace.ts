@@ -14,6 +14,7 @@
 // gives the same outcome when the event is carried out. Only "enters tapped" and "enters with
 // counters" are still applied together without a question: they change different things about the
 // permanent, so every order gives the same permanent.
+import { effectText } from './text/explain.js';
 import { wasKicked } from './kicker.js';
 import { allChars, chars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
@@ -162,7 +163,7 @@ function outcomeWords(rep: ReplacementIR): string {
     case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
-    case 'instead': return 'something else happens instead';
+    case 'instead': return a.effect.steps.length === 0 ? 'skips it instead' : 'instead, ' + effectText(a.effect);
     default: return 'a replacement effect';
   }
 }
@@ -303,9 +304,11 @@ export function millCount(state: GameState, lib: CardLibrary, seat: Seat, n: num
 /** The effects on one card this player would draw (CR 121.6, 614.11). */
 /** Whether the next card this player draws is the first of their own draw step (CR 504.1). */
 const firstOfStep = (state: GameState, seat: Seat): boolean => state.turn.step === 'draw' && state.turn.active === seat && !state.turn.drewInStep;
+/** Whether the effect puts something else, or another player's draw, in the place of a draw. */
+export const takesDraw = (c: Applicable): boolean => c.rep.apply.k === 'drawInstead' || c.rep.apply.k === 'instead';
 /** used: the effects that already applied to this draw, also while it was another player's (CR 614.5). */
 export function drawEffects(state: GameState, lib: CardLibrary, seat: Seat, used: readonly string[] = []): Applicable[] {
-  return effectsOn(state, lib, 'draw').filter((c) => (c.rep.apply.k === 'change' || c.rep.apply.k === 'drawInstead') && !used.includes(c.key) && seatFits(state, lib, c, seat) && !(c.rep.match.notStepDraw && firstOfStep(state, seat)));
+  return effectsOn(state, lib, 'draw').filter((c) => (c.rep.apply.k === 'change' || takesDraw(c)) && !used.includes(c.key) && seatFits(state, lib, c, seat) && !(c.rep.match.notStepDraw && firstOfStep(state, seat)));
 }
 
 /** What one draw becomes: n cards, drawn by the controller of by when an effect handed the draw to them; the effects on it that are left are then asked of that player's draws (CR 616.1f). */
@@ -319,7 +322,7 @@ export function drawPlan(cands: readonly Applicable[], p: Picker): DrawPlan {
     if (!next) break;
     if ('ask' in next) return { n, applied, ask: next.ask, by: null };
     applied.push(next.one);
-    if (next.one.rep.apply.k === 'drawInstead') return { n, applied, ask: null, by: next.one };
+    if (takesDraw(next.one)) return { n, applied, ask: null, by: next.one };
     n = changed(n, next.one.rep);
     left = left.filter((c) => c !== next.one);
   }
@@ -480,13 +483,15 @@ export function tokenPlan(
 /** One hit as the planner needs it (damage.ts Hit). */
 export interface ReplHit { src: Derived; to: Target; n: number; unpreventable?: true }
 /** A change to what is left of a hit after prevention. */
-export interface DamageChange { times: number; by: number }
+export interface DamageChange { times: number; by: number; /** The effect that puts something else in the place of the damage (ReplacementOutcome change with then). */ turned?: Applicable }
 
 export interface DamagePlan {
   /** Each hit's amount after the changes its affected player put before prevention. */
   n: number[];
   /** The changes that player put after prevention: applied to what prevention leaves, if anything. */
   after: DamageChange[][];
+  /** The hits something else happens instead of, and how much each was then. */
+  turned: { hit: number; by: Applicable; n: number }[];
   /** How many picks the plan used; the shields have the rest (shields.ts). */
   used: number;
   ask: OrderAsk | null;
@@ -562,7 +567,7 @@ export function damagePlan(
   state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly ReplHit[], combat: boolean,
   picks: readonly number[], partial: (i: number) => boolean,
 ): DamagePlan {
-  const plan: DamagePlan = { n: hits.map((h) => h.n), after: hits.map(() => []), used: 0, ask: null };
+  const plan: DamagePlan = { n: hits.map((h) => h.n), after: hits.map(() => []), turned: [], used: 0, ask: null };
   // "That much damage plus X, where X is ~'s power": as it is now.
   const all = effectsOn(state, lib, 'damage', board).flatMap((c): Applicable[] => {
     const a = c.rep.apply;
@@ -598,8 +603,14 @@ export function damagePlan(
       const c = pool[k] as Applicable | null;
       if (c === null) { prevention = false; late = true; continue; }
       left = left.filter((x) => x !== c);
-      if (late) (plan.after[i] as DamageChange[]).push({ times: c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1, by: c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0 });
-      else plan.n[i] = changed(plan.n[i] as number, c.rep);
+      if (late) (plan.after[i] as DamageChange[]).push({ times: c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1, by: c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0, ...(c.rep.apply.k === 'change' && c.rep.apply.then ? { turned: c } : {}) });
+      else {
+        const was = plan.n[i] as number;
+        plan.n[i] = changed(was, c.rep);
+        if (c.rep.apply.k === 'change' && c.rep.apply.then && was > 0) plan.turned.push({ hit: i, by: c, n: was });
+      }
+      // Nothing is left for the other effects to change (CR 614.6).
+      if (!late && plan.n[i] === 0) break;
     }
   });
   plan.used = p.used;

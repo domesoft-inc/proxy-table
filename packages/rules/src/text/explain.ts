@@ -1873,7 +1873,7 @@ export function conditionText(c: ConditionIR): string {
       if (typeof c.a === 'object' && 'countersOn' in c.a && typeof c.b === 'number') return (c.a.countersOn.t === 'self' ? '~' : 'it') + ' has ' + (c.cmp === '<' ? 'fewer than ' + c.b + ' ' : c.b + (c.cmp === '<=' ? ' or fewer ' : ' or more ')) + (c.a.kind === '*' ? '' : c.a.kind + ' ') + 'counters on it';
       if (typeof c.a === 'object' && 'cards' in c.a && typeof c.b === 'number') {
         const n = c.cmp === '<' ? 'fewer than ' + c.b : c.b + (c.cmp === '<=' ? ' or fewer' : ' or more');
-        return c.a.cards === 'hand' ? 'you have ' + n + ' cards in hand' : 'there are ' + n + ' cards in your graveyard';
+        return c.a.cards === 'hand' ? 'you have ' + n + ' cards in hand' : 'there are ' + n + ' cards in your ' + c.a.cards;
       }
       if (typeof c.a === 'object' && 'total' in c.a && c.a.total === 'power' && !c.a.greatest && c.a.of.controller === 'you' && typeof c.b === 'number' && c.cmp === '>=') {
         const { controller: _c, ...f } = c.a.of;
@@ -2301,6 +2301,8 @@ function replacementText(rep: ReplacementIR): string {
   // "If an opponent was dealt damage this turn, ~ enters with ..." (grammar/replacementWhen.ts); "enters tapped unless ..." has words of its own.
   const { unless, ...r } = rep;
   if (unless === undefined || (rep.event === 'enter' && rep.apply.k === 'entersTapped' && (unless.c !== 'not' || rep.unlessReveal !== undefined))) return plainReplacementText(rep);
+  // "If you would draw a card while your library has no cards in it, ...".
+  if (rep.event === 'draw' && rep.apply.k === 'instead' && unless.c === 'not') return plainReplacementText(r).replace('would draw a card', 'would draw a card while ' + conditionText(unless.cond));
   return plainReplacementText(r) + (rep.event === 'enter' ? ' if ' : ' as long as ') + conditionText(unless.c === 'not' ? unless.cond : { c: 'not', cond: unless });
 }
 
