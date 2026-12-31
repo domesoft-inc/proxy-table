@@ -40,6 +40,9 @@ function writtenOut(text: string, card: Card): string {
   });
 }
 
+/** A trigger whose event names one player and nobody else, up to its comma: "they" after it is that player (opens a group). */
+const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(?:opponents?|players?|creatures?)\\b)[^,.\\n]*|[Ww]henever [^,.\\n]* deals? (?:combat )?damage to (?:a player|an opponent)|At the beginning of each (?:opponent|player)'s [^,.\\n]*)";
+
 /**
  * Ways a card says a thing that the reader knows in other words. Each pair means exactly the same
  * (CR 608.2c), so nothing is read that the card does not say.
@@ -199,11 +202,23 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/destroy all creatures you don't control and all planeswalkers you don't control/gi, "destroy all creatures and planeswalkers you don't control"],
   [/^If you control two or more other lands, (this land|~) enters tapped\./gim, '$1 enters tapped unless you control one or fewer other lands.'],
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
+  // CR 712: a card that calls its creature "him" or "her".
+  [/\b([Ee]xile) ([^.,]+), then return (?:him|her) to the battlefield transformed under (?:his|her) owner's control/g, "$1 $2, then return it to the battlefield transformed under its owner's control"],
+  // CR 701.10b, the shorter way of saying it.
+  [/\b([Dd]ouble) its (power and toughness|power|toughness)(?= until)/g, '$1 the $2 of it'],
+  [/\b([Dd]ouble) (~|this creature|that creature|equipped creature|enchanted creature|(?:another )?target (?:attacking )?creature)'s (power and toughness|power|toughness)(?= until)/g, '$1 the $3 of $2'],
+  // "Whenever an opponent draws a card, they lose 2 life": the one player the event names is "that player", also as whose permanents are counted.
+  [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they (lose|gain|draw|discard|create|mill|sacrifice)(?= (?:a|an|one|two|three|four|five|six|X|that many|that much|\\d+|half)\\b)', 'gm'), '$1that player $2s'],
+  [new RegExp(ONE_PLAYER + ', (?:if [^,.\\n]*, )?)they get(?= [^.\\n]*(?:counters?\\b|\\{E\\}))', 'gm'), '$1that player gets'],
+  [new RegExp(ONE_PLAYER + ', (?:you )?(?:~|this creature|this enchantment|this artifact|it|create|draw|put|that player|you gain)(?:(?!target|opponent|each player|creatures? )[^.\\n])* (?:for each|the number of) [^.,\\n]*?)they control(?!led)\\b', 'gm'), '$1that player controls'],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
   [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked(?=,| with its \{)/gm, '$1, if ~ was kicked'],
   // Two permissions in one sentence.
   [/^You may cast (this card|~) from your graveyard or from exile\./gm, 'You may cast $1 from your graveyard.\nYou may cast $1 from exile.'],
   [/^You may look at the top card of your library any time, and you may /gm, 'You may look at the top card of your library any time.\nYou may '],
+  // Without teams "your team" is you (CR 102.4): Commander is played so.
+  [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
+  [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
   // Cost changes said in another order (CR 601.2f).
   [/^(White|Blue|Black|Red|Green) spells and (white|blue|black|red|green) spells you cast cost /gm, '$1 or $2 spells you cast cost '],
   [/^Each spell you cast that's (white|blue|black|red|green) or (white|blue|black|red|green) costs /gm, 'Spells you cast that are $1 or $2 cost '],

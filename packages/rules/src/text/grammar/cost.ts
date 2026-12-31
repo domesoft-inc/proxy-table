@@ -114,6 +114,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     ([, n, f]) => ({ part: { k: 'returnToHand' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('untap'), count, filterPhrase), ([, n, f]) =>
     ({ part: { k: 'untapOther' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
+  map(seq(word('return'), word('another'), filterPhrase, lit("to its owner's hand")),
+    ([, , f]) => (f.plural ? null : { part: { k: 'returnToHand' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
   // "Tap another untapped Rogue you control" (CR 602.1a): not the source.
   map(seq(lit('tap another'), filterPhrase), ([, f]) =>
     (f.plural || f.f.controller !== 'you' ? null : { part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true, tapped: false }) }, n: 1 } })),

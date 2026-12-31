@@ -220,7 +220,8 @@ export type EventBody =
    * what a "go to a step" fix did to the combat and to the question that was open. text is a
    * whole sentence, written by the engine, that names no card and no player.
    */
-  | { k: 'note'; text: string }
+  /** level: the Class that has just become that level (CR 717.2b). */
+  | { k: 'note'; text: string; level?: { obj: ObjId; n: number } }
   /**
    * A designation of a player changed (CR 726, 702.131c): seat became the monarch (null: there is
    * no monarch any more), or got the city's blessing (null with from: a fix took it from that seat).

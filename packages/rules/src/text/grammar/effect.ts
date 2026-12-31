@@ -14,6 +14,7 @@ import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from '
 import { condition, effectIf } from './condition.js';
 import { behold } from './behold.js';
 import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
+import { actionClauses } from './keywordDeeds.js';
 import { cost, manaSymbol } from './cost.js';
 import { counterMoves } from './counterMoves.js';
 import { excessSentence, spillsOver } from './excess.js';
@@ -293,6 +294,9 @@ const counters: P<Steps> = alt(
   // "Put a +1/+1 counter on that creature and a plan counter on ~": the second on a permanent said by itself, never "it".
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), objectRef, word('and'), count, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on, , m, also, , , too]) =>
     (on.t === 'it' && too.t === 'self' || on.t === 'self' && (too.t === 'target' || too.t === 'each') || on.t === 'target' && too.t === 'self' ? [{ op: 'counters' as const, kind, n, on }, { op: 'counters' as const, kind: also, n: m, on: too }] : null)),
+  // "Put two +1/+1 counters and a trample counter on that creature": both on the same one.
+  map(seq(word('put'), many(map(seq(count, counterKind, word('counter', 'counters')), ([n, kind]) => ({ n, kind })), alt(seq(punct(','), opt(word('and'))), word('and')), 2), word('on'), onWhat), ([, all, , on]): Steps =>
+    all.map(({ n, kind }, i) => ({ op: 'counters' as const, kind, n, on: i > 0 && on.t === 'target' ? { t: 'it' as const } : on }))),
   // "Put a shield counter on a creature you control": which one is chosen as it is done, no target (CR 608.2d). "Blight 2" (CR 701.68a).
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), alt(word('a', 'an'), word('another')), filterPhrase), ([, n, kind, , , another, f]) =>
     (f.plural || (f.f.controller !== 'you' && f.f.controller !== undefined) || f.f.zone !== undefined ? null : onChosen(another === 'another' ? { ...f.f, other: true } : f.f, kind, n))),
@@ -634,6 +638,8 @@ const oneShotRule: P<Steps> = alt(
   map(seq(objectRef, ruleWords, duration), ([what, rules, dur]) =>
     rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur }))),
   map(seq(alt(objectRef, map(word('they'), (): Ref => ({ t: 'it' }))), nextUntap), ([what]) => one({ op: 'rule', what, rule: 'doesntUntap', dur: 'nextUntap' })),
+  // CR 510.1: it deals no combat damage; anything else that deals damage goes on doing so.
+  map(seq(objectRef, lit('(assigns|assign) no combat damage this (turn|combat)')), ([what]) => (what.t === 'player' || (what.t === 'target' && what.req.what !== 'object') ? null : one({ op: 'rule', what, rule: 'assignsNone', dur: 'untilEOT' }))),
   map(seq(objectRef, despiteDefender), ([what]) => one({ op: 'rule', what, rule: 'ignoresDefender', dur: 'untilEOT' })),
   map(seq(objectRef, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
 );
@@ -1020,6 +1026,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   ...becomeClauses,
   ...turnClauses,
   cloak, manifest, meld,
+  ...actionClauses,   // bolster, manifest dread, suspect (keywordDeeds.ts)
   ...voteClauses,   // "starting with you, each player votes for grace or sorrow" (voting.ts)
   // "you become the monarch", 'you get an emblem with "..."' (designations.ts).
   ...designationClauses,
@@ -1133,10 +1140,16 @@ function asThatPlayer(s: StepIR): StepIR | null {
 const PAYERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'targetPlayer', 'targetOpponent', 'defendingPlayer'];
 /** "unless they pay": the player the sentence was about, who must be somebody (compile.ts settles "that player"). */
 const payer: P<PlayerRef> = alt(who, map(word('they'), () => 'thatPlayer' as const));
+/** "Pay an amount of {E} equal to that card's mana value" (CR 107.14): worked out as it is offered (effects/counterspells.ts). */
+const energyCost: P<CostIR> = map(seq(lit('an amount of'), energySymbol, equalTo), ([, , n]): CostIR => ({ parts: [{ k: 'energy', n }] }));
+const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
 const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true }> = alt(
   // "unless all players pay a combined cost of {5}" (payments.ts).
   unlessTogether,
   map(seq(word('unless'), who, word('pay', 'pays'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
+  // "unless you pay 1 life".
+  map(seq(word('unless'), who, word('pay', 'pays'), alt(lifeCost, energyCost)), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
+  map(seq(word('unless'), lit('they pay'), alt(lifeCost, energyCost)), ([, , c]) => ({ who: 'thatPlayer' as const, cost: c, they: true as const })),
   // "unless you return a land you control to its owner's hand": a cost that is not mana (CR 118.12).
   map(seq(word('unless'), word('you'), ahead(word('return', 'sacrifice', 'discard')), cost), ([, , , c]) => ({ who: 'you' as const, cost: c })),
   // "That player discards two cards unless they discard a land card": the other cost is not mana (CR 118.12a).
@@ -1144,11 +1157,8 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
   map(seq(word('unless'), payer, word('discards', 'discard'), word('a'), word('card')), ([, p]) => (PAYERS.includes(p) ? { who: p, cost: { parts: [{ k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1 }] }, they: true as const } : null)),
 );
-const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
 /** "Pay X life, where X is ...": only with X defined there (settled as the {X} of a mana cost is, CR 107.3c). */
 const xLifeCost: P<CostIR> = map(lit('x life'), (): CostIR => ({ parts: [{ k: 'life', n: { x: true } }] }));
-/** "Pay an amount of {E} equal to that card's mana value" (CR 107.14): worked out as it is offered (effects/counterspells.ts). */
-const energyCost: P<CostIR> = map(seq(lit('an amount of'), energySymbol, equalTo), ([, , n]): CostIR => ({ parts: [{ k: 'energy', n }] }));
 const mayPay: P<{ who: PlayerRef; cost: CostIR }> = alt(map(seq(opt(who), lit('may pay'), alt(cost, energyCost, lifeCost, xLifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null)),
   // "You may remove three quest counters from among permanents you control": spread as such a cost is (CR 118.12, 122.1).
   map(seq(lit('you may'), ahead(word('remove')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 && c.parts[0]?.k === 'removeCounters' && c.parts[0].among !== undefined ? { who: 'you' as const, cost: c } : null)));
@@ -1409,6 +1419,24 @@ function shortFor(y: readonly Token[], prev: readonly StepIR[], c: ParseCtx): St
   const wasGrant = only('grant');
   if (gains && wasGrant && wasGrant.dur !== 'permanent') return [{ ...wasGrant, abilities: gains.v[2] }];
   return null;
+}
+
+/** An instruction with its "if" behind it. Where the condition asks about "it" and the instruction names a target, "it" is that target; with more than one to choose from, null. */
+function askedOfTarget(cond: ConditionIR, then: StepIR[]): StepIR[] | null {
+  const plain: StepIR[] = [{ op: 'if', cond, then: { steps: then } }];
+  if (!JSON.stringify(cond).includes('"t":"it"') || !JSON.stringify(then).includes('"t":"target"')) return plain;
+  const [only] = then;
+  if (then.length !== 1 || !only) return null;
+  // "You may destroy target creature if it's tapped."
+  if (only.op === 'may' && Object.keys(only).every((k) => ['op', 'who', 'body'].includes(k))) {
+    const inner = askedOfTarget(cond, only.body.steps);
+    const last = inner?.[1];
+    return inner === null || inner.length !== 2 || !inner[0] || last?.op !== 'if' ? null : [inner[0], { ...last, then: { steps: [{ ...only, body: last.then }] } }];
+  }
+  const spots = Object.entries(only).filter((x): x is [string, Extract<Ref, { t: 'target' }>] => typeof x[1] === 'object' && x[1] !== null && (x[1] as { t?: unknown }).t === 'target');
+  const [spot] = spots;
+  if (spots.length !== 1 || !spot || spot[1].req.what !== 'object' || spot[1].req.max !== 1) return null;
+  return [{ op: 'aim', what: spot[1] }, { op: 'if', cond, then: { steps: [{ ...only, [spot[0]]: { t: 'it' } } as StepIR] } }];
 }
 
 /** Puts the quantity X stands for into steps read with a bare X ("where X is ...", CR 107.3). */
@@ -2037,7 +2065,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const first = b > s ? chain(text, toks, s, b, c) : [];
       const then = chain(text, toks, b, u, c);
       if (then.some((x) => x.op === 'manual')) break;
-      out.steps.push(...first, { op: 'if', cond: r2.v[1], then: { steps: then } });
+      // "Destroy target creature if it's red": "it" is that target, which is looked at before anything is done to it.
+      const asked = askedOfTarget(r2.v[1], then);
+      if (asked === null) break;
+      out.steps.push(...first, ...asked);
       return;
     }
     // "You may choose a token you control. If you do, ...": the choice is what may be done, and is "it" in what follows.
