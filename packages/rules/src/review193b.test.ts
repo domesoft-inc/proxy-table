@@ -195,6 +195,14 @@ describe('G76: a wheel into an empty library', () => {
   });
 });
 
+describe('G77: one permanent chosen as the artifact and as the creature', () => {
+  it('untaps once: a stun counter goes, and it stays tapped (CR 122.1d)', () => {
+    const golem = placed(readCard('Test Golem', 'Artifact Creature — Golem', '{1}', 'Vigilance', '2/2'), { tapped: true, counters: { stun: 1 } });
+    const t = order("Choose up to one target artifact, up to one target creature, and up to one target land. Untap the chosen permanents you control. Tap the chosen permanents you don't control.", { battlefield: [[golem], []] }, aimAt(['Test Golem'], ['Test Golem'], []));
+    expect([countersOf(t, 'Test Golem', 'stun'), t.sc.find('Test Golem').status.tapped]).toStrictEqual([0, true]);
+  });
+});
+
 describe('G78: three gifts, one after the other', () => {
   it('each is given before the next player is chosen (CR 608.2c)', () => {
     const words = 'Choose a player. They put two +1/+1 counters on a creature they control. Choose a second player to draw a card. Then choose a third player to create two Treasure tokens.';
