@@ -1591,7 +1591,7 @@ export type Quantity =
   | { asCast: Quantity }
   | { startingLife: number }
   /** "the number of experience counters you have" (CR 122.1). */
-  | { playerCounters: string; of: 'you' }
+  | { playerCounters: string; of: 'you' | /** Only inside a condition about each of several players. */ 'thatPlayer' }
   /** "For each poison counter they have": the player the event or the instruction is about (CR 122.1f). */
   | { poisonOf: 'thatPlayer' }
   /** "the greatest mana value among your commanders", wherever they are (CR 903.3, 202.3). */
@@ -1739,7 +1739,7 @@ export type ConditionIR =
    * and aPlayer hold when cond holds for one of them, eachOpponent and eachPlayer when for all.
    * thatPlayer: the one player the triggering event was about ("if that player controls more lands than you").
    */
-  | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer' | 'thatPlayer'; cond: ConditionIR }
+  | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer' | 'thatPlayer' | /** "Attacking player", as creatures block (CR 506.2). */ 'activePlayer'; cond: ConditionIR }
   /** "if it isn't that player's turn" (with not), inside a 'forPlayer' condition: the player looked at is the active one. */
   | { c: 'theirTurn' }
   /** "If the player is your opponent", inside a 'forPlayer' condition: the player looked at is not the controller (CR 102.2). */

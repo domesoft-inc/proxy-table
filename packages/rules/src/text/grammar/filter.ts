@@ -285,7 +285,10 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('with mana value no more than the entering permanent'), (): Suffix => ({ mvWithinIt: true })),
   map(lit('with a name unlike each Aura you control'), (): Suffix => ({ unlikeYourAuras: true })),
   map(lit('that share a card type with the exiled card'), (): Suffix => ({ typeOfExiled: true })),
+  map(seq(lit('with power or toughness'), number, alt(map(lit('or less'), () => '<=' as const), map(lit('or greater'), () => '>=' as const))), ([, n, cmp]) => ({ anyOf: [{ power: [cmp, n] as [Comparison, number] }, { toughness: [cmp, n] as [Comparison, number] }] })),
   map(seq(word('with'), keywordName), ([, kw]) => ({ keyword: kw as KeywordId })),
+  // "without flying or islandwalk": neither of them. ("... can't block" is static.ts cantBlockThem's to read.)
+  map(seq(word('without'), keywordName, word('or'), keywordName, not(lit("can't block"))), ([, a, , b]) => ({ not: { anyOf: [{ keyword: a as KeywordId }, { keyword: b as KeywordId }] } })),
   map(seq(word('without'), keywordName), ([, kw]) => ({ not: { keyword: kw as KeywordId } })),
   // "without a +1/+1 counter on it" (CR 122.1).
   map(seq(lit('without a'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counter on (it|them)')), ([, kind]) => ({ not: { counters: { kind } } })),

@@ -164,7 +164,9 @@ const changes = (who: Affected): P<StaticIR[]> => (t, i, c) => {
   for (;;) {
     const j = joiner(t, at, c);
     if (!j) break;
-    const next = change(who)(t, j.i, c) ?? bareGrant(who)(t, j.i, c);
+    // "it can attack as though it didn't have defender and it can't be blocked".
+    const again = 'filter' in who ? null : word('it')(t, j.i, c);
+    const next = change(who)(t, again?.i ?? j.i, c) ?? bareGrant(who)(t, j.i, c);
     if (!next) break;
     mods.push(...next.v);
     at = next.i;
@@ -272,13 +274,24 @@ const cantBlockThem: P<StaticRead> = (t, i, c) => {
   // "~ can block only creatures with flying": it is kept from every other creature.
   const only = seq(lit('~ can block only creatures with'), keywordName)(t, i, c);
   if (only) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: { types: ['creature'], not: { keyword: only.v[1] as KeywordId } } }, by: { nameIsSelf: true } })] }, i: only.i };
+  const over = lit("~ can't block creatures with power greater than ~ 's power")(t, i, c);
+  if (over) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: { types: ['creature'] } }, by: { nameIsSelf: true }, byPower: '<' })] }, i: over.i };
   // "~ can't block creatures with power 2 or greater": of those creatures, it is what can't block them.
   const some = seq(lit("~ can't block"), filterPhrase)(t, i, c);
   if (some?.v[1].plural && some.v[1].f.zone === undefined) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: some.v[1].f }, by: { nameIsSelf: true } })] }, i: some.i };
+  // "~ can't block or be blocked by creatures with power 2 or greater": both ways.
+  const ways = seq(lit("~ can't block or be blocked by"), filterPhrase)(t, i, c);
+  if (ways?.v[1].plural && ways.v[1].f.zone === undefined) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: ways.v[1].f }, by: { nameIsSelf: true } }), rule({ k: 'cantBeBlockedBy', affected: { t: 'self' }, by: ways.v[1].f })] }, i: ways.i };
+  // "Creatures with power greater than ~'s power can't block it", "~ can't block creatures with power greater than ~'s power".
+  const strong = lit("creatures with power greater than ~ 's power can't block (it|~)")(t, i, c);
+  if (strong) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { t: 'self' }, by: {}, byPower: '>' })] }, i: strong.i };
+  // "Creatures with flying can block only creatures with flying": they are kept from every other creature.
+  const kept = seq(lit('creatures with'), keywordName, lit('can block only creatures with'), keywordName)(t, i, c);
+  if (kept) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: { types: ['creature'], not: { keyword: kept.v[3] as KeywordId } } }, by: { types: ['creature'], keyword: kept.v[1] as KeywordId } })] }, i: kept.i };
   const weak = seq(lit("creatures with power less than ~ 's power can't block"), alt<P<Affected>[]>(map(word('it'), () => ({ t: 'self' as const })), map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null))))(t, i, c);
   if (weak) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: weak.v[1], by: {}, byPower: '<', ...('filter' in weak.v[1] ? { ofSource: true as const } : {}) })] }, i: weak.i };
   // "without flying or reach": the description takes "without flying" with it.
-  return map(seq(filterPhrase, opt(seq(word('or'), keywordName)), lit("can't block"), alt<P<Affected>[]>(map(word('it'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null)))), ([by, or, , who]): StaticRead | null => {
+  return map(seq(filterPhrase, opt(seq(word('or'), keywordName)), lit("can't block"), alt<P<Affected>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(word('it'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null)))), ([by, or, , who]): StaticRead | null => {
     if (!by.plural || (by.f.zone !== undefined && by.f.zone !== 'battlefield')) return null;
     if (!or) return { mods: [rule({ k: 'cantBeBlockedBy', affected: who, by: by.f })] };
     const { not, ...rest } = by.f;

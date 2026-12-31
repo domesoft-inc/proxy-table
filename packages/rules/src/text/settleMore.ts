@@ -216,6 +216,12 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
 }
 
 /** Rule changes rules.ts judges with the whole battlefield at hand, so what is attached can be asked. */
+/** Rules whose descriptions may compare power with an amount of the board or your hand (rules.ts onBoard): "creatures with power greater than the number of cards in your hand can't attack". */
+const BY_POWER: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'cantBeBlockedBy'];
+const powersOnBoard = (rule: Rec): boolean => [rule.affected && (rule.affected as Rec).filter, rule.by].every((f) => {
+  const n = isRec(f) && isRec(f.powerIs) ? f.powerIs.n : undefined;
+  return n === undefined || typeof n === 'number' || (isRec(n) && (n.cards === 'hand' && n.of === 'you' || (isRec(n.count) && (n.count.zone ?? 'battlefield') === 'battlefield' && n.distinct === undefined && moreFields(n.count).size === 0)));
+});
 const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender', 'cantActivate', 'crewBonus', 'winOnEmptyDraw', 'drawInOthers', 'attackLimit'];
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (k, x: unknown) => (k === 'abilities' || (isRec(x) && x.op === 'eachOne') ? undefined : x)));
@@ -256,7 +262,8 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
   // "Return another permanent card from your graveyard": than the ones a spell just had sacrificed; elsewhere "another" is than something else.
   if (JSON.stringify(body).includes('"notRef":{"t":"result","of":"sacrificed"}') && !(body.kind === 'spell' && JSON.stringify(body).includes('"op":"playerSacrifices"'))) return null;
   // A static ability that asks its own power would have to know it before it is worked out (CR 613.4).
-  if (body.kind === 'static' && JSON.stringify(b.cond ?? null).includes(OWN_POWER)) return null;
+  // (One that only makes a rule is asked once everything is worked out: rules.ts readBoard, CR 613.11.)
+  if (body.kind === 'static' && !((b.mods ?? []) as Rec[]).every((m) => isRec(m.rule)) && JSON.stringify(b.cond ?? null).includes(OWN_POWER)) return null;
   // "Each other opponent" needs an event that names a player: only an instruction can have one.
   if (body.kind !== 'triggered' && body.kind !== 'activated' && body.kind !== 'spell' && JSON.stringify(body).includes('"eachOtherOpponent"')) return null;
   // "Each opponent attacking that player" needs the attack on the player the Aura enchants: only there is the one attacking known to attack them.
@@ -282,7 +289,7 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
           if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached')) return null;
           // What a reduction counts is counted on the battlefield with the full matcher (playerRules.ts counted).
           if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
-          if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached'] : []))) return null;
+          if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached'] : []), ...(BY_POWER.includes(String(k)) && powersOnBoard(mod.rule) ? ['powerIs'] : []))) return null;
         } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf') || !only({ modify: mod.modify }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf')) return null;
       }
       return only({ cond: b.cond }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'enteredThisTurn') ? body : null;

@@ -6,7 +6,7 @@
 // their computed abilities, so one that an Aura or an Equipment grants counts; rule changes made
 // by resolved effects are in GameState.ruleEffects.
 import { allChars, chars } from './characteristics.js';
-import type { Comparison, CostIR, ObjectFilter, RuleModIR } from './ir.js';
+import type { Comparison, ConditionIR, CostIR, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { worksIn } from './ir.js';
 import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
@@ -31,6 +31,8 @@ export interface RuleBoard {
   byId: Map<ObjId, Derived>;
   /** Static rule changes whose condition holds, with the permanent they come from. */
   mods: { rule: RuleModIR; src: Derived }[];
+  /** "~ can't attack unless defending player controls an Island": asked of each player it could attack, for before it attacks nobody is that player (CR 508.1c, 508.5). */
+  byDefender: { rule: AffectingRule; src: Derived; cond: ConditionIR }[];
 }
 
 /** A question being answered that asks for the board again and again while nothing changes, and the board once it was read. */
@@ -74,6 +76,7 @@ export function ruleBoard(state: GameState, lib: CardLibrary, given?: Derived[])
 
 function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoard {
   const mods: RuleBoard['mods'] = [];
+  const byDefender: RuleBoard['byDefender'] = [];
   // (Emblems too: their abilities work from the command zone, CR 114.4.)
   const there: [Derived, 'battlefield' | 'command'][] = [...all, ...emblemChars(state, lib)].map((d) => [d, 'battlefield']);
   // CR 113.6, 903: a card in the command zone, for its abilities that say they work from there.
@@ -84,17 +87,27 @@ function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoar
       if (ir.kind !== 'static' || !worksIn(ir, where)) continue;
       if (!ir.mods.some((m) => 'rule' in m)) continue;
       // CR 611.3a: a condition the engine cannot tell is left to the players, not guessed.
-      if (ir.cond && condition(state, lib, ir.cond, { controller: src.controller, source: src.id }) !== true) continue;
+      if (ir.cond && condition(state, lib, ir.cond, { controller: src.controller, source: src.id }) !== true) {
+        if (JSON.stringify(ir.cond).includes('"defendingPlayer"')) for (const m of ir.mods) if ('rule' in m && m.rule.k === 'cantAttack' && !m.rule.defender) byDefender.push({ rule: m.rule, src, cond: ir.cond });
+        continue;
+      }
       for (const m of ir.mods) if ('rule' in m) mods.push({ rule: m.rule, src });
     }
   }
-  return { all, byId: new Map(all.map((d) => [d.id, d])), mods };
+  return { all, byId: new Map(all.map((d) => [d.id, d])), mods, byDefender };
 }
+
+/** The amounts a rule may compare with that need nothing but the board and the hands: "power greater than the number of cards in your hand" (settleMore.ts lets no other through). */
+const onBoard = (state: GameState, all: Derived[], you: Seat, source: ObjId) => (q: Quantity): number | null => {
+  if (typeof q === 'number') return q;
+  if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : null;
+  return 'count' in q && !q.distinct && !q.sameName && (q.count.zone ?? 'battlefield') === 'battlefield' ? all.filter((d) => matchesObjectFilter(state, q.count, d, you, source, { all })).length : null;
+};
 
 export function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
   const a = rule.affected;
   // (all: the battlefield, so that "enchanted by an Aura you control" can be judged.)
-  if ('filter' in a) return matchesObjectFilter(state, a.filter, d, src.controller, src.id, { all });
+  if ('filter' in a) return matchesObjectFilter(state, a.filter, d, src.controller, src.id, { all, amount: onBoard(state, all, src.controller, src.id) });
   if (a.t === 'self') return d.id === src.id;
   if (a.t === 'enchanted' || a.t === 'equipped') return src.attachedTo !== null && 'obj' in src.attachedTo && src.attachedTo.obj === d.id;
   return false;
@@ -248,11 +261,11 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   // CR 702.16f: protection from the would-be blocker.
   if (protectedFrom(state, attacker, blocker)) return false;
   for (const m of rb.mods) {
-    if (m.rule.k === 'cantBeBlockedBy' && affects(state, m.rule, m.src, attacker, rb.all) && keptOut(state, m.rule, attacker, blocker, m.src.controller, m.src.id, () => rb.all.find((d) => d.id === m.src.id)?.power ?? 0)) return false;
+    if (m.rule.k === 'cantBeBlockedBy' && affects(state, m.rule, m.src, attacker, rb.all) && keptOut(state, m.rule, attacker, blocker, m.src.controller, m.src.id, rb.all, () => rb.all.find((d) => d.id === m.src.id)?.power ?? 0)) return false;
   }
   // The same from resolved effects ("can't be blocked by creatures with power 3 or greater this turn").
   for (const e of combatRulesOn(state, 'cantBeBlockedBy', attacker.id)) {
-    if ((e.bySeat === undefined || e.bySeat === blocker.controller) && keptOut(state, e.rule, attacker, blocker, e.controller, null)) return false;
+    if ((e.bySeat === undefined || e.bySeat === blocker.controller) && keptOut(state, e.rule, attacker, blocker, e.controller, null, rb.all)) return false;
   }
   return true;
 }
@@ -262,9 +275,9 @@ const cmp = (a: number, c: Comparison, b: number): boolean =>
 
 /** Whether one "can't be blocked by" rule keeps this blocker from this attacker (CR 509.1b); you and source are the rule's. */
 function keptOut(
-  state: GameState, rule: { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison; ofSource?: true }, attacker: Derived, blocker: Derived, you: Seat, source: ObjId | null, sourcePower: () => number = () => 0,
+  state: GameState, rule: { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison; ofSource?: true }, attacker: Derived, blocker: Derived, you: Seat, source: ObjId | null, all: Derived[], sourcePower: () => number = () => 0,
 ): boolean {
-  if (!matchesObjectFilter(state, rule.by, blocker, you, source)) return false;
+  if (!matchesObjectFilter(state, rule.by, blocker, you, source, { all, ...(source === null ? {} : { amount: onBoard(state, all, you, source) }) })) return false;
   if (rule.byPower && !cmp(blocker.power ?? 0, rule.byPower, rule.ofSource ? sourcePower() : attacker.power ?? 0)) return false;
   return !(rule.unlessBy ?? []).some((f) => matchesObjectFilter(state, f, blocker, you, source));
 }

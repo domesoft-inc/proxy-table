@@ -35,7 +35,7 @@ import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
 import {
-  attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
+  affects, attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
   timesRuled,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
@@ -162,7 +162,7 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
     // CR 508.1c: "can't attack unless <a state of the game>". What speaks of the declaration itself is checked with it.
     if (staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) === null
       && condition(state, lib, m.rule.cond, { controller: m.src.controller, source: m.src.id }) === false)) continue;
-    const open = openTargets(state, b, rb, d, held ? targets.filter((t) => 'player' in t && freed.includes(t.player)) : targets);
+    const open = openTargets(state, lib, b, rb, d, held ? targets.filter((t) => 'player' in t && freed.includes(t.player)) : targets);
     if (open.length === 0) continue;
     // CR 508.1g: what attacking each of them would cost.
     const costs = open.map((t) => attackCost(state, rb, d, t));
@@ -178,9 +178,13 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
  * "Attack you if able" is one more requirement of the same kind: the players who meet the most of
  * them together are left.
  */
-function openTargets(state: GameState, b: Board, rb: RuleBoard, d: Derived, targets: readonly Target[]): Target[] {
+function openTargets(state: GameState, lib: CardLibrary, b: Board, rb: RuleBoard, d: Derived, targets: readonly Target[]): Target[] {
   const kept = protectedDefenders(state, rb, d);
+  // CR 508.1c, 508.5: "can't attack unless defending player controls an Island", asked of the player each target means.
+  const asked = rb.byDefender.filter((m) => affects(state, m.rule, m.src, d, rb.all));
+  const shut = (seat: Seat | null): boolean => seat !== null && asked.some((m) => condition(state, lib, m.cond, { controller: m.src.controller, source: m.src.id, defender: seat }) === true);
   const open = targets.filter((t) => {
+    if (asked.length > 0 && shut(defenderFor(state, lib, t))) return false;
     if ('player' in t) return !kept.players.has(t.player);
     const pw = at(b, t.obj);
     if (pw && rb.mods.some((m) => m.rule.k === 'cantBeAttacked' && m.src.id === pw.id)) return false;

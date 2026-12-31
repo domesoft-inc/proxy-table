@@ -1,12 +1,14 @@
 // More conditions and amounts that cards ask of the board, the graveyards and the turn: "if three or more creatures are
 // attacking", "if an opponent cast a blue spell this turn", "for each creature card you own in exile and in your
 // graveyard", "the total number of cards in all players' hands" (CR 506.4, 608.2h, 700.5).
-import type { Comparison, ConditionIR, ObjectFilter, Quantity } from '../../ir.js';
+import { counterKind } from './counterWords.js';
+import type { Comparison, ConditionIR, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
 import { alt, lit, map, not, number, opt, seq, tok, word } from './kit.js';
 import { colorWord } from './vocab.js';
 
+const thisTurn = lit('this turn');
 const noZone = (f: ObjectFilter): ObjectFilter => { const { zone: _zone, ...rest } = f; return sortFilter(rest); };
 /** Said of the battlefield and of nobody's in particular. */
 const anybodys = (f: ObjectFilter): ObjectFilter | null => ((f.zone === undefined || f.zone === 'battlefield') && f.controller === undefined ? noZone(f) : null);
@@ -27,7 +29,7 @@ const areAttacking: P<ConditionIR> = map(seq(howMany, filterPhrase, word('is', '
 
 /** What the turn's log still knows of a spell or a permanent (turnObjects.ts). */
 const KEPT: readonly string[] = ['types', 'allTypes', 'supertypes', 'subtypes', 'colors', 'token', 'manaValue', 'keyword'];
-const known = (f: ObjectFilter): boolean => Object.keys(f).every((k) => KEPT.includes(k));
+const known = (f: ObjectFilter): boolean => Object.entries(f).every(([k, v]) => KEPT.includes(k) || (k === 'anyOf' && (v as ObjectFilter[]).every(known)));
 
 /** "An opponent cast a blue spell this turn", "an opponent has cast a blue or black spell this turn". */
 const theyCast: P<ConditionIR> = map(seq(lit('an opponent'), opt(word('has')), lit('cast a'), alt<P<ObjectFilter | null>[]>(
@@ -49,7 +51,38 @@ const inAllYards: P<ConditionIR> = map(seq(lit('there are'), number, lit('or mor
   return what === null ? null : { c: 'compare' as const, a: { count: what }, cmp: '>=' as const, b: n };
 });
 
-export const countCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(areAttacking, theyCast, theyHadEnter, inAllYards);
+/** "You've cast a creature spell this turn", "... a historic spell ..." (CR 601.2i, 700.6). */
+const youCast: P<ConditionIR> = map(seq(alt(lit("you've cast"), lit('you have cast')), word('a', 'an'), filterPhrase, thisTurn), ([, , f]) => {
+  const what = f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : noZone(f.f);
+  return what === null || !known(what) || Object.keys(what).length === 0 ? null : { c: 'compare' as const, a: { turned: 'cast' as const, filter: what, who: 'you' as const }, cmp: '>=' as const, b: 1 };
+});
+
+/** "Defending player controls three or more artifacts", "... has a rad counter", "... is poisoned", "... controls the most creatures or is tied for the most" (CR 508.5). */
+const ofDefender: P<ConditionIR> = map(seq(lit('defending player'), alt<P<ConditionIR>[]>(
+  map(seq(word('controls'), number, lit('or more'), filterPhrase), ([, n, , f]) => {
+    const what = f.plural ? anybodys(f.f) : null;
+    return what === null ? null : { c: 'compare' as const, a: { count: sortFilter({ ...what, controller: 'thatPlayer' }) }, cmp: '>=' as const, b: n };
+  }),
+  map(seq(word('has'), word('a', 'an'), counterKind, word('counter')), ([, , kind]) => ({ c: 'compare' as const, a: { playerCounters: kind, of: 'thatPlayer' as const }, cmp: '>=' as const, b: 1 })),
+  map(lit('is poisoned'), () => ({ c: 'compare' as const, a: { playerCounters: 'poison', of: 'thatPlayer' as const }, cmp: '>=' as const, b: 1 })))), ([, cond]) => ({ c: 'forPlayer' as const, who: 'defendingPlayer' as const, cond }));
+
+/** "You control more creatures than attacking player" (CR 506.2): the player whose turn it is; there is one while creatures block. */
+const thanAttacker: P<ConditionIR> = map(seq(lit('you control more'), filterPhrase, lit('than attacking player')), ([, f]) => {
+  const what = f.plural ? anybodys(f.f) : null;
+  return what === null ? null : { c: 'forPlayer' as const, who: 'activePlayer' as const, cond: { c: 'compare' as const, a: { count: sortFilter({ ...what, controller: 'you' }) }, cmp: '>' as const, b: { count: sortFilter({ ...what, controller: 'thatPlayer' }) } } };
+});
+
+const SELF: Ref = { t: 'self' };
+/** What a condition of its own static ability says of "it": "its power is 6 or greater", "it's attacking alone" (CR 506.5). */
+export const ofItself: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(word('its', 'his', 'her'), word('power', 'toughness'), word('is'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))), ([, s, , n, cmp]) =>
+    ({ c: 'compare' as const, a: { stat: s as 'power' | 'toughness', of: SELF }, cmp, b: n })),
+  map(alt(lit("it's attacking alone"), lit('it is attacking alone'), lit('~ is attacking alone')), () => ({ c: 'all' as const, conds: [
+    { c: 'is' as const, what: SELF, filter: { attacking: true } }, { c: 'compare' as const, a: { count: { types: ['creature' as const], attacking: true } }, cmp: '=' as const, b: 1 }] })),
+);
+
+export const countCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(areAttacking, theyCast, theyHadEnter, inAllYards, youCast, ofDefender, thanAttacker,
+  map(seq(lit('an opponent has been dealt damage'), thisTurn), () => ({ c: 'happened' as const, what: 'damageTaken' as const, who: 'opponent' as const })));
 
 const THAT_ARE = lit('that are');
 const ofTwoKinds = seq(THAT_ARE, filterPhrase);
@@ -73,7 +106,6 @@ export const countAmount: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('the number of'), thatAreEither), ([, count]) => ({ count })),
 );
 
-const thisTurn = lit('this turn');
 /** ... and "for each ...". */
 export const countEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(alt(lit('for each permanent sacrificed'), lit('for each permanent players have sacrificed')), thisTurn), () => ({ happened: 'sacrificed' as const, who: 'anyone' as const })),
