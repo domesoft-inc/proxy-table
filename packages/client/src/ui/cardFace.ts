@@ -9,7 +9,7 @@ import { initialOf, isLandCard, refKey } from './viewModel.js';
 /** `size`: 'table' for a card on the table; 'full' to read it by. */
 export type ImageProvider = (ref: CardRef, size: PictureSize) => Promise<string | null>;
 
-const keyOf = (ref: CardRef, size: PictureSize): string => (size === 'full' ? refKey(ref) : `${size}:${refKey(ref)}`);
+const keyOf = (ref: CardRef, size: PictureSize): string => `${size}:${refKey(ref)}`;
 
 export interface ImageCacheOptions {
   /** The clock, in ms. Default: Date.now. */
