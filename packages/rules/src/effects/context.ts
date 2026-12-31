@@ -22,7 +22,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, targetCount, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
@@ -669,7 +669,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     for (const a of run.state.turn.combat?.attackers ?? []) if (a.target && 'player' in a.target) seats.add(a.target.player);
     return seats.size;
   }
-  if ('targets' in q) return Math.max(0, run.st.targets.reduce((n, ts) => n + ts.length, 0) - 1);
+  if ('targets' in q) return Math.max(0, targetCount(run.st.targets) - 1);
   if ('spent' in q) {
     // CR 106.4, 601.2h: the mana this spell or ability, or the spell its source was, was paid with.
     // "It enters with ... for each color of mana spent to cast it", of a spell just cast.

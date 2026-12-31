@@ -1,6 +1,7 @@
 // Rules questions the Comprehensive Rules leave open to two readings, as the group decided them
 // (issue 189), each played with invented cards.
 import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
 import { aimAt, countersOf, fight, playTable, readCard, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
@@ -10,6 +11,35 @@ const thing = (name: string, type: string, text: string): CardSpec => readCard('
 const spell = (name: string, text: string): CardSpec => readCard('Test ' + name, 'Instant', '{0}', text);
 const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+
+describe('decision 2: what is counted "for each target" is counted once, however often it was chosen (CR 115.3)', () => {
+  const twoAims = readCard('Test Fate', 'Instant', '{0}', '~ deals 1 damage to any target. Target player loses 2 life.');
+  const pair = spell('Pair', 'Two target creatures each get +1/+1 until end of turn.');
+  const reader = being('Reader', '2/2', 'Whenever you cast a spell with one or more targets, draw that many cards.');
+  const drawn = (card: CardSpec, ...aims: Parameters<typeof aimAt>): number => {
+    const t = playTable({ hands: [[card], []], libraries: [lands(), lands()], battlefield: [[reader, ox('Ox')], []] });
+    t.cast(0, card.card.name, aimAt(...aims));
+    return t.hand(0).length;
+  };
+  it('a player chosen for both of two targets is one, two players are two', () => {
+    expect([drawn(twoAims, [1], [1]), drawn(twoAims, [0], [1]), drawn(pair, ['Test Ox', 'Test Reader'])]).toStrictEqual([1, 2, 2]);
+  });
+  it('an object chosen twice is one too, and the spell still does both things to it', () => {
+    const t = playTable({ hands: [[spell('Knot', 'Target creature gets +1/+1 until end of turn. Target creature gains flying until end of turn.')], []], libraries: [lands(), lands()], battlefield: [[reader, ox('Ox')], []] });
+    t.cast(0, 'Test Knot', aimAt(['Test Ox'], ['Test Ox']));
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Ox'));
+    expect([t.hand(0).length, d.power, d.keywords.includes('flying')]).toStrictEqual([1, 3, true]);
+  });
+  it('a cost "for each target beyond the first" counts it once', () => {
+    const strive = readCard('Test Strife', 'Instant', '{0}', 'Strive — Test Strife costs {1} more to cast for each target beyond the first.\nTest Strife deals 1 damage to any target. Target player loses 2 life.');
+    const left = (...aims: Parameters<typeof aimAt>): number => {
+      const t = playTable({ pools: ['CCC', ''], hands: [[strive], []] });
+      t.put(0, 'Test Strife', aimAt(...aims));
+      return t.sc.state.players[0]?.pool.length ?? 0;
+    };
+    expect([left([1], [1]), left([0], [1])]).toStrictEqual([3, 2]);
+  });
+});
 
 describe('decision 3: "whenever ~ deals damage" triggers once for all it damages at the same time (CR 603.2c, 510.2)', () => {
   const GAIN = 'Whenever ~ deals damage, you gain that much life.';

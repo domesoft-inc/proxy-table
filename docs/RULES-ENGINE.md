@@ -854,7 +854,9 @@ a partly understood one asks only for the part that was not read.
   can ask in the middle and is resumed from the agenda; a fix while it waits asks again.
 - **Targets** for spells, activated abilities and triggered abilities (chosen as the trigger is put
   on the stack; with no legal target it is removed, 603.3d): "up to N", "another", players,
-  "any target". Hexproof, shroud and protection decide legality; ward is a triggered
+  "any target". What is counted "for each target" of a spell counts an object or player chosen for two of
+  its targets once (`targetCount`; a spell "with a single target" still counts how often, 115.9a).
+  Hexproof, shroud and protection decide legality; ward is a triggered
   counter-unless-pay. A cast or an activation is offered only when its targets are there.
 - **Static abilities** are read from the permanents on the battlefield each time (`statics.ts`):
   anthems and keyword grants with filters, "equipped creature" and "enchanted creature", control,
