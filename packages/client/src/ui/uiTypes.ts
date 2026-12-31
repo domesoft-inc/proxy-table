@@ -7,7 +7,7 @@ import type { Overrides } from './overrides.js';
 import type { RulesController } from './rules/controller.js';
 
 /** Where a card is shown; the same card can be shown in two places (a pile top and its viewer). */
-export type Slot = 'main' | 'pile' | 'viewer' | 'look' | 'reveal' | 'opp';
+export type Slot = 'main' | 'pile' | 'viewer' | 'look' | 'reveal' | 'opp' | 'pick';
 
 export interface Pov {
   name: string;

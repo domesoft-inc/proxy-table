@@ -305,6 +305,17 @@ li[data-conf='none'] > .r-conf { color: var(--bad); }
 .r-popup-actions { margin-top: 12px; }
 .r-prompt[data-enter] { animation: r-prompt-in 180ms ease-out; }
 @keyframes r-prompt-in { from { opacity: 0; scale: 0.94; } }
+/* Cards to choose from as pictures: the list scrolls, the question and its buttons stay in sight. */
+.r-prompt:has(.r-pick) { width: min(1040px, 94vw); max-height: 88vh; }
+.r-pick { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.r-pick-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; }
+.r-pick-bar .r-pick-filter { width: min(320px, 100%); }
+.r-pick-all { display: inline-flex; align-items: center; gap: 6px; font-size: var(--pt-fs-sm); cursor: pointer; }
+.r-pick-grid { justify-content: center; max-height: 52vh; }
+.r-pick-card { position: relative; flex: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.r-pick-card.off { opacity: 0.45; }
+.rules-bar .r-pick-card[data-n]::before { position: absolute; z-index: 2; top: -7px; left: -7px; margin: 0; background: #000d; color: #fff; opacity: 1; }
+.r-pick-note { position: absolute; z-index: 2; bottom: 4px; left: 4px; padding: 0 7px; border-radius: 999px; background: #000c; color: #fff; font-weight: 700; font-size: var(--pt-fs-sm); }
 .menu.center { top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: min(380px, 92vw); max-width: 92vw; max-height: 80vh; overflow-y: auto; padding: 14px; text-align: center; }
 .menu.center .menu-header { font-size: 18px; padding: 4px 8px 12px; }
 .menu.center .menu-item { justify-content: center; min-height: 46px; font-size: 16px; text-align: center; }

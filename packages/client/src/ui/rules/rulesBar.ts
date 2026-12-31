@@ -13,6 +13,7 @@ import type { Ui } from '../uiTypes.js';
 import { NAG_MS } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
 import { openShortcutSheet } from './keys.js';
+import { refreshPictures, settlePictures } from './pickCards.js';
 import { renderPrompt } from './promptPanel.js';
 import { STEP_LABEL, forYou, seatName } from './words.js';
 
@@ -239,7 +240,8 @@ export class RulesBar {
       if (panel && !old) panel.dataset.enter = '';
       setChildren(this.promptBox, panel ? [panel] : []);
       if (panel && scrolled > 0) panel.scrollTop = scrolled;
-    }
+      if (panel) settlePictures();
+    } else if (view.myPrompt) refreshPictures();
     this.promptBox.hidden = !view.myPrompt;
 
     // ---- the buttons ----

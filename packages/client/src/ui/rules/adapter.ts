@@ -312,7 +312,8 @@ export function adaptView(room: PlayerView, view: SeatView, opts: AdaptOptions =
       owedBottom: 0,
     };
   });
-  const looking = view.revealed.filter((o) => o.zone === 'library' && o.owner === viewer);
+  // The engine lists a library from the bottom up (its last card is the top one); the look panel shows the top first.
+  const looking = view.revealed.filter((o) => o.zone === 'library' && o.owner === viewer).reverse();
   const shown = view.revealed.filter((o) => !looking.includes(o));
   return {
     seat,

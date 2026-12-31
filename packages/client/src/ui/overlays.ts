@@ -5,6 +5,7 @@ import { LIMITS, type CardView, type ClientMsg, type PublicZone, type Zone } fro
 import type { CardIndex, IndexCard } from '../data/cardIndex.js';
 import { h, setChildren, setText } from './dom.js';
 import { escapeLayer } from './escape.js';
+import { pictureQuestion, showsOwnLibrary } from './rules/pickCards.js';
 import type { Ui } from './uiTypes.js';
 import { filterCards, isNewLook, lookQuery, lookup, relatedTokenNames, tokenRefFor, viewerOf } from './viewModel.js';
 
@@ -242,7 +243,11 @@ export class Overlays {
     this.lookIds = ids;
     const rulesGame = Boolean(ui.rules);
     this.lookEl.classList.toggle('rules-look', rulesGame);
-    if (rulesGame && ids.every((id) => this.lookDismissed.has(id))) {
+    // The question being answered shows these cards itself; once it is answered they are no news.
+    const asked = rulesGame && pictureQuestion(ui) !== null;
+    if (asked && showsOwnLibrary(ui)) for (const id of ids) this.lookDismissed.add(id);
+    // A question about other cards only covers the panel: it is back once that is answered.
+    if (asked || (rulesGame && ids.every((id) => this.lookDismissed.has(id)))) {
       this.lookEl.hidden = true;
       return;
     }

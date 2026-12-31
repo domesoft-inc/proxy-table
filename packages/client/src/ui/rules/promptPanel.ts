@@ -11,6 +11,7 @@ import type { RulesController } from './controller.js';
 import { rangeText, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
 import { costPips } from './pay.js';
+import { cardPictures } from './pickCards.js';
 import { reportable } from './report.js';
 import { openReportDialog } from './reportDialog.js';
 import { answerText, costText, forYou, objName, planText, sameTarget, seatName, targetName, withNames, type Names } from './words.js';
@@ -377,7 +378,18 @@ function body(c: Ctx): (HTMLElement | null)[] {
     }
     case 'yesNo':
       return [h('p', null, b.text), h('div.r-prompt-actions', null, option(c, 'Yes', { k: 'yesNo', yes: true }), option(c, 'No', { k: 'yesNo', yes: false }))];
-    case 'chooseObjects':
+    case 'chooseObjects': {
+      const pictures = cardPictures(c.ui, () => draft.objs, (id) => (draft.toggleObj(id, b.max), c.redraw()));
+      if (pictures) {
+        return [
+          h('p', null, b.text + (b.max === 0 ? '' : ' (' + rangeText(b.min, b.max) + ')')),
+          pictures,
+          // Picks can be out of sight behind the filter.
+          draft.objs.length > 0 ? h('p.r-left', null, 'Chosen: ' + draft.objs.map((id) => objName(names, id)).join(', ')) : null,
+          b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,
+          foot(c),
+        ];
+      }
       // Nothing to choose: cards the player is shown (a look, a reveal), named here, and one button to go on.
       if (b.max === 0) return [h('p', null, b.text), h('div.r-chips', null, ...b.from.map((id) => h('span.r-chip', null, objName(names, id)))), foot(c)];
       // A cost paid with creatures' total power (crew): each name with its power, and the total so far.
@@ -399,6 +411,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
         b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,
         foot(c),
       ];
+    }
     case 'choosePlayer':
       return [h('p', null, b.text), h('div.r-prompt-actions', null, ...b.options.map((s) => option(c, seatName(names, s), { k: 'choosePlayer', seat: s })))];
     case 'chooseColor':
