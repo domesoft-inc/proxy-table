@@ -1219,6 +1219,22 @@ const energyCost: P<CostIR> = map(seq(lit('an amount of'), energySymbol, equalTo
 const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
 /** "... unless {U} was spent to cast it", "... unless ~ attacked this turn" (CR 608.2c). */
 const unlessSo: P<ConditionIR> = alt(unless, map(seq(word('unless'), effectCondition), ([, c]): ConditionIR => ({ c: 'not', cond: c })));
+/** "If that spell is countered this way, put it into its owner's hand instead of into that player's graveyard", "if an artifact or creature spell is countered this way, ..." (CR 614.1a, 701.6a). */
+const counteredGoes: P<Pick<Extract<StepIR, { op: 'counter' }>, 'to' | 'toOnly' | 'exiles'>> = map(seq(word('if'), alt(map(lit('that spell'), () => undefined), map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : f.f))),
+  lit('is countered this way'), punct(','), alt(
+    map(seq(word('put'), alt(word('it'), lit('that card')), alt(
+      map(lit("on top of its owner's library"), () => 'library' as const),
+      map(lit("on the bottom of its owner's library"), () => 'bottom' as const),
+      map(lit("on your choice of the top or bottom of its owner's library"), () => 'either' as const),
+      map(lit("into its owner's hand"), () => 'hand' as const),
+      map(lit('onto the battlefield under your control'), () => 'battlefield' as const),
+    ), lit("instead of into (its|that) (owner's|player's) graveyard")), ([, , to]) => ({ to })),
+    map(lit("exile it instead of putting it into its owner's graveyard"), () => ({ exiles: true as const })))), ([, of, , , where]) => {
+  if (of === undefined) return where;
+  const { zone: _z, ...toOnly } = of;
+  return Object.keys(toOnly).length === 0 ? null : { ...where, toOnly };
+});
+
 /** The objects these steps aim at, one entry for each requirement. */
 function aimedObjects(v: unknown, out: TargetReq[] = []): TargetReq[] {
   if (typeof v !== 'object' || v === null) return out;
@@ -1786,7 +1802,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "If that spell is countered this way, ... instead" (CR 701.6a): said of the countering just before.
     if (lastStep?.op === 'counter' && !lastStep.to) {
       if (whole(seq(lit('if that spell is countered this way'), punct(','), alt(lit("exile it instead of putting it into its owner's graveyard"), lit('exile it instead'))))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, exiles: true }]; return; }
-      if (whole(seq(lit('if that spell is countered this way'), punct(','), lit("put it on top of its owner's library instead of into that player's graveyard")))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, to: 'library' }]; return; }
+      const sent = counteredGoes(t, s, c);
+      if (sent?.i === e) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, ...sent.v }]; return; }
     }
     // "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c), of the one card just put onto the battlefield;
     // "Each of them enters with an additional -1/-1 counter on it", of all of them.

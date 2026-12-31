@@ -5,6 +5,7 @@ import { clone } from '../clone.js';
 import { noteBend } from '../bends.js';
 import * as costs from '../costs.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
+import { matchesFilter } from '../mana.js';
 import type { CostIR, EffectIR, Ref, StepIR } from '../ir.js';
 import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
@@ -222,7 +223,15 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     run.st.bindings.itLki = { lki };
     return 'next';
   }
-  removeFromStack(state, lib, id, 'countered', step.exiles ? 'exile' : step.to ?? 'graveyard');
+  // Where it goes, when it is a spell the sentence speaks of; a copy is no card and ceases to exist all the same (CR 707.10a).
+  const sent = target.stack?.kind === 'spell' && (step.toOnly === undefined || matchesFilter(step.toOnly, chars(state, lib, id))) && (step.to !== 'battlefield' || target.kind === 'card');
+  if (sent && step.to === 'either' && target.kind === 'card' && answers?.[0]?.k !== 'modes') return askFor(run, makePrompt(state, {
+    seat: run.you, for: run.obj.id, title: 'putting a card into a library',
+    body: { k: 'modes', min: 1, max: 1, texts: ["Put it on the top of its owner's library.", "Put it on the bottom of its owner's library."] }, default: { k: 'modes', modes: [0] },
+  }));
+  const low = step.to === 'bottom' || (step.to === 'either' && answers?.[0]?.k === 'modes' && answers[0].modes[0] === 1);
+  removeFromStack(state, lib, id, 'countered', !sent ? 'graveyard' : step.exiles ? 'exile' : step.to === 'bottom' || step.to === 'either' ? 'library' : step.to ?? 'graveyard',
+    { ...(low ? { pos: 'bottom' as const } : {}), ...(step.to === 'battlefield' ? { controller: run.you } : {}) });
   // Countered also while the owner of a commander is still asked where it goes (CR 701.6a, 903.9b).
   noteCountered(run, id, lki, target.card);
   const now = step.exiles && target.card !== null ? state.cards[target.card]?.obj : undefined;

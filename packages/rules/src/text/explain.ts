@@ -903,12 +903,12 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.op === 'exile') exiledCards = s.what.t === 'target' && s.what.req.filter?.zone === 'graveyard';
       return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)
       + (s.op === 'destroy' && s.andSameName ? ' and all other permanents with the same name' : '') + (s.op === 'exile' && s.tokensToo ? ' and all tokens that player controls with the same name as that permanent' : '') + (s.op === 'destroy' && s.noRegenerate ? ". It can't be regenerated" : '')
-      + (s.op === 'counter' && s.to ? " and put it on top of its owner's library instead" : '')
       + (s.op === 'exile' && s.from ? ' from your graveyard' : '') + (s.op === 'exile' && s.faceDown ? ' face down' : '') + (s.op === 'exile' && s.until === 'opponentMonarch' ? ' until an opponent becomes the monarch' : s.op === 'exile' && s.until ? ' until ' + (s.holder ? refText(s.holder) : '~') + ' leaves the battlefield' : '')
       // CR 118.12: the payment is asked for, so it is said.
       + (s.op === 'counter' && s.unless ? ' unless its controller pays ' + (s.unlessMore ? (s.unless.mana?.length ? costText(s.unless) + ' plus an additional ' : '') + costText({ mana: s.unlessMore.mana, parts: [] }) + (typeof s.unlessMore.each === 'object' && 'x' in s.unlessMore.each ? ' for each {E} paid this way' : amountTail(s.unlessMore.each)) : costText(s.unless)) + (s.x !== undefined ? ', where X is ' + quantityText(s.x) : '') : '')
       + (s.op === 'goad' && s.dur ? ' for as long as you control ~' : '')
-      + (s.op === 'counter' && s.exiles ? ". If that spell is countered this way, exile it instead of putting it into its owner's graveyard" : ''));
+      + (s.op === 'counter' && (s.exiles || s.to) ? '. If ' + (s.toOnly ? aFilter({ ...s.toOnly, zone: 'stack' }) : 'that spell') + ' is countered this way, ' + (s.exiles ? "exile it instead of putting it into its owner's graveyard" : 'put it ' + (
+        { library: "on top of its owner's library", bottom: "on the bottom of its owner's library", either: "on your choice of the top or bottom of its owner's library", hand: "into its owner's hand", battlefield: 'onto the battlefield under your control' } as const)[s.to as 'hand'] + " instead of into its owner's graveyard") : ''));
     // What was just chosen is "the chosen creature" for the card's other abilities (CR 607.2d).
     case 'enterWith': return one(refText(s.what) + ' enters with ' + (typeof s.n === 'object' && 'spent' in s.n && s.n.spent === 'colors' && s.n.of === 'spell' ? 'an additional ' + s.kind + ' counter on it for each color of mana spent to cast it' : quantityText(s.n) + ' additional ' + s.kind + ' counter' + (s.n === 1 ? '' : 's') + ' on it'));
     case 'link': return one('it is the chosen creature from now on');

@@ -436,7 +436,12 @@ export type StepIR =
       /** "unless its controller pays {X}, where X is ...": the X of unless, worked out as the payment is asked (CR 107.3c, 608.2h). */
       x?: Quantity;
       /** "If that spell is countered this way, exile it instead of putting it into its owner's graveyard" (CR 614.1a). The card is "it" afterwards. */
-      exiles?: true; to?: 'library'; ifTopMatches?: true }
+      exiles?: true;
+      /** "... put it on top of its owner's library instead", "bottom", "on your choice of the top or bottom" (either), "into its owner's hand", "that card onto the battlefield under your control". */
+      to?: 'library' | 'bottom' | 'either' | 'hand' | 'battlefield';
+      /** With exiles or to: only a spell like this ("if an artifact or creature spell is countered this way"); any other goes to the graveyard. */
+      toOnly?: ObjectFilter;
+      ifTopMatches?: true }
   /**
    * whoRef, on every instruction with a who: the player as a reference when a word of PlayerRef
    * is not enough ("target opponent" is a target with its requirement; who then says 'targetPlayer'
