@@ -61,7 +61,8 @@ import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './fac
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { OVERLOAD_TAG, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
-import { PROTOTYPE_TAG, asPrototyped, prototypeCosts, prototypeWay, prototypeWays } from './prototype.js';
+import { prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
+import { PROTOTYPE_TAG, asPrototyped } from './prototype.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
