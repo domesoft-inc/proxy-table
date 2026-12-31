@@ -15,8 +15,9 @@ import type { AbilityIR, CostIR } from './ir.js';
 import { dataSpan } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, printedValues } from './library.js';
-import type { Derived, GameObject, GameState } from './state.js';
+import type { Derived, GameObject, GameState, ObjId } from './state.js';
 import { getObject } from './state.js';
+import { staticEffects } from './statics.js';
 import { costText } from './text/explain.js';
 import { putCounters } from './replaceTasks.js';
 
@@ -44,14 +45,19 @@ function noManaCost(state: GameState, lib: CardLibrary, obj: GameObject): boolea
 }
 
 /** Adds the way to turn a cloaked creature card face up: a special action, which no effect on its abilities takes away. Its ward {2} comes with the face-down characteristics (layers.ts). */
-export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived): void {
+export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived, look: (state: GameState, id: ObjId) => Derived): void {
   if (d.zone !== 'battlefield' || !d.faceDown) return;
   const obj = state.objects[d.id];
   if (!obj) return;
   const add = (ir: AbilityIR): void => { d.abilities = [...d.abilities, { ir, origin: { k: 'rule', rule: 'cloak' } }]; };
   const card = printedValues(state, lib, obj);
   // CR 702.37e, 702.168d: by the keyword of the card itself, however it came to be face down (CR 701.40c, 701.58c).
-  for (const { kw, ir } of faceDownKeywords(card?.abilities ?? [])) {
+  const own = faceDownKeywords(card?.abilities ?? []);
+  // CR 702.37e: only one it would have face up, with what applies to it then: the same game is looked at with the card turned up.
+  // (Worked out only when something takes abilities away at all.)
+  const lose = own.length > 0 && [...state.effects, ...staticEffects(state, lib)].some((e) => e.modify.k === 'removeAbilities');
+  const up = !lose ? null : look({ ...state, objects: { ...state.objects, [d.id]: { ...obj, status: { ...obj.status, faceDown: false } } } }, d.id);
+  for (const { kw, ir } of up === null ? own : faceDownKeywords(up.abilities.map((a) => a.ir))) {
     add({
       kind: 'activated', conf: 'understood', span: dataSpan('Turn it face up (' + kw + ' ' + costText(ir.cost as CostIR) + ')'), cost: clone(ir.cost as CostIR),
       effect: { steps: [] }, mana: false, timing: 'instant', special: { k: 'turnUp', ...(kw === 'megamorph' ? { mega: true as const } : {}) },

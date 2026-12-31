@@ -150,7 +150,7 @@ export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   // The other permanents are worked out too only when the answer depends on them (CR 613.8, layers.ts).
   applyLayersAmong(state, lib, { [id]: d }, () => objectsIn(state, 'battlefield').filter((o) => o.id !== id).map((o) => baseDerived(state, lib, o)));
   // CR 702: the abilities keywords stand for (ward, prowess, equip, ...), after the layers.
-  cloakAbilities(state, lib, d);   // CR 701.58
+  cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x));   // CR 701.58
   givenToSpell(state, lib, d, (x) => chars(state, lib, x));
   expandKeywords(d);
   const from = elsewhere(state, lib);
@@ -185,6 +185,6 @@ export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = '
   applyLayers(state, lib, base);
   // What the battlefield says of cards elsewhere is read once for all of them, and only when one asks.
   const from = elsewhere(state, lib);
-  for (const d of out) { cloakAbilities(state, lib, d); givenToSpell(state, lib, d, (x) => chars(state, lib, x)); expandKeywords(d); everyTypeElsewhere(state, d.id, d, from); definedSizeElsewhere(state, d.id, d, from); gainedSuspend(state, d); }
+  for (const d of out) { cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x)); givenToSpell(state, lib, d, (x) => chars(state, lib, x)); expandKeywords(d); everyTypeElsewhere(state, d.id, d, from); definedSizeElsewhere(state, d.id, d, from); gainedSuspend(state, d); }
   return out;
 };

@@ -335,3 +335,20 @@ describe('a kicker that is partly paid from the hand (CR 118.3, 400.2)', () => {
     }
   }
 });
+
+describe('turning a creature face up for its morph cost (CR 702.37e)', () => {
+  const masked = being('Masked', 'Bear', '4/4', 'Morph {1}', '{3}');
+  const play = (opts: Parameters<typeof playTable>[0]): PlayTable => { const t = playTable(opts); t.sc.find('Test Masked').status.faceDown = true; return t; };
+  const canTurn = (t: PlayTable): boolean => chars(t.sc.state, t.sc.lib, t.sc.state.zones.battlefield.find((id) => t.sc.state.objects[id]?.status.faceDown) as ObjId).abilities.some((a) => a.ir.kind === 'activated' && a.ir.special?.k === 'turnUp');
+  it('is not offered while it would have no morph once face up', () => {
+    const t = play({ battlefield: [[masked], []], hands: [[spell('Blank', 'Target creature loses all abilities until end of turn.')], []] });
+    expect(canTurn(t)).toBe(true);
+    t.cast(0, 'Test Blank', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.state.zones.battlefield[0] as ObjId }]] } : undefined));
+    expect(canTurn(t)).toBe(false);
+  });
+  it('nor under a permanent that takes the abilities of all creatures, and is with another effect about', () => {
+    const board = (text: string) => play({ battlefield: [[masked, thing('Rule', 'Enchantment', text)], []] });
+    expect(canTurn(board('Creatures lose all abilities.'))).toBe(false);
+    expect(canTurn(board('Creatures your opponents control lose all abilities.'))).toBe(true);
+  });
+});
