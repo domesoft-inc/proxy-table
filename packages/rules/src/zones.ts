@@ -354,6 +354,10 @@ function moveOne(
     emit(state, 'public', { k: 'note', text: "A card can't enter the battlefield from there now: it stays where it is." });
     return { k: 'gone' };
   }
+  // CR 702.35a: a card with madness that its owner discards is exiled instead. With another effect that would exile it as
+  // well this one is taken: it comes to the same, and only this one lets its owner cast it (CR 616.1 leaves the choice to them).
+  const mad = obj.zone === 'hand' && obj.kind === 'card' && req.to === 'graveyard' && (req.cause === 'discard' || req.cause === 'cycle') && chars(state, lib, obj.id).keywords.includes('madness');
+  if (mad) req = { ...req, to: 'exile' };
   // CR 614: where it goes instead, and how it enters. Two or more effects on where it goes: its controller says which first (CR 616.1).
   const leaving = replaceLeaving(state, lib, obj, req);
   if ('ask' in leaving) {
@@ -398,6 +402,7 @@ function moveOne(
     }
   }
   const result: MoveResult = carryOut(state, lib, req, last, batch, batchNo);
+  if (mad && result.k === 'moved' && result.obj !== null && result.to === 'exile') emit(state, 'public', { k: 'madness', obj: result.obj });
   // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
   // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
   if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {

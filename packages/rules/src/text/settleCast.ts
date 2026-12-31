@@ -36,6 +36,8 @@ export function settleCast(body: AbilityBody): AbilityBody | null {
   const words = ownWords(body);
   const said = (words.match(/"c":"youCast"/g) ?? []).length;
   if (said === 0) return body;
+  // "~ enters with a divinity counter on it if you cast it from your hand": replace.ts asks the spell.
+  if (body.kind === 'replacement') return body.rep.event === 'enter' && body.rep.match.what === 'self' && body.rep.unless?.c === 'not' && body.rep.unless.cond.c === 'youCast' ? body : null;
   if (body.kind !== 'triggered' || said !== 1 || body.ifCond?.c !== 'youCast') return null;
   const w = body.when;
   if (w.ev !== 'enters' || w.or) return null;

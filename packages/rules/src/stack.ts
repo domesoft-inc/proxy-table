@@ -38,7 +38,7 @@ import { SUSPEND_TAG, gainsFrom, hasteFromSuspend } from './suspend.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
 import { WARP_TAG, dashedEnters, hastyWay, warpedEnters } from './dash.js';
-import { castMarks } from './foretell.js';
+import { castMarks, paidMarks } from './foretell.js';
 import { carryToPermanent } from './spellEffects.js';
 import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
 import { putCounters } from './replaceTasks.js';
@@ -304,6 +304,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const face = obj.face;
     const down = obj.status.faceDown ? faceDownMark(printedValues(state, lib, obj)?.abilities ?? []) : null;
     const kicked = wasKicked(obj);
+    const kickedBy = obj.stack?.kickedBy;
     const paid = paidExtra(obj);
     const times = obj.stack?.times ?? 0;
     const each = obj.stack?.timesEach;
@@ -311,7 +312,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = hastyWay(obj.stack?.way?.tag);
-    const how = castMarks(obj.stack?.castFrom, obj.stack?.foretold, JSON.stringify(d.abilities).includes('"castHow","from":"hand"'));
+    const said = JSON.stringify(d.abilities);
+    const how = [...castMarks(obj.stack?.castFrom, obj.stack?.foretold, said.includes('"castHow","from":"hand"')), ...paidMarks(obj.stack?.way?.tag, said)];
     // "If you cast an artifact spell this way": of the others nothing is said.
     const thenOf = obj.stack?.way?.thenOf;
     const then = thenOf === undefined || matchesObjectFilter(state, { ...thenOf, zone: 'stack' }, d, obj.controller, obj.stack?.way?.via ?? null) ? obj.stack?.way?.then : undefined;
@@ -330,7 +332,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // CR 712.10: it enters with the face up that was up on the stack.
     if (now && face === 'back' && door === null) now.face = face;
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
-    if (now && kicked) markKicked(now);
+    if (now && kicked) markKicked(now, kickedBy);
     if (now && paid) markPaidExtra(now);
     // CR 702.174: likewise whether the gift was promised.
     if (now && giftTo !== null) markGifted(now);

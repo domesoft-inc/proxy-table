@@ -68,8 +68,11 @@ const becomePrepared: P<Steps> = map(
   ([what, , w]) => [{ op: 'designate', what, as: 'prepared', ...(w === 'unprepared' ? { off: true as const } : {}) }],
 );
 
+/** "It becomes plotted", of a card just exiled (CR 702.170c; plot.ts). */
+const becomesPlotted: P<Steps> = map(seq(itRef, lit('becomes plotted')), ([what]) => [{ op: 'designate', what, as: 'plotted' }]);
+
 /** The clauses of this file; effect.ts lists them. */
-export const designationClauses: P<Steps>[] = [becomeMonarch, getEmblem, becomePrepared];
+export const designationClauses: P<Steps>[] = [becomesPlotted, becomeMonarch, getEmblem, becomePrepared];
 
 // ---------------------------------------------------------------------------------------------
 // Conditions

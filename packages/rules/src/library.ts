@@ -369,6 +369,14 @@ export function printedValues(state: GameState, lib: CardLibrary, obj: GameObjec
   return faceValues(def.whole && !obj.half ? def.whole : faceOf(def, obj.face));
 }
 
+/** CR 202.3b: the back face of a transforming double-faced card has the mana value of its front; null for anything else, a copy of such a face too. */
+export function frontValue(state: GameState, lib: CardLibrary, obj: GameObject): number | null {
+  if (obj.face !== 'back' || obj.card === null || obj.copyOf || obj.melded) return null;
+  const card = state.cards[obj.card];
+  const def = card ? getDef(lib, card.def) : null;
+  return def && hasBack(def) && !choosesFace(def) ? faceOf(def, 'front').manaValue : null;
+}
+
 /** A card's name as text says it: without the number that tells the two sides of a card apart in a card file ("Mask 1", "Mask 2"). */
 export const sideless = (name: string): string => name.trim().replace(/\s+[12]$/, '');
 

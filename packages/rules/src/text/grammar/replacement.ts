@@ -25,8 +25,10 @@ import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.j
 import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
+import { condition } from './condition.js';
+import type { Changed, Recipient } from './damageInstead.js';
+import { aSource, damageReplacements, dealsInstead, preventsAll, recipient } from './damageInstead.js';
 import { predefinedList, tokenPhrase } from './token.js';
-import { colorWord } from './vocab.js';
 
 type Rep = ReplacementIR;
 const comma = opt(punct(','));
@@ -61,6 +63,14 @@ const yardForExile: P<Rep> = map(seq(lit("if a card would be put into an opponen
 
 const fromAnywhere: P<Rep> = map(seq(lit('if a card or token would be put into a graveyard from anywhere'), comma, insteadOf(map(lit('exile it'), () => true))), (): Rep =>
   ({ event: 'zoneChange', match: { anywhere: 'any', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }));
+
+/** "If ~ would be put into a graveyard from anywhere, exile it instead", "If a card would be put into your graveyard from anywhere, exile that card instead". */
+const ownFromAnywhere: P<Rep> = map(seq(word('if'), alt(
+  map(lit('~ would be put into a graveyard from anywhere'), () => 'self' as const),
+  map(lit('a card would be put into your graveyard from anywhere'), () => 'yours' as const),
+  map(lit('a card or token would be put into your graveyard from anywhere'), () => 'yoursAll' as const),
+), comma, insteadOf(alt(lit('exile it'), lit('exile that card')))), ([, anywhere]): Rep =>
+  ({ event: 'zoneChange', match: { anywhere, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }));
 
 /** "... instead exile it and you gain 2 life": the life comes with the replaced move (CR 614.6). */
 const diesForLife: P<Rep> = map(seq(word('if'), aThing, lit('would die'), comma, lit('instead exile it and you gain'), number, word('life')), ([, what, , , , n]): Rep =>
@@ -130,40 +140,17 @@ const playerPuts: P<Rep> = alt(
 const takesCounters: P<Rep> = map(seq(lit('as ~ enters'), punct(','), lit('remove all counters from all permanents'), punct('.'), lit('~ enters with a +1/+1 counter on it for each counter removed this way')), (): Rep =>
   ({ event: 'enter', match: { what: 'self' }, apply: { k: 'takesCounters', kind: '+1/+1' } }));
 
-/** "Prevent all damage that would be dealt to you." (CR 615.1) */
-const preventAllToYou: P<Rep> = map(lit('prevent all damage that would be dealt to you'), (): Rep =>
-  ({ event: 'damage', match: { recipient: 'player', player: 'you' }, apply: { k: 'prevent', n: 'all' } }));
 
 // --- damage ----------------------------------------------------------------------------------
 
-/** "a source", "a red source you control", "another red source you control". */
-const aSource: P<ObjectFilter> = map(
-  seq(alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), opt(colorWord), word('source'), opt(alt(map(lit('you control'), () => 'you' as const), map(lit('an opponent controls'), () => 'opponent' as const)))),
-  ([other, color, , controller]): ObjectFilter => ({ ...(color ? { colors: [color] } : {}), ...(controller ? { controller } : {}), ...(other ? { other: true as const } : {}) }));
-type Recipient = Pick<EventFilter, 'recipient' | 'player' | 'what' | 'theirSide'>;
-const recipient: P<Recipient> = alt<P<Recipient>[]>(
-  map(alt(lit('a permanent or player'), lit('a permanent or a player')), (): Recipient => ({})),
-  map(lit('a player'), (): Recipient => ({ recipient: 'player' })),
-  map(alt(lit('an opponent or a permanent an opponent controls'), lit('an opponent or a permanent an opponent controlled')), (): Recipient => ({ theirSide: true })),
-  map(lit('an opponent'), (): Recipient => ({ player: 'eachOpponent' })),
-  map(word('you'), (): Recipient => ({ player: 'you' })),
-  map(lit('a permanent'), (): Recipient => ({ recipient: 'permanent' })),
-  map(lit('a creature'), (): Recipient => ({ what: { types: ['creature'] } })),
-);
-const thatOne = alt(lit('that permanent or player'), lit('that player'), lit('that permanent'), lit('that creature'), lit('that opponent'), word('you'));
-const dealsInstead: P<{ by: number; times: number }> = map(
-  seq(lit('it deals'), alt<P<{ by: number; times: number }>[]>(
-    map(seq(lit('that much damage plus'), number), ([, n]) => ({ by: n, times: 1 })),
-    map(alt(lit('double that damage'), lit('twice that much damage')), () => ({ by: 0, times: 2 })),
-  ), opt(seq(word('to'), thatOne)), word('instead')),
-  ([, m]) => m);
 const kindOfDamage: P<boolean | undefined> = map(opt(word('combat', 'noncombat')), (w) => (w === undefined ? undefined : w === 'combat'));
-const damageRep = (source: EventFilter['source'] | undefined, combat: boolean | undefined, to: Recipient | undefined, m: { by: number; times: number }): Rep =>
+const damageRep = (source: EventFilter['source'] | undefined, combat: boolean | undefined, to: Recipient | undefined, m: Changed): Rep =>
   ({ event: 'damage', match: { ...(source !== undefined ? { source } : {}), ...(combat !== undefined ? { combat } : {}), ...(to ?? {}) }, apply: { k: 'change', by: m.by, ...(m.times !== 1 ? { times: m.times } : {}) } });
 
 const wouldDeal: P<Rep> = map(
-  seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead),
-  ([, source, , combat, , to, , m]): Rep => damageRep(source, combat, to?.[1], m));
+  seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), opt(seq(word('while'), condition)), comma, dealsInstead),
+  // "... while there are four or more card types among cards in your graveyard": asked as the damage would be dealt.
+  ([, source, , combat, , to, held, , m]): Rep => ({ ...damageRep(source, combat, to?.[1], m), ...(held ? { unless: { c: 'not', cond: held[1] } } : {}) }));
 
 /** "If a source an opponent controls would deal damage to you, prevent 1 of that damage" (CR 615.1, 615.7). */
 const preventSome: P<Rep> = map(
@@ -264,7 +251,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(diesForLife, wouldDie, fromAnywhere, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, preventAllToYou, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]);
+export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

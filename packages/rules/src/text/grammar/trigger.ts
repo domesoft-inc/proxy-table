@@ -177,6 +177,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "Whenever you exert a creature" (CR 701.43): only its controller exerts a permanent.
   map(seq(lit('you exert'), subject), ([, f]) => ({ ev: 'exerted' as const, filter: f.nameIsSelf ? f : withController(f, 'you') })),
   map(seq(subject, lit('enlists a creature')), ([f]) => ({ ev: 'enlists' as const, filter: f })),   // CR 702.154
+  map(lit('~ becomes plotted'), () => ({ ev: 'becomesPlotted' as const, filter: SELF })),   // CR 702.170c: in exile (compile.ts)
   map(seq(subject, lit('becomes monstrous')), ([f]) => ({ ev: 'becomesMonstrous' as const, filter: f })),   // CR 701.37b
   map(seq(subject, lit('is turned face up')), ([f]) => ({ ev: 'turnedFaceUp' as const, filter: f })),   // CR 708.8
   map(seq(subject, lit('becomes unattached from a permanent')), ([f]) => ({ ev: 'unattached' as const, filter: f })),

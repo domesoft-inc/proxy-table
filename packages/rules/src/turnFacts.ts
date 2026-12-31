@@ -11,7 +11,7 @@ import type { GameEvent } from './events.js';
 import type { AbilityIR, ObjectFilter, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
 import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target } from './state.js';
 import { clone } from './clone.js';
-import { findObject, readTurnLog, turnLog } from './state.js';
+import { isCommander, findObject, readTurnLog, turnLog } from './state.js';
 
 // ---------------------------------------------------------------------------------------------
 // Noting events
@@ -70,6 +70,10 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     }
     case 'target': {
       if (!inRange(b.controller)) return;
+      if (crimeAgainst(state, b.targets, find, b.controller)) {
+        const crimes = (turnLog(state).crimes ??= zeros());
+        crimes[b.controller] = (crimes[b.controller] ?? 0) + 1;
+      }
       const all = (turnLog(state).targeted ??= {});
       for (const key of targetKeys(b.targets)) {
         const mine = (all[key] ??= zeros());
@@ -145,6 +149,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       return;
     }
     case 'damage': {
+      noteDealt(state, b.src, b.n, b.combat === true, find);
       if (!('player' in b.to) || b.n <= 0 || !inRange(b.to.player)) return;
       const log = turnLog(state);
       const to = b.to.player;
@@ -157,7 +162,8 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       const dealer = find(b.src);
       if (dealer) {
         // Kept once for each thing it was as it dealt damage: a creature may change between two times.
-        const now = { by: plain(dealer), to, combat: b.combat === true };
+        const dealing = findObject(state, b.src);
+        const now = { by: plain(dealer), to, combat: b.combat === true, ...(dealing && isCommander(state, dealing) ? { commander: true as const } : {}) };
         const same = JSON.stringify(now);
         if (!(log.asDealt ?? []).some((x) => x.by.id === b.src && JSON.stringify(x) === same)) (log.asDealt ??= []).push(now);
       }
@@ -191,6 +197,24 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     }
     default:
   }
+}
+
+/** Whether a player who aims at these commits a crime (CR 700.13): an opponent, what an opponent controls, or a card in an opponent's graveyard. */
+export function crimeAgainst(state: GameState, targets: readonly Target[], find: (id: ObjId) => Derived | null, seat: Seat): boolean {
+  return targets.some((t) => {
+    if ('player' in t) return t.player !== seat;
+    const d = find(t.obj);
+    if (!d) return false;
+    if (d.zone === 'battlefield' || d.zone === 'stack') return d.controller !== seat;
+    return d.zone === 'graveyard' && (findObject(state, d.id)?.owner ?? d.owner) !== seat;
+  });
+}
+
+/** Notes that a permanent has dealt damage, for its own ability that asks (TurnFactIR dealtEver); no other permanent keeps it. */
+function noteDealt(state: GameState, src: ObjId, n: number, combat: boolean, find: (id: ObjId) => Derived | null): void {
+  const obj = findObject(state, src);
+  if (n <= 0 || !obj || obj.dealt === 'combat' || !JSON.stringify(find(src)?.abilities ?? []).includes('"k":"dealtEver"')) return;
+  obj.dealt = combat ? 'combat' : 'any';
 }
 
 /** What a target event is about, each once however often the spell or ability names it: the log's keys. */
@@ -417,6 +441,12 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const { that, fitted } = env;
       if (that === undefined || !fitted) return null;
       return (readTurnLog(state)?.asDealt ?? []).some((x) => x.to === that && (x.combat || !fact.combat) && fact.by.some((f) => fitted(f, x.by)));
+    }
+    case 'dealtEver': {
+      const id = env.idOf(fact.by);
+      if (id === undefined) return null;
+      const dealt = id === null ? undefined : findObject(state, id)?.dealt;
+      return fact.combat ? dealt === 'combat' : dealt !== undefined;
     }
     case 'gotCounter': {
       const id = env.idOf(fact.what);

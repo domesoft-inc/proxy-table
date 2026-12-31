@@ -272,6 +272,8 @@ export interface GameObject {
   card: CardKey | null;
   /** The modes already chosen for its "choose one that hasn't been chosen" abilities (CR 700.2), each as the ability's place and the mode's. */
   modesChosen?: string[];
+  /** That it has dealt damage since it became this object, and whether combat damage (TurnFactIR dealtEver); kept only for one whose abilities ask. */
+  dealt?: 'any' | 'combat';
   /** For kind 'token'. null otherwise. */
   tokenDef: TokenDef | null;
   owner: Seat;
@@ -464,6 +466,8 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
+  /** The same costs in words, for "if it was kicked with its {G} kicker" (CR 702.33f): only for a spell with two or more. */
+  kickedBy?: string[];
   /** The index in kicked that is the buyback cost (CR 702.27a), when it was paid. */
   buybackAt?: number;
   /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
@@ -828,6 +832,8 @@ export interface TurnLog {
   lifeLossTimes?: number[];
   /** Tokens each seat created (CR 111.1). */
   tokensCreated?: number[];
+  /** Crimes each seat committed (CR 700.13). */
+  crimes?: number[];
   /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
   permanentsDied?: number[];
   /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
@@ -855,7 +861,7 @@ export interface TurnLog {
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
   /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
-  asDealt?: { by: Derived; to: Seat; combat: boolean }[];
+  asDealt?: { by: Derived; to: Seat; combat: boolean; /** It was a commander (CR 702.173a). */ commander?: true }[];
   /** Permanents counters were put on this turn (CR 122.6). */
   gotCounters?: ObjId[];
   /** Cards put into each seat's graveyard from their hand or library (CR 404.1). */
@@ -931,6 +937,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
   if (what === 'buriedUnplayed') return seats.reduce((n, s) => n + (log.buriedUnplayed?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
+  if (what === 'crime') return seats.reduce((n, s) => n + (log.crimes?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);
   if (what === 'damageToOpponents') return seats.reduce((n, s) => n + (log.damageToPlayers?.[s] ?? []).reduce((m, d, to) => m + (to === s ? 0 : d), 0), 0);
@@ -1121,7 +1128,8 @@ export interface RuleEffect {
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;
-    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true };
+    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true;
+    /** Only as its caster could cast a sorcery (CR 702.170d). */ asSorcery?: true };
 }
 
 /**

@@ -195,7 +195,7 @@ function countable(q: Quantity): boolean {
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';
   if ('times' in q) return countable(q.of);
-  return 'targets' in q;
+  return 'targets' in q || 'kindsAmong' in q || 'party' in q || 'devotion' in q || 'cardTypesIn' in q || 'turned' in q || 'players' in q && q.players === 'opponents' || 'minus' in q && q.minus.every(countable);
 }
 
 const perEach: P<Quantity> = alt<P<Quantity>[]>(
@@ -283,13 +283,13 @@ const costByTarget: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange,
 
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
 export const costChangeStatic: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
-  opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))), opt(seq(word('if'), lazy(() => condition)))), ([s, , ch, colored, when]) => {
+  opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))), opt(alt(map(seq(alt(word('if'), lit('as long as')), lazy(() => condition)), ([, k]) => k), map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' }))))), ([s, , ch, colored, when]) => {
   // "... less to cast if you control a Zombie" (CR 601.2f): said only of the spell itself.
   if (when !== undefined && !s.self) return null;
   if (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per && !s.self) return null;
   // Said of a reduction written in colored mana alone.
   if (colored && !(ch.reduce && ch.per === undefined && ch.life === undefined && ch.delta.every((d) => d.kind === 'color'))) return null;
-  return { mods: [rule({ k: 'costChange', ...s, ...ch, ...(colored ? { coloredOnly: true as const } : {}) })], ...(when !== undefined ? { cond: when[1] } : {}) };
+  return { mods: [rule({ k: 'costChange', ...s, ...ch, ...(colored ? { coloredOnly: true as const } : {}) })], ...(when !== undefined ? { cond: when } : {}) };
 }));
 
 // ---------------------------------------------------------------------------------------------

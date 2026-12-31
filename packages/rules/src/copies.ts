@@ -147,7 +147,7 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
     emit(state, 'public', { k: 'attach', obj: token.id, to: clone(target) });
   }
   // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
-  if (token && kicked) markKicked(token);
+  if (token && kicked) markKicked(token, obj.stack.kickedBy);
   if (token && gifted) markGifted(token);   // CR 702.174
   zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
   return true;

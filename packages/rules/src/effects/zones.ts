@@ -21,6 +21,7 @@ import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
 import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
+import { withArmor } from '../umbra.js';
 import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { attach, turnOver } from './permanents.js';
@@ -40,7 +41,7 @@ export function destroy(run: Run, step: StepOf<'destroy'>): Out {
     const o = getObject(state, id);
     return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id)) && !useShieldCounter(state, id);
   });
-  const destroyed = moveNoted(run, 'destroyed', ids, 'graveyard', 'destroy');
+  const destroyed = moveNoted(run, 'destroyed', withArmor(state, lib, ids, step.noRegenerate === true), 'graveyard', 'destroy');   // CR 702.89a
   // What was not destroyed (indestructible, regenerated, replaced) is still what the text
   // goes on about: "Destroy target permanent. Its controller creates ..." (CR 608.2c).
   memo.them = [...destroyed, ...all.filter((id) => findObject(state, id)?.zone === 'battlefield'), ...vanished(run)];

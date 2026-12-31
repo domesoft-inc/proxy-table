@@ -277,6 +277,8 @@ export function replaceSelf(s: string, names: SelfNames): string {
       // A line that is nothing but the word is a keyword line, not a sentence about the card.
       const lineEnd = at + hit.length === src.length || src[at + hit.length] === '\n';
       if (lineStart && lineEnd) return hit;
+      // "Umbra armor" on a card named Bear Umbra: the keyword (CR 702.89).
+      if (lineStart && /^(?:Umbra|Totem)$/.test(hit) && /^ armor\b/.test(src.slice(at + hit.length))) return hit;
       // A word of the name that is also what things are called ("for each Whelp you control", "a 1/1
       // red Whelp creature token" on Whelp Tender) is that kind of thing where it stands as one: after
       // a word that counts or picks, or before the noun it describes. A card names itself bare (CR 201.5).
@@ -351,7 +353,7 @@ function misspelledName(s: string, names: SelfNames): string {
 const NOT_A_LABEL_WORD = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((x) => x.toLowerCase()),
   'otherwise', 'instead', 'unless', 'while', 'after', 'before', 'during', 'once', 'only', 'next', 'both', 'every', 'no', 'non', 'pay', 'remove', 'reveal',
   'activate', 'transform', 'attach', 'goad', 'scry', 'surveil', 'mill', 'search', 'shuffle', 'prevent', 'look', 'cast', 'play', 'copy', 'flip', 'roll',
-  'kicker', 'multikicker', 'suspend', 'escape', 'bestow', 'morph', 'buyback', 'echo', 'evoke', 'dash', 'blitz', 'foretell', 'warp', 'madness', 'unearth', 'ninjutsu', 'overload', 'entwine', 'level']);
+  'kicker', 'multikicker', 'suspend', 'escape', 'bestow', 'morph', 'buyback', 'echo', 'evoke', 'dash', 'blitz', 'foretell', 'plot', 'warp', 'madness', 'unearth', 'ninjutsu', 'overload', 'entwine', 'level']);
 
 /**
  * A label the plain pattern refuses, before a dash: numbered ("3. WEAKENED — Creatures get
@@ -378,7 +380,7 @@ function oddLabel(s: string): RegExpExecArray | null {
 const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|forecast)$/i;
 const KEYWORD_WITH_DASH = /^(?:waterbend|ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|morph|megamorph|disguise|crew|enchant|protection|level|bestow|partner|impending)\b/i;
 /** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
-const KEYWORD_ALONE = /^(?:squad|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|encore|embalm|eternalize|echo|harmonize|escalate|awaken \d+)$/i;
+const KEYWORD_ALONE = /^(?:squad|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|entwine|disturb|prowl|surge|freerunning|emerge|encore|embalm|eternalize|echo|harmonize|escalate|awaken \d+)$/i;
 
 /**
  * Drops a flavour name or ability word in front of a dash: "Mamba Mode — When ~ attacks, ..."

@@ -1,5 +1,6 @@
 // Designations a resolving effect gives a permanent (CR 702.112b): "it becomes renowned"; the
 // monarch, a designation of a player (CR 726, monarch.ts); and emblems (CR 114, emblems.ts).
+import { becomePlotted } from '../plot.js';
 import { emit } from '../events.js';
 import { chars } from '../characteristics.js';
 import { copiableValuesOf } from '../copyValues.js';
@@ -31,6 +32,12 @@ export function emblem(run: Run, step: StepOf<'emblem'>): Out {
 
 export function designate(run: Run, step: StepOf<'designate'>): Out {
   const { state } = run;
+  if (step.as === 'plotted') {
+    const cards = objectsOf(run, step.what);
+    for (const id of cards) becomePlotted(state, id);
+    speakOf(run, step.what, cards);
+    return 'next';
+  }
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   for (const id of ids) {
     const o = getObject(state, id);

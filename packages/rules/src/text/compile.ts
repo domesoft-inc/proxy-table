@@ -59,6 +59,7 @@ import { settleChance } from './settleChance.js';
 import { settleTurns } from './settleTurns.js';
 import type { KeywordRead } from './grammar/keyword.js';
 import { keywordRead } from './grammar/keyword.js';
+import { mayEnterWith } from './grammar/replacementWhen.js';
 import { affected, entersReplacement, entersTappedUnless, spellRule, staticAbility } from './grammar/static.js';
 import { namesPlayer, trigger } from './grammar/triggerEvents.js';
 import { thisWayTrigger } from './grammar/casts.js';
@@ -231,15 +232,15 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
-  'provoke', 'emerge', 'entwine',
-  'madness', 'prowl', 'splice', 'surge', 'transmute',
-  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
+  'provoke', 
+  'splice', 'transmute',
+  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge',
   'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'craft', 'daybound',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
-  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
-  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning',
+  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'aftermath',
+  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 
 ];
 
 /** A CR keyword without a KeywordId: its name, or null. */
@@ -1201,6 +1202,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (toks.length === 0) return null;
   // "Choose a Background" (CR 702.124k): a rule of deck construction, with nothing to do during play.
   if (/^choose a background\.?$/i.test(text.trim())) return { bodies: [{ kind: 'deckRule', rule: 'chooseBackground' }] };
+  const opening = openingHand(text, c);
+  if (opening) return { bodies: [opening] };
   // Rules about casting the card itself (additional costs, CR 601.2b; "can't be countered"): read
   // whole or not at all, so a cost is never mistaken for an effect.
   const casting = whole(spellRule)(toks, 0, c);
@@ -1302,7 +1305,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
       steps = [{ ...steps[0], what: cond[0].what } as StepIR, ...steps.slice(1)];
     }
     const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;
-    const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps } };
+    const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps }, ...(when.ev === 'becomesPlotted' ? { zone: 'exile' as const } : {}) };   // CR 702.170c: the card is in exile
     const body: AbilityBody = eff.oncePerTurn ? { ...plain, limit: 'oncePerTurn' } : limited.limit ? { ...plain, limit: limited.limit } : plain;
     // The comma that ends the event, or its condition (CR 603.1). Without it the words that follow
     // may still be part of the event ("attacks you or a planeswalker you control"): the ability is
@@ -1343,7 +1346,18 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (eff.steps.length > 0 && !eff.steps.every((s) => s.op === 'manual')) return { bodies: [{ kind: 'spell', effect: { steps: eff.steps } }] };
     return null;
   }
+  // "If ~ was kicked, it enters with two +1/+1 counters on it and with haste" (CR 702.33e): the ability it has as long as it is that permanent.
+  const kickedIn = kickedEntry(text, c);
+  if (kickedIn) return { bodies: kickedIn };
   // Replacement: enters tapped / with counters (CR 614.1c).
+  // Unleash, as its reminder says it (CR 702.98a): "you may have ~ enter with a +1/+1 counter on it", and what it can't do while it has one.
+  const may = mayEnterWith(toks, 0, c);
+  if (may) {
+    if (may.i >= toks.length) return { bodies: [{ kind: 'replacement', rep: may.v }] };
+    const then = seq(punct('.'), word('it'))(toks, may.i, c);
+    const rest = then ? whole(staticAbility)([...lex('~'), ...toks.slice(then.i)], 0, c) : null;
+    return rest ? { bodies: [{ kind: 'replacement', rep: may.v }, { kind: 'static', mods: rest.v.mods, ...(rest.v.cond ? { cond: rest.v.cond } : {}) }] } : null;
+  }
   const rep = whole(entersReplacement)(toks, 0, c);
   if (rep) return { bodies: rep.v.map((r) => ({ kind: 'replacement' as const, rep: r })) };
   if (entersTappedUnless(toks, 0, c)) {
@@ -1384,6 +1398,46 @@ function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
   const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
   return /^Whenever you tap a land for mana, add one mana of any type that land produced\.?$/i.test(text) ? { k: 'tapBonus', on: 'yours', add: 'produced' } : null;
+}
+
+/** What a card does from the opening hand (CR 103.6; opening.ts): on the battlefield as the game begins, or revealed for something later. */
+function openingHand(text: string, c: ParseCtx): AbilityBody | null {
+  if (!/\bopening hand\b/i.test(text)) return null;
+  const mine = (rule: Omit<Extract<RuleModIR, { k: 'openingHand' }>, 'k'>): AbilityBody => ({ kind: 'static', zone: 'hand', mods: [{ rule: { k: 'openingHand', ...rule } }] });
+  const begins = /^if ~ is in your opening hand( and you're not the starting player)?, you may begin the game with (?:it|~) on the battlefield\.?$/i.exec(text);
+  if (begins) return mine(begins[1] === undefined ? {} : { notFirst: true });
+  const reveals = /^you may reveal ~ from your opening hand\. if you do, (.+)$/i.exec(text)?.[1];
+  if (reveals === undefined) return null;
+  const moments: [string, TriggerIR][] = [
+    ['at the beginning of the first upkeep', { ev: 'step', step: 'upkeep', whose: 'each' }],
+    ['at the beginning of your first upkeep', { ev: 'step', step: 'upkeep', whose: 'your' }],
+    ['at the beginning of your first main phase of the game', { ev: 'step', step: 'main1', whose: 'your' }],
+  ];
+  for (const [words, when] of moments) {
+    // Said before what is done, or after it.
+    const low = reveals.toLowerCase();
+    const said = low.startsWith(words + ', ') ? cap(reveals.slice(words.length + 2)) : low.endsWith(' ' + words + '.') ? cap(reveals.slice(0, -words.length - 2)) + '.' : null;
+    if (said === null) continue;
+    const steps = effectBody(said, lex(said), c).steps;
+    if (steps.length === 0 || /"op":"manual"|"t":"(?:self|target|bound)"/.test(JSON.stringify(steps))) return null;
+    return mine({ later: { when, effect: { steps } } });
+  }
+  return null;
+}
+
+/** "If ~ was kicked [with its {G} kicker], it enters with ... [and with <keywords or a quoted ability>]" (CR 702.33e-f, 614.1c). */
+function kickedEntry(text: string, c: ParseCtx): AbilityBody[] | null {
+  const m = /^(if (~ was kicked(?: with its ((?:\{[^}]+\})+) kicker)?), it )(enters with .+?)(?:(?<=counters? on it) and with (.+?))?\.?$/i.exec(text);
+  if (!m) return null;
+  const cond = whole(condition)(lex(m[2] as string), 0, c)?.v;
+  const rep = whole(entersReplacement)(lex('~ ' + (m[4] as string) + '.'), 0, c)?.v;
+  if (cond?.c !== 'kicked' || !rep || !rep.every((r) => r.event === 'enter' && r.match.what === 'self' && r.apply.k === 'entersWithCounters')) return null;
+  const with_ = m[5] === undefined ? null : whole(staticAbility)(lex('~ has ' + m[5] + '.'), 0, c)?.v;
+  if (with_ !== null && (!with_ || with_.cond || with_.zone)) return null;
+  return [
+    ...rep.map((r): AbilityBody => ({ kind: 'replacement', rep: { ...r, kicked: cond.by ?? '' } })),
+    ...(with_ ? [{ kind: 'static' as const, mods: with_.mods, cond }] : []),
+  ];
 }
 
 /** A static ability or an enters replacement read whole (CR 604, 614.1c), or null. */
@@ -1453,14 +1507,26 @@ function atLevel(a: AbilityIR, level: number): AbilityIR {
 const STATION_SYMBOL = /^(\d+)\+\s*\|\s*(\S.*)$/s;
 const charged = (n: number): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'self' }, kind: 'charge' }, cmp: '>=', b: n });
 
-/** An ability beside a station symbol: the permanent has it as long as it has that many charge counters (CR 722.2a). */
-function stationed(a: AbilityIR, n: number): AbilityIR {
+/** A level symbol of a leveler card (CR 711.2), alone on its line, and the power and toughness box printed under it. */
+const LEVEL_SYMBOL = /^level (\d+)(?:-(\d+)|\+)$/i;
+const SIZE_BOX = /^(\d+)\/(\d+)$/;
+const levelled = (from: number, to: number | null): ConditionIR => {
+  const at: ConditionIR = { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'level' }, cmp: '>=', b: from };
+  return to === null ? at : { c: 'all', conds: [at, { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'level' }, cmp: '<=', b: to }] };
+};
+/** The size box beside a level symbol: base power and toughness while the counters say so (CR 711.2a-b). */
+const levelSize = (held: ConditionIR, power: number, toughness: number, span: Span): AbilityIR => ({
+  kind: 'static', cond: held, mods: [{ layer: '7b', affected: { t: 'self' }, modify: { k: 'setPT', power, toughness } }], conf: 'understood', span,
+});
+
+/** An ability the permanent has only while held is true: beside a station symbol, that many charge counters (CR 722.2a); beside a level symbol, that many level counters (CR 711.2). */
+function stationed(a: AbilityIR, held: ConditionIR): AbilityIR {
   if (a.kind === 'unread') return a;
-  if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [charged(n), a.cond] } : charged(n) };
+  if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [held, a.cond] } : held };
   if (a.kind === 'keyword' || a.kind === 'triggered' || a.kind === 'activated') {
-    return a.conf === 'understood' ? { kind: 'static', cond: charged(n), mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
+    return a.conf === 'understood' ? { kind: 'static', cond: held, mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
   }
-  return unread(a.span.text, a.span, 'an ability beside a station symbol the engine cannot hold back until then');
+  return unread(a.span.text, a.span, 'an ability beside a station or level symbol the engine cannot hold back until then');
 }
 
 /** The power and toughness box of a station card (CR 722.2b): a creature with the printed numbers from that many counters on. */
@@ -1595,11 +1661,19 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // "Partner—<word>": two commanders that both have it may lead a deck together (CR 702.124g); commander.ts reads the rule.
   const variant = /^partner\s*—\s*(.+?)\.?$/i.exec(piece.text);
   if (variant) return [{ kind: 'deckRule', rule: 'partner', arg: (variant[1] as string).toLowerCase(), conf: 'understood', span }];
+  // CR 702.124m: a rule of deck construction, like "Choose a Background".
+  if (/^doctor's companion\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'doctorsCompanion', conf: 'understood', span }];
   // A permanent that may lead a deck though it is no legendary creature (CR 903.3a): commander.ts reads the rule.
   if (/^~ can be your commander\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'canBeCommander', conf: 'understood', span }];
   // One keyword with its parameter, read whole first: "Partner with Name, Title" has a comma.
   const single = readKnownKeyword(piece.text, c);
   if (single) return [{ kind: 'keyword', ...single, conf: 'understood', span }, ...(single.kw === 'impending' ? [notYetACreature(span)] : [])];
+  // CR 702.33b: "Kicker [A] and/or [B]" is two kicker abilities.
+  const either = /^kicker ((?:\{[^}]+\})+) and\/or ((?:\{[^}]+\})+)\.?$/i.exec(piece.text);
+  if (either) {
+    const both = [either[1], either[2]].flatMap((x) => readKnownKeyword('Kicker ' + (x as string), c) ?? []);
+    if (both.length === 2) return both.map((k) => ({ kind: 'keyword', ...k, conf: 'understood', span }));
+  }
   // Suspend written without its number, and one ability about time counters read whole (grammar/suspend.ts).
   const suspend = readSuspend(piece.text, piece.reminders, c);
   if (suspend) return ['keyword' in suspend ? { kind: 'keyword', ...suspend.keyword, conf: 'understood', span } : finish(suspend.triggered, span)];
@@ -1857,6 +1931,29 @@ function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileO
   return { abilities, notes: [...new Set(notes)] };
 }
 
+/**
+ * A modal spell with entwine (CR 702.42a): the cost for all its modes is kept with the modes. Read only where all is one
+ * more than the number said, so that no number between them could be chosen; else the line is left to the players.
+ */
+function withEntwine<F extends CompiledFace>(face: F): F {
+  const line = face.abilities.find((a) => a.kind === 'keyword' && a.kw === 'entwine');
+  if (line?.kind !== 'keyword' || !line.cost) return face;
+  const cost = line.cost;
+  const fits = (s: StepIR | undefined): boolean => s?.op === 'modal' && s.min === s.max && s.modes.length === s.max + 1 && !s.costs && !s.maxIf && !s.random && !s.orNone;
+  if (!face.abilities.some((a) => a.kind === 'spell' && fits(a.effect.steps[0]))) {
+    const abilities = face.abilities.map((a) => (a === line ? unread(line.span.text, line.span, 'entwine of modes that were not read') : a));
+    return { ...face, abilities, summary: 'none' as Confidence };
+  }
+  return { ...face, abilities: face.abilities.map((a) => (a.kind === 'spell' && fits(a.effect.steps[0]) ? { ...a, effect: { ...a.effect, steps: a.effect.steps.map((s, i) => (i === 0 && s.op === 'modal' ? { ...s, entwine: cost } : s)) } } : a)) };
+}
+
+/** Madness on a land: it would be played, not cast (CR 305.9), and what the players mean by that is theirs to do. */
+function landsHaveNoMadness<F extends CompiledFace>(face: F, typeLine: string): F {
+  const mad = (a: AbilityIR): boolean => a.kind === 'keyword' && a.kw === 'madness';
+  if (!/\bland\b/i.test(typeLine) || !face.abilities.some(mad)) return face;
+  return { ...face, abilities: face.abilities.map((a) => (mad(a) ? unread(a.span.text, a.span, 'madness on a land') : a)), summary: 'none' as Confidence };
+}
+
 const OVERLOAD_LINE = /^overload\b/i;
 
 /**
@@ -1912,7 +2009,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const card = applyCharOverrides(printed, file);
   const twice = opts.asWay ? null : castTwoWays(card, file, opts);
   if (twice) return twice;
-  const face = inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts);
+  const face = landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine);
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
 }
 
@@ -2000,7 +2097,8 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   /** A Class (CR 716): the level whose abilities the lines now read belong to. */
   let level = 1;
   /** A station card (CR 722): the number of the station symbol the lines now read stand beside, and from how many counters it is a creature. */
-  let station: number | null = null;
+  let station: ConditionIR | null = null;
+  const leveler = !f.isSpell && over === undefined && pieces.some((p) => /^level up\b/i.test(p.text));
   const symbols = pieces.flatMap((p) => { const m = STATION_SYMBOL.exec(p.text); return m ? [Number(m[1])] : []; });
   // The power and toughness box is beside the symbol the reminder text names; without reminder text, beside the last.
   const said = pieces.flatMap((p) => p.reminders).map((r) => /artifact creature at (\d+)\+/i.exec(r)?.[1]).find((n) => n !== undefined);
@@ -2009,10 +2107,15 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     const symbol = f.isSpell ? null : STATION_SYMBOL.exec(printedPiece.text);
     const p: Piece = symbol ? { ...printedPiece, text: symbol[2] as string } : printedPiece;
     if (symbol) {
-      station = Number(symbol[1]);
+      station = charged(Number(symbol[1]));
       open = null;
-      if (station === creatureAt) abilities.push(stationCreature(station, spanOf(p)));
+      if (Number(symbol[1]) === creatureAt) abilities.push(stationCreature(creatureAt, spanOf(p)));
     }
+    // A leveler card (CR 711): what is printed under a level symbol is had only with that many level counters.
+    const symbolLine: RegExpExecArray | null = leveler ? LEVEL_SYMBOL.exec(printedPiece.text) : null;
+    if (symbolLine) { station = levelled(Number(symbolLine[1]), symbolLine[2] === undefined ? null : Number(symbolLine[2])); open = null; continue; }
+    const box: RegExpExecArray | null = leveler && station !== null ? SIZE_BOX.exec(printedPiece.text) : null;
+    if (box && station !== null) { abilities.push(levelSize(station, Number(box[1]), Number(box[2]), spanOf(p))); continue; }
     const lo = over?.lines?.[String(p.line)];
     const next = !lo && f.subtypes.includes('Class') ? /^((?:\{[^}]+\})+): level ([23])\.?$/i.exec(p.text) : null;
     if (next && Number(next[2]) === level + 1) {

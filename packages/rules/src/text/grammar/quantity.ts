@@ -78,6 +78,10 @@ const counterHolder: P<Ref> = alt<P<Ref>[]>(
   thatRef('creature', 'permanent'),
 );
 
+/** "basic land types among lands you control", "different mana values among cards in your graveyard" (kinds.ts). */
+const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (value|values)'), () => 'manaValue' as const)), word('among'), filterPhrase), ([, kind, , f]) =>
+  (f.plural && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
+
 /** The binding of how often multikicker was paid (copyKeywords.ts TIMES_PAID). */
 const TIMES_KICKED = 'timesPaid';
 const kickedOne = alt(lit('~'), lit('this spell'), word('it'));
@@ -157,7 +161,9 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // Each phrase chooses its own players (compile.ts counted).
   (t, i, c) => map(alt(lit('the number of creatures controlled by any number of target opponents'), lit('for each creature controlled by any number of target opponents')), () => ({ count: { types: ['creature' as const] }, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'opponent' as const, min: 0, max: 20, text: 'any number of target opponents' } } }))(t, i, c),
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
-  map(seq(lit('your devotion to'), colorWord), ([, c]) => ({ devotion: c })),
+  map(seq(lit('your devotion to'), colorWord, opt(seq(word('and'), colorWord))), ([, c, two]) => ({ devotion: c, ...(two ? { also: two[1] } : {}) })),
+  map(seq(lit('the number of'), amongKinds), ([, q]) => q),
+  map(lit('the number of creatures in your party'), () => ({ party: 'you' as const })),
   map(lit('the number of opponents you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
   map(alt(lit("the number of colors in your commanders' color identity"), lit("the number of colors in your commander's color identity")), () => ({ commanderColors: 'you' as const })),
   map(lit("the number of times it's been cast from the command zone this game"), () => ({ commanderCasts: 'it' as const })),
@@ -205,6 +211,8 @@ export const CAST_WORDS = 'castWords';
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   lazy(() => forEachVote),
+  map(seq(lit('for each'), amongKinds), ([, q]) => q),
+  map(lit('for each creature in your party'), () => ({ party: 'you' as const })),
   map(lit('for each opponent who drew a card this way'), () => ({ result: 'drew' as const, filter: { controller: 'opponent' as const } })),
   // "for each player being attacked" (CR 506.2).
   map(seq(lit('for each opponent you attacked'), opt(lit('this turn')), not(word('this', 'last', 'with'))), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),

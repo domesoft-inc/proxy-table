@@ -235,6 +235,15 @@ const LIVING_WEAPON: AbilityIR[] = [made('Living weapon (when it enters, create 
   ] },
 })];
 
+/** CR 702.163a. */
+const FOR_MIRRODIN: AbilityIR[] = [made('For Mirrodin! (when it enters, create a 2/2 red Rebel creature token, then attach this to it)', {
+  kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+  effect: { steps: [
+    { op: 'token', spec: { colors: ['R'], supertypes: [], types: ['creature'], subtypes: ['Rebel'], power: 2, toughness: 2, abilities: [] }, n: 1 },
+    { op: 'attach', what: ME, to: IT },
+  ] },
+})];
+
 /**
  * CR 702.184a: another untapped creature you control is tapped (not the {T} of that creature, so one that came this
  * turn will do, CR 302.6), and its power is counted as the ability resolves, or as it last was.
@@ -310,9 +319,42 @@ const NUMBERED = { annihilator, afflict, bushido, rampage, renown, mobilize, hid
 
 const BY_N = new Map<string, AbilityIR[]>();
 
+/** The special action of plot, written as an activated ability that never uses the stack (CR 702.170a; plot.ts). */
+function plotAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  if (!a.cost) return [];
+  return [{
+    kind: 'activated', conf: 'understood', span: dataSpan(a.span.text), cost: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost,
+    effect: { steps: [] }, mana: false, timing: 'sorcery', zone: 'hand', special: { k: 'plot' },
+  }];
+}
+
+/**
+ * The second ability of madness (CR 702.35a): when the card is exiled by the first (zones.ts, a 'madness' event),
+ * its owner may cast it for its madness cost, else it goes to their graveyard.
+ */
+function madnessAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  if (!a.cost) return [];
+  return [{
+    kind: 'triggered', conf: 'understood', span: dataSpan(a.span.text), zone: 'exile', when: { ev: 'madness', filter: { nameIsSelf: true } }, optional: false,
+    effect: { steps: [
+      { op: 'castNow', what: { t: 'self' }, optional: true, as: 'madness', instead: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost },
+      { op: 'if', cond: { c: 'couldNot' }, then: { steps: [{ op: 'move', what: { t: 'self' }, to: 'graveyard' }] } },
+    ] },
+  }];
+}
+
+/** "Level up [cost]" (CR 702.87a). What the counters give is read beside the level symbols (text/compile.ts). */
+function levelUpAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  if (!a.cost) return [];
+  return [{
+    kind: 'activated', conf: 'understood', span: dataSpan(a.span.text), cost: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost,
+    effect: { steps: [{ op: 'counters', on: { t: 'self' }, kind: 'level', n: 1 }] }, mana: false, timing: 'sorcery',
+  }];
+}
+
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending', 'soulbond', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'forMirrodin', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'plot', 'madness', 'levelUp', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -327,6 +369,9 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'flanking': return FLANKING;
     case 'impending': return IMPENDING;
     case 'foretell': return foretellAbilities(a);
+    case 'plot': return plotAbilities(a);
+    case 'levelUp': return levelUpAbilities(a);
+    case 'madness': return madnessAbilities(a);
     case 'dethrone': return DETHRONE;
     case 'battleCry': return BATTLE_CRY;
     case 'training': return TRAINING;
@@ -347,6 +392,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'firebending': return firebending(a);
     case 'vanishing': return VANISHING;
     case 'livingWeapon': return LIVING_WEAPON;
+    case 'forMirrodin': return FOR_MIRRODIN;
     case 'unearth': return unearth(a);
     case 'station': return STATION;
     case 'crew': return crewAbilities(a);

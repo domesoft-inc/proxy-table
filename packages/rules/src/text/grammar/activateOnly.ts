@@ -8,7 +8,7 @@ import type { ConditionIR, StaticIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { condition } from './condition.js';
 
 /** What "Activate only ..." says: the fields of an activated ability it sets. */
@@ -52,7 +52,7 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(seq(word('twice'), alt(lit('each turn'), lit('per turn'))), () => ({ perTurn: 2 })),
   map(seq(number, word('times'), alt(lit('each turn'), lit('per turn'))), ([n]) => (n >= 2 ? { perTurn: n } : null)),
   // "if ~ entered this turn or if you control a basic land": either will do.
-  map(seq(word('if'), condition, many(seq(lit('or if'), condition))), ([, cond, more]) => ({ cond: more.length === 0 ? cond : { c: 'any' as const, conds: [cond, ...more.map((m) => m[1])] } })),
+  map(seq(word('if'), lazy(() => condition), many(seq(lit('or if'), lazy(() => condition)))), ([, cond, more]) => ({ cond: more.length === 0 ? cond : { c: 'any' as const, conds: [cond, ...more.map((m) => m[1])] } })),
   // Said last, so that "once each turn" is never taken for it.
   map(word('once'), () => ({ onlyOnce: true as const })),
 );
