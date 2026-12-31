@@ -106,6 +106,11 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   // "four other artifact creatures and/or Vehicles you control": either kind counts.
   map(seq(word('exile'), count, opt(word('other')), lit('artifact creatures'), opt(word('and')), opt(punct('/')), opt(word('or')), lit('vehicles you control')), ([, n, other]) =>
     ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { anyOf: [{ allTypes: ['artifact' as const, 'creature' as const] }, { subtypes: ['Vehicle'] }], controller: 'you' as const, ...(other !== undefined ? { other: true as const } : {}) } }, n } })),
+  // "Exile another creature card from your graveyard": one that is not the card itself.
+  map(seq(word('exile'), word('another'), filterPhrase), ([, , f]) => (f.plural || f.f.zone !== 'graveyard' ? null : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { ...f.f, other: true as const } }, n: 1 } })),
+  // The materials of craft (CR 702.167a-b), as sameWords.ts writes the keyword out: permanents and cards alike.
+  map(seq(word('exile'), alt(map(lit('one or more'), () => ({ n: 1, orMore: true as const })), map(count, (n) => ({ n }))), filterPhrase, lit('from among your permanents and graveyard')), ([, n, f]) =>
+    (f.f.zone !== undefined || f.f.controller !== undefined || typeof n.n !== 'number' ? null : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, ...n, orYard: true as const } })),
   map(seq(word('exile'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   // "Put a creature card exiled with ~ into its owner's graveyard" (CR 607.2a).
   map(seq(word('put'), count, filterPhrase, lit("into its owner's graveyard")), ([, n, f]) => (n !== 1 || f.plural || f.f.linkedTo !== 'exiled' ? null : { part: { k: 'toGraveyard' as const, what: { t: 'choose' as const, filter: f.f }, n } })),

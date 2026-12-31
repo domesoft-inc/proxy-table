@@ -129,6 +129,23 @@ function costText(cost: CostIR): string {
   return [mana, ...parts].filter((x) => x !== '').join(', ') || 'nothing';
 }
 
+/** What the controller of the spell has to pay: with so much more for each of something, counted once, as it is asked (CR 608.2h). */
+function withMore(run: Run, step: Extract<StepIR, { op: 'counter' }>, unless: CostIR, first: boolean): CostIR | null {
+  if (!step.unlessMore) return unless;
+  if (first) {
+    const n = whole(quantity(run, step.unlessMore.each));
+    if (n === null) return null;
+    run.memo.price = n;
+  }
+  const times = Number(run.memo.price);
+  const mana: CostSymbol[] = [...(unless.mana ?? [])];
+  for (const symbol of step.unlessMore.mana) {
+    // {1} for each of five things is {5}, one symbol.
+    if (symbol.kind === 'generic') { if (symbol.n * times > 0 || step.unlessMore.mana.length === 1) mana.push({ kind: 'generic', n: symbol.n * times }); } else for (let i = 0; i < times; i++) mana.push(clone(symbol));
+  }
+  return { ...unless, mana };
+}
+
 export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => findObject(state, id)?.zone === 'stack' && id !== run.obj.id);
@@ -154,6 +171,11 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     const x = whole(quantity(run, step.x));
     if (x === null) return MANUAL('Offer the payment, and counter the spell if it is not made (the engine could not work out X).');
     unless = withX(unless, x);
+  }
+  if (unless && step.unlessMore) {
+    const more = withMore(run, step, unless, answers === null);
+    if (more === null) return MANUAL(describe({ steps: [step] }));
+    unless = more;
   }
   if (unless) {
     // CR 118.12: its controller may pay to stop it.

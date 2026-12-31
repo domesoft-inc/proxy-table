@@ -375,6 +375,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'youCast': case 'cameFrom': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
     case 'opponentOfYou': return that === undefined ? null : that !== you;
     case 'theirTurn': return that === undefined ? null : state.turn.active === that;
+    case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
     case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     // CR 712.4a is asked by triggers only (compile.ts settleOwnWords).
     case 'ownAll': case 'manual': return null;

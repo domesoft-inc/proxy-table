@@ -227,6 +227,9 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "You become the target", "you or a creature you control becomes the target" (CR 115.1).
   map(seq(word('you'), opt(seq(word('or'), subject)), word('become', 'becomes'), lit('the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([, or, , , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, you: or ? 'also' as const : 'only' as const, ...(or ? { filter: or[1] } : {}), ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
+  // CR 709.5i, 709.5h.
+  map(lit('you fully unlock a room'), () => ({ ev: 'unlocks' as const, filter: { subtypes: ['Room'], controller: 'you' as const }, full: true as const })),
+  map(lit('you unlock a door'), () => ({ ev: 'unlocks' as const, filter: { controller: 'you' as const } })),
   map(lit('you unlock this door'), () => ({ ev: 'unlocks' as const, filter: SELF })),
   map(lit('an attacking ability of a creature you control triggers'), () => ({ ev: 'attackTriggers' as const, filter: { types: ['creature' as const], controller: 'you' as const } })),
   map(seq(subject, lit('becomes crewed')), ([f]) => ({ ev: 'crewed' as const, filter: f })),

@@ -86,7 +86,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'improvise', 'delve', 'evoke', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'echo', 'monstrosity', 'monstrous', 'adapt', 'populate', 'discover', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
   'rebound', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
-  'blitz', 'foretell', 'foretold', 'plot', 'plotted', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'dethrone', 'ingest', 'provoke', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
+  'blitz', 'foretell', 'foretold', 'plot', 'plotted', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'saddle', 'saddled', 'saddles', 'suspect', 'suspected', 'warped', 'jump-start', 'casualty', 'splice', 'onto', 'conspire', 'champion', 'unlock', 'bolster', 'prototype', 'daybound', 'nightbound', 'dethrone', 'ingest', 'provoke', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
   'overload', 'cleave', 'awaken', 'buyback', 'firebending', 'soulbond',
 ]);
 
@@ -113,7 +113,9 @@ function subtypeWordOf(ownSubtypes: readonly string[]): P<{ subtype: string; plu
     if (w === 'equipment' || w === 'aura' || w === 'vehicle') return { subtype: titleCase(w), plural };
     if (RULES_WORDS.has(tk.w) || RULES_WORDS.has(w)) return null;
     // A mark and a state, no subtypes (CR 701.54b, 708.2): read as one, nothing would ever have it.
-    if (w === 'ring-bearer' || w === 'face-down' || w === 'outlaw') return null;
+    if (w === 'ring-bearer' || w === 'face-down') return null;
+    // Five creature types together, and none of its own (CR 700.12): filter.ts reads it.
+    if (w === 'outlaw') return null;
     // "Non-Human" says what a thing is not (filter.ts): never a subtype of that name.
     if (/^non-/.test(w)) return null;
     if (CARD_TYPES.includes(w as CardType) || (SUPERTYPES as readonly string[]).includes(w)) return null;
@@ -145,7 +147,7 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
   'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk',
   'battleCry', 'training', 'decayed', 'ingest', 'provoke', 'exploit',
-  'compleated', 'soulbond', 'station', 'convoke', 'umbraArmor', 'forMirrodin',
+  'compleated', 'soulbond', 'station', 'convoke', 'umbraArmor', 'forMirrodin', 'startEngines', 'daybound', 'nightbound',
 ]);
 
 /** "white", "blue", "black", "red" or "green" (CR 105.1). */

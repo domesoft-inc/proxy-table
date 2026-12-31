@@ -16,7 +16,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import type { ConditionIR, CostIR, CostPart, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
@@ -39,9 +39,13 @@ export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(word('spectacle'), dash, cost), ([, , c]) => ({ kw: 'spectacle' as const, cost: c })),
   map(seq(word('escape'), dash, cost), ([, , c]) => ({ kw: 'escape' as const, cost: c })),
   map(seq(lit('level up'), cost), ([, c]) => ({ kw: 'levelUp' as const, cost: c })),
+  // "Prototype {1}{W}{W} — 3/3" (CR 702.160a): the cost and the size of the inset frame.
+  map(seq(word('prototype'), cost, dash, tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? tk.p + '/' + tk.t : null))), ([, c, , size]) => (c.mana && c.parts.length === 0 ? { kw: 'prototype' as const, cost: c, arg: size } : null)),
   map(seq(word('warp'), cost), ([, c]) => ({ kw: 'warp' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
-  map(seq(word('blitz', 'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'emerge', cost: c })),
+  map(seq(word('blitz', 'foretell', 'plot', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'miracle' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'emerge', cost: c })),
+  // CR 702.47a: what it can be spliced onto.
+  map(seq(lit('splice onto'), alt(map(word('arcane'), () => ({ subtypes: ['Arcane'] })), map(lit('instant or sorcery'), () => ({ types: ['instant' as const, 'sorcery' as const] }))), dash, cost), ([, f, , c]) => ({ kw: 'splice' as const, cost: c, filter: f })),
   // "Emerge from artifact {5}{B}{B}" (CR 702.119b): what is sacrificed.
   map(seq(lit('emerge from'), filterPhrase, dash, cost), ([, f, , c]) => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { kw: 'emerge' as const, cost: c, filter: f.f })),
   map(seq(word('morph', 'megamorph', 'disguise', 'bestow'), dash, cost), ([kw, , c]) => ({ kw: kw as 'morph' | 'megamorph' | 'disguise' | 'bestow', cost: c })),
@@ -103,7 +107,14 @@ const ownFlashbackCost = seq(punct('.'), lit('the flashback cost is equal to'), 
 export const gainsFlashback: P<StepIR[]> = map(seq(objectRef, word('gain', 'gains'), word('flashback'), duration, ownFlashbackCost), ([what, , , dur]) =>
   ((what.t === 'each' && what.filter.zone === 'graveyard') || (what.t === 'target' && what.req.filter?.zone === 'graveyard') ? [{ op: 'grant', what, abilities: [keywordAbility('flashback', { ownManaCost: true })], dur }] : null));
 
+/** "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast", "... eight {E} ... for permanent spells you cast" (CR 118.9). */
+const altCostOf: P<StaticRead> = map(seq(lit('you may'), alt<P<CostIR>[]>(map(seq(word('pay'), manaRun), ([, mana]) => ({ mana, parts: [] })), lazy(() => cost)), lit('rather than pay the mana cost for'), filterPhrase, opt(lit('you cast'))), ([, c, , f]) => {
+  const { zone, controller, ...spells } = f.f;
+  return !f.plural || zone !== 'stack' || (controller !== undefined && controller !== 'you') || c.tap || c.untap || c.parts.some((p) => p.k === 'unread') ? null : { mods: [rule({ k: 'altCostOf', who: 'you', spells: sortFilter(spells), cost: c })] };
+});
+
 export const castStatics: P<StaticRead>[] = [
+  altCostOf,
   map(seq(word('each'), filterPhrase, word('has'), word('flashback'), ownFlashbackCost), ([, f]) => {
     const { zone, controller, ...cards } = f.f;
     return zone === 'graveyard' && controller === 'you' ? { mods: [rule({ k: 'yardFlashback', cards: sortFilter(cards), who: 'you' })] } : null;
@@ -111,6 +122,8 @@ export const castStatics: P<StaticRead>[] = [
   // CR 601.3b. ("as though it had flash" of several spells is a slip the group makes.)
   map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash'), lazy(() => asLongAs)), ([, f, , , , cond]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })], cond })),
   map(seq(lit('you may cast'), eitherSpells, lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })] })),
+  // "Any player may cast Sliver spells as though they had flash" (CR 601.3b).
+  map(seq(lit('any player may cast'), alt(eitherSpells, spells), lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'eachPlayer' })] })),
   // "As long as ~ is tapped, you may cast spells as though they had flash": the permission while the condition holds (CR 611.3a).
   map(seq(lazy(() => whileFirst), lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash')), ([cond, , f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })], cond })),
   // "You may cast ~ from your graveyard as long as you control a Zombie" (CR 601.2a, 113.6).
@@ -142,6 +155,11 @@ export const castStatics: P<StaticRead>[] = [
   // "Artifact spells you cast have replicate {2}{U}" (CR 702.56a, 611.3a): said of the spell on the stack, where the cost is asked and the ability triggers (spellKeywords.ts).
   map(seq(spells, lit('you cast have replicate'), dash, cost), ([f, , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
     : { mods: [rule({ k: 'spellsHave', spells: f, ability: keywordAbility('replicate', { cost: c }) })] })),
+  // "Each noncreature spell you cast has conspire" (CR 702.78a).
+  map(seq(word('each'), filterPhrase, lit('you cast has conspire')), ([, f]) => {
+    const { zone, ...which } = f.f;
+    return f.plural || zone !== 'stack' || which.controller !== undefined ? null : { mods: [rule({ k: 'spellsHave', spells: sortFilter(which), ability: keywordAbility('conspire') })] };
+  }),
   // "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a).
   map(seq(spells, lit('you cast from your hand'), alt(lit('gain evoke'), lit('have evoke')), dash, cost, opt(lit('as you cast them'))), ([f, , , , c]) => (c.parts.some((p) => p.k === 'unread') ? null
     : { mods: [rule({ k: 'spellsEvoke', spells: f, cost: c })] })),
@@ -249,6 +267,9 @@ export const castSpellRules: P<StaticRead>[] = [
     ({ mods: [rule({ k: 'altCost', cost: { parts: [] }, cond })] })),
   map(seq(lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost")), word('if'), altCondition), ([, mana, , , , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond })] })),
+  // (After the one with its condition last, of which this would read only the first half.)
+  map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost"))), ([when, , mana]) =>
+    ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, ...(when ? { cond: when[1] } : {}) })] })),
 ];
 
 // ---------------------------------------------------------------------------------------------

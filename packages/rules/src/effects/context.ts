@@ -94,6 +94,8 @@ export interface Memo {
   did?: boolean | null;
   /** Whether the payment the last "counter ... unless" offered was made; null or absent when none was offered. */
   paid?: boolean | null;
+  /** Of "counter ... unless its controller pays {1} for each ...": how many there were as it was asked. */
+  price?: number;
   /** The shield the last "prevent the next N damage" made (PreventionShield.id), for "when damage is prevented this way". */
   shield?: string | null;
   /** The seq of the event the first half of a damage instruction began at, for its second half (StepIR damage.withNext). */
@@ -199,6 +201,17 @@ export function chosenAt(run: Run, at: number): Target[] {
 }
 
 /** The objects a reference names right now, in a stable order. */
+/** What an instruction moves; "~" also where the cost of this very ability put it (CR 400.7j). */
+export function objectsAfterCost(run: Run, what: Ref): ObjId[] {
+  const paid = paidSource(run);
+  return what.t === 'self' && paid !== null ? [paid] : objectsOf(run, what);
+}
+/** What the source became as a cost moved it, still where that put it; null when it was not moved so. */
+export function paidSource(run: Run): ObjId | null {
+  const paid = run.st.paid.source;
+  return run.self === null && paid !== undefined && findObject(run.state, paid) ? paid : null;
+}
+
 export function objectsOf(run: Run, ref: Ref): ObjId[] {
   // CR 702.26b: a phased-out permanent is treated as though it does not exist.
   return anyObjectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone !== 'phased');

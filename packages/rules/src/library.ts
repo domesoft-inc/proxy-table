@@ -12,6 +12,7 @@ import type { CardType, CopiableValues, GameObject, GameState, InsetSpell, Seat,
 import type { TwoPart } from './halves.js';
 import { halvesOf } from './halves.js';
 import { parseLoyalty, parsePT, parseTypeLine } from './typeLine.js';
+import { isPrototyped, prototypeValues } from './prototype.js';
 
 /**
  * The key of a card definition: defKey(owner, name). Each player brings their own definitions
@@ -303,7 +304,7 @@ export function roomValues(def: CardDef, unlocked: readonly number[]): CopiableV
   const names = def.faces.map((f) => f.name);
   const doors = [0, 1].filter((i) => unlocked.includes(i));
   const base = faceValues(def.faces[0] as FaceDef);
-  const abilities = doors.flatMap((i) => (def.faces[i] as FaceDef).abilities.map((a): AbilityIR => (a.kind === 'triggered' && a.when.ev === 'unlocks' ? { ...a, when: { ...a.when, door: i as 0 | 1 } } : a)));
+  const abilities = doors.flatMap((i) => (def.faces[i] as FaceDef).abilities.map((a): AbilityIR => (a.kind === 'triggered' && a.when.ev === 'unlocks' && a.when.filter?.nameIsSelf ? { ...a, when: { ...a.when, door: i as 0 | 1 } } : a)));
   for (const i of [0, 1] as const) {
     if (unlocked.includes(i)) continue;
     const text = 'Unlock ' + (names[i] ?? 'the door');
@@ -366,7 +367,8 @@ export function printedValues(state: GameState, lib: CardLibrary, obj: GameObjec
   const def = getDef(lib, card.def);
   if (isRoom(def) && (obj.zone === 'battlefield' || obj.zone === 'phased')) return roomValues(def, obj.unlocked ?? []);
   // CR 709.3b, 709.4: one half as it is cast, both combined anywhere else.
-  return faceValues(def.whole && !obj.half ? def.whole : faceOf(def, obj.face));
+  const values = faceValues(def.whole && !obj.half ? def.whole : faceOf(def, obj.face));
+  return isPrototyped(obj) ? prototypeValues(values) : values;   // CR 719.3b
 }
 
 /** CR 202.3b: the back face of a transforming double-faced card has the mana value of its front; null for anything else, a copy of such a face too. */
@@ -390,14 +392,15 @@ export function printedName(state: GameState, lib: CardLibrary, obj: GameObject)
  * searched for such a thing when some card could make it. A library is frozen when it is made, so
  * this is a constant of it, worked out once and never from the state of a game.
  */
-const facts = new WeakMap<CardLibrary, { cantActivate: boolean; tapBonus: boolean }>();
-export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; tapBonus: boolean } {
+const facts = new WeakMap<CardLibrary, { cantActivate: boolean; tapBonus: boolean; daybound: boolean }>();
+export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; tapBonus: boolean; daybound: boolean } {
   let found = facts.get(lib);
   if (found === undefined) {
-    found = { cantActivate: false, tapBonus: false };
+    found = { cantActivate: false, tapBonus: false, daybound: false };
     for (const def of Object.values(lib.defs)) {
       const words = JSON.stringify(def);
       if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
+      if (words.includes('"kw":"daybound"') || words.includes('"kw":"nightbound"')) found.daybound = true;
       if (def.faces.some((f) => f.abilities.some((x) => x.kind === 'static' && x.mods.some((m) => 'rule' in m && m.rule.k === 'tapBonus')))) found.tapBonus = true;
     }
     facts.set(lib, found);

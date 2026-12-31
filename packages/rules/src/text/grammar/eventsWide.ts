@@ -231,12 +231,18 @@ const PERMANENTS: readonly string[] = ['creature', "creature's", 'permanent', "p
  * "Whenever you cast a spell that targets a creature, tap that creature": what it targets, not the
  * spell (TriggerMore.aboutTarget). null: the effect speaks of both, or says "it" first, and which is meant is not read.
  */
-export function aboutTarget(w: TriggerIR, rest: readonly Token[]): TriggerIR | null {
-  if (w.ev !== 'cast' || (!w.targets && !w.more?.targetsOnly)) return w;
+export function aboutTarget(heard: TriggerIR, rest: readonly Token[]): TriggerIR | null {
+  const { targets, ...what } = heard.filter ?? {};
+  const { filter: _f, ...event } = heard;
+  // (The description of the spell may say it: ObjectFilter.targets.)
+  const w = heard.ev === 'cast' && targets && !heard.targets ? { ...event, ...some(what), targets } : heard;
+  if (w.ev !== 'cast' || (!w.targets && !w.more?.targetsOnly)) return heard;
   const said = (k: number): string => { const x = rest[k]; return x?.k === 'word' ? x.w : ''; };
   const at = rest.findIndex((_, k) => said(k) === 'that' && PERMANENTS.includes(said(k + 1)));
-  if (at < 0) return w;
-  const before = rest.slice(0, at).some((_, k) => [...IT_WORDS, 'they', 'them', 'target'].includes(said(k)));
+  if (at < 0) return heard;
+  // "Gain control of another target creature. Untap that creature": the ability's own target.
+  if (rest.slice(0, at).some((_, k) => said(k) === 'target')) return heard;
+  const before = rest.slice(0, at).some((_, k) => [...IT_WORDS, 'they', 'them'].includes(said(k)));
   const spellToo = rest.some((_, k) => said(k) === 'copy' || (said(k) === 'that' && said(k + 1).startsWith('spell')));
   return before || spellToo ? null : { ...w, more: { ...w.more, aboutTarget: true } };
 }

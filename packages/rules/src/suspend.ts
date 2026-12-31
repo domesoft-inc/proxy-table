@@ -111,7 +111,7 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
   } else if (special.k === 'unlock') {
     if (card && card.zone === 'battlefield' && !(card.unlocked ?? []).includes(special.door)) {
       card.unlocked = [...(card.unlocked ?? []), special.door];
-      emit(state, 'public', { k: 'unlocked', obj: card.id, door: special.door });
+      emit(state, 'public', { k: 'unlocked', obj: card.id, door: special.door, ...(card.unlocked.length > 1 ? { full: true as const } : {}) });
     }
   } else if (card && card.zone === 'hand') {
     const n = special.n;

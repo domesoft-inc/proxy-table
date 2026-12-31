@@ -1,0 +1,234 @@
+// Keywords and designations from card text to the table: suspected (CR 701.60), bolster (CR 701.39), a Room
+// fully unlocked (CR 709.5i), what the void ability word asks, jump-start (CR 702.133), casualty (CR 702.153),
+// conspire (CR 702.78), provoke (CR 702.39) and champion (CR 702.72).
+import { advance } from './testing/advance.js';
+import { describe, expect, it } from 'vitest';
+import { playableActions } from './casting.js';
+import { chars } from './characteristics.js';
+import type { Chooser, PlayTable } from './testing/play.js';
+import { aimAt, blockChoices, both, countersOf, fight, pick, playTable, readCard, readings, written } from './testing/play.js';
+import type { ScenarioOptions } from './testing/scenario.js';
+import { basic, creature } from './testing/scenario.js';
+
+const table = (opts: ScenarioOptions): PlayTable => playTable({ libraries: Array.from({ length: 2 }, () => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i))), ...opts });
+const words = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
+const say = (yes: boolean): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
+const ox = creature('Test Ox', '{W}', 2, 2);
+const mouse = creature('Test Mouse', '{W}', 1, 1);
+
+describe('Suspected (CR 701.60)', () => {
+  const accuse = readCard('Test Accuse', 'Sorcery', '{W}', 'Suspect target creature. (It has menace and can’t block.)');
+  it('has menace and cannot block until it is no longer suspected', () => {
+    const clear = readCard('Test Clear', 'Sorcery', '{W}', 'All suspected creatures are no longer suspected.');
+    const t = table({ battlefield: [[ox]], hands: [[accuse, clear]] });
+    t.cast(0, 'Test Accuse', aimAt(['Test Ox']));
+    expect(words(t, 'Test Ox').keywords).toContain('menace');
+    expect(words(t, 'Test Ox').abilities.length).toBe(2);
+    t.cast(0, 'Test Clear');
+    expect(words(t, 'Test Ox').abilities.length).toBe(0);
+  });
+  it('a suspected creature is not among the blockers', () => {
+    const t = table({ battlefield: [[mouse], [ox]], hands: [[accuse]] });
+    t.cast(0, 'Test Accuse', aimAt(['Test Ox']));
+    expect(blockChoices(t, [['Test Mouse', 1]])).toStrictEqual({});
+    const u = table({ battlefield: [[mouse], [ox]] });
+    expect(blockChoices(u, [['Test Mouse', 1]])).toStrictEqual({ 'Test Ox': ['Test Mouse'] });
+  });
+  it('is asked by conditions and filters', () => {
+    const t = table({ battlefield: [[readCard('Test Thug', 'Creature — Human', '{B}', '{B}: If this creature is suspected, put a +1/+1 counter on it. Otherwise, suspect it.', '1/1'), readCard('Test Boss', 'Creature — Human', '{B}', 'Suspected creatures you control get +2/+0.', '1/1')]] });
+    t.activate(0, 'Test Thug', 0);
+    expect([countersOf(t, 'Test Thug'), words(t, 'Test Thug').power]).toStrictEqual([0, 3]);
+    t.activate(0, 'Test Thug', 0);
+    expect(countersOf(t, 'Test Thug')).toBe(1);
+  });
+});
+
+describe('Bolster (CR 701.39a)', () => {
+  const drill = readCard('Test Drill', 'Sorcery', '{W}', 'Bolster 2.');
+  it('goes to the least toughness, and to one of those tied as you choose', () => {
+    const t = table({ battlefield: [[ox, mouse]], hands: [[drill]] });
+    t.cast(0, 'Test Drill');
+    expect([countersOf(t, 'Test Ox'), countersOf(t, 'Test Mouse')]).toStrictEqual([0, 2]);
+    const u = table({ battlefield: [[ox, creature('Test Cow', '{W}', 5, 2), creature('Test Wall', '{W}', 0, 4)]], hands: [[drill]] });
+    u.cast(0, 'Test Drill', pick('Test Cow'));
+    expect([countersOf(u, 'Test Ox'), countersOf(u, 'Test Cow'), countersOf(u, 'Test Wall')]).toStrictEqual([0, 2, 0]);
+  });
+});
+
+describe('What happened to nonland permanents, for void', () => {
+  const card = readCard('Test Rite', 'Sorcery', '{B}', 'If a nonland permanent left the battlefield this turn or a spell was warped this turn, you gain 3 life.');
+  const lands = readCard('Test Quake', 'Sorcery', '{R}', 'Destroy target permanent.');
+  it('counts a creature that died, not a land', () => {
+    const t = table({ battlefield: [[ox, basic('Forest', 'Test Wood')]], hands: [[card, lands]] });
+    t.cast(0, 'Test Quake', aimAt(['Test Wood']));
+    t.cast(0, 'Test Rite');
+    expect(t.life(0)).toBe(40);
+    const u = table({ battlefield: [[ox]], hands: [[card, lands]] });
+    u.cast(0, 'Test Quake', aimAt(['Test Ox']));
+    u.cast(0, 'Test Rite');
+    expect(u.life(0)).toBe(43);
+  });
+  it('counts a spell cast for its warp cost', () => {
+    const t = table({ battlefield: [[]], hands: [[card, readCard('Test Ship', 'Creature — Robot', '{9}', 'Warp {1}', '4/4')]] });
+    t.cast(0, 'Test Ship', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [1] } : undefined));
+    t.cast(0, 'Test Rite');
+    expect(t.life(0)).toBe(43);
+  });
+});
+
+describe('Eerie: an enchantment enters, or a Room is fully unlocked (CR 709.5i)', () => {
+  it('is two abilities', () => {
+    const line = 'Whenever an enchantment you control enters and whenever you fully unlock a Room, you gain 1 life.';
+    expect(readings(written('Test Ghost', 'Creature — Spirit', '{W}', line, { pt: '1/1' }))).toStrictEqual(['understood', 'understood']);
+    const t = table({ battlefield: [[readCard('Test Ghost', 'Creature — Spirit', '{W}', line, '1/1')]], hands: [[readCard('Test Banner', 'Enchantment', '{W}', '')]] });
+    t.cast(0, 'Test Banner');
+    expect(t.life(0)).toBe(41);
+    const room = written('Test Loft // Test Vault', 'Enchantment — Room', '{1}{B} // {4}{B}', 'You have no maximum hand size.\n\n---\n\nYou have no maximum hand size.', { layout: 'room' });
+    const u = table({ battlefield: [[readCard('Test Ghost', 'Creature — Spirit', '{W}', line, '1/1')]], hands: [[room]] });
+    u.cast(0, 'Test Loft // Test Vault');
+    // The Room entered; one door is open.
+    expect(u.life(0)).toBe(41);
+    const id = u.sc.state.zones.battlefield.find((x) => u.sc.id('Test Ghost') !== x)!;
+    u.d.act(0, { t: 'activate', obj: id, ability: chars(u.sc.state, u.sc.lib, id).abilities.findIndex((a) => a.ir.kind === 'activated') });
+    u.settle();
+    expect(u.life(0)).toBe(42);
+  });
+});
+
+describe('Jump-start (CR 702.133)', () => {
+  const spell = readCard('Test Idea', 'Instant', '{U}', 'You gain 2 life.\nJump-start');
+  it('is cast from the graveyard for its cost and a card discarded, then exiled', () => {
+    const t = table({ graveyards: [[spell]], hands: [[mouse]] });
+    t.cast(0, 'Test Idea');
+    expect([t.life(0), t.sc.find('Test Idea').zone, t.sc.find('Test Mouse').zone]).toStrictEqual([42, 'exile', 'graveyard']);
+  });
+  it('is not offered without a card to discard, and goes to the graveyard when cast from the hand', () => {
+    const t = table({ graveyards: [[spell]] });
+    expect(playableActions(t.sc.state, t.sc.lib, 0).some((h) => h.obj === t.sc.id('Test Idea'))).toBe(false);
+    const u = table({ hands: [[spell]] });
+    u.cast(0, 'Test Idea');
+    expect(u.sc.find('Test Idea').zone).toBe('graveyard');
+  });
+});
+
+describe('Casualty and conspire (CR 702.153, 702.78)', () => {
+  const shipment = readCard('Test Shipment', 'Sorcery', '{B}', 'Casualty 2 (As you cast this spell, you may sacrifice a creature with power 2 or greater. When you do, copy this spell.)\nYou gain 3 life.');
+  it('copies the spell when the creature is sacrificed, and only one with that much power will do', () => {
+    const t = table({ battlefield: [[ox, mouse]], hands: [[shipment]] });
+    t.cast(0, 'Test Shipment', say(true));
+    expect([t.life(0), t.sc.find('Test Ox').zone, t.sc.find('Test Mouse').zone]).toStrictEqual([46, 'graveyard', 'battlefield']);
+    const u = table({ battlefield: [[ox]], hands: [[shipment]] });
+    u.cast(0, 'Test Shipment', say(false));
+    expect([u.life(0), u.sc.find('Test Ox').zone]).toStrictEqual([43, 'battlefield']);
+    const v = table({ battlefield: [[mouse]], hands: [[shipment]] });
+    v.cast(0, 'Test Shipment', say(true));
+    expect(v.life(0)).toBe(43);
+  });
+  it('conspire taps two creatures that share a color with the spell', () => {
+    const plot = readCard('Test Plot', 'Sorcery', '{W}', 'You gain 3 life.\nConspire');
+    const t = table({ battlefield: [[ox, mouse]], hands: [[plot]] });
+    t.cast(0, 'Test Plot', say(true));
+    expect([t.life(0), t.sc.find('Test Ox').status.tapped, t.sc.find('Test Mouse').status.tapped]).toStrictEqual([46, true, true]);
+    const u = table({ battlefield: [[ox, creature('Test Rat', '{B}', 1, 1)]], hands: [[plot]] });
+    u.cast(0, 'Test Plot', say(true));
+    expect(u.life(0)).toBe(43);
+  });
+  it('a permanent gives conspire to the spells it speaks of', () => {
+    const plan = readCard('Test Plan', 'Enchantment', '{R}', 'Each noncreature spell you cast has conspire.');
+    const t = table({ battlefield: [[plan, ox, mouse]], hands: [[readCard('Test Balm', 'Sorcery', '{W}', 'You gain 3 life.')]] });
+    t.cast(0, 'Test Balm', say(true));
+    expect(t.life(0)).toBe(46);
+  });
+});
+
+describe('Provoke and champion (CR 702.39, 702.72)', () => {
+  it('provoke untaps a creature of the defending player, which must block', () => {
+    const t = table({ battlefield: [[readCard('Test Bully', 'Creature — Goblin', '{R}', 'Provoke', '3/3')], [ox]] });
+    t.sc.find('Test Ox').status.tapped = true;
+    fight(t, [['Test Bully', 1]], [['Test Ox', 'Test Bully']], both(say(true), aimAt(['Test Ox'])));
+    expect([t.sc.find('Test Ox').zone, t.life(1)]).toStrictEqual(['graveyard', 40]);
+  });
+  const chief = readCard('Test Chief', 'Creature — Goblin', '{R}', 'Champion a Goblin (When this enters, sacrifice it unless you exile another Goblin you control. When this leaves the battlefield, that card returns to the battlefield.)', '4/4');
+  const goblin = creature('Test Goblin', '{R}', 1, 1, { subtypes: ['Goblin'] });
+  it('champion exiles another of the kind, which comes back when it leaves', () => {
+    const t = table({ battlefield: [[goblin, ox]], hands: [[chief, readCard('Test Doom', 'Instant', '{B}', 'Destroy target creature.')]] });
+    t.cast(0, 'Test Chief', say(true));
+    expect([t.sc.find('Test Goblin').zone, t.sc.find('Test Chief').zone]).toStrictEqual(['exile', 'battlefield']);
+    t.cast(0, 'Test Doom', aimAt(['Test Chief']));
+    expect([t.sc.find('Test Goblin').zone, t.sc.find('Test Chief').zone]).toStrictEqual(['battlefield', 'graveyard']);
+  });
+  it('is sacrificed when nothing is exiled, by choice or because there is nothing', () => {
+    const t = table({ battlefield: [[goblin]], hands: [[chief]] });
+    t.cast(0, 'Test Chief', say(false));
+    expect([t.sc.find('Test Goblin').zone, t.sc.find('Test Chief').zone]).toStrictEqual(['battlefield', 'graveyard']);
+    const u = table({ battlefield: [[ox]], hands: [[chief]] });
+    u.cast(0, 'Test Chief', say(true));
+    expect([u.sc.find('Test Ox').zone, u.sc.find('Test Chief').zone]).toStrictEqual(['battlefield', 'graveyard']);
+  });
+});
+
+describe('"it" with nothing said before is the ability\'s own source', () => {
+  const run = (text: string): PlayTable => {
+    const t = table({ battlefield: [[readCard('Test Golem', 'Creature — Golem', '{B}', text, '1/1'), ox]] });
+    t.activate(0, 'Test Golem', 0);
+    return t;
+  };
+  it('after a condition about it, in either branch', () => {
+    expect(countersOf(run('{B}: If ~ is untapped, put a +1/+1 counter on it.'), 'Test Golem')).toBe(1);
+    expect(countersOf(run('{B}: If ~ is tapped, untap it. Otherwise, put a +1/+1 counter on it.'), 'Test Golem')).toBe(1);
+  });
+});
+
+describe('Craft (CR 702.167)', () => {
+  const front = (materials: string) => written('Test Kiln // Test Forge', 'Artifact', '{1}', 'Craft with ' + materials + ' {2}', { back: written('Test Forge', 'Artifact Creature — Golem', '', 'Trample', { pt: '6/6' }) });
+  const zoneOf = (t: PlayTable, name: string) => t.sc.find(name).zone;
+  it('exiles itself and its materials, from the battlefield or the graveyard, and comes back transformed', () => {
+    const t = table({ battlefield: [[front('one or more creatures'), ox]], graveyards: [[mouse]] });
+    const kiln = t.sc.id('Test Kiln // Test Forge');
+    t.d.act(0, { t: 'activate', obj: kiln, ability: 0 });
+    t.settle(pick('Test Ox', 'Test Mouse'));
+    expect([zoneOf(t, 'Test Ox'), zoneOf(t, 'Test Mouse')]).toStrictEqual(['exile', 'exile']);
+    expect(t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).map((d) => [d.name, d.power])).toStrictEqual([['Test Forge', 6]]);
+  });
+  it('is not offered without enough materials, and never takes itself', () => {
+    const can = (t: PlayTable) => playableActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'activate');
+    expect(can(table({ battlefield: [[front('artifact')]], graveyards: [[mouse]] }))).toBe(false);
+    expect(can(table({ battlefield: [[front('two creatures'), ox]] }))).toBe(false);
+    expect(can(table({ battlefield: [[front('two creatures'), ox]], graveyards: [[mouse]] }))).toBe(true);
+  });
+  it('leaves other materials by hand, and a Room is still a kind of enchantment', () => {
+    expect(readings(written('Test Imp', 'Creature — Imp', '{B}', '{T}, Sacrifice a Room: Draw a card.', { pt: '1/1' }))).toStrictEqual(['understood']);
+    expect(readings(written('Test Kiln', 'Artifact', '{1}', 'Craft with two that share a card type {6}'))).toStrictEqual(['none']);
+  });
+});
+
+describe('an ability finds its source where its cost put it (CR 400.7j)', () => {
+  const after = (text: string, end = false): string => {
+    const t = table({ battlefield: [[readCard('Test Lamp', 'Artifact', '{1}', text)]] });
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Lamp'), ability: 0 });
+    t.settle();
+    if (end) advance(t, (s) => s.delayed.length === 0 && s.zones.stack.length === 0 && !s.pending);
+    return t.sc.find('Test Lamp').zone;
+  };
+  it('moves it at once', () => {
+    expect(after("Sacrifice ~: Return ~ to its owner's hand.")).toBe('hand');
+    expect(after("Sacrifice ~: Shuffle ~ into its owner's library.")).toBe('library');
+  });
+  it('and later', () => {
+    const line = "Exile ~: Return it to the battlefield under its owner's control at the beginning of the next end step.";
+    expect([after(line), after(line, true)]).toStrictEqual(['exile', 'battlefield']);
+  });
+});
+
+describe('a target named in a part that may not happen', () => {
+  const run = (artifact: boolean): number => {
+    const strike = readCard('Test Strike', 'Instant', '{G}', "Target creature you control gets +2/+0 until end of turn if you control an artifact. Then it deals damage equal to its power to target creature you don't control.");
+    const wall = creature('Test Wall', '{W}', 0, 9);
+    const t = table({ hands: [[strike]], battlefield: [[ox, ...(artifact ? [readCard('Test Lamp', 'Artifact', '{1}', '')] : [])], [wall]] });
+    t.cast(0, 'Test Strike', aimAt(['Test Ox'], ['Test Wall']));
+    return t.sc.find('Test Wall').damage;
+  };
+  it('is still what "it" means after it (CR 601.2c)', () => {
+    expect([run(true) - run(false), run(false) > 0]).toStrictEqual([2, true]);
+  });
+});

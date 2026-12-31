@@ -1,0 +1,72 @@
+// Prototype (CR 702.160, 719), from card text to the table.
+import { describe, expect, it } from 'vitest';
+import { playableActions } from './casting.js';
+import { chars } from './characteristics.js';
+import type { Seat } from './state.js';
+import type { Chooser, PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, readCard, readings, written } from './testing/play.js';
+import type { ScenarioOptions } from './testing/scenario.js';
+import { asCommander, basic } from './testing/scenario.js';
+
+const table = (opts: ScenarioOptions): PlayTable => playTable({ libraries: Array.from({ length: 2 }, () => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i))), ...opts });
+const HOW = 'choosing how to cast a spell';
+const way = (re: RegExp): Chooser => (p) => (p.title === HOW && p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => re.test(x))] } : undefined);
+const mana = (t: PlayTable, seat: Seat, letters: string) => t.d.act(seat, { t: 'fix', op: { op: 'addMana', seat, mana: [...letters] as never } });
+const looks = (t: PlayTable, id: string) => { const d = chars(t.sc.state, t.sc.lib, id); return [d.power, d.toughness, d.colors.join(''), d.manaValue]; };
+const offered = (t: PlayTable, seat: Seat, name: string) => playableActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'cast' && h.obj === t.sc.id(name));
+
+const golem = readCard('Test Golem', 'Artifact Creature — Golem', '{7}', 'Prototype {1}{G}{G} — 3/2 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nTrample\nWhen this creature enters, you gain 1 life.', '6/5');
+
+describe('Prototype (CR 702.160)', () => {
+  it('cast prototyped it is the smaller spell and permanent, with its other text and types', () => {
+    const t = table({ hands: [[golem]] });
+    mana(t, 0, 'GG');
+    t.cast(0, 'Test Golem', way(/prototyped, as a 3\/2/));
+    expect(looks(t, t.sc.id('Test Golem'))).toStrictEqual([3, 2, 'G', 3]);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Golem'))).toMatchObject({ types: ['artifact', 'creature'], subtypes: ['Golem'] });
+    expect([chars(t.sc.state, t.sc.lib, t.sc.id('Test Golem')).keywords.includes('trample'), t.life(0)]).toStrictEqual([true, 41]);
+  });
+  it('is offered with mana for the small cost only, and cast normally is the printed card', () => {
+    const vast = readCard('Test Vast', 'Artifact Creature — Golem', '{40}', 'Prototype {G} — 1/1', '9/9');
+    const t = table({ hands: [[golem, vast]] });
+    expect(offered(t, 0, 'Test Vast')).toBe(true);
+    t.cast(0, 'Test Golem', way(/mana cost/));
+    expect(looks(t, t.sc.id('Test Golem'))).toStrictEqual([6, 5, '', 7]);
+  });
+  it('leaves the battlefield as the printed card, and returns as it (CR 719.4)', () => {
+    const bounce = readCard('Test Bounce', 'Instant', '{U}', "Return target creature to its owner's hand.");
+    const blink = readCard('Test Blink', 'Instant', '{W}', "Exile target creature, then return it to the battlefield under its owner's control.");
+    const t = table({ hands: [[golem, bounce, blink]] });
+    mana(t, 0, 'GGGGG');
+    t.cast(0, 'Test Golem', way(/prototyped/));
+    t.cast(0, 'Test Blink', aimAt(['Test Golem']));
+    expect(looks(t, t.sc.id('Test Golem'))).toStrictEqual([6, 5, '', 7]);
+    t.cast(0, 'Test Bounce', aimAt(['Test Golem']));
+    expect(looks(t, t.sc.id('Test Golem'))).toStrictEqual([6, 5, '', 7]);
+  });
+  it('a copy of the permanent, and of the spell, is prototyped too (CR 719.3c-d)', () => {
+    const twin = readCard('Test Twin', 'Sorcery', '{U}', "Create a token that's a copy of target creature.");
+    const echo = readCard('Test Echo', 'Instant', '{U}', 'Copy target spell.');
+    const t = table({ hands: [[golem, twin, echo]] });
+    mana(t, 0, 'GGUU');
+    t.put(0, 'Test Golem', way(/prototyped/));
+    t.cast(0, 'Test Echo', aimAt(['Test Golem']));
+    const golems = () => t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).name === 'Test Golem');
+    expect(golems().map((id) => looks(t, id))).toStrictEqual([[3, 2, 'G', 3], [3, 2, 'G', 3]]);
+    t.cast(0, 'Test Twin', both((p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: golems()[0] as string }]] } : undefined), way(/./)));
+    expect(golems().map((id) => looks(t, id))).toHaveLength(3);
+    expect(golems().every((id) => looks(t, id)[0] === 3)).toBe(true);
+  });
+  it('a commander cast prototyped still pays the tax, and what looks at the spell sees the small one', () => {
+    const watcher = readCard('Test Watcher', 'Enchantment', '{G}', 'Whenever you cast a green spell, you gain 5 life.');
+    const legend = readCard('Test Legend', 'Legendary Artifact Creature — Golem', '{7}', 'Prototype {G}{G} — 2/2', '6/6');
+    const t = table({ battlefield: [[watcher]], command: [[asCommander(legend)]] } as never);
+    mana(t, 0, 'GG');
+    t.cast(0, 'Test Legend', way(/prototyped/));
+    expect([looks(t, t.sc.id('Test Legend'))[0], t.life(0)]).toStrictEqual([2, 45]);
+  });
+  it('a frame it cannot read stays by hand', () => {
+    expect(readings(written('Test Oddity', 'Artifact Creature — Golem', '{7}', 'Prototype {1}{G} — */2', { pt: '6/6' }))).toStrictEqual(['none']);
+    expect(readings(written('Test Oddity', 'Artifact Creature — Golem', '{7}', 'Prototype {1}{G}', { pt: '6/6' }))).toStrictEqual(['none']);
+  });
+});

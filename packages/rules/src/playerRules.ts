@@ -342,6 +342,13 @@ export function ruledUncounterable(state: GameState, lib: CardLibrary, id: ObjId
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beCountered' && affects(state, f, f.rule, d));
 }
 
+/** What a stack object is or comes from: a spell itself, the source of an ability as it is or last was (CR 113.7a, 608.2h). */
+function sourceOf(state: GameState, lib: CardLibrary, by: GameObject): Derived | null | undefined {
+  const st = by.stack;
+  if (!st || st.kind === 'spell') return chars(state, lib, by.id);
+  return st.source !== null && findObject(state, st.source) ? chars(state, lib, st.source) : st.sourceLki;
+}
+
 /**
  * Whether a rule says target can't be the target of the stack object by (CR 115, 101.2): a player
  * with hexproof or shroud (CR 702.11d, 702.18), a permanent that "can't be the target of ...
@@ -365,9 +372,13 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
     if (r.by?.who !== 'anyone' && by.controller === d.controller) continue;
     if (r.by?.colors !== undefined) {
       // An ability has its source's colors, as it last was (CR 113.7a, 608.2h).
-      const st = by.stack;
-      const source = !st || st.kind === 'spell' ? chars(state, lib, by.id) : st.source !== null && findObject(state, st.source) ? chars(state, lib, st.source) : st.sourceLki;
+      const source = sourceOf(state, lib, by);
       if (!r.by.colors.some((c) => source?.colors.includes(c))) continue;
+    }
+    if (r.by?.only === 'abilities' && (!by.stack || by.stack.kind === 'spell')) continue;
+    if (r.by?.sources !== undefined) {
+      const what = sourceOf(state, lib, by);
+      if (!what || !fits(state, r.by.sources, what, f)) continue;
     }
     if (r.by?.spells !== undefined) {
       if (by.stack?.kind !== 'spell' || !fits(state, r.by.spells, chars(state, lib, by.id), f)) continue;

@@ -28,6 +28,7 @@ import type {
   Quantity,
   ReplacedEvent,
   ReplacementOutcome,
+  StepIR,
   SkipWhat,
   SpendRestrictionIR,
   TriggerIR,
@@ -403,6 +404,8 @@ export interface PaidRecord {
   discarded: ObjId[];
   exiled: ObjId[];
   returned: ObjId[];
+  /** What the source itself became, where the cost moved it to a public zone: the ability finds it there (CR 400.7j). */
+  source?: ObjId;
   /** What a creature returned as a cost was attacking as it left (ninjutsu, CR 702.49c). */
   attacked?: Target;
 }
@@ -476,6 +479,8 @@ export interface StackData {
   timesEach?: { kw: string; n: number }[];
   /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
   either?: number;
+  /** What the cards spliced onto it add, in that order (CR 702.47; splice.ts). */
+  spliced?: { name: string; cost: CostIR; steps: StepIR[] }[];
   /** The opponent a gift was promised to (CR 702.174a); null once its caster has declined. */
   giftTo?: Seat | null;
   /** The creatures tapped to convoke it (CR 702.51); absent before its caster has said. */
@@ -534,6 +539,8 @@ export interface CastWay {
   extra?: CostIR['parts'];
   then?: 'tapped' | 'haste';
   thenOf?: ObjectFilter;
+  /** The counters the permanent it becomes enters with (CR 614.1c). */
+  enterWith?: { kind: string; n: number };
   gains?: AbilityIR[];
   /** The permission is good for one spell a turn ("once during each of your turns"): casting by it uses it up (castWays.usePermission). */
   once?: true;
@@ -648,6 +655,10 @@ export interface PlayerState {
   yields: string[];
   /** How many times the Ring has tempted this player (CR 701.54c); absent for never. */
   ring?: number;
+  /** Their speed, 1 to 4 (CR 702.179; speed.ts); absent while they have none. */
+  speed?: number;
+  /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
+  spedUp?: number;
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c). Absent when there is none. */
   designations?: string[];
 }
@@ -673,7 +684,8 @@ export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
 }
 
 /** The amounts of Quantity yours. */
-export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast'): number {
+export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed'): number {
+  if (what === 'speed') return state.players[seat]?.speed ?? 0;   // CR 702.179f
   if (what === 'turnsTaken') return playerOf(state, seat).turnsTaken ?? 0;
   if (what === 'attackedPower') return state.turn.active === seat && state.turn.combat?.attackersDeclared ? playerOf(state, seat).attackedPower ?? 0 : 0;
   return attackersLastTurn(state, seat).length;
@@ -753,6 +765,8 @@ export interface TurnState {
    * say, until it moves on with a pass of its own (or the step ends).
    */
   held?: Seat;
+  /** While it is day or night, from the start of a turn to its check in the untap step (CR 502.2): how many spells the player of the turn before cast in it. */
+  castBefore?: number;
   /** Seats with extra turns waiting, next first (CR 500.7). */
   extraTurns: Seat[];
   /**
@@ -828,6 +842,8 @@ export interface TurnLog {
   /** The "once during each of your turns, you may cast ..." permissions used this turn: each by its permanent and which of that permanent's it is (castWays.permissionKey). */
   castPermissionsUsed?: string[];
   // What turnFacts.ts keeps besides; each is absent until it first happens in the turn.
+  /** Nonland permanents that left the battlefield, and spells cast for their warp cost (Happening void). */
+  voided?: number;
   /** Cards each seat drew (CR 121.1). */
   cardsDrawn?: number[];
   /** Mana each seat spent to cast spells (CR 700.14). */
@@ -953,6 +969,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   const log = readTurnLog(state);
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
+  if (what === 'void') return log.voided ?? 0;
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
   if (what === 'descended' || what === 'leftBattlefield') return seats.reduce((n, s) => n + (log[what]?.[s] ?? 0), 0);
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
@@ -1357,6 +1374,8 @@ export interface MoveRequest {
   onlyFor?: Seat[];
   /** On the battlefield: the spell it was had been cast bestowed (CR 702.103b, bestow.ts). */
   bestowed?: true;
+  /** On the battlefield: the spell it was had been cast prototyped (CR 719.3b, prototype.ts). */
+  prototyped?: true;
   /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
   face?: 'back';
   /** On the battlefield: the door of a Room that is unlocked as it enters (CR 709.5e). */
@@ -1378,6 +1397,8 @@ export interface MoveRequest {
   wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR }[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */
   linkTo?: ObjId;
+  /** To a library, by "shuffle it into its owner's library instead": it is shown, and the library is shuffled once the move is done (CR 701.24). */
+  shuffle?: true;
   /** With cause 'discard': the player whose spell or ability makes the owner discard it (CR 701.9); absent for a cost of one's own and at cleanup. */
   by?: Seat;
   /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */
@@ -1567,6 +1588,8 @@ export interface GameState {
   playerRules?: PlayerRuleEffect[];
   /** The last "wins the game" or "loses the game" effect the table was asked about, kept so that a fix can take it back; absent when none. */
   verdict?: GameVerdict;
+  /** Whether it is day or night (CR 732.1; dayNight.ts); absent while it is neither. */
+  dayNight?: 'day' | 'night';
   /** The monarch (CR 726.1): at most one player; absent while there is none (monarch.ts). */
   monarch?: Seat;
   /** What was exiled "until an opponent becomes the monarch", an opponent of controller, and where each goes back to (CR 610.3; monarch.ts). Absent with none. */

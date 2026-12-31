@@ -68,11 +68,17 @@ const becomePrepared: P<Steps> = map(
   ([what, , w]) => [{ op: 'designate', what, as: 'prepared', ...(w === 'unprepared' ? { off: true as const } : {}) }],
 );
 
+/** "Target Mount you control becomes saddled until end of turn" (CR 702.171b). */
+const becomesSaddled: P<Steps> = map(seq(alt(objectRef, itRef), word('become', 'becomes'), lit('saddled until end of turn')), ([what]) => [{ op: 'designate', what, as: 'saddled' }]);
+
 /** "It becomes plotted", of a card just exiled (CR 702.170c; plot.ts). */
 const becomesPlotted: P<Steps> = map(seq(itRef, lit('becomes plotted')), ([what]) => [{ op: 'designate', what, as: 'plotted' }]);
 
+/** "It becomes night" (CR 732.1). */
+const becomesDayNight: P<Steps> = map(seq(lit('it becomes'), word('day', 'night')), ([, is]) => [{ op: 'dayNight', is: is as 'day' | 'night' }]);
+
 /** The clauses of this file; effect.ts lists them. */
-export const designationClauses: P<Steps>[] = [becomesPlotted, becomeMonarch, getEmblem, becomePrepared];
+export const designationClauses: P<Steps>[] = [becomesPlotted, becomesDayNight, becomeMonarch, getEmblem, becomePrepared, becomesSaddled];
 
 // ---------------------------------------------------------------------------------------------
 // Conditions
@@ -88,6 +94,9 @@ export const designationCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit("you're the monarch"), lit('you are the monarch')), () => MONARCH),
   map(alt(lit("you don't have the city's blessing"), lit("you do not have the city's blessing")), () => no(BLESSING)),
   map(lit("you have the city's blessing"), () => BLESSING),
+  map(seq(alt(lit("it's"), lit('it is')), word('day', 'night')), ([, is]) => ({ c: 'dayNight' as const, is: is as 'day' | 'night' })),
+  map(seq(alt(lit("it's not"), lit("it isn't")), word('day', 'night')), ([, is]) => no({ c: 'dayNight', is: is as 'day' | 'night' })),
+  map(alt(lit("it's neither day nor night"), lit('it is neither day nor night')), () => ({ c: 'dayNight' as const, is: 'neither' as const })),
   map(lit('there is no monarch'), () => ({ c: 'designated' as const, as: 'noMonarch' as const })),
 );
 
@@ -100,6 +109,16 @@ const group: P<Group> = alt<P<Group>[]>(
   map(word('you'), () => 'you' as const),
   map(alt(lit('your opponents'), lit('each opponent'), word('opponents')), () => 'eachOpponent' as const),
   map(alt(lit('each player'), word('players')), () => 'eachPlayer' as const),
+);
+
+/** "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1). */
+export const dayStatic: P<{ mods: StaticIR[] }> = map(lit("if it's neither day nor night , it becomes day as ~ enters"), () => ({ mods: [{ rule: { k: 'dayAsEnters' as const } }] }));
+
+/** "Day becomes night or night becomes day", "night becomes day" (CR 732.1a). */
+export const dayNightEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(alt(lit('day becomes night or night becomes day'), lit('night becomes day or day becomes night')), () => ({ ev: 'dayNight' as const })),
+  map(lit('night becomes day'), () => ({ ev: 'dayNight' as const, becomes: 'day' as const })),
+  map(lit('day becomes night'), () => ({ ev: 'dayNight' as const, becomes: 'night' as const })),
 );
 
 /** "You can't become the monarch" (CR 726.1, 101.2). "may not" is how some cards say "can't". */
