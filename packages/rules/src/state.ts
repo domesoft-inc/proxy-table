@@ -915,7 +915,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
-  if (what === 'toughnessDied') return seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0);
+  if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);

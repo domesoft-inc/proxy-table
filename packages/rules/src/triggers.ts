@@ -601,7 +601,7 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
         const log = turnLog(state);
         bump(log.creaturesDied, b.lki.controller);
         bump(log.buried ??= log.creaturesDied.map(() => 0), b.lki.owner);
-        bump(log.toughnessDied ??= log.creaturesDied.map(() => 0), b.lki.controller, Math.max(0, b.lki.toughness ?? 0));
+        bump(log.toughnessDied ??= log.creaturesDied.map(() => 0), b.lki.controller, b.lki.toughness ?? 0);   // As it was, also below zero (CR 107.1b); the total is held to zero where it is read.
       }
       return;
     }

@@ -60,3 +60,20 @@ describe('targets that share a type (CR 601.2c)', () => {
   });
 });
 
+describe('the total toughness of creatures that died (CR 107.1b)', () => {
+  const doom = (n: number): CardSpec => spell('Doom ' + n, 'Destroy target creature.');
+  const shrink = spell('Shrink', 'Target creature gets -4/-4 until end of turn.');
+  const toll = spell('Toll', 'You gain life equal to the total toughness of creatures that died this turn.');
+  it('counts one below zero as it was, and the total never below zero (G52)', () => {
+    const t = playTable({ hands: [[doom(1), shrink, toll], []], battlefield: [[], [ox('Ox', 2, 5), ox('Elk', 2, 2)]] });
+    t.cast(0, 'Test Shrink', aimAt(['Test Elk']));   // dies at toughness -2
+    t.cast(0, 'Test Doom 1', aimAt(['Test Ox']));
+    t.cast(0, 'Test Toll');
+    expect(t.life(0)).toBe(43);
+    const alone = playTable({ hands: [[shrink, toll], []], battlefield: [[], [ox('Elk', 2, 2)]] });
+    alone.cast(0, 'Test Shrink', aimAt(['Test Elk']));
+    alone.cast(0, 'Test Toll');
+    expect(alone.life(0)).toBe(40);
+  });
+});
+
