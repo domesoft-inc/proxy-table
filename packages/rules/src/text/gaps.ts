@@ -362,8 +362,8 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cost-changes',
-    what: 'Cost changes that make abilities cost more ("abilities cost {2} more to activate", CR 601.2f, 602.2b; less is RuleModIR abilitiesLess), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..." and "if it targets a ..."), for spells that target something or come from the graveyard, for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
-    example: "Activated abilities cost {2} more to activate unless they're mana abilities.",
+    what: 'Cost changes that make mana abilities cost more too ("activated abilities of white enchantments cost {3} more to activate", CR 601.2f, 602.2b; those that are not mana abilities, and less, are RuleModIR abilitiesLess), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..." and "if it targets a ..."), for spells that target something or come from the graveyard, for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
+    example: 'Activated abilities of white enchantments cost {3} more to activate.',
     survey: 14,
     compiledAs: 'unread',
   },

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import { aimAt, playTable, readings, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
@@ -76,5 +77,34 @@ describe('what abilities cost (CR 601.2f, 602.2b)', () => {
   it('leaves by hand what would make mana abilities dearer, or everybody\'s cheaper', () => {
     for (const text of ['Activated abilities of white enchantments cost {3} more to activate.', 'Activated abilities cost {2} less to activate.', 'Cycling abilities you activate cost {W} less to activate.'])
       expect(readings(written('Test Warden', 'Creature — Cat', '{W}', text, { pt: '2/2' }))).toContain('none');
+  });
+});
+
+describe('either of two things', () => {
+  const cat = (text: string) => { const c = written('Test Warden', 'Creature — Cat', '{W}', text, { pt: '2/2' }); expect(readings(c)).not.toContain('none'); return c; };
+
+  it('historic spells cost less: artifacts, legendaries and Sagas (CR 700.6)', () => {
+    const rest = (type: string) => {
+      const t = playTable({ hands: [[written('Test Thing', type, '{2}', '', type.includes('Creature') ? { pt: '1/1' } : {})], []], battlefield: [[cat('Historic spells you cast cost {1} less to cast.')], []], pools: ['CC', ''] });
+      t.cast(0, 'Test Thing');
+      return t.sc.state.players[0]!.pool.length;
+    };
+    expect([rest('Artifact'), rest('Legendary Creature — Ox'), rest('Creature — Ox')]).toEqual([1, 1, 0]);
+  });
+
+  it('affinity for what is said, without reminder text (CR 702.41a)', () => {
+    const t = playTable({ hands: [[written('Test Thing', 'Sorcery', '{3}', 'Affinity for artifact creatures\nYou gain 1 life.')], []], battlefield: [[well, written('Test Golem', 'Artifact Creature — Golem', '{1}', '', { pt: '1/1' })], []], pools: ['CCC', ''] });
+    t.cast(0, 'Test Thing');
+    expect(t.sc.state.players[0]!.pool.length).toBe(1);
+  });
+
+  it('enchanted or equipped creatures (CR 301.5, 303.4)', () => {
+    const hoop = written('Test Hoop', 'Artifact — Equipment', '{1}', 'Equip {1}');
+    const veil = written('Test Veil', 'Enchantment — Aura', '{0}', 'Enchant creature');
+    const t = playTable({ hands: [[veil], []], battlefield: [[cat('Creatures you control that are enchanted or equipped get +1/+1.'), hoop, ox, well, written('Test Imp', 'Creature — Imp', '{1}', '', { pt: '1/1' })], []], pools: ['CCCC', ''] });
+    t.cast(0, 'Test Veil', aimAt(['Test Imp']));
+    spends(t, 0, 'Test Hoop', 'Test Ox');
+    const size = (n: string) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).power;
+    expect([size('Test Imp'), size('Test Ox'), size('Test Warden')]).toEqual([2, 5, 2]);
   });
 });

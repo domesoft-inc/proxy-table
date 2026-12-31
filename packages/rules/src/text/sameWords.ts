@@ -319,6 +319,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(?<=\b[Cc]hoose a color\. [^\n]*) of that color\b/g, ' of the chosen color'],
   // An emblem speaking of itself (CR 114.3).
   [/\bthis emblem deals\b/g, '~ deals'],
+  // Affinity of the spell itself, where no reminder text says what it stands for (CR 702.41a).
+  [/^Affinity for ([a-z ]+)s(?: \([^)\n]*\))?$/gm, 'This spell costs {1} less to cast for each $1 you control.'],
   // Affinity (CR 702.41a) of a spell that is still to come.
   [/\b(The next [^\n.]*you cast this turn) has affinity for artifacts\./g, '$1 costs {1} less to cast for each artifact you control.'],
   [/\bartifact creature and\/or Vehicle you control/g, 'artifact creature or Vehicle you control'],
