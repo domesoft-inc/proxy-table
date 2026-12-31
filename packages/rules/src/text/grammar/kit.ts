@@ -19,6 +19,8 @@ export interface ParseCtx {
   readonly names?: readonly string[];
   /** In a sentence right after an instruction that moved one permanent: what was done to it, for "if it was an artifact" (CR 608.2h). */
   readonly was?: ResultOf;
+  /** A sentence before asked how often this ability has resolved this turn: "it's the second time" asks the same. */
+  readonly times?: true;
   /** "Round down each time", a sentence of the same text: how "half X" is rounded in it. */
   readonly round?: 'up' | 'down';
   /** What the card's own text says about linked abilities (text/links.ts linkWords): "the chosen creature" somewhere on it. */

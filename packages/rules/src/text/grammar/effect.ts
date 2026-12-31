@@ -1287,6 +1287,9 @@ function sayOfTokens(steps: readonly StepIR[], said: NonNullable<ReturnType<type
   return [...steps, { op: 'grant', what: { t: 'it' }, abilities: said.abilities, dur: said.dur }];
 }
 
+/** Whether one of these instructions hangs on how often the ability has resolved this turn. */
+const asksTimes = (steps: readonly StepIR[]): boolean => steps.some((s) => s.op === 'if' && s.cond.c === 'turnFact' && s.cond.fact.k === 'resolved');
+
 /** What effectBody tells its caller besides the steps. */
 export interface EffectRead {
   steps: StepIR[];
@@ -1850,7 +1853,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // A token the effect has just made and named can be spoken of by that name (CR 111.4, named.ts).
     const made = out.steps.flatMap((x) => (x.op === 'token' && x.spec.name !== undefined ? [x.spec.name] : []));
     const was = movedOne(out.steps[out.steps.length - 1]);
-    const c: ParseCtx = { ...outer, ...(made.length > 0 ? { names: withNames(outer.names ?? [], made) } : {}), ...(was ? { was } : {}) };
+    const c: ParseCtx = { ...outer, ...(made.length > 0 ? { names: withNames(outer.names ?? [], made) } : {}), ...(was ? { was } : {}), ...(asksTimes(out.steps) ? { times: true as const } : {}) };
     const t = toks.slice(0, e);
     const whole = (p: P<unknown>): boolean => p(t, s, c)?.i === e;
     const often = repeats(t, s, c);
