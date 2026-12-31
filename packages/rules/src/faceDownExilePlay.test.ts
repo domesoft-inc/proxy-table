@@ -14,12 +14,13 @@ const extract = written('Test Power Drain', 'Sorcery', '{3}', "Look at the top c
 const spell = (name: string, cost = '{2}{U}'): CardSpec => written(name, 'Sorcery', cost, 'You gain 3 life.');
 const say = (yes: boolean): Chooser => (prompt) => (prompt.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
 
+/** Whether what a seat is sent of the events names the card anywhere: in the card, in what it was before it moved, in a note. */
+const named = (events: readonly GameEvent[], name: string): boolean => JSON.stringify(events).includes(JSON.stringify(name).slice(1, -1));
 /** Whether the card in exile is known to a seat: by the view, or by what the events it is sent show of it. */
 function told(t: PlayTable, events: readonly GameEvent[], seat: number | null, name: string): boolean {
   const id = t.sc.id(name);
   const shown = viewFor(t.sc.state, t.sc.lib, seat).exile.find((o) => o.id === id)?.def?.name === name;
-  const def = t.sc.state.objects[id]?.card;
-  const sent = eventsFor(t.sc.state, t.sc.lib, seat, events).some((e) => e.e.k === 'zone' && e.e.new === id && e.e.card === def && e.e.card !== null && e.e.lki !== null);
+  const sent = named(eventsFor(t.sc.state, t.sc.lib, seat, events), name);
   if (sent && !shown) throw new Error('an event tells seat ' + String(seat) + ' of a card its view hides');
   return shown;
 }
@@ -48,6 +49,9 @@ suite('cards exiled face down', () => {
     const events = fight(t, [['Test Tape Thief', 1]]);
     expect(inExile(t)).toStrictEqual(['Test Secret']);
     expect([0, 1, null].map((seat) => told(t, events, seat, 'Test Secret'))).toStrictEqual([true, false, false]);
+    // And a name that did slip out would be seen here: the events as they are, before anything is left out for a seat.
+    const raw = events.filter((e) => e.e.k === 'zone' && e.e.lki !== null).map((e) => (e.e.k === 'zone' && e.e.lki ? { ...e, e: { ...e.e, card: null, new: null, lki: { ...e.e.lki, name: 'Test Secret' } } } : e));
+    expect(named(raw, 'Test Secret')).toBe(true);
   });
 
   it('the leave to play it: the one who looked, not the owner; public once it is cast', () => {

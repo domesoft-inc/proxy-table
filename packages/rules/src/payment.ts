@@ -187,7 +187,7 @@ interface Src {
 }
 interface Pick { src: number; mode: number; used: number[] }
 
-function suffixCaps(srcs: readonly Src[]): { type: number[][]; snow: number[]; all: number[] } {
+function suffixCaps(srcs: readonly Src[]): { type: number[][]; snow: number[]; all: number[]; /** Whether any of them takes life. */ life: boolean } {
   const type: number[][] = [];
   const snow: number[] = [];
   const all: number[] = [];
@@ -203,15 +203,23 @@ function suffixCaps(srcs: readonly Src[]): { type: number[][]; snow: number[]; a
     a += Math.max(0, ...src.modes.map((m) => m.produce.length));
     type[i] = t; snow[i] = s; all[i] = a;
   }
-  return { type, snow, all };
+  return { type, snow, all, life: srcs.some((x) => x.modes.some((m) => m.life > 0 || m.hurt > 0)) };
 }
 
-/** Finds the picks that fill req, or null; overflow is set when the node cap stopped the search. */
-function search(srcs: readonly Src[], req: Requirement, life: number, failed: Set<string>, budget: { nodes: number; overflow: boolean }): Pick[] | null {
+/**
+ * Whether a player with this much life can take it: paying the last life as a cost is allowed (CR 119.4),
+ * but a payment never plans damage that kills.
+ */
+const bearable = (life: number, paid: number, hurt: number): boolean => (hurt === 0 ? paid <= life : paid + hurt < life);
+
+/** Finds the picks that fill req within this room for their toll and that the player's life can bear, or null; overflow is set when the node cap stopped the search. */
+function search(srcs: readonly Src[], req: Requirement, room: number, life: number, failed: Set<string>, budget: { nodes: number; overflow: boolean }): Pick[] | null {
   const caps = suffixCaps(srcs);
   const picks: Pick[] = [];
   const rem = req.need.slice();
   const total = (): number => rem.reduce((a, b) => a + b, 0);
+  let paid = 0;
+  let hurt = 0;
 
   const place = (i: number, mi: number, unitIx: number, units: readonly ManaType[], snow: boolean, used: number[], lifeLeft: number): boolean => {
     if (unitIx === units.length) {
@@ -242,14 +250,16 @@ function search(srcs: readonly Src[], req: Requirement, life: number, failed: Se
     if (open === 0) return true;
     if (i >= srcs.length || open > (caps.all[i] as number) || (rem[SNOW] as number) > (caps.snow[i] as number)) return false;
     for (let k = 0; k < 6; k++) if ((rem[k] as number) > ((caps.type[i] as number[])[k] as number)) return false;
-    const key = i + '|' + rem.join(',') + '|' + lifeLeft;
+    const key = i + '|' + rem.join(',') + '|' + lifeLeft + (caps.life ? '|' + (life - paid - hurt) + (hurt > 0 ? '!' : '') : '');
     if (failed.has(key)) return false;
     if (++budget.nodes > MAX_NODES) { budget.overflow = true; return false; }
     const src = srcs[i] as Src;
     for (let mi = 0; mi < src.modes.length; mi++) {
       const mode = src.modes[mi] as Mode;
-      if (mode.toll > lifeLeft) continue;
+      if (mode.toll > lifeLeft || !bearable(life, paid + mode.life, hurt + mode.hurt)) continue;
+      paid += mode.life; hurt += mode.hurt;
       if (place(i, mi, 0, mode.produce, mode.snow, [], lifeLeft - mode.toll)) return true;
+      paid -= mode.life; hurt -= mode.hurt;
       if (budget.overflow) return false;
     }
     if (go(i + 1, lifeLeft)) return true;
@@ -257,7 +267,7 @@ function search(srcs: readonly Src[], req: Requirement, life: number, failed: Se
     return false;
   };
 
-  return go(0, life) ? picks : null;
+  return go(0, room) ? picks : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -310,7 +320,19 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
     for (const produce of detail.produces) entry.src.modes.push({ ability: detail.ability, produce, level: detail.dear ? 2 : detail.rider ? 1 : 0, life: detail.life, hurt: detail.riderLife, toll: detail.life + Math.max(detail.riderLife, detail.rider ? 1 : 0), snow: detail.snow });
   }
   const perms = [...byObj.values()].flatMap((e) => {
-    const further = e.details.flatMap((x) => Array.from({ length: Math.min(MAX_AGAIN, x.times - 1) }, (): Src => ({ ...e.src, rank: [...e.src.rank], modes: e.src.modes.filter((m) => m.ability === x.ability) })));
+    // Abilities that take the same counters share what there is of them: together they are used as often as the counters allow.
+    const kindOf = (x: ManaSourceDetail): string | null => (x.times > 1 && x.takes.length === 1 ? x.takes[0]!.kind : null);
+    const further = e.details.flatMap((x, i): Src[] => {
+      const kind = kindOf(x);
+      const same = kind === null ? [x] : e.details.filter((y) => kindOf(y) === kind);
+      if (same[0] !== x) return [];
+      // Where one takes more at once than another, each use is counted as the dearest.
+      const n = (y: ManaSourceDetail): number => y.takes[0]?.n ?? 1;
+      const most = Math.max(...same.map(n));
+      const times = same.length === 1 ? x.times : Math.max(1, Math.floor(Math.min(...same.map((y) => y.times * n(y))) / most));
+      const of = new Set(same.map((y) => y.ability));
+      return Array.from({ length: Math.min(MAX_AGAIN, times - 1) }, (): Src => ({ ...e.src, rank: [...e.src.rank], modes: e.src.modes.filter((m) => of.has(m.ability)) }));
+    });
     return [e.src, ...further];
   });
   for (const s of perms) {
@@ -331,23 +353,18 @@ const modeOf = (srcs: readonly Src[], p: Pick): Mode => (srcs[p.src] as Src).mod
  */
 function leastToll(srcs: readonly Src[], req: Requirement, life: number, failed: Set<string>, budget: { nodes: number; overflow: boolean }): Pick[] | null {
   const sum = (picks: readonly Pick[], of: (m: Mode) => number): number => picks.reduce((n, p) => n + of(modeOf(srcs, p)), 0);
-  const bearable = (picks: readonly Pick[]): boolean => {
-    const hurt = sum(picks, (m) => m.hurt);
-    const paid = sum(picks, (m) => m.life);
-    return hurt === 0 ? paid <= life : paid + hurt < life;
-  };
   // Riders that take no life weigh 1 each and are not held against a low life total.
   const most = srcs.reduce((n, s) => n + Math.max(0, ...s.modes.map((m) => m.toll)), 0);
-  let best = search(srcs, req, most, failed, budget);
+  let best = search(srcs, req, most, life, failed, budget);
   if (best === null || most === 0) return best;
   const top = sum(best, (m) => m.toll);
   for (let room = 0; room < top; room++) {
-    const less = search(srcs, req, room, failed, budget);
+    const less = search(srcs, req, room, life, failed, budget);
     // Too many ways to look through: what was found stands.
     if (budget.overflow) { budget.overflow = false; break; }
-    if (less !== null && bearable(less)) { best = less; break; }
+    if (less !== null) { best = less; break; }
   }
-  return bearable(best) ? best : null;
+  return best;
 }
 
 /**

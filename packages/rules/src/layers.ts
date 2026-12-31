@@ -12,7 +12,6 @@
 // this"), as do the few orders the engine does not keep (a keyword counter against "loses all
 // abilities"). An effect that changes WHAT another does (an amount counted from the board) is
 // not looked for: statics.ts counts from copiable values.
-import { libraryFacts } from './library.js';
 import type { Color } from '@proxytable/shared';
 import type { LayersModule } from './contracts.js';
 import type { AbilityIR, Comparison, KeywordId, ObjectFilter, Quantity } from './ir.js';
@@ -28,6 +27,7 @@ import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { chosenOf } from './chosen.js';
+import { applyBestow } from './bestow.js';
 import { givenPartWorks } from './effects/automatic.js';
 import { keywordCounterAbilities } from './keywordCounters.js';
 
@@ -341,7 +341,13 @@ function number_(q: Quantity, d: Derived): number {
 function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>, held: Set<ObjId> = new Set()): void {
   const m = e.modify;
   switch (m.k) {
-    case 'copy': setCopiable(d, m.values); break;
+    case 'copy': {
+      // CR 702.103b: that a bestowed permanent is an Aura is no part of what is copied over (CR 613.2a): it stays one.
+      const aura = d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule === 'bestow');
+      setCopiable(d, m.values);
+      if (aura) applyBestow(d);
+      break;
+    }
     case 'control': d.controller = m.to; break;
     case 'setTypes':
       if (m.supertypes) d.supertypes = unique(m.supertypes);
@@ -435,7 +441,6 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
     if (d.zone === 'battlefield') bf.push(d);
     else if (d.zone === 'stack' && d.faceDown) applyFaceDown(d);
   }
-  grantToSpells(state, lib, base);
   if (bf.length === 0) return;
 
   // CR 611.3: the effects of static abilities are read from the battlefield now, never stored.
@@ -464,24 +469,6 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
 }
 
 const FIRST_PT_LAYER = LAYERS.indexOf('7a');
-
-/** Whether any card of the game has a static ability about objects on the stack. */
-function someCardGrantsToSpells(lib: CardLibrary): boolean {
-  return libraryFacts(lib).stackGrants;
-}
-
-/** "Creature spells you control have trample": abilities that static abilities give to spells on the stack (CR 611.3a, 613.1f). */
-function grantToSpells(state: GameState, lib: CardLibrary, base: Record<ObjId, Derived>): void {
-  const spells = Object.values(base).filter((d) => d.zone === 'stack' && state.zones.stack.includes(d.id));
-  if (spells.length === 0 || !someCardGrantsToSpells(lib)) return;
-  for (const e of staticEffects(state, lib)) {
-    const affected = e.affected;
-    if (e.modify.k !== 'addAbilities' || 'locked' in affected || affected.filter.zone !== 'stack') continue;
-    for (const d of spells) {
-      if (matchesObjectFilter(state, affected.filter, d, e.controller, e.source, { lib })) applyMod(e, d, new Set());
-    }
-  }
-}
 
 /** What one pass over the layers needs to judge and apply an effect. */
 interface Pass {
@@ -645,6 +632,9 @@ function runLayers(
     let list: readonly Prepared[] = plan?.lists[index] ?? [];
     const extra = granted.filter((p) => p.e.layer === layer);
     if (extra.length > 0) list = [...list, ...extra].sort(byTimestamp);
+    // CR 113.11: what can't have an ability has it from no effect, whichever came first: taken away in its place among
+    // the others, for those that ask whether it has the ability (CR 613.8), and once more after all of them.
+    const barred = list.filter((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.barred === true);
     const apply = (p: Prepared, loop: boolean): void => {
       if (index >= LAYER_6 && !stillExists(pass, p)) return;
       for (const d of affectedBy(pass, p, index)) {
@@ -652,7 +642,13 @@ function runLayers(
         // (CR 613.7): which came first is not kept, so the permanent says "check this".
         const m = p.e.modify;
         if (m.k === 'removeAbilities' && d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule.startsWith('counter:') && (m.which === 'all' || (a.ir.kind === 'keyword' && m.which.includes(a.ir.kw))))) d.partial = true;
+        const had = d.abilities;
         applyMod(p.e, d, pass.retype, held);
+        // CR 113.11: an effect does not give what a permanent can't have, not even for the time until the end of the layer.
+        if (m.k !== 'removeAbilities' && barred.length > 0 && d.abilities !== had) {
+          const never = barred.flatMap((b) => (b.e.modify.k === 'removeAbilities' && b.e.modify.which !== 'all' && affectedBy(pass, b, index).includes(d) ? b.e.modify.which as readonly string[] : []));
+          if (never.length > 0) { d.abilities = d.abilities.filter((a) => had.includes(a) || a.ir.kind !== 'keyword' || !never.includes(a.ir.kw)); d.keywords = keywordsOf(d.abilities); }
+        }
         // "Becomes a Frog" comes after the characteristic-defining ability and replaces the creature types (CR 613.3, 205.1a).
         if (m.k === 'setTypes' && m.subtypes) d.everyCreatureType = false;
         // Said after each effect of layer 6, not once at its end: the next effect there may ask
@@ -661,9 +657,6 @@ function runLayers(
         if (loop) d.partial = true;
       }
     };
-    // CR 113.11: what can't have an ability has it from no effect, whichever came first: said after all the others.
-    const barred = list.filter((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.barred === true);
-    if (barred.length > 0) list = list.filter((p) => !barred.includes(p));
     if (plan?.ordered[index] || (extra.length > 0 && list.some((p) => p.reads !== 0))) orderLayer(pass, list, index, apply);
     else for (const p of list) apply(p, false);
     for (const p of barred) apply(p, false);

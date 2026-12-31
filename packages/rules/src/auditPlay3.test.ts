@@ -230,8 +230,9 @@ describe('a payment never takes a rider that would kill its player (CR 605.1a, 6
     const t = playTable({ pools: ['', ''], libraries: lands(2), battlefield: [[readCard('Test Spring', 'Land', '', '{T}: Add {R} or {W}. This land deals 1 damage to you.'), ench('Test Watch', 'Whenever you lose life, draw a card.')], []], hands: [[readCard('Test Spark', 'Instant', '{R}', 'You gain 5 life.')], []] });
     const from = t.sc.state.events.length;
     t.cast(0, 'Test Spark');
-    const order = t.sc.state.events.slice(from).map((e) => e.e.k).filter((k) => k === 'damage' || k === 'cast' || k === 'trigger' || k === 'draw' || (k === 'life'));
-    expect(order.filter((k) => k !== 'life')).toStrictEqual(['damage', 'cast', 'trigger', ...order.filter((k) => k === 'draw')]);
+    // The life gained is the spell's: the card is drawn before it (what the damage takes is said as the land is tapped).
+    const order = t.sc.state.events.slice(from).flatMap((e) => (e.e.k === 'life' ? (e.e.delta > 0 ? ['gain'] : []) : ['damage', 'cast', 'trigger', 'draw'].includes(e.e.k) ? [e.e.k] : []));
+    expect(order).toStrictEqual(['damage', 'cast', 'trigger', 'draw', 'gain']);
     expect([t.hand(0).length, t.life(0)]).toStrictEqual([1, 44]);
   });
 });

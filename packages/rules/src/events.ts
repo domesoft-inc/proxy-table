@@ -120,7 +120,9 @@ export type EventBody =
    * with: on all but the first of what one source deals at the same time (CR 510.2, 608.2f), the seq of that first event.
    */
   | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null; with?: number }
-  | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix' }
+  | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix';
+      /** Paid as this permanent entered: it was not there yet (CR 614.12). */
+      asEnters?: ObjId }
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
   | { k: 'draw'; seat: Seat; n: number }
   /** A player proliferated (CR 701.34), with or without choosing anything. */

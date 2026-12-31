@@ -133,7 +133,9 @@ export function greatestCommander(state: GameState, lib: CardLibrary, you: Seat)
   for (const o of Object.values(state.objects)) {
     if (o.owner !== you || !isCommander(state, o)) continue;
     const v = printedValues(state, lib, o);
-    if (v) most = Math.max(most, manaValueOf(v.manaCost));
+    // CR 202.3e: on the stack each {X} is the X announced.
+    const x = o.zone === 'stack' && o.stack?.kind === 'spell' ? o.stack.x ?? 0 : 0;
+    if (v) most = Math.max(most, manaValueOf(v.manaCost) + x * v.manaCost.filter((s) => s.kind === 'x').length);
   }
   return most;
 }
@@ -154,12 +156,16 @@ function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat,
   return out;
 }
 
+/** How many those are, by name when that is what is counted ("differently named"). */
+const countedAs = (q: { distinct?: true; sameName?: true }, found: readonly Printed[]): number =>
+  (q.distinct ? differentNames(found.map((p) => p.v.name)) : q.sameName ? mostOfAName(found.map((p) => p.v.name)) : found.length);
+
 /** A number for a static ability; null when it cannot be worked out here. */
 function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, lib?: CardLibrary): number | null {
   if (typeof q === 'number') return q;
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
-  if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? cardsIn(state, lib, q.count, you, source, that).length : null;
+  if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? countedAs(q, cardsIn(state, lib, q.count, you, source, that)) : null;
   // "If a creature is attacking you" (CR 508.1b): who attacks whom is no value the layers change.
   if ('count' in q && q.count.attackingYou) {
     const { attackingYou: _a, ...rest } = q.count;
@@ -167,8 +173,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return all.filter((p) => mine.has(p.obj.id) && matchesPrinted(rest, p, you, source, that, all)).length;
   }
   if ('count' in q) {
-    const found = all.filter((p) => matchesPrinted(q.count, p, you, source, that, all));
-    return q.distinct ? differentNames(found.map((p) => p.v.name)) : q.sameName ? mostOfAName(found.map((p) => p.v.name)) : found.length;
+    return countedAs(q, all.filter((p) => matchesPrinted(q.count, p, you, source, that, all)));
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion);
@@ -239,7 +244,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
   if ('turned' in q && q.turned !== 'cast') {
     const log = readTurnLog(state);
-    return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
+    return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
   }
   if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, you);
   return null;

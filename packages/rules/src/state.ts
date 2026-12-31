@@ -198,6 +198,8 @@ export interface Derived {
   baseToughness: number | null;
   /** Last known information of a creature that was attacking as it left (CR 608.2h). */
   leftAttacking?: true;
+  /** And the player it was attacking, when it was a player. */
+  leftAttacked?: Seat;
   /** Printed loyalty off the battlefield, loyalty counters on it (CR 209.1, 306.5c). */
   loyalty: number | null;
   abilities: DerivedAbility[];
@@ -616,6 +618,8 @@ export interface PlayerState {
   lastTurn: number;
   /** The number of this player's turn before that one, and how many turns they have taken this game; absent before their first. */
   prevTurn?: number;
+  /** While the last upkeep step of theirs was skipped: the number of the turn of the last one they did have (CR 702.30a). Absent otherwise: it was in prevTurn. */
+  lastUpkeep?: number;
   turnsTaken?: number;
   /** The total power of the creatures this player last declared as attackers, as they were declared (CR 508.1). */
   attackedPower?: number;

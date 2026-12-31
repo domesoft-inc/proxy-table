@@ -17,7 +17,7 @@ import { newId } from './rng.js';
 import type { GameObject, GameState, ObjId, Task } from './state.js';
 import { findObject, makeMoveRequest, stamp } from './state.js';
 import { cantBeSacrificed } from './playerRules.js';
-import { enteredTogether } from './replace.js';
+import { enteredTogether, without } from './replace.js';
 import { moveObjects } from './zones.js';
 
 /** CR 702.63a: the time counters a permanent with these abilities enters with; each instance adds its own (CR 702.63c). */
@@ -117,10 +117,12 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
   const d = chars(state, lib, id);
   const entry = state.events.find(({ e }) => e.k === 'zone' && e.to === 'battlefield' && e.new === id)?.e;
   const beside = [...(Array.isArray(t.memo.beside) ? t.memo.beside as ObjId[] : []), ...(entry?.k === 'zone' ? enteredTogether(state, entry.batch) : [])];
+  // It is not there yet itself: neither its rules nor its replacement effects are about what goes (CR 614.12).
+  const before = without(state, [id]);
   const able = state.zones.battlefield.filter((x) => {
     if (x === id || beside.includes(x)) return false;
-    const other = chars(state, lib, x);
-    return other.controller === d.controller && other.types.includes('creature') && !cantBeSacrificed(state, lib, x);   // CR 101.2
+    const other = chars(before, lib, x);
+    return other.controller === d.controller && other.types.includes('creature') && !cantBeSacrificed(before, lib, x);   // CR 101.2
   });
   if (t.stage === 0 && able.length > 0) {
     ask(state, makePrompt(state, {
@@ -132,7 +134,11 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
   }
   const eaten = answer?.k === 'chooseObjects' ? answer.objs.filter((x) => able.includes(x)) : [];
   if (eaten.length > 0) {
+    const order = state.zones.battlefield;
+    state.zones.battlefield = order.filter((x) => x !== id);
     moveObjects(state, lib, eaten.map((x) => makeMoveRequest(x, 'graveyard', 'sacrifice', { asEnters: id })));
+    const now = state.zones.battlefield;
+    state.zones.battlefield = [...order.filter((x) => x === id || now.includes(x)), ...now.filter((x) => !order.includes(x))];
     putCounters(state, lib, id, '+1/+1', n * eaten.length, d.controller);
   }
   if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1), ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });

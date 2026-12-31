@@ -11,6 +11,7 @@
 // asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
 // player makes that mana first (poolFor). Anything else (another creature
 // sacrificed, X tokens tapped) is activated step by step with priority and resolves at once (slowMana).
+import { counterEffects } from './replace.js';
 import { ownWords } from './ownWords.js';
 import { libraryFacts } from './library.js';
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
@@ -107,7 +108,7 @@ export function identityColors(state: GameState, lib: CardLibrary, seat: Seat): 
 }
 
 /** The ways one addMana step can come out. Any color means one color, n times (CR 106.8 aside). */
-function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | 'devotionColor' | LandsMana | AmongMana | EachColorMana, n: number, combination = false, without?: ObjId): ManaType[][] {
+function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | 'devotionColor' | LandsMana | AmongMana | EachColorMana, n: number, combination = false, without?: ObjId): ManaType[][] {
   if (typeof said === 'object' && 'eachColorAmong' in said) {
     const seen = new Set(allChars(state, lib, 'battlefield').filter((o) => o.id !== without && matchesFilter(said.eachColorAmong, o, { controller: seat })).flatMap((o) => o.colors));
     return [Array.from({ length: n }, () => COLORS.filter((c) => seen.has(c))).flat()];
@@ -117,7 +118,7 @@ function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: reado
     return each.length === 0 ? [[]] : each;
   }
   // What the lands could produce is a list of single mana like any other (CR 106.7); none is no mana (CR 106.5).
-  const choices: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' = isAmongMana(said) ? colorsOf(state, lib, seat, said).map((m) => [m]) : isLandsMana(said) ? landsCouldProduce(state, lib, seat, said).map((m) => [m]) : said;
+  const choices: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' = isAmongMana(said) ? colorsOf(state, lib, seat, said, source).map((m) => [m]) : isLandsMana(said) ? landsCouldProduce(state, lib, seat, said).map((m) => [m]) : said;
   if (combination) {
     // "n mana in any combination": every multiset of n among the choices (CR 106.1).
     const each: ManaType[][] = choices === 'anyColor' ? COLORS.map((c) => [c]) : choices === 'commanderIdentity' ? identityColors(state, lib, seat).map((c) => [c]) : choices.map((c) => [...c] as ManaType[]);
@@ -133,6 +134,18 @@ function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: reado
     return colors.length === 0 ? [[]] : colors.map((c) => rep([c]));
   }
   return choices.length === 0 ? [[]] : choices.map((c) => rep(c));
+}
+
+/** The permanent once the counters of the ability's cost are off it and on it: how many it has, and its size with them (CR 613.4c). */
+function costPaid(d: Derived, info: ManaAbilityInfo): Derived {
+  const counters = { ...d.counters };
+  let size = 0;
+  for (const [c, sign] of [...info.putCounters.map((x) => [x, 1] as const), ...info.removeCounters.map((x) => [x, -1] as const)]) {
+    counters[c.kind] = Math.max(0, (counters[c.kind] ?? 0) + sign * c.n);
+    if (c.kind === '+1/+1') size += sign * c.n;
+    if (c.kind === '-1/-1') size -= sign * c.n;
+  }
+  return { ...d, counters, power: d.power === null ? null : d.power + size, toughness: d.toughness === null ? null : d.toughness + size };
 }
 
 /**
@@ -180,25 +193,30 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     if (!addsMana(said)) { (info.rider ??= []).push(said); continue; }
     // "If ..., add {C}{C} instead" (CR 608.2c): asked as the ability is activated, which is when it resolves (CR 605.3b).
     if (said.op === 'if' && [said.then, said.otherwise].some((e) => e !== undefined && e.steps.length !== 1)) { bad('what it adds is found out as it resolves'); continue; }
+    // What comes first may be what the condition asks about ("Put a charge counter on ~. If ~ has a charge counter on it, ..."; CR 608.2c).
+    if (said.op === 'if' && info.rider) { bad('what it does first may change which mana it adds'); continue; }
     const step = said.op === 'if' ? branchNow(state, lib, d, said) : said;
     if (step === null) { bad('what it adds depends on what the engine cannot tell'); continue; }
     if (step.op !== 'addMana') { bad('whether it adds mana is found out as it resolves'); continue; }
     // "Put a charge counter on ~. Add {C} for each ...": what comes first may change how much.
     if (info.rider && num(step.n) === null) { bad('what it does first may change the mana it adds'); continue; }
     riders.add(JSON.stringify(step.whenSpent ?? null));
-    // "Add {R} for each charge counter on ~": counted as the ability is activated, before its cost is paid (CR 605.3b, 608.2h).
-    const counted = typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(d.counters, step.n.kind) : null;
+    // "Add {R} for each charge counter on ~": counted as it resolves, once its cost is paid (CR 605.3b, 608.2h).
+    const own = typeof step.n === 'object' && (('countersOn' in step.n && step.n.countersOn.t === 'self') || ('stat' in step.n && step.n.of.t === 'self'));
+    if (own && info.putCounters.some((c) => counterEffects(state, lib, d, c.kind).length > 0)) { bad('the counters its cost puts there change what it adds'); continue; }
+    const paid = own ? costPaid(d, info) : d;
+    const counted = typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(paid.counters, step.n.kind) : null;
     // A count of permanents or a number of its own is worked out as it is activated (CR 605.3b, 608.2h).
     // What is sacrificed to pay is not there to be counted (CR 608.2h).
     const board = (): Derived[] => allChars(state, lib, 'battlefield').filter((o) => !(info.sacrificeSelf && o.id === d.id));
-    const worked = counted === null && typeof step.n === 'object' && ('count' in step.n || 'stat' in step.n) ? amountNow(state, lib, d, board(), step.n) : null;
+    const worked = counted === null && typeof step.n === 'object' && ('count' in step.n || 'stat' in step.n) ? amountNow(state, lib, paid, board(), step.n) : null;
     const n = num(step.n) ?? counted ?? (worked === null ? null : Math.max(0, worked));
     if (n === null && isX(step.n) && info.x && info.x.made === null && ir.effect.steps.length === 1) {
       // "Add X mana": X is the X of the cost (CR 107.3a). What it comes to is asked when X is known.
       if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
       if (step.keep) info.keep = step.keep === 'untilEndOfCombat' ? 'combat' : true;
       if (step.whenSpent) info.whenSpent = step.whenSpent;
-      info.x.made = { choices: stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? [...(step.or ?? []), ...manaOfChosen(d)] : step.choices, 1, false, info.sacrificeSelf ? d.id : undefined), combination: step.combination === true };
+      info.x.made = { choices: stepOptions(state, lib, d.controller, d.id, step.choices === 'chosenColor' ? [...(step.or ?? []), ...manaOfChosen(d)] : step.choices, 1, false, info.sacrificeSelf ? d.id : undefined), combination: step.combination === true };
       steps++;
       continue;
     }
@@ -208,7 +226,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
     if (step.keep) info.keep = step.keep === 'untilEndOfCombat' ? 'combat' : true;
     if (step.whenSpent) info.whenSpent = step.whenSpent;
-    const here = stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? [...(step.or ?? []), ...manaOfChosen(d)] : step.choices, n, step.combination === true, info.sacrificeSelf ? d.id : undefined);
+    const here = stepOptions(state, lib, d.controller, d.id, step.choices === 'chosenColor' ? [...(step.or ?? []), ...manaOfChosen(d)] : step.choices, n, step.combination === true, info.sacrificeSelf ? d.id : undefined);
     if (step.toChosen) { const at = options[0]?.length ?? 0; (here[0] ?? []).forEach((_, i) => info.given.push(at + i)); }
     const next = new Map<string, ManaType[]>();
     for (const a of options) for (const b of here) next.set([...a, ...b].join(','), [...a, ...b]);
@@ -434,7 +452,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   const banned = activateForbidden(state, lib, seat, d, true);
   if (banned !== null) return refuse(banned);
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
-  if (info.mana && poolFor(state, seat, info.mana) === null) return refuse(d.name + ' costs mana to use: add that mana to your pool first.');
+  if (info.mana && poolFor(state, seat, info.mana, d) === null) return refuse(d.name + ' costs mana to use: add that mana to your pool first.');
   if (info.mill !== undefined && zoneList(state, 'library', seat).length < info.mill) return refuse('There are not that many cards to mill.');
   if (info.sacrificeSelf && cantBeSacrificed(state, lib, id)) return refuse(d.name + " can't be sacrificed.");
   for (const c of info.removeCounters) if ((obj.counters[c.kind] ?? 0) < c.n) return refuse(d.name + ' does not have enough ' + c.kind + ' counters.');
@@ -443,11 +461,11 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   return { ok: true, obj, d, info };
 }
 
-/** Which units of the pool pay this mana, colorless and then the most plentiful kind first; null when they cannot. Mana that may only be spent on something else is left alone (CR 106.6). */
-function poolFor(state: GameState, seat: Seat, cost: readonly CostSymbol[]): number[] | null {
+/** Which units of the pool pay this mana for an ability of d, those that may be spent on little else first, then colorless and then the most plentiful kind first; null when they cannot. Mana that may only be spent on something else is left alone (CR 106.6). */
+function poolFor(state: GameState, seat: Seat, cost: readonly CostSymbol[], d: Derived): number[] | null {
   const pool = playerOf(state, seat).pool;
   const many = (t: ManaType): number => (t === 'C' ? 99 : pool.filter((u) => u.type === t).length);
-  const free = pool.map((u, i) => ({ u, i })).filter((x) => x.u.restriction === null).sort((a, b) => many(b.u.type) - many(a.u.type) || a.i - b.i);
+  const free = pool.map((u, i) => ({ u, i })).filter((x) => maySpend(x.u, { kind: 'ability', d })).sort((a, b) => Number(a.u.restriction === null) - Number(b.u.restriction === null) || many(b.u.type) - many(a.u.type) || a.i - b.i);
   const used = requirementsOf(cost, 0).map((req) => assignUnits(req, free.map((x) => x.u))).find((u) => u !== null) ?? null;
   return used === null ? null : used.map((k) => (free[k] as { i: number }).i);
 }
@@ -522,7 +540,7 @@ export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: 
 function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, info: ManaAbilityInfo, index: number, units: ManaUnit[], x: number, paying = false): void {
   const id = obj.id;
   // Costs (CR 602.2b, 118.3), then the mana.
-  if (info.mana) { const spent = new Set(poolFor(state, seat, info.mana) ?? []); const p = playerOf(state, seat); p.pool = p.pool.filter((_u, i) => !spent.has(i)); }
+  if (info.mana) { const spent = new Set(poolFor(state, seat, info.mana, d) ?? []); const p = playerOf(state, seat); p.pool = p.pool.filter((_u, i) => !spent.has(i)); }
   if (info.tap) { obj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); }
   if (info.untap) { obj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }
   const ir = d.abilities[index]?.ir;
@@ -667,10 +685,17 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
   }
   // Built as any other ability's mana is, with what other permanents add to it (CR 605.4a).
   const full: ManaAbilityInfo = { ...info, options: [produce], bonus: 0, bonusFrom: [] };
-  if (full.tap && d.types.includes('land') && hasTapBonus(lib)) addTapBonuses(state, lib, d, full);
+  if (full.tap && hasTapBonus(lib)) addTapBonuses(state, lib, d, full);
   const units = unitsOf(d, full, 0);
   carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, x);
 }
+
+/** The creatures that the attack being paid for taps (CR 508.1f, 702.154a): they make no mana for its cost. */
+export function tappedForAttack(state: GameState): readonly ObjId[] {
+  const t = state.agenda.at(-1);
+  return t?.k === 'declareAttackers' && Array.isArray(t.memo.exclude) ? t.memo.exclude as ObjId[] : [];
+}
+export const TAPPED_FOR_ATTACK = ' is being tapped for the attack: it makes no mana for its cost.';
 
 /** Whether seat has a 'pay' prompt open (CR 605.3a). */
 function payingNow(state: GameState, seat: Seat): boolean {
@@ -681,6 +706,7 @@ function payingNow(state: GameState, seat: Seat): boolean {
 export function activateManaAbility(state: GameState, lib: CardLibrary, seat: Seat, obj: ObjId, ability: number, choice: number | null): Outcome {
   if (state.turn.priority !== seat && !payingNow(state, seat)) return refuse('You can activate a mana ability when you have priority or are paying a cost.');
   const checked = checkActivation(state, lib, seat, obj, ability);
+  if (checked.ok && (checked.info.tap || checked.info.untap) && tappedForAttack(state).includes(obj)) return refuse(checked.d.name + TAPPED_FOR_ATTACK);
   if (checked.ok && checked.info.x) {
     // CR 107.3a: X is announced as the ability is activated. The question needs the game to itself.
     if (payingNow(state, seat)) return refuse(checked.d.name + ' asks for X. Cancel, activate it first, then pay with the mana.');
@@ -708,6 +734,8 @@ export interface ManaSourceDetail extends ManaSource {
   plain: boolean;
   /** Whether paying the cost itself takes more than tapping. */
   dear: boolean;
+  /** The counters one use takes off it. */
+  takes: { kind: string; n: number }[];
   /** How often it can be activated now, one after the other: more than once only when it takes nothing but counters, or nothing but life (which never plans the last of it). */
   times: number;
 }
@@ -733,7 +761,7 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       const held = findObject(state, d.id)?.counters ?? {};
       found.push({
         times: again && info.life > 0 ? Math.max(1, Math.floor((playerOf(state, seat).life - 1) / info.life)) : again ? Math.max(1, Math.min(...info.removeCounters.map((c) => Math.floor((held[c.kind] ?? 0) / Math.max(1, c.n))))) : 1,
-        source: d.id, ability: index, produces,
+        source: d.id, ability: index, produces, takes: info.removeCounters,
         costly: dear || info.rider !== undefined, dear, rider: info.rider !== undefined, riderLife: info.riderLife ?? 0, plain: plainRider(info.rider ?? []),
         isLand: d.types.includes('land'),
         snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'),

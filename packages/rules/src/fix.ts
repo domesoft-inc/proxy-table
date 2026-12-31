@@ -498,7 +498,12 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       // Putting a phased-out permanent anywhere brings it back first; onto the battlefield, that is all it takes.
       if (findObject(state, op.obj)?.zone === 'phased') {
         phaseIn(state, [op.obj]);
-        if (op.to === 'battlefield') return;
+        if (op.to === 'battlefield') {
+          // The same permanent, under whom and tapped as was asked for.
+          if (op.controller !== null && findObject(state, op.obj)?.controller !== op.controller) carryOut(state, lib, seat, { op: 'control', obj: op.obj, to: op.controller, until: 'permanent' });
+          if (op.tapped && findObject(state, op.obj)?.status.tapped === false) carryOut(state, lib, seat, { op: 'tap', obj: op.obj, tapped: true });
+          return;
+        }
       }
       const from = findObject(state, op.obj)?.zone ?? null;
       // The spell being cast is taken off the stack: its cast is over now, as for 'removeStackItem'

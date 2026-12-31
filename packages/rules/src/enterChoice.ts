@@ -44,16 +44,16 @@ function queue(state: GameState, t: Task): void {
   else state.agenda.push(t);
 }
 
-/** CR 614.12: queues the choices of a permanent that has just entered. Its abilities are read as it is on the battlefield (a copy has those of what it copies, CR 707.2). */
-export function chooseAfterEntering(state: GameState, lib: CardLibrary, id: ObjId): void {
+/** CR 614.12: queues the choices of a permanent that has just entered; group: what entered in the same moment. Its abilities are read as it is on the battlefield (a copy has those of what it copies, CR 707.2). */
+export function chooseAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, group: readonly ObjId[]): void {
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield' || obj.status.faceDown) return;
   if (enterChoices(chars(state, lib, id)).length === 0) return;
   // What waits for its own choice entered together with this one: neither's effects are there for the other (CR 614.12).
-  const beside: ObjId[] = [];
+  const beside: ObjId[] = group.filter((x) => x !== id);
   for (const t of state.agenda) {
     if (t.k !== 'custom' || t.name !== 'enterChoice' || typeof t.memo.obj !== 'string') continue;
-    beside.push(t.memo.obj);
+    if (!beside.includes(t.memo.obj)) beside.push(t.memo.obj);
     t.memo.beside = [...besideOf(t), id];
   }
   queue(state, { k: 'custom', module: 'zones', name: 'enterChoice', stage: 0, memo: { obj: id, at: 0, beside } });
@@ -67,6 +67,7 @@ function settle(state: GameState, lib: CardLibrary, d: Derived, more: Chosen, be
   const late = enteringAfterChoice(state, lib, d, beside);
   const obj = findObject(state, d.id);
   if (obj && late.tapped) obj.status.tapped = true;
+  if (obj && late.untapped) obj.status.tapped = false;
   for (const c of late.counters) putCounters(state, lib, d.id, c.kind, c.n);
 }
 

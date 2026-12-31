@@ -155,7 +155,12 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       add((log.dealtToPlayers ??= {}));
       if (b.combat) add((log.combatDealtToPlayers ??= {}));
       const dealer = find(b.src);
-      if (dealer && !(log.asDealt ?? []).some((x) => x.by.id === b.src && x.to === to && x.combat === (b.combat === true))) (log.asDealt ??= []).push({ by: plain(dealer), to, combat: b.combat === true });
+      if (dealer) {
+        // Kept once for each thing it was as it dealt damage: a creature may change between two times.
+        const now = { by: plain(dealer), to, combat: b.combat === true };
+        const same = JSON.stringify(now);
+        if (!(log.asDealt ?? []).some((x) => x.by.id === b.src && JSON.stringify(x) === same)) (log.asDealt ??= []).push(now);
+      }
       const by = controllerOfSource(state, b.src, find);
       if (by === null || !inRange(by)) return;
       const table = (log.damageToPlayers ??= Array.from({ length: state.seats }, zeros));
@@ -258,7 +263,7 @@ function bump(state: GameState, id: ObjId, key: string, by = 1): void {
 
 /** Whether no card of these types was put into the seat's graveyard this turn before the event seq ("for the first time each turn"). */
 export const firstIntoGraveyard = (state: GameState, seat: Seat, types: readonly CardType[], seq: number): boolean =>
-  !(readTurnLog(state)?.intoGraveyard ?? []).some((x) => x.seq < seq && x.seat === seat && !x.token && types.every((t) => x.types.includes(t)));
+  !(readTurnLog(state)?.intoGraveyard ?? []).some((x) => x.seq < seq && x.seat === seat && !x.token && (types.length === 0 || types.some((t) => x.types.includes(t))));
 
 /** Exert (CR 701.43): "if this creature hasn't been exerted this turn" looks back at it. */
 export const noteExerted = (state: GameState, id: ObjId): void => bump(state, id, 'exerted');

@@ -55,8 +55,8 @@ export function castHow(obj: GameObject | undefined, c: Extract<ConditionIR, { c
   const marks = obj.designations ?? [];
   if ('yourMain' in c) return obj.stack?.castInMain === true;
   if ('foretold' in c) return obj.stack?.foretold === true || marks.includes(FORETOLD);
-  // A copy of a spell was not cast (CR 707.10).
-  return obj.stack ? obj.kind === 'card' && obj.stack.castFrom === c.from : marks.includes(CAST_FROM + c.from);
+  // A copy of a spell was not cast (CR 707.10), unless an effect had the copy itself cast (CR 707.12).
+  return obj.stack ? (obj.kind === 'card' || obj.stack.castCopy === true) && obj.stack.castFrom === c.from : marks.includes(CAST_FROM + c.from);
 }
 
 /**

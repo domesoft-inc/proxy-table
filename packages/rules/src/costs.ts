@@ -18,7 +18,7 @@ import { namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
-  type PayTarget, activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, unitsOf,
+  type PayTarget, activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, tappedForAttack, TAPPED_FOR_ATTACK, unitsOf,
 } from './mana.js';
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
@@ -457,6 +457,26 @@ const holders = (from: readonly { id: ObjId; has: number }[], n: number): ObjId[
 const enoughOf = (part: RemovePart, from: readonly { id: ObjId; has: number }[], n: number): boolean => (part.one === true && n > 0 ? holders(from, n).length > 0 : sumOf(from) >= n);
 const sumOf = (list: readonly { has: number }[]): number => list.reduce((n, c) => n + c.has, 0);
 
+/** What one part of a cost takes off, and where from; one: all of it off one permanent. */
+interface Removal { from: { id: ObjId; kind: string; has: number }[]; n: number; one: boolean }
+/**
+ * Whether the counters suffice for every part at once (CR 601.2h): one counter pays for one of them.
+ * Enough for any of the parts together, among the counters those parts could take, is enough for all.
+ */
+function enoughTogether(all: readonly Removal[]): boolean {
+  const single = all.findIndex((r) => r.one && r.n > 0);
+  if (single >= 0) {
+    const r = all[single] as Removal;
+    return holders(r.from, r.n).some((id) => enoughTogether(all.map((x, i) => (i === single ? { ...x, from: x.from.filter((c) => c.id === id), one: false } : x))));
+  }
+  for (let set = 1; set < 2 ** all.length; set++) {
+    const some = all.filter((_r, i) => (set >> i) % 2 === 1);
+    const from = new Map(some.flatMap((r) => r.from).map((c) => [c.id + ' ' + c.kind, c]));
+    if (sumOf([...from.values()]) < some.reduce((n, r) => n + r.n, 0)) return false;
+  }
+  return true;
+}
+
 /** The question how the removal is spread: one share for each permanent that has such counters, no more than it has. */
 function spreadPrompt(state: GameState, lib: CardLibrary, ctx: PayContext, part: RemovePart, n: number): Prompt {
   const from = counterSources(state, lib, ctx.seat, part, ctx.source);
@@ -761,26 +781,31 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     if (sickForTap(state, obj, chars(state, lib, obj.id))) return false;
   }
   let life = 0;
+  let mill = 0;
+  const removals: Removal[] = [];
   for (const part of cost.parts) {
     if (part.k === 'unread') return false;
     const n = quantity(part.n, x ?? 0, { state, lib, seat });
     if (n === null) return false;
     if (part.k === 'life') life += n;
     else if (part.k === 'removeCounters' && spreads(part)) {
-      if (!enoughOf(part, counterSources(state, lib, seat, part, source), n)) return false;
+      removals.push({ from: counterSources(state, lib, seat, part, source), n, one: part.one === true });
     } else if (part.k === 'removeCounters') {
       const obj = source === null ? undefined : findObject(state, source);
       if (!obj || (obj.counters[part.kind] ?? 0) < n) return false;
+      removals.push({ from: [{ id: obj.id, kind: part.kind, has: obj.counters[part.kind] ?? 0 }], n, one: false });
     } else if (part.k === 'putCounters') {
       if (!canPutOn(state, lib, source, part.kind)) return false;
     } else if (part.k === 'mill') {
-      if (state.zones.library[seat]!.length < n) return false;
+      mill += n;
+      if (state.zones.library[seat]!.length < mill) return false;
     } else if (part.all) {
       continue;   // CR 118.5: an empty hand can be discarded.
     } else if (part.k === 'tapOther' && part.totalPower !== undefined) {
       if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower) === null) return false;
     } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'self' ? 1 : n)) return false;
   }
+  if (!enoughTogether(removals)) return false;
   const several = choosingParts(cost, x ?? 0).filter((c) => c.part.k !== 'tapOther' || c.part.totalPower === undefined);
   if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
   if (life > 0 && life > playerOf(state, seat).life) return false;
@@ -1114,6 +1139,8 @@ export const checkAnswer: AnswerChecker = (state, lib, prompt, answer) => {
     if (answer.back) return null;
     const plan = answer.plan ?? planPaymentWith(state, lib, prompt.seat, prompt.body.cost, { x: null, forObj: null }, { poolOnly: true });
     if (plan === null) return 'The mana in your pool cannot pay this cost yet.';
+    const busy = plan.taps.find((tap) => tappedForAttack(state).includes(tap.source));
+    if (busy) return chars(state, lib, busy.source).name + TAPPED_FOR_ATTACK;
     const checked = checkPlan(state, lib, prompt.seat, prompt.body.cost.mana ?? [], plan, null, null, null);
     return checked.ok ? null : checked.reason;
   }

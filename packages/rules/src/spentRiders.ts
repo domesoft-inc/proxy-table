@@ -6,7 +6,8 @@ import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { shareCreatureType } from './creatureTypes.js';
 import { addEnterCounters } from './spellEffects.js';
-import { castsOfThis } from './statics.js';
+import { emit } from './events.js';
+import { castsOfThis, quantityAsEntering } from './statics.js';
 import type { AbilityOf, StepIR } from './ir.js';
 import { dataSpan } from './ir.js';
 import type { CardLibrary } from './library.js';
@@ -26,11 +27,12 @@ function commandersOf(state: GameState, lib: CardLibrary, seat: Seat): Derived[]
 }
 
 /** "It enters with ... counters", "it gains haste until end of turn" (CR 106.6): fixed on the spell as it is cast, and on the permanent it becomes (CR 400.7a). */
-function applyNow(state: GameState, steps: readonly StepIR[], spell: GameObject, seat: Seat): void {
+function applyNow(state: GameState, lib: CardLibrary, steps: readonly StepIR[], spell: GameObject, seat: Seat): void {
   for (const s of steps) {
     if (s.op === 'enterWith') {
-      const n = typeof s.n === 'number' ? s.n : typeof s.n === 'object' && 'commanderCasts' in s.n ? castsOfThis(state, spell.id) : null;
+      const n = typeof s.n === 'object' && 'commanderCasts' in s.n ? castsOfThis(state, spell.id) : quantityAsEntering(state, lib, s.n, seat, spell.id);
       if (n !== null) addEnterCounters(state, spell.id, s.kind, n);
+      else emit(state, 'public', { k: 'note', text: chars(state, lib, spell.id).name + ' enters with more counters, but the engine cannot tell how many: put them on by hand.' });
     } else if (s.op === 'grant') {
       state.effects.push({
         id: newId(state, 'e', (id) => state.effects.some((e) => e.id === id)), layer: '6', timestamp: stamp(state), source: null, controller: seat,
@@ -55,8 +57,8 @@ export function manaSpentTriggers(state: GameState, lib: CardLibrary, spell: Gam
     d ??= chars(state, lib, spell.id);
     if (rider.on && !matchesFilter(rider.on, d)) continue;
     if (rider.yours && state.cards[spell.card ?? '']?.owner !== seat) continue;
-    if (rider.now) { applyNow(state, rider.effect.steps, spell, seat); continue; }
     if (rider.sharesCommanderType && !commandersOf(state, lib, seat).some((c) => shareCreatureType(c, d as Derived))) continue;
+    if (rider.now) { applyNow(state, lib, rider.effect.steps, spell, seat); continue; }
     const ability: AbilityOf<'triggered'> = { kind: 'triggered', conf: 'understood', span: dataSpan(rider.text), when: { ev: 'cast' }, optional: false, effect: clone(rider.effect) };
     const source = unit.source !== null && findObject(state, unit.source) ? unit.source : null;
     state.pendingTriggers.push({

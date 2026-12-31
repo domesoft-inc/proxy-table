@@ -27,6 +27,7 @@ import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
 import { seatWord } from './turnOrder.js';
 import { condition } from './triggers.js';
+import { BESTOWED, isBestowed } from './bestow.js';
 import { colorsAmong, impendingCounters, sunburstCounters, vanishingCounters } from './keywordEnters.js';
 import { enteringCountersForbidden } from './playerRules.js';
 import { quantityAsEntering } from './statics.js';
@@ -599,7 +600,9 @@ function thereAlready(state: GameState, obj: GameObject, controller: Seat): Game
     list.splice(list.indexOf(obj.id), 1);
   }
   if (!zones.battlefield.includes(obj.id)) zones.battlefield.push(obj.id);
-  return { ...state, zones, objects: { ...state.objects, [obj.id]: { ...obj, zone: 'battlefield', controller, stack: null } } };
+  // CR 702.103b: a spell cast bestowed enters as the Aura it is, on what it enchants.
+  const aura = obj.zone === 'stack' && isBestowed(obj) ? { designations: [BESTOWED], attachedTo: obj.stack?.targets[0]?.[0] ?? null } : {};
+  return { ...state, zones, objects: { ...state.objects, [obj.id]: { ...obj, zone: 'battlefield', controller, stack: null, ...aura } } };
 }
 
 /**
@@ -618,7 +621,7 @@ const saysHowOthersEnter = (ir: AbilityIR): boolean => ir.kind === 'replacement'
  * has been put there already (enterCopy.ts), and does not count itself; and what enters at the same moment is
  * put there one after the other, and does not see the rest as there (CR 614.12, 603.6a).
  */
-const without = (state: GameState, ids: readonly ObjId[]): GameState => (state.zones.battlefield.some((x) => ids.includes(x)) ? { ...state, zones: { ...state.zones, battlefield: state.zones.battlefield.filter((x) => !ids.includes(x)) } } : state);
+export const without = (state: GameState, ids: readonly ObjId[]): GameState => (state.zones.battlefield.some((x) => ids.includes(x)) ? { ...state, zones: { ...state.zones, battlefield: state.zones.battlefield.filter((x) => !ids.includes(x)) } } : state);
 
 /** What entered in the moves of that number (events.ts), those of one moment. */
 export const enteredTogether = (state: GameState, batch: number): ObjId[] => state.events.flatMap(({ e }) => (e.k === 'zone' && e.to === 'battlefield' && e.batch === batch && e.new !== null ? [e.new] : []));
@@ -627,14 +630,15 @@ export const enteredTogether = (state: GameState, batch: number): ObjId[] => sta
  * What the replacement effects make of a permanent entering the battlefield (CR 614.1c-d,
  * 614.12). d: the object as it is before it enters (on the stack, in a graveyard) or the
  * token's values; controller: who it enters under. beside: what enters at the same moment and has
- * been put there before it.
+ * been put there before it. put: the counters it is put there with; the counters of the answer include them.
  */
 export function enteringChanges(
   now: GameState, lib: CardLibrary, d: Pick<Derived, 'id' | 'types' | 'subtypes' | 'supertypes' | 'colors' | 'name' | 'abilities'> & Partial<Derived>,
-  own: readonly AbilityIR[], controller: Seat, from: GameObject | null, entering?: GameObject, beside: readonly ObjId[] = [],
+  own: readonly AbilityIR[], controller: Seat, from: GameObject | null, entering?: GameObject, beside: readonly ObjId[] = [], put: Readonly<Record<string, number>> = {},
 ): Entering {
   const state = without(now, [d.id, ...beside]);
-  const out: Entering = { tapped: false, counters: {}, later: [], reveal: [] };
+  // What puts it there may have it enter with counters: they are among those the effects below change (CR 122.6).
+  const out: Entering = { tapped: false, counters: { ...put }, later: [], reveal: [] };
   let untapped = false;
   const applyOne = (rep: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
     if (excused(state, lib, rep, srcController, src)) return;
@@ -660,7 +664,8 @@ export function enteringChanges(
   // CR 702.176a: so is impending N, for a spell cast for that cost.
   const time = vanishingCounters(own) + (from?.stack?.way?.tag === IMPENDING_TAG ? impendingCounters(own) : 0);
   if (time > 0) out.counters.time = (out.counters.time ?? 0) + time;
-  const burst = sunburstCounters(own, from, d.types.includes('creature'));
+  // CR 702.44a: which counters, by what it is on the battlefield.
+  const burst = sunburstCounters(own, from, false) && sunburstCounters(own, from, (entering ? asEntering(state, lib, entering, controller) : d).types.includes('creature'));
   if (burst) out.counters[burst.kind] = (out.counters[burst.kind] ?? 0) + burst.n;
   // Its own "enters tapped", "enters with N counters".
   for (const a of own) {
@@ -709,21 +714,26 @@ const neverWith = (state: GameState, lib: CardLibrary, d: Derived, own: readonly
  * made the choice it makes as it enters (CR 614.12, 616.1f): only the effects that apply to it as it is
  * now and did not as it was before. beside: what entered together with it, whose effects do not apply.
  */
-export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: Derived, beside: readonly ObjId[]): { tapped: boolean; counters: { kind: string; n: number }[] } {
+export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: Derived, beside: readonly ObjId[]): { tapped: boolean; untapped: boolean; counters: { kind: string; n: number }[] } {
   const now = chars(state, lib, before.id);
-  const out: ReturnType<typeof enteringAfterChoice> = { tapped: false, counters: [] };
+  const out: ReturnType<typeof enteringAfterChoice> = { tapped: false, untapped: false, counters: [] };
+  let stays = false;
   for (const src of allChars(state, lib, 'battlefield')) {
     if (src.id === now.id || beside.includes(src.id)) continue;
     for (const { ir } of src.abilities) {
       if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || ir.rep.escaped) continue;
       const { match: { what }, apply } = ir.rep;
       if (what === undefined || what === 'self') continue;
-      if (!matchBody(state, what, now, src.controller, src.id) || matchBody(state, what, before, src.controller, src.id)) continue;
-      if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
+      if (!matchBody(state, what, now, src.controller, src.id) || excused(state, lib, ir.rep, src.controller, src.id)) continue;
+      if (apply.k === 'entersUntapped') stays = true;
+      if (matchBody(state, what, before, src.controller, src.id)) continue;
+      if (apply.k === 'entersUntapped') out.untapped = true;
       if (apply.k === 'entersTapped' && ir.rep.unlessReveal === undefined && ir.rep.unlessPayLife === undefined) out.tapped = true;
       else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(without(state, [now.id, ...beside]), lib, apply.n, null, now.controller, now.id) });
     }
   }
+  // "Enters untapped" is applied last, as in enteringChanges (CR 616.1).
+  if (stays) out.tapped = false;
   return out;
 }
 
@@ -737,19 +747,10 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   const d = chars(state, lib, obj.id);
   if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters
   const controller = req.controller ?? obj.owner;
-  const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj, req.faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj, beside);
+  const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj, req.faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj, beside, req.counters);
   if (changes.untapped && req.tapped) req = { ...req, tapped: false };
-  // "Return it to the battlefield with a -1/-1 counter on it" is entering with it too (CR 122.6).
-  if (Object.keys(req.counters).length > 0) {
-    const now = req.faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj;
-    const never = neverWith(without(state, [d.id, ...beside]), lib, d, d.abilities.map((a) => a.ir), now, controller);
-    req = { ...req, counters: Object.fromEntries(Object.entries(req.counters).filter(([kind]) => !never(kind))) };
-  }
-  if (!changes.tapped && !changes.strip && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal };
   if (changes.strip) stripCounters(state);
-  const counters = { ...req.counters };
-  for (const [kind, n] of Object.entries(changes.counters)) counters[kind] = (counters[kind] ?? 0) + n;
-  return { req: { ...req, tapped: req.tapped || changes.tapped, counters }, later: changes.later, reveal: changes.reveal };
+  return { req: { ...req, tapped: req.tapped || changes.tapped, counters: changes.counters }, later: changes.later, reveal: changes.reveal };
 }
 
 // ---------------------------------------------------------------------------------------------

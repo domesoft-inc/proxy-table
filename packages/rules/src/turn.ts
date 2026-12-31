@@ -193,12 +193,13 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
  * The phase being played is over (CR 500.8): the extra phase made most recently comes next; with
  * none waiting the turn goes on where it would have, which after an extra phase is the step kept
  * when the first of them began. An extra main phase is a postcombat one (CR 505.1a).
+ * skipped: the phase passed by never began (CR 500.11), so the step still named is one already left.
  */
-function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step): void {
+function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skipped = false): void {
   const t = state.turn;
   const resume = t.extraPhase ? t.extraPhase.resume : normalNext;
   // Those that wait for a main phase to end count this one, when it is one ("after the second main phase").
-  if (t.step === 'main1' || t.step === 'main2') for (const x of t.extraPhases ?? []) if (x.mains !== undefined && x.mains > 0) x.mains--;
+  if (!skipped && (t.step === 'main1' || t.step === 'main2')) for (const x of t.extraPhases ?? []) if (x.mains !== undefined && x.mains > 0) x.mains--;
   const next = (t.extraPhases ?? []).findIndex((x) => !x.mains);
   const extra = next < 0 ? undefined : t.extraPhases?.splice(next, 1)[0];
   if (t.extraPhases && t.extraPhases.length === 0) delete t.extraPhases;
@@ -214,7 +215,10 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step): void 
   const each = group ? allChars(state, lib, 'battlefield').filter((d) => matchesObjectFilter(state, group.filter, d, group.you, null)).map((d) => d.id) : [];
   for (const id of [...(extra.untap ?? []), ...each]) {
     const obj = findObject(state, id);
-    if (obj && obj.zone === 'battlefield' && untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: id });
+    if (!obj || obj.zone !== 'battlefield' || !obj.status.tapped) continue;
+    // CR 122.1d: a stun counter is removed instead.
+    if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: id });
+    else emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 });
   }
   goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : 'main2');
 }
@@ -250,17 +254,34 @@ function goTo(state: GameState, lib: CardLibrary, step: Step): void {
   const what = SKIPPED_AT[step];
   const by = what !== undefined && isPlaying(state, t.active) ? skipping(state, lib, t.active, what) : null;
   if (what === undefined || by === null) {
+    if (step === 'upkeep') markEcho(state, lib, t.active);
     enterStep(state, step);
     return;
   }
+  if (what === 'upkeep') { const p = playerOf(state, t.active); p.lastUpkeep ??= p.prevTurn ?? 0; }
   emit(state, 'public', { k: 'note', text: seatWord(t.active) + ' skips their ' + (t.extraPhase && what === 'combat' ? 'extra ' : '') + SKIP_WORDS[what] + ' (' + by + ').' });
   if (what === 'combat') {
-    leavePhase(state, lib, 'main2');
+    leavePhase(state, lib, 'main2', true);
     return;
   }
   const next = STEPS[STEPS.indexOf(step) + 1] as Step;
   if (phaseOf(next) !== phaseOf(step)) leavePhase(state, lib, next);
   else goTo(state, lib, next);
+}
+
+/**
+ * CR 702.30a: echo asks what came under its controller's control since the beginning of their last
+ * upkeep. That is the last one they had, not one they skipped, and it is worked out as this one
+ * begins, once what was phased out is back (nothing comes in the untap step before it but by
+ * phasing in, which changes no control).
+ */
+function markEcho(state: GameState, lib: CardLibrary, seat: Seat): void {
+  const p = playerOf(state, seat);
+  const since = p.lastUpkeep ?? p.prevTurn ?? 0;
+  for (const o of controlledBy(state, lib, seat)) {
+    if (o.controlSinceTurn >= 0 && o.controlSinceTurn >= since && chars(state, lib, o.id).keywords.includes('echo')) o.echoTurn = state.turn.number;
+  }
+  delete p.lastUpkeep;
 }
 
 /** Begins a step: nobody has priority until its turn-based actions are done (CR 117.3a). */
@@ -335,11 +356,6 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   }
   // lastTurn is what summoning sickness compares against (CR 302.6, state.isSummoningSick): a
   // permanent that came under control on an earlier turn stops being sick from here on.
-  // CR 702.30a: echo asks what came under its controller's control since the beginning of their last
-  // upkeep, that is since the turn before this one of theirs began (nothing comes in an untap step).
-  for (const o of controlledBy(state, lib, seat)) {
-    if (o.controlSinceTurn >= 0 && o.controlSinceTurn >= playerOf(state, seat).lastTurn && chars(state, lib, o.id).keywords.includes('echo')) o.echoTurn = n;
-  }
   countTurn(state, seat, n);
   // CR 305.2: land plays are counted per turn; so are once-per-turn abilities (CR 602.5b, 606.3).
   for (const p of state.players) p.landsPlayed = 0;

@@ -49,6 +49,8 @@ export function growRing(state: GameState, seat: Seat): void {
 /** CR 701.54a: the chosen creature is the one Ring-bearer of its controller. */
 export function bearRing(state: GameState, seat: Seat, id: ObjId, controllerOf: (o: GameObject) => Seat): void {
   for (const o of objectsIn(state, 'battlefield')) if (o.id !== id && controllerOf(o) === seat) dropRing(o);
+  // Also one that is phased out: it would come back a second one (CR 702.26d).
+  for (const p of state.phased ?? []) { const o = p.seat === seat && p.id !== id ? findObject(state, p.id) : undefined; if (o) dropRing(o); }
   const o = findObject(state, id);
   if (o && !(o.designations ?? []).includes(RING_BEARER)) o.designations = [...(o.designations ?? []), RING_BEARER];
   stamp(state);

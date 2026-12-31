@@ -483,20 +483,6 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   if (prepared.zone === 'battlefield') return startPrepared(state, lib, seat, prepared);
   const card = prepared;
   const info = faceInfo(state, lib, card, face) as FaceInfo;
-  // CR 601.2b, 601.2h: an additional cost nobody could pay is refused at once, not after the rewind.
-  for (const a of faceChars(state, lib, card, face, info).abilities) {
-    if (a.kind !== 'static') continue;
-    for (const m of a.mods) {
-      // (An optional one is asked about, and may be declined: castWays.ts.)
-      if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
-      if (m.rule.forFlash && costs.sorceryNow(state, seat, id)) continue;
-      for (const part of m.rule.cost.parts) {
-        if (!namesObjects(part) || part.what.t === 'self' || part.all) continue;
-        const n = typeof part.n === 'number' ? part.n : 1;
-        if (costs.candidatesFor(state, lib, seat, part, id).length < n) return no('You cannot pay the additional cost of that spell.');
-      }
-    }
-  }
   const from = card.zone;
   const foretold = isForetold(card);
   // CR 601.2b: the ways it may be cast, worked out while the card is still where it is cast from.
@@ -749,7 +735,12 @@ const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrar
   convoke: (state, lib, t) => {
     const spell = findObject(state, String(t.memo.obj));
     const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)) : { parts: [] };
-    runConvoke(state, lib, t, cost.mana ?? [], (mana) => spell?.stack !== undefined && spell.stack !== null && costs.couldPayFor(state, lib, spell.controller, { ...cost, mana }, spell.id, spell.stack.x ?? 0));
+    runConvoke(state, lib, t, cost.mana ?? [], (mana, tapped) => {
+      if (!spell?.stack) return false;
+      const then = tapped.length > 0 ? clone(state) : state;
+      for (const id of tapped) getObject(then, id).status.tapped = true;
+      return costs.couldPayFor(then, lib, spell.controller, { ...cost, mana }, spell.id, spell.stack.x ?? 0);
+    });
   },
 };
 
