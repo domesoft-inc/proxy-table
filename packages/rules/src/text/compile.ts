@@ -1400,6 +1400,17 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const b = readAbility((two[1] as string).trim() + ' ' + two[3] + two[4], modes, f, c);
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }
+  // "Whenever another creature dies, or a creature card is put into a graveyard from anywhere other than the battlefield, or a
+  // creature card leaves your graveyard", "whenever ~ attacks, blocks, or becomes the target of a spell": one ability for each
+  // of the three events, with the same effect (CR 603.2). Not where the effect counts what "this ability" did.
+  const three = /\bthis ability\b|only once each turn/i.test(text) ? null
+    : /^(when(?:ever)?) ((?:an?|another|you|~) [^,.]+), or ((?:an?|another|you|~) [^,.]+), or ((?:an?|another|you|~) [^,.]+)(,.*)$/is.exec(text)
+      ?? /^(when(?:ever)? (?:~|equipped creature|enchanted creature|an? [a-z -]+? you control)) (enters|attacks|blocks|dies|becomes blocked), (attacks|blocks|dies|becomes blocked), or (attacks|blocks|dies|becomes blocked|becomes the target of a spell(?: or ability)?|is put into exile from the battlefield)(,.*)$/is.exec(text);
+  if (three) {
+    const each = [three[2], three[3], three[4]].map((event) => readAbility(three[1] + ' ' + event + three[5], modes, f, c));
+    const bodies = each.flatMap((r) => (r && r.bodies.length === 1 && r.bodies[0]?.kind === 'triggered' ? r.bodies : []));
+    return bodies.length === 3 ? { bodies, loose: each.some((r) => r?.loose === true) } : null;
+  }
   // "When you cast or cycle ~" (CR 601.2, 702.29c): two abilities, one from the stack and one from where the card went.
   const orCycle = /^when you cast or cycle ~(,.*)$/is.exec(text);
   if (orCycle) {
