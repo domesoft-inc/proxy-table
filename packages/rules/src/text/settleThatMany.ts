@@ -16,7 +16,7 @@ const MANY = '{"bound":"amount"}';
  * created, a creature chosen, targeted or given something, a whole group (CR 608.2c).
  */
 export function settleOtherThanTokens(body: AbilityBody): AbilityBody {
-  if (body.kind === 'spell') return { ...body, effect: { steps: othersOf(body.effect.steps, false) } };
+  if (body.kind === 'spell') return { ...body, effect: { steps: othersOf(body.effect.steps, false).map(besidesSacrificed) } };
   // An ability of a permanent: only after a choice, which "other" then leaves out ("Choose up to three Elves. You may exile all other creatures"), or of
   // tokens after one that was just created ("Create a token ... Then exile all other Spirit tokens you control").
   return body.kind === 'keyword' || !('effect' in body) || !body.effect.steps.some((s) => isChoice(s) || s.op === 'token') ? body : { ...body, effect: { ...body.effect, steps: othersOf(body.effect.steps, false, true) } };
@@ -31,6 +31,16 @@ const names = (s: StepIR | undefined, before: boolean): boolean => {
   const r = actsOn(s);
   return r !== undefined && (r.t === 'each' || (r.t === 'target' && r.req.what === 'object') || (r.t === 'it' && before));
 };
+/** "You may sacrifice an Elf. If you do, return all other Elf cards from your graveyard to the battlefield": other than the one just sacrificed (CR 608.2c). */
+function besidesSacrificed(s: StepIR): StepIR {
+  if (s.op !== 'may' || !s.ifYouDo || !s.body.steps.some((x) => x.op === 'playerSacrifices')) return s;
+  return { ...s, ifYouDo: { ...s.ifYouDo, steps: s.ifYouDo.steps.map((x) => {
+    const r = actsOn(x);
+    if (r?.t !== 'each' || r.filter.other !== true || r.filter.zone !== 'graveyard' || !('what' in x)) return x;
+    const { other: _other, ...rest } = r.filter;
+    return { ...x, what: { ...r, filter: { ...rest, notRef: { t: 'result', of: 'sacrificed' } } } } as StepIR;
+  }) } };
+}
 const isChoice = (s: StepIR): boolean => s.op === 'chooses' || (s.op === 'eachDoes' && s.body.steps.some(isChoice));
 function othersOf(steps: readonly StepIR[], named: boolean, choices = false): StepIR[] {
   let before = named;

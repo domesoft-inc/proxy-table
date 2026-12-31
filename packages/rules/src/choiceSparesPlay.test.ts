@@ -51,3 +51,10 @@ it('all other tokens of a kind, after one was created: the new one stays', () =>
   t.activate(0, 'Test Summoner', 0);
   expect(left(t)).toEqual(['Spirit', 'Test Summoner']);
 });
+it('all other cards of a kind, after one was sacrificed: that one stays in the graveyard', () => {
+  const elf = (n: string) => creature(n, '{1}', 1, 1, { subtypes: ['Elf'] });
+  const vow = readCard('Test Vow', 'Sorcery', '{B}', 'You may sacrifice an Elf. If you do, return all other Elf creature cards from your graveyard to the battlefield.');
+  const t = playTable({ pools: ['B', ''], hands: [[vow], []], battlefield: [[elf('Test Scout')], []], graveyards: [[elf('Test Sage'), elf('Test Singer')], []] });
+  t.cast(0, 'Test Vow', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+  expect([left(t), t.names(t.sc.state.zones.graveyard[0]!).sort()]).toEqual([['Test Sage', 'Test Singer'], ['Test Scout', 'Test Vow']]);
+});
