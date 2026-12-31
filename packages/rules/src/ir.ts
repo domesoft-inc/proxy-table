@@ -3034,7 +3034,7 @@ export interface TargetReq {
   /** "controlled by different players": at most one of each player's, and no more asked for than min and max say. */
   apartPlayers?: true;
   /** "with total power 10 or less": what the targets have between them (CR 601.2c); values is filled in as they are asked for (division.ts). */
-  atMost?: { stat: TotalStat; n: number; values?: Record<string, number> };
+  atMost?: { stat: TotalStat; n: number; /** "With total mana value X or less": n is this amount as the targets are chosen (CR 107.3a), filled in with the values. */ by?: Quantity; values?: Record<string, number> };
   /** "with equal toughness": the same for every one of them; values as for atMost. 'graveyard': "from a single graveyard", all of one owner's (CR 404.2). */
   equal?: { stat: TotalStat | 'graveyard'; values?: Record<string, number> };
   /** "Target card from your graveyard chosen at random": the seeded generator chooses among the legal ones as a triggered ability is put on the stack (CR 603.3d). */

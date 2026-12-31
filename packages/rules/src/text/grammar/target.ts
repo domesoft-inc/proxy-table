@@ -202,7 +202,7 @@ export const targetReq: P<TargetReq> = remembered((t, i, c) => {
     if (limited.v.what !== 'object' || limited.v.max < 2 || limited.v.or || !limited.v.filter || limited.v.filter.zone !== undefined || limited.v.filter.controller !== undefined || !isCards(t[limited.i - 5])) return null;
     return { v: { ...limited.v, ...limited.limit, filter: sortFilter({ ...limited.v.filter, zone: 'graveyard' }), text: phraseText(t, i, limited.i) }, i: limited.i };
   }
-  if (limited && limited.v.what === 'object' && limited.v.max > 1 && !limited.v.upTo) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
+  if (limited && limited.v.what === 'object' && limited.v.max > 1 && !(limited.v.upTo && !limited.limit.atMost)) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
   const r = targetKinds(t, i, c);
   if (!r) return null;
   // "Two target cards from an opponent's graveyard": both from that one's.
@@ -212,7 +212,7 @@ export const targetReq: P<TargetReq> = remembered((t, i, c) => {
 const isCards = (tk: Token | undefined): boolean => tk?.k === 'word' && tk.w === 'cards';
 
 function phraseText(t: readonly Token[], from: number, to: number): string {
-  return t.slice(from, to).map((tk) => (tk.k === 'word' ? (tk.raw === 'X' || /[A-Z]/.test(tk.raw.slice(1)) || (/^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w)) ? tk.raw : tk.w) : tk.k === 'num' ? String(tk.n) : tk.k === 'self' ? '~' : tk.k === 'punct' ? tk.p : tk.k === 'pt' ? tk.p + '/' + tk.t : '')).join(' ').replace(/ ,/g, ',');
+  return t.slice(from, to).map((tk) => (tk.k === 'word' ? (tk.raw === 'X' || /[A-Z]/.test(tk.raw.slice(1)) || (/^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w)) ? tk.raw : tk.w) : tk.k === 'num' ? String(tk.n) : tk.k === 'self' ? '~' : tk.k === 'punct' ? tk.p : tk.k === 'pt' ? tk.p + '/' + tk.t : '')).join(' ').replace(/ ,/g, ',').replace(/ \/ /g, '/');
 }
 
 export const target: P<Ref> = map(targetReq, (r) => ({ t: 'target' as const, i: 0, req: r }));

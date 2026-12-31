@@ -13,6 +13,7 @@ const stat: P<TotalStat> = alt<P<TotalStat>[]>(
 );
 const together: P<Together> = alt<P<Together>[]>(
   map(seq(lit('with total'), stat, number, lit('or less')), ([, s, n]) => ({ atMost: { stat: s, n } })),
+  map(seq(lit('with total'), stat, word('x'), lit('or less')), ([, s]) => ({ atMost: { stat: s, n: 0, by: { x: true as const } } })),
   map(seq(lit('with equal'), stat), ([, s]) => ({ equal: { stat: s } })),
   map(lit('from a single graveyard'), () => ({ equal: { stat: 'graveyard' as const } })),
   map(alt(lit('controlled by different players'), lit('with different controllers')), () => ({ apartPlayers: true as const })),
