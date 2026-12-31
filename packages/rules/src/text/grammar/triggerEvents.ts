@@ -328,6 +328,9 @@ const plainEvent: P<TriggerIR> = (t, i, c) => {
     const step = duringStep(t, r.i, c);
     if (step) return { v: { ...r.v, during: [step.v] }, i: step.i };
   }
+  // "Whenever ~ attacks while saddled" (CR 702.171b): said of the permanent the event is about, as it happens.
+  const ridden = r.v.filter?.nameIsSelf === true && r.v.filter.designation === undefined ? lit('while saddled')(t, r.i, c) : null;
+  if (ridden) return { v: { ...r.v, filter: { ...r.v.filter, designation: 'saddled' } }, i: ridden.i };
   // "... while you don't control another Dinosaur": only a condition about you and what you control, and only of one event.
   const meanwhile = r.v.or || r.v.while ? null : seq(word('while'), condition)(t, r.i, c);
   if (meanwhile && !/"it"|thatPlayer|"bound"|"target"/.test(JSON.stringify(meanwhile.v[1]))) return { v: { ...r.v, while: meanwhile.v[1] }, i: meanwhile.i };

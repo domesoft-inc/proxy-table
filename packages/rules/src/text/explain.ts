@@ -11,6 +11,7 @@ import type {
   SpendRestrictionIR,
   AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ReplacementIR, RuleModIR, StaticIR, StepIR, TokenSpec, TriggerIR, TargetReq,
 } from '../ir.js';
+import { GIFTS } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import { keywordActionWords } from './grammar/keywordsMore.js';
 import { eitherWord, moreAdjectives, moreSuffixes } from './explainMore.js';
@@ -1272,7 +1273,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(refText(s.what) + ' ' + words + (s.dur === 'nextUntap' ? " during its controller's next untap step" : s.dur === 'untilEOT' ? ' this turn' : durText(s.dur)));
     }
     case 'transform': return one('transform ' + refText(s.what));
-    case 'designate': return one(refText(s.what) + (s.what.t === 'each' ? ' become ' : ' becomes ') + (s.off ? 'un' : '') + s.as);
+    case 'designate': return one(refText(s.what) + (s.what.t === 'each' ? ' become ' : ' becomes ') + (s.off ? 'un' : '') + s.as + (s.as === 'saddled' ? ' until end of turn' : ''));
     case 'speedUp': return one('your speed increases by 1');
     case 'dayNight': return one('it becomes ' + s.is);
     case 'becomeMonarch': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' become' : ' becomes') + ' the monarch');
@@ -1418,7 +1419,7 @@ function costPartText(p: CostPart): string {
     case 'untapOther': return 'untap ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'tapOther':
       // Crew (CR 702.122a).
-      if (p.totalPower !== undefined) return 'tap any number of untapped creatures you control with total power ' + p.totalPower + ' or more';
+      if (p.totalPower !== undefined) return 'tap any number of ' + (p.saddle ? 'other ' : '') + 'untapped creatures you control with total power ' + p.totalPower + ' or more';
       return 'tap ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'life': return typeof p.n === 'object' && !('x' in p.n) ? 'pay life equal to ' + quantityText(p.n) : 'pay ' + amountText(p.n) + ' life';
     case 'removeCounters': return 'remove ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + (p.kind === '*' ? '' : p.kind + ' ') + (p.n === 1 ? 'counter' : 'counters') + ' from ' + (p.among ? (p.one ? aFilter(p.among) : 'among ' + filterText(p.among, true)) : '~');
@@ -1504,6 +1505,8 @@ const ATTACKED: Record<NonNullable<TriggerIR['defender']>, string> = {
 };
 
 function plainTriggerText(w: TriggerIR): string {
+  // "Whenever ~ attacks while saddled" (CR 702.171b).
+  if (w.filter?.designation === 'saddled' && w.filter.nameIsSelf) { const { designation: _d, ...mount } = w.filter; return plainTriggerText({ ...w, filter: mount }) + ' while saddled'; }
   const f = w.filter;
   const subject = w.subject === 'attached' ? 'the permanent this is attached to' : w.oneOrMore && f ? 'one or more ' + filterText(f, true) : f ? aFilter(f) : '~';
   const whoseP = w.whose === 'opponent' ? 'an opponent' : w.whose === 'each' ? 'a player' : 'you';
@@ -1544,6 +1547,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'explores': case 'connives': return 'Whenever ' + subject + ' ' + w.ev;
     case 'exploits': return 'Whenever ' + subject + ' exploits a creature';
     case 'dayNight': return 'Whenever ' + (w.becomes === undefined ? 'day becomes night or night becomes day' : w.becomes === 'day' ? 'night becomes day' : 'day becomes night');
+    case 'miracle': return 'When ' + subject + ' is revealed for its miracle';
     case 'madness': return 'When ' + subject + ' is exiled by its madness';
     case 'becomesPlotted': return 'When ' + subject + ' becomes plotted';
     case 'becomesMonstrous': return 'When ' + subject + ' becomes monstrous';
@@ -2167,6 +2171,8 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'partnerWith') return 'Partner with ' + (a.arg ?? '');
   if (a.ownManaCost) return name + ' for its mana cost';
   if (a.kw === 'prototype' && a.cost) return 'Prototype ' + costText(a.cost) + ' \u2014 ' + (a.arg ?? '');
+  if (a.kw === 'gift') return 'Gift ' + (a.arg !== undefined && Object.hasOwn(GIFTS, a.arg) ? GIFTS[a.arg as keyof typeof GIFTS] : 'a card');
+  if (a.kw === 'saddle') return 'Saddle ' + (a.n ?? 0);
   if (a.kw === 'crew') return 'Crew ' + (a.n ?? 0);
   if (a.kw === 'toxic' && a.n !== undefined) return 'Toxic ' + a.n;
   if (a.kw === 'enchant' && a.arg !== undefined && !a.filter) return 'Enchant ' + a.arg;

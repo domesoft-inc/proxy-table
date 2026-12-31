@@ -63,7 +63,7 @@ const state: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(word('blocking'), () => ({ blocking: true })),
   map(word('equipped'), () => ({ attached: 'equipped' as const })),
   map(word('enchanted'), () => ({ attached: 'enchanted' as const })),
-  map(word('renowned', 'monstrous'), (w) => ({ designation: w as 'renowned' | 'monstrous' })),
+  map(word('renowned', 'monstrous', 'saddled'), (w) => ({ designation: w as 'renowned' | 'monstrous' | 'saddled' })),
   // CR 700.9.
   map(word('modified'), () => ({ anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' as const }, { attached: 'enchanted' as const, attachedBy: 'itsController' as const }] })),
 );

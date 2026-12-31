@@ -215,7 +215,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
   const list = (items: readonly string[]): string => (items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1]);
   switch (e.k) {
     case 'crewed': return null;
-    case 'crew': return who(e.seat) + ' crews ' + obj(e.obj, e.seat) + ' with ' + list(e.crew.map((id) => obj(id, e.seat))) + '.';
+    case 'crew': return who(e.seat) + (e.saddle ? ' saddles ' : ' crews ') + obj(e.obj, e.seat) + ' with ' + list(e.crew.map((id) => obj(id, e.seat))) + '.';
     // The trigger's own line says it.
     case 'attackTriggered': return null;
     case 'unlocked': return obj(e.obj) + ': a door is unlocked.';
@@ -340,6 +340,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'reselected': return capital(obj(e.obj)) + ' now attacks ' + target(e.target) + '.';
     case 'ringTempts': return 'The Ring tempts ' + who(e.seat) + (e.bearer === null ? '.' : '; ' + obj(e.bearer, e.seat) + ' is their Ring-bearer.');
     case 'acted': return e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act) + '.';
+    case 'miracle': return capital(obj(e.obj)) + ' is revealed for its miracle.';
     case 'madness': return capital(obj(e.obj)) + ' is exiled by its madness.';
     case 'speed': return e.n === 0 ? who(e.seat) + ' has no speed.' : 'The speed of ' + who(e.seat) + ' is ' + e.n + (e.n >= 4 ? ' (max speed).' : '.');
     case 'dayNight': return e.is === null ? 'It is neither day nor night.' : 'It becomes ' + e.is + '.';

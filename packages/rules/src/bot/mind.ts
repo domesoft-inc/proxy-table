@@ -430,6 +430,9 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
   }
   const crew = Number(/^crew (\d+)/.exec(words)?.[1] ?? 0);
   if (crew > creaturesOf(t, t.me).filter((c) => !c.tapped && c.id !== obj.id).reduce((n, c) => n + power(c), 0)) return 0;
+  // Saddle (CR 702.171): before a Mount that can attack does, once, with creatures it does not need for that.
+  const saddle = Number(/^saddle (\d+)/.exec(words)?.[1] ?? 0);
+  if (saddle > 0) return main && v.turn.step === 'main1' && times === 0 && !obj.tapped && !obj.rules?.sick && is(obj, 'creature') && saddle <= creaturesOf(t, t.me).filter((c) => !c.tapped && c.id !== obj.id).reduce((n, c) => n + power(c), 0) ? 2 : 0;
   if (/^crew\b/.test(words)) return main && v.turn.step === 'main1' && times === 0 && !obj.tapped && !is(obj, 'creature') ? 2 : 0;
   // Level up (CR 702.87): until the last level its text names is reached.
   if (/^level up\b/.test(words)) {

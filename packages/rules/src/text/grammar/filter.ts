@@ -277,6 +277,8 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(lit('without a'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counter on (it|them)')), ([, kind]) => ({ not: { counters: { kind } } })),
   map(lit('attacking you'), (): Suffix => ({ attackingYou: true })),
   map(lit('paired by ~'), (): Suffix => ({ pairedWithSource: true })),
+  // (A Mount speaks of itself as "it": CR 702.171c.)
+  map(alt(lit('that saddled ~ this turn'), lit('that saddled it this turn')), (): Suffix => ({ crewedSource: true })),
   map(lit('that crewed ~ this turn'), (): Suffix => ({ crewedSource: true })),
   map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
   map(lit('that targets you'), (): Suffix => ({ targetsYou: true })),

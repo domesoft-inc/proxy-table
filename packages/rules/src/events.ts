@@ -209,6 +209,8 @@ export type EventBody =
   | { k: 'ringTempts'; seat: Seat; bearer: ObjId | null }
   /** A card was exiled by its madness as it was discarded (CR 702.35a). */
   | { k: 'madness'; obj: ObjId }
+  /** A card was revealed with its miracle as it was drawn (CR 702.94a). */
+  | { k: 'miracle'; obj: ObjId }
   /** A player's speed became n (CR 702.179); 0: they have none, by a fix. */
   | { k: 'speed'; seat: Seat; n: number }
   /** It became day or night, or by a fix neither (CR 732.1); was: what it had been. */
@@ -244,7 +246,7 @@ export type EventBody =
   /** An attacking creature became blocked by an effect, with no creature blocking it (CR 509.1h). */
   | { k: 'becameBlocked'; obj: ObjId }
   /** A seat tapped creatures to crew a Vehicle (CR 702.122a). */
-  | { k: 'crew'; seat: Seat; obj: ObjId; crew: ObjId[] }
+  | { k: 'crew'; seat: Seat; obj: ObjId; crew: ObjId[]; /** A Mount saddled (CR 702.171c). */ saddle?: true }
   /** A triggered ability of an attacking creature that its attacking set off is on the stack. */
   | { k: 'attackTriggered'; obj: ObjId; source: ObjId }
   /** A door of a Room was unlocked (CR 709.5). */

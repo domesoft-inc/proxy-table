@@ -476,7 +476,7 @@ interface Candidate {
   /** For an object that left: the seq of its zone event and the batch number of the simultaneous move it belongs to. */
   left: { seq: number; run: number; asEnters?: ObjId; /** The batch in which that permanent entered. */ entry?: number } | null;
   /** A card in a graveyard: only its abilities that trigger from there are looked at (CR 113.6); entered is then when it arrived. */
-  zone?: 'graveyard' | 'stack' | 'exile' | 'command';
+  zone?: 'graveyard' | 'hand' | 'stack' | 'exile' | 'command';
 }
 
 /** What one event is about, for matching. */
@@ -883,8 +883,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'dayNight':
       // CR 732.1a: from one to the other; the first day or night of the game is no such change.
       return b.is !== null && b.was !== null ? [{ ...base, ev: 'dayNight', subject: null, player: null, dayNight: b.is, bindings: {} }] : [];
-    case 'plotted': case 'madness': {
-      const f = objFact(b.k === 'madness' ? 'madness' : 'becomesPlotted', b.obj);
+    case 'plotted': case 'madness': case 'miracle': {
+      const f = objFact(b.k === 'plotted' ? 'becomesPlotted' : b.k, b.obj);
       return f ? [f] : [];
     }
     case 'unlocked': {
@@ -1209,6 +1209,10 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
     const d = characteristics.chars(state, lib, e.e.obj);
     if (d.abilities.some((a) => a.ir.kind === 'triggered' && ownCasting(a.ir.when))) out.push({ d, entered: -1, left: null, zone: 'stack' });
   }
+  // A card just revealed for its miracle, for that ability alone (CR 702.94a).
+  for (const e of events) {
+    if (e.e.k === 'miracle' && findObject(state, e.e.obj)?.zone === 'hand') out.push({ d: characteristics.chars(state, lib, e.e.obj), entered: -1, left: null, zone: 'hand' });
+  }
   // Emblems: their abilities work from the command zone (CR 114.4).
   out.push(...emblemCandidates(state, lib, events));
   // A card in the command zone with an ability that triggers from there (CR 113.6, 903): only what happened after it got there.
@@ -1239,6 +1243,7 @@ const ownCasting = (w: TriggerIR): boolean => w.ev === 'cast' && w.filter?.nameI
 function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => number): boolean {
   // From a graveyard: only what happened after the card got there (it sees no leaving it was part of, CR 603.10a).
   if (c.zone === 'stack') return e.e.k === 'cast' && e.e.obj === c.d.id;
+  if (c.zone === 'hand') return e.e.k === 'miracle' && e.e.obj === c.d.id;
   // Cycled: the card sees the discard that put it where it is (CR 702.29c).
   if (c.zone !== undefined) return c.entered < e.seq || (fact.cycled === true && c.entered === e.seq);
   // Devoured as something enters (CR 702.82a): what enters was not there yet when it left (CR 603.10a), and what left is not there any more to see it enter (CR 603.6a).
@@ -1397,6 +1402,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const ir = a.ir;
           // CR 113.6: an ability works from the battlefield unless it says where else.
           if (c.zone === 'graveyard' || c.zone === 'exile' || c.zone === 'command') { if (!worksIn(ir, c.zone) && !(ir.when.cycled && c.zone !== 'command')) return; }
+          else if ((ir.zone === 'hand') !== (c.zone === 'hand')) return;
           else if (ir.zone === 'graveyard' || ir.zone === 'exile' || ir.zone === 'command') { if (!ir.alsoIn?.includes('battlefield')) return; }
           if (c.zone === 'stack' && !ownCasting(ir.when)) return;
           if (ir.when.cycled && c.entered !== e.seq) return;

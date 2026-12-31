@@ -41,7 +41,7 @@ const isA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(word('untapped'), () => ({ tapped: false })),
   map(word('attacking'), () => ({ attacking: true })),
   map(word('blocking'), () => ({ blocking: true })),
-  map(word('renowned', 'monstrous', 'prepared'), (w) => ({ designation: w as 'renowned' | 'monstrous' | 'prepared' })),   // CR 702.112b, 701.37b, 723.3a
+  map(word('renowned', 'monstrous', 'prepared', 'saddled'), (w) => ({ designation: w as 'renowned' | 'monstrous' | 'prepared' | 'saddled' })),   // CR 702.112b, 701.37b, 723.3a
   map(lit('a token'), () => ({ token: true })),
   map(word('legendary'), () => ({ supertypes: ['legendary' as const] })),
   // "if that creature is named Brass Warden" (CR 201.2).

@@ -754,7 +754,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     const objs = part.random ? randomOf(state, candidatesFor(state, lib, seat, part, source).filter((id) => !named.includes(id)), said.length) : said;
     if (part.k === 'tapOther') {
       // Only crew asks for a total power (CR 702.122a); its own line says who tapped for what.
-      if (part.totalPower !== undefined && source !== null) { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs] }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
+      if (part.totalPower !== undefined && source !== null) { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs], ...(part.saddle ? { saddle: true as const } : {}) }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
       for (const id of objs) { getObject(state, id).status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); paid.tapped.push(id); }
       continue;
     }
@@ -1095,7 +1095,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
           // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
           if (need !== undefined) {
             return makePrompt(state, {
-              seat: ctx.seat, title: 'choosing creatures to crew with', for: ctx.obj,
+              seat: ctx.seat, title: c.part.k === 'tapOther' && c.part.saddle ? 'choosing creatures to saddle with' : 'choosing creatures to crew with', for: ctx.obj,
               body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need },
               default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need) ?? [] },
             });

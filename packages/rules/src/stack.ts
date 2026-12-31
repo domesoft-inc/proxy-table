@@ -31,7 +31,7 @@ import { lastSeen } from './effects/context.js';
 import { cardOf, findObject, getObject, makeMoveRequest, stackTop, stamp } from './state.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
-import { markGifted, markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
+import { giftOf, markGifted, markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { faceDownMark } from './faceDown.js';
 import { SUSPEND_TAG, gainsFrom, hasteFromSuspend } from './suspend.js';
@@ -323,6 +323,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
     const text = d.name + ': the promised gift';
+    const abilitiesOfGift = d.abilities.map((a) => a.ir);
     // CR 709.5e: it enters with the door of the half that was cast unlocked, which unlocks that door.
     const roomCard = cardOf(state, obj);
     const door = roomCard && !obj.status.faceDown && isRoom(getDef(lib, roomCard.def)) ? (face === 'back' ? 1 : 0) : null;
@@ -363,7 +364,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     if (now && giftTo !== null) {
       const made = zones.createStackAbility(state, lib, {
         kind: 'triggered', controller: caster, source: now.id, abilityIndex: null, text, confidence: 'understood', bindings: {}, sourceLki: null,
-        ability: { kind: 'triggered', conf: 'understood', span: dataSpan(text), when: { ev: 'step' }, optional: false, effect: { steps: [{ op: 'draw', who: 'giftee', n: 1 }] } },
+        ability: { kind: 'triggered', conf: 'understood', span: dataSpan(text), when: { ev: 'step' }, optional: false, effect: { steps: giftOf(abilitiesOfGift).steps } },
       });
       const onStack = findObject(state, made)?.stack;
       if (onStack) onStack.giftTo = giftTo;

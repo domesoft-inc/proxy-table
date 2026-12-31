@@ -7,7 +7,7 @@
 //  - "if ~ was kicked" (CR 702.33d).
 // keyword.ts, effect.ts and condition.ts list them among their own.
 import type { ConditionIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
-import { keywordAbility } from '../../ir.js';
+import { GIFTS, keywordAbility } from '../../ir.js';
 import type { CostIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
@@ -71,8 +71,9 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('backup'), atLeastOne), ([, n]) => ({ kw: 'backup' as const, n })),
   map(word('station'), () => ({ kw: 'station' as const })),
   map(lit('read ahead'), () => ({ kw: 'readAhead' as const })),
-  // Only a card can be promised here; other gifts are not read.
+  // What is promised (CR 702.174d-i); any other gift is not read.
   map(seq(word('gift'), lit('a card')), () => ({ kw: 'gift' as const })),
+  map(seq(word('gift'), alt(...Object.keys(GIFTS).map((g) => lit(g)))), ([, g]) => ({ kw: 'gift' as const, arg: g as string })),
   map(seq(word('multikicker'), dash, cost), ([, , c]) => ({ kw: 'multikicker' as const, cost: c })),
   map(seq(word('squad'), dash, cost), ([, , c]) => ({ kw: 'squad' as const, cost: c })),
   map(seq(word('replicate'), dash, cost), ([, , c]) => ({ kw: 'replicate' as const, cost: c })),

@@ -539,6 +539,8 @@ function cleanup(state: GameState, lib: CardLibrary, t: TaskOf<'cleanup'>): void
   for (const obj of [...objectsIn(state, 'battlefield'), ...objectsIn(state, 'phased')]) {
     obj.damage = 0;
     obj.deathtouched = false;
+    // CR 702.171b: saddled until end of turn.
+    if (obj.designations?.includes('saddled')) obj.designations = obj.designations.filter((x) => x !== 'saddled');
   }
   expire(state, (d) => d === 'untilEOT' || laterEnds(state, d, true));
   // "Until the end of your next turn": this is that turn when it is the controller's and a later one than the effect's own.

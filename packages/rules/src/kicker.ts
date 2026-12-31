@@ -11,7 +11,7 @@ import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import type { AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, StepIR } from './ir.js';
-import { namesObjects } from './ir.js';
+import { GIFTS, namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { GameObject, GameState, ObjId, Seat, StackData, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
@@ -181,6 +181,21 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
   if (kicks.length > 0) st.kicked = [...(st.kicked ?? []).filter((i) => i !== BY_TIMES), ...(n > 0 ? [BY_TIMES] : [])];
 }
 
+/** What the promised opponent gets, by the words after "gift" (CR 702.174d-i). */
+const token = (subtype: string, color: 'U', size: number, more: Record<string, unknown> = {}): StepIR =>
+  ({ op: 'token', spec: { colors: [color], supertypes: [], types: ['creature'], subtypes: [subtype], power: size, toughness: size, abilities: [] }, n: 1, under: 'giftee', ...more }) as StepIR;
+const made = (name: string): StepIR => ({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name }, n: 1, under: 'giftee' }) as StepIR;
+const GIFT_STEPS: Readonly<Record<keyof typeof GIFTS, StepIR>> = {
+  'a food': made('Food'), 'a treasure': made('Treasure'), 'a tapped fish': token('Fish', 'U', 1, { tapped: true }), 'an octopus': token('Octopus', 'U', 8),
+  'an extra turn': { op: 'extraTurn', who: 'giftee' },
+};
+/** What the gift of these abilities is: the words for the question, and what happens. */
+export function giftOf(abilities: readonly AbilityIR[]): { words: string; steps: StepIR[] } {
+  const arg = abilities.flatMap((a) => (a.kind === 'keyword' && a.kw === 'gift' ? [a.arg ?? ''] : []))[0] ?? '';
+  const step = Object.hasOwn(GIFT_STEPS, arg) ? GIFT_STEPS[arg as keyof typeof GIFTS] : undefined;
+  return step ? { words: GIFTS[arg as keyof typeof GIFTS], steps: [clone(step)] } : { words: 'a card', steps: [{ op: 'draw', who: 'giftee', n: 1 }] };
+}
+
 /** The task that asks whether a gift is promised, and to whom (CR 702.174a). */
 export function giftTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
   return chars(state, lib, spell).keywords.includes('gift') ? { k: 'custom', module: 'casting', name: 'gift', stage: 0, memo: { obj: spell } } : null;
@@ -214,7 +229,7 @@ export function runGift(state: GameState, lib: CardLibrary, t: Task): void {
   }
   ask(state, makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'deciding whether to promise a gift',
-    body: { k: 'yesNo', text: 'Gift: promise an opponent a card as you cast ' + name + '?' },
+    body: { k: 'yesNo', text: 'Gift: promise an opponent ' + giftOf(chars(state, lib, id).abilities.map((a) => a.ir)).words + ' as you cast ' + name + '?' },
     default: { k: 'yesNo', yes: false },
   }), { ...t, stage: 1 });
 }
@@ -350,10 +365,10 @@ const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted' | 'extraPaid'; so
  * that applies stands in place of the question, so targets are asked for it alone. While the
  * question is still open (the cast is offered, not begun) the spell counts as not kicked.
  */
-export function settleKicked(obj: GameObject, steps: StepIR[]): StepIR[] {
-  // CR 702.174b: the promised card is drawn before anything else the spell does.
+export function settleKicked(obj: GameObject, steps: StepIR[], given: StepIR[] = [{ op: 'draw', who: 'giftee', n: 1 }]): StepIR[] {
+  // CR 702.174b, 702.174j: the promised card is drawn, or whatever else was promised given, before anything else the spell does.
   const promised = wasGifted(obj);
-  const gift: StepIR[] = promised ? [{ op: 'draw', who: 'giftee', n: 1 }] : [];
+  const gift: StepIR[] = promised ? given : [];
   if (!steps.some(mentionsKicked)) return promised ? [...gift, ...steps] : steps;
   const eff = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : { steps: fix(e.steps) });
   const fix = (list: readonly StepIR[]): StepIR[] => list.flatMap((s): StepIR[] => {

@@ -42,6 +42,7 @@ import { afterMove } from './linked.js';
 import { drawsAllowed, enterForbidden, lifeLocked } from './playerRules.js';
 import { becomeDayNight, entersAtNight } from './dayNight.js';
 import { PROTOTYPED } from './prototype.js';
+import { MIRACLE, miracleDrawn, offerMiracle, runMiracle } from './miracle.js';
 
 // ---------------------------------------------------------------------------------------------
 // Ids
@@ -739,7 +740,14 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
     if (state.turn.step === 'draw' && state.turn.active === seat) state.turn.drewInStep = true;
     const result = moveOne(state, lib, makeMoveRequest(top, 'hand', 'draw'), null, new Set([top]), { thenDraw: n - i, seat, plain: owed, used, ...(own.length > used.length ? { plainUsed: own } : {}) }, null);
     if (result.k === 'deferred') break;
-    if (result.k === 'moved' && result.obj !== null && result.to === 'hand') drawn.push(result.obj);
+    if (result.k === 'moved' && result.obj !== null && result.to === 'hand') {
+      drawn.push(result.obj);
+      // CR 702.94a: asked as it is drawn; the rest of the draw goes on once that is answered.
+      if (miracleDrawn(state, lib, seat, result.obj, drawn.length - 1)) {
+        offerMiracle(state, lib, seat, result.obj, n - i + owed > 0 ? drawsLater(seat, n - i, owed, used, own) : null);
+        break;
+      }
+    }
   }
   return drawn;
 }
@@ -825,6 +833,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
   if ((t as Task).k === 'custom') {
     const name = (t as Task & { name?: string }).name;
+    if (name === MIRACLE) return runMiracle(state, lib, t as Task);
     if (name === SHUFFLE) { if (typeof t.memo.seat === 'number') shuffleLibrary(state, lib, t.memo.seat); return; }
     return name === 'riot' ? runRiot(state, lib, t as Task) : name === 'readAhead' ? runReadAhead(state, lib, t as Task) : name === 'devour' ? runDevour(state, lib, t as Task) : runLoyalty(state, lib, t as Task);
   }
@@ -846,6 +855,12 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   const seat = memo.seat;
   // The rest of an interrupted draw (CR 121.2), and one public event for what was drawn.
   const drewThis = result.k === 'moved' && result.to === 'hand' && req.cause === 'draw' ? 1 : 0;
+  if (drewThis > 0 && result.k === 'moved' && result.obj !== null && miracleDrawn(state, lib, seat, result.obj, 0)) {
+    const plain = memo.plain ?? 0;
+    offerMiracle(state, lib, seat, result.obj, memo.thenDraw + plain > 0 ? drawsLater(seat, memo.thenDraw, plain, memo.used ?? [], memo.plainUsed ?? memo.used ?? []) : null);
+    emit(state, 'public', { k: 'draw', seat, n: 1 });
+    return;
+  }
   // A player who left meanwhile draws nothing more (CR 800.4a).
   const more = playerOf(state, seat).status === 'playing' ? drawCards(state, lib, seat, memo.thenDraw, [], memo.plain ?? 0, false, memo.used ?? [], memo.plainUsed ?? memo.used ?? []).length : 0;
   if (drewThis + more > 0) emit(state, 'public', { k: 'draw', seat, n: drewThis + more });

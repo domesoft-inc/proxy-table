@@ -240,7 +240,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'craft',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'aftermath',
-  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 
+  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 
 ];
 
 /** A CR keyword without a KeywordId: its name, or null. */
@@ -1221,7 +1221,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   const joined = /^(when(?:ever)? ~ (?:enters|dies|attacks)) and ((?:whenever|when|at the beginning of) [^,.]+?)(,.*)$/is.exec(text);
   if (joined) {
     const a = readAbility((joined[1] as string) + joined[3], modes, f, c);
-    const b = readAbility(cap(joined[2] as string) + joined[3], modes, f, c);
+    const b = readAbility(cap((joined[2] as string).replace(/^(when(?:ever)?) it\b/i, '$1 ~')) + joined[3], modes, f, c);
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }
   // "Whenever ~ attacks for the first time each turn, ...": the event, and the ability triggers only
@@ -1956,7 +1956,7 @@ function withEntwine<F extends CompiledFace>(face: F): F {
 
 /** Madness on a land: it would be played, not cast (CR 305.9), and what the players mean by that is theirs to do. */
 function landsHaveNoMadness<F extends CompiledFace>(face: F, typeLine: string): F {
-  const mad = (a: AbilityIR): boolean => a.kind === 'keyword' && a.kw === 'madness';
+  const mad = (a: AbilityIR): boolean => a.kind === 'keyword' && (a.kw === 'madness' || a.kw === 'miracle');
   if (!/\bland\b/i.test(typeLine) || !face.abilities.some(mad)) return face;
   return { ...face, abilities: face.abilities.map((a) => (mad(a) ? unread(a.span.text, a.span, 'madness on a land') : a)), summary: 'none' as Confidence };
 }

@@ -68,6 +68,9 @@ const becomePrepared: P<Steps> = map(
   ([what, , w]) => [{ op: 'designate', what, as: 'prepared', ...(w === 'unprepared' ? { off: true as const } : {}) }],
 );
 
+/** "Target Mount you control becomes saddled until end of turn" (CR 702.171b). */
+const becomesSaddled: P<Steps> = map(seq(alt(objectRef, itRef), word('become', 'becomes'), lit('saddled until end of turn')), ([what]) => [{ op: 'designate', what, as: 'saddled' }]);
+
 /** "It becomes plotted", of a card just exiled (CR 702.170c; plot.ts). */
 const becomesPlotted: P<Steps> = map(seq(itRef, lit('becomes plotted')), ([what]) => [{ op: 'designate', what, as: 'plotted' }]);
 
@@ -75,7 +78,7 @@ const becomesPlotted: P<Steps> = map(seq(itRef, lit('becomes plotted')), ([what]
 const becomesDayNight: P<Steps> = map(seq(lit('it becomes'), word('day', 'night')), ([, is]) => [{ op: 'dayNight', is: is as 'day' | 'night' }]);
 
 /** The clauses of this file; effect.ts lists them. */
-export const designationClauses: P<Steps>[] = [becomesPlotted, becomesDayNight, becomeMonarch, getEmblem, becomePrepared];
+export const designationClauses: P<Steps>[] = [becomesPlotted, becomesDayNight, becomeMonarch, getEmblem, becomePrepared, becomesSaddled];
 
 // ---------------------------------------------------------------------------------------------
 // Conditions
