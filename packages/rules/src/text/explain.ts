@@ -942,6 +942,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'ownerTucks': return one('the owner of ' + refText(s.what) + ' puts it on their choice of the top or bottom of their library');
     case 'shuffleInto': return s.what.t === 'each' && s.what.filter.zone === 'graveyard' ? one('shuffle your graveyard into your library') : one('the owner of ' + refText(s.what) + ' shuffles it into their library');
     case 'move':
+      if (s.onlyTypes) { const { onlyTypes, ...plain } = s; return one(stepWords(plain, undefined).text + ". It's " + article(onlyTypes.join(' '))); }
       // "Each player shuffles their hand and graveyard into their library" (grammar/zoneMove.ts).
       if (s.to === 'library' && s.what.t === 'each' && s.what.filter.zone === 'hand' && next?.op === 'move' && next.to === 'library') return { text: s.what.filter.controller === 'you' ? 'shuffle your hand and graveyard into your library' : 'each player shuffles their hand and graveyard into their library', used: 3 };
       if (s.to === 'command') return one((s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target' && s.what.req.max === 1 ? 'you may return ' : 'return ') + movedText(s) + ' to the command zone');

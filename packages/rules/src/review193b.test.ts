@@ -68,6 +68,27 @@ describe('G2, G3: "you may instead create that many tokens that are copies of eq
   });
 });
 
+describe('G38: "return it to the battlefield. It\'s an enchantment."', () => {
+  const words = "When this creature dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment.";
+  const wisp = (): CardSpec => readCard('Test Wisp', 'Enchantment Creature — Spirit', '{1}', words, '2/2');
+  const back = (rule: string): PlayTable => order('Destroy target creature.', { battlefield: [[wisp(), thing('Rule', 'Enchantment', rule)], []] }, aimAt(['Test Wisp']));
+  it('never is a creature there, also not as it enters (CR 614.12)', () => {
+    const seen = (rule: string): [boolean, string[]] => { const o = back(rule).sc.find('Test Wisp'); return [o.status.tapped, [o.zone]]; };
+    expect([seen('Creatures enter tapped.'), seen('Enchantments enter tapped.')]).toStrictEqual([[false, ['battlefield']], [true, ['battlefield']]]);
+  });
+  it('nor for what watches creatures enter (CR 603.6a)', () => {
+    expect([back('Whenever a creature enters, you gain 1 life.').life(0), back('Whenever an enchantment enters, you gain 1 life.').life(0)]).toStrictEqual([40, 41]);
+  });
+  it('stays one, and is a creature card again elsewhere (CR 400.7)', () => {
+    const t = back('Vigilance');
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Wisp')).types).toStrictEqual(['enchantment']);
+  });
+  it('is explained as it is written', () => {
+    const [a] = compileText(words, {});
+    expect(a && explainAbility(a)).toContain("It's an enchantment");
+  });
+});
+
 describe('G39, G80: a smaller copy of a creature that died', () => {
   const words = "if it had two or more +1/+1 counters on it, create a token that's a copy of it at the beginning of the next end step. The token enters with half that many +1/+1 counters on it, rounded down.";
   const onToken = (t: PlayTable, name: string): number => t.sc.find(name, { zone: 'battlefield' }).counters['+1/+1'] ?? 0;

@@ -861,6 +861,8 @@ export type StepIR =
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */
       countersIf?: ObjectFilter;
+      /** "Return it to the battlefield. It's an enchantment": the only card types it has there, from the moment it enters (CR 205.1a, 614.12). */
+      onlyTypes?: CardType[];
       /** "It enters with X additional +1/+1 counters on it if it's a creature and ..." (CR 614.12): of the one card moved. */
       entersWith?: { kind: string; n: Quantity; if?: ObjectFilter }[];
       /** "Return ~ from your graveyard ...": only what is in that zone as the instruction runs is moved (CR 608.2c, 400.7). */

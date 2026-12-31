@@ -757,6 +757,13 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
  */
 export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false, beside: readonly ObjId[] = []): { req: MoveRequest; later: Entering['later']; reveal: EnterAsk[] } {
   if (req.to !== 'battlefield' || (obj.zone === 'battlefield' && !returning) || req.cause === 'fix') return { req, later: [], reveal: [] };
+  // What the instruction makes of it is so as it enters (CR 614.12): looked at with that effect in force.
+  if (req.effect) {
+    const { effect, ...plain } = req;
+    const seen = { ...state, effects: [...state.effects, { ...effect, id: 'entering', timestamp: state.nextTimestamp, affected: { locked: [obj.id] } }] };
+    const out = replaceEntering(seen, lib, obj, plain, returning, beside);
+    return { ...out, req: { ...out.req, effect } };
+  }
   const d = chars(state, lib, obj.id);
   if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters
   const controller = req.controller ?? obj.owner;

@@ -1566,7 +1566,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (lastStep?.op === 'playerSacrifices' && lastStep.elseDiscard === undefined && whole(lit("each (player|opponent) who can't discards a card"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, elseDiscard: 1 }]; return; }
     // "It's an enchantment" of the card just returned (CR 205.1a): it loses its other card types.
     if (lastStep?.op === 'move' && lastStep.to === 'battlefield' && whole(seq(alt(lit("it's an enchantment"), lit('it is an enchantment')), opt(lit("(it's not a creature.)"))))) {
-      out.steps.push({ op: 'become', what: { t: 'it' }, dur: 'permanent', mods: [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: ['enchantment'], subtypes: null } }] });
+      out.steps = [...out.steps.slice(0, -1), { ...lastStep, onlyTypes: ['enchantment'] }];
       return;
     }
     // "If that spell is countered this way, ... instead" (CR 701.6a): said of the countering just before.

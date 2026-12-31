@@ -260,6 +260,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   const over: Partial<MoveRequest> = { pos: step.pos === 'rolled' ? (rolled && 'n' in rolled ? rolled.n : 0) : step.pos ?? 'top', tapped: step.tapped === true };
   if (step.markSource && run.self !== null) over.putBy = run.self;
   if (step.to === 'battlefield') {
+    if (step.onlyTypes) over.effect = { layer: '4', source: run.self, controller: run.you, modify: { k: 'setTypes', supertypes: null, types: [...step.onlyTypes], subtypes: null }, cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' };
     if (step.under === 'you') over.controller = run.you;
     if (step.under === 'thatPlayer') {
       // "under that player's control": the player the effect speaks of; nobody told, nothing guessed.
