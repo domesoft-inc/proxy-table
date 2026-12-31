@@ -13,6 +13,9 @@ import { counterKind } from './counterWords.js';
 import { chanceAmount } from './chanceWords.js';
 import { colorWord, keywordName } from './vocab.js';
 
+/** CR 700.6. */
+export const HISTORIC: ObjectFilter[] = [{ types: ['artifact'] }, { supertypes: ['legendary'] }, { subtypes: ['Saga'] }];
+
 type Part = Partial<ObjectFilter>;
 
 /** An adjective before the noun: "damaged", "multicolored", "monocolored". */
@@ -21,7 +24,7 @@ export function moreAdjective(tk: Token): Part | null {
   if (tk.w === 'damaged') return { damaged: true };
   if (tk.w === 'multicolored' || tk.w === 'multicolor') return { colorCount: ['>=', 2] };
   // CR 700.6, 700.9.
-  if (tk.w === 'historic') return { anyOf: [{ types: ['artifact'] }, { supertypes: ['legendary'] }, { subtypes: ['Saga'] }] };
+  if (tk.w === 'historic') return { anyOf: HISTORIC };
   if (tk.w === 'modified') return { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] };
   if (tk.w === 'kicked') return { trait: { kicked: true } };   // CR 702.33d
   if (tk.w === 'suspected') return { designation: 'suspected' };   // CR 701.60b
