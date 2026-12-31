@@ -32,6 +32,7 @@ import { printedName } from './library.js';
 import { castForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { turnUp } from './cloak.js';
+import { plot } from './plot.js';
 import { foretell } from './foretell.js';
 import { castOnlyProblem } from './restrictions.js';
 import { newId } from './rng.js';
@@ -105,6 +106,8 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
     if (card && controllerOf(state, lib, card) === seat) turnUp(state, lib, card, special.mega, st.x);
   } else if (special.k === 'foretell') {
     if (card && card.zone === 'hand') foretell(state, lib, card, seat);
+  } else if (special.k === 'plot') {
+    if (card && card.zone === 'hand') plot(state, lib, card);
   } else if (special.k === 'unlock') {
     if (card && card.zone === 'battlefield' && !(card.unlocked ?? []).includes(special.door)) {
       card.unlocked = [...(card.unlocked ?? []), special.door];

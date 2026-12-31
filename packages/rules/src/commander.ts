@@ -143,6 +143,7 @@ function partnerAbilities(def: CardDef): string[] {
     if (a.kind === 'deckRule' && a.rule === 'partner') out.add(a.arg ? 'partner-' + a.arg.trim().toLowerCase() : 'partner');
     if (a.kind === 'deckRule' && a.rule === 'partnerWith' && a.arg) out.add('with:' + a.arg.trim().toLowerCase());
     if (a.kind === 'deckRule' && a.rule === 'chooseBackground') out.add('background');
+    if (a.kind === 'deckRule' && a.rule === 'doctorsCompanion') out.add('companion');
   }
   // Stage 1 reads no text, but these keywords are plain enough to see on their own lines.
   for (const line of allText(def).split('\n')) {

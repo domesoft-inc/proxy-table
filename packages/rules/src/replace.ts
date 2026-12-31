@@ -14,6 +14,7 @@
 // gives the same outcome when the event is carried out. Only "enters tapped" and "enters with
 // counters" are still applied together without a question: they change different things about the
 // permanent, so every order gives the same permanent.
+import { wasKicked } from './kicker.js';
 import { allChars, chars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
 import { clone } from './clone.js';
@@ -684,6 +685,7 @@ export function enteringChanges(
       const cast = from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === srcController;
       if (!cast || (rep.unless.cond.fromHand && from?.stack?.castFrom !== 'hand')) return;
     } else if (excused(state, lib, rep, srcController, src)) return;
+    if (rep.kicked !== undefined && !wasKicked(from ?? undefined, rep.kicked === '' ? undefined : rep.kicked)) return;
     if (rep.escaped && (from?.stack?.way?.tag !== 'escape' || from.kind !== 'card')) return;   // a copy was not cast (CR 702.138b)
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
     else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.reveal.push({ payLife: rep.unlessPayLife });
@@ -823,6 +825,13 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   const inForce = effectsOn(state, lib, 'zoneChange');
   // Of what leaves in the same event and was moved before this one: as it was before the event, it was there (CR 614.4).
   for (const w of req.wereThere ?? []) if (!inForce.some((c) => c.key === w.key)) inForce.push({ ...w, src: null, self: false });
+  // "If ~ would be put into a graveyard from anywhere": of the card alone, wherever it is (CR 113.6); on the battlefield it is in force already.
+  if (elsewhere && obj.kind === 'card') {
+    const own = chars(state, lib, obj.id);
+    own.abilities.forEach(({ ir }, i) => {
+      if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.match.anywhere === 'self') inForce.push({ key: own.id + '#' + i, source: own.id, src: own, controller: obj.owner, name: own.name, rep: ir.rep, self: false });
+    });
+  }
   const effects = inForce.filter((c) => !elsewhere || c.rep.match.anywhere !== undefined);
   const doomed = !elsewhere && (obj.counters.finality ?? 0) > 0;
   if (effects.length === 0 && !doomed) return { req, returned: false };
@@ -839,6 +848,8 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     const m = c.rep.match;
     // A copy of a spell and a token are no cards.
     if (m.anywhere === 'any') return obj.kind === 'card' || obj.kind === 'token';
+    if (m.anywhere === 'self') return c.source === me.id;
+    if (m.anywhere === 'yours' || m.anywhere === 'yoursAll') return (obj.kind === 'card' || (m.anywhere === 'yoursAll' && obj.kind === 'token')) && c.controller !== null && obj.owner === c.controller;
     if (m.anywhere !== undefined) return obj.kind === 'card' && c.controller !== null && obj.owner !== c.controller;
     if (c.rep.apply.k !== 'moveInstead' && c.rep.apply.k !== 'returnInstead') return false;
     if (m.card !== undefined) return false;   // the commander rule has its own path (zones.ts)

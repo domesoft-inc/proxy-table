@@ -8,7 +8,7 @@ import type { ConditionIR, StaticIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { condition } from './condition.js';
 
 /** What "Activate only ..." says: the fields of an activated ability it sets. */
@@ -61,7 +61,7 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(seq(word('once'), alt(lit('each turn'), lit('per turn'))), () => ({ oncePerTurn: true as const })),
   map(seq(word('twice'), alt(lit('each turn'), lit('per turn'))), () => ({ perTurn: 2 })),
   map(seq(number, word('times'), alt(lit('each turn'), lit('per turn'))), ([n]) => (n >= 2 ? { perTurn: n } : null)),
-  map(seq(word('if'), condition), ([, cond]) => ({ cond })),
+  map(seq(word('if'), lazy(() => condition)), ([, cond]) => ({ cond })),
 );
 
 /** Puts the parts together; saying one kind of thing twice in ways that cannot both hold is not read. */
@@ -83,7 +83,7 @@ function merge(parts: readonly ActivationRead[]): ActivationRead | null {
 const parts: P<ActivationRead> = map(seq(part, many(seq(opt(punct(',')), word('and'), opt(word('only')), part))), ([first, more]) => merge([first, ...more.map((m) => m[3])]));
 
 /** "X can't be greater than the number of players in the game" (CR 107.3a, 601.2b): of the spell's own X. */
-export const mostX: P<{ mods: StaticIR[] }> = map(seq(lit("x can't be greater than"), quantityPhrase), ([, n]) => ({ mods: [{ rule: { k: 'mostX' as const, n } }] }));
+export const mostX: P<{ mods: StaticIR[] }> = map(seq(lit("x can't be greater than"), lazy(() => quantityPhrase)), ([, n]) => ({ mods: [{ rule: { k: 'mostX' as const, n } }] }));
 
 /** "Activate only ..." with its restrictions joined by "and only" (CR 602.5b). */
 export const activateOnly: P<ActivationRead> = map(seq(alt(lit('activate this ability only'), lit('activate only')), parts), ([, r]) => r);

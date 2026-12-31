@@ -86,7 +86,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'improvise', 'delve', 'evoke', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'echo', 'monstrosity', 'monstrous', 'adapt', 'populate', 'discover', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
   'rebound', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
-  'blitz', 'foretell', 'foretold', 'dethrone', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
+  'blitz', 'foretell', 'foretold', 'plot', 'plotted', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'dethrone', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
   'overload', 'cleave', 'awaken', 'buyback', 'firebending', 'soulbond',
 ]);
 
@@ -127,7 +127,7 @@ export const ORDINAL_WORDS: readonly string[] = ['first', 'second', 'third', 'fo
 
 /** Keyword names by their words, longest first: "first strike" before "first". */
 const KEYWORD_PHRASES: readonly [string[], KeywordId][] = KEYWORD_IDS
-  .map((id): [string[], KeywordId] => [KEYWORDS[id].name.toLowerCase().split(' '), id])
+  .map((id): [string[], KeywordId] => [KEYWORDS[id].name.toLowerCase().replace('!', '').split(' '), id])
   .sort((a, b) => b[0].length - a[0].length);
 
 /** A keyword by name ("first strike"), in any case, with no parameter. */
@@ -145,7 +145,7 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
   'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk',
   'battleCry', 'training', 'decayed', 'exploit',
-  'compleated', 'soulbond', 'station', 'convoke',
+  'compleated', 'soulbond', 'station', 'convoke', 'umbraArmor', 'forMirrodin',
 ]);
 
 /** "white", "blue", "black", "red" or "green" (CR 105.1). */

@@ -464,6 +464,8 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
+  /** The same costs in words, for "if it was kicked with its {G} kicker" (CR 702.33f): only for a spell with two or more. */
+  kickedBy?: string[];
   /** The index in kicked that is the buyback cost (CR 702.27a), when it was paid. */
   buybackAt?: number;
   /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
@@ -859,7 +861,7 @@ export interface TurnLog {
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
   /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
-  asDealt?: { by: Derived; to: Seat; combat: boolean }[];
+  asDealt?: { by: Derived; to: Seat; combat: boolean; /** It was a commander (CR 702.173a). */ commander?: true }[];
   /** Permanents counters were put on this turn (CR 122.6). */
   gotCounters?: ObjId[];
   /** Cards put into each seat's graveyard from their hand or library (CR 404.1). */
@@ -1126,7 +1128,8 @@ export interface RuleEffect {
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;
-    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true };
+    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true;
+    /** Only as its caster could cast a sorcery (CR 702.170d). */ asSorcery?: true };
 }
 
 /**

@@ -11,7 +11,7 @@ import type { GameEvent } from './events.js';
 import type { AbilityIR, ObjectFilter, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
 import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target } from './state.js';
 import { clone } from './clone.js';
-import { findObject, readTurnLog, turnLog } from './state.js';
+import { isCommander, findObject, readTurnLog, turnLog } from './state.js';
 
 // ---------------------------------------------------------------------------------------------
 // Noting events
@@ -162,7 +162,8 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       const dealer = find(b.src);
       if (dealer) {
         // Kept once for each thing it was as it dealt damage: a creature may change between two times.
-        const now = { by: plain(dealer), to, combat: b.combat === true };
+        const dealing = findObject(state, b.src);
+        const now = { by: plain(dealer), to, combat: b.combat === true, ...(dealing && isCommander(state, dealing) ? { commander: true as const } : {}) };
         const same = JSON.stringify(now);
         if (!(log.asDealt ?? []).some((x) => x.by.id === b.src && JSON.stringify(x) === same)) (log.asDealt ??= []).push(now);
       }
